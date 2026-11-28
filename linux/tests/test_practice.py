@@ -128,7 +128,7 @@ class PracticeTest(unittest.TestCase):
         self.engine.call("lab-start", app=app, mode="sandbox", level=0, seconds=0, seed=1)
         return self.engine.call("lab-resume")
 
-    def test_independent_alternative_route_and_resume_exactly_at_limit(self):
+    def test_independent_alternative_route_completes_exactly_at_limit(self):
         config = dict(app="chrome", mode="sandbox", level=0, guidance="independent",
                       mission="chrome-reader", seconds=0, actionLimit=3, seed=3)
         self.engine.call("lab-start", **config)
@@ -142,23 +142,31 @@ class PracticeTest(unittest.TestCase):
         self.lab_chord("RCtrl", str(initial["scene"]["windows"][0]["activeTab"] + 1))
         self.lab_chord("RCtrl", "F12")
         self.assertTrue(self.engine.call("lab-hint")["showGuide"])
-        final = self.lab_chord("LAlt", "D")
+        alias = self.lab_chord("LAlt", "D")
+        address = alias["scene"]["windows"][0]
+        self.assertFalse(alias["finished"])
+        self.assertEqual(alias["solved"], 2)
+        self.assertEqual((address["focus"], address["anchor"], address["cursor"]),
+                         ("url", 0, len(address["url"])))
+        self.lab_chord("Esc")
+        final = self.lab_chord("RCtrl", "L")
         self.assertTrue(final["finished"])
-        self.assertEqual((final["solved"], final["errors"]), (3, 1))
+        self.assertEqual((final["solved"], final["errors"]), (3, 2))
         self.assertEqual(final["task"]["id"], "copy")
         result = self.engine.call("lab-result")
         self.assertTrue(result["completed"])
+        self.assertEqual(final["scenarioStep"], 4)
+        self.assertEqual(final["scene"]["windows"][0]["focus"], "url")
         self.engine.close()
         self.engine = Engine(verify=True)
-        resumed = self.engine.call("lab-start", **dict(config, actionLimit=0, **{"continue": True}))
-        self.assertEqual((resumed["solved"], resumed["errors"], resumed["timeLimit"]), (0, 0, 0))
-        self.assertEqual(resumed["scenarioStep"], final["scenarioStep"])
-        for field in ("input", "cursor", "anchor", "activeTab", "focus", "url"):
-            self.assertEqual(final["scene"]["windows"][0][field], resumed["scene"]["windows"][0][field])
-        self.engine.call("lab-resume")
-        copied = self.lab_chord("RCtrl", "C")
-        self.assertEqual(copied["solved"], 1)
-        self.assertFalse(copied["finished"])
+        drafts = self.engine.call("lab-catalog")["drafts"]
+        self.assertFalse(any(item["app"] == "chrome" and item["level"] == 0 and
+                             item["guidance"] == "independent" for item in drafts))
+        fresh = self.engine.call("lab-start", **dict(config, **{"continue": True}))
+        self.assertEqual((fresh["solved"], fresh["errors"], fresh["scenarioStep"]), (0, 0, 1))
+        history = self.engine.call("lab-result")["history"]
+        self.assertEqual([(item["solved"], item["errors"], item["completed"]) for item in history],
+                         [(3, 2, True)])
 
     def test_live_omnibox_cut_respects_visible_range(self):
         state = self.open_live("chrome")
@@ -188,6 +196,323 @@ class PracticeTest(unittest.TestCase):
         self.assertTrue(self.lab_chord("LCtrl", "J")["scene"]["windows"][0]["panel"])
         self.assertFalse(self.lab_chord("LCtrl", "J")["scene"]["windows"][0]["panel"])
         self.assertEqual(self.lab_chord("LCtrl", "LShift", "X")["scene"]["windows"][0]["focus"], "extensions")
+
+    def test_live_selected_middle_line_comment_delete_and_undo(self):
+        first, middle, last = "import numpy as np", "def ifft(x): return x", "print('next')"
+        full = "\n".join((first, middle, last))
+        begin, end = len(first) + 1, len(first) + len(middle) + 2
+        for control, reversed_selection in (("LCtrl", False), ("RCtrl", True)):
+            with self.subTest(control=control, reversed=reversed_selection):
+                self.open_live("code")
+                def edit(*keys, text=""):
+                    state = self.lab_chord(*keys, text=text)
+                    window = next(w for w in state["scene"]["windows"] if w["active"])
+                    return window["body"], window["bodyAnchor"], window["bodyCursor"]
+                edit(control, "A")
+                edit("A", text=first); edit("Enter"); edit("A", text=middle)
+                edit("Enter"); edit("A", text=last)
+                edit(control, "Home")
+                self.assertEqual(edit("Down"), (full, begin, begin))
+                if reversed_selection:
+                    edit("Down")
+                    self.assertEqual(edit("LShift", "Up"), (full, end, begin))
+                    before, after = (end, begin), (end + 2, begin)
+                else:
+                    self.assertEqual(edit(control, "L"), (full, begin, end))
+                    before, after = (begin, end), (begin, end + 2)
+                commented = "\n".join((first, "# " + middle, last))
+                self.assertEqual(edit(control, "/"), (commented, *after))
+                self.assertEqual(edit(control, "Z"), (full, *before))
+                self.assertEqual(edit(control, "LShift", "K"), (first + "\n" + last, begin, begin))
+                self.assertEqual(edit(control, "Z"), (full, *before))
+                self.engine.call("lab-stop")
+
+    def test_code_diagnostic_test_checks_actual_saved_fixture(self):
+        config = dict(app="code", mode="sandbox", level=1, mission="code-diagnostic-test",
+                      seed=1, seconds=0, guidance="guided")
+        self.assertEqual([m["id"] for m in self.engine.call("lab-catalog")["missions"]
+                          if m["id"] == config["mission"]], [config["mission"]])
+        self.engine.call("lab-start", **config)
+        state = self.engine.call("lab-resume")
+        def view(result):
+            return next(w for w in result["scene"]["windows"] if w["active"])
+        self.assertTrue(state["scene"]["diagnosticWorkspace"])
+        self.assertEqual(view(state)["projectFiles"], ["test_units.py", "units.py"])
+        self.assertEqual(state["scene"]["diagnosticProblemCount"], 1)
+        self.assertEqual((view(state)["focus"], state["task"]["keys"]), ("code-problems", "F8"))
+        self.assertIn("Неверный знак", view(state)["entries"][0]["title"])
+        state = self.lab_chord("F8")
+        self.assertEqual((state["solved"], view(state)["focus"], view(state)["bodyCursor"]),
+                         (1, "body", len("def kelvin_to_celsius(kelvin):\n    return ")))
+        self.assertFalse(state["paused"])
+        self.assertTrue(view(state)["url"].endswith("/units.py"))
+        state = self.lab_chord("RCtrl", ".")
+        self.assertEqual((state["solved"], view(state)["focus"]), (2, "code-quick-fix"))
+        self.assertEqual([e["path"] for e in view(state)["entries"]], ["round", "decimal"])
+        state = self.lab_chord("Down")
+        self.assertEqual(state["solved"], 3)
+        self.lab_chord("Up")
+        state = self.lab_chord("Enter")
+        self.assertEqual(state["solved"], 3)
+        self.assertIn("return round(kelvin - 273.15)", view(state)["body"])
+        self.lab_chord("LCtrl", "S")
+        self.lab_chord("LCtrl", "`")
+        command = "python -m unittest test_units.UnitsTests.test_kelvin_to_celsius"
+        def run(text):
+            for c in text:
+                self.lab_chord("Space" if c == " " else c.upper(), text=c)
+            return self.lab_chord("Enter")
+        wrong = run(command)
+        self.assertFalse(wrong["scene"]["terminal"]["lastSuccess"])
+        self.assertIn("ожидалось 27.5 °C", "\n".join(wrong["scene"]["terminal"]["output"]))
+        self.assertIn("FAILED (failures=2)", "\n".join(wrong["scene"]["terminal"]["output"]))
+        self.assertEqual(wrong["solved"], 3)
+        self.lab_chord("LCtrl", "`")
+        self.lab_chord("LCtrl", "Z")
+        self.lab_chord("F8")
+        self.lab_chord("LCtrl", ".")
+        self.lab_chord("Down")
+        state = self.lab_chord("Enter")
+        self.assertEqual(state["solved"], 4)
+        self.assertIn("return kelvin - 273.15", view(state)["body"])
+        self.assertEqual(state["scene"]["diagnosticProblemCount"], 0)
+        # Fix exists only in editor buffer. Real test still sees previous saved source.
+        self.lab_chord("LCtrl", "`")
+        unsaved = run(command)
+        self.assertFalse(unsaved["scene"]["terminal"]["lastSuccess"])
+        self.assertEqual(unsaved["solved"], 4)
+        self.lab_chord("LCtrl", "`")
+        self.assertEqual(self.lab_chord("RCtrl", "S")["solved"], 5)
+        self.assertEqual(self.lab_chord("RCtrl", "`")["solved"], 6)
+        rejected = run("python -c print")
+        self.assertFalse(rejected["scene"]["terminal"]["lastSuccess"])
+        self.assertEqual(rejected["solved"], 6)
+        result = run(command)
+        self.assertEqual((result["solved"], result["finished"]), (7, True))
+        self.assertTrue(result["scene"]["terminal"]["lastSuccess"])
+        self.assertIn("Ran 1 test", result["scene"]["terminal"]["output"])
+
+    def test_code_line_exercise_uses_direct_catalog_and_exact_result(self):
+        matches = [m for m in self.engine.call("lab-catalog")["missions"] if m["id"] == "code-line-edit"]
+        self.assertEqual(len(matches), 1)
+        self.engine.call("lab-start", app="code", mode="sandbox", level=0,
+                         mission="code-line-edit", seconds=0, seed=1)
+        state = self.engine.call("lab-resume")
+        self.assertEqual(state["scenarioLength"], 5)
+        self.assertEqual(state["task"]["id"], "select-line")
+        # The same endpoint range, created without Ctrl+L, is not a shortcut credit.
+        edit = self.lab_chord
+        state = edit("LShift", "Down")
+        self.assertEqual(state["solved"], 0)
+        edit("Left")
+        for count, chord in enumerate((("LCtrl", "L"), ("RCtrl", "/"), ("LCtrl", "Z"),
+                                      ("RCtrl", "LShift", "K"), ("RCtrl", "Z")), 1):
+            state = edit(*chord)
+            self.assertEqual(state["solved"], count, state["status"])
+        self.assertTrue(state["finished"])
+        window = next(w for w in state["scene"]["windows"] if w["active"])
+        self.assertEqual(window["url"], "/home/student/project/line-edit.py")
+        first = "from tasks import add_task"
+        middle = "def count_tasks(tasks): return len(tasks)"
+        self.assertEqual(window["body"], first + "\n" + middle + "\nprint('next')")
+        self.assertEqual((window["bodyAnchor"], window["bodyCursor"]),
+                         (len(first) + 1, len(first) + len(middle) + 2))
+
+    def test_editor_file_switcher_accepts_up_after_down(self):
+        self.open_live("code")
+        opened = self.lab_chord("LCtrl", "P")
+        def position(state):
+            w = next(w for w in state["scene"]["windows"] if w["active"])
+            return (w["focus"], w["optionIndex"], w["url"])
+        at0 = position(opened)
+        self.assertEqual(at0[:2], ("quick-open", 0))
+        forward = self.lab_chord("Down")
+        self.assertEqual(position(forward), ("quick-open", 1, at0[2]))
+        back = self.lab_chord("Up")
+        self.assertEqual(position(back), at0)
+
+    def test_palette_arrows_repeat_without_extra_credit(self):
+        self.open_live("code")
+        opened = self.lab_chord("LCtrl", "LShift", "P")
+        def state_row(state):
+            return next(w for w in state["scene"]["windows"] if w["active"])
+        self.assertEqual(state_row(opened)["focus"], "palette")
+        def key(label, down=True):
+            return self.engine.call("lab-key", key=label, pressed=down, text="")
+        first = key("Down")
+        again = key("Down")
+        self.assertEqual(state_row(again)["optionIndex"], (state_row(first)["optionIndex"] + 1) % 3)
+        self.assertEqual((first["solved"], first["errors"]), (again["solved"], again["errors"]))
+        key("Down", False)
+        back = key("Up")
+        self.assertEqual(state_row(back)["optionIndex"], state_row(first)["optionIndex"])
+        key("Up", False)
+
+    def test_live_repeated_edits_never_resubmit_or_credit(self):
+        self.open_live("terminal")
+        def key(name, text="", down=True):
+            return self.engine.call("lab-key", key=name, pressed=down, text=text)
+        def position(state):
+            scene = state["scene"]
+            window = next(w for w in scene["windows"] if w["active"])
+            return scene["terminalInput"], window["cursor"]
+
+        first = key("A", "a")
+        for _ in range(3):
+            after = key("A", "a")
+        self.assertEqual(position(after), ("aaaa", 4))
+        self.assertEqual((after["solved"], after["errors"]), (first["solved"], first["errors"]))
+        key("A", down=False)
+        key("Left")
+        self.assertEqual(position(key("Left")), ("aaaa", 2))
+        key("Left", down=False)
+        key("Delete")
+        self.assertEqual(position(key("Delete")), ("aa", 2))
+        key("Delete", down=False)
+
+        key("LCtrl")
+        first = key("C", "c")
+        key("LCtrl", down=False)
+        after = key("C", "c")
+        self.assertEqual(position(after), position(first))
+        self.assertEqual(after["errors"], first["errors"])
+        key("C", down=False)
+
+        self.lab_chord("P", text="pwd")
+        first = key("Enter")
+        after = key("Enter")
+        self.assertEqual(after["scene"], first["scene"])
+        self.assertEqual((after["solved"], after["errors"]), (first["solved"], first["errors"]))
+        key("Enter", down=False)
+
+    def test_live_word_navigation_keeps_grapheme_clusters(self):
+        self.open_live("terminal")
+        def edit(*keys, text=""):
+            scene = self.lab_chord(*keys, text=text)["scene"]
+            active = next(w for w in scene["windows"] if w["active"])
+            return scene["terminalInput"], active["anchor"], active["cursor"]
+
+        self.assertEqual(edit("A", text="кра\u0301й слово"), ("кра\u0301й слово", 11, 11))
+        self.assertEqual(edit("LCtrl", "Left")[1:], (6, 6))
+        self.assertEqual(edit("LCtrl", "Left")[1:], (0, 0))
+        self.assertEqual(edit("LCtrl", "Right")[1:], (6, 6))
+        self.assertEqual(edit("LCtrl", "LShift", "Left")[1:], (6, 0))
+        self.assertEqual(edit("Delete"), ("слово", 0, 0))
+
+        # Supplementary-plane letters participate in words; emoji is a delimiter.
+        edit("End")
+        edit("A", text=" 😀 𐐀x")
+        self.assertEqual(edit("LCtrl", "Left")[1:], (9, 9))
+        self.assertEqual(edit("LCtrl", "Left")[1:], (0, 0))
+        self.assertEqual(edit("LCtrl", "Right")[1:], (9, 9))
+
+        edit("Home")
+        edit("LShift", "End")
+        self.assertEqual(edit("A", text="foo_bar baz"), ("foo_bar baz", 11, 11))
+        self.assertEqual(edit("LCtrl", "Left")[1:], (8, 8))
+        self.assertEqual(edit("LCtrl", "Left")[1:], (4, 4))
+        self.assertEqual(edit("LCtrl", "Right")[1:], (8, 8))
+
+    def test_live_vertical_caret_and_reversed_grapheme_selection(self):
+        self.open_live("code")
+        def edit(*keys, text=""):
+            window = next(w for w in self.lab_chord(*keys, text=text)["scene"]["windows"] if w["active"])
+            return window["body"], window["anchor"], window["cursor"]
+
+        edit("LCtrl", "A")
+        edit("A", text="a")
+        edit("Enter")
+        edit("A", text="😀b")
+        self.assertEqual(edit("LCtrl", "Home"), ("a\n😀b", 0, 0))
+        self.assertEqual(edit("End")[1:], (1, 1))
+        self.assertEqual(edit("Down")[1:], (4, 4))
+        self.assertEqual(edit("LShift", "Left")[1:], (4, 2))
+        self.assertEqual(edit("LShift", "Right")[1:], (4, 4))
+        self.assertEqual(edit("LShift", "Right")[1:], (4, 5))
+        self.assertEqual(edit("A", text="я\u0301"), ("a\n😀я\u0301", 6, 6))
+        self.assertEqual(edit("Backspace"), ("a\n😀", 4, 4))
+        self.assertEqual(edit("LShift", "Left")[1:], (4, 2))
+        self.assertEqual(edit("Delete"), ("a\n", 2, 2))
+
+        edit("A", text="е\u0301ж")
+        edit("LCtrl", "Home")
+        edit("End")
+        self.assertEqual(edit("Down")[1:], (4, 4))  # after the one-grapheme е́, not between base/accent
+        self.assertEqual(edit("Up")[1:], (1, 1))
+
+    def test_live_insertion_never_leaves_caret_in_joined_grapheme(self):
+        for app in ("code", "terminal", "chrome"):
+            with self.subTest(app=app):
+                self.open_live(app)
+                def edit(*keys, text=""):
+                    scene = self.lab_chord(*keys, text=text)["scene"]
+                    window = next(w for w in scene["windows"] if w["active"])
+                    value = (window["body"] if app == "code" else
+                             scene["terminalInput"] if app == "terminal" else window["input"])
+                    return value, window["anchor"], window["cursor"]
+                if app == "chrome":
+                    edit("LCtrl", "L")
+                if app != "terminal":
+                    edit("LCtrl", "A")
+                self.assertEqual(edit("A", text="\u0301b"), ("\u0301b", 2, 2))
+                self.assertEqual(edit("Home")[1:], (0, 0))
+                self.assertEqual(edit("A", text="a"), ("a\u0301b", 2, 2))
+                self.assertEqual(edit("Delete"), ("a\u0301", 2, 2))
+                self.assertEqual(edit("Backspace"), ("", 0, 0))
+
+                # Deleting a delimiter can also join its two neighbors.
+                edit("A", text="🇺x🇸")
+                edit("Home")
+                self.assertEqual(edit("Right")[1:], (2, 2))
+                self.assertEqual(edit("Delete"), ("🇺🇸", 4, 4))
+                self.assertEqual(edit("Backspace"), ("", 0, 0))
+
+                edit("A", text="b")
+                edit("Home")
+                self.assertEqual(edit("A", text="\u0600"), ("\u0600b", 2, 2))
+                self.assertEqual(edit("Backspace"), ("", 0, 0))
+
+    def test_pre_grapheme_draft_replays_old_edit_then_switches_navigation_once(self):
+        import json
+        import xml.etree.ElementTree as ET
+
+        options = dict(app="code", mode="sandbox", level=0, seconds=0, seed=1, guidance="guided")
+        self.engine.call("lab-start", **options)
+        self.engine.call("lab-resume")
+        self.lab_chord("LCtrl", "A")
+        self.lab_chord("A", text="aa")
+        self.lab_chord("Enter")
+        self.lab_chord("A", text="😀b")
+        self.lab_chord("LCtrl", "Home")
+        self.lab_chord("End")
+        self.lab_chord("Down")
+        self.lab_chord("Delete")
+        self.assertTrue(self.engine.call("lab-stop")["saved"])
+        self.engine.close()
+
+        # The same physical actions were valid before Unicode navigation, but
+        # old Down retained two UTF-16 units rather than two whole symbols.
+        path = Path(self.data.name) / "TouchTypingStudio-QA" / "progress.xml"
+        profile = ET.parse(path)
+        trace_tag = "./LiveDrafts/LiveDraft/Trace"
+        trace = profile.find(trace_tag)
+        events = json.loads(trace.text)
+        old_events = [event for event in events if event["Key"] != "@cluster-navigation"]
+        self.assertEqual(len(old_events), len(events) - 1)
+        trace.text = json.dumps(old_events)
+        profile.write(path, encoding="utf-8", xml_declaration=True)
+
+        for _ in range(2):
+            self.engine = Engine(verify=True)
+            state = self.engine.call("lab-start", **options, **{"continue": True})
+            window = next(w for w in state["scene"]["windows"] if w["active"])
+            self.assertEqual((window["body"], window["cursor"], window["anchor"]), ("aa\n😀", 5, 5))
+            self.assertTrue(self.engine.call("lab-stop")["saved"])
+            events = json.loads(ET.parse(path).findtext(trace_tag))
+            self.assertEqual([event["Key"] for event in events].count("@cluster-navigation"), 1)
+            self.assertEqual(events[:-1], old_events)
+            self.engine.close()
+        self.engine = Engine(verify=True)
 
     def test_history_search_runs_long_command_without_retyping(self):
         self.engine.call("lab-start", app="terminal", mode="sandbox", level=0, seconds=0, mission="terminal-explore")
@@ -412,8 +737,9 @@ class PracticeTest(unittest.TestCase):
     def test_project_typing_and_custom_text(self):
         for level in range(3):
             state = self.engine.call("typing-start", mode="Project", level=level, layout="EN")
-            self.assertEqual(state["key"], "D")
+            self.assertEqual(state["title"], "Python · task-list")
             first = state["after"][0]
+            self.assertEqual(state["key"], first.upper())
             self.assertEqual(self.engine.call("typing-key", text=first, layout="EN")["count"], 1)
             self.engine.call("typing-stop", layout="EN")
         library = self.engine.call("typing-save-set", title="Личный текст", content="abcd\n\nefgh")

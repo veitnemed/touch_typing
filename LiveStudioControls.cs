@@ -17,20 +17,27 @@ namespace TouchTypingStudio
         private static readonly Brush Error = Ui.Brush("#FF5366");
         private static readonly Typeface Typeface = new Typeface("Courier New");
 
-        public void Update(string before, string current, string after, bool error = false)
+        public void Update(string before, string current, string after, bool error = false, bool command = false)
         {
             Left = before;
             Current = current;
             Right = after;
             Incorrect = error;
+            IsCommand = command;
             AutomationPropertiesText();
             InvalidateVisual();
         }
 
         private string Left = "", Current = "", Right = "";
-        private bool Incorrect;
+        private bool Incorrect, IsCommand;
+        private static readonly Brush Command = Ui.Brush("#CBBAEA");
         private void AutomationPropertiesText()
         { System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right); }
+
+        // This ribbon is rendered directly; without a peer Narrator and native
+        // keyboard QA see an empty window where the current target is painted.
+        protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+        { return new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this); }
 
         protected override Size MeasureOverride(Size availableSize)
         { return new Size(double.IsInfinity(availableSize.Width) ? 300 : availableSize.Width, 90); }
@@ -42,20 +49,21 @@ namespace TouchTypingStudio
             dc.DrawRoundedRectangle(Fill, new Pen(Edge, 6), bounds, 10, 10);
             double center = ActualWidth / 2;
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
-            var active = Make(Current, size, Incorrect ? Error : Ink);
+            var active = Make(Current, size, Incorrect ? Error : IsCommand ? Command : Ink);
             if (active.Width > center - 20)
             {
                 size *= (center - 20) / active.Width;
-                active = Make(Current, size, Incorrect ? Error : Ink);
+                active = Make(Current, size, Incorrect ? Error : IsCommand ? Command : Ink);
             }
             var previous = Make(Left, size, Previous);
             var next = Make(Right, size, Ink);
-            double y = (ActualHeight - active.Height) / 2;
+            // Place all three segments on one baseline even when their glyphs have different bounds.
+            double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
             dc.PushClip(new RectangleGeometry(new Rect(6, 6, ActualWidth - 12, ActualHeight - 12), 6, 6));
             dc.DrawRectangle(Ui.Brush("#1F2125"), null, new Rect(6, 6, center - 6, ActualHeight - 12));
-            dc.DrawText(previous, new Point(center - previous.WidthIncludingTrailingWhitespace, y));
-            dc.DrawText(active, new Point(center, y));
-            dc.DrawText(next, new Point(center + active.WidthIncludingTrailingWhitespace, y));
+            dc.DrawText(previous, new Point(center - previous.WidthIncludingTrailingWhitespace, baseline - previous.Baseline));
+            dc.DrawText(active, new Point(center, baseline - active.Baseline));
+            dc.DrawText(next, new Point(center + active.WidthIncludingTrailingWhitespace, baseline - next.Baseline));
             dc.Pop();
         }
 
@@ -103,6 +111,30 @@ namespace TouchTypingStudio
         private int[] fingers = new int[0];
         private string layout = "EN", incorrect = "", keyboardProfile = "", fnMode = "";
         private bool keys = true, hands = true, functionRow;
+        internal bool ReferenceAidRail { get; set; }
+        internal string ReferenceAidDescription { get; private set; }
+
+        private double ReferenceHandScale
+        {
+            get { return Math.Max(.42, Math.Min(1, Math.Min((ActualHeight - 22) / 148, ActualWidth * .13 / 136))); }
+        }
+        private Rect ReferenceKeyboardBounds()
+        {
+            double side = hands ? 2 * (136 * ReferenceHandScale + 14) : 0;
+            double width = Math.Max(1, Math.Min(940, ActualWidth - side - 14));
+            double height = Math.Max(1, ActualHeight - (hands ? 22 : 4));
+            return new Rect((ActualWidth - width) / 2, 1, width, height);
+        }
+        internal string ReferenceAidExtent
+        {
+            get
+            {
+                var bounds = ReferenceKeyboardBounds();
+                return string.Format(CultureInfo.InvariantCulture, "keys:{0:F0}x{1:F0};hands:{2:F0}x{3:F0}",
+                    keys ? bounds.Width : 0, keys ? bounds.Height : 0,
+                    hands ? 136 * ReferenceHandScale : 0, hands ? 148 * ReferenceHandScale : 0);
+            }
+        }
 
         public void Update(IEnumerable<Data> rows, string layout, IEnumerable<Data> targets, IEnumerable<string> held,
             string incorrect, bool keys, bool hands, bool functionRow, string keyboardProfile = "", string fnMode = "")
@@ -122,32 +154,102 @@ namespace TouchTypingStudio
             fingers = this.targets.Select(target => target.I("finger", -1)).Where(i => i >= 0 && i < FingerNames.Length).Distinct().ToArray();
             System.Windows.Automation.AutomationProperties.SetName(this,
                 string.Join(", ", fingers.Select(i => FingerNames[i])));
+            if (ReferenceAidRail || System.Windows.Automation.AutomationProperties.GetAutomationId(this) == "TypingKeyboard")
+            {
+                var caps = this.rows.SelectMany(row => row.Items());
+                var shown = this.targets.Select(target => {
+                    string id = target.S("key");
+                    var cap = caps.FirstOrDefault(item => item.S("key") == id);
+                    var aux = TypingKeyboard.Auxiliary.FirstOrDefault(a => a.Key == id);
+                    var preferred = PreferredPad(id);
+                    if (preferred != null) return AuxiliaryLabel(preferred).Replace("\n", " / ") + " (" + preferred.Key + ")";
+                    string label = cap == null ? (aux == null ? Title(id) : aux.Label) : CapCaption(id, cap);
+                    if (string.IsNullOrWhiteSpace(label)) label = Title(id);
+                    return label.Equals(id, StringComparison.OrdinalIgnoreCase) ? label : label + " (" + id + ")";
+                });
+                string description = keys ? "Раскладка: " + layout + ". Подсвечены: " + string.Join(" + ", shown) :
+                    "Экранная клавиатура скрыта.";
+                ReferenceAidDescription = description;
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, description);
+            }
             if (reflow) InvalidateMeasure();
             InvalidateVisual();
         }
+
+        private string CapCaption(string id, Data cap)
+        {
+            string language = layout == "RU" ? "ru" : "en";
+            string caption = cap.S(language, id);
+            if (Array.IndexOf(held, "LShift") >= 0 || Array.IndexOf(held, "RShift") >= 0)
+            {
+                string shifted = cap.S(language + "Shift");
+                if (shifted.Length > 0) caption = shifted;
+            }
+            if (id == "LSuper") return "⊞";
+            if (id == "Space") return "";
+            if (id == "CapsLock") return "Caps Lock";
+            return caption;
+        }
+
+        private AuxiliaryCap PreferredPad(string key)
+        {
+            if (!functionRow || keyboardProfile != "matebook-d16") return null;
+            // Keep the existing directional block for ordinary arrows. On the
+            // laptop the secondary Home/Pg/Ins/Del marks live on the number pad.
+            if (!TypingKeyboard.Auxiliary.Any(cap => cap.Group == "service" && cap.Key == key)) return null;
+            return TypingKeyboard.Auxiliary.FirstOrDefault(cap => cap.Alias == key);
+        }
+
+        private string AuxiliaryLabel(AuxiliaryCap cap)
+        {
+            var nav = cap.Alias == null ? null : PreferredPad(cap.Alias);
+            if (nav != cap || !targets.Any(t => t.S("key") == cap.Alias)) return cap.Label;
+            return cap.Label + "\n" + TypingKeyboard.Auxiliary.First(a => a.Key == cap.Alias).Label;
+        }
+
+        private bool AuxiliaryActive(AuxiliaryCap cap)
+        {
+            return held.Contains(cap.Key) || incorrect == cap.Key || targets.Any(t =>
+            {
+                string key = t.S("key");
+                var pad = PreferredPad(key);
+                return pad == null ? cap.Key == key : cap == pad;
+            });
+        }
+
+        protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+        { return new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this); }
 
         protected override Size MeasureOverride(Size available)
         {
             double width = double.IsInfinity(available.Width) ? 960 : available.Width;
             if (!keys && !hands) return new Size(width, 0);
+            if (ReferenceAidRail) return new Size(width, double.IsInfinity(available.Height) ? 148 : available.Height);
             return new Size(width, (keys ? (functionRow ? 212 : 184) : 146) + (hands ? 25 : 0));
         }
 
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 20 || (!keys && !hands)) return;
-            double keyHeight = functionRow ? 212 : 184;
-            double keyWidth = Math.Min(636, ActualWidth - (hands ? 280 : 10));
+            var bounds = ReferenceAidRail ? ReferenceKeyboardBounds() :
+                new Rect((ActualWidth - Math.Min(636, ActualWidth - (hands ? 280 : 10))) / 2, 1,
+                    Math.Max(1, Math.Min(636, ActualWidth - (hands ? 280 : 10))), functionRow ? 212 : 184);
+            double keyHeight = bounds.Height;
+            double keyWidth = bounds.Width;
             if (keys)
             {
-                var bounds = new Rect((ActualWidth - keyWidth) / 2, 1, keyWidth, keyHeight);
                 dc.DrawRoundedRectangle(Shell, new Pen(Edge, 1), bounds, 9, 9);
+                var extra = functionRow ? TypingKeyboard.Auxiliary.GroupBy(cap => cap.Group)
+                    .Where(group => group.Any(AuxiliaryActive)).ToArray() : new IGrouping<string, AuxiliaryCap>[0];
+                int extraColumns = extra.Sum(group => group.Max(cap => cap.Column + cap.Width));
+                double extraUnit = extraColumns == 0 ? 0 : Math.Min(35, bounds.Width * .30 / extraColumns);
+                double mainWidth = keyWidth - extraColumns * extraUnit - extra.Length * 5;
                 double height = (bounds.Height - 14) / (functionRow ? 6 : 5);
                 double y = bounds.Y + 7;
                 if (functionRow)
                 {
                     var functions = keyboardProfile == "matebook-d16" ? Functions.Take(13).ToArray() : Functions;
-                    double unit = (keyWidth - 14) / functions.Length;
+                    double unit = (mainWidth - 14) / functions.Length;
                     for (int i = 0; i < functions.Length; i++)
                         DrawKey(dc, functions[i], functions[i] == "F11" && keyboardProfile == "matebook-d16"
                                 ? (fnMode == "hotkeys" ? "PrtSc\nF11" : "F11\nPrtSc") : Title(functions[i]), -1, false,
@@ -164,15 +266,12 @@ namespace TouchTypingStudio
                     }
                     double total = items.Sum(item => item.N("units", 1));
                     if (total <= 0) continue;
-                    double wanted = (keyWidth - 14) / total;
+                    double wanted = (mainWidth - 14) / total;
                     double x = bounds.X + 7;
                     foreach (var cap in items)
                     {
                         string id = cap.S("key");
-                        string caption = cap.S(layout == "RU" ? "ru" : "en", id);
-                        if (id == "LSuper") caption = "⊞";
-                        if (id == "Space") caption = "";
-                        if (id == "CapsLock") caption = "Caps Lock";
+                        string caption = CapCaption(id, cap);
                         double width = wanted * cap.N("units", 1);
                         DrawKey(dc, id, caption,
                             cap.I("finger", -1), cap.B("anchor"), new Rect(x, y, Math.Max(1, width - 3), height - 3));
@@ -180,12 +279,26 @@ namespace TouchTypingStudio
                     }
                     y += height;
                 }
+                double groupX = bounds.X + mainWidth;
+                foreach (var group in extra)
+                {
+                    groupX += 5;
+                    int columns = group.Max(cap => cap.Column + cap.Width);
+                    double rows = group.Max(cap => cap.Row + cap.Height);
+                    double unitHeight = Math.Min(height, (bounds.Height - 14) / rows);
+                    foreach (var cap in group)
+                        DrawKey(dc, cap.Key, AuxiliaryLabel(cap), -1, false,
+                            new Rect(groupX + cap.Column * extraUnit, bounds.Y + 7 + cap.Row * unitHeight,
+                                Math.Max(1, cap.Width * extraUnit - 3), Math.Max(1, cap.Height * unitHeight - 3)));
+                    groupX += columns * extraUnit;
+                }
             }
             if (!hands) return;
-            double handScale = Math.Min(1, Math.Max(.6, (ActualWidth - keyWidth - 40) / 272));
-            double yHands = keys ? (keyHeight - 148 * handScale) / 2 : 0;
-            double left = keys ? (ActualWidth - keyWidth) / 2 - 18 - 136 * handScale : ActualWidth / 2 - 150 * handScale;
-            double right = keys ? (ActualWidth + keyWidth) / 2 + 18 : ActualWidth / 2 + 14 * handScale;
+            double handScale = ReferenceAidRail ? ReferenceHandScale : Math.Min(1, Math.Max(.6, (ActualWidth - keyWidth - 40) / 272));
+            double yHands = keys ? Math.Max(0, (keyHeight - 148 * handScale) / 2) : 0;
+            double gap = ReferenceAidRail ? 12 : 18;
+            double left = keys ? bounds.Left - gap - 136 * handScale : ActualWidth / 2 - 150 * handScale;
+            double right = keys ? bounds.Right + gap : ActualWidth / 2 + 14 * handScale;
             DrawHand(dc, left, yHands, handScale, false);
             DrawHand(dc, right, yHands, handScale, true);
             if (fingers.Length > 0)
@@ -200,8 +313,13 @@ namespace TouchTypingStudio
         private void DrawKey(DrawingContext dc, string id, string label, int finger, bool anchor, Rect rectangle)
         {
             bool combinedPrint = keyboardProfile == "matebook-d16" && id == "F11";
-            var target = targets.FirstOrDefault(item => item.S("key") == id ||
-                combinedPrint && item.S("key") == "Print");
+            var target = targets.FirstOrDefault(item =>
+            {
+                string key = item.S("key");
+                if (key == id || combinedPrint && key == "Print") return true;
+                string alias = TypingKeyboard.NavigationAlias(id);
+                return alias == key && PreferredPad(key) != null;
+            });
             if (target != null) finger = target.I("finger", finger);
             bool assigned = finger >= 0 && finger < Colors.Length;
             bool pressed = held.Contains(id) || combinedPrint && held.Contains("Print");
@@ -213,7 +331,11 @@ namespace TouchTypingStudio
             var pen = new Pen(pressed ? Brushes.White : target != null ? Ui.Brush("#CE0D29") : Edge,
                 pressed || target != null ? 2.5 : 1);
             dc.DrawRoundedRectangle(fill, pen, rectangle, 4, 4);
-            var primary = Make(label, id == "LSuper" ? 18 : label.Contains("\n") ? 9 : special ? 11 : 19, text);
+            bool twoLines = label.Contains("\n");
+            double textSize = id == "LSuper" ? 18 : twoLines ? 9 : special ? 11 : 19;
+            if (ReferenceAidRail)
+                textSize = Math.Min(textSize, (rectangle.Height - 1) * (twoLines ? .39 : .8));
+            var primary = Make(label, textSize, text);
             var offset = new Point(Math.Max(rectangle.X + 2, rectangle.X + (rectangle.Width - primary.Width) / 2),
                 rectangle.Y + (rectangle.Height - primary.Height) / 2);
             dc.PushClip(new RectangleGeometry(rectangle));
@@ -312,7 +434,7 @@ namespace TouchTypingStudio
     {
         private readonly double?[] speed;
         private readonly double[] errors;
-        private static readonly Typeface Labels = new Typeface("Segoe UI");
+        private static readonly Typeface Labels = LiveUiFont.Typeface(FontWeights.Normal);
 
         internal LiveResultChart(double?[] speed, double[] errors)
         {

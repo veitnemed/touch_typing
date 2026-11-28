@@ -43,6 +43,18 @@ namespace TouchTypingStudio
             bool workday = Array.IndexOf(args, "--windows") >= 0;
             bool explicitLive = Array.IndexOf(args, "--live") >= 0;
             string engine = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "TouchTyping.Engine.exe");
+            int liveFont = Array.IndexOf(args, "--check-live-font");
+            if (verify && liveFont >= 0 && liveFont + 1 < args.Length)
+            {
+                Environment.ExitCode = LiveUiFont.Check(args[liveFont + 1]);
+                return;
+            }
+            int chromeShaping = Array.IndexOf(args, "--check-live-chrome-shaping");
+            if (verify && chromeShaping >= 0 && chromeShaping + 1 < args.Length)
+            {
+                Environment.ExitCode = ChromeShapingProbe.Run(engine, args[chromeShaping + 1]);
+                return;
+            }
             int liveRender = Array.IndexOf(args, "--check-live-render");
             if (verify && liveRender >= 0 && liveRender + 1 < args.Length)
             {
@@ -55,7 +67,9 @@ namespace TouchTypingStudio
             {
                 try
                 {
-                    app.Run(new LiveStudio(Array.IndexOf(args, "--typing") >= 0 ? "Печать" : "Live", verify));
+                    bool captureHome = verify && Array.IndexOf(args, "--qa-home") >= 0;
+                    app.Run(new LiveStudio(Array.IndexOf(args, "--typing") >= 0 ? "Печать" : captureHome || !verify ? "Главная" : "Live",
+                        verify, captureHome));
                 }
                 catch (Exception error)
                 {

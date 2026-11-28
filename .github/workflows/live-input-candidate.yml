@@ -1,0 +1,241 @@
+name: Live input candidate (no publish)
+
+on:
+  push:
+    branches: [feature/live-input-reliability, feature/live-file-recovery, feature/live-level-advice, feature/live-skill-identity, feature/reference-ui]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-input-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Regressions and distributable
+        env:
+          PYTHONPATH: linux
+        run: |
+          set -euo pipefail
+          for project in SharedRegression LabRegression LabStressTests TerminalRegression; do
+            dotnet run --project "linux/tests/$project.csproj" -c Release
+          done
+          bash linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
+          export TOUCH_TYPING_ENGINE="$RUNNER_TEMP/touch-typing-linux-x64/engine/TouchTyping.Engine"
+          /usr/bin/python3 linux/tests/test_practice.py
+          PYTHONPATH="$RUNNER_TEMP/touch-typing-linux-x64" /usr/bin/python3 "$RUNNER_TEMP/touch-typing-linux-x64/qa/test_live_missions.py"
+          PYTHONPATH="$RUNNER_TEMP/touch-typing-linux-x64" /usr/bin/python3 "$RUNNER_TEMP/touch-typing-linux-x64/qa/test_debug_day.py"
+          /usr/bin/python3 linux/tests/test_live_visual_fields.py
+          node tests/workday-editor-state.js
+          tar -czf "$RUNNER_TEMP/touch-typing-linux-x64.tar.gz" -C "$RUNNER_TEMP" touch-typing-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-candidate
+          path: ${{ runner.temp }}/touch-typing-linux-x64.tar.gz
+
+  windows-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build exact ZIP under test
+        run: |
+          set -euo pipefail
+          bash windows/build-release.sh "$RUNNER_TEMP/touch-typing-windows-x64"
+          (cd "$RUNNER_TEMP/touch-typing-windows-x64" && zip -qr "$RUNNER_TEMP/touch-typing-windows-x64.zip" .)
+          (cd "$RUNNER_TEMP" && sha256sum touch-typing-windows-x64.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-candidate
+          path: |
+            ${{ runner.temp }}/touch-typing-windows-x64.zip
+            ${{ runner.temp }}/SHA256SUMS.txt
+
+  windows-window:
+    needs: windows-package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        if: github.ref == 'refs/heads/feature/reference-ui'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Verify and extract ZIP
+        id: unpack_wpf
+        shell: pwsh
+        run: |
+          $inputDir = Join-Path $env:RUNNER_TEMP candidate
+          $zip = Join-Path $inputDir touch-typing-windows-x64.zip
+          $expected = (Get-Content (Join-Path $inputDir SHA256SUMS.txt) -Raw).Split(' ')[0]
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP SHA mismatch' }
+          Get-ComputerInfo -Property WindowsProductName, WindowsVersion, OsBuildNumber, OsArchitecture
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'TouchTyping QA')
+      - name: Render WPF and send keys to the extracted application
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $out = Join-Path $env:RUNNER_TEMP windows-evidence
+          $render = Join-Path $out render
+          New-Item -Path $render -ItemType Directory -Force | Out-Null
+          if ($env:GITHUB_REF -eq 'refs/heads/feature/reference-ui') {
+            $fontReport = Join-Path $out 'font-wpf.txt'
+            $fontProbe = Start-Process $app -ArgumentList "--qa --check-live-font `"$fontReport`"" -Wait -PassThru
+            Get-Content -LiteralPath $fontReport
+            if ($fontProbe.ExitCode -ne 0) { throw 'Packaged WPF font check failed' }
+          }
+          $proc = Start-Process $app -ArgumentList "--qa --check-live-render `"$render`"" -Wait -PassThru
+          Get-Content (Join-Path $render result.txt)
+          if ($proc.ExitCode -ne 0) { throw 'WPF render failed' }
+          $visualOptions = @{}
+          if ($env:GITHUB_REF -eq 'refs/heads/feature/reference-ui') {
+            $visualOptions.ReferenceEvidence = $true
+            $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          }
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -OutputDirectory (Join-Path $out 'keyboard') @visualOptions
+      - name: Complete the Workday source note through the native WPF window
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $out = Join-Path $env:RUNNER_TEMP windows-evidence
+          $visualOptions = @{}
+          if ($env:GITHUB_REF -eq 'refs/heads/feature/reference-ui') {
+            $visualOptions.ReferenceEvidence = $true
+            $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          }
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -WorkdaySourceNote -Seed 0 -OutputDirectory (Join-Path $out 'workday-source-note') @visualOptions
+      - name: Verify Python-document lesson in native WPF Chrome
+        if: github.ref == 'refs/heads/feature/reference-ui'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $out = Join-Path $env:RUNNER_TEMP 'windows-evidence/reference-browser'
+          $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -ReferenceBrowser -OutputDirectory $out
+      - name: Check actual active Windows RU and EN layouts in WPF
+        if: github.ref == 'refs/heads/feature/reference-ui'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $out = Join-Path $env:RUNNER_TEMP 'windows-evidence/native-layout'
+          $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -NativeLayout -OutputDirectory $out
+      - name: Exercise daily editor and GNOME missions in native WPF
+        if: github.ref == 'refs/heads/feature/reference-ui'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/daily-use'
+          $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -DailyUse -OutputDirectory $dest
+      - name: Verify GNOME profile workspace and layout practice in WPF
+        if: github.ref == 'refs/heads/feature/reference-ui'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/gnome-profile'
+          $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -GnomeProfilePractice -OutputDirectory $dest
+      - name: Verify both native WPF debug missions and scoped screenshot
+        if: ${{ !cancelled() && steps.unpack_wpf.outcome == 'success' && github.ref == 'refs/heads/feature/reference-ui' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/debug-day'
+          $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -DebugDay -OutputDirectory $dest
+      - name: Measure WPF Chrome full-line shaping at render scales
+        if: github.ref == 'refs/heads/feature/reference-ui'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'TouchTyping QA/TouchTyping.exe'
+          $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/chrome-shaping'
+          $env:TOUCH_TYPING_QA_DATA_ROOT = Join-Path $env:RUNNER_TEMP 'chrome-shaping-profile'
+          New-Item -Path $env:TOUCH_TYPING_QA_DATA_ROOT -ItemType Directory | Out-Null
+          $proc = Start-Process $app -ArgumentList "--qa --check-live-chrome-shaping `"$dest`"" -Wait -PassThru
+          Get-Content (Join-Path $dest 'chrome-shaping.txt')
+          if ($proc.ExitCode -ne 0) { throw 'WPF shaping diagnostic failed' }
+      - name: Finish or continue the same timed mission in native WPF
+        if: github.ref == 'refs/heads/feature/reference-ui'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          $app = Join-Path $appDir TouchTyping.exe
+          $out = Join-Path $env:RUNNER_TEMP 'windows-evidence/soft-finish'
+          $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
+          & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -SoftFinish -OutputDirectory $out
+      - name: Capture exact-size native WPF Home
+        if: github.ref == 'refs/heads/feature/reference-ui'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'TouchTyping QA/TouchTyping.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'windows-evidence/reference-home'
+          & (Join-Path $env:GITHUB_WORKSPACE 'windows/Capture-HomeReference.ps1') -Application $app -OutputDirectory $destination -AdjustHostedDisplay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-evidence
+          path: ${{ runner.temp }}/windows-evidence/
+
+  linux-window:
+    needs: engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Install GNOME test session dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-shell gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
+      - name: Send keys through isolated GNOME Wayland to the packaged GTK window
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          tar -xzf "$RUNNER_TEMP/candidate/touch-typing-linux-x64.tar.gz" -C "$RUNNER_TEMP/candidate"
+          extra=()
+          if [[ "$GITHUB_REF" == 'refs/heads/feature/reference-ui' ]]; then
+            extra+=(--reference-home --reference-terminal --soft-limit --selection-render --daily-use --gnome-profile --debug-day)
+            export TOUCH_TYPING_QA_LESSON_CHROME=compact
+          fi
+          bash "$RUNNER_TEMP/candidate/touch-typing-linux-x64/check.sh" --terminal-only --save-retry --gallery --source-note "${extra[@]}" --output "$RUNNER_TEMP/linux-evidence" || {
+            tail -n 80 -- "$RUNNER_TEMP/linux-evidence/"*.log
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-evidence
+          path: ${{ runner.temp }}/linux-evidence/

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Xml.Serialization;
@@ -11,10 +12,13 @@ namespace TouchTypingStudio
 {
     public class StudioProfile
     {
+        public string LabDesktopEnvironment;
         public bool Configured;
         public bool F2Seen;
-        public bool ShowKeys = true;
-        public bool ShowHands = true;
+        public bool ShowKeys;
+        public bool ShowHands;
+        public bool LiveShowKeys;
+        public bool LiveShowHands;
         public bool ShowMistakeKey = true;
         public string KeyboardProfile = "matebook-d16";
         public string FnMode = "hotkeys";
@@ -27,11 +31,14 @@ namespace TouchTypingStudio
         public int AdaptivePythonLevel;
         public List<PracticeSet> PracticeSets = new List<PracticeSet>();
         public List<PracticeRecord> PracticeRecords = new List<PracticeRecord>();
+        public List<TypingModeBest> TypingModeBests = new List<TypingModeBest>();
         public List<SavedShortcut> Shortcuts = new List<SavedShortcut>();
         public List<ShortcutAttempt> ShortcutHistory = new List<ShortcutAttempt>();
         public List<LiveDraft> LiveDrafts = new List<LiveDraft>();
         public List<LabSessionRecord> LabSessions = new List<LabSessionRecord>();
         public List<LabSessionRecord> LabRecords = new List<LabSessionRecord>();
+        // Versioned payload owned by the packaged practice engine; older XML profiles simply lack it.
+        public string ClassicTypingDraft;
         public int TypingCourse;
         public double CardX = double.NaN;
         public double CardY = double.NaN;
@@ -39,6 +46,7 @@ namespace TouchTypingStudio
         public List<TypingDraft> Drafts = new List<TypingDraft>();
         public List<string> GoodPasses = new List<string>();
         public List<string> CompletedRoutes = new List<string>();
+        public List<TypingReviewTicket> TypingReviews = new List<TypingReviewTicket>();
         public List<TypingResult> Results = new List<TypingResult>();
         public List<KeyMistakes> KeyHistory = new List<KeyMistakes>();
         public List<DayNote> Notes = new List<DayNote>();
@@ -102,9 +110,22 @@ namespace TouchTypingStudio
         public DateTime LastMistake;
     }
 
+    // One small ticket per eligible source session. Runtime-only input objects are
+    // deliberately not serialized by the desktop client (.NET Framework 4.8).
+    public class TypingReviewTicket
+    {
+        public string SourceId, Title;
+        public string Weights, Plan, Mistakes;
+        public bool SystemCapture;
+        public int Position, Errors, Revision;
+        public double Seconds;
+        public bool Completed;
+    }
+
     public class TypingResult
     {
         public string Lesson;
+        public string PracticeAttemptId, ReviewOf;
         public string Language;
         public DateTime Date;
         public int Count;
@@ -119,6 +140,7 @@ namespace TouchTypingStudio
         public bool Qualified;
         public int FirstMs;
         public string Context;
+        public TypingRecordConditions TypingConditions;
         [XmlIgnore] public double Accuracy { get { return Count + Errors == 0 ? 0 : (100.0 * Count) / (Count + Errors); } }
         [XmlIgnore] public int Speed { get { return Seconds <= 0 ? 0 : (int)Math.Round(60 * Count / Seconds); } }
     }
@@ -148,6 +170,7 @@ namespace TouchTypingStudio
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(StudioProfile));
         private readonly string path;
         private readonly Mutex gate;
+        internal readonly string GateName;
         public readonly string Root;
         public string Error { get; private set; }
 
@@ -165,7 +188,16 @@ namespace TouchTypingStudio
             Root = Path.Combine(dataRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 verification ? "TouchTypingStudio-QA" : "TouchTypingStudio");
             path = Path.Combine(Root, "progress.xml");
-            gate = new Mutex(false, verification ? @"Local\TouchTypingStudio.QA.Profile" : @"Local\TouchTypingStudio.Profile");
+            GateName = verification ? @"Local\TouchTypingStudio.QA.Profile" : @"Local\TouchTypingStudio.Profile";
+            // Linux native QA uses separate disposable trees, some running in
+            // parallel or killed on purpose. Only writers of the same tree may contend.
+            // Keep the existing Windows lock name for its app/engine/UITest participants.
+            if (verification && Path.DirectorySeparatorChar == '/')
+            {
+                using (var hash = SHA256.Create())
+                    GateName += "." + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(Root)))).Replace("-", "");
+            }
+            gate = new Mutex(false, GateName);
         }
 
         public StudioProfile Read()
@@ -214,7 +246,12 @@ namespace TouchTypingStudio
                 Error = "Не удалось сохранить прогресс. " + e.Message;
             }
             finally { if (locked) gate.ReleaseMutex(); }
-            return current ?? Read();
+            if (current != null) return current;
+            // A fallback read must not turn a failed update into a successful acknowledgement.
+            string updateError = Error;
+            current = Read();
+            if (updateError != null) Error = updateError;
+            return current;
         }
 
         private static bool IsStorageError(Exception e)
@@ -241,6 +278,7 @@ namespace TouchTypingStudio
         public readonly string[] Rounds;
         public int Number, CourseSize;
         public int CheckRounds = 4;
+        public bool WholeRounds; // Authored messages keep their complete ending in a finite cycle.
         public LessonStage[] Opening = new LessonStage[0];
         public int PreviousIntroRounds; // 4.x kept each introductory sequence in a separate round.
 
@@ -308,11 +346,12 @@ namespace TouchTypingStudio
         public int FirstMs { get; private set; }
         public bool HintsUsed { get; private set; }
 
-        public TypingAttempt(string target, TypingDraft draft)
+        public TypingAttempt(string target, TypingDraft draft, bool allowCompletedDraft = false)
         {
             Target = target;
             if (target.IndexOf(CodeText.Erase) >= 0) editedText = new StringBuilder();
-            if (draft == null || draft.Target != target || draft.Position < 0 || draft.Position >= target.Length) return;
+            if (draft == null || draft.Target != target || draft.Position < 0 || draft.Position > target.Length ||
+                (!allowCompletedDraft && draft.Position == target.Length)) return;
             Position = draft.Position;
             Errors = draft.Errors;
             previousSeconds = draft.Seconds;

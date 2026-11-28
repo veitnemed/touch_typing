@@ -50,6 +50,52 @@ class ControlsTest(LabWindowTest):
             yield
         assert not self.signal_errors, (self.signal_errors, self.trace)
 
+    def finish_live(self):
+        if self.lab.state["paused"] and self.lab.modal_layer.get_visible():
+            # A paused learner cannot reach the toolbar behind the modal.
+            yield from self.click("Завершить")
+            return
+        # Running lessons expose Finish in the compact settings popover.
+        self.lab.settings_menu.popup()
+        for _ in range(8):
+            yield
+        assert self.lab.settings_menu.get_popover().get_visible()
+        yield from self.click(self.lab.finish.get_label())
+
+    def check_starting_level_advice(self):
+        lab = self.lab
+        original_call = lab.host.call
+
+        def catalog_fixture(command, **kwargs):
+            catalog = original_call(command, **kwargs)
+            if command != "lab-catalog":
+                return catalog
+            return dict(catalog, drafts=[{"app": "code", "level": 0, "guidance": "guided"}],
+                        recommendations=[{"app": "code", "level": 2, "reason": "Самостоятельная практика."},
+                                         {"app": "ubuntu", "level": None, "reason": "Пока мало попыток."}])
+
+        lab.host.call = catalog_fixture
+        try:
+            lab.mode.set_selected(0)
+            lab.level.set_selected(0)
+            lab.picker.set_selected(next(i for i, item in enumerate(lab.classes) if item["id"] == "code"))
+            assert "Рекомендуемый уровень: Сложный. Самостоятельная практика." in lab.summary.get_label()
+            assert lab.level.get_selected() == 0 and lab.mode.get_selected() == 0
+            assert ("@resume", "Продолжить с сохранённого места") in lab.choices
+            lab.level.set_selected(2)
+            assert ("@resume", "Продолжить с сохранённого места") not in lab.choices
+            assert any(mission for mission, _ in lab.choices)
+            lab.level.set_selected(0)
+            assert ("@resume", "Продолжить с сохранённого места") in lab.choices
+            lab.picker.set_selected(next(i for i, item in enumerate(lab.classes) if item["id"] == "ubuntu"))
+            assert "Пока мало попыток." in lab.summary.get_label()
+            assert "Рекомендуемый уровень:" not in lab.summary.get_label()
+            lab.picker.set_selected(next(i for i, item in enumerate(lab.classes) if item["id"] == "chrome"))
+            assert lab.summary.get_label() == lab.classes[lab.picker.get_selected()]["description"]
+        finally:
+            lab.host.call = original_call
+            lab.describe()
+
     def exercise(self):
         assert PracticeLine.printable(" ", current=True) == " "
         assert display_chord("Alt+F4", {"keyboardProfile": "matebook-d16", "fnMode": "hotkeys"}) == "Fn + Alt + F4"
@@ -68,6 +114,8 @@ class ControlsTest(LabWindowTest):
                 key(1, False); yield
                 self.window.present()
             self.navigate("lab")
+            self.mark("starting level advice leaves saved draft and manual levels available")
+            self.check_starting_level_advice()
             for title in ("Ubuntu", "Chrome", "VS Code", "Терминал"):
                 yield from self.click(title)
                 assert self.lab.classes[self.lab.picker.get_selected()]["title"] == title
@@ -90,7 +138,7 @@ class ControlsTest(LabWindowTest):
                 assert self.lab.state["paused"] and self.lab.state["seconds"] == 0
                 assert not self.lab.waiting_capture and self.lab.surface is None
                 assert "отклонён" in self.lab.status.get_label()
-                yield from self.click(self.lab.finish.get_label())
+                yield from self.finish_live()
                 assert self.lab.result
                 self.mark("PASS denial leaves task unscored and capture released")
                 return
@@ -170,7 +218,7 @@ class ControlsTest(LabWindowTest):
             self.close_dialog.response(Gtk.ResponseType.CANCEL)
             for _ in range(20):yield
             assert self.close_dialog is None and self.window.get_visible() and self.lab.state["paused"]
-            yield from self.click(self.lab.finish.get_label())
+            yield from self.finish_live()
             assert self.lab.result and not self.lab.active and self.lab.surface is None
             panel = self.lab.modal_layer.get_first_child()
             found, bounds = panel.compute_bounds(self.window)
@@ -237,13 +285,34 @@ class ControlsTest(LabWindowTest):
             self.lab.start();yield
             self.hold()
             try:
+                # Force a real local save failure through ProfileStore's target,
+                # in the isolated QA profile only. Not a mocked engine response.
+                profile = Path(os.environ.get("TOUCH_TYPING_QA_DATA_ROOT") or os.environ["XDG_DATA_HOME"]) / "TouchTypingStudio-QA"
+                profile.mkdir(exist_ok=True, parents=True)
+                obstacle = profile / "progress.xml.writing"
+                self.lab.release_capture()
+                self.lab.waiting_capture = False
+                self.call("lab-resume")
+                state = self.call("lab-key", key="A", pressed=True, text="a")
+                self.call("lab-key", key="A", pressed=False, text="")
+                assert state
+                obstacle.mkdir()
                 self.window.close()
                 for _ in range(20):yield
                 assert self.close_dialog and self.lab.state["paused"] and self.lab.surface is None
                 self.close_dialog.response(Gtk.ResponseType.ACCEPT)
                 for _ in range(20):yield
-                assert not self.window.get_visible(), "Closing confirmation must destroy the window"
+                assert self.window.get_visible(), "Failed save must veto window close"
+                assert self.lab.active and self.lab.save_pending and self.lab.state["paused"]
+                assert not self.lab.state["saved"] and self.lab.surface is None
+                self.lab.acquire()
+                assert self.lab.surface is None, "Save retry must not re-acquire keys"
+                obstacle.rmdir()
+                yield from self.click("Повторить сохранение")
+                assert not self.window.get_visible(), "Successful retry must finish the original close"
             finally:
+                if 'obstacle' in locals() and obstacle.is_dir():
+                    obstacle.rmdir()
                 self.release()
             assert not self.signal_errors, (self.signal_errors, self.trace)
             output = Path(os.environ.get("TOUCH_TYPING_QA_OUTPUT", "."))

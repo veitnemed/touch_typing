@@ -2,9 +2,9 @@
 
 **Научитесь работать за компьютером без мыши, а не просто вспоминать названия клавиш.** В «Коде вслепую» вы можете набрать абзац, найти отчёт в загрузках, переименовать его и открыть в редакторе. У каждого действия виден результат: текст изменился, файл оказался в нужной папке, ячейка пересчиталась.
 
-**[Скачать для Windows или Linux](https://github.com/veitnemed/touch_typing/releases/tag/v1.9.1)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+**[Скачать для Windows или Linux](https://github.com/veitnemed/touch_typing/releases/latest)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
-![Каталог Live с выбором Ubuntu или Windows 10 и карточками учебных приложений](https://github.com/veitnemed/touch_typing/raw/refs/tags/v1.9.1/docs/screenshots/linux-live.webp)
+![Каталог Live с выбором Ubuntu или Windows 10 и карточками учебных приложений](docs/screenshots/linux-live.webp)
 
 *Live в Linux-сборке. Ubuntu и Windows 10 здесь обозначают учебный рабочий стол: попробовать оба можно на одном компьютере.*
 
@@ -18,9 +18,9 @@
 
 ### Печать: от строки текста до сочетания
 
-Классическое занятие начинается с одного цикла на 350–550 символов без таймера. Выберите русские или английские слова, цифры и знаки либо смешанную практику: набрали текст, **нажали** `Ctrl+V` и продолжили печатать. Буквы «Ctrl+V», введённые по отдельности, сочетание не заменяют. Экранная клавиатура и подсказки для пальцев включаются по желанию.
+Классическое занятие начинается с одного цикла на 350–550 символов без таймера. Выберите русские или английские слова, цифры и знаки либо смешанную практику: набрали текст, **нажали** `Ctrl+V` и продолжили печатать. Буквы «Ctrl+V», введённые по отдельности, сочетание не заменяют. Экранная клавиатура и подсказки для пальцев включаются по желанию. Для системных комбинаций выберите отдельную карточку **«Win/Super и Alt · с захватом клавиш»**. Она запускается только если оконный сеанс передаёт нужные клавиши; для обычного набора захват не нужен.
 
-![Идёт набор английских слов: видны позиция в строке, прогресс, цветная клавиатура и палец для следующей клавиши](https://github.com/veitnemed/touch_typing/raw/refs/tags/v1.9.1/docs/screenshots/linux-typing.webp)
+![Идёт набор английских слов: видны позиция в строке, прогресс, цветная клавиатура и палец для следующей клавиши](docs/screenshots/linux-typing.webp)
 
 *Печать в Linux-сборке, подсказки включены. После завершённой попытки с точностью ниже 98 % можно отдельно потренировать именно те знаки и сочетания, на которых вы ошиблись.*
 
@@ -29,28 +29,28 @@
 | Учебная среда | Что можно сделать |
 | --- | --- |
 | Chrome | Найти нужную вкладку, выделить адрес, сохранить закладку и вернуться к источнику через историю. |
-| VS Code | Перейти от вызова к определению, переименовать символ, перенести файл в дереве проекта или исправить расчёт в ноутбуке. |
-| Терминал и PowerShell | Прочитать журнал сбоя или проверить, на том ли диске не хватило места для архива. У консольных команд есть сворачиваемая теория: что покажет команда и зачем это смотреть. |
+| VS Code | Перейти к определению, перенести файл в дереве проекта, пересобрать блок Python, собрать инструкцию из двух источников, сохранить только нужную правку в учебном Git или исправить расчёт в ноутбуке. |
+| Терминал и PowerShell | Обновить копию, не удаляя прежний архив, проверить SHA-256 двух похожих загрузок или выяснить, на каком диске не хватает места. Сворачиваемая теория объясняет, когда команда пригодится и как проверить результат. |
 | Ubuntu и Windows 10 | Поставить два окна рядом, свернуть одно и вернуться к работе. Сочетания и поведение окон зависят от выбранной учебной системы. |
 | Рабочий день | Взять значение у источника в одном приложении и перенести в нужное место отчёта в другом. |
 
-![В учебном VS Code открыт ноутбук «Время доставки»: изменённая формула, результат под ячейкой и задание сохранить файл](https://github.com/veitnemed/touch_typing/raw/refs/tags/v1.9.1/docs/screenshots/linux-notebook.webp)
+![В учебном VS Code открыт ноутбук «Время доставки»: изменённая формула, результат под ячейкой и задание сохранить файл](docs/screenshots/linux-notebook.webp)
 
 *VS Code в Linux-сборке. Это симуляция: формулы поддерживаемого учебного набора пересчитываются в тренажёре. Устанавливать настоящий VS Code, Python или Jupyter для этого урока не нужно.*
 
 ## Установка
 
-- **Windows x64:** на [странице выпуска](https://github.com/veitnemed/touch_typing/releases/tag/v1.9.1) скачайте архив `windows-x64.zip`, распакуйте **всю папку** и откройте `TouchTyping.exe`. Одного EXE недостаточно. [Инструкция для Windows](https://github.com/veitnemed/touch_typing/blob/v1.9.1/windows/README.md).
-- **Ubuntu / Linux x64:** скачайте архив `linux-x64.tar.gz`, распакуйте и запустите из его папки `./install.sh`. В меню приложений появится **«Код вслепую — Linux»**. Без установки ярлыка можно открыть `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo; среда .NET входит в архив. [Инструкция для Linux](https://github.com/veitnemed/touch_typing/blob/v1.9.1/linux/README.md).
+- **Windows x64:** на [странице выпуска](https://github.com/veitnemed/touch_typing/releases/latest) скачайте архив `windows-x64.zip`, распакуйте **всю папку** и откройте `TouchTyping.exe`. Одного EXE недостаточно. [Инструкция для Windows](windows/README.md).
+- **Ubuntu / Linux x64:** скачайте архив `linux-x64.tar.gz`, распакуйте и запустите из его папки `./install.sh`. В меню приложений появится **«Код вслепую — Linux»**. Без установки ярлыка можно открыть `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo; среда .NET входит в архив. [Инструкция для Linux](linux/README.md).
 
 Устанавливайте сборку **для системы на компьютере**. Какой рабочий стол тренировать, выберете уже внутри Live. Прогресс хранится локально в профиле пользователя, отдельно от распакованной папки.
 
 <details>
 <summary>Подробности для тех, кто хочет настроить занятия или собрать программу</summary>
 
-- [Конечная и бесконечная печать](https://github.com/veitnemed/touch_typing/blob/v1.9.1/docs/CLASSIC_TYPING.md), [смешанный ввод](https://github.com/veitnemed/touch_typing/blob/v1.9.1/docs/TYPING_MIXED_INPUT.md), [работа над ошибками](https://github.com/veitnemed/touch_typing/blob/v1.9.1/docs/TYPING_MISTAKE_REVIEW.md).
-- [Навигация по Live](https://github.com/veitnemed/touch_typing/blob/v1.9.1/docs/LIVE_COURSE_NAVIGATION.md), [учебные ноутбуки VS Code](https://github.com/veitnemed/touch_typing/blob/v1.9.1/docs/NOTEBOOK_WORKBENCH.md) и [терминальные задания](https://github.com/veitnemed/touch_typing/blob/v1.9.1/docs/TERMINAL_PRACTICE_CONTRACT.md).
+- [Конечная и бесконечная печать](docs/CLASSIC_TYPING.md), [смешанный ввод](docs/TYPING_MIXED_INPUT.md), [работа над ошибками](docs/TYPING_MISTAKE_REVIEW.md).
+- [Навигация по Live](docs/LIVE_COURSE_NAVIGATION.md), [учебные ноутбуки VS Code](docs/NOTEBOOK_WORKBENCH.md), [учебный Git](docs/EDITOR_GIT_HANDOFF.md) и [терминальные задания](docs/TERMINAL_PRACTICE_CONTRACT.md).
 - В Windows есть отдельный практикум **Start-Workday.cmd**, который использует настоящие окна и учебные файлы. Не путайте его с симуляциями в Live.
-- [Сборка и проверки на Linux](https://github.com/veitnemed/touch_typing/blob/v1.9.1/linux/README.md) · [Сборка и проверки на Windows](https://github.com/veitnemed/touch_typing/blob/v1.9.1/windows/README.md) · [Правила участия](https://github.com/veitnemed/touch_typing/blob/v1.9.1/CONTRIBUTING.md).
+- [Сборка и проверки на Linux](linux/README.md) · [Сборка и проверки на Windows](windows/README.md) · [Правила участия](CONTRIBUTING.md).
 
 </details>

@@ -45,6 +45,44 @@ internal static class TerminalRegression
         Check(state.GetProperty("packages").EnumerateArray().Any(value => value.GetString() == "bash"), "Core shell retained after " + trace);
         Check(state.GetProperty("reboots").GetInt32() >= 0 && state.GetProperty("shutdowns").GetInt32() >= 0, "Lifecycle counters valid after " + trace);
     }
+    private static void CapacityQueriesAreScopedAndReadOnly()
+    {
+        var bash = new VirtualTerminal();
+        bash.SetTrainingVolumes([new("/dev/test-root", "/", 24576, 8192),
+            new("/dev/test-team", "/mnt/team", 16384, 512)], "Учебная заявка");
+        bash.AddTrainingFolder("/mnt/team/Incoming reports");
+        string untouched = StableState(bash);
+        var linuxVolume = Run(bash, "df -h -- '/mnt/team/Incoming reports'");
+        Check(linuxVolume.Output[0] == "Проверен диск /mnt/team · свободно 0,5 ГиБ" &&
+            linuxVolume.Output[1].Contains(" Avail ") &&
+            linuxVolume.Output[2].Split(' ', StringSplitOptions.RemoveEmptyEntries)[3] == "512M" &&
+            bash.LastCapacityQuery is { Mount: "/mnt/team", FreeMiB: 512 },
+            "Bash capacity output reports the mount of its quoted path");
+        Check(StableState(bash) == untouched, "Capacity query must not mutate the workspace");
+        Run(bash, "df -h .");
+        Check(bash.LastCapacityQuery is { Mount: "/", FreeMiB: 8192 },
+            "Current directory resolves to the system mount, not the destination");
+        Reject(bash, "df -h /mnt/team > result.txt");
+        Check(bash.LastCapacityQuery == null, "A failed query cannot reuse a stale capacity observation");
+        Check(bash.Clone().MatchesCommand("df -h /mnt/team", "df -h -- '/mnt/team/Incoming reports'"),
+            "Cloned workspace retains its virtual volume layout and command equivalence");
+
+        var ps = new VirtualTerminal();
+        ps.UsePowerShell();
+        ps.SetTrainingVolumes([new("C", @"C:\", 24576, 8192),
+            new("E", @"E:\", 16384, 3072)], "Учебная заявка");
+        untouched = StableState(ps);
+        var windowsVolume = Run(ps, "get-psdrive -Name 'e'");
+        Check(windowsVolume.Output[0] == @"Проверен диск E:\ · свободно 3 ГиБ" &&
+            windowsVolume.Output[1].Contains("Free (GB)") &&
+            windowsVolume.Output[2].Split(' ', StringSplitOptions.RemoveEmptyEntries)[2] == "3.00" &&
+            ps.LastCapacityQuery is { Name: "E", FreeMiB: 3072 },
+            "PowerShell drive name and capacity parse correctly");
+        Check(StableState(ps) == untouched, "PowerShell capacity query must not mutate the workspace");
+        Reject(ps, "Get-PSDrive E:");
+        Check(ps.LastCapacityQuery == null, "Invalid drive syntax must clear the capacity observation");
+    }
+
     private static void Adversarial()
     {
         var shell = new VirtualTerminal();
@@ -179,10 +217,38 @@ internal static class TerminalRegression
         Check(StableState(git) == before, "Equivalence probes preserve dirty working tree");
         Run(git, "git add feature.txt"); Run(git, "git commit -m edited"); Run(git, "git switch main");
         Check(!git.ReadFile("README.md").Contains("altered"), "Rejected equivalence mutation never leaked");
+        Run(git,"echo staged > README.md"); Run(git,"git add README.md"); Run(git,"echo later > README.md");
+        Check(Run(git,"git status --short").Output.Contains("MM README.md"), "Short status shows both index and worktree differences");
+        Run(git,"git commit -m snapshot");
+        Check(Run(git,"git status --short").Output.SequenceEqual(new[]{" M README.md"}), "Committing an index snapshot leaves later changes unstaged");
+    }
+
+    private static void UnittestReceiptStreams()
+    {
+        const string cmd = "python3 -m unittest test_checkout";
+        var term = new VirtualTerminal();
+        term.InstallUnitTest("test_checkout", _ => "Ran 2 tests\nOK\n");
+        Check(Run(term, cmd + " > receipt.txt").Output.Contains("OK") && term.ReadFile("receipt.txt") == "",
+            "unittest default reporter is stderr, not stdout");
+        Check(Run(term, cmd + " > receipt.txt 2>&1").Output.Length == 0 &&
+            term.ReadFile("receipt.txt").EndsWith("OK\n"), "left-to-right redirections combine both streams in the receipt");
+        Check(Run(term, cmd + " 2>&1 > receipt.txt").Output.Contains("OK") && term.ReadFile("receipt.txt") == "",
+            "duplicating first retains the previous stdout target");
+        term.InstallUnitTest("test_broken", _ => throw new ArgumentException("Ran 2 tests\nFAILED (failures=1)"));
+        term.StoreFile("receipt.txt", "stale OK\n");
+        var bad = term.Execute("python3 -m unittest test_broken > receipt.txt 2>&1");
+        Check(!bad.Success && bad.Output.Length == 0 && term.ReadFile("receipt.txt").Contains("FAILED") &&
+              !term.ReadFile("receipt.txt").Contains("OK"), "failed combined report must replace stale success");
+        bad = term.Execute("python3 -m unittest test_broken > receipt.txt");
+        Check(!bad.Success && bad.Output.Any(l => l.Contains("FAILED")) && term.ReadFile("receipt.txt") == "",
+            "unredirected stderr is visible while stdout-only destination is truncated");
+        term.LegacyCheckoutStdout = true;
+        Check(Run(term.Clone(), cmd + " > old.txt").Output.Length == 0, "legacy checkout only: v1.9.2 replay");
     }
 
     private static void Main()
     {
+        UnittestReceiptStreams();
         var terminal = new VirtualTerminal();
         Check(terminal.Cwd == "/home/student", "Home at launch");
         Check(Run(terminal, "pwd").Output.Single() == "/home/student", "pwd result");
@@ -275,6 +341,12 @@ internal static class TerminalRegression
         Check(equivalent.MatchesCommand("  echo   'training'  ", "echo training"), "Whitespace and quoting equivalent");
         Check(equivalent.MatchesCommand("cat /home/student/project/README.md", "cat ~/project/README.md"), "Absolute file spelling equivalent");
         Check(equivalent.Cwd == "/home/student" && equivalent.Version == 0 && equivalent.History.Length == 1, "Equivalence check does not mutate workspace/history");
+        equivalent.Execute("pwd");
+        equivalent.Execute("clear");
+        Check(equivalent.History.Length == 0, "clear removes scrollback only");
+        var restoredHistory = equivalent.Execute("history");
+        Check(restoredHistory.Success && restoredHistory.Output.Any(line => line.EndsWith("  pwd")) &&
+            restoredHistory.Output.Any(line => line.EndsWith("  clear")), "history survives screen clearing");
         Check(!equivalent.MatchesCommand("cd /tmp", "cd ~/project"), "Different destination rejected");
         Check(!equivalent.MatchesCommand("echo /home/student", "pwd"), "Matching output does not replace learned command family");
         Check(!equivalent.MatchesCommand("touch first", "touch second"), "Different file effect rejected");
@@ -295,6 +367,7 @@ internal static class TerminalRegression
             string[] candidates = linked.SuggestedCommands(2);
             Run(linked, candidates[random.Next(candidates.Length)]);
         }
+        CapacityQueriesAreScopedAndReadOnly();
         Adversarial();
         Console.WriteLine("PASS: " + checks + " isolated terminal checks including seeded adversarial sessions");
     }

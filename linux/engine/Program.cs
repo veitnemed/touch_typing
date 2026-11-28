@@ -28,26 +28,41 @@ internal static class Program
                 Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = exception.Message }, Json));
             }
         }
-        service.FinishTyping();
+        service.SuspendTyping();
         service.FinishLab();
     }
 }
 
-internal sealed class PracticeService
+internal sealed partial class PracticeService
 {
     private const string DefaultLayoutBinding = "Super+Space";
     private readonly ProfileStore store;
     private StudioProfile profile;
     private bool windows = OperatingSystem.IsWindows();
+    private string rightAltMode = "alt";
     private string layout = "EN", forward = DefaultLayoutBinding, backward = "Super+Shift+Space";
     private ShortcutRun run;
     private TypingRun typing;
     private LabRun lab;
-    private string[] dock;
-    internal string StorageError => store.Error;
+    private LiveDraft labCheckpoint;
+    private bool preservePreviousLabDraft;
+    private bool labLimitCheckpointAttempted;
+    private int persistedLabAttempts;
+    private bool labFinishAttempted;
+    private string labSaveError;
+    // Batch unsubmitted terminal edits. Active GTK/WPF lessons poll lab-state,
+    // so even a single edit followed by idle time gets a durable checkpoint.
+    private const long TerminalDraftIntervalMs = 650;
+    private long? terminalDraftDue;
+    private string[] dock, desktopProfile;
+    internal string StorageError => typingConflictNotice ?? store.Error;
+
+    private readonly bool neutralProject, verifyInputs;
 
     internal PracticeService(bool verify)
     {
+        verifyInputs = verify;
+        neutralProject = !verify || Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_LEGACY_PROJECT") != "1";
         string data = null;
         if (!windows)
         {
@@ -63,6 +78,15 @@ internal sealed class PracticeService
 
     internal object Handle(JsonElement message)
     {
+        typingConflictNotice = null;
+        string alt = Text(message, "rightAltMode");
+        if (alt is "alt" or "altgr" or "unknown")
+        {
+            rightAltMode = alt;
+            mixedTyping?.SetGuide(profile.RightHandChord, alt, windows);
+            review?.Run.SetGuide(profile.RightHandChord, alt, windows);
+        }
+        if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
         switch (Text(message, "command"))
         {
@@ -81,29 +105,155 @@ internal sealed class PracticeService
                     forward = ValidBinding(Text(message, "forward"));
                     backward = ValidBinding(Text(message, "backward"));
                 }
+                if (!windows && message.TryGetProperty("desktopBindings", out var bindings) && bindings.ValueKind == JsonValueKind.Object)
+                    desktopProfile = LabScene.NormalizeDesktopProfile(LabScene.GnomeProfileActions
+                        .Where(id => bindings.TryGetProperty(id, out var entry) && entry.ValueKind == JsonValueKind.String)
+                        .Select(id => KeyValuePair.Create(id, bindings.GetProperty(id).GetString())));
                 if (message.TryGetProperty("dock", out var pinned) && pinned.ValueKind == JsonValueKind.Array)
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
                 return Library();
-            case "lab-catalog": return LabCatalog.Catalog(profile.LiveDrafts);
+            case "lab-catalog": return LabCatalog.Catalog(profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message));
+            case "lab-next-mission":
+                string suggestApp = Text(message, "app");
+                string suggestEnvironment = RequestedDesktop(message, suggestApp);
+                int suggestLevel = Math.Clamp(Number(message, "level"), 0, 2);
+                var routes = (neutralProject ? NeutralProject.MissionCatalog : LiveCourse.Missions)
+                    .Where(m => m.App == suggestApp && (m.Level == suggestLevel || suggestApp == "terminal" && LiveCourse.TerminalEnvironment(m.Id) == suggestEnvironment) &&
+                        (suggestApp != "terminal" || LiveCourse.TerminalCourseMission(m, suggestEnvironment)) &&
+                        (LabScene.MissionEnvironment(m) is null || LabScene.MissionEnvironment(m) == suggestEnvironment)).ToArray();
+                if (suggestApp == "code") routes = routes.Where(m => !LiveRoutePolicy.EditorSupplement(m.Id)).ToArray();
+                var lastUsed = profile.ShortcutHistory.Where(a => a.Correct && a.Mission != null)
+                    .GroupBy(a => a.Mission).ToDictionary(g => g.Key, g => g.Max(a => a.Date));
+                return new { mission = routes.OrderBy(m => lastUsed.GetValueOrDefault(m.Id)).FirstOrDefault()?.Id ?? "" };
+
             case "lab-start":
+                string chosenEnvironment = RequestedDesktop(message, Text(message, "app"));
+                string chosenApp = Text(message, "app");
+                if (chosenApp == "ubuntu" && chosenEnvironment == "windows") chosenApp = "windows";
+                if (chosenApp == "windows" && chosenEnvironment != "windows")
+                    throw new ArgumentException("Для этого класса выберите Windows 10.");
+                bool continuing = Flag(message, "continue");
+                bool explicitEnvironment = message.TryGetProperty("desktopProfile", out _);
+                LiveDraft MatchingDraft() => profile.LiveDrafts.LastOrDefault(item =>
+                    item.App == chosenApp && item.Level == Number(message, "level") && item.Guidance == Text(message, "guidance") &&
+                    LabScene.DesktopEnvironment(item.DesktopEnvironment) == (chosenApp is "workday" or "windows" or "terminal" ? chosenEnvironment : "ubuntu"));
+                if (continuing && explicitEnvironment && MatchingDraft() == null)
+                    throw new ArgumentException("Для выбранной среды нет сохранённого поручения.");
                 FinishLab();
-                var draft = Flag(message, "continue") ? profile.LiveDrafts.LastOrDefault(item =>
-                    item.App == Text(message, "app") && item.Level == Number(message, "level") && item.Guidance == Text(message, "guidance")) : null;
-                lab = new LabRun(Text(message, "app"), Text(message, "mode"), Number(message, "level"), Number(message, "seconds", 180), layout, profile.ShortcutHistory,
-                    message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit"), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: Text(message, "mission"), draft: draft);
+                if (lab?.Saved == false) return LabState(startBlocked: true);
+                // Finishing may update the durable revision. Read the current
+                // draft again, while preserving old clients' fresh fallback.
+                var draft = continuing ? MatchingDraft() : null;
+                if (continuing && explicitEnvironment && draft == null)
+                    throw new ArgumentException("Для выбранной среды нет сохранённого поручения.");
+                bool combinedLimits = Flag(message, "combinedLimits");
+                string selectedMission = Text(message, "mission");
+                string routeKind = Text(message, "routeKind");
+                if (!continuing && (routeKind == LiveRoutePolicy.Course && selectedMission.Length > 0 ||
+                    routeKind == LiveRoutePolicy.Mission && selectedMission.Length == 0))
+                    throw new ArgumentException("Выберите маршрут или конкретное поручение.");
+                bool editorCourse = Flag(message, "editorCourse");
+                bool course = LiveRoutePolicy.Resolve(routeKind, selectedMission, editorCourse, chosenApp, draft) == LiveRoutePolicy.Course;
+                lab = new LabRun(chosenApp, Text(message, "mode"), Number(message, "level"),
+                    Number(message, "seconds", combinedLimits || course || routeKind == LiveRoutePolicy.Mission ? 0 : 180), layout, profile.ShortcutHistory,
+                    message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"));
+                persistedLabAttempts = 0;
+                labCheckpoint = draft;
+                preservePreviousLabDraft = !continuing && Flag(message, "preserveDraft");
+                labLimitCheckpointAttempted = draft?.Progress?.LimitDecisionPending == true;
+                labFinishAttempted = false;
+                labSaveError = null;
+                terminalDraftDue = null;
+                FinishLabAutomatically();
+                return LabState();
+            case "lab-native-layout":
+                if (windows && lab != null && Text(message, "layout") is "EN" or "RU")
+                {
+                    layout = Text(message, "layout");
+                    lab.ApplyNativeLayout(layout, Flag(message, "takeOver"));
+                }
                 return LabState();
             case "lab-key":
                 if (lab == null) throw new InvalidOperationException("Сначала выберите учебный класс.");
-                var labAttempt = lab.Input(Text(message, "key"), Flag(message, "pressed"), Text(message, "text"));
-                if (labAttempt != null) Persist(labAttempt);
-                if (lab.Finished) FinishLab();
+                var beforeTerminal = TerminalDraftPosition();
+                var labAttempt = lab.Input(Text(message, "key"), Flag(message, "pressed"), Text(message, "text"), Text(message, "nativeLayout"));
+                if (lab.Finished) FinishLabAutomatically();
+                else if (lab.AwaitingLimitChoice) CheckLabLimit();
+                else if (labAttempt != null) SaveLabCheckpoint();
+                else
+                {
+                    if (TerminalDraftPosition() is { } after && after != beforeTerminal)
+                        terminalDraftDue ??= Environment.TickCount64 + TerminalDraftIntervalMs;
+                    CheckTerminalDraft();
+                }
                 return LabState();
-            case "lab-state": if (lab?.Finished == true) FinishLab(); return LabState();
-            case "lab-hint": lab?.Hint(); return LabState();
-            case "lab-pause": lab?.Pause(); return LabState();
-            case "lab-resume": lab?.Resume(); return LabState();
+            case "lab-switch-demonstration":
+                CheckLabLimit();
+                if (lab?.SimulateWindowSwitch() == true)
+                {
+                    if (lab.Finished) FinishLabAutomatically();
+                    else SaveLabCheckpoint();
+                }
+                return LabState();
+            case "lab-browser-history-focus":
+                CheckLabLimit();
+                if (lab?.BrowserHistoryPointer(Text(message, "action"), Text(message, "path")) == true) SaveLabCheckpoint();
+                return LabState();
+            case "lab-browser-tab-search":
+                CheckLabLimit();
+                if (lab?.BrowserTabPointer(Text(message, "action"), Text(message, "index")) == true) SaveLabCheckpoint();
+                return LabState();
+            case "lab-browser-surface-action":
+                CheckLabLimit();
+                if (lab?.ChromeSurfacePointer(Text(message, "owner"), Text(message, "action"), Number(message, "slot", -1)) == true) SaveLabCheckpoint();
+                return LabState();
+            case "lab-explorer-action":
+                CheckLabLimit();
+                if (lab?.ExplorerPointer(Text(message, "action"), Text(message, "path")) == true) SaveLabCheckpoint();
+                return LabState();
+            case "lab-notebook-action":
+                CheckLabLimit();
+                if (lab?.NotebookPointer(Text(message, "action"), Number(message, "cell", -1), Number(message, "offset", -1)) == true) SaveLabCheckpoint();
+                return LabState();
+            case "lab-state":
+                CheckLabLimit(); lab?.TickNotebook(); lab?.TickTerminal(); FinishLabAutomatically(); CheckTerminalDraft(); return LabState();
+            case "lab-hint":
+                CheckLabLimit();
+                if (lab?.AwaitingLimitChoice != true) lab?.Hint();
+                return LabState();
+            case "lab-limit-choice":
+                if (lab == null || !lab.ChooseLimit(Text(message, "choice"))) return LabState();
+                if (lab.Finished) FinishLab();
+                else
+                {
+                    SaveLabCheckpoint();
+                    if (labSaveError != null) lab.CancelContinuation();
+                }
+                return LabState();
+            case "lab-pause":
+                lab?.Pause();
+                if (lab?.Finished == true) FinishLabAutomatically();
+                else if (lab?.HasDraft == true && !lab.Saved)
+                {
+                    if (lab.AwaitingLimitChoice)
+                    {
+                        lab.HoldForLimit();
+                        labLimitCheckpointAttempted = true;
+                    }
+                    SaveLabCheckpoint();
+                }
+                return LabState();
+            case "lab-resume":
+                CheckLabLimit();
+                lab?.Resume();
+                if (lab != null && !lab.Finished && !lab.Paused && !lab.Saved) labFinishAttempted = false;
+                return LabState();
             case "lab-stop": lab?.Stop(); FinishLab(); return LabState();
-            case "lab-result": if (lab?.Finished == true) FinishLab(); return lab?.Result(profile.LabSessions, profile.LabRecords);
+            case "lab-result":
+                CheckLabLimit();
+                FinishLabAutomatically();
+                if (lab?.LimitFlowInProgress == true || lab?.Finished == true && !lab.Saved) return null;
+                return lab?.Result(profile.LabSessions, profile.LabRecords);
             case "library": return Library();
             case "inspect": return Describe(Gesture.Parse(Text(message, "keys")), Text(message, "fingers"));
             case "shortcut-save": SaveShortcut(message); return Library();
@@ -130,19 +280,54 @@ internal sealed class PracticeService
             case "shortcut-pause": run?.Pause(); return ShortcutState();
             case "shortcut-resume": run?.Resume(); return ShortcutState();
             case "typing-start":
+                if (Text(message, "mode") == MixedTypingRun.SystemMode && !Flag(message, "systemCapture"))
+                    throw new InvalidOperationException("Для упражнения Win/Super требуется захват системных клавиш.");
                 FinishTyping();
-                typing = new TypingRun(Text(message, "mode"), Number(message, "level"), Number(message, "round", -1),
-                    Number(message, "seconds"), profile, Random.Shared);
+                if ((typing?.CanSave == true || mixedTyping?.CanSave == true) && store.Error != null) throw new InvalidOperationException(store.Error);
+                profile = store.Read();
+                if (store.Error != null) throw new InvalidOperationException(store.Error);
+                TrainingProgress.Migrate(profile, DateTime.Now);
+                mixedTyping = null;
+                if (StartMixedTyping(message)) return TypingState(message);
+                string typingMode = Text(message, "mode");
+                typing = new TypingRun(typingMode.Length == 0 ? "Russian" : typingMode, Number(message, "level"), Number(message, "round", -1),
+                    Number(message, "seconds"), profile,
+                    verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
+                    Number(message, "cycles", 1), Flag(message, "infinite"));
+                BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
+            case "typing-continue":
+                // Do not stop/save an attempt that is merely being continued after
+                // a pause in this process. Re-read the atomic persisted checkpoint.
+                profile = store.Read();
+                if (store.Error != null) throw new InvalidOperationException(store.Error);
+                RequireRequestedTypingDraft(message, profile.ClassicTypingDraft);
+                if (MixedTypingRun.NeedsSystemCapture(profile.ClassicTypingDraft) && !Flag(message, "systemCapture"))
+                    throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
+                if (ContinueMixedTyping()) return TypingState(message);
+                mixedTyping = null;
+                typing = TypingRun.Continue(profile.ClassicTypingDraft);
+                BeginTypingOwnership(profile.ClassicTypingDraft, true);
+                return TypingState(message);
+            case "typing-physical": return MixedInputState(message);
             case "typing-key":
-                typing?.Enter(Text(message, "text"));
-                verifyProfile = typing?.Finished == true;
+                if (mixedTyping != null) mixedTyping.Enter(Text(message, "text")); else typing?.Enter(Text(message, "text"));
+                verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
-            case "typing-state": verifyProfile = typing?.Finished == true; break;
-            case "typing-pause": typing?.Pause(); break;
-            case "typing-resume": typing?.Resume(); break;
+            case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
+            case "typing-pause": SuspendTyping(close: false); break;
+            case "typing-suspend": SuspendTyping(); break;
+            case "typing-resume":
+                if (mixedTyping?.Mode == MixedTypingRun.SystemMode && !Flag(message, "systemCapture"))
+                    throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
+                if (mixedTyping != null) mixedTyping.Resume(); else typing?.Resume();
+                break;
             case "typing-stop": FinishTyping(); break;
-            case "typing-result": return typing?.Result(Text(message, "layout"));
+            case "typing-records":
+                return TypingModeRecords.ForCards(profile, Number(message, "level"),
+                    Flag(message, "infinite") ? 0 : Number(message, "cycles", 1),
+                    Number(message, "seconds"), Number(message, "round", -1), Text(message, "layout"));
+            case "typing-result": return mixedTyping?.Result(Text(message, "layout")) ?? typing?.Result(Text(message, "layout"));
             case "ping": return "ok";
             default: throw new ArgumentException("Неизвестная команда.");
         }
@@ -150,29 +335,107 @@ internal sealed class PracticeService
         return TypingState(message);
     }
 
-    private object LabState()
+    private object LabState(bool startBlocked = false)
     {
         if (lab == null) return null;
-        return new { lab.App, lab.Mode, lab.Level, task = lab.Task.Snapshot(), scene = lab.Scene.Snapshot(), held = lab.Held,
-            lab.LastKey, lab.Status, lab.Feedback, lab.Errors, lab.Solved, lab.Block, index = lab.Solved % 20 + 1,
-            lab.Seconds, lab.Remaining, lab.TimeLimit, lab.ActionLimit, lab.Guidance, lab.ShowGuide, lab.Finished, lab.Paused, needsCapture = true,
-            mission = lab.MissionId, phase = lab.PhaseTitle, objectives = lab.Objectives, scenario = lab.ScenarioTitle, scenarioStep = lab.ScenarioStep, scenarioLength = lab.ScenarioLength,
+        return new { lab.App, lab.Mode, lab.Level, desktopProfile = lab.EnvironmentProfile, task = lab.Task.Snapshot(), commandTheory = ConsoleTheory.For(lab.Task, lab.Scene, lab.ShowGuide), scene = lab.Scene.Snapshot(), held = lab.Held,
+            lab.LastKey, lab.Status, feedback = lab.WindowsRecoveryHint() != null ? "recovery" : lab.Feedback,
+            lab.Errors, lab.Solved, lab.Block, index = lab.Solved % 20 + 1,
+            lab.Seconds, lab.Remaining, lab.TimeLimit, lab.ActionLimit, lab.Guidance, lab.ShowGuide, lab.Finished, lab.Paused, lab.Saved, startBlocked, saveError = labSaveError, needsCapture = true,
+            // A time cap may be crossed between polling and serialization.
+            // Never show its decision until capture actually paused.
+            limitDecisionPending = lab.Paused && lab.AwaitingLimitChoice, finishingMission = lab.FinishingMission, limitReached = lab.LimitReached,
+            lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
+            mission = lab.MissionId, phase = lab.PhaseTitle, objectives = lab.Objectives, scenario = lab.ScenarioTitle, scenarioStep = lab.ScenarioStep, scenarioLength = lab.ScenarioLength, scenarioCompletedGoals = lab.ScenarioCompletedGoals,
             guide = !lab.ShowGuide || lab.Task.Keys.Length == 0 ? null : Describe(Gesture.Parse(lab.Task.Keys), "") };
+    }
+
+    private void CheckLabLimit()
+    {
+        if (lab?.AwaitingLimitChoice != true) return;
+        lab.HoldForLimit();
+        if (labLimitCheckpointAttempted) return;
+        labLimitCheckpointAttempted = true;
+        SaveLabCheckpoint();
+    }
+
+    private void FinishLabAutomatically()
+    {
+        // Polling keeps the scene available for retry instead of repeatedly blocking on the same failed write.
+        if (lab?.Finished == true && !labFinishAttempted) FinishLab();
     }
 
     internal void FinishLab()
     {
         if (lab == null || lab.Saved) return;
+        labFinishAttempted = true;
         lab.Pause();
+        lab.HoldForLimit();
         var record = lab.SessionRecord();
-        if (!lab.HasDraft && record.Solved + record.Errors == 0) { lab.MarkSaved(); return; }
+        bool hasOldDraft = profile.LiveDrafts.Any(item => item.App == lab.App && item.Level == lab.Level && item.Guidance == lab.Guidance && LabScene.DesktopEnvironment(item.DesktopEnvironment) == lab.EnvironmentProfile);
+        // An elapsed-only timed session has no credits but its previous
+        // checkpoint must still be retired if this attempt reached its limit.
+        if (!lab.HasDraft && record.Solved + record.Errors == 0 && !lab.LimitAccepted && !(record.Completed && hasOldDraft))
+        { lab.MarkSaved(); return; }
+        SaveLabCheckpoint(lab.LimitFlowInProgress ? null : record);
+        if (store.Error == null) lab.MarkSaved();
+    }
+
+    private (string Window, string Focus, string Line, int Cursor, int Anchor)? TerminalDraftPosition()
+    {
+        var window = lab?.Scene.Active;
+        return window != null && (window.App == "terminal" || window.Focus == "terminal")
+            ? (window.Id, window.Focus, lab.Scene.TerminalInput, window.Cursor, window.Anchor)
+            : null;
+    }
+
+    private void CheckTerminalDraft()
+    {
+        if (terminalDraftDue is long due && Environment.TickCount64 >= due && lab is { Paused: false, Finished: false, HasDraft: true, Saved: false }
+            && !lab.AwaitingLimitChoice)
+            SaveLabCheckpoint();
+    }
+
+    // The profile is atomically replaced before acknowledging a successful save.
+    // Keep immediate scored checkpoints and explicit pause; never write on every edit.
+    private void SaveLabCheckpoint(LabSessionRecord record = null)
+    {
+        terminalDraftDue = null;
+        var pending = lab.Attempts.Skip(persistedLabAttempts).ToArray();
+        var draft = lab.HasDraft ? lab.Draft() : null;
+        if (draft != null) draft.Progress.Revision = Guid.NewGuid().ToString("N");
+        var previousProfile = profile;
+        bool leftPreviousDraft = false;
         Save(current =>
         {
-            current.LiveDrafts.RemoveAll(item => item.App == record.App && item.Level == record.Level && item.Guidance == record.Guidance);
-            if (lab.HasDraft) current.LiveDrafts.Add(lab.Draft());
-            if (record.Solved + record.Errors > 0) LabSessionRecords.Update(current, record);
+            bool SameSlot(LiveDraft item) => item.App == lab.App && item.Level == lab.Level && item.Guidance == lab.Guidance && LabScene.DesktopEnvironment(item.DesktopEnvironment) == lab.EnvironmentProfile;
+            var previousDraft = current.LiveDrafts.LastOrDefault(SameSlot);
+            // Two engines can restore the same durable attempt. Only the one
+            // whose snapshot still matches may add credits to that attempt.
+            if (labCheckpoint != null && (previousDraft == null || (labCheckpoint.Progress != null
+                ? previousDraft.Progress?.Revision != labCheckpoint.Progress.Revision || previousDraft.Progress?.Session != labCheckpoint.Progress.Session
+                : previousDraft.Progress != null || previousDraft.Mission != labCheckpoint.Mission || previousDraft.Trace != labCheckpoint.Trace)))
+                throw new IOException("Занятие уже изменилось в другом окне. Перезапустите тренажёр и продолжите из сохранённой версии.");
+            // A fresh card launch is separate from resuming an existing attempt.
+            // If that slot is already occupied, keep its saved lesson but still
+            // persist new attempts and results. Do not claim a new checkpoint.
+            leftPreviousDraft = preservePreviousLabDraft && labCheckpoint == null && previousDraft != null;
+            if (!leftPreviousDraft)
+            {
+                current.LiveDrafts.RemoveAll(item => SameSlot(item));
+                if (draft != null) current.LiveDrafts.Add(draft);
+            }
+            current.ShortcutHistory.AddRange(pending);
+            TrimShortcutHistory(current);
+            if (record != null && (record.Solved + record.Errors > 0 || lab.LimitAccepted)) LabSessionRecords.Update(current, record);
         });
-        if (store.Error == null) lab.MarkSaved();
+        labSaveError = store.Error;
+        if (labSaveError == null)
+        {
+            persistedLabAttempts += pending.Length;
+            labCheckpoint = leftPreviousDraft ? null : draft;
+        }
+        else profile = previousProfile; // a failed disk write must not expose speculative credits or drafts
     }
 
     private Skill[] Skills() => ShortcutCatalog.All(profile, layout, forward, backward);
@@ -182,16 +445,20 @@ internal sealed class PracticeService
         var history = profile.ShortcutHistory.ToLookup(item => item.Skill);
         return new
         {
-            layout, forward, backward,
+            layout, forward, backward, rightAltMode,
             skills = Skills().Select(skill => new { skill, editable = !skill.BuiltIn, score = ShortcutScore.From(history[skill.Id]) }),
             keyboard = TypingKeyboard.Rows.Select(row => row.Select(cap => new
             {
                 key = ShortcutCatalog.KeyName(cap), cap.Units, cap.Finger, cap.Anchor,
                 en = cap.English, ru = cap.Russian, enShift = cap.EnglishShift, ruShift = cap.RussianShift
             })),
+            keyboardAux = TypingKeyboard.Auxiliary.Select(cap => new
+            {
+                cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
+            }),
             liveSkills = profile.ShortcutHistory.Where(a => a.Mission != null).GroupBy(a => a.Skill).Select(group =>
             {
-                var samples = group.Where(a => a.Independent && !a.Assisted).TakeLast(10).ToArray();
+                var samples = group.Where(a => a.Layout == layout && a.Independent && !a.Assisted).TakeLast(10).ToArray();
                 string id = group.Key[(group.Key.IndexOf('/', 4) + 1)..];
                 var successes = samples.Where(a => a.FirstTry).ToArray();
                 return new { group.Key, title = LabCatalog.Shortcuts.FirstOrDefault(t => t.Id == id)?.Title ?? id.Replace("command/", ""),
@@ -201,13 +468,15 @@ internal sealed class PracticeService
                         && successes.Select(a => a.Session).Distinct().Count() >= 2 };
             }),
             typing = TypingRun.Catalog(profile),
-            typingHistory = profile.Results.Where(item => item.Activity is "LinuxTyping" or "TypingPractice")
+            typingHistory = profile.Results.Where(item => item.Activity is "LinuxTyping" or "TypingPractice" or "TypingMistakeReview")
                 .TakeLast(60).Reverse().Select(item => new
             {
-                item.Lesson, item.Date, item.Speed, item.Accuracy, item.Count, item.Errors, item.Seconds
+                item.Lesson, item.Date, item.Speed, item.Accuracy, accuracyLabel = TypingPrecision.Label(item.Count, item.Errors), item.Count, item.Errors, item.Seconds,
+                sourceId = TypingReviewLedger.HistoryId(item)
             }),
-            profile.ShowKeys, profile.ShowHands, profile.ShowMistakeKey, profile.RightHandChord,
-            profile.KeyboardProfile, profile.FnMode
+            profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands,
+            profile.ShowMistakeKey, profile.RightHandChord,
+            profile.KeyboardProfile, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
         };
     }
 
@@ -239,8 +508,18 @@ internal sealed class PracticeService
         };
     }
 
+    private string RequestedDesktop(JsonElement message, string app = null)
+    {
+        if (!message.TryGetProperty("desktopProfile", out var property))
+            return app == "windows" ? "windows" : LabScene.DesktopEnvironment(profile.LabDesktopEnvironment);
+        if (property.ValueKind == JsonValueKind.String && property.GetString() is string choice && choice is "ubuntu" or "windows")
+            return choice;
+        throw new ArgumentException("Выберите учебную среду Ubuntu или Windows 10.");
+    }
+
     private object Settings(JsonElement message)
     {
+        string savedEnvironment = message.TryGetProperty("desktopProfile", out _) ? RequestedDesktop(message) : null;
         string savedForward = windows && message.TryGetProperty("forward", out _)
             ? WindowsLayoutBinding(Text(message, "forward")) : null;
         string savedBackward = windows && message.TryGetProperty("backward", out _)
@@ -249,6 +528,8 @@ internal sealed class PracticeService
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
             if (message.TryGetProperty("hands", out var hands)) current.ShowHands = hands.GetBoolean();
+            if (message.TryGetProperty("liveKeys", out var liveKeys)) current.LiveShowKeys = liveKeys.GetBoolean();
+            if (message.TryGetProperty("liveHands", out var liveHands)) current.LiveShowHands = liveHands.GetBoolean();
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();
             if (message.TryGetProperty("keyboardProfile", out var keyboardProfile))
             {
@@ -263,6 +544,7 @@ internal sealed class PracticeService
                 current.FnMode = value;
             }
             if (message.TryGetProperty("paired", out var paired)) current.RightHandChord = paired.GetBoolean();
+            if (savedEnvironment != null) current.LabDesktopEnvironment = savedEnvironment;
             if (savedForward != null) current.WindowsLayoutForward = savedForward;
             if (savedBackward != null) current.WindowsLayoutBackward = savedBackward;
         });
@@ -294,13 +576,9 @@ internal sealed class PracticeService
         return new
         {
             keys = gesture.Label,
-            steps = gesture.Chords.Select(chord => chord.Tokens.Select(token =>
-            {
-                string key = ShortcutCatalog.SuggestedSide(token, chord, overrides, profile.RightHandChord);
-                int finger = key == "RCtrl" && ShortcutCatalog.PairOnRight(chord, overrides, profile.RightHandChord)
-                    ? 6 : ShortcutCatalog.Finger(key);
-                return new { token, key, finger = overrides.GetValueOrDefault(key, finger) };
-            })),
+            steps = gesture.Chords.Select(chord => ShortcutCatalog.Guide(chord, overrides, profile.RightHandChord, rightAltMode == "alt")),
+            note = string.Join(" ", gesture.Chords.Select(chord => ShortcutCatalog.AltGuideNote(chord, rightAltMode))
+                .Where(note => note.Length > 0).Distinct()),
             choices = choices.SelectMany(choice => choice).Distinct().Select(key => new
                 { key, finger = overrides.GetValueOrDefault(key, ShortcutCatalog.Finger(key)), custom = overrides.ContainsKey(key) })
         };
@@ -391,18 +669,43 @@ internal sealed class PracticeService
     private void Persist(ShortcutAttempt attempt) => Save(current =>
     {
         current.ShortcutHistory.Add(attempt);
-        if (current.ShortcutHistory.Count > 5000) current.ShortcutHistory.RemoveRange(0, current.ShortcutHistory.Count - 5000);
+        TrimShortcutHistory(current);
     });
+
+    private static void TrimShortcutHistory(StudioProfile current)
+    {
+        if (current.ShortcutHistory.Count > 5000) current.ShortcutHistory.RemoveRange(0, current.ShortcutHistory.Count - 5000);
+    }
 
     internal void FinishTyping()
     {
+        if (mixedTyping != null) { FinishMixedTyping(); return; }
         typing?.Pause();
         if (typing?.CanSave != true) return;
-        Save(typing.Save);
-        if (store.Error == null) typing.Saved();
+        if (SaveTypingOutcome(typing.AttemptId, typing.Save)) typing.Saved();
     }
 
-    private object TypingState(JsonElement message) => typing?.State(Text(message, "layout") == "RU" ? "RU" : "EN");
+    internal void SuspendTyping(bool close = true)
+    {
+        if (review != null)
+        {
+            // Normal window shutdown reaches this path after stdin EOF. A failed
+            // checkpoint has already preserved the previous complete XML on disk.
+            try { PersistReview(pause: true, force: true); }
+            catch (InvalidOperationException) when (close) { }
+            return;
+        }
+        if (mixedTyping != null) { SuspendMixedTyping(); return; }
+        typing?.Pause();
+        if (typing == null || typing.IsSaved) return;
+        if (typing.HasFiniteDraft)
+        {
+            SaveTypingCheckpoint(typing.Checkpoint());
+        }
+        else if (typing.Finished || close && typing.CycleCount == 0) FinishTyping();
+    }
+
+    private object TypingState(JsonElement message) => mixedTyping?.State(Text(message, "layout")) ?? typing?.State(Text(message, "layout") == "RU" ? "RU" : "EN");
 
     private void Save(Action<StudioProfile> change)
     {

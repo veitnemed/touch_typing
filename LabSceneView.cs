@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Windows.Media.Imaging;
@@ -9,12 +10,13 @@ using System.Windows.Automation.Peers;
 
 namespace TouchTypingStudio
 {
-    internal sealed class LabSceneView : FrameworkElement
+    internal sealed partial class LabSceneView : FrameworkElement
     {
         private Data scene = Data.Empty;
         private string classApp = "ubuntu";
         private DrawingContext context;
-        private readonly Typeface regular = new Typeface("Segoe UI");
+        private readonly Dictionary<string, double> fieldScroll = new Dictionary<string, double>();
+        private readonly Typeface regular = LiveUiFont.Typeface(FontWeights.Normal);
         private readonly Typeface mono = new Typeface("Consolas");
         private const double WidthUnits = 1200, HeightUnits = 520;
 
@@ -22,15 +24,151 @@ namespace TouchTypingStudio
         { return new FrameworkElementAutomationPeer(this); }
 
         internal LabSceneView() { ClipToBounds = true; MinHeight = 180; }
+        internal bool WitnessPythonEditor { get; set; }
+
+        private static string QaCodeHash(string text)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(text)))
+                    .Replace("-", "").ToLowerInvariant();
+        }
+
+        internal string PythonEditorWitness(Data snapshot, Data editor)
+        {
+            if (!WitnessPythonEditor) return "";
+            if (editor == null) return "";
+            var tabs = editor.Items("tabs").ToArray();
+            var active = tabs.ElementAtOrDefault(Math.Max(0, editor.I("activeTab"))) ?? Data.Empty;
+            var disk = snapshot.D("terminal").Items("files").ToDictionary(item => item.S("path"), item => item.S("content"));
+            string file, content;
+            string tabState = string.Join("|", tabs.Select(item => {
+                string title = item.S("title");
+                string url = item.S("url");
+                string saved;
+                var found = disk.TryGetValue(url, out saved);
+                if (!found && !url.StartsWith("/", StringComparison.Ordinal))
+                    found = disk.TryGetValue("/home/student/project/" + url, out saved);
+                return title + "," + QaCodeHash(item.S("body")) + "," + QaCodeHash(item.S("savedBody")) +
+                    "," + (found ? QaCodeHash(saved) : "-");
+            }));
+            file = active.S("title");
+            content = QaCodeHash(editor.S("body"));
+            return editor.S("focus") + ";" + file + ";" + editor.I("bodyAnchor") + ";" + editor.I("bodyCursor") + ";" +
+                content + ";" + QaCodeHash(active.S("savedBody")) + ";" + editor.S("input") + ";" +
+                string.Join(",", editor.Items("matches").Select(item => item.Integer().ToString(CultureInfo.InvariantCulture))) +
+                ";" + tabState;
+        }
+
+        internal string BrowserPracticeWitness(Data snapshot)
+        {
+            var active = snapshot.Items("windows").FirstOrDefault(item => item.B("active"));
+            // The ordinary Chrome course uses the reference browser, not the browser-practice renderer.
+            if (active == null || (!active.B("browserPractice") &&
+                active.S("app") != "chrome" && active.S("app") != "code")) return "";
+            return string.Join("|", new[] { active.S("app"), active.S("url"), active.S("focus"), active.S("input"),
+                snapshot.S("clipboard"), active.S("projectName"),
+                string.Join(";", active.Items("entries").Select(item => item.S("path"))),
+                string.Join(";", active.Items("savedBookmarks").Select(item => item.Value())),
+                active.I("item", -1).ToString(CultureInfo.InvariantCulture) });
+        }
+
         internal void Update(Data next, string app = "ubuntu")
         {
             scene = next;
             classApp = app;
             System.Windows.Automation.AutomationProperties.SetName(this,
-                (app == "chrome" ? "Учебный Chrome" : app == "code" ? "Учебный VS Code" : "Учебный рабочий стол Ubuntu") +
+                (scene.S("desktopStyle") == "win10" ? "Учебный рабочий стол Windows 10. " + Windows10StateDescription() :
+                app == "chrome" ? "Учебный Chrome" : app == "code" ? "Учебный VS Code" : "Учебный рабочий стол Ubuntu") +
                 ". Раскладка " + scene.S("layout") + ". " +
-                string.Join(". ", scene.Items("windows").Where(w => w.B("active")).Select(w => w.S("title") + ". " + w.S("status"))));
+                string.Join(". ", scene.Items("windows").Where(w => w.B("active")).Select(w => w.S("title") + ". " + w.S("status"))) +
+                (scene.B("gnomeWindows") ? ". Окна: " + string.Join("; ", scene.Items("windows").Select(w =>
+                    w.S("app") + "=" + w.S("state") + (w.B("active") ? "*" : ""))) : "") +
+                (scene.S("gnomePractice") == "workspaces" ? ". Рабочий стол " + (scene.I("workspace") + 1) +
+                    " из " + scene.I("workspaceCount") + ". Размещение: " + string.Join("; ", scene.Items("windows").Select(w =>
+                        w.S("app") + "@" + (w.I("workspace") + 1))) : "") +
+                (scene.S("gnomePractice") == "same-app" && scene.B("switcher") ? ". Переключатель: " +
+                    string.Join("; ", scene.Items("switchChoices").Select(item =>
+                        scene.Items("windows").FirstOrDefault(w => w.S("id") == item.Value())).Where(w => w != null)
+                        .Select(w => w.S("url").Split('/').Last())) : ""));
             System.Windows.Automation.AutomationProperties.SetHelpText(this, scene.S("terminalInput"));
+            var shell = scene.D("terminal");
+            var terminal = scene.Items("windows").FirstOrDefault(w => w.B("active") &&
+                (w.S("app") == "terminal" || w.S("focus") == "terminal" || w.S("focus") == "reverse-search"));
+            // The drawn terminal has no native text control. Expose the same request and
+            // measured free space to accessibility clients as are shown on the screen.
+            if (terminal != null)
+            {
+                var capacity = shell.Items("output").Select(item => item.Value()).Where(line =>
+                    line.StartsWith("Размер архива:") || line.StartsWith("Проверен диск ")).ToArray();
+                if (capacity.Length > 0) System.Windows.Automation.AutomationProperties.SetName(this,
+                    System.Windows.Automation.AutomationProperties.GetName(this) + ". " + string.Join(". ", capacity));
+            }
+            var editor = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "code");
+            var fileSearch = scene.Items("windows").FirstOrDefault(w => w.B("active") && HasFilesSearch(w));
+            string fieldStatus = terminal != null ? "cursor:" + terminal.I("cursor", -1).ToString(CultureInfo.InvariantCulture) :
+                editor == null ? "" : "editor:" + editor.S("focus") + ":" + editor.I("bodyCursor", -1).ToString(CultureInfo.InvariantCulture);
+            if (terminal != null && shell.B("followingLog"))
+                fieldStatus += shell.B("logIncidentArrived") ? " · Журнал обновляется, новая ошибка получена" : " · Журнал обновляется";
+            if (editor != null && editor.D("sourceControl").Exists && editor.S("focus") != "terminal" &&
+                (editor.S("focus") == "changes" || editor.S("focus") == "scm-message" || editor.S("focus") == "scm-menu"))
+            {
+                var git = editor.D("sourceControl");
+                fieldStatus = "Git · " + git.S("branch") + "; индекс: " +
+                    string.Join(", ",git.Items("changes").Where(c=>c.B("staged")).Select(c=>c.S("path"))) +
+                    "; рабочие изменения: " + string.Join(", ",git.Items("changes").Where(c=>!c.B("staged")).Select(c=>c.S("path"))) +
+                    "; последний локальный коммит: " + git.S("lastCommit") + "; фокус: " + editor.S("focus");
+            }
+            System.Windows.Automation.AutomationProperties.SetItemStatus(this, fieldStatus);
+            if (fileSearch != null)
+            {
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, FilesSearchDescription(fileSearch));
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, fileSearch.S("focus") == "file-search"
+                    ? "Поле ввода запроса в фокусе" : "Список найденных файлов в фокусе");
+            }
+            else if (terminal == null && editor != null)
+            {
+                string focus = editor.S("focus");
+                string description = editor.B("explorerActions") && (focus == "file-name" || focus == "explorer") ?
+                    ExplorerDescription(editor) : focus == "code-problems" || focus == "code-quick-fix" ?
+                    (focus == "code-problems" ? "Проблемы: " : "Быстрые исправления: ") +
+                    string.Join("; ", editor.Items("entries").Select(item => item.S("title"))) : focus == "symbol-references" ?
+                    "Использования: " + string.Join("; ", editor.Items("entries").Select(item => item.S("title"))) :
+                    focus == "project-search" ? "Поиск по проекту: " + editor.S("input") :
+                    focus == "project-results" ? "Поиск «" + editor.S("projectSearchQuery") + "»: " +
+                    string.Join("; ", editor.Items("entries").Select(item => item.S("title"))) :
+                    focus == "symbol-rename" ? "Переименовать символ: " + editor.S("input") :
+                    focus == "body" && editor.D("notebook").Exists ? editor.S("url").Split('/').Last() + " · " + editor.S("notebookDescription") + " " + NbA11y :
+                    editor.Items("tabs").Skip(Math.Max(0, editor.I("activeTab"))).Select(item => item.S("title")).FirstOrDefault();
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, description ?? "");
+            }
+            else if (terminal == null)
+            {
+                var files = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "files");
+                if (files != null)
+                    System.Windows.Automation.AutomationProperties.SetHelpText(this, FilesLocationDescription(files));
+            }
+            var history = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("url") == "chrome://history");
+            if (history != null)
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, ChromeHistoryAccessible(history));
+            var tabTool = scene.Items("windows").FirstOrDefault(w => w.B("active") &&
+                (w.D("tabSearch").Exists || w.D("sourceReview").Exists));
+            if (tabTool != null)
+                System.Windows.Automation.AutomationProperties.SetHelpText(this,ChromeTabAccessible(tabTool));
+            else if (history == null)
+            {
+                var activeBrowser = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "chrome");
+                if (activeBrowser != null)
+                    System.Windows.Automation.AutomationProperties.SetHelpText(this,
+                        "Открытая вкладка Chrome. " + activeBrowser.Items("tabs").Skip(activeBrowser.I("activeTab"))
+                            .Select(t => t.S("title")).FirstOrDefault());
+            }
+            // A scene may use both existing QA witnesses while switching from
+            // Chrome to the editor. Expose only the currently active surface.
+            bool witnessBrowser = Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_BROWSER_CLONE") == "1";
+            if (WitnessPythonEditor && (editor != null || !witnessBrowser))
+                System.Windows.Automation.AutomationProperties.SetItemType(this, PythonEditorWitness(scene, editor));
+            else if (witnessBrowser)
+                System.Windows.Automation.AutomationProperties.SetItemType(this, BrowserPracticeWitness(scene));
             InvalidateVisual();
         }
 
@@ -38,33 +176,53 @@ namespace TouchTypingStudio
         {
             if (ActualWidth < 1 || ActualHeight < 1) return;
             context = dc;
-            if ((classApp == "chrome" || classApp == "code") && !scene.B("overview") && !scene.B("showDesktop") && !scene.B("switcher") &&
-                scene.Items("windows").Any(item => item.B("active") && item.S("app") == classApp && item.S("state") != "minimized"))
+            notebookHits.Clear();
+            notebookTarget = null;
+            notebookMenuVisible = false;
+            ExplorerStartFrame();
+            NotebookStartFrame(1, 0, 0);
+            bool immersive = (classApp == "chrome" || classApp == "code") && NotebookInteractionClear() &&
+                scene.Items("windows").Any(item => item.B("active") && item.S("app") == classApp && item.S("state") != "minimized");
+            bool windowsImmersive = immersive && (classApp == "chrome" || classApp == "code" && scene.Items("windows").Any(
+                item => item.B("active") && item.S("app") == "code" && item.D("notebook").Exists));
+            if (scene.S("desktopStyle") == "win10" && !windowsImmersive)
+            {
+                DrawSimulatedWindows10(dc);
+                context = null;
+                return;
+            }
+            if (immersive)
             {
                 DrawImmersive(dc);
                 context = null;
                 return;
             }
             double scale = Math.Min(ActualWidth / WidthUnits, ActualHeight / HeightUnits);
+            NotebookStartFrame(scale, (ActualWidth - WidthUnits * scale) / 2, (ActualHeight - HeightUnits * scale) / 2);
             dc.PushTransform(new TranslateTransform((ActualWidth - WidthUnits * scale) / 2, (ActualHeight - HeightUnits * scale) / 2));
             dc.PushTransform(new ScaleTransform(scale, scale));
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, WidthUnits, HeightUnits), 10, 10));
-            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(44, 22, 56), Color.FromRgb(96, 37, 60), 30), null,
-                new Rect(0, 0, WidthUnits, HeightUnits));
-            dc.DrawGeometry(Ui.Brush("#732E4B"), null, Geometry.Parse("M0,520 L500,70 L900,520Z"));
-            dc.DrawGeometry(Ui.Brush("#4A2340"), null, Geometry.Parse("M1200,50 L580,520 L1200,520Z"));
+            DrawUbuntuGrayWallpaper(dc);
             Rectangle(0, 0, 1200, 28, "#151519");
             Text("●  Обзор", 15, 6, 11, "#EEEEF0");
-            Text("Ubuntu  ·  учебный рабочий стол", 469, 6, 11, "#CCCCD4");
+            Text(scene.S("gnomePractice") == "workspaces" ? "Ubuntu  ·  рабочий стол " +
+                (scene.I("workspace") + 1) + " из " + scene.I("workspaceCount") : "Ubuntu  ·  учебный рабочий стол",
+                469, 6, 11, "#CCCCD4");
             Text(scene.S("layout", "EN").ToLowerInvariant() + "    ◉    ◖)    ▰", 1080, 6, 11, "#E5E5E8");
             var windows = scene.Items("windows").Where(w => w.S("state") != "closed" && w.S("state") != "minimized" &&
                 w.I("workspace") == scene.I("workspace")).OrderBy(w => w.B("active") ? 1 : 0).ToArray();
             if (scene.B("showDesktop")) windows = new Data[0];
+            else if (scene.B("gnomeWindows"))
+            {
+                var front = windows.LastOrDefault(w => w.B("active"));
+                windows = front != null && (front.S("state") == "maximized" || front.S("state") == "fullscreen")
+                    ? new[] { front } : windows.Skip(Math.Max(0, windows.Length - 2)).ToArray();
+            }
             else windows = ForegroundWindows(windows);
             int index = 0;
             foreach (var window in windows)
             {
-                Rect bounds = Bounds(window, index++);
+                Rect bounds = Bounds(window, index++, scene.B("gnomeWindows"));
                 DrawWindow(window, bounds);
             }
             if (windows.Length == 0)
@@ -82,29 +240,30 @@ namespace TouchTypingStudio
 
         private void DrawImmersive(DrawingContext dc)
         {
-            double scale = ActualWidth / WidthUnits;
+            double width = Math.Max(classApp == "chrome" ? 350 : 420, ActualWidth);
+            double scale = ActualWidth / width;
             double height = ActualHeight / scale;
+            NotebookStartFrame(scale, 0, 0);
             dc.PushTransform(new ScaleTransform(scale, scale));
-            dc.PushClip(new RectangleGeometry(new Rect(0, 0, WidthUnits, height)));
-            Rectangle(0, 0, WidthUnits, height, classApp == "chrome" ? "#F8FAFC" : "#1E1E1E");
+            dc.PushClip(new RectangleGeometry(new Rect(0, 0, width, height), 10, 10));
+            Rectangle(0, 0, width, height, classApp == "chrome" ? ChromeTray : CodeCanvas);
             var candidates = scene.Items("windows").Where(w =>
                 (w.S("app") == classApp || classApp == "code" && w.S("app") == "vscode") &&
                 w.S("state") != "closed" && w.S("state") != "minimized").ToArray();
             var window = candidates.FirstOrDefault(w => w.B("active")) ?? candidates.FirstOrDefault();
             if (window != null)
             {
-                // Hide the simulated Ubuntu title bar while preserving the app's own tabs and tools.
-                DrawWindow(window, new Rect(0, -29, WidthUnits, height + 29));
+                DrawWindow(window, new Rect(0, 0, width, height));
             }
             else
             {
                 Text(classApp == "chrome" ? "Chrome закрыт" : "VS Code закрыт", 75, height * .35, 30,
-                    classApp == "chrome" ? "#2F4055" : "#E2E2E2", 1050);
+                    classApp == "chrome" ? ChromeText : "#E2E2E2", 1050);
                 Text("Откройте приложение сочетанием из задания.", 75, height * .35 + 48, 16,
-                    classApp == "chrome" ? "#5F6C7C" : "#A8B0BB", 1050);
+                    classApp == "chrome" ? ChromeIcon : "#A8B0BB", 1050);
             }
             if (scene.B("switcher")) DrawSwitcher();
-            if (scene.B("screenshot")) DrawScreenshot(height);
+            if (scene.B("screenshot")) DrawScreenshot(height, width);
             dc.Pop();
             dc.Pop();
         }
@@ -128,13 +287,19 @@ namespace TouchTypingStudio
             return behind == null ? new[] { active } : new[] { behind, active };
         }
 
-        private static Rect Bounds(Data window, int index)
+        private static Rect Bounds(Data window, int index, bool stableNormal = false)
         {
             string state = window.S("state");
             if (state == "fullscreen" || state == "full") return new Rect(0, 28, 1200, 492);
             if (state == "maximized" || state == "max") return new Rect(57, 34, 1135, 477);
             if (state == "left" || state == "snapped-left") return new Rect(61, 36, 565, 472);
             if (state == "right" || state == "snapped-right") return new Rect(627, 36, 565, 472);
+            if (stableNormal)
+            {
+                int slot = Math.Max(0, Math.Min(1, window.I("normalSlot")));
+                return new Rect(61 + 1130 * .28 * (.15 + .7 * slot), 36 + 472 * .2 * (.24 + .52 * slot),
+                    1130 * .72, 472 * .8);
+            }
             return window.B("active") ? new Rect(112, 50, 1035, 438) : new Rect(79 + index * 18, 40 + index * 12, 980, 430);
         }
 
@@ -152,148 +317,490 @@ namespace TouchTypingStudio
 
         private void DrawWindow(Data window, Rect bounds)
         {
+            NotebookWindow(bounds);
             context.PushTransform(new TranslateTransform(bounds.X, bounds.Y));
             context.PushClip(new RectangleGeometry(new Rect(0, 0, bounds.Width, bounds.Height), 8, 8));
             Rounded(0, 0, bounds.Width, bounds.Height, "#252527", 8);
             string app = window.S("app");
+            if (app == "code" || app == "vscode")
+            {
+                DrawCodeTitle(window, bounds.Width);
+                DrawCode(window, bounds.Width, bounds.Height);
+                context.Pop(); context.Pop();
+                return;
+            }
+            if (app == "files")
+            {
+                var width = bounds.Width;
+                Rectangle(0, 0, width, 29, window.B("active") ? "#F6F4F2" : "#ECEAE7");
+                DrawFilesCaption(window, width);
+                Text("−    □", width - 76, 5, 12, "#5D5C59");
+                Rounded(width - 25, 5, 18, 18, "#E3E0DD", 9);
+                Text("×", width - 21, 4, 14, "#454441");
+                DrawFiles(window, width, bounds.Height);
+                context.Pop(); context.Pop();
+                return;
+            }
+            if (app == "chrome")
+            {
+                DrawChrome(window, bounds.Width, bounds.Height);
+                context.Pop(); context.Pop();
+                return;
+            }
             Rectangle(0, 0, bounds.Width, 29, window.B("active") ? "#303034" : "#28282C");
-            Text(window.S("title", AppTitle(app)), 14, 7, 11, "#D8D8DF");
+            Text(window.S("title", AppTitle(app)), 14, 7, 11, "#F6F1FF");
             Text("—       □", bounds.Width - 89, 5, 12, "#C6C6CE");
             Rounded(bounds.Width - 26, 5, 18, 18, "#D75636", 9);
             Text("×", bounds.Width - 22, 3, 15, "#FFFFFF");
-            double w = bounds.Width, h = bounds.Height;
-            if (app == "chrome") DrawChrome(window, w, h);
-            else if (app == "code" || app == "vscode") DrawCode(window, w, h);
-            else if (app == "terminal") DrawTerminal(window, w, h);
-            else DrawFiles(window, w, h);
+            if (app == "terminal") DrawTerminal(window, bounds.Width, bounds.Height);
+            else DrawFiles(window, bounds.Width, bounds.Height);
             context.Pop(); context.Pop();
         }
 
         private void DrawChrome(Data window, double w, double h)
         {
-            Rectangle(0, 29, w, h - 29, "#F8FAFC");
-            Rectangle(0, 29, w, 35, "#292C34");
             var tabs = window.Items("tabs").ToArray();
-            double tabWidth = Math.Min(200, (w - 65) / Math.Max(1, tabs.Length));
-            for (int i = 0; i < tabs.Length; i++)
-            {
-                Rounded(7 + i * tabWidth, 35, tabWidth - 4, 29,
-                    i == window.I("activeTab") ? "#414652" : "#2C3039", 7);
-                Text("◉", 16 + i * tabWidth, 42, 10, "#80BCDF");
-                Text(tabs[i].S("title", "Новая вкладка"), 33 + i * tabWidth, 42, 11, "#E7EAF1", tabWidth - 53);
-                Text("×", tabWidth - 15 + i * tabWidth, 40, 12, "#A4ACBC");
-            }
-            Text("+", 17 + tabs.Length * tabWidth, 38, 20, "#C2C9D6");
-            Rectangle(0, 64, w, 38, "#414652");
-            Text("‹   ›   ⟳", 13, 71, 17, "#CDD5E2");
-            Rounded(95, 70, w - 142, 26, window.S("focus") == "url" ? "#D8E9FD" : "#252A34", 13);
-            Field(window.S("focus") == "url" ? window.S("input") : window.S("url"), window, 109, 76, w - 180, 12,
-                window.S("focus") == "url" ? "#1F3E5F" : "#D4DCEB", 0, window.S("focus") == "url");
-            Text("⋮", w - 24, 68, 21, "#D6DDE9");
-            double left = Math.Max(28, w * .075);
+            double pageTop = DrawChromeTop(window, w, tabs);
+            Rectangle(0, pageTop, w, h - pageTop, "#F8F9FB");
             double pageScale = window.N("zoom", 100) / 100;
-            string body = window.S("body");
             var active = tabs.ElementAtOrDefault(window.I("activeTab"));
+            string url = window.S("url");
+            string body = window.S("body");
             if (body.Length == 0 && active != null) body = active.S("body");
-            Text(active == null ? "Рабочие материалы" : active.S("title", "Рабочие материалы"), left, 122, 25 * pageScale, "#202A3B", w - left * 2);
-            Text(window.S("url"), left, 159, 11, "#52657C", w - left * 2);
-            Rectangle(left, 185, Math.Max(10, w - left * 2), 1, "#E1E7EF");
-            int offset = 0;
-            double lineY = 194;
-            foreach (string line in body.Split('\n'))
+            string title = active == null ? "Рабочие материалы" : active.S("title", "Рабочие материалы");
+            var entries = window.Items("entries").ToArray();
+            bool manager = url == "chrome://downloads" || url == "chrome://bookmarks";
+            bool searchHome = url == "https://www.google.com/" || url == "about:blank";
+            bool searchResults = url.StartsWith("https://www.google.com/search?q=", StringComparison.Ordinal);
+            string status = window.S("status");
+            bool showStatus = status.Length > 0 && status != "Готово";
+            double bottom = h - (showStatus ? 24 : url == "chrome://history" ? 0 : 8);
+            if (window.D("sourceReview").Exists)
+                DrawChromeSourceReview(window, w, pageTop, bottom);
+            else if (url == "chrome://history")
+                DrawChromeHistory(window, w, pageTop, bottom, entries);
+            else if (searchHome || searchResults)
+                DrawSearchPage(window, w, pageTop, bottom, searchHome, body, entries, pageScale);
+            else if (manager)
+                DrawBrowserManager(window, w, pageTop, bottom, url, entries, pageScale);
+            else
+                DrawBrowserDocument(window, w, pageTop, bottom, url, title, body, entries, pageScale);
+            if (window.S("focus") == "find")
             {
-                Field(line, window, left, lineY, w - left * 2, 14 * pageScale, "#34445D", offset,
-                    window.I("bodyAnchor") != window.I("bodyCursor"), true);
-                lineY += 22 * pageScale; offset += line.Length + 1;
+                double boxWidth = Math.Min(323, w - 24), left = w-boxWidth-12, findTop = pageTop+3;
+                Rounded(left, findTop, boxWidth, 38, "#303134", 6);
+                bool editingFind = window.S("focus") == "find";
+                DrawChromeMark("search",left+8,findTop+11,14,ChromeIcon,"#303134");
+                Field(editingFind ? window.S("input") : window.S("find"), window, left+29, findTop+10, boxWidth-86,
+                    13, "#FFFFFF", 0, editingFind && window.B("active"), scrollKey: "find:" + window.S("id"), face: regular);
+                Text("↑  ↓  ×", left+boxWidth-57, findTop+9, 13, ChromeIcon);
             }
-            lineY += 15;
-            int index = 0;
-            foreach (var entry in window.Items("entries"))
+            if (showStatus)
             {
-                if (lineY + 22 > h - 24) break;
-                if (index == window.I("item", -1) && window.S("focus") == "body")
-                    Rounded(left - 7, lineY - 4, Math.Min(440, w - left * 2), 28, "#D8E8FF", 5);
-                Text(entry.S("title"), left, lineY, 14 * pageScale, "#205496", w - left * 2);
-                lineY += 33 * pageScale; index++;
+                Rectangle(0, h - 24, w, 24, ChromePill);
+                Text(status, 10, h - 19, 11, ChromeText, w - 20);
             }
-            if (window.B("bookmarks"))
+            DrawChromeTabSearch(window, w, Math.Min(pageTop,42), h);
+        }
+
+        private void DrawSearchPage(Data window, double width, double top, double bottom, bool home,
+            string query, Data[] entries, double scale)
+        {
+            const string ink = "#202124", muted = "#5F6368";
+            Rectangle(0, top, width, bottom - top, "#FFFFFF");
+            double pad = Math.Min(36, width * .075);
+            if (home)
             {
-                Rectangle(0, 101, w, 25, "#E5EAF0");
-                Text("☆  Python    ☆  piling-main    ☆  Ubuntu", 15, 107, 10, "#43566D");
+                double logoSize = bottom - top < 300 ? 49 : 64;
+                Text("Учебный поиск", width - 124, top + 12, 11, muted, 110);
+                double logoY = top + Math.Max(22, Math.Min(74, (bottom - top - 133) * .35));
+                DrawGoogleWordmark(width / 2, logoY, logoSize * Math.Min(1.18, scale), true);
+                double barWidth = Math.Min(584, width - pad * 2);
+                double barX = (width - barWidth) / 2;
+                double barY = logoY + (logoSize + 20) * Math.Min(1.18, scale);
+                AddChromeSurfaceHit(window,new Rect(barX,barY,barWidth,44),"page-search","Введите поисковый запрос");
+                DrawSearchBar(barX, barY, barWidth, "Поиск в Google", false);
+                DrawBrowserCentered("Начните поиск в адресной строке: Ctrl+L", width / 2, barY + 54, 12, muted, barWidth);
+                if (bottom - barY > 106)
+                {
+                    Rectangle(0, bottom - 32, width, 32, "#F1F3F4");
+                    Text("Учебная копия · Интернет не используется", pad, bottom - 24, 11, muted, width - pad * 2);
+                }
+                return;
             }
-            if (window.S("find").Length > 0 || window.S("focus") == "find")
+
+            double left = width >= 700 ? 133 : pad;
+            double barWidthResults = Math.Min(612, width - left - pad);
+            if (width >= 700) DrawGoogleWordmark(pad, top + 14, 22, false);
+            AddChromeSurfaceHit(window,new Rect(left,top+9,barWidthResults,40),"page-search","Изменить поисковый запрос");
+            DrawSearchBar(left, top + 9, barWidthResults, query, true);
+            Text("Все", left + 4, top + 55, 12, ink, 66);
+            Text("Учебный поиск", left + 45, top + 55, 11, muted, barWidthResults - 45);
+            Rectangle(0, top + 76, width, 1, "#EBEDF0");
+            Rectangle(left + 4, top + 74, 24, 2, ink);
+            double firstY = top + 86;
+            if (entries.Length == 0)
             {
-                Rounded(w - 337, 104, 323, 41, "#343A45", 5);
-                Text("⌕  " + (window.S("focus") == "find" ? window.S("input") : window.S("find")), w - 321, 116, 12, "#FFFFFF", 240);
-                Text("↑  ↓  ×", w - 79, 115, 13, "#CFD7E8");
+                Text("По этому запросу ничего не найдено", left, firstY + 6, 16, ink, barWidthResults);
+                Text("Проверьте слова в запросе или попробуйте другой.", left, firstY + 34, 13, muted, barWidthResults);
+                return;
             }
-            if (window.S("status").Length > 0)
+
+            double pitch = Math.Min(84, Math.Max(46, (bottom - firstY) / Math.Min(3, entries.Length)));
+            int visible = Math.Max(1, (int)Math.Floor((bottom - firstY + 3) / pitch));
+            int selected = window.I("item", -1);
+            int start = Math.Max(0, selected - visible + 1);
+            for (int i = start; i < entries.Length && i < start + visible; i++)
             {
-                Rectangle(0, h - 23, w, 23, "#ECF0F6");
-                Text(window.S("status"), 12, h - 18, 10, "#4B607B", w - 30);
+                Data entry = entries[i];
+                double rowY = firstY + (i - start) * pitch;
+                AddChromeSurfaceHit(window,new Rect(left,rowY,barWidthResults,Math.Max(1,Math.Min(pitch-2,bottom-rowY))),
+                    "search-result","Открыть: "+entry.S("title"),i);
+                bool hasFocus = selected == i && window.S("focus") == "body";
+                if (hasFocus)
+                {
+                    Rounded(left - 8, rowY - 3, barWidthResults + 12, pitch - 2, "#E9F1FD", 8);
+                    Rectangle(left - 8, rowY + 3, 2, pitch - 14, "#1A73E8");
+                }
+                string path = entry.S("path");
+                string host = BrowserHost(path);
+                Rounded(left + 1, rowY + 2, 22, 22, "#E9EEF6", 11);
+                DrawBrowserCentered(host.Length > 0 ? host.Substring(0, 1).ToUpperInvariant() : "↗",
+                    left + 12, rowY + 5, 11, "#36567D", 20);
+                Text(BrowserShortAddress(path), left + 33, rowY + 3, 11, muted, barWidthResults - 33);
+                Text(entry.S("title"), left, rowY + 23, Math.Min(22, 18 * scale),
+                    "#1A0DAB", barWidthResults);
+                string detail = entry.S("detail");
+                if (detail.Length == 0)
+                    detail = host == "github.com" ? "Исходный код, документация и выпуски проекта." :
+                        host == "docs.python.org" ? "Руководство и справочные материалы по Python." :
+                        path == "https://practice.local/tutorials/touch-typing" ? "Советы и упражнения для слепой печати." : "";
+                if (pitch >= 64 && detail.Length > 0)
+                    Text(detail, left, rowY + 49, 12, "#4D5156", barWidthResults);
             }
+        }
+
+        private void DrawSearchBar(double x, double y, double width, string value, bool active)
+        {
+            Rounded(x, y, width, 39, active ? "#DADCE0" : "#DFE1E5", 20);
+            Rounded(x + 1, y + 1, width - 2, 37, "#FFFFFF", 19);
+            Text("⌕", x + 14, y + 7, 18, "#70757A", 22);
+            Text(value, x + 43, y + 10, 14, active ? "#202124" : "#5F6368", width - 60);
+        }
+
+        private void DrawGoogleWordmark(double x, double y, double size, bool centered)
+        {
+            const string word = "Google";
+            string[] colors = { "#4285F4", "#EA4335", "#FBBC05", "#4285F4", "#34A853", "#EA4335" };
+            var wordmark = new FormattedText(word, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Medium,
+                    FontStretches.Normal), size, Ui.Brush(colors[0]), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            for (int i = 1; i < word.Length; i++)
+                wordmark.SetForegroundBrush(Ui.Brush(colors[i]), i, 1);
+            context.DrawText(wordmark, new Point(centered ? x - wordmark.Width / 2 : x, y));
+        }
+
+        private void DrawBrowserCentered(string value, double center, double y, double size, string color, double width)
+        {
+            if (width <= 0) return;
+            var formatted = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                regular, size, Ui.Brush(color), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            formatted.MaxTextWidth = width;
+            formatted.MaxLineCount = 1;
+            formatted.Trimming = TextTrimming.CharacterEllipsis;
+            formatted.TextAlignment = TextAlignment.Center;
+            context.DrawText(formatted, new Point(center - width / 2, y));
+        }
+
+        private static string BrowserHost(string value)
+        {
+            Uri uri;
+            return Uri.TryCreate(value, UriKind.Absolute, out uri) ? uri.Host : "";
+        }
+
+        private static string BrowserShortAddress(string value)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(value, UriKind.Absolute, out uri) || uri.Host.Length == 0) return value;
+            string path = uri.AbsolutePath.Trim('/');
+            return path.Length == 0 ? uri.Host : uri.Host + "  ›  " + path.Replace("/", "  ›  ");
+        }
+
+        private void DrawBrowserManager(Data window, double width, double top, double bottom, string url,
+            Data[] entries, double scale)
+        {
+            string heading = url == "chrome://bookmarks" ? "Закладки" : "Загрузки";
+            Rectangle(0, top, width, bottom - top, "#F3F6FC");
+            Rectangle(0, top, width, 46, "#DCE7FC");
+            Text("☰", 18, top + 13, 16, "#29466B", 23);
+            Text(heading, 54, top + 12, 18, "#202124", 170);
+            double panelWidth = Math.Min(650, width - 38), panelLeft = (width - panelWidth) / 2;
+            double y = top + 58, pitch = Math.Min(55, Math.Max(38, 46 * scale));
+            if (entries.Length == 0)
+            {
+                Text("Пока ничего нет", panelLeft + 16, y + 11, 14, "#5F6368", panelWidth - 32);
+                return;
+            }
+            int visible = Math.Max(1, (int)((bottom - y) / pitch));
+            int selected = window.I("item", -1);
+            if (url == "chrome://downloads" && entries.Any(e => e.S("kind") == "reveal"))
+            {
+                int[] files = Enumerable.Range(0, entries.Length).Where(i => entries[i].S("kind") == "file").ToArray();
+                int current = Array.FindIndex(files, i => selected == i || selected == i + 1);
+                int first = Math.Max(0, current - visible + 1);
+                foreach (int i in files.Skip(first).Take(visible))
+                {
+                    double bw = Math.Min(148, panelWidth * .43), bx = panelLeft + panelWidth - bw - 8;
+                    Rounded(panelLeft, y, panelWidth, pitch-3, "#FFFFFF", 8);
+                    if (selected == i) Rounded(panelLeft+5, y+3, bx-panelLeft-10, pitch-9, "#DBE9FC", 5);
+                    Text("↓", panelLeft+12, y+10, 17, "#365E98");
+                    Text(entries[i].S("title"), panelLeft+36, y+4, 14, "#1A427E", bx-panelLeft-45);
+                    Text("Загрузки", panelLeft+36, y+22, 11, "#5F6368", bx-panelLeft-45);
+                    bool focused = selected == i + 1;
+                    Rounded(bx, y+6, bw, pitch-16, focused ? "#1A5EA9" : "#E6EDF8", 12);
+                    if (focused) Rounded(bx+2, y+8, bw-4, pitch-20, "#DBE9FC", 10);
+                    Text(bw>113 ? "Показать в папке" : "В папку", bx+12, y+11, 12, "#174682", bw-20);
+                    y += pitch;
+                }
+                return;
+            }
+            int start = Math.Max(0, selected - visible + 1);
+            Rounded(panelLeft, y, panelWidth, Math.Min(entries.Length, visible) * pitch, "#FFFFFF", 9);
+            for (int i = start; i < entries.Length && i < start + visible; i++)
+            {
+                Data entry = entries[i];
+                double rowY = y + (i - start) * pitch;
+                if (i == selected) Rounded(panelLeft + 4, rowY + 2, panelWidth - 8, pitch - 4, "#DEEAFD", 6);
+                Text(url == "chrome://bookmarks" ? "☆" : "↓",
+                    panelLeft + 13, rowY + 11, 16, "#4B6586");
+                Text(entry.S("title"), panelLeft + 42, rowY + 5, 14, "#202124", panelWidth - 58);
+                Text(BrowserShortAddress(entry.S("path")), panelLeft + 42, rowY + 23, 11, "#526274", panelWidth - 58);
+            }
+        }
+
+        private void DrawBrowserDocument(Data window, double width, double top, double bottom, string url, string title,
+            string body, Data[] entries, double scale)
+        {
+            string host = BrowserHost(url);
+            bool repository = host == "github.com", python = host == "docs.python.org";
+            Uri address;
+            Uri.TryCreate(url, UriKind.Absolute, out address);
+            bool release = repository && address != null && address.AbsolutePath.Contains("/releases");
+            string siteName = repository ? "◉  GitHub" : python ? "Python" : (host.Length > 0 ? host : "Материалы");
+            string pageBg = repository ? "#FFFFFF" : python ? "#F6F7F9" : "#FAFBFC";
+            string headerBg = repository ? "#F6F8FA" : python ? "#285273" : "#173640";
+            if (host == "practice.local" && address != null)
+            {
+                string path = address.AbsolutePath;
+                if (path.StartsWith("/workshop/", StringComparison.Ordinal))
+                { siteName = "Мастерская  /  Отчёты"; headerBg = "#25493D"; pageBg = "#FCFCF8"; }
+                else if (path.StartsWith("/handbook/", StringComparison.Ordinal))
+                { siteName = "Справочник  /  Рабочие инструкции"; headerBg = "#583F3B"; pageBg = "#FCF9F5"; }
+                else if (path.StartsWith("/releases/", StringComparison.Ordinal))
+                { siteName = "Версии  /  Журнал изменений"; headerBg = "#3F3B5C"; pageBg = "#FAF9FE"; }
+            }
+            string textInk = repository ? "#1F2328" : "#263342";
+            double left = Math.Min(64, width * .07);
+            Rectangle(0, top, width, bottom - top, pageBg);
+            Rectangle(0, top, width, 32, headerBg);
+            Text(siteName, left, top + 6, 15, repository ? "#1F2328" : "#FFFFFF", width - left * 2);
+            double content = top + 43, pane = width - left * 2;
+            if (python && width >= 680)
+            {
+                Rectangle(left, content, 145, Math.Max(0, bottom - content - 5), "#E8EEF3");
+                Text("Содержание", left + 12, content + 10, 13, "#234968", 121);
+                Text("Документация", left + 12, content + 39, 12, "#234968", 121);
+                Text("Версия Python 3", left + 12, content + 61, 11, "#536C7F", 121);
+                left += 166;
+                pane -= 166;
+            }
+            Text(title, left, content, Math.Min(31, 24 * scale), textInk, pane);
+            if (repository)
+            {
+                Text(release ? "Релизы" : "Код", left, content + 32, 12, "#1F2328", pane);
+                Rectangle(left, content + 51, pane, 1, "#D0D7DE");
+                Rectangle(left, content + 49, release ? 52 : 29, 2, "#FD8C73");
+                content += 20;
+            }
+            double bodyY = content + 39;
+            if (repository)
+            {
+                Rounded(left, bodyY, pane, Math.Max(0, bottom - bodyY - 7), "#D0D7DE", 6);
+                Rounded(left + 1, bodyY + 1, pane - 2, Math.Max(0, bottom - bodyY - 9), "#FFFFFF", 5);
+                Text(release ? "◇  Заметки к выпуску" : "▤  README", left + 12, bodyY + 7, 11, "#57606A", pane - 24);
+                bodyY += 28;
+                left += 12;
+                pane -= 24;
+            }
+            double lineHeight = 22 * scale;
+            var lines = body.Split('\n');
+            int target = window.I("bodyCursor"), offset = 0, firstLine = 0;
+            bool hasSelection = window.I("bodyAnchor") != target;
+            int maxLines = Math.Max(1, (int)Math.Floor((bottom - bodyY - 3) / lineHeight));
+            if (hasSelection)
+            {
+                int targetLine = body.Take(Math.Min(body.Length, Math.Max(0, target))).Count(c => c == '\n');
+                firstLine = Math.Max(0, targetLine - maxLines + 1);
+            }
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (i >= firstLine && bodyY + lineHeight <= bottom - 3)
+                {
+                    Field(line, window, left, bodyY, pane, 14 * scale, textInk, offset, hasSelection,
+                        true, face: regular);
+                    bodyY += lineHeight;
+                }
+                offset += line.Length + 1;
+            }
+
+            double rowHeight = Math.Min(34, 29 * scale);
+            int selected = window.I("item", -1);
+            if (entries.Length > 0)
+            {
+                // Keep the keyboard-selected link visible in shallow and
+                // zoomed windows rather than clipping it below the fold.
+                double startY = Math.Min(bodyY + 7, bottom - rowHeight);
+                if (selected >= 0)
+                    startY = Math.Min(startY, Math.Max(content + 24, bottom - Math.Min(entries.Length, selected + 1) * rowHeight));
+                int visible = Math.Max(1, (int)((bottom - startY + 1) / rowHeight));
+                int first = Math.Max(0, selected - visible + 1);
+                if (startY < bodyY + 2) Rectangle(left - 3, startY, pane + 6, bottom - startY, pageBg);
+                for (int i = first; i < entries.Length && i < first + visible; i++)
+                {
+                    double y = startY + (i - first) * rowHeight;
+                    if (selected == i && window.S("focus") == "body")
+                        Rounded(left - 4, y, pane + 5, rowHeight - 2, "#D8E8FF", 5);
+                    Text(entries[i].S("kind") == "download" ? "↓" : "↗", left + 4, y + 2, 13, "#365D88");
+                    Text(entries[i].S("title"), left + 23, y + 2, 13 * scale, "#205496", pane - 25);
+                }
+            }
+        }
+
+        private static string BrowserBookmarkTitle(string url, IEnumerable<Data> tabs, IEnumerable<Data> entries)
+        {
+            var page = tabs.FirstOrDefault(tab => tab.S("url") == url);
+            if (page != null && page.S("title").Length > 0) return page.S("title");
+            var entry = entries.FirstOrDefault(item => item.S("path") == url);
+            if (entry != null && entry.S("title").Length > 0) return entry.S("title");
+            Uri parsed;
+            if (Uri.TryCreate(url, UriKind.Absolute, out parsed) && parsed.Host.Length > 0)
+            {
+                string path = parsed.AbsolutePath.Trim('/');
+                return path.Length > 0 ? parsed.Host + "/" + path : parsed.Host;
+            }
+            return url;
         }
 
         private void DrawCode(Data window, double w, double h)
         {
-            Rectangle(0, 29, w, h - 29, "#1E1E1E");
-            Rectangle(0, 29, 44, h - 50, "#333333");
-            Text("▤\n\n⌕\n\n⑂\n\n▷\n\n▦", 12, 49, 21, "#A7ACB3", 30);
-            Text("⚙", 11, h - 62, 22, "#A7ACB3");
+            const double tabsTop = 29, tabsHeight = 35, breadcrumbY = 70, firstRowY = 92, rowPitch = 20;
+            const double activityWidth = 48;
+            Rectangle(0, tabsTop, w, h - tabsTop, CodeCanvas);
             bool sidebar = window.B("sidebar", true);
-            double x = sidebar ? Math.Min(219, w * .25) : 44;
-            if (sidebar)
+            double x = sidebar ? activityWidth + Math.Min(226, Math.Max(116, w * .20)) : activityWidth;
+            DrawCodeActivity(window, activityWidth, h);
+            if (sidebar) DrawCodeSidebar(window, activityWidth, x - activityWidth, h);
+            if ((window.S("focus") == "changes" || window.S("focus") == "scm-message" || window.S("focus") == "scm-menu") && DrawCodeWorkingDiff(window.D("sourceControl"), x, w - x, h))
             {
-                Rectangle(44, 29, x - 44, h - 50, "#252526");
-                string view = window.S("view");
-                string heading = view == "changes" ? "ИЗМЕНЕНИЯ" : view == "project-search" ? "ПОИСК" :
-                    view == "extensions" ? "РАСШИРЕНИЯ" : "PILING-MAIN";
-                Text(heading, 58, 44, 11, "#B4BAC4");
-                var names = view == "extensions" ? new[] { "Python", "Pylance" } :
-                    window.Items(view == "changes" ? "changedFiles" : view == "project-search" ? "searchResults" : "projectFiles").Select(item => item.Value()).ToArray();
-                for (int i = 0; i < names.Length && 78 + i * 23 < h - 42; i++)
-                    Text(names[i], 58, 76 + i * 23, 12, "#C6CDD5", x - 66);
+                Rectangle(0, h - 21, w, 21, CodeInset);
+                Text("Git · main", 11, h - 18, 11, CodeMuted, 94);
+                return;
             }
+
             var tabs = window.Items("tabs").ToArray();
-            if (tabs.Length == 0) tabs = new[] { new Data(new System.Collections.Generic.Dictionary<string, object> { { "title", "main.py" } }) };
-            double tabWidth = Math.Min(155, (w - x - 12) / tabs.Length);
-            for (int i = 0; i < tabs.Length; i++)
+            int active = Math.Min(Math.Max(0, window.I("activeTab")), Math.Max(0, tabs.Length - 1));
+            string relative = CodeRelativePath(window);
+            string file = relative.Split('/').Last();
+            Rectangle(x, tabsTop, w - x, tabsHeight, CodeInset);
+            Rectangle(x, tabsTop + tabsHeight - 1, w - x, 1, CodeBorder);
+            var widths = tabs.Select(tab => Math.Max(88, Math.Ceiling(MeasureSceneText(tab.S("title", file), 13)) + 54)).ToArray();
+            double space = w - x, budget = space;
+            int firstTab = 0, endTab = tabs.Length;
+            if (widths.Sum() > space && tabs.Length > 1)
             {
-                Rectangle(x + i * tabWidth, 29, tabWidth - 1, 31, i == window.I("activeTab") ? "#1E1E1E" : "#2D2D2D");
-                Text("◇  " + tabs[i].S("title"), x + i * tabWidth + 10, 39, 11, "#C1D3E2", tabWidth - 25);
+                budget = Math.Max(1, space - 36);
+                firstTab = active; endTab = active + 1;
+                double left = budget - widths[active];
+                while (firstTab > 0 && widths[firstTab - 1] <= left)
+                    left -= widths[--firstTab];
+                while (endTab < tabs.Length && widths[endTab] <= left)
+                    left -= widths[endTab++];
             }
-            Text("piling-main  ›  src  ›  " + tabs[Math.Min(Math.Max(0, window.I("activeTab")), tabs.Length - 1)].S("title"),
-                x + 15, 69, 10, "#8F98A7", w - x - 25);
+            double tabX = x + (firstTab > 0 ? 18 : 0);
+            if (firstTab > 0) Text("‹", x + 6, tabsTop + 6, 15, CodeMuted, 9);
+            if (endTab < tabs.Length) Text("›", w - 16, tabsTop + 6, 15, CodeMuted, 10);
+            for (int i = firstTab; i < endTab; i++)
+            {
+                Data tab = tabs[i];
+                string title = tab.S("title", file);
+                double tabWidth = Math.Min(budget, widths[i]);
+                bool selected = i == active;
+                Rectangle(tabX, tabsTop, tabWidth, tabsHeight - (selected ? 0 : 1), selected ? CodeCanvas : CodeInset);
+                Rectangle(tabX + tabWidth - 1, tabsTop, 1, tabsHeight, CodeBorder);
+                if (selected) Rectangle(tabX, tabsTop, tabWidth - 1, 2, CodeAccent);
+                DrawCodeFileIcon(title, tabX + 11, tabsTop + 9);
+                Text(title, tabX + 31, tabsTop + 8, 13, selected ? CodeForeground : CodeMuted, tabWidth - 50);
+                if ((selected || tab.B("modified")) && tabWidth > 67)
+                    Text(tab.B("modified") ? "●" : "×", tabX + tabWidth - 19, tabsTop + 7, 13, CodeMuted, 14);
+                tabX += tabWidth;
+            }
+            string path = string.Join("  ›  ", relative.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries));
+            Text(path, x + 16, breadcrumbY - 3, 12, CodeMuted, w - x - 24);
+
             string code = window.S("body");
             if (window.S("focus") == "editor" && window.S("input").Length > 0) code = window.S("input");
-
             string[] lines = code.Split('\n');
             double editorWidth = window.B("split") ? (w - x) / 2 : w - x;
             double primary = x + (window.B("split") && window.I("group") == 1 ? editorWidth : 0);
             int caret = Math.Max(0, Math.Min(window.I("bodyCursor"), code.Length));
+            int anchor = Math.Max(0, Math.Min(window.I("bodyAnchor"), code.Length));
             int caretLine = code.Substring(0, caret).Count(c => c == '\n');
-            int visible = Math.Max(1, (int)(((window.B("panel") ? h * .55 : h - 22) - 92) / 21));
-            int first = window.S("focus") == "body" ? Math.Max(0, caretLine - visible + 1) : 0;
+            int caretColumn = caret - (caret == 0 ? -1 : code.LastIndexOf('\n', caret - 1));
+            bool bodyFocused = window.B("active") && window.S("focus") == "body";
+            double bottom = window.B("panel") ? Math.Max(155, h * .55) : h - 22;
+            int visible = Math.Max(1, (int)((bottom - firstRowY) / rowPitch));
+            int first = bodyFocused ? Math.Max(0, caretLine - visible + 1) : 0;
+            double gutter = Math.Max(49, 21 + lines.Length.ToString(CultureInfo.InvariantCulture).Length * 8);
             int offset = 0;
-            for (int i = 0; i < Math.Min(lines.Length, first + visible); i++)
+            var syntax = window.Items("syntax").ToArray();
+            if (window.D("notebook").Exists) DrawNotebookPage(window, window.D("notebook"), window.S("url"), primary, firstRowY - 7, editorWidth, bottom - firstRowY + 7, true);
+            else for (int i = 0; i < Math.Min(lines.Length, first + visible); i++)
             {
                 if (i >= first)
                 {
-                    double row = 94 + (i - first) * 21;
-                    Text((i + 1).ToString(), primary + 10, row, 11, "#89909A", 24, 1, true);
-                    Field(lines[i], window, primary + 42, row, editorWidth - 48, 13,
-                        lines[i].TrimStart().StartsWith("#") ? "#93B484" : "#D2DCE6", offset, window.S("focus") == "body" || window.I("bodyAnchor") != window.I("bodyCursor"), true);
+                    double row = firstRowY + (i - first) * rowPitch;
+                    if (bodyFocused && i == caretLine) Rectangle(primary, row - 1, editorWidth, rowPitch, CodeActiveLine);
+                    CodeRightText((i + 1).ToString(CultureInfo.InvariantCulture),
+                        primary + 5, row, gutter - 19, 13, bodyFocused && i == caretLine ? CodeForeground : CodeGutter);
+                    bool hasLineBreak = i + 1 < lines.Length;
+                    string line = hasLineBreak && lines[i].EndsWith("\r", StringComparison.Ordinal)
+                        ? lines[i].Substring(0, lines[i].Length - 1) : lines[i];
+                    DrawStyledCodeLine(line, window, syntax, primary + gutter, row, editorWidth - gutter - 10,
+                        offset, caret, anchor, bodyFocused, hasLineBreak);
                 }
                 offset += lines[i].Length + 1;
             }
             if (window.B("panel"))
             {
                 double terminalY = Math.Max(155, h * .55);
-                Rectangle(x, terminalY, w - x, h - terminalY - 21, "#181818");
-                Text("TERMINAL      OUTPUT      PROBLEMS", x + 15, terminalY + 8, 10, "#AAB0BD");
-                string output = string.Join("\n", scene.D("terminal").Items("output").Select(line => line.Value()).Reverse().Take(4).Reverse());
-                Text(output, x + 15, terminalY + 30, 11, "#B7C5D4", w - x - 30, 4, true);
-                TerminalField(window, x + 15, h - 47, w - x - 30);
+                Rectangle(x, terminalY, w - x, h - terminalY - 21, CodeInset);
+                Rectangle(x, terminalY, w - x, 1, CodeBorder);
+                if (scene.B("diagnosticWorkspace") && window.S("focus") != "terminal")
+                {
+                    Text("ПРОБЛЕМЫ · F8", x + 15, terminalY + 8, 10, "#F3CC73");
+                    if (window.S("focus") != "code-quick-fix")
+                        Text(window.Items("entries").Where(item => item.S("kind") == "problem")
+                            .Select(item => item.S("title")).FirstOrDefault() ?? "Нет диагностик",
+                            x + 15, terminalY + 30, 12, "#D1DCEB", w - x - 30);
+                }
+                else
+                {
+                    Text("TERMINAL      OUTPUT      PROBLEMS", x + 15, terminalY + 8, 10, "#AAB0BD");
+                    string output = string.Join("\n", scene.D("terminal").Items("output").Select(line => line.Value()).Reverse().Take(4).Reverse());
+                    Text(output, x + 15, terminalY + 30, 11, "#B7C5D4", w - x - 30, 4, true);
+                    TerminalField(window, x + 15, h - 47, w - x - 30);
+                }
             }
             if (window.B("split"))
             {
@@ -301,19 +808,71 @@ namespace TouchTypingStudio
                 Rectangle(x + editorWidth, 60, 1, Math.Max(1, (window.B("panel") ? h * .55 : h - 21) - 60), "#414854");
                 Data other = window.D("otherTab");
                 Text(other.S("title"), secondary + 14, 73, 11, "#BFD0DF", editorWidth - 28);
-                Text(other.S("body"), secondary + 18, 94, 12, "#C7D9E7", editorWidth - 32, visible, true);
+                if (other.D("notebook").Exists) DrawNotebookPage(window, other.D("notebook"), other.S("url"), secondary, 94, editorWidth, bottom - 94, false);
+                else Text(other.S("body"), secondary + 18, 94, 12, "#C7D9E7", editorWidth - 32, visible, true);
             }
-            Rectangle(0, h - 21, w, 21, "#0879B9");
-            Text("⑂ main    ◉ 0   ⚠ 0      " + window.S("status", "Готово"), 13, h - 17, 10, "#FFFFFF", w - 205);
-            Text("UTF-8    Python    ◉", w - 164, h - 17, 10, "#FFFFFF");
+            DrawCodeStatus(window, w, h, caretLine + 1, caretColumn, file);
             string focus = window.S("focus");
-            if (new[] { "palette", "quick-open", "goto-line", "symbols", "find", "project-search", "replace-find", "replace-with" }.Contains(focus))
+            if (focus == "code-quick-fix")
             {
-                string title = focus == "palette" ? "Палитра команд" : focus == "symbols" ? "Символы файла" :
+                var options = window.Items("entries").Select(item => item.S("title")).ToArray();
+                double pw = Math.Min(500, w - 24), px = (w - pw) / 2, py = 66;
+                Rounded(px, py, pw, 110, "#292B30", 7);
+                Text("Быстрые исправления", px + 12, py + 8, 14, "#EEF1F8", pw - 24);
+                for (int i = 0; i < options.Length; i++)
+                {
+                    double row = py + 32 + i * 23;
+                    if (i == window.I("optionIndex")) Rounded(px + 5, row - 2, pw - 10, 22, "#234D72", 4);
+                    Text(options[i], px + 12, row, 12, "#EEF1F8", pw - 24);
+                }
+                Text("↑↓ — выбрать   Enter — применить   Esc — закрыть", px + 12, py + 84, 10, "#B4BFCD", pw - 24);
+            }
+            else if (focus == "symbol-references" || focus == "symbol-rename" || focus == "project-results")
+            {
+                bool searchResults = focus == "project-results";
+                bool references = focus == "symbol-references" || searchResults;
+                var choices = references ? window.Items("entries").Select(item => item.S("title")).ToArray() : new string[0];
+                int index = Math.Min(Math.Max(0, window.I("optionIndex")), Math.Max(0, choices.Length - 1));
+                int shown = Math.Min(6, Math.Min(choices.Length, Math.Max(1, (int)((h - 135) / 25))));
+                int start = Math.Max(0, index - shown + 1);
+                double pw = Math.Min(650, w - 25), px = (w - pw) / 2, py = 66;
+                Rounded(px - 1, py + 2, pw + 2, 80 + shown * 25, "#121419", 8);
+                Rounded(px, py, pw, 80 + shown * 25, "#292B30", 8);
+                Text(searchResults ? "Поиск «" + window.S("projectSearchQuery") + "» · " + choices.Length :
+                    references ? "Использования · " + choices.Length : "Переименовать символ",
+                    px + 13, py + 8, 14, "#EEF1F8", pw - 26);
+                if (references)
+                {
+                    if (choices.Length == 0) Text(searchResults ? "Совпадений нет" : "Использования не найдены", px + 13, py + 34, 12, "#B4BFCD", pw - 26);
+                    for (int i = start; i < Math.Min(start + shown, choices.Length); i++)
+                    {
+                        double row = py + 35 + (i - start) * 25;
+                        if (i == index) Rounded(px + 6, row - 2, pw - 12, 23, "#234D72", 4);
+                        Text(choices[i], px + 13, row, 13, "#EEF1F8", pw - 26);
+                    }
+                }
+                else
+                {
+                    Rounded(px + 7, py + 29, pw - 14, 24, "#1A1D23", 4);
+                    Field(window.S("input"), window, px + 13, py + 32, pw - 26, 14, "#EEF1F8", 0, true);
+                }
+                Text(references ? "↑↓ — выбрать   Enter — открыть   Esc — закрыть" : "Enter — переименовать   Esc — отменить",
+                    px + 13, py + 57 + shown * 25, 11, "#B4BFCD", pw - 26);
+            }
+            else if (new[] { "palette", "clone-url", "quick-open", "goto-line", "symbols", "find", "project-search", "replace-find", "replace-with" }.Contains(focus))
+            {
+                string title = focus == "clone-url" ? "Git: Clone · введите HTTPS-ссылку (учебная копия)" : focus == "palette" ? "Палитра команд" : focus == "symbols" ? "Символы файла" :
                     focus == "replace-find" ? "Найти для замены" : focus == "replace-with" ? "Заменить на" :
                     focus == "quick-open" ? "Открыть файл" : focus == "goto-line" ? "Перейти к строке" : "Поиск";
-                string[] options = focus == "palette" ? new[] { "Форматировать документ", "Переключить боковую панель", "Разделить редактор" } :
-                    window.Items("entries").Select(item => item.S("title")).ToArray();
+                if (focus == "find" && window.S("status").StartsWith("Совпадение ", StringComparison.Ordinal))
+                    title += " · " + window.S("status");
+                var entries = window.Items("entries").ToArray();
+                if (focus == "quick-open" && entries.Length == 0) title += " · Совпадений нет";
+                bool notebookPalette = focus == "palette" && (window.D("notebook").Exists || window.S("input").Trim().Length > 0 &&
+                    entries.Any(item => item.S("kind") == "notebook-command" || item.S("kind") == "explorer-command"));
+                string[] options = focus == "palette" && !notebookPalette && window.B("browserPractice") ? new[] { "Git: Clone" } :
+                    focus == "palette" && !notebookPalette ? new[] { "Форматировать документ", "Переключить боковую панель", "Разделить редактор" } :
+                    entries.Select(item => item.S("title")).ToArray();
                 int index = window.I("optionIndex"), shown = Math.Min(options.Length, Math.Min(6, Math.Max(1, (int)((h - 115) / 25))));
                 int start = Math.Max(0, index - shown + 1);
                 double pw = Math.Min(570, w - 105), px = (w - pw) / 2;
@@ -331,23 +890,70 @@ namespace TouchTypingStudio
 
         private void DrawTerminal(Data window, double w, double h)
         {
-            Rectangle(0, 29, w, h - 29, "#2B1028");
-            string output = string.Join("\n", scene.D("terminal").Items("output").Select(line => line.Value()).Reverse().Take(13).Reverse());
-            Text(output, 16, 45, 13, "#E4DCE6", w - 35, 14, true);
-            string input = scene.S("terminalInput");
-            string cwd = scene.D("terminal").S("cwd", "~/piling-main");
-            double y = Math.Min(h - 45, 72 + Math.Min(11, output.Split('\n').Length) * 20);
-            TerminalField(window, 16, y, w - 32);
-            if (window.S("status").Length > 0) Text(window.S("status"), 16, h - 25, 11, "#C9B3C5", w - 35);
+            var terminal = scene.D("terminal");
+            bool powershell = terminal.S("shell") == "powershell";
+            Rectangle(0, 29, w, h - 29, powershell ? "#012456" : "#2B1028");
+            var output = terminal.Items("output").Select(line => line.Value()).ToArray();
+            bool checksum = output.Any(line => line.Split(' ').Any(part => part.Length == 64 && part.All(Uri.IsHexDigit)));
+            double y;
+            if (checksum)
+            {
+                var rows = new List<string>();
+                int cols = Math.Max(8,(int)((w-38) / Math.Max(1,SceneText("0",13,"#FFFFFF",true).WidthIncludingTrailingWhitespace)));
+                foreach (string line in output)
+                    if (line.Length == 0) rows.Add("");
+                    else for (int i=0;i<line.Length;i+=cols) rows.Add(line.Substring(i,Math.Min(cols,line.Length-i)));
+                int visible = Math.Max(0,(int)((h-88)/20));
+                var shown = rows.Skip(Math.Max(0,rows.Count-visible)).ToArray();
+                for(int i=0;i<shown.Length;i++) Text(shown[i],16,45+i*20,13,powershell ? "#E7EFFB" : "#E4DCE6",w-35,1,true);
+                y = Math.Min(h-45,52+shown.Length*20);
+            }
+            else
+            {
+                string text = string.Join("\n", output.Reverse().Take(13).Reverse());
+                Text(text,16,45,13,powershell ? "#E7EFFB" : "#E4DCE6",w-35,14,true);
+                y = Math.Min(h-45,72+Math.Min(11,text.Split('\n').Length)*20);
+            }
+            if (terminal.B("followingLog"))
+                Text(terminal.B("logIncidentArrived") ? "Новая ошибка получена · просмотр продолжается" :
+                    "Просмотр открыт · ожидаются новые записи", 16, y, 12, "#F1C77C", w - 32);
+            else TerminalField(window, 16, y, w - 32);
+            if (window.S("status").Length > 0) Text(window.S("status"), 16, h - 25, 11, powershell ? "#BCD0EE" : "#C9B3C5", w - 35);
         }
 
-        internal string CapturePng()
+        internal string CapturePng(bool activeOnly = false)
         {
             if (ActualWidth < 1 || ActualHeight < 1) return "";
+            if (activeOnly)
+            {
+                var terminal = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "terminal" &&
+                    w.S("state") != "minimized");
+                if (terminal == null) return "";
+                Rect bounds = Bounds(terminal, 1);
+                double scaleWindow = Math.Min(1, 500 / bounds.Width);
+                var drawing = new DrawingVisual();
+                using (var dc = drawing.RenderOpen())
+                {
+                    dc.PushTransform(new ScaleTransform(scaleWindow, scaleWindow));
+                    var original = context;
+                    try { context = dc; DrawWindow(terminal, new Rect(0, 0, bounds.Width, bounds.Height)); }
+                    finally { context = original; }
+                    dc.Pop();
+                }
+                var windowImage = new RenderTargetBitmap((int)Math.Ceiling(bounds.Width * scaleWindow),
+                    (int)Math.Ceiling(bounds.Height * scaleWindow), 96, 96, PixelFormats.Pbgra32);
+                windowImage.Render(drawing);
+                return EncodePng(windowImage);
+            }
             double scale = Math.Min(1, 500 / ActualWidth);
             var bitmap = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth * scale), (int)Math.Ceiling(ActualHeight * scale),
                 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             bitmap.Render(this);
+            return EncodePng(bitmap);
+        }
+
+        private static string EncodePng(BitmapSource bitmap)
+        {
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var stream = new MemoryStream())
@@ -355,37 +961,6 @@ namespace TouchTypingStudio
                 encoder.Save(stream);
                 return Convert.ToBase64String(stream.ToArray());
             }
-        }
-
-        private void DrawFiles(Data window, double w, double h)
-        {
-            if (window.S("focus") == "image-preview" && window.S("imagePreview").StartsWith("data:image/png;base64,"))
-            {
-                var bytes = Convert.FromBase64String(window.S("imagePreview").Substring("data:image/png;base64,".Length));
-                using (var stream = new MemoryStream(bytes))
-                {
-                    var bitmap = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-                    double scale = Math.Min((w - 20) / bitmap.PixelWidth, (h - 48) / bitmap.PixelHeight);
-                    double iw = bitmap.PixelWidth * scale, ih = bitmap.PixelHeight * scale;
-                    context.DrawImage(bitmap, new Rect((w - iw) / 2, (h + 29 - ih) / 2, iw, ih));
-                }
-                return;
-            }
-            Rectangle(0, 29, w, h - 29, "#F7F7F8");
-            Rectangle(0, 29, 145, h - 29, "#E7E7EA");
-            Text("Недавние\nИзбранное\nДомашняя папка\nДокументы\nЗагрузки\nКорзина", 14, 57, 12, "#494B54", 126, 10);
-            Text(window.S("folder").Replace("/home/student", "Домашняя папка").Replace("/", "  ›  "), 164, 48, 13, "#424550", w - 179);
-            var entries = window.Items("entries").ToArray();
-            int visible = Math.Max(1, (int)((h - 90) / 35));
-            int first = Math.Max(0, window.I("item", -1) - visible + 1);
-            for (int i = first; i < Math.Min(first + visible, entries.Length); i++)
-            {
-                double y = 87 + (i - first) * 35;
-                if (i == window.I("item", -1)) Rounded(154, y - 4, w - 166, 31, "#F1D9C9", 5);
-                Rounded(166, y + 3, 22, 16, entries[i].S("kind") == "folder" ? "#D99A56" : "#9DADBD", 3);
-                Text(entries[i].S("title"), 200, y, 14, "#37302C", w - 212);
-            }
-            if (entries.Length == 0) Text("Папка пуста", 166, 90, 14, "#817872");
         }
 
         private void DrawOverview()
@@ -410,39 +985,57 @@ namespace TouchTypingStudio
             }
         }
 
-        private void DrawScreenshot(double height = HeightUnits)
+        private void DrawScreenshot(double height = HeightUnits, double width = WidthUnits)
         {
-            Rectangle(0, 0, 1200, height, "#66000000");
+            Rectangle(0, 0, width, height, "#66000000");
             context.DrawRoundedRectangle(null, new Pen(Ui.Brush("#F3F0F6"), 2),
-                new Rect(115, 62, 970, Math.Max(150, height - 160)), 5, 5);
-            Rounded(412, height - 77, 380, 53, "#F4252530", 14);
+                new Rect(width * 115 / 1200, 62, width * 970 / 1200, Math.Max(150, height - 160)), 5, 5);
+            double panelX = Math.Max(8, width / 2 - 188), panelWidth = Math.Min(380, width - 16);
+            Rounded(panelX, height - 77, panelWidth, 53, "#F4252530", 14);
             Text(scene.B("screenshotCopied") ? "✓  Снимок скопирован в учебный буфер" : "▣  Учебный снимок готов   ·   Ctrl+C",
-                436, height - 59, 14, "#FFFFFF", 340);
+                panelX + 24, height - 59, 14, "#FFFFFF", panelWidth - 40);
         }
 
         private void DrawSwitcher()
         {
             Rounded(338, 185, 524, 143, "#F4181B23", 15);
-            var windows = scene.Items("windows").Where(w => w.I("workspace") == scene.I("workspace")).Take(4).ToArray();
+            var candidates = scene.Items("windows").Where(w => w.I("workspace") == scene.I("workspace")).ToArray();
+            var ids = scene.Items("switchChoices").Select(item => item.Value()).ToArray();
+            var windows = ids.Length == 0 ? candidates.Take(4).ToArray() :
+                ids.Select(id => candidates.FirstOrDefault(window => window.S("id") == id))
+                    .Where(window => window != null).Take(4).ToArray();
             for (int i = 0; i < windows.Length; i++)
             {
                 double x = 354 + i * 124;
                 if (windows[i].S("id") == scene.S("switchTarget")) Rounded(x, 200, 111, 111, "#4F485E", 9);
                 Icon(windows[i].S("app"), x + 35, 216, 41);
-                Text(AppTitle(windows[i].S("app")), x + 9, 280, 11, "#EAE5F0", 101);
+                string label = ids.Length > 0 && scene.S("gnomePractice") == "same-app"
+                    ? windows[i].S("url", AppTitle(windows[i].S("app"))).Split('/').Last() : AppTitle(windows[i].S("app"));
+                Text(label, x + 9, 280, 11, "#EAE5F0", 101);
             }
         }
 
         private static string AppTitle(string app)
         { return app == "chrome" ? "Google Chrome" : app == "code" || app == "vscode" ? "Visual Studio Code" : app == "terminal" ? "Терминал" : "Файлы"; }
 
+        private static readonly Geometry ChromeRed = Geometry.Parse("M 0.067,0.25 A 0.5,0.5 0 0 1 0.933,0.25 L 0.5,0.25 L 0.5,0.5 L 0.2835,0.625 Z");
+        private static readonly Geometry ChromeYellow = Geometry.Parse("M 0.933,0.25 A 0.5,0.5 0 0 1 0.5,1 L 0.7165,0.625 L 0.5,0.5 L 0.5,0.25 Z");
+        private static readonly Geometry ChromeGreen = Geometry.Parse("M 0.5,1 A 0.5,0.5 0 0 1 0.067,0.25 L 0.2835,0.625 L 0.5,0.5 L 0.7165,0.625 Z");
+
         private void Icon(string app, double x, double y, double size)
         {
             if (app == "chrome")
             {
-                context.DrawEllipse(Ui.Brush("#E9B840"), null, new Point(x + size / 2, y + size / 2), size / 2, size / 2);
-                context.DrawGeometry(Ui.Brush("#D65B52"), null, Triangle(x, y, size));
-                context.DrawEllipse(Ui.Brush("#3883BC"), new Pen(Ui.Brush("#E9EDF1"), size * .06), new Point(x + size / 2, y + size / 2), size * .23, size * .23);
+                context.PushTransform(new TranslateTransform(x, y));
+                context.PushTransform(new ScaleTransform(size, size));
+                var hub = new Point(.5, .5);
+                context.DrawEllipse(Ui.Brush("#EA4335"), null, hub, .5, .5);
+                context.DrawGeometry(Ui.Brush("#EA4335"), null, ChromeRed);
+                context.DrawGeometry(Ui.Brush("#FBBC05"), null, ChromeYellow);
+                context.DrawGeometry(Ui.Brush("#34A853"), null, ChromeGreen);
+                context.DrawEllipse(Ui.Brush("#E8F0FE"), null, hub, .26, .26);
+                context.DrawEllipse(Ui.Brush("#1A73E8"), null, hub, .213, .213);
+                context.Pop(); context.Pop();
             }
             else
             {
@@ -450,28 +1043,40 @@ namespace TouchTypingStudio
                 Text(app == "code" ? "❯" : app == "terminal" ? ">_" : app == "apps" ? "⠿" : "▰", x + size * .16, y + size * .1, size * .55, "#F4F1F5");
             }
         }
-        private static Geometry Triangle(double x, double y, double size)
-        {
-            var figure = new PathFigure { StartPoint = new Point(x, y + size * .2), IsClosed = true };
-            figure.Segments.Add(new LineSegment(new Point(x + size, y + size * .2), true));
-            figure.Segments.Add(new LineSegment(new Point(x + size * .5, y + size * .5), true));
-            return new PathGeometry(new[] { figure });
-        }
         private void Rectangle(double x, double y, double w, double h, string fill)
         { context.DrawRectangle(Ui.Brush(fill), null, new Rect(x, y, Math.Max(0, w), Math.Max(0, h))); }
         private void Rounded(double x, double y, double w, double h, string fill, double radius)
         { context.DrawRoundedRectangle(Ui.Brush(fill), null, new Rect(x, y, Math.Max(0, w), Math.Max(0, h)), radius, radius); }
         private void TerminalField(Data window, double x, double y, double width)
         {
-            string prompt = "student@ubuntu:" + scene.D("terminal").S("cwd", "~").Replace("/home/student", "~") + "$ ";
-            Field(prompt + scene.S("terminalInput"), window, x, y, width, 13, "#E9EFF6", -prompt.Length,
-                window.S("app") == "terminal" || window.S("focus") == "terminal");
+            var terminal = scene.D("terminal");
+            string prompt = terminal.S("prompt", "student@ubuntu:" + terminal.S("cwd", "~").Replace("/home/student", "~") + "$ ");
+            string value = scene.S("terminalInput");
+            bool searching = window.S("focus") == "reverse-search";
+            if (searching)
+            {
+                prompt = "Поиск «";
+                string query = window.S("query");
+                value = query + "»  ›  " + (query.Length == 0 ? "Введите фрагмент команды" :
+                    value.Length == 0 ? "Нет совпадений" : value);
+            }
+            Field(prompt + value, window, x, y, width, 13, "#E9EFF6", -prompt.Length,
+                window.B("active") && (window.S("app") == "terminal" || window.S("focus") == "terminal" || searching),
+                scrollKey: "terminal:" + window.S("id"));
         }
 
-        private void Field(string value, Data window, double x, double y, double width, double size, string ink, int offset, bool focused, bool document = false)
+        private void Field(string value, Data window, double x, double y, double width, double size, string ink,
+            int offset, bool focused, bool document = false, string scrollKey = null, Typeface face = null,
+            bool hasLineBreak = false, string selectionFill = null)
         {
             if (width <= 0) return;
-            var line = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, mono,
+            if (face != null)
+            {
+                ProportionalField(value, window, x, y, width, size, ink, offset, focused, document, scrollKey, face, selectionFill);
+                return;
+            }
+            var typeface = mono;
+            var line = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface,
                 size, Ui.Brush(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip);
             int caret = window.I(document ? "bodyCursor" : "cursor") - offset;
             int anchor = window.I(document ? "bodyAnchor" : "anchor") - offset;
@@ -482,11 +1087,25 @@ namespace TouchTypingStudio
             if (drawCaret && caret > 0)
             {
                 var prefix = new FormattedText(value.Substring(0, caret), CultureInfo.CurrentUICulture,
-                    FlowDirection.LeftToRight, mono, size, Ui.Brush(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                    FlowDirection.LeftToRight, typeface, size, Ui.Brush(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip);
                 cx = prefix.WidthIncludingTrailingWhitespace;
             }
             context.PushClip(new RectangleGeometry(new Rect(x, y, width, size * 1.7)));
-            x -= Math.Max(0, cx - width + 3);
+            bool selectLineBreak = focused && hasLineBreak &&
+                Math.Min(caret, anchor) <= value.Length && Math.Max(caret, anchor) > value.Length;
+            double lineBreakWidth = Math.Ceiling(size * .6);
+            double caretMargin = selectLineBreak && caret == value.Length ? lineBreakWidth + 1 : 3;
+            double shift = Math.Max(0, cx - width + caretMargin);
+            if (drawCaret && scrollKey != null)
+            {
+                double prior;
+                if (fieldScroll.TryGetValue(scrollKey, out prior))
+                    shift = Math.Max(shift, Math.Min(prior, Math.Max(0, cx - 3)));
+                else if (fieldScroll.Count >= 32)
+                    fieldScroll.Remove(fieldScroll.Keys.First());
+                fieldScroll[scrollKey] = shift;
+            }
+            x -= shift;
             var origin = new Point(x, y);
             if (focused && document)
             {
@@ -502,16 +1121,86 @@ namespace TouchTypingStudio
                 context.DrawGeometry(Ui.Brush("#35629B"), null, line.BuildHighlightGeometry(origin, start, end - start));
                 line.SetForegroundBrush(Brushes.White, start, end - start);
             }
+            // A newline owns no glyph in this per-line renderer. Give the
+            // selected break a cell immediately after the last visible glyph
+            // (including trailing spaces), on this row only.
+            if (selectLineBreak)
+                Rectangle(origin.X + line.WidthIncludingTrailingWhitespace, y,
+                    lineBreakWidth, Math.Max(size, line.Height), "#35629B");
             context.DrawText(line, origin);
             if (drawCaret) Rectangle(x + cx, y + 1, 1.5, size * 1.3, ink);
             context.Pop();
         }
 
+        private void ProportionalField(string value, Data window, double x, double y, double width, double size, string ink,
+            int offset, bool focused, bool document, string scrollKey, Typeface face, string selectionFill)
+        {
+            int caret = window.I(document ? "bodyCursor" : "cursor") - offset;
+            int anchor = window.I(document ? "bodyAnchor" : "anchor") - offset;
+            bool drawCaret = focused && caret >= 0 && caret <= value.Length;
+            using (var shaped = new ChromeTextLine(value, face, size, Ui.Brush(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip))
+            {
+                double cx = drawCaret ? shaped.Distance(caret) : 0;
+                double prior = 0;
+                if (drawCaret && scrollKey != null) fieldScroll.TryGetValue(scrollKey, out prior);
+                double shift = ChromeTextLine.VisibleShift(cx, width, prior);
+                if (drawCaret && scrollKey != null)
+                {
+                    if (!fieldScroll.ContainsKey(scrollKey) && fieldScroll.Count >= 32)
+                        fieldScroll.Remove(fieldScroll.Keys.First());
+                    fieldScroll[scrollKey] = shift;
+                }
+                var origin = new Point(x - shift, y);
+                context.PushClip(new RectangleGeometry(new Rect(x, y, width, size * 1.7)));
+                try
+                {
+                    // Keep a single foreground run so selecting text never changes the shaping.
+                    // Use a light highlight behind dark address/document text and retain the existing
+                    // dark highlight behind the white Find text.
+                    var selection = Ui.Brush(selectionFill ?? (ink == "#FFFFFF" ? "#35629B" : "#ADC8F0"));
+                    if (focused && document)
+                    {
+                        int length = Math.Abs(anchor - caret);
+                        foreach (Data match in window.Items("matches"))
+                        {
+                            int mark = match.Integer() - offset;
+                            DrawProportionalBounds(shaped, origin, mark, mark + length, Ui.Brush("#C6D8F1"));
+                        }
+                    }
+                    if (focused && caret != anchor)
+                        DrawProportionalBounds(shaped, origin, Math.Min(caret, anchor), Math.Max(caret, anchor), selection);
+                    shaped.Draw(context, origin);
+                    if (drawCaret) Rectangle(origin.X + cx, y + 1, 1.5, size * 1.3, ink);
+                }
+                finally { context.Pop(); }
+            }
+        }
+
+        private void DrawProportionalBounds(ChromeTextLine shaped, Point origin, int first, int end, Brush brush)
+        {
+            foreach (Rect bound in shaped.Bounds(first, end))
+            {
+                Rect shifted = bound;
+                shifted.Offset(origin.X, origin.Y);
+                context.DrawRectangle(brush, null, shifted);
+            }
+        }
+
+        private FormattedText SceneText(string value, double size, string ink, bool code)
+        {
+            return new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, code ? mono : regular,
+                size, Ui.Brush(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        }
+
+        private double MeasureSceneText(string value, double size)
+        {
+            return string.IsNullOrEmpty(value) ? 0 : SceneText(value, size, CodeForeground, false).WidthIncludingTrailingWhitespace;
+        }
+
         private void Text(string value, double x, double y, double size, string ink, double width = 1200, int lines = 1, bool code = false)
         {
             if (width <= 0 || string.IsNullOrEmpty(value)) return;
-            var label = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, code ? mono : regular,
-                size, Ui.Brush(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            var label = SceneText(value, size, ink, code);
             label.MaxTextWidth = Math.Max(1, width);
             label.MaxLineCount = lines;
             label.Trimming = TextTrimming.CharacterEllipsis;

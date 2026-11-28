@@ -35,6 +35,14 @@ internal static partial class LiveCourse
             "open-chrome pick:spectrum-report.txt link-open downloads link-next close-tab"),
         ["deliver"] = new("Перенести загруженный отчёт в проект и открыть его",
             "open-files file-home pick:Downloads file-open pick:spectrum-report.txt file-cut file-parent pick:project file-open file-paste file-open"),
+        ["note-source"] = new("Найти методику и скопировать её текст",
+            "open-chrome maximize pick:https://practice.local/spectrum link-open bookmark select-all copy"),
+        ["note-editor"] = new("Перенести методику в учебный файл notes.txt",
+            "open-code quick-open quick:notes.txt quick-choose select-all paste document-start save"),
+        ["note-check"] = new("Проверить сохранённый текст из терминала",
+            "open-terminal cmd:pwd cmd:cd~/home/student/project cmd:ls cmd:cat~notes.txt"),
+        ["note-reopen"] = new("Найти сохранённую заметку в проекте и снова открыть её",
+            "open-files file-home pick:project file-open pick:notes.txt file-open"),
         ["edit-report"] = new("Сохранить редакторскую пометку и проверить содержимое",
             "comment save open-terminal cmd:cd~/home/student/project cmd:head~-n~2~spectrum-report.txt"),
     };
@@ -49,14 +57,55 @@ internal static partial class LiveCourse
         Add("ubuntu",0,"restore","Восстановить материал и проверить его","file","recover","verify","desk");
         Add("ubuntu",1,"research","Собрать материалы исследования","fetch","deliver","desk","capture");
         Add("ubuntu",1,"window","Организовать работу в двух окнах","desk","switch","source","capture","verify","finish");
+        list.Add(new("ubuntu", 1, "ubuntu-gnome-windows", "GNOME: документация и код рядом",
+        [
+            new("Разложить два окна и сравнить состояние", "tile-left open-code tile-right tile-right tile-right maximize restore tile-right"),
+            new("Свернуть редактор, вернуть вкладку и дописать комментарий", "minimize switch-next gnome-write"),
+            new("Управлять одним оставшимся окном и сохранить правку", "switch-next tile-left tile-left close-window minimize switch-next restore tile-right save")
+        ], FinishAfterRoute: true, Curated: true, Prepare: scene => scene.PrepareGnomeWindowMission()));
         Add("ubuntu",1,"workspaces","Разнести рабочие инструменты по столам","workspaces","source","switch","file");
+        list.Add(new("ubuntu", 1, "ubuntu-gnome-workspaces", "GNOME: терминал на втором рабочем столе",
+        [
+            new("Перенести только терминал и проверить каталог", "move-next cmd:pwd"),
+            new("Вернуться к коду и сохранить пометку", "workspace-prev gnome-write save"),
+            new("Проверить оба стола, не меняя размещения окон", "workspace-next workspace-prev")
+        ], FinishAfterRoute: true, Curated: true, Prepare: scene => scene.PrepareGnomeWorkspaces()));
+        list.Add(new("ubuntu", 1, "ubuntu-gnome-same-app", "GNOME: два окна VS Code",
+        [
+            new("Переключаться только между окнами VS Code", "switch-group-next switch-group-prev")
+        ], FinishAfterRoute: true, Curated: true, Prepare: scene => scene.PrepareGnomeSameApp()));
+        list.Add(new("ubuntu", 1, "ubuntu-matebook-layout", "MateBook: левый Super и переключение RU/EN",
+        [
+            new("Открыть обзор левой клавишей ⊞ и вернуться", "gnome-left-super escape"),
+            new("Переключить учебный ввод в обе стороны", "layout layout")
+        ], FinishAfterRoute: true, Curated: true, Prepare: scene => scene.PrepareMateBook()));
         Add("ubuntu",1,"languages","Подготовить двуязычную рабочую среду","sources","launch","file","recover");
         Add("ubuntu",2,"briefing","Перенести показ на отдельный стол","desk","present","verify","capture");
         Add("ubuntu",2,"review","Подготовить окна для ревью проекта","source","workspaces","switch","capture","file");
         Add("ubuntu",2,"archive","Проверить и восстановить рабочие материалы","fetch","deliver","recover","capture");
         Add("ubuntu",2,"return","Восстановить контекст после переключения столов","workspaces","sources","present","source","finish");
         Add("workday",0,"report","Доставить отчёт и проверить правку","fetch","deliver","edit-report","capture");
+        list.Add(new("workday", 0, "workday-source-note", "Перенести методику из браузера в заметку",
+            new[] { "note-source", "note-editor", "note-reopen", "note-check" }.Select(p => DesktopParts[p]).ToArray(), FinishAfterRoute: true));
         Add("workday",1,"analysis","Сопоставить отчёт с кодом проекта","desk","fetch","source","deliver","edit-report","present");
+        BrowserFileHandoff(list, windows: false);
         Add("workday",2,"handover","Подготовить передачу рабочего проекта","workspaces","fetch","deliver","edit-report","file","capture","present");
     }
+    private static void BrowserFileHandoff(List<LiveMission> list, bool windows)
+    {
+        string explorer = windows ? "win-explorer" : "open-files";
+        string parent = windows ? "win-explorer-parent" : "file-parent";
+        list.Add(new("workday", 1, windows ? "workday-windows-download-handoff" : "workday-download-handoff",
+            windows ? "Windows 10: перенести проверенный отчёт в проект" : "Ubuntu: перенести проверенный отчёт в проект",
+            [
+                new("Найдите и скачайте CSV из рабочего источника", "url browser-search pick:@target link-open pick:@download link-open"),
+                new("Перенесите файл из загрузок в проект", explorer + " pick:Downloads file-open pick:@download file-cut " + parent + " pick:project file-open file-paste"),
+                new("Откройте файл уже из проекта и найдите запись", "file-open find research-find escape")
+            ], FinishAfterRoute: true, Curated: true, Prepare: scene =>
+            {
+                if (windows) scene.PrepareWindowsDesktop();
+                scene.PrepareBrowserPractice("download");
+            }));
+    }
+
 }

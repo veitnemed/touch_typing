@@ -9,7 +9,7 @@ namespace TouchTypingStudio;
 internal sealed record TerminalCommandResult(bool Success, string[] Output);
 
 /// <summary>An entirely in-memory Linux workspace used by terminal lessons.</summary>
-internal sealed class VirtualTerminal
+internal sealed partial class VirtualTerminal
 {
     private const string Home = "/home/student";
     private readonly Dictionary<string, string> files = new(StringComparer.Ordinal);
@@ -17,6 +17,8 @@ internal sealed class VirtualTerminal
     private readonly Dictionary<string, string> modes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> owners = new(StringComparer.Ordinal);
     private readonly List<string> history = [];
+    private readonly List<string> commandHistory = [];
+    private readonly Dictionary<string, Func<VirtualTerminal, string>> lessonUnitTests = new(StringComparer.Ordinal);
     private readonly HashSet<string> packages = new(StringComparer.Ordinal) { "bash", "coreutils" };
     private readonly Dictionary<int, string> processes = new() { [1] = "systemd", [120] = "bash", [245] = "python3 worker.py" };
     private static readonly Dictionary<string, string> AvailablePackages = new(StringComparer.Ordinal)
@@ -30,8 +32,15 @@ internal sealed class VirtualTerminal
     private bool packagesUpdated;
     private int reboots, shutdowns;
     private bool elevated;
+    private string liveLogPath, followedLogPath;
+    private string[] liveLogFeed = [];
+    private int liveLogNext, liveLogIncidentIndex;
+    internal bool FollowingLog => followedLogPath != null;
+    internal bool LogIncidentArrived => liveLogPath != null && liveLogNext > liveLogIncidentIndex;
+    internal bool LogInterrupted { get; private set; }
     private readonly Dictionary<string, List<int>> branchLogs = new(StringComparer.Ordinal);
 
+    internal bool LegacyCheckoutStdout { get; set; }
     internal string Cwd { get; private set; } = Home;
     internal string[] History => history.TakeLast(160).ToArray();
     internal string LastCommand { get; private set; } = "";
@@ -39,24 +48,80 @@ internal sealed class VirtualTerminal
     internal bool LastSuccess { get; private set; }
     internal int Version { get; private set; }
 
-    internal VirtualTerminal()
+    internal VirtualTerminal(bool neutralProject = false)
     {
         foreach (string directory in new[] { "/", "/home", Home, Home + "/project", Home + "/project/logs", Home + "/Downloads", "/tmp" })
             directories.Add(directory);
-        files[Home + "/project/README.md"] = "# piling-main\nSignal analysis project\nRun the tests before committing.\n";
-        files[Home + "/project/notes.txt"] = "spectrum\nsignal\nvector\nsignal\n";
-        files[Home + "/project/logs/app.log"] = "INFO started\nERROR missing sample\nINFO finished\n";
-        files[Home + "/project/app.py"] = "def fft(signal: np.ndarray):\n\n    fft_values = np.fft.fft(signal)\n    fft_centred = np.fft.fftshift(fft_values)\n    return fft_centred\n";
+        if (!neutralProject)
+        {
+            files[Home + "/project/README.md"] = "# piling-main\nSignal analysis project\nRun the tests before committing.\n";
+            files[Home + "/project/notes.txt"] = "spectrum\nsignal\nvector\nsignal\n";
+            files[Home + "/project/logs/app.log"] = "INFO started\nERROR missing sample\nINFO finished\n";
+            files[Home + "/project/app.py"] = "def fft(signal: np.ndarray):\n\n    fft_values = np.fft.fft(signal)\n    fft_centred = np.fft.fftshift(fft_values)\n    return fft_centred\n";
+                }
+        else
+            files[Home + "/project/logs/app.log"] = "INFO opened task-list\nERROR task title missing\nINFO saved tasks.json\n";
         history.Add("Учебный Ubuntu Terminal. Проект находится в ~/project.");
     }
+
+    // Starter exercises begin inside a project so cd and reboot
+    // can be verified by a real transition back to the home folder.
+    internal void StartInsideProject() => Cwd = Home + "/project";
 
     internal string[] Entries(string path) => Children(Resolve(path)).OrderByDescending(directories.Contains).ThenBy(Name, StringComparer.OrdinalIgnoreCase).ToArray();
     internal void StoreFile(string path, string body) => Write(Resolve(path), body);
     internal void Transfer(string source, string destination, bool move) => CopyMove(move ? [source, destination] : ["-r", source, destination], move);
+    internal void RemoveProjectEntry(string path, bool folder) => Remove(folder ? ["-r", path] : [path]);
     internal void CreateFolder(string path) => MakeDirectories(["-p", path]);
     internal string ReadFile(string path) => files.GetValueOrDefault(Resolve(path));
     internal bool Exists(string path) => files.ContainsKey(Resolve(path)) || directories.Contains(Resolve(path));
+    // A closed, in-memory exercise fixture. No learner-supplied source or
+    // shell command is executed by the host Python or operating system.
+    internal void InstallUnitTest(string selector, Func<VirtualTerminal, string> run) => lessonUnitTests.Add(selector, run);
+    internal bool HasUnitTest(string selector) => lessonUnitTests.ContainsKey(selector);
     internal bool DirectoryExists(string path) => directories.Contains(Resolve(path));
+    internal void InstallLogFeed(string path, string[] lines, int incidentIndex)
+    {
+        liveLogPath = Resolve(path);
+        liveLogFeed = [.. lines];
+        liveLogIncidentIndex = incidentIndex;
+        liveLogNext = 0;
+    }
+
+    internal bool AppendLogFeedLine()
+    {
+        if (!FollowingLog || liveLogNext == liveLogFeed.Length) return false;
+        string line = liveLogFeed[liveLogNext++];
+        Write(liveLogPath, ReadFile(liveLogPath) + line + "\n");
+        history.Add(line);
+        return true;
+    }
+
+    internal bool InterruptLog()
+    {
+        if (!FollowingLog) return false;
+        followedLogPath = null;
+        LogInterrupted = true;
+        history.Add("^C");
+        Version++;
+        return true;
+    }
+
+    private void StartFollowingLog(string path, string command)
+    {
+        if (path != liveLogPath) throw Error(command, "живой поток доступен только для журнала текущего задания");
+        followedLogPath = path;
+        LogInterrupted = false;
+        Version++;
+    }
+
+    private string FollowLog(string path)
+    {
+        string before = Slice([path], "", true);
+        StartFollowingLog(Resolve(path), "tail");
+        return before;
+    }
+
     internal object Snapshot() => new
     {
         cwd = Cwd, output = History,
@@ -64,11 +129,13 @@ internal sealed class VirtualTerminal
             mode = modes.GetValueOrDefault(pair.Key, "644"), owner = owners.GetValueOrDefault(pair.Key, "student") }).ToArray(),
         directories = directories.Order().ToArray(), packages = packages.Order().ToArray(),
         processes = processes.Select(pair => new { pid = pair.Key, command = pair.Value }).ToArray(),
-        reboots, shutdowns, branch, version = Version, lastCommand = LastCommand, lastSuccess = LastSuccess
+        reboots, shutdowns, branch, version = Version, lastCommand = LastCommand, lastSuccess = LastSuccess, followingLog = FollowingLog,
+        followPath = followedLogPath, logIncidentArrived = LogIncidentArrived, logInterrupted = LogInterrupted, shell = IsPowerShell ? "powershell" : "bash", prompt = Prompt
     };
 
     internal string[] Complete(string prefix)
     {
+        if (IsPowerShell) return CompletePowerShell(prefix);
         if (prefix == "~") return ["~/"];
         int slash = prefix.LastIndexOf('/');
         string directoryText = slash < 0 ? "" : prefix[..(slash + 1)];
@@ -86,6 +153,7 @@ internal sealed class VirtualTerminal
 
     internal string[] SuggestedCommands(int level)
     {
+        if (IsPowerShell) return ["Select-String ERROR sync.log", "Get-Content sync.log -Wait"];
         var commands = new List<string> { "pwd", "ls", "ls -la", "whoami", "echo training" };
         if (Cwd != Home + "/project" && directories.Contains(Home + "/project")) commands.Add("cd ~/project");
         if (Cwd != Home) commands.Add("cd ~");
@@ -144,6 +212,8 @@ internal sealed class VirtualTerminal
     {
         try
         {
+            if (DeliveryLesson != "") return DeliveryMatches(submitted, expected);
+            if (IsPowerShell) return PowerShellMatches(submitted, expected);
             var actualTokens = Tokenize(submitted);
             var targetTokens = Tokenize(expected);
             if (actualTokens.Select(TokenMeaning).SequenceEqual(targetTokens.Select(TokenMeaning))) return CopyWorkspace().Execute(expected).Success;
@@ -180,9 +250,13 @@ internal sealed class VirtualTerminal
     {
         var copy = new VirtualTerminal
         {
-            Cwd = Cwd, repository = repository, branch = branch, packagesUpdated = packagesUpdated,
-            reboots = reboots, shutdowns = shutdowns, Version = Version, LastSuccess = LastSuccess, LastCommand = LastCommand, LastOutput = LastOutput
+            LegacyCheckoutStdout = LegacyCheckoutStdout, Cwd = Cwd, repository = repository, branch = branch, packagesUpdated = packagesUpdated,
+            reboots = reboots, shutdowns = shutdowns, Version = Version, LastSuccess = LastSuccess, LastCommand = LastCommand, LastOutput = LastOutput,
+            liveLogPath = liveLogPath, followedLogPath = followedLogPath, liveLogFeed = liveLogFeed,
+            liveLogNext = liveLogNext, liveLogIncidentIndex = liveLogIncidentIndex, LogInterrupted = LogInterrupted, IsPowerShell = IsPowerShell
         };
+        CopyTrainingVolumes(copy);
+        CopyDelivery(copy);
         Replace(copy.files, files); Replace(copy.modes, modes); Replace(copy.owners, owners);
         copy.directories.Clear(); copy.directories.UnionWith(directories);
         copy.packages.Clear(); copy.packages.UnionWith(packages);
@@ -191,13 +265,16 @@ internal sealed class VirtualTerminal
         copy.commits.Clear(); copy.commits.AddRange(commits);
         copy.branches.Clear(); foreach (var pair in branches) copy.branches[pair.Key] = new(pair.Value);
         foreach (var pair in branchLogs) copy.branchLogs[pair.Key] = new(pair.Value);
+        foreach (var pair in lessonUnitTests) copy.lessonUnitTests[pair.Key] = pair.Value;
         copy.history.Clear(); copy.history.AddRange(history);
+        copy.commandHistory.AddRange(commandHistory);
         return copy;
     }
 
     private bool SameWorkspace(VirtualTerminal other) =>
         Cwd == other.Cwd && repository == other.repository && branch == other.branch && packagesUpdated == other.packagesUpdated &&
-        reboots == other.reboots && shutdowns == other.shutdowns && directories.SetEquals(other.directories) && packages.SetEquals(other.packages) &&
+        reboots == other.reboots && shutdowns == other.shutdowns && followedLogPath == other.followedLogPath &&
+        LogInterrupted == other.LogInterrupted && directories.SetEquals(other.directories) && packages.SetEquals(other.packages) &&
         Same(files, other.files) && Same(modes, other.modes) && Same(owners, other.owners) && Same(committed, other.committed) && Same(index, other.index) &&
         processes.Count == other.processes.Count && processes.All(pair => other.processes.GetValueOrDefault(pair.Key) == pair.Value) &&
         commits.SequenceEqual(other.commits) && branches.Count == other.branches.Count && branches.All(pair => other.branches.TryGetValue(pair.Key, out var value) && Same(pair.Value, value)) &&
@@ -205,26 +282,32 @@ internal sealed class VirtualTerminal
 
     internal TerminalCommandResult Execute(string command)
     {
+        if (FollowingLog)
+            return new(false, ["Текущий процесс читает журнал. Ctrl+C остановит просмотр."]);
+        LastCapacityQuery = null;
         LastCommand = command;
         LastOutput = [];
-        history.Add($"student@ubuntu:{Abbreviate(Cwd)}$ {command}");
+        history.Add(Prompt + command);
         if (string.IsNullOrWhiteSpace(command))
         {
             LastSuccess = true;
             return new(true, []);
         }
+        if (command.Length <= 32768 && !command.Contains('\0'))
+        {
+            commandHistory.Add(command);
+            if (commandHistory.Count > 160) commandHistory.RemoveAt(0);
+        }
         try
         {
             if (command.Length > 32768 || command.Contains('\0')) throw Error("input", "слишком длинная строка или недопустимый нулевой символ");
-            var stages = SplitPipeline(Tokenize(command));
-            if (stages.Count > 32) throw Error("input", "учебный конвейер ограничен 32 командами");
-            string input = "";
-            foreach (var stage in stages)
-                input = ExecuteStage(stage, input);
-            var output = Lines(input);
-            LastSuccess = true;
+            bool succeeded = true;
+            var output = Lines(DeliveryLesson != "" ? DeliveryCommand(command) : trainingVolumes.Length != 0
+                ? (IsPowerShell ? RunPowerShellStorage(command) : RunBashStorage(command))
+                : IsPowerShell ? RunPowerShell(command) : RunBashPipeline(command, out succeeded));
+            LastSuccess = succeeded;
             history.AddRange(output); LastOutput = output;
-            return new(true, output);
+            return new(succeeded, output);
         }
         catch (ArgumentException error)
         {
@@ -234,16 +317,38 @@ internal sealed class VirtualTerminal
         }
     }
 
-    private string ExecuteStage(List<Token> tokens, string input)
+    private string RunBashPipeline(string command, out bool succeeded)
     {
+        succeeded = true;
+        var stages = SplitPipeline(Tokenize(command));
+        if (stages.Count > 32) throw Error("input", "учебный конвейер ограничен 32 командами");
+        if (stages.Count == 1 && stages[0] is [var commandToken, var follow, var path] &&
+            !commandToken.Operator && commandToken.Value == "tail" && !follow.Operator &&
+            follow.Value is "-f" or "--follow" && !path.Operator)
+            return FollowLog(path.Value);
+        string input = "";
+        var screen = new StringBuilder();
+        foreach (var stage in stages) input = ExecuteStage(stage, input, screen, out succeeded);
+        return screen.Append(input).ToString();
+    }
+
+    private string ExecuteStage(List<Token> tokens, string input, StringBuilder screen, out bool succeeded)
+    {
+        succeeded = true;
         if (tokens.Count == 0) throw Error("syntax", "ожидалась команда");
         string redirect = null, operation = null;
+        bool stderrDuplicated = false, stderrToFile = false;
         var arguments = new List<string>();
         for (int i = 0; i < tokens.Count; i++)
         {
             var token = tokens[i];
             if (token.Operator)
             {
+                if (token.Value == "2>&1")
+                {
+                    // dup2 takes a snapshot of stdout *at this point*, not after parsing.
+                    stderrDuplicated = true; stderrToFile = redirect != null; continue;
+                }
                 if (i + 1 >= tokens.Count || tokens[i + 1].Operator)
                     throw Error("syntax", "после перенаправления нужно имя файла");
                 if (token.Value == "<") input = File(Resolve(tokens[++i].Value));
@@ -258,10 +363,27 @@ internal sealed class VirtualTerminal
             }
             arguments.AddRange(token.Expand ? Expand(token.Value) : [token.Value]);
         }
-        string output = Run(arguments.ToArray(), input);
-        if (redirect == null) return output;
-        Write(redirect, operation == ">>" ? files.GetValueOrDefault(redirect, "") + output : output);
-        return "";
+        bool unittest = arguments.ToArray() is ["python" or "python3", "-m", "unittest", var selector] &&
+            lessonUnitTests.ContainsKey(selector) && !(LegacyCheckoutStdout && selector == "test_checkout");
+        string output;
+        try { output = Run(arguments.ToArray(), input); }
+        catch (ArgumentException failure) when (unittest)
+        {
+            // A failing test still emitted its report. Do not leave an old green
+            // receipt in a file which the shell is supposed to truncate.
+            succeeded = false;
+            output = failure.Message.TrimEnd('\n') + "\n";
+        }
+        // Python's default TextTestRunner writes the report to stderr. Never send
+        // that stream down a pipe or into a file unless the learner redirected it.
+        string pipe = redirect == null && !unittest || unittest && stderrDuplicated && !stderrToFile ? output : "";
+        if (unittest && !stderrDuplicated) screen.Append(output);
+        if (redirect != null)
+        {
+            string fileOutput = !unittest || stderrToFile ? output : "";
+            Write(redirect, operation == ">>" ? files.GetValueOrDefault(redirect, "") + fileOutput : fileOutput);
+        }
+        return pipe;
     }
 
     private string Run(string[] words, string input, bool privileged = false)
@@ -279,6 +401,11 @@ internal sealed class VirtualTerminal
         string[] args = words[1..];
         switch (command)
         {
+            case "python" or "python3" when lessonUnitTests.Count > 0:
+                if (args.Length == 3 && args[0] == "-m" && args[1] == "unittest" &&
+                    lessonUnitTests.TryGetValue(args[2], out var lessonTest))
+                    return lessonTest(this);
+                throw Error(command, "доступны только тесты текущего учебного проекта через -m unittest");
             case "sudo":
                 if (args.Length == 0) throw Error("sudo", "укажите команду");
                 return Run(args, input, true);
@@ -334,7 +461,7 @@ internal sealed class VirtualTerminal
                 bool newline = args.Length == 0 || args[0] != "-n";
                 return string.Join(" ", newline ? args : args[1..]) + (newline ? "\n" : "");
             case "clear": NoArgs(command, args); history.Clear(); return "";
-            case "history": NoArgs(command, args); return string.Join("\n", history.Where(line => line.StartsWith("student@ubuntu:"))) + "\n";
+            case "history": NoArgs(command, args); return string.Join("\n", commandHistory.Select((line, index) => $"{index + 1}  {line}")) + "\n";
             case "chmod": return Chmod(args);
             case "chown":
                 if (!elevated) throw Error("chown", "операция требует sudo");
@@ -731,14 +858,20 @@ internal sealed class VirtualTerminal
         {
             case "status":
                 if (args.Any(a => a is not ("--short" or "-s"))) throw Error("git status", "поддерживаются --short и -s");
-                var status = new List<string> { "On branch " + branch };
-                foreach (string path in current.Keys.Union(committed.Keys).Order())
+                bool shortForm = args.Length != 0;
+                var status = new List<string>();
+                if (!shortForm) status.Add("On branch " + branch);
+                // XY columns compare HEAD->index and index->worktree independently.
+                foreach (string path in committed.Keys.Union(index.Keys).Union(current.Keys).Order(StringComparer.Ordinal))
                 {
-                    bool staged = current.GetValueOrDefault(path) == index.GetValueOrDefault(path) && index.GetValueOrDefault(path) != committed.GetValueOrDefault(path);
-                    string prefix = !committed.ContainsKey(path) ? (index.ContainsKey(path) ? "A " : "??") : !current.ContainsKey(path) ? " D" : current.GetValueOrDefault(path) != committed.GetValueOrDefault(path) ? staged ? "M " : " M" : "";
-                    if (prefix.Length > 0) status.Add(prefix + " " + path);
+                    var head = committed.GetValueOrDefault(path); var staged = index.GetValueOrDefault(path);
+                    var work = current.GetValueOrDefault(path);
+                    static char Delta(string a, string b) => a == b ? ' ' : a == null ? 'A' : b == null ? 'D' : 'M';
+                    string flags = head == null && staged == null && work != null ? "??" :
+                        string.Concat(Delta(head, staged), Delta(staged, work));
+                    if (flags != "  ") status.Add(flags + " " + path);
                 }
-                if (status.Count == 1) status.Add("nothing to commit, working tree clean");
+                if (!shortForm && status.Count == 1) status.Add("nothing to commit, working tree clean");
                 return JoinLines(status);
             case "add":
                 bool all = args.FirstOrDefault() is "-A" or "--all";
@@ -931,6 +1064,11 @@ internal sealed class VirtualTerminal
             }
             if (c is '\'' or '"') { quote = c; started = quoted = true; continue; }
             if (char.IsWhiteSpace(c)) { Flush(); continue; }
+            if (!started && c == '2' && text.AsSpan(position).StartsWith("2>&1") &&
+                (position + 4 == text.Length || char.IsWhiteSpace(text[position + 4]) || text[position + 4] is '|' or '>' or '<'))
+            {
+                tokens.Add(new("2>&1", true)); position += 3; continue;
+            }
             if (c is '|' or '>' or '<')
             {
                 Flush();

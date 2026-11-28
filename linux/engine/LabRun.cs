@@ -5,27 +5,62 @@ using System.Text.Json;
 
 namespace TouchTypingStudio;
 
-internal sealed record LiveEvent(string Key, bool Down = false, string Text = "");
+internal sealed record LiveEvent(string Key, bool Down = false, string Text = "", bool NativeEnglish = false);
 
 internal sealed record LabPoint(int Second, bool Correct, string Key, string Task, int Milliseconds);
 
-internal sealed class LabRun
+internal sealed partial class LabRun
 {
     private readonly Func<double> clock;
+    private const string TerminalLogArrivalEvent = "@terminal-log-arrival";
+    private double? nextLogArrival;
     private readonly Random random;
     private readonly HashSet<string> held = [];
+    private readonly HashSet<string> layoutBlockedKeys = [];
     private readonly List<LabPoint> points = [];
     private readonly List<LiveEvent> trace = [];
-    private bool restoring;
+    private bool restoring, replayLegacyUrl, replayLegacyReport, replayLegacyNavigation;
+    private const string NativeLayoutEvent = "@native-layout";
+    private const string SimulatedWindowSwitchEvent = "@simulated-window-switch", TerminalHistoryEvent = "@terminal-reverse-search";
+    private const string ExactUrlEvent = "@exact-url", ExactQuickOpenEvent = "@exact-quick-open";
+    private const string OrdinaryChromeSearchEvent = "@ordinary-chrome-search";
+    private const string ChromeHistoryEvent = "@chrome-history-filter", ChromeHistoryPointerEvent = "@chrome-history-pointer";
+    private const string ChromeTabSearchEvent = "@chrome-tab-search", ChromeTabPointerEvent = "@chrome-tab-pointer";
+    private const string StrictReportEvent = "@strict-report";
+    private const string ClusterNavigationEvent = "@cluster-navigation";
+    private const string ChromeSurfaceEvent = "@chrome-surface-pointer";
+    private const string LineEditingEvent = "@line-editing";
+    private const string PythonEditingEvent = "@python-editing";
+    private const string NotebookWordEraseEvent = "@notebook-word-erase";
+    private const string NotebookActionsEvent = "@notebook-actions-v2";
+    private const string NotebookPointerEvent = "@notebook-pointer", NotebookKernelStepEvent = "@notebook-kernel-step",
+        ExplorerPointerEvent = "@explorer-pointer";
+    private bool replayLegacyNotebookWordErase, replayLegacyCsvExplorer;
+    private bool replayLegacyExplorerTargetGuard;
+    private readonly bool restoreLegacyCheckout, restoreLegacyTerminalCourse;
+    private const string ExplorerTargetGuardEvent = "@explorer-target-guard-v1";
+    private const string CsvExplorerScopeEvent = "@csv-explorer-scope";
+    private const string StrictTriggersEvent = "@strict-triggers";
+    private const string DesktopFileSearchEvent = "@desktop-file-search";
+    private const string WindowsRecoveryScopeEvent = "@windows-recovery-scope";
+    private bool replayLegacyWindowsRecovery;
+    private bool replayLegacyTriggers;
+    private bool replayLegacyLineEditing, replayLegacyPythonEditing;
+    private readonly bool neutralProject, nativeEnglishInput, restoreOriginalGuide, restoreLegacyEditorReorder;
     private int variant;
-    private string initialLayout;
+    private string initialLayout, attemptLayout;
     private bool initialVirtual;
-    internal bool HasDraft => trace.Count > 0;
+    internal bool HasDraft => !CompletedRoute && !limitAccepted && (!ReachedLimit || softFinish || FinishingMission) &&
+        (Solved > 0 || Errors > 0 || ActiveMilliseconds > 0 ||
+        trace.Any(item => item.Key is not (OrdinaryChromeSearchEvent or ChromeTabSearchEvent or ChromeHistoryEvent or TerminalHistoryEvent or ExactUrlEvent or ExactQuickOpenEvent or StrictReportEvent or ClusterNavigationEvent or NativeLayoutEvent or LineEditingEvent or PythonEditingEvent or NotebookWordEraseEvent or NotebookActionsEvent or StrictTriggersEvent or CsvExplorerScopeEvent or DesktopFileSearchEvent or WindowsRecoveryScopeEvent or ExplorerTargetGuardEvent)));
     private readonly HashSet<string> used = [];
     private readonly ShortcutAttempt[] past;
-    private double activeMilliseconds, sinceTask;
+    private double activeMilliseconds, sinceTask, inputAtActiveMilliseconds;
+    private string latchedLimit;
     private double? activeSince;
-    private bool stopped, superUsed;
+    private bool stopped, superUsed, finishSingleRoute, limitAccepted, explicitFinish;
+    private readonly bool softFinish;
+    internal bool FinishingMission { get; private set; }
     private int taskInBlock;
     internal readonly string Session = Guid.NewGuid().ToString("N");
     internal readonly string App, Mode;
@@ -33,267 +68,83 @@ internal sealed class LabRun
     internal readonly string Guidance;
     internal bool HintVisible { get; private set; }
     private bool hadError;
-    internal bool ShowGuide => Guidance == "guided" || HintVisible;
+    private LiveCoaching coach = LiveCoaching.None;
+    private string attemptCoachContext;
+    internal bool AdaptiveGuide { get; }
+    internal string CoachStage => coach.Stage;
+    internal string CoachReason => coach.Reason;
+    internal string CoachPrompt => coach.Blind && !ShowGuide ? Task.Title : "";
+    internal bool ShowGuide => HintVisible || Guidance == "guided" && !coach.Blind;
     internal void Hint()
     {
-        if (!HintVisible && !ShowGuide) trace.Add(new("@hint"));
+        if (!HintVisible && (!ShowGuide || restoring)) trace.Add(new("@hint"));
         HintVisible = true;
     }
-    private int Elapsed => (int)((activeMilliseconds + (activeSince is double since ? Math.Max(0, clock() - since) : 0)) / 1000);
+    private double ActiveMilliseconds => activeMilliseconds + (activeSince is double since ? Math.Max(0, clock() - since) : 0);
+    private int Elapsed => (int)Math.Min(ActiveMilliseconds / 1000, int.MaxValue);
     internal LabScene Scene { get; private set; }
+    private LabReportArtifact verifiedReport;
+    internal LabReportArtifact ReportArtifact => verifiedReport != null && verifiedReport == Scene.ReadReportArtifact() ? verifiedReport : null;
     private LiveMission mission;
     private List<LiveGoal> pending;
     private List<(LiveGoal Goal, string Before)> watching;
-    private string requestedMission;
-    private readonly string[] dockProfile;
+    private string requestedMission, switchEvidenceId, switchReleaseKey;
+    private readonly bool windowsBindings;
+    private readonly string[] dockProfile, desktopProfile;
     private readonly string layoutBinding;
+    internal string RouteKind { get; }
+    internal bool IsCourse => RouteKind == LiveRoutePolicy.Course;
+    internal bool EditorCourse => IsCourse && App == "code";
     internal string MissionId => mission?.Id;
     internal string PhaseTitle => mission == null || pending.Count == 0 ? "" : mission.Phases[pending[0].Phase].Title;
     private int missionLength;
-    internal string[] Objectives => mission == null ? [] : mission.Phases.Skip(pending[0].Phase).Select(phase => phase.Title).ToArray();
+    internal string[] Objectives => mission == null || pending.Count == 0 ? [] : mission.Phases.Skip(pending[0].Phase).Select(phase => phase.Title).ToArray();
     internal readonly List<ShortcutAttempt> Attempts = [];
     internal LabTask Task { get; private set; }
     internal bool Paused { get; private set; } = true;
     internal bool Saved { get; private set; }
-    internal string Status { get; private set; } = "Нажмите «Продолжить» после передачи клавиш в учебное окно.";
+    private string status = "Нажмите «Продолжить» после передачи клавиш в учебное окно.";
+    internal string Status { get => WindowsRecoveryHint() ?? status; private set => status = value; }
     internal string Feedback { get; private set; } = "ready";
     internal string LastKey { get; private set; } = "";
     internal int Solved { get; private set; }
+    internal int SimulatedWindowSwitches { get; private set; }
+    internal bool CanSimulateWindowSwitch => App == "ubuntu" && mission != null && !Finished && !AwaitingLimitChoice &&
+        pending?.Count > 0 && Task == pending[0].Task &&
+        Task.Action is ("switch-next" or "switch-prev" or "switch-group-next" or "switch-group-prev") &&
+        !Scene.Switcher && !Scene.Overview && !Scene.Screenshot && LabCatalog.Available(Task, Scene);
     internal int Errors { get; private set; }
     internal int Block { get; private set; } = 1;
+    internal string EnvironmentProfile { get; }
+    private string SceneApp => App == "workday" ? (EnvironmentProfile == "windows" ? "windows" : "ubuntu") : App;
     internal string ScenarioTitle => mission?.Title ?? "";
-    internal int ScenarioStep => missionLength - pending.Count + 1;
+    internal int ScenarioStep => Math.Min(missionLength, missionLength - pending.Count + 1);
     internal int ScenarioLength => missionLength;
-    internal int Seconds => TimeLimit > 0 ? Math.Min(Elapsed, TimeLimit) : Elapsed;
-    private bool ReachedLimit => TimeLimit > 0 && Seconds >= TimeLimit || ActionLimit > 0 && Solved >= ActionLimit;
-    internal bool Finished => stopped || !restoring && ReachedLimit;
+    internal int ScenarioCompletedGoals => Math.Max(0, missionLength - (pending?.Count ?? 0));
+    internal int Seconds => TimeLimit > 0 && !FinishingMission ? Math.Min(Elapsed, TimeLimit) : Elapsed;
+    internal string LimitReached => latchedLimit ?? (TimeLimit > 0 && Elapsed >= TimeLimit ? "timer" :
+        ActionLimit > 0 && Solved >= ActionLimit ? "actions" : null);
+    private bool ReachedLimit => LimitReached != null;
+    private static bool IsEssentials(string missionId) => missionId?.StartsWith("terminal-essentials-", StringComparison.Ordinal) == true;
+    private static bool JoinsTimedRotation(string missionId) => missionId?.StartsWith("chrome-", StringComparison.Ordinal) == true ||
+        missionId is "workday-download-handoff" or "workday-project-file-inbox" or "workday-repair-source-link" ||
+        missionId?.StartsWith("code-notebook-", StringComparison.Ordinal) == true ||
+        missionId?.StartsWith("code-project-file-", StringComparison.Ordinal) == true;
+    private bool CompletedRoute => !restoring && mission != null && pending.Count == 0 &&
+        (FinishingMission || softFinish && ReachedLimit || RouteKind == LiveRoutePolicy.Mission ||
+            restoreLegacyTerminalCourse && LiveCourse.PracticalTerminalMission(mission.Id) ||
+            !IsCourse && (finishSingleRoute || mission.Curated && (EnvironmentProfile != "windows" && !IsEssentials(mission.Id) && !JoinsTimedRotation(mission.Id) || TimeLimit == 0 && ActionLimit == 0))
+                && mission.FinishAfterRoute);
+    private bool PendingLimitChoice => softFinish && !restoring && ReachedLimit &&
+        !limitAccepted && !FinishingMission && !CompletedRoute;
+    internal bool AwaitingLimitChoice => !stopped && PendingLimitChoice;
+    internal bool LimitFlowInProgress => !Completed && (FinishingMission || PendingLimitChoice);
+    internal bool LimitAccepted => limitAccepted;
+    private bool Completed => limitAccepted || CompletedRoute || !softFinish && !FinishingMission && ReachedLimit;
+    internal bool Finished => stopped || !restoring && Completed;
     internal int Remaining => TimeLimit == 0 ? 0 : Math.Max(0, TimeLimit - Seconds);
     internal string[] Held => held.ToArray();
 
-    internal LabRun(string app, string mode, int level, int seconds, string layout, IEnumerable<ShortcutAttempt> history,
-        Random random = null, Func<double> clock = null, int actionLimit = 0, string guidance = "guided", string[] dock = null, string layoutKey = "Super+Space", string missionId = null, LiveDraft draft = null)
-    {
-        if (!LabCatalog.Apps.Contains(app)) throw new ArgumentException("Выберите Ubuntu, Chrome, VS Code или Терминал.");
-        if (mode is not ("drill" or "sandbox")) throw new ArgumentException("Выберите тренировку или учебный рабочий стол.");
-        App = app; Mode = mode; Level = Math.Clamp(level, 0, 2); ActionLimit = Math.Max(0, actionLimit); TimeLimit = ActionLimit > 0 ? 0 : Math.Max(seconds, 0);
-        Guidance = guidance == "independent" ? guidance : "guided";
-        this.random = random ?? Random.Shared; this.clock = clock ?? (() => Environment.TickCount64);
-        past = history.Where(attempt => attempt.Skill?.StartsWith("lab/" + app + "/", StringComparison.Ordinal) == true).ToArray();
-        requestedMission = draft?.Mission ?? missionId; dockProfile = draft?.Dock ?? dock; layoutBinding = draft?.LayoutKey ?? layoutKey;
-        variant = draft?.Variant ?? -1; restoring = draft != null;
-        Scene = new LabScene(app == "workday" ? "ubuntu" : app, draft?.Layout ?? layout) { LayoutKey = layoutKey, LayoutIsVirtual = draft?.VirtualLayout ?? false };
-        if (dock != null) Scene.Dock = dock;
-        Next();
-        if (draft != null)
-        {
-            Resume();
-            foreach (var e in JsonSerializer.Deserialize<LiveEvent[]>(draft.Trace) ?? [])
-            {
-                if (e.Key.StartsWith("@held/")) { held.Add(e.Key[6..]); superUsed = e.Down; }
-                else if (e.Key == "@release") { Pause(); Resume(); }
-                else if (e.Key == "@hint") Hint();
-                else Input(e.Key, e.Down, e.Text);
-            }
-            Pause(); restoring = false; Solved = Errors = taskInBlock = 0; Block = 1; activeMilliseconds = 0;
-            points.Clear(); Attempts.Clear(); LastKey = ""; Feedback = "ready";
-        }
-    }
-
-    internal LiveDraft Draft() => new() { App = App, Level = Level, Mission = MissionId, Layout = initialLayout, Guidance = Guidance,
-        Dock = Scene.Dock, LayoutKey = Scene.LayoutKey, Variant = variant, VirtualLayout = initialVirtual, Trace = JsonSerializer.Serialize(trace) };
-
-    internal void Pause()
-    {
-        if (activeSince is double since) activeMilliseconds += Math.Max(0, clock() - since);
-        if (!Paused && held.Count > 0) trace.Add(new("@release"));
-        Scene.Switcher = false; Scene.SwitchTarget = null;
-        activeSince = null; Paused = true; held.Clear(); superUsed = false;
-    }
-    internal void Resume()
-    {
-        if (Finished) return;
-        if (!Paused) return;
-        Paused = false; held.Clear(); activeSince = clock(); sinceTask = clock();
-        Feedback = "ready"; Status = "Клавиши принимаются. Выполните задание.";
-    }
-    internal void Stop() { Pause(); stopped = true; }
-    internal void MarkSaved() => Saved = true;
-
-    internal ShortcutAttempt Input(string key, bool pressed, string text)
-    {
-        if (Finished || Paused || string.IsNullOrEmpty(key)) return null;
-        if (pressed == held.Contains(key)) return null;
-        trace.Add(new(key, pressed, text));
-        if (!pressed)
-        {
-            if (!held.Remove(key)) return null;
-            if (KeyChord.Family(key) == "Alt" && Scene.Switcher) { Watch(); Scene.CommitSwitch(); return Observe(key); }
-            if (KeyChord.Family(key) == "Super" && !superUsed && held.Count == 0)
-                { Watch(); return Perform(LabCatalog.Shortcuts.First(task => task.Id == "overview"), key); }
-            return null;
-        }
-        if (!held.Add(key)) return null;
-        if (KeyChord.IsModifier(key))
-        {
-            if (KeyChord.Family(key) == "Super") superUsed = false;
-            return null;
-        }
-        if (held.Any(item => KeyChord.Family(item) == "Super")) superUsed = true;
-        bool commandModifiers = held.Any(item => KeyChord.Family(item) is "Ctrl" or "Alt" or "Super");
-        Watch();
-        var actual = Scene.Overview && !commandModifiers && key != "Esc" ? null : LabCatalog.Resolve(key, held, Scene);
-        string before = Scene.Overview ? Scene.Search : Scene.Active?.App == "terminal" || Scene.Active?.Focus is "terminal" or "reverse-search" ? Scene.TerminalInput : Scene.Active?.Input ?? "";
-        bool submitting = Task.Action == "command" && key == "Enter" && !commandModifiers;
-        bool matches = submitting && Scene.Terminal.MatchesCommand(before, Task.Text);
-        if (actual != null && !submitting)
-        {
-            if (actual.Id == "screenshot") Scene.StartCapture(text);
-            return Perform(actual, key);
-        }
-        bool shift = held.Any(item => KeyChord.Family(item) == "Shift");
-        bool word = held.Any(item => KeyChord.Family(item) == "Ctrl") && !held.Any(item => KeyChord.Family(item) is "Alt" or "Super");
-        bool navigation = key is "Left" or "Right" or "Home" or "End";
-        if (commandModifiers && !(word && navigation))
-        {
-            // Cutting an empty selection in an ordinary field is a valid no-op.
-            if (word && key == "X" && Scene.Active?.Focus == "url") return null;
-            return Miss(key, WrongKeyMessage(key));
-        }
-        bool changed = Scene.Text(key, VirtualText(key, text), shift, word);
-        var passed = Observe(key, matches && Scene.Terminal.LastSuccess ? Task.Text : null);
-        if (passed != null) return passed;
-        if (submitting && !Scene.Terminal.LastSuccess) return Miss(key, Scene.Active.Status);
-        if (!changed) return Miss(key, "Здесь эта клавиша не выполняет действие.");
-        Feedback = "ready"; LastKey = ""; Status = ""; return null;
-    }
-
-    private string WrongKeyMessage(string key) =>
-        Task.Keys == "F11" && key == "Print"
-            ? "Получена клавиша PrtSc. Для F11 на MateBook попробуйте Fn+F11 или переключите Fn Lock."
-            : !ShowGuide || Task.Keys.Length == 0 ? "Клавиша «" + key + "» здесь не выполняет действие." : "Нажата «" + key + "». Подсказка: " + Task.Keys + ".";
-
-    private string VirtualText(string key, string fallback)
-    {
-        if (!Scene.LayoutIsVirtual) return fallback;
-        var cap = TypingKeyboard.Rows.SelectMany(row => row).FirstOrDefault(item => ShortcutCatalog.KeyName(item) == key);
-        if (key == "Space") return " ";
-        if (cap == null) return fallback;
-        bool shift = held.Any(item => KeyChord.Family(item) == "Shift");
-        string value = shift ? cap.Shifted(Scene.Layout == "RU" ? Layout.Russian : Layout.English) : cap.Base(Scene.Layout == "RU" ? Layout.Russian : Layout.English);
-        return value.Length == 1 ? value : fallback;
-    }
-
-    private ShortcutAttempt Perform(LabTask actual, string key)
-    {
-
-        if (actual.Id == "screenshot" && ShowGuide && Task.Keys == "F11") return Miss(key, WrongKeyMessage(key));
-        bool eligible = LabCatalog.Available(actual, Scene);
-        bool changed = eligible && Scene.Apply(actual.Action);
-        if (changed && mission != null)
-        {
-            var passed = Observe(key);
-            if (passed != null) return passed;
-        }
-        if (changed) { Status = ""; LastKey = ""; Feedback = "ready"; return null; }
-        return Miss(key, "Действие сейчас недоступно. " + Task.Title + ".");
-    }
-
-    private void Watch()
-    {
-        if (mission == null) return;
-        var eligible = Guidance == "independent" ? pending.TakeWhile(goal => goal.Phase == pending[0].Phase) : pending.Take(1);
-        watching = eligible.Select(goal => (goal, LiveCourse.Evidence(goal.Task, Scene))).ToList();
-    }
-
-    private ShortcutAttempt Observe(string key, string equivalentCommand = null)
-    {
-        if (mission == null || watching == null || Scene.Switcher) return null;
-        foreach (var (goal, before) in watching)
-        {
-            if (before == goal.Target || LiveCourse.Evidence(goal.Task, Scene, goal.Task == Task ? equivalentCommand : null) != goal.Target) continue;
-            Task = goal.Task;
-            pending.Remove(goal);
-            return Pass(key);
-        }
-        return null;
-    }
-
-    private ShortcutAttempt Pass(string key)
-    {
-        var attempt = Record(true, key);
-        Solved++; taskInBlock++;
-        string result = Task.Title + " — выполнено.";
-        if (taskInBlock == 20) { Block++; taskInBlock = 0; }
-        LastKey = "";
-        Next(); Status = result; Feedback = "good";
-        return attempt;
-    }
-
-    private ShortcutAttempt Miss(string key, string message)
-    {
-        hadError = true; Errors++; Feedback = "error"; Status = message; LastKey = key;
-        return Record(false, key);
-    }
-
-    private ShortcutAttempt Record(bool correct, string key)
-    {
-        int milliseconds = (int)Math.Clamp(clock() - sinceTask, 1, 60000);
-        var attempt = new ShortcutAttempt { Skill = "lab/" + App + "/" + Task.Id, Session = Session, Verification = "lab-scene",
-            Date = DateTime.Now, Correct = correct, Milliseconds = milliseconds, MistakeKey = correct ? null : key, InputMode = "exact", Mission = MissionId, Assisted = ShowGuide, Independent = Guidance == "independent", FirstTry = correct && !hadError };
-        Attempts.Add(attempt); points.Add(new LabPoint(Seconds, correct, key, Task.Id, milliseconds));
-        return attempt;
-    }
-
-    private void Next()
-    {
-        var courses = LiveCourse.Missions.Where(m => m.App == App && m.Level == Level).ToArray();
-        if (mission == null || pending.Count == 0)
-        {
-            var last = mission?.Id;
-            var available = courses.Where(m => !used.Contains(m.Id)).ToArray();
-            if (available.Length == 0) { used.Clear(); available = courses.Where(m => m.Id != last || courses.Length == 1).ToArray(); }
-            var recent = past.Concat(Attempts).Where(a => a.Mission != null).Select(a => a.Mission).Reverse().Distinct().Take(2).ToHashSet();
-            var fresh = available.Where(m => !recent.Contains(m.Id)).ToArray();
-            if (fresh.Length > 0) available = fresh;
-            var weak = past.Concat(Attempts).TakeLast(60).Where(a => !a.Correct).Select(a => a.Skill.Split('/').Last()).ToHashSet();
-            mission = string.IsNullOrEmpty(requestedMission) ? available.OrderBy(m => random.NextDouble() /
-                (1 + m.Phases.Sum(phase => phase.Route.Split(' ').Count(weak.Contains)))).First()
-                : courses.FirstOrDefault(m => m.Id == requestedMission) ?? throw new ArgumentException("Поручение недоступно для выбранного уровня.");
-            if (!restoring) variant = random.Next(3);
-            requestedMission = null; used.Add(mission.Id); trace.Clear();
-            initialLayout = Scene.Layout;
-            initialVirtual = Scene.LayoutIsVirtual;
-            foreach (string key in held) trace.Add(new("@held/" + key, superUsed));
-            Scene = new LabScene(App == "workday" ? "ubuntu" : App, initialLayout) { LayoutKey = layoutBinding, LayoutIsVirtual = initialVirtual };
-            if (dockProfile != null) Scene.Dock = dockProfile;
-            Scene.PrepareCase(variant, App);
-            pending = LiveCourse.Compile(mission, Scene);
-            missionLength = pending.Count;
-            Scene.PrepareHistory(pending.Where(goal => goal.Task.Action == "command" && goal.Task.Text.Length > 12).Select(goal => goal.Task.Text));
-        }
-        Task = pending[0].Task;
-        sinceTask = clock(); HintVisible = hadError = false;
-    }
-
-    internal LabSessionRecord SessionRecord() => new() { Session = Session, App = App, Mode = Mode, Level = Level, Date = DateTime.Now,
-        Seconds = Seconds, Solved = Solved, Errors = Errors, TimeLimit = TimeLimit, ActionLimit = ActionLimit, Guidance = Guidance, Completed = ReachedLimit };
-
-    internal object Result(IEnumerable<LabSessionRecord> sessions, IEnumerable<LabSessionRecord> records = null)
-    {
-        var matching = sessions.Concat(records ?? []).GroupBy(item => item.Session).Select(group => group.First()).Where(item => item.App == App && item.Mode == Mode && item.Level == Level && item.TimeLimit == TimeLimit && item.ActionLimit == ActionLimit && item.Guidance == Guidance).ToArray();
-        var previousBest = matching.Where(item => item.Session != Session && item.Completed)
-            .OrderByDescending(item => item.Solved).ThenBy(item => item.Errors).FirstOrDefault();
-        int previousRecord = previousBest?.Solved ?? 0;
-        bool complete = ReachedLimit;
-        bool better = complete && (previousBest == null || Solved > previousBest.Solved || Solved == previousBest.Solved && Errors < previousBest.Errors);
-        return new { App, Mode, Level, Solved, Errors, Seconds, TimeLimit, ActionLimit, Guidance, completed = complete,
-            accuracy = Solved + Errors == 0 ? 0 : Math.Round(100.0 * Solved / (Solved + Errors), 1),
-            record = Math.Max(previousRecord, complete ? Solved : 0), previousRecord, previousRecordErrors = previousBest?.Errors ?? 0, newRecord = better,
-            series = points, weak = points.Where(point => !point.Correct).GroupBy(point => point.Task).Select(group =>
-            { var task = LabCatalog.Shortcuts.FirstOrDefault(item => item.Id == group.Key); return new { id = group.Key, title = task?.Title ?? "Ввод команды", keys = task?.Keys ?? "", errors = group.Count() }; }),
-            history = matching.OrderByDescending(item => item.Date).Take(15).Select(item => new
-            { item.Session, item.App, item.Mode, item.Level, item.Date, item.Seconds, item.Solved, item.Errors, item.Completed }) };
-    }
 }
 
 internal static class LabSessionRecords
@@ -304,7 +155,7 @@ internal static class LabSessionRecords
         profile.LabSessions.Add(record);
         // Read legacy history before pruning so its best completed run survives migration.
         profile.LabRecords = profile.LabRecords.Concat(profile.LabSessions)
-            .Where(item => item.Completed && (item.ActionLimit > 0 ? item.Solved >= item.ActionLimit : item.TimeLimit > 0 && item.Seconds >= item.TimeLimit) && LabCatalog.Apps.Contains(item.App) &&
+            .Where(item => item.Completed && ((item.ActionLimit > 0 && item.Solved >= item.ActionLimit) || (item.TimeLimit > 0 && item.Seconds >= item.TimeLimit)) && LabCatalog.Apps.Contains(item.App) &&
                 item.Mode is "drill" or "sandbox" && item.Level is >= 0 and <= 2)
             .GroupBy(item => new { item.App, item.Mode, item.Level, item.Guidance, item.TimeLimit, item.ActionLimit })
             .Select(group => group.OrderByDescending(item => item.Solved).ThenBy(item => item.Errors)

@@ -16,7 +16,7 @@ internal sealed record KeyChord(string[] Modifiers, string Trigger)
         .. "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".Select(c => c.ToString()),
         .. Enumerable.Range(1, 12).Select(n => $"F{n}"),
         "Esc", "Tab", "Space", "Enter", "Backspace", "CapsLock", "Print", "Up", "Down", "Left", "Right",
-        "Home", "End", "PageUp", "PageDown", "Insert", "Delete", "Menu", "Pause", "ScrollLock",
+        "Home", "End", "PageUp", "PageDown", "Insert", "Delete", "Menu", "Pause", "ScrollLock", "NumLock",
         "`", "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/",
         .. Enumerable.Range(0, 10).Select(n => $"NumPad{n}"),
         "NumAdd", "NumSubtract", "NumMultiply", "NumDivide", "NumDecimal", "NumEnter"
@@ -37,6 +37,13 @@ internal sealed record KeyChord(string[] Modifiers, string Trigger)
     internal static string Family(string key) => ModifierFamilies.GetValueOrDefault(key, key);
     internal static bool IsModifier(string key) => ModifierFamilies.ContainsKey(key);
     internal static bool Fits(string requested, string actual) => requested == actual || requested == Family(actual);
+
+    // Physical keypad positions remain distinct from the digit row. A
+    // navigation exercise may explicitly accept the same key's secondary
+    // legend, regardless of how Num Lock was delivered by the platform.
+    internal bool AcceptsNavigationKeypad(string physicalKey, IEnumerable<string> held) =>
+        Trigger != null && Trigger == TypingKeyboard.NavigationAlias(physicalKey) && FitsModifiers(held);
+
 
     internal static bool TryParse(string value, out KeyChord chord)
     {
@@ -147,7 +154,8 @@ internal sealed class GestureTracker
                 if (!invalid && chord.Trigger == null && chord.FitsModifiers(held))
                     Match(now);
             }
-            else if (key == chord.Trigger && characterMatches && chord.FitsModifiers(held) &&
+            else if ((key == chord.Trigger || chord.AcceptsNavigationKeypad(key, held)) &&
+                characterMatches && chord.FitsModifiers(held) &&
                 held.All(active => active == key || KeyChord.IsModifier(active)) && !invalid)
                 Match(now);
             else
