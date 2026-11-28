@@ -181,9 +181,9 @@ namespace TouchTypingStudio
             notebookMenuVisible = false;
             ExplorerStartFrame();
             NotebookStartFrame(1, 0, 0);
-            bool immersive = (classApp == "chrome" || classApp == "code") && NotebookInteractionClear() &&
+            bool immersive = (classApp == "chrome" || classApp == "code" || classApp == "terminal") && NotebookInteractionClear() &&
                 scene.Items("windows").Any(item => item.B("active") && item.S("app") == classApp && item.S("state") != "minimized");
-            bool windowsImmersive = immersive && (classApp == "chrome" || classApp == "code" && scene.Items("windows").Any(
+            bool windowsImmersive = immersive && (classApp == "terminal" || classApp == "chrome" || classApp == "code" && scene.Items("windows").Any(
                 item => item.B("active") && item.S("app") == "code" && item.D("notebook").Exists));
             if (scene.S("desktopStyle") == "win10" && !windowsImmersive)
             {
@@ -253,7 +253,13 @@ namespace TouchTypingStudio
             var window = candidates.FirstOrDefault(w => w.B("active")) ?? candidates.FirstOrDefault();
             if (window != null)
             {
-                DrawWindow(window, new Rect(0, 0, width, height));
+                if (classApp == "terminal")
+                {
+                    dc.PushTransform(new TranslateTransform(0, -29));
+                    DrawTerminal(window, width, height + 29);
+                    dc.Pop();
+                }
+                else DrawWindow(window, new Rect(0, 0, width, height));
             }
             else
             {
@@ -896,7 +902,7 @@ namespace TouchTypingStudio
             var output = terminal.Items("output").Select(line => line.Value()).ToArray();
             bool checksum = output.Any(line => line.Split(' ').Any(part => part.Length == 64 && part.All(Uri.IsHexDigit)));
             double y;
-            if (checksum)
+            if (checksum || classApp == "terminal")
             {
                 var rows = new List<string>();
                 int cols = Math.Max(8,(int)((w-38) / Math.Max(1,SceneText("0",13,"#FFFFFF",true).WidthIncludingTrailingWhitespace)));

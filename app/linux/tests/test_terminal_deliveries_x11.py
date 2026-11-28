@@ -41,10 +41,8 @@ class DeliveryWindow(CourseCards):
                     root="/home/student/project/"
                     assert f[root+"Work/notes/weekly.txt"]==f[root+"Backup/notes/weekly.txt"]
                     assert f[root+"Backup/archive.txt"].strip()
-                    self.return_live_catalog("terminal")
-                    for _ in range(16): yield
-                    assert "terminal" in self.home_resume
-                    lab=yield from self.ordinary_card("terminal")
+                    yield from self.chord("F8")
+                    yield from self.chord("Space")
                     assert lab.state["solved"]==2 and lab.state["task"]["id"]=="command/delivery-read-copy"
                     self.focus_window();lab.desktop.grab_focus()
                 if i==3:

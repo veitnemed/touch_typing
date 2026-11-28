@@ -45,7 +45,7 @@ internal sealed partial class PracticeService
     private TypingRun typing;
     private LabRun lab;
     private LiveDraft labCheckpoint;
-    private bool preservePreviousLabDraft;
+    private bool preservePreviousLabDraft, singleLabSession;
     private bool labLimitCheckpointAttempted;
     private int persistedLabAttempts;
     private bool labFinishAttempted;
@@ -132,7 +132,8 @@ internal sealed partial class PracticeService
                 if (chosenApp == "ubuntu" && chosenEnvironment == "windows") chosenApp = "windows";
                 if (chosenApp == "windows" && chosenEnvironment != "windows")
                     throw new ArgumentException("Для этого класса выберите Windows 10.");
-                bool continuing = Flag(message, "continue");
+                bool singleSession = Flag(message, "singleSession");
+                bool continuing = !singleSession && Flag(message, "continue");
                 bool explicitEnvironment = message.TryGetProperty("desktopProfile", out _);
                 LiveDraft MatchingDraft() => profile.LiveDrafts.LastOrDefault(item =>
                     item.App == chosenApp && item.Level == Number(message, "level") && item.Guidance == Text(message, "guidance") &&
@@ -158,6 +159,7 @@ internal sealed partial class PracticeService
                     Number(message, "seconds", combinedLimits || course || routeKind == LiveRoutePolicy.Mission ? 0 : 180), layout, profile.ShortcutHistory,
                     message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"));
                 persistedLabAttempts = 0;
+                singleLabSession = singleSession;
                 labCheckpoint = draft;
                 preservePreviousLabDraft = !continuing && Flag(message, "preserveDraft");
                 labLimitCheckpointAttempted = draft?.Progress?.LimitDecisionPending == true;
@@ -248,6 +250,10 @@ internal sealed partial class PracticeService
                 lab?.Resume();
                 if (lab != null && !lab.Finished && !lab.Paused && !lab.Saved) labFinishAttempted = false;
                 return LabState();
+            case "lab-leave":
+                lab = null;
+                terminalDraftDue = null;
+                return true;
             case "lab-stop": lab?.Stop(); FinishLab(); return LabState();
             case "lab-result":
                 CheckLabLimit();
@@ -373,6 +379,7 @@ internal sealed partial class PracticeService
         lab.Pause();
         lab.HoldForLimit();
         var record = lab.SessionRecord();
+        if (singleLabSession && !record.Completed) { lab.MarkSaved(); return; }
         bool hasOldDraft = profile.LiveDrafts.Any(item => item.App == lab.App && item.Level == lab.Level && item.Guidance == lab.Guidance && LabScene.DesktopEnvironment(item.DesktopEnvironment) == lab.EnvironmentProfile);
         // An elapsed-only timed session has no credits but its previous
         // checkpoint must still be retired if this attempt reached its limit.
@@ -402,8 +409,9 @@ internal sealed partial class PracticeService
     private void SaveLabCheckpoint(LabSessionRecord record = null)
     {
         terminalDraftDue = null;
+        if (singleLabSession && record == null) return;
         var pending = lab.Attempts.Skip(persistedLabAttempts).ToArray();
-        var draft = lab.HasDraft ? lab.Draft() : null;
+        var draft = !singleLabSession && lab.HasDraft ? lab.Draft() : null;
         if (draft != null) draft.Progress.Revision = Guid.NewGuid().ToString("N");
         var previousProfile = profile;
         bool leftPreviousDraft = false;
@@ -421,7 +429,7 @@ internal sealed partial class PracticeService
             // If that slot is already occupied, keep its saved lesson but still
             // persist new attempts and results. Do not claim a new checkpoint.
             leftPreviousDraft = preservePreviousLabDraft && labCheckpoint == null && previousDraft != null;
-            if (!leftPreviousDraft)
+            if (!singleLabSession && !leftPreviousDraft)
             {
                 current.LiveDrafts.RemoveAll(item => SameSlot(item));
                 if (draft != null) current.LiveDrafts.Add(draft);

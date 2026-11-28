@@ -66,13 +66,8 @@ class DesktopSearchNative(CourseCards):
             yield from self.chord("Down")
             selected = lab.state
             assert active(selected)["item"] == 1 and selected["task"]["id"] == "file-copy"
-            # The user goes back to the same card. Reopening preserves query,
-            # scope, choice and action (the protocol suite also restarts the engine).
-            self.return_live_catalog(profile)
-            for _ in range(23):
-                yield
-            assert profile in self.home_resume
-            lab = yield from self.ordinary_card(profile)
+            yield from self.chord("F8")
+            yield from self.chord("Space")
             self.focus_window()
             lab.desktop.grab_focus()
             restored = lab.state

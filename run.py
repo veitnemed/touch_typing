@@ -34,10 +34,19 @@ def package_for_host():
 
 
 def unpack(package, cache):
-    # Both self-contained releases host the same managed lesson engine.
-    engine = (PACKAGES / "TouchTyping.Engine.dll").read_bytes()
-    cache = cache / hashlib.sha256(engine).hexdigest()[:16]
     windows = package.endswith(".zip")
+    files = {"engine/TouchTyping.Engine.dll": PACKAGES / "TouchTyping.Engine.dll"}
+    if windows:
+        files["TouchTyping.exe"] = PACKAGES / "TouchTyping.exe"
+    else:
+        for name in ("touch_typing.py", "lab_view.py"):
+            files[name] = PACKAGES.parent / "linux" / name
+    patches = {name: path.read_bytes() for name, path in files.items()}
+    revision = hashlib.sha256(CHECKSUMS[package].encode("ascii"))
+    for name, content in patches.items():
+        revision.update(name.encode("ascii"))
+        revision.update(hashlib.sha256(content).digest())
+    cache = cache / revision.hexdigest()[:16]
     destination = cache / ("windows-x64" if windows else "linux-x64")
     entry = "TouchTyping.exe" if windows else "touch_typing.py"
     if (destination / entry).is_file():
@@ -64,7 +73,8 @@ def unpack(package, cache):
             staged = Path(temp) / "touch-typing-linux-x64"
         if not (staged / entry).is_file():
             raise RuntimeError(f"В архиве отсутствует {entry}")
-        (staged / "engine" / "TouchTyping.Engine.dll").write_bytes(engine)
+        for name, content in patches.items():
+            (staged / name).write_bytes(content)
         try:
             staged.rename(destination)
         except OSError:

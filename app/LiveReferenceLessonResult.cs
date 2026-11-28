@@ -126,13 +126,14 @@ namespace TouchTypingStudio
                 card.Children.Add(review);
             }
 
-            var actions = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, -8, 0) };
-            var exit = ReferenceResultAction("Завершить", pausedPreview ? (Action)FinishLab :
+            var actions = new UniformGrid { Columns = pausedPreview ? 2 : 3, Margin = new Thickness(0, 0, -8, 0) };
+            var exit = ReferenceResultAction(pausedPreview ? "Завершить" : "В каталог", pausedPreview ? (Action)FinishLab :
                 (Action)ReturnToLiveCatalog, pausedPreview ? "LabPauseFinish" : "LabChooseClass", 0);
             var restart = ReferenceResultAction("Начать сначала", RestartLab, pausedPreview ? "LabPauseRestart" : "LabRepeat", 1);
             var next = ReferenceResultAction(pausedPreview ? "Продолжить" : "К прогрессу",
                 pausedPreview ? (Action)ResumeLab : delegate { ShowPage(ProgressPage); }, pausedPreview ? "LabPauseContinue" : "LabProgress", 2);
             if (!pausedPreview) beginControl = restart;
+            if (pausedPreview) actions.Children.Add(ReferenceResultAction("В каталог", BackFromLab, "LabPauseBack", 3));
             actions.Children.Add(exit); actions.Children.Add(restart); actions.Children.Add(next);
             card.Children.Add(actions);
 

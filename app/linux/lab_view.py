@@ -600,6 +600,15 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.start_explorer_frame()
         self.snapshot = snapshot
         width, height = self.get_width(), self.get_height()
+        if self.presentation_app == "terminal" and not any(self.scene.get(key) for key in
+                ("overview", "switcher", "desktopOverlay", "showDesktop")):
+            terminal = next((w for w in self.scene.get("windows", []) if w.get("active")
+                             and w.get("app") == "terminal" and w.get("state") != "minimized"), None)
+            if terminal:
+                self.terminal(terminal, 0, 0, width, height)
+                self.draw_capture_feedback(width, height)
+                self.snapshot = None
+                return
         if self.scene.get("desktopStyle") == "win10" and (self.presentation_app not in ("chrome", "code")
                 or self.scene.get("desktopOverlay") or self.scene.get("switcher") or self.scene.get("showDesktop")
                 or not any(v.get("active") and v.get("app") == self.presentation_app for v in self.scene.get("windows", []))):

@@ -81,12 +81,12 @@ class ControlsTest(LabWindowTest):
             lab.picker.set_selected(next(i for i, item in enumerate(lab.classes) if item["id"] == "code"))
             assert "Рекомендуемый уровень: Сложный. Самостоятельная практика." in lab.summary.get_label()
             assert lab.level.get_selected() == 0 and lab.mode.get_selected() == 0
-            assert ("@resume", "Продолжить с сохранённого места") in lab.choices
+            assert ("@resume", "Продолжить с сохранённого места") not in lab.choices
             lab.level.set_selected(2)
             assert ("@resume", "Продолжить с сохранённого места") not in lab.choices
             assert any(mission for mission, _ in lab.choices)
             lab.level.set_selected(0)
-            assert ("@resume", "Продолжить с сохранённого места") in lab.choices
+            assert ("@resume", "Продолжить с сохранённого места") not in lab.choices
             lab.picker.set_selected(next(i for i, item in enumerate(lab.classes) if item["id"] == "ubuntu"))
             assert "Пока мало попыток." in lab.summary.get_label()
             assert "Рекомендуемый уровень:" not in lab.summary.get_label()

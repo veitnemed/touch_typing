@@ -1,6 +1,5 @@
 """The ordinary GTK card, actual input, a live log file and exact recovery."""
 import json
-from platform_linux import Engine
 from test_live_course_cards_x11 import CourseCards
 from test_preview2_native import out
 from test_terminal_practical import log, terminal
@@ -52,15 +51,7 @@ class PracticalJournal(CourseCards):
         yield from self.chord("F8")
         expected = log(lesson.state)
         assert lesson.state["paused"] and terminal(lesson.state)["followingLog"]
-        self.return_live_catalog("terminal")
-        for _ in range(22):
-            yield
-        assert "terminal" in self.home_resume
-        self.engine.close()
-        self.engine = Engine(verify=True)
-        self.library = self.engine.call("configure", platform="linux", layout="EN")
-        self.return_live_catalog("terminal")
-        lesson = yield from self.ordinary_card("terminal")  # the card resumes its compatible draft
+        yield from self.chord("Space")
         assert lesson.state["solved"] == 2 and terminal(lesson.state)["followingLog"]
         assert log(lesson.state).startswith(expected)
         for _ in range(300):
@@ -70,7 +61,7 @@ class PracticalJournal(CourseCards):
         assert terminal(lesson.state)["logIncidentArrived"]
         fresh = next(line for line in log(lesson.state).splitlines()[len(initial.splitlines()):] if line.startswith("ERROR "))
         yield from self.rendered_frame("terminal-practical-02-live-log.png")
-        yield from self.video_hold("После восстановления в журнал поступила новая ошибка")
+        yield from self.video_hold("После паузы в журнал поступила новая ошибка")
         yield from self.chord("Ctrl+C")
         assert lesson.state["solved"] == 3 and not terminal(lesson.state)["followingLog"]
         assert terminal(lesson.state)["output"][-1] == "^C" and lesson.gesture_tokens == ("grep [ID] app.log",)
@@ -88,7 +79,7 @@ class PracticalJournal(CourseCards):
             old_id=old_id, new_id=new_id, result=terminal(lesson.state)["output"][-2:], solved=4,
             real_entry="Live → Терминал → Настроить → Найти новый сбой", backend="GTK X11"), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         yield from self.video_hold("Разобран реальный ID новой ошибки, без серии пустых команд")
-        print(f"PASS real GTK selected Terminal: native keys, live append, restart, Ctrl+C, {new_id}, 4/4", flush=True)
+        print(f"PASS real GTK selected Terminal: native keys, live append, pause, Ctrl+C, {new_id}, 4/4", flush=True)
 
 
 if __name__ == "__main__":

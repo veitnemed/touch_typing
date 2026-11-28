@@ -103,25 +103,8 @@ class CourseWindowQA(QA):
             self.capture_widget_png(out/"course-02-notebook-at-35.png")
             yield from self.video_hold("Блокнот внутри курса после 33 действий редактора")
             expected = checkpoint(lab.state)
-            self.return_live_catalog("code")
-            for _ in range(20):
-                yield
-            assert "code" in self.home_resume and self.window.get_focus() == self.home_cards["code"]
-            # Reopen the packaged shared engine from the persisted practice profile.
-            self.engine.close()
-            self.engine = Engine(verify=True)
-            self.library = self.engine.call("configure", platform="linux", layout="EN")
-            self.return_live_catalog("code")
-            resume = self.home_resume["code"]
-            resume.popup()
-            for _ in range(14):
-                yield
-            resume.get_popover().get_child().get_first_child().emit("clicked")
-            for _ in range(50):
-                if self.lab and self.lab.active:
-                    break
-                yield
-            lab = self.lab
+            yield from self.chord("F8")
+            yield from self.chord("Space")
             assert lab.active and lab.state["editorCourse"]
             actual = checkpoint(lab.state)
             if actual != expected:

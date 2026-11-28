@@ -771,37 +771,20 @@ class Studio(Gtk.Application):
         return "windows" if self.library.get("desktopProfile") == "windows" else "ubuntu"
 
     def return_live_catalog(self, module=None):
-        if self.lab and self.lab.active:
-            self.lab.stop(show=False, on_saved=lambda: self.return_live_catalog(module))
-            return
         self.navigate("home")
-        target = self.home_cards.get(module) or next(iter(self.home_cards.values()), None)
-        if target:
-            target.grab_focus()
 
-    def open_reference_module(self, module, draft=None, launch=None):
+    def open_reference_module(self, module, launch=None):
         if self.workout or self.lab and self.lab.active or not self.ensure_menu_engine():
             return
-        catalog = self.call("lab-catalog")
-        if catalog is None:
-            return
         environment = self.lab_desktop_profile()
-        available = catalog.get("drafts", ())
-        if draft and draft not in available:
-            self.message("Сохранённое занятие недоступно. Откройте список заново.")
-            return
-        if launch is None and draft is None:
-            expected = environment if module in ("windows", "workday", "terminal") else "ubuntu"
-            draft = next((item for item in reversed(available)
-                          if item["app"] == module and (item.get("desktopProfile") or "ubuntu") == expected), None)
         self.navigate("lab")
         if self.lab is None:
             return
         lab = self.lab
         lab.direct_module = module
-        lab.default_course_budget = launch is None and not draft
-        lab.adaptive_guide = not draft and (launch is None or launch.get("guidance") == 2)
-        lab.route_kind = "" if draft else "mission" if (launch or {}).get("mission") else "course"
+        lab.default_course_budget = launch is None
+        lab.adaptive_guide = launch is None or launch.get("guidance") == 2
+        lab.route_kind = "mission" if (launch or {}).get("mission") else "course"
         index = next((i for i, item in enumerate(lab.classes) if item["id"] == module), None)
         if index is None:
             self.return_live_catalog(module)
@@ -809,19 +792,14 @@ class Studio(Gtk.Application):
             return
         lab.picker.set_selected(index)
         defaults = launch or {}
-        if draft:
-            lab.level.set_selected(draft["level"])
-            lab.mode.set_selected(int(draft["guidance"] == "independent"))
-            target = "@resume"
-        else:
-            for name, picker in (("level", lab.level), ("guidance", lab.mode),
-                                 ("actions", lab.limit), ("time", lab.time_limit)):
-                picker.set_selected(0 if name == "guidance" and lab.adaptive_guide else defaults.get(name, 0))
-            target = defaults.get("mission", "")
+        for name, picker in (("level", lab.level), ("guidance", lab.mode),
+                             ("actions", lab.limit), ("time", lab.time_limit)):
+            picker.set_selected(0 if name == "guidance" and lab.adaptive_guide else defaults.get(name, 0))
+        target = defaults.get("mission", "")
         selected = next((i for i, (k, _) in enumerate(lab.choices) if k == target), None)
         if selected is None:
             self.return_live_catalog(module)
-            self.message("Сохранённое занятие недоступно.")
+            self.message("Поручение недоступно.")
             return
         lab.mission_picker.set_selected(selected)
         lab.prep.set_visible(False)
@@ -1055,12 +1033,10 @@ class Studio(Gtk.Application):
         classes = catalog.get("classes", ())
         skills = self.library.get("liveSkills", ())
         self.home_cards = {}
-        self.home_resume = {}
         self.home_configure = {}
         environment = self.lab_desktop_profile()
         available_missions = [m for m in catalog.get("missions", ())
                               if (m.get("desktopProfile") or environment) == environment]
-        mission_titles = {m["id"]: m["title"] for m in available_missions}
         for index, (module, title, description) in enumerate(self.HOME_MODULES):
             if module == "ubuntu" and self.lab_desktop_profile() == "windows":
                 module, title = "windows", "Windows 10"
@@ -1070,7 +1046,7 @@ class Studio(Gtk.Application):
             tile = button("", lambda dest=module: self.open_reference_module(dest), "reference-card", "module-" + module)
             if index > 2:
                 tile.add_css_class("reference-card-lower")
-            length = "Если нет черновика: 40 действий без таймера."
+            length = "40 действий без таймера."
             tile.set_tooltip_text(f"Открыть «{title}». {length}")
             inner = box(Gtk.Orientation.VERTICAL, 0, "reference-card-inner")
             picture = ReferenceGlyph(module, 43 if index > 2 else 48)
@@ -1100,30 +1076,6 @@ class Studio(Gtk.Application):
             controls.set_valign(Gtk.Align.START)
             controls.append(self.configure_live_card(module, title, available_missions))
             card_group.add_overlay(controls)
-            drafts = [draft for draft in catalog.get("drafts", ())
-                      if draft.get("app") == module and isinstance(draft.get("level"), int)
-                      and 0 <= draft["level"] <= 2 and draft.get("guidance") in ("guided", "independent")
-                      and (draft.get("desktopProfile") or "ubuntu") == (environment if module in ("windows", "ubuntu", "workday", "terminal") else "ubuntu")]
-            if drafts:
-                resume = Gtk.MenuButton(label="Продолжить")
-                bind_name(resume, f"Продолжить сохранённое занятие: {title}")
-                resume.add_css_class("reference-resume")
-                options = box(gap=6)
-                options.add_css_class("reference-config-content")
-                popup = Gtk.Popover()
-                popup.add_css_class("reference-config-popover")
-                for draft in sorted(drafts, key=lambda d: (d["level"], d["guidance"])):
-                    level = ("Основы", "Рабочие приёмы", "Сложный")[draft["level"]]
-                    guidance = ("По ситуации" if draft.get("adaptiveGuide") else
-                                "По шагам" if draft["guidance"] == "guided" else "Самостоятельно")
-                    label = mission_titles.get(draft["mission"], "Сохранённое занятие")
-                    options.append(button(label + " · " + level + " · " + guidance,
-                                          lambda d=draft, m=module, p=popup: (p.popdown(), self.open_reference_module(m, d)),
-                                          "reference-quiet"))
-                popup.set_child(options)
-                resume.set_popover(popup)
-                controls.append(resume)
-                self.home_resume[module] = resume
             modules.attach(card_group, x, y, span, 1)
         modules.set_vexpand(False)
         board.append(modules)
@@ -1208,8 +1160,7 @@ class Studio(Gtk.Application):
             self.release_system_typing_capture()
         if self.lab:
             if self.lab.active:
-                self.lab.stop(show=False, on_saved=lambda: self.navigate(page, manual))
-                return
+                self.lab.leave()
             self.lab = None
         if self.workout:
             self.stop(show_result=False)
@@ -1652,9 +1603,8 @@ class Studio(Gtk.Application):
         if not active:
             return False
         if self.lab and self.lab.active:
-            if self.lab.save_pending:
-                return True
-            self.lab.pause_run("Пауза. Нажмите пробел, чтобы продолжить.")
+            self.lab.leave()
+            return False
         elif self.workout == "shortcuts":
             if not self.paused:
                 self.pause_live()
@@ -1676,9 +1626,7 @@ class Studio(Gtk.Application):
                 def close_saved():
                     self.allow_close = True
                     self.window.close()
-                if self.lab and self.lab.active:
-                    self.lab.stop(show=False, on_saved=close_saved)
-                elif self.workout == "typing":
+                if self.workout == "typing":
                     saved = self.call("typing-suspend", layout=self.layout)
                     if saved is not None and not self.engine.storage_error:
                         self.workout = None
@@ -2954,7 +2902,6 @@ class LabPage(Gtk.Box):
         self.limit.set_tooltip_text("Действие — зачтённый шаг упражнения.")
         self.time_limit = bind_name(dropdown(["Без таймера", "3 минуты", "10 минут"]), "Таймер")
         self.time_limit.set_tooltip_text("Таймер считает только активное время занятия.")
-        self.mission_picker.connect("notify::selected", self.update_budget_controls)
         self.level_titles = ("Основы", "Рабочие приёмы", "Сложный")
         self.level = dropdown(self.level_titles)
         self.begin = button("Начать · Пробел", self.start, "primary")
@@ -2975,9 +2922,6 @@ class LabPage(Gtk.Box):
         self.prep.append(self.mission_picker)
         self.prep.append(add(row(8), self.picker, self.mode, self.level, expand(box()), self.begin))
         self.prep.append(add(row(8), self.limit, self.time_limit))
-        self.resume_budget_note = text("Продолжатся лимиты сохранённого занятия.", "muted", wrap=True)
-        self.resume_budget_note.set_visible(False)
-        self.prep.append(self.resume_budget_note)
         self.summary = text("", "muted", wrap=True)
         self.prep.append(self.summary)
         self.keyboard_profile = dropdown(["Huawei MateBook D16", "Обычная клавиатура"])
@@ -3130,7 +3074,7 @@ class LabPage(Gtk.Box):
         progress.set_hexpand(True)
         progress.set_child(self.lesson_meter)
         progress.add_overlay(self.status)
-        back = button("‹", lambda: host.return_live_catalog(self.direct_module or (self.state or {}).get("app")), "reference-footer-control")
+        back = button("‹ В каталог", host.return_live_catalog, "reference-footer-control")
         close = button("×", host.window.close, "reference-footer-control")
         for control, name in ((back, "Вернуться к каталогу"), (close, "Закрыть тренажёр")):
             bind_name(control, name)
@@ -3269,23 +3213,9 @@ class LabPage(Gtk.Box):
                 description += "\n" + title + advice["reason"]
             self.summary.set_label(description)
             self.choices = [("", "Подобрать поручение")]
-            # Shell/desktop routes keep distinct drafts between simulations.
-            draft_profile = self.desktop_profile if app in ("workday", "windows", "terminal") else "ubuntu"
-            if any(d["app"] == app and d["level"] == level and d["guidance"] == guidance
-                   and (d.get("desktopProfile") or "ubuntu") == draft_profile
-                   for d in catalog.get("drafts", [])):
-                self.choices.append(("@resume", "Продолжить с сохранённого места"))
             self.choices.extend((m["id"], m["title"]) for m in self.missions if m["app"] == app and m["level"] == level)
             self.mission_picker.set_model(Gtk.StringList.new([title for _, title in self.choices]))
             self.mission_picker.set_selected(0)
-            self.update_budget_controls()
-
-    def update_budget_controls(self, *_):
-        index = self.mission_picker.get_selected()
-        resume = index < len(self.choices) and self.choices[index][0] == "@resume"
-        self.limit.set_sensitive(not resume)
-        self.time_limit.set_sensitive(not resume)
-        self.resume_budget_note.set_visible(resume)
 
     def hardware_setting(self):
         profile = "matebook-d16" if self.keyboard_profile.get_selected() == 0 else "standard"
@@ -3391,13 +3321,13 @@ class LabPage(Gtk.Box):
         self.content.set_can_focus(False)
         clear(self.modal_layer)
         result = self.host.call("lab-result") or self.state or {}
-        panel = self.reference_lesson_panel("Пауза", "Пробел — продолжить занятие", result)
+        panel = self.reference_lesson_panel("Пауза", "Пробел — продолжить · Esc — в каталог", result)
         controls = row(8, "reference-modal-actions")
         controls.set_halign(Gtk.Align.CENTER)
         resume = button("Продолжить", self.acquire, "reference-primary")
         resume.set_tooltip_text("Продолжить · Пробел")
         self.pause_switch_notice = notice
-        secondary = (button("Начать сначала", self.replay), button("Завершить", self.stop))
+        secondary = (button("В каталог", self.host.return_live_catalog), button("Начать сначала", self.replay), button("Завершить", self.stop))
         if can_demo:
             panel.append(text(notice, "reference-modal-subtitle", wrap=True))
             demo = button("Учебное переключение", self.demonstrate_window_switch)
@@ -3502,11 +3432,10 @@ class LabPage(Gtk.Box):
         budget = ({} if self.default_course_budget else
                   {"seconds": self.time_limits[self.time_limit.get_selected()],
                    "actionLimit": self.action_limits[self.limit.get_selected()]})
-        self.state = self.host.call("lab-start", app=app, mode="sandbox", level=self.level.get_selected(), mission="" if mission == "@resume" else mission,
-                                    **{"continue": mission == "@resume"}, routeKind=self.route_kind,
+        self.state = self.host.call("lab-start", app=app, mode="sandbox", level=self.level.get_selected(), mission=mission,
+                                    singleSession=True, routeKind=self.route_kind,
                                     adaptiveGuide=self.adaptive_guide, softFinish=True, combinedLimits=True, nativeEnglishInput=True,
                                     desktopProfile=self.desktop_profile,
-                                    preserveDraft=bool(self.direct_module and mission != "@resume"),
                                     guidance="guided" if self.mode.get_selected() == 0 else "independent", **budget)
         if not self.state:
             return
@@ -3767,6 +3696,9 @@ class LabPage(Gtk.Box):
                 return True
             return False
         pause_key, finish_key = self.bindings()
+        if key == "Esc" and not has_modifiers and self.state["paused"]:
+            self.host.return_live_catalog()
+            return True
         if self.save_pending:
             if key == finish_key and not has_modifiers:
                 self.retry_save()
@@ -3991,11 +3923,23 @@ class LabPage(Gtk.Box):
         details = "Занятие осталось на паузе. Закройте другое окно тренажёра или проверьте доступ к папке профиля."
         panel = self.reference_lesson_panel("Прогресс не сохранён", details)
         retry = button("Повторить сохранение", self.retry_save, "reference-primary")
-        panel.append(retry)
+        panel.append(add(row(8), button("В каталог", self.host.return_live_catalog), retry))
         self.add_reference_modal(panel)
         retry.grab_focus()
 
+    def leave(self):
+        self.waiting_capture = False
+        self.release_capture()
+        self.active = False
+        self.save_pending = False
+        self.host.call("lab-leave")
+
     def stop(self, show=True, on_saved=None, retry=False, finish_limit=None):
+        if self.active and not show:
+            self.leave()
+            if on_saved:
+                on_saved()
+            return True
         if not self.active or self.save_pending and not retry:
             return False
         if finish_limit is None:

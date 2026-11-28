@@ -137,56 +137,24 @@ namespace TouchTypingStudio
         private TextBlock labTask, labKeys, labStatus;
         private Button labPause, labFinish, labKeyAid, labHandAid, labMistakeAid;
 
-        private readonly Dictionary<string, Button> liveCatalogButtons = new Dictionary<string, Button>();
-        private string liveReturnApp;
-
-        private Data PreferredLiveDraft(Data catalog, string app)
-        {
-            string environment = app == "windows" || app == "workday" || app == "terminal" ? labDesktopProfile : "ubuntu";
-            var drafts = catalog.Items("drafts").Where(draft => draft.S("app") == app &&
-                draft.S("desktopProfile", "ubuntu") == environment);
-            // The profile keeps checkpoint insertion order. Do not hide a
-            // saved independent/advanced practice just because the app restarted.
-            return drafts.LastOrDefault();
-        }
-
-        private bool HasCompatibleLiveDraft(Data catalog, string app)
-        {
-            return PreferredLiveDraft(catalog, app) != null;
-        }
-
-        private void LaunchLiveCard(string app, bool resume)
+        private void LaunchLiveCard(string app)
         {
             if (active || !EnsureMenuEngine()) return;
-            var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile);
-            if (!catalog.Exists) return;
-            labApp = liveReturnApp = app;
-            var draft = PreferredLiveDraft(catalog, app);
-            if (draft != null)
-            {
-                labLevel = draft.I("level");
-                labMode = draft.S("guidance") == "independent" ? "drill" : "sandbox";
-                StartLabAttempt("", true);
-                return;
-            }
-            if (resume) { SetNotice("Сохранённое занятие больше недоступно."); return; }
+            labApp = app;
             labLevel = 0;
             labMode = "sandbox";
-            StartLabAttempt("", false, "course", true, adaptiveGuide: true);
+            StartLabAttempt("", "course", true, adaptiveGuide: true);
         }
 
         private void ReturnToLiveCatalog()
         {
             legacyLive = false;
             ShowPage(LivePage);
-            Button card;
-            if (liveReturnApp != null && liveCatalogButtons.TryGetValue(liveReturnApp, out card))
-                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { card.BringIntoView(); card.Focus(); }));
         }
 
-        private bool labSavePending, labSaveClosePending, labSaveBackPending, labExplicitFinishPending;
+        private bool labSavePending, labExplicitFinishPending;
 
-        private void StartLabAttempt(string mission, bool resume, string routeKind = "",
+        private void StartLabAttempt(string mission, string routeKind = "",
             bool defaultBudget = false, int? actionOverride = null, int? timeOverride = null, bool adaptiveGuide = false)
         {
             if (active || !EnsureMenuEngine()) return;
@@ -204,7 +172,7 @@ namespace TouchTypingStudio
             string guidance = labMode == "drill" ? "independent" : "guided";
             var fields = new List<object> {
                 "desktopProfile", labDesktopProfile, "app", labApp, "mode", labMode, "level", labLevel,
-                "guidance", guidance, "mission", mission, "continue", resume, "preserveDraft", !resume,
+                "guidance", guidance, "mission", mission, "singleSession", true,
                 "softFinish", true, "combinedLimits", true, "nativeEnglishInput", true
             };
             if (routeKind.Length > 0) fields.AddRange(new object[] { "routeKind", routeKind });
@@ -220,7 +188,7 @@ namespace TouchTypingStudio
                     SetNotice(initial.S("saveError", "Не удалось открыть занятие. Повторите запуск."));
                 return;
             }
-            labSavePending = labSaveClosePending = labSaveBackPending = labExplicitFinishPending = false;
+            labSavePending = labExplicitFinishPending = false;
             lastLabMission = initial.S("mission");
             lastLabRouteKind = initial.S("routeKind");
             lastLabRuntimeActions = initial.I("actionLimit");
@@ -688,9 +656,9 @@ namespace TouchTypingStudio
             detail.TextWrapping = TextWrapping.Wrap;
             detail.Margin = new Thickness(0, 8, 0, 12);
             card.Children.Add(detail);
-            var retry = ActionButton(labSaveClosePending ? "Повторить сохранение и закрыть" :
-                "Повторить сохранение", FinishLab, true);
+            var retry = ActionButton("Повторить сохранение", FinishLab, true);
             AutomationProperties.SetAutomationId(retry, "LabRetrySave");
+            card.Children.Add(ActionButton("В каталог", BackFromLab, false));
             card.Children.Add(retry);
             overlay.Children.Add(new Border { Child = card, Padding = new Thickness(24), Width = 470,
                 Background = Night, HorizontalAlignment = HorizontalAlignment.Center,
@@ -703,8 +671,7 @@ namespace TouchTypingStudio
         private void FinishLab()
         {
             if (!labActive) return;
-            if (labSaveBackPending && !labSaveClosePending) { BackFromLab(); return; }
-            if (!labSaveClosePending && (!state.B("finished") || labExplicitFinishPending))
+            if (!state.B("finished") || labExplicitFinishPending)
             {
                 // Let the server freeze its clock and decide whether the cap was
                 // reached. The previous UI snapshot can be stale by one tick.
@@ -725,13 +692,6 @@ namespace TouchTypingStudio
                 labExplicitFinishPending = labSavePending = false;
             }
             else if (!TrySaveLab()) return;
-            if (labSaveClosePending)
-            {
-                labSaveClosePending = false;
-                closeAccepted = true;
-                Close();
-                return;
-            }
             var result = Request("lab-result");
             labActive = active = paused = false;
             pressed.Clear();
@@ -747,19 +707,25 @@ namespace TouchTypingStudio
 
         private void BackFromLab()
         {
-            labSaveBackPending = true;
-            if (!TrySaveLab()) return;
-            labSaveBackPending = false;
+            LeaveLab();
+            ReturnToLiveCatalog();
+        }
+
+        private void LeaveLab()
+        {
+            StopLabCapture();
+            timer.Stop();
+            pressed.Clear();
+            Request("lab-leave");
+            labSavePending = labExplicitFinishPending = false;
             labActive = active = paused = false;
             RestorePausedLabView();
-            ReturnToLiveCatalog();
         }
 
         private void RestartLab()
         {
-            if (labActive) FinishLab();
-            if (labActive) return; // Retain the paused lesson until its save succeeds.
-            StartLabAttempt(lastLabRouteKind == "course" ? "" : lastLabMission, false, lastLabRouteKind,
+            if (labActive) LeaveLab();
+            StartLabAttempt(lastLabRouteKind == "course" ? "" : lastLabMission, lastLabRouteKind,
                 actionOverride: lastLabRuntimeActions, timeOverride: lastLabRuntimeSeconds, adaptiveGuide: lastLabAdaptiveGuide);
         }
 

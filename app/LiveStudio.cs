@@ -115,17 +115,17 @@ namespace TouchTypingStudio
                 if (closeAccepted) return;
                 if (active)
                 {
-                    bool wasLab = labActive;
-                    if (wasLab) PauseLab(); else PauseSession();
-                    if (!ConfirmActiveClose()) { e.Cancel = true; return; }
-                    if (wasLab)
+                    if (labActive)
                     {
-                        labSaveClosePending = true;
-                        if (!TrySaveLab()) { e.Cancel = true; return; }
+                        LeaveLab();
+                        closeAccepted = true;
+                        return;
                     }
-                    var saved = wasLab ? null : page == TypingPage ?
+                    PauseSession();
+                    if (!ConfirmActiveClose()) { e.Cancel = true; return; }
+                    var saved = page == TypingPage ?
                         Request("typing-suspend", "layout", CurrentLayout()) : Request("shortcut-result");
-                    if (!wasLab && (!saved.Exists || !string.IsNullOrWhiteSpace(engine.Notice)))
+                    if (!saved.Exists || !string.IsNullOrWhiteSpace(engine.Notice))
                     {
                         e.Cancel = true;
                         string problem = notice.Text.Length > 0 ? notice.Text : "Не удалось сохранить прогресс. Занятие осталось на паузе.";
@@ -489,7 +489,6 @@ namespace TouchTypingStudio
             describe();
             root.Children.Add(summary);
             var systemKeys = ActionButton("Win/Super: тренировать в Live", delegate {
-                liveReturnApp = labDesktopProfile;
                 ReturnToLiveCatalog();
             });
             systemKeys.ToolTip = "Системные сочетания тренируются на учебном рабочем столе с захватом клавиш.";
@@ -1341,6 +1340,8 @@ namespace TouchTypingStudio
             if (labActive)
             {
                 e.Handled = true;
+                if (paused && !e.IsRepeat && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                { BackFromLab(); return; }
                 if (labLimitOverlay != null && ReferenceEquals(center.Content, labLimitOverlay))
                 {
                     if (input == Key.F4 && Keyboard.Modifiers == ModifierKeys.Alt) { e.Handled = false; return; }
@@ -1377,7 +1378,7 @@ namespace TouchTypingStudio
                         var button = Keyboard.FocusedElement as Button;
                         string buttonId = button == null ? "" : AutomationProperties.GetAutomationId(button);
                         if ((key == "Space" || key == "Enter") &&
-                            (buttonId == "LabPauseRestart" || buttonId == "LabPauseFinish"))
+                            (buttonId == "LabPauseRestart" || buttonId == "LabPauseFinish" || buttonId == "LabPauseBack"))
                         {
                             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                             return;

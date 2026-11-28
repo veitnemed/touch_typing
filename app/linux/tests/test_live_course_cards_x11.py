@@ -125,15 +125,13 @@ class CourseCards(QA):
                                     second=s["mission"],successful=s["solved"],trace=trace))
                 self.return_live_catalog(app)
                 for _ in range(22): yield
-                assert app in self.home_resume, (environment,app,"missing practice draft")
-                assert self.window.get_focus() is self.home_cards[app], (environment,app,"wrong actual focus")
+                assert self.mode == "home" and self.lab is None
                 assert not any(card.has_css_class("reference-selected") for card in self.home_cards.values())
                 if app == "code":
                     self.capture_widget_png(out/f"card-{environment}-{app}-03-returned-focus.png")
-                restored = yield from self.ordinary_card(app)
-                assert restored and not restored.state["paused"], (environment, app, "resume is paused")
-                assert (restored.state["solved"], restored.state["mission"], restored.state["task"]) == (
-                    s["solved"], s["mission"], s["task"]), (environment, app, "did not resume the same goal")
+                fresh = yield from self.ordinary_card(app)
+                assert fresh and not fresh.state["paused"]
+                assert fresh.state["solved"] == 0 and fresh.state["scenarioCompletedGoals"] == 0
                 self.return_live_catalog(app)
                 for _ in range(20): yield
                 print("PASS GTK", environment, app, first, "→", s["mission"], s["solved"], flush=True)

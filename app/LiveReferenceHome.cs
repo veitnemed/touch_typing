@@ -252,7 +252,6 @@ namespace TouchTypingStudio
 
             var grid = new Grid();
             pageContent.Children.Add(grid);
-            liveCatalogButtons.Clear();
             var cards = new List<FrameworkElement>();
             var density = new List<Action<bool>>();
             foreach (var item in classes)
@@ -264,7 +263,6 @@ namespace TouchTypingStudio
                 Action<bool> applyDensity;
                 var card = BuildReferenceCard(app, item.S("title"), percent, completed, shortcuts.Length, app == labApp, out applyDensity);
                 density.Add(applyDensity);
-                liveCatalogButtons[app] = card;
                 var tile = Stack();
                 tile.Children.Add(card);
                 var actions = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
@@ -277,19 +275,6 @@ namespace TouchTypingStudio
                 AutomationProperties.SetName(configure, "Настроить: " + item.S("title"));
                 AutomationProperties.SetAutomationId(configure, "LiveConfigure-" + app);
                 actions.Children.Add(configure);
-                if (HasCompatibleLiveDraft(catalog, app))
-                {
-                    var resume = ReferenceButton(delegate { LaunchLiveCard(app, true); }, 8);
-                    resume.Content = "Продолжить";
-                    resume.Margin = new Thickness(0);
-                    resume.Padding = new Thickness(12, 7, 12, 7);
-                    resume.HorizontalAlignment = HorizontalAlignment.Left;
-                    resume.Background = Ui.Brush("#48414F");
-                    resume.Foreground = ReferenceText;
-                    AutomationProperties.SetName(resume, "Продолжить: " + item.S("title"));
-                    AutomationProperties.SetAutomationId(resume, "LiveResume-" + app);
-                    actions.Children.Add(resume);
-                }
                 tile.Children.Add(actions);
                 density.Add(delegate(bool compact)
                 {
@@ -447,7 +432,7 @@ namespace TouchTypingStudio
             var meter = ReferenceProgress(percent);
             body.Children.Add(meter);
 
-            var button = ReferenceButton(delegate { LaunchLiveCard(app, false); }, 19);
+            var button = ReferenceButton(delegate { LaunchLiveCard(app); }, 19);
             applyDensity = delegate(bool compact)
             {
                 DockPanel.SetDock(emblem, compact ? Dock.Left : Dock.Top);
@@ -487,7 +472,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(button, title + ". " + summary + " Прогресс: " + percent + "%.");
             AutomationProperties.SetAutomationId(button, "HomeClass-" + app);
             button.ToolTip = "Подтверждено сочетаний в текущей раскладке: " + completed + " из " + total +
-                ". Открыть тренировку. Если нет черновика: 40 действий без таймера.";
+                ". Открыть тренировку. 40 действий без таймера.";
             return button;
         }
 

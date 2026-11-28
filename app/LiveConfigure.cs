@@ -17,7 +17,7 @@ namespace TouchTypingStudio
         private void OpenLiveConfigure(string app)
         {
             if (active || !EnsureMenuEngine()) return;
-            liveReturnApp = labApp = app;
+            labApp = app;
             NavigateReference(ConfigurePage, true);
         }
 
@@ -98,7 +98,7 @@ namespace TouchTypingStudio
                 lastLabTimer = Math.Max(0, timer.SelectedIndex);
                 liveConfiguredMissionApp = labApp;
                 liveConfiguredMission = Get(mission);
-                StartLabAttempt(liveConfiguredMission, false, string.IsNullOrEmpty(liveConfiguredMission) ? "course" : "mission",
+                StartLabAttempt(liveConfiguredMission, string.IsNullOrEmpty(liveConfiguredMission) ? "course" : "mission",
                     adaptiveGuide: mode.SelectedIndex == 2);
             }, 10);
             start.Content = "Начать";

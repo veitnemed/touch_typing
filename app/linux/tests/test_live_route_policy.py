@@ -92,6 +92,27 @@ class LiveRoutePolicyTests(unittest.TestCase):
             finally:
                 e.close()
 
+    def test_quick_terminal_exit_starts_fresh_and_preserves_prior_records(self):
+        for desktop in ("ubuntu", "windows"):
+            def check(e):
+                old = advance(e, begin(e, "terminal", desktop=desktop))
+                e.call("lab-stop")
+                drafts = e.call("lab-catalog")["drafts"]
+                self.assertTrue(drafts)
+                fresh = begin(e, "terminal", desktop=desktop, singleSession=True, **{"continue": True})
+                self.assertEqual(fresh["solved"], 0)
+                fresh = advance(e, fresh)
+                e.call("lab-pause")
+                self.assertEqual(e.call("lab-catalog")["drafts"], drafts)
+                self.assertEqual(e.call("lab-resume")["solved"], 1)
+                e.call("lab-leave")
+                self.assertIsNone(e.call("lab-state"))
+                self.assertEqual(begin(e, "terminal", desktop=desktop, singleSession=True)["solved"], 0)
+                e.call("lab-leave")
+                self.assertEqual(begin(e, "terminal", desktop=desktop, **{"continue": True})["solved"], old["solved"])
+            with self.subTest(desktop=desktop):
+                self.run_profile(check, desktop)
+
     def test_normal_chrome_level_zero_reaches_tab_review_without_custom_limits_or_selector(self):
         old_basics = {"chrome-reader", "chrome-sources", "chrome-return", "chrome-report",
             "chrome-docs-reference", "chrome-download-verify", "chrome-search-clone", "chrome-project-file-inbox"}
