@@ -37,7 +37,7 @@ git ls-remote --exit-code origin "refs/tags/$previous" >/dev/null
 test "$(tr -d '\r\n' < "$pkg/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
 notes="docs/releases/$tag.md"
 test -s "$notes"
-git diff-tree --no-commit-id --name-only -r "$PRODUCT_SHA" | grep -Fx "$notes"
+git diff-tree --no-commit-id --name-only -r "$PRODUCT_SHA" | grep -Fx "app/$notes"
 (
     cd "$pkg"
     sha256sum -c SHA256SUMS.txt

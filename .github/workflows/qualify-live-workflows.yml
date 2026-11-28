@@ -8,6 +8,9 @@ env:
   PRODUCT_SHA: "${{ github.sha }}"
 jobs:
   build:
+    defaults:
+      run:
+        working-directory: app
     runs-on: ubuntu-24.04
     timeout-minutes: 23
     steps:
@@ -40,6 +43,9 @@ jobs:
             ${{ runner.temp }}/live-workflows/SOURCE-SHA.txt
           if-no-files-found: error
   engine-regression:
+    defaults:
+      run:
+        working-directory: app
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -138,6 +144,9 @@ jobs:
           path: ${{ runner.temp }}/live-workflows/keyboard-course-matrix.json
           if-no-files-found: error
   linux-native:
+    defaults:
+      run:
+        working-directory: app
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 28
@@ -304,6 +313,9 @@ jobs:
           path: ${{ runner.temp }}/system-typing-wayland/
           if-no-files-found: warn
   windows-launch-transport:
+    defaults:
+      run:
+        working-directory: app
     runs-on: windows-2025
     timeout-minutes: 8
     steps:
@@ -317,6 +329,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & "./windows/Test-MenuEngineTransport.ps1" -OutputDirectory "$env:RUNNER_TEMP/menu-engine-transport"
   windows-native:
+    defaults:
+      run:
+        working-directory: app
     needs: build
     runs-on: windows-2025
     timeout-minutes: 26
@@ -424,6 +439,9 @@ jobs:
           if-no-files-found: warn
 
   publish-preview:
+    defaults:
+      run:
+        working-directory: app
     if: github.event.head_commit.message == 'Release v1.9.3' || github.event.head_commit.message == 'Release v1.9.2' || github.event.head_commit.message == 'Release v1.9.1' || startsWith(github.event.head_commit.message, 'Release v1.9.0-preview.')
     needs: [build, engine-regression, linux-native, linux-system-wayland, windows-launch-transport, windows-native]
     runs-on: ubuntu-24.04
@@ -457,4 +475,4 @@ jobs:
       - name: Publish and redownload the verified archives
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/preview-publish.sh "$RUNNER_TEMP/publication"
+        run: bash ../.github/preview-publish.sh "$RUNNER_TEMP/publication"

@@ -14,6 +14,9 @@ concurrency:
 
 jobs:
   engine:
+    defaults:
+      run:
+        working-directory: app
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -43,6 +46,9 @@ jobs:
           path: ${{ runner.temp }}/touch-typing-linux-x64.tar.gz
 
   windows-package:
+    defaults:
+      run:
+        working-directory: app
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -200,7 +206,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $app = Join-Path $env:RUNNER_TEMP 'TouchTyping QA/TouchTyping.exe'
           $destination = Join-Path $env:RUNNER_TEMP 'windows-evidence/reference-home'
-          & (Join-Path $env:GITHUB_WORKSPACE 'windows/Capture-HomeReference.ps1') -Application $app -OutputDirectory $destination -AdjustHostedDisplay
+          & (Join-Path $env:GITHUB_WORKSPACE 'app/windows/Capture-HomeReference.ps1') -Application $app -OutputDirectory $destination -AdjustHostedDisplay
       - uses: actions/upload-artifact@v4
         if: always()
         with:

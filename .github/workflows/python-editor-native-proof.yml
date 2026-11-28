@@ -12,6 +12,10 @@ concurrency:
   group: python-editor-proof-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    working-directory: app
+
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -26,8 +30,8 @@ jobs:
           set -euo pipefail
           dotnet run --project linux/tests/highlight/PythonHighlightRegression.csproj -c Release
           dotnet build linux/engine/TouchTyping.Engine.csproj -c Release
-          export TOUCH_TYPING_ENGINE="$GITHUB_WORKSPACE/linux/engine/bin/Release/net10.0/TouchTyping.Engine"
-          export PYTHONPATH="$GITHUB_WORKSPACE/linux"
+          export TOUCH_TYPING_ENGINE="$GITHUB_WORKSPACE/app/linux/engine/bin/Release/net10.0/TouchTyping.Engine"
+          export PYTHONPATH="$GITHUB_WORKSPACE/app/linux"
           /usr/bin/python3 linux/tests/test_python_editor.py
           /usr/bin/python3 linux/tests/test_neutral_project.py
           bash windows/build-release.sh "$RUNNER_TEMP/editor-package"
@@ -62,7 +66,7 @@ jobs:
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           $out = Join-Path $env:RUNNER_TEMP 'wpf-editor-evidence'
           Get-ComputerInfo -Property WindowsProductName,WindowsVersion,OsBuildNumber,OsArchitecture
-          & (Join-Path $env:GITHUB_WORKSPACE 'windows/Capture-HomeReference.ps1') `
+          & (Join-Path $env:GITHUB_WORKSPACE 'app/windows/Capture-HomeReference.ps1') `
             -Application (Join-Path $appDir 'TouchTyping.exe') -CodeTheme -AdjustHostedDisplay `
             -ClientWidth 1366 -ClientHeight 768 -OutputDirectory $out
           $frames = Join-Path $out 'native-reference-evidence'

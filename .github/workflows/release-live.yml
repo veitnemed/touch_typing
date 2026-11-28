@@ -12,6 +12,10 @@ concurrency:
   group: release-live-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    working-directory: app
+
 jobs:
   packages:
     runs-on: ubuntu-24.04
@@ -38,14 +42,14 @@ jobs:
           bash windows/build-release.sh "$RUNNER_TEMP/touch-typing-windows-x64"
           mkdir -p artifacts
           tar -czf artifacts/touch-typing-v1.7.0-linux-x64.tar.gz -C "$RUNNER_TEMP" touch-typing-linux-x64
-          (cd "$RUNNER_TEMP/touch-typing-windows-x64" && zip -qr "$GITHUB_WORKSPACE/artifacts/touch-typing-v1.7.0-windows-x64.zip" .)
+          (cd "$RUNNER_TEMP/touch-typing-windows-x64" && zip -qr "$GITHUB_WORKSPACE/app/artifacts/touch-typing-v1.7.0-windows-x64.zip" .)
           tar -tzf artifacts/touch-typing-v1.7.0-linux-x64.tar.gz > /dev/null
           unzip -t artifacts/touch-typing-v1.7.0-windows-x64.zip
           (cd artifacts && sha256sum *.tar.gz *.zip > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: release-packages
-          path: artifacts/*
+          path: app/artifacts/*
   windows-build:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -86,11 +90,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-packages
-          path: artifacts
+          path: app/artifacts
       - uses: actions/download-artifact@v4
         with:
           name: wpf-render
-          path: wpf-render
+          path: app/wpf-render
       - name: Archive native Windows render checks
         run: |
           cp wpf-render/result.txt artifacts/windows-render-result.txt
@@ -102,7 +106,7 @@ jobs:
           report["windows"]["run"] = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
           Path("artifacts/QA-v1.7.0.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
           PYREPORT
-          (cd wpf-render && zip -q "$GITHUB_WORKSPACE/artifacts/windows-render-checks.zip" *.png result.txt)
+          (cd wpf-render && zip -q "$GITHUB_WORKSPACE/app/artifacts/windows-render-checks.zip" *.png result.txt)
       - name: Publish v1.7.0
         env:
           GH_TOKEN: ${{ github.token }}
