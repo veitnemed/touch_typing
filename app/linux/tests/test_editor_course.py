@@ -103,6 +103,33 @@ def advance(e, state):
 
 
 class EditorCourseTests(unittest.TestCase):
+    def test_duplicate_line_recovers_after_editing_the_search_field(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": directory}):
+            e = Engine(verify=True)
+            self.addCleanup(e.close)
+            e.call("configure", platform="linux", layout="EN")
+            options = dict(level=1, mission="code-refactor", actionLimit=0, seconds=0, seed=0)
+            s = begin(e, **options)
+            while s["task"]["id"] != "replace-field":
+                s = advance(e, s)
+            count = s["solved"]
+            line = active(s)["input"]
+            self.assertEqual(active(s)["body"], line + line)
+            chord(e, "X", "x")
+            s = chord(e, "Tab")
+            self.assertEqual((active(s)["focus"], s["task"]["keys"], s["solved"]), ("replace-with", "Esc", count))
+            self.assertTrue(e.call("lab-stop")["saved"])
+            s = begin(e, **options, **{"continue": True})
+            for key in ("Esc", "Ctrl+H", "Tab"):
+                self.assertEqual((s["task"]["keys"], s["solved"]), (key, count))
+                s = chord(e, key)
+            self.assertEqual(s["solved"], count + 1)
+            s = chord(e, "Y", "y")
+            for key in ("Ctrl+A", "Backspace", "Enter"):
+                self.assertEqual(s["task"]["keys"], key)
+                s = chord(e, key)
+            self.assertEqual((active(s)["body"], s["task"]["id"], s["solved"]), (line, "save", count + 2))
+
     def test_card_default_spans_original_work_and_saves_inside_notebook(self):
         for platform in ("linux", "windows"):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory, patch.dict(

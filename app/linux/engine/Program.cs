@@ -338,7 +338,8 @@ internal sealed partial class PracticeService
     private object LabState(bool startBlocked = false)
     {
         if (lab == null) return null;
-        return new { lab.App, lab.Mode, lab.Level, desktopProfile = lab.EnvironmentProfile, task = lab.Task.Snapshot(), commandTheory = ConsoleTheory.For(lab.Task, lab.Scene, lab.ShowGuide), scene = lab.Scene.Snapshot(), held = lab.Held,
+        var prompt = lab.ShowGuide ? lab.Scene.ReplacementGuide(lab.Task) : lab.Task;
+        return new { lab.App, lab.Mode, lab.Level, desktopProfile = lab.EnvironmentProfile, task = prompt.Snapshot(), commandTheory = ConsoleTheory.For(lab.Task, lab.Scene, lab.ShowGuide), scene = lab.Scene.Snapshot(), held = lab.Held,
             lab.LastKey, lab.Status, feedback = lab.WindowsRecoveryHint() != null ? "recovery" : lab.Feedback,
             lab.Errors, lab.Solved, lab.Block, index = lab.Solved % 20 + 1,
             lab.Seconds, lab.Remaining, lab.TimeLimit, lab.ActionLimit, lab.Guidance, lab.ShowGuide, lab.Finished, lab.Paused, lab.Saved, startBlocked, saveError = labSaveError, needsCapture = true,
@@ -347,7 +348,7 @@ internal sealed partial class PracticeService
             limitDecisionPending = lab.Paused && lab.AwaitingLimitChoice, finishingMission = lab.FinishingMission, limitReached = lab.LimitReached,
             lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
             mission = lab.MissionId, phase = lab.PhaseTitle, objectives = lab.Objectives, scenario = lab.ScenarioTitle, scenarioStep = lab.ScenarioStep, scenarioLength = lab.ScenarioLength, scenarioCompletedGoals = lab.ScenarioCompletedGoals,
-            guide = !lab.ShowGuide || lab.Task.Keys.Length == 0 ? null : Describe(Gesture.Parse(lab.Task.Keys), "") };
+            guide = !lab.ShowGuide || prompt.Keys.Length == 0 ? null : Describe(Gesture.Parse(prompt.Keys), "") };
     }
 
     private void CheckLabLimit()

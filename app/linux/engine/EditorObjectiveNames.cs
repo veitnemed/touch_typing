@@ -39,6 +39,8 @@ internal sealed partial class LabScene
             "quick-choose" when entry != null => task with { Title = $"Откройте «{EditorLessonRelativePath(entry.Path)}» в редакторе" },
             "project-search-open" when entry != null => task with { Title = "Откройте совпадение «" + entry.Title + "»" },
             "select-line" => task with { Title = $"Выделите строку {current} в {file}" + (w.Selected && selection.EndsWith('\n') ? " вместе с предыдущей" : "") },
+            "replace-field" or "replace-one" => task with {
+                Replacement = (w.Url, task.Action == "replace-field" ? w.Input : w.Find) },
             "copy" when firstLine != "" => task with { Title = $"Скопируйте выделение из {file}: «{firstLine}»" },
             "cut" when firstLine != "" => task with { Title = $"Вырежьте выделение из {file}: «{firstLine}»" },
             "paste" when ReleasePractice => task with { Title = $"Замените выделенную строку в {target} блоком из буфера" },
@@ -48,6 +50,41 @@ internal sealed partial class LabScene
                 : "Откройте Git: проверьте сохранённую правку " + releaseCase.Target },
             _ => task
         };
+    }
+
+    // The graded goal stays fixed. Both clients display the next useful key
+    // for the actual editor state, including after a saved draft is replayed.
+    internal LabTask ReplacementGuide(LabTask task)
+    {
+        if (task.Replacement is not (string file, string line) || line.Length == 0) return task;
+        string label = line.TrimEnd('\r', '\n');
+        var w = Active;
+        LabTask Step(string keys, string title) => task with {
+            Keys = keys, Title = title, Hint = "В поле «Найти» нужна вся строка «" + label +
+                "» вместе с переносом. Пустая замена удалит одну копию."
+        };
+        if (w?.App != "code" || Switcher || Overview) return task;
+        if (w.Url != file)
+            return Step("Ctrl+Tab", "Вернитесь во вкладку «" + NameOf(file) + "» с копией строки");
+        if (w.Focus == "replace-find" && w.Input == line)
+            return Step("Tab", "Перейдите из «Найти» в «Заменить на». Поле замены нужно оставить пустым");
+        if (w.Focus == "replace-with" && w.Find == line && task.Action == "replace-one")
+        {
+            if (w.Input.Length == 0)
+                return Step("Enter", "Примените пустую замену, чтобы удалить одну копию строки");
+            return w.Selected
+                ? Step("Backspace", "Удалите выделенный текст из поля «Заменить на»")
+                : Step("Ctrl+A", "Выделите весь текст в поле «Заменить на», чтобы очистить его");
+        }
+        if (w.Focus != "body")
+            return Step("Esc", "Вернитесь к документу, чтобы заново выбрать строку «" + label + "»");
+        if (w.Body != line + line && w.Undo.Count > 0)
+            return Step("Ctrl+Z", "Отмените правку, чтобы в документе снова было две копии строки");
+        if (w.Selected && Slice(w, w.Body) == line)
+            return Step("Ctrl+H", "Откройте замену для выделенной строки «" + label + "»");
+        return w.Cursor == 0 && !w.Selected
+            ? Step("Ctrl+L", "Выделите первую строку целиком вместе с переносом")
+            : Step("Ctrl+Home", "Перейдите в начало документа, чтобы выделить строку целиком");
     }
 
     internal LabTask DescribeNotebookObjective(LabTask task)

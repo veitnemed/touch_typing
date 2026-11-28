@@ -34,6 +34,9 @@ def package_for_host():
 
 
 def unpack(package, cache):
+    # Both self-contained releases host the same managed lesson engine.
+    engine = (PACKAGES / "TouchTyping.Engine.dll").read_bytes()
+    cache = cache / hashlib.sha256(engine).hexdigest()[:16]
     windows = package.endswith(".zip")
     destination = cache / ("windows-x64" if windows else "linux-x64")
     entry = "TouchTyping.exe" if windows else "touch_typing.py"
@@ -61,6 +64,7 @@ def unpack(package, cache):
             staged = Path(temp) / "touch-typing-linux-x64"
         if not (staged / entry).is_file():
             raise RuntimeError(f"В архиве отсутствует {entry}")
+        (staged / "engine" / "TouchTyping.Engine.dll").write_bytes(engine)
         try:
             staged.rename(destination)
         except OSError:
