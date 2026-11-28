@@ -118,6 +118,13 @@ def scroll(widget, height=0):
     return scroller
 
 
+def expander_content(expander, child):
+    # A collapsed GtkExpander unroots its child. GTK 4.22 can still visit
+    # that child during Tab navigation if it remains assigned to the expander.
+    expander.connect("notify::expanded", lambda widget, _: widget.set_child(
+        child if widget.get_expanded() else None))
+
+
 def card(*styles, gap=9):
     return box(Gtk.Orientation.VERTICAL, gap, "card", *styles)
 
@@ -393,69 +400,11 @@ class LessonGuide(Gtk.Box):
         self.set_visible(profile["showKeys"] or profile["showHands"])
 
 
-def draw_reference_wave(_widget, cr, width, height):
-    # The decorative sweep is generated as vector paths; it does not carry
-    # any text/controls or make the supplied mock part of the application.
-    scale = width / 1006
-    cr.save()
-    cr.scale(scale, 1)
-    def ribbon(line=0):
-        cr.move_to(502, 204 + line)
-        cr.curve_to(602, 151 + line, 656, 158 + line, 716, 133 + line)
-        cr.curve_to(789, 101 + line, 807, 65 + line, 878, 42 + line)
-        cr.curve_to(920, 23 + line, 966, 26 + line, 1006, 42 + line)
-
-    def solid_shape():
-        ribbon()
-        cr.line_to(1006, 128)
-        cr.curve_to(943, 92, 881, 125, 842, 152)
-        cr.curve_to(768, 207, 716, 173, 644, 203)
-        cr.curve_to(570, 226, 542, 220, 502, 204)
-        cr.close_path()
-
-    solid_shape()
-    upper = cairo.LinearGradient(0, 30, 0, 205)
-    upper.add_color_stop_rgba(0, .38, .32, .42, .18)
-    upper.add_color_stop_rgba(.6, .32, .28, .36, .22)
-    upper.add_color_stop_rgba(1, .23, .20, .28, .08)
-    cr.set_source(upper)
-    cr.fill()
-
-    # Additive thin translucent copies keep the highlight close to the curve
-    # rather than creating a diagonal band across the whole coloured region.
-    cr.save()
-    cr.rectangle(0, 0, 1006, height)
-    cr.clip()
-    cr.set_operator(cairo.OPERATOR_ADD)
-    for line in range(-72, 77):
-        thickness = 24 if line < 0 else 34
-        a = math.exp(-(line / thickness)**2)
-        glow = cairo.LinearGradient(510, 0, 1006, 0)
-        for stop, strength in ((0, 0), (.23, .14), (.43, .36), (.61, .97), (.74, .8), (1, .045)):
-            glow.add_color_stop_rgba(stop, .44, .39, .48, a * strength * .065)
-        cr.set_source(glow)
-        ribbon(line)
-        cr.set_line_width(3.0)
-        cr.stroke()
-    cr.restore()
-
-    crest = cairo.LinearGradient(502, 204, 1006, 42)
-    crest.add_color_stop_rgba(0, .38, .30, .42, 0)
-    crest.add_color_stop_rgba(.5, .57, .49, .61, .24)
-    crest.add_color_stop_rgba(.76, .66, .61, .73, .43)
-    crest.add_color_stop_rgba(1, .44, .38, .51, .18)
-    cr.set_source(crest)
-    ribbon()
-    cr.set_line_width(1.45)
-    cr.stroke()
-    cr.restore()
-
-
 class ReferenceCanvas(Gtk.Widget):
     """Snapshot authored Cairo vectors without a cairo GI callback dependency."""
-    def __init__(self, draw, size=0, max_height=0):
+    def __init__(self, draw, size):
         super().__init__()
-        self.draw_vector, self.vector_size, self.max_height = draw, size, max_height
+        self.draw_vector, self.vector_size = draw, size
         self.cached_key = self.cached_texture = None
         self.set_can_target(False)
 
@@ -464,8 +413,6 @@ class ReferenceCanvas(Gtk.Widget):
 
     def do_snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
-        if self.max_height:
-            height = min(height, self.max_height)
         if not width or not height:
             return
         color = self.get_style_context().get_color().to_string()
@@ -671,9 +618,10 @@ class Studio(Gtk.Application):
         self.window.add_controller(controller)
 
         main = box(gap=0)
-        self.banner = text("", "bad", wrap=True)
+        self.banner = text("", "status-banner", wrap=True)
         self.banner.set_margin_top(6)
         self.banner.set_margin_start(24)
+        self.banner.set_margin_end(24)
         self.banner.set_visible(False)
         self.body = expand(box(gap=0), True)
         add(main, self.banner, self.body)
@@ -707,6 +655,7 @@ class Studio(Gtk.Application):
         brand = button("", lambda: self.navigate("home"), "reference-brand")
         brand.set_child(add(row(14), text("</>", "reference-mark"), text("КОД ВСЛЕПУЮ", "reference-wordmark")))
         bind_name(brand, "Код вслепую, главная")
+        brand.set_tooltip_text("Код вслепую 1.9.4 · В каталог")
         brand.set_valign(Gtk.Align.CENTER)
         bar.append(brand)
         self.tabs = row(9, "reference-navigation")
@@ -820,12 +769,9 @@ class Studio(Gtk.Application):
 
     def live_environment_selector(self):
         active = self.lab_desktop_profile()
-        selector = box(gap=3)
-        title = text("Система для тренировки", "reference-config-caption")
-        title.set_halign(Gtk.Align.START)
-        selector.append(title)
-        choices = row(4, "reference-environment-choices")
-        selector.append(choices)
+        choices = row(0, "reference-environment-choices")
+        bind_name(choices, "Система для тренировки")
+        choices.set_valign(Gtk.Align.CENTER)
         controls = {}
         self.live_os_choices = controls
 
@@ -846,7 +792,7 @@ class Studio(Gtk.Application):
             control.set_tooltip_text("Учебная система; настройки компьютера не меняются.")
             choices.append(control)
             controls[key] = control
-        return selector
+        return choices
 
     def configure_live(self):
         menu = Gtk.MenuButton(label="Настройки Live")
@@ -1014,20 +960,18 @@ class Studio(Gtk.Application):
         if compact:
             scene.add_css_class("compact-catalog")
         scene.set_vexpand(True)
-        backdrop = ReferenceCanvas(draw_reference_wave, max_height=245)
-        scene.set_child(backdrop)
         board = box(Gtk.Orientation.VERTICAL, 23, "reference-board")
         board.set_valign(Gtk.Align.START)
         self.reference_catalog_board = board
         hero = box(Gtk.Orientation.VERTICAL, 6, "reference-hero")
         add(hero, text("Практика без мыши", "reference-hero-title"),
-            text("Управляйте системой, приложениями и рабочими задачами\nтолько с клавиатуры.",
+            text("Выберите рабочую среду для занятия.",
                  "reference-hero-subtitle", wrap=True))
-        actions = add(row(7, "reference-catalog-actions"), self.live_environment_selector(), self.configure_live())
-        actions.set_valign(Gtk.Align.START)
+        actions = add(row(12, "reference-catalog-actions"), self.live_environment_selector(), self.configure_live())
+        actions.set_valign(Gtk.Align.CENTER)
         commands = add(row(10, "reference-catalog-head"), expand(hero), actions)
         board.append(commands)
-        modules = Gtk.Grid(column_homogeneous=True, column_spacing=0, row_spacing=23)
+        modules = Gtk.Grid(column_homogeneous=True, column_spacing=14, row_spacing=14)
         modules.add_css_class("reference-modules")
         catalog = self.call("lab-catalog") or {}
         classes = catalog.get("classes", ())
@@ -1049,7 +993,7 @@ class Studio(Gtk.Application):
             length = "40 действий без таймера."
             tile.set_tooltip_text(f"Открыть «{title}». {length}")
             inner = box(Gtk.Orientation.VERTICAL, 0, "reference-card-inner")
-            picture = ReferenceGlyph(module, 43 if index > 2 else 48)
+            picture = ReferenceGlyph(module, 30)
             picture.add_css_class("reference-app-icon")
             picture.set_halign(Gtk.Align.START)
             tally, total = self.module_progress(module, classes, skills)
@@ -1064,23 +1008,18 @@ class Studio(Gtk.Application):
             add(inner, picture, text(title, "reference-card-title"), details, expand(box(), True), status, meter)
             tile.set_child(inner)
             self.home_cards[module] = tile
-            x, y, span, left, right = [(0, 0, 16, 0, 20), (16, 0, 15, 0, 20), (31, 0, 14, 0, 0),
-                                       (0, 1, 17, 9, 8), (17, 1, 19, 20, 23)][index]
             tile.set_vexpand(False)
             card_group = Gtk.Overlay()
-            card_group.set_margin_start(left)
-            card_group.set_margin_end(right)
             card_group.set_child(tile)
             controls = row(5, "reference-card-controls")
             controls.set_halign(Gtk.Align.END)
             controls.set_valign(Gtk.Align.START)
             controls.append(self.configure_live_card(module, title, available_missions))
             card_group.add_overlay(controls)
-            modules.attach(card_group, x, y, span, 1)
+            modules.attach(card_group, index % 3, index // 3, 1, 1)
         modules.set_vexpand(False)
         board.append(modules)
-        scene.add_overlay(board)
-        scene.set_measure_overlay(board, True)
+        scene.set_child(board)
         self.body.append(expand(scroll(scene), True))
 
     def run_checks(self, control, status):
@@ -1136,6 +1075,8 @@ class Studio(Gtk.Application):
 
     def call(self, operation, **payload):
         try:
+            if operation in ("inspect", "shortcut-start", "lab-start", "typing-start", "typing-continue", "typing-review-start"):
+                payload["physicalHands"] = True
             if operation in ("configure", "inspect", "shortcut-start", "lab-start", "typing-start", "typing-continue",
                              "typing-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
                 payload["rightAltMode"] = self.physical_keyboard.right_alt_mode()
@@ -1366,7 +1307,7 @@ class Studio(Gtk.Application):
             for index, item in enumerate(actions):
                 if index:
                     self.tiles.append(text("+", "plus"))
-                self.tiles.append(text(key_label(item["token"]), "keytile"))
+                self.tiles.append(text(key_label(item["key"] if item["key"] in MODIFIERS else item["token"]), "keytile"))
         targets = {} if blind or waiting else {item["key"]: item["finger"] for item in actions}
         hints = "   ·   ".join(f'{key_label(item["key"])} — {FINGERS[item["finger"]]}' for item in actions
                              if item["key"] in targets and 0 <= item["finger"] < len(FINGERS))
@@ -1616,6 +1557,13 @@ class Studio(Gtk.Application):
             return True
         dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
                                    message_type=Gtk.MessageType.QUESTION, text="Закрыть тренажёр?")
+        dialog.add_css_class("studio-dialog")
+        if self.window.has_css_class("reference-light"):
+            dialog.add_css_class("light-dialog")
+        if self.workout == "typing":
+            dialog.set_property("secondary-text", "При закрытии занятие сохранится. Его можно продолжить в разделе «Печать».")
+        elif self.workout == "shortcuts":
+            dialog.set_property("secondary-text", "Текущее занятие завершится.")
         dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
         dialog.add_button("Закрыть", Gtk.ResponseType.ACCEPT)
         dialog.set_default_response(Gtk.ResponseType.ACCEPT)
@@ -1727,7 +1675,7 @@ class Studio(Gtk.Application):
     def lesson_controls(self, pause, finish, crumb):
         self.pause_button = button("Ⅱ", pause, "mini")
         self.pause_button.set_tooltip_text("Пауза · " + physical_key_hint("F8", self.library))
-        self.finish_button = button("ОСТАНОВИТЬ", finish, "stop")
+        self.finish_button = button("Завершить", finish, "stop")
         self.finish_button.set_tooltip_text("Остановить · Esc")
         controls = add(row(5), crumb, self.finish_button, expand(box()))
         self.hint_buttons = {}
@@ -1989,26 +1937,27 @@ class Studio(Gtk.Application):
         settings_row = row(12)
         for name, field in (("Объём", self.typing_cycles), ("Сложность", self.typing_level), ("Таймер", self.typing_time)):
             settings_row.append(expand(add(box(gap=3), text(name, "muted"), field)))
-        self.typing_settings.set_child(add(box(gap=5), settings_row, text("Поиск по всем упражнениям", "muted"), self.typing_pick))
+        expander_content(self.typing_settings, add(box(Gtk.Orientation.VERTICAL, 6, "typing-options"),
+                                                   settings_row, text("Все упражнения", "muted"), self.typing_pick))
         self.typing_summary = text("", "muted", wrap=True)
         def summarize(*_):
             index = self.typing_cycles.get_selected()
             caption = ["1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Бесконечная печать"][index]
             timer = ["без таймера", "1 мин", "3 мин", "5 мин", "10 мин"][self.typing_time.get_selected()]
-            mode = self.typing_options[self.typing_pick.get_selected()][0]
+            mode, title = self.typing_options[self.typing_pick.get_selected()]
             if mode == "SystemHotkeys":
                 self.typing_summary.set_label("Системные сочетания · без таймера · нужен захват клавиш")
                 return
             has_commands = mode in ("Hotkeys", "WordsDigitsHotkeys")
             units = "действий" if has_commands else "знаков"
-            self.typing_summary.set_label(f"{caption}  ·  {timer}" + (f"  ·  350–550 {units} в цикле" if index < 5 else "")
+            self.typing_summary.set_label(f"{title}  ·  {caption}  ·  {timer}" + (f"  ·  350–550 {units} в цикле" if index < 5 else "")
                                           + ("  ·  сочетание = 1 действие" if has_commands else ""))
         self.typing_pick.connect("notify::selected", summarize)
         self.typing_cycles.connect("notify::selected", summarize)
         self.typing_time.connect("notify::selected", summarize)
         summarize()
-        self.typing_prep = add(box(gap=8),
-                              add(row(12), expand(text("Печать", "lesson-title")), self.typing_start),
+        self.typing_prep = add(box(Gtk.Orientation.VERTICAL, 12, "typing-catalog"),
+                              add(row(12), expand(text("Печать", "reference-hero-title")), self.typing_start),
                               self.typing_summary, self.typing_settings)
         self.review_continuations = []
         for pending in reversed(catalog.get("reviewDrafts", [])):
@@ -2016,32 +1965,59 @@ class Studio(Gtk.Application):
                             lambda id=pending["sourceId"], cap=pending.get("reviewRequiresCapture", False): self.start_mistake_review(id, cap))
             self.typing_prep.append(action)
             self.review_continuations.append(action)
-        self.typing_rows, self.typing_record_labels = {}, {}
-        def grid_of(options):
-            grid = Gtk.Grid(column_homogeneous=True, column_spacing=8, row_spacing=5)
+        self.typing_rows, self.typing_record_labels, self.typing_examples = {}, {}, {}
+        examples = {
+            "Russian": "У окна спал кот, свернувшись клубком.", "English": "A small boat crossed the lake.",
+            "WordsRU": "начало  ·  свет  ·  яблони", "WordsEN": "red  ·  quiet  ·  crossed",
+            "Digits": "05873  ·  38605", "TopRow": "0%5@8(2#1$",
+            "Hotkeys": "Ctrl+C  ·  Ctrl+V  ·  Ctrl+Z", "SystemHotkeys": "Alt+Tab  ·  Super+←",
+            "WordsDigits": "draft 3  ·  задача 24", "WordsDigitsHotkeys": "Текст и команды по очереди",
+            "Project": "from tasks import add_task", "Symbols": "( )   [ ]   { }   ;   %",
+            "WeakRU": "После занятия с промахами в RU", "WeakEN": "После занятия с промахами в EN",
+        }
+        examples.update((item["id"], item["source"]) for item in catalog["projects"])
+        examples.update((item["id"], "Раскладка " + item["language"]) for item in catalog["lessons"] if item.get("language"))
+        specimens = {"Russian": "Яя", "English": "Aa", "WordsRU": "абв", "WordsEN": "abc",
+                     "Digits": "123", "TopRow": "1!2", "Hotkeys": "Ctrl", "SystemHotkeys": "Alt",
+                     "WordsDigits": "a1", "WordsDigitsHotkeys": "A+1", "Project": ".py",
+                     "Symbols": "{ }", "WeakRU": "РУ", "WeakEN": "EN"}
+        def grid_of(options, columns=2):
+            grid = Gtk.Grid(column_homogeneous=True, column_spacing=10, row_spacing=10)
             for i, (mode, name) in enumerate(options):
                 control = Gtk.Button()
                 control.add_css_class("typing-mode-row")
                 title = text(name, "typing-mode-title")
-                title.set_ellipsize(Pango.EllipsizeMode.END)
+                title.set_wrap(True)
+                title.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                title.set_max_width_chars(25)
                 accuracy, seconds = text("—", "typing-record-value"), text("—", "typing-record-time")
-                control.set_child(add(row(7), expand(title), accuracy, seconds))
+                stats = add(row(7), accuracy, seconds)
+                example = text(examples.get(mode, "Свой материал"), "typing-example")
+                example.set_ellipsize(Pango.EllipsizeMode.END)
+                self.typing_examples[mode] = example
+                words = expand(add(box(gap=3), title, example, stats))
+                words.set_valign(Gtk.Align.CENTER)
+                sample = text(specimens.get(mode, "Aa"), "typing-specimen")
+                sample.set_xalign(.5)
+                sample.set_valign(Gtk.Align.CENTER)
+                control.set_child(add(row(10), sample, words))
                 self.typing_rows[mode], self.typing_record_labels[mode] = control, (accuracy, seconds)
                 def start_row(_widget, selected=mode):
                     self.typing_pick.set_selected(next(i for i, item in enumerate(self.typing_options)
                                                        if item[0] == selected))
                     self.start_typing()
                 control.connect("clicked", start_row)
-                grid.attach(control, i % 2, i // 2, 1, 1)
+                grid.attach(control, i % columns, i // columns, 1, 1)
             return grid
-        self.typing_prep.append(text("Упражнение   ·   лучшая точность и активное время одной попытки", "muted", wrap=True))
-        self.typing_prep.append(grid_of(self.typing_options[:main_count]))
+        self.typing_prep.append(text("Упражнения", "h3"))
+        self.typing_prep.append(grid_of(self.typing_options[:main_count], columns=3))
         system_keys = button("Win/Super: тренировать в Live",
                              lambda: self.return_live_catalog(self.lab_desktop_profile()), "reference-quiet")
         system_keys.set_tooltip_text("Системные сочетания тренируются на учебном рабочем столе с захватом клавиш.")
+        system_keys.set_halign(Gtk.Align.START)
         self.typing_prep.append(system_keys)
         more = Gtk.Expander(label=f"Дополнительные уроки и материалы · {len(self.typing_options) - main_count}")
-        more.set_child(grid_of(self.typing_options[main_count:]))
+        expander_content(more, grid_of(self.typing_options[main_count:]))
         self.typing_prep.append(more)
         for selector in (self.typing_level, self.typing_cycles, self.typing_time):
             selector.connect("notify::selected", self.refresh_typing_records)
@@ -2072,13 +2048,15 @@ class Studio(Gtk.Application):
             self.typing_prep.append(self.typing_continue)
         self.page.append(self.typing_prep)
         self.typing_hero = box(gap=3)
+        self.typing_hero.set_vexpand(True)
+        self.page.set_vexpand(True)
         self.typing_hero.set_focusable(True)
-        self.typing_tag = text("Уроки  ›  Печать", "crumb")
+        self.typing_tag = text("Печать", "crumb")
         self.typing_tag.set_ellipsize(Pango.EllipsizeMode.END)
         self.typing_timer = text("00:00", "lesson-timer")
         self.typing_counter = text("", "typing-counter")
         self.typing_counter.set_visible(False)
-        clock_row = add(row(10), self.typing_timer, self.typing_counter)
+        clock_row = add(row(10, "typing-clock"), self.typing_timer, self.typing_counter)
         clock_row.set_halign(Gtk.Align.CENTER)
         self.typing_text = PracticeLine()
         self.start_on_click(self.typing_text, self.start_typing)
@@ -2091,6 +2069,7 @@ class Studio(Gtk.Application):
         self.typing_controls = self.lesson_controls(self.toggle_typing_pause, self.stop, self.typing_tag)
         self.typing_progress = self.lesson_progress()
         tape_frame = add(box(Gtk.Orientation.VERTICAL, 0, "tape-frame"), self.typing_text)
+        tape_frame.set_overflow(Gtk.Overflow.HIDDEN)
         self.typing_progress.set_visible(False)
         add(self.typing_hero, clock_row, self.typing_controls, tape_frame, self.typing_progress, self.typing_detail)
         self.guide = LessonGuide(self.library["keyboard"], function_row=False)
@@ -2124,6 +2103,9 @@ class Studio(Gtk.Application):
             duration = "—" if seconds is None else self.clock_text(seconds)
             labels[0].set_label(acc)
             labels[1].set_label(duration)
+            self.typing_examples[mode].set_visible(accuracy is None)
+            labels[0].get_parent().set_visible(accuracy is not None)
+            labels[1].set_visible(seconds is not None)
             note = (f"Лучшая точность: {acc}. Активное время этой попытки: {duration}." if accuracy is not None
                     else "Нет завершённых сопоставимых попыток.")
             if record.get("legacy"):
@@ -2274,6 +2256,8 @@ class Studio(Gtk.Application):
             timer += " / " + self.clock_text(state["timeLimit"])
         self.typing_timer.set_label(timer)
         detail = "Пауза. Нажмите пробел, чтобы продолжить." if self.paused else ""
+        if not detail:
+            detail = state.get("handHint", "")
         if not detail and not command and state["wantedLayout"] != self.layout and state["key"]:
             detail = "Смените раскладку на " + state["wantedLayout"]
         if not detail and state["weak"]:
@@ -2298,6 +2282,8 @@ class Studio(Gtk.Application):
                 hints.append(f"{key_label(key)} — {FINGERS[finger]}")
         self.guide.paint(self.library, state["wantedLayout"], targets, state.get("held", ()),
                          notes="  ·  ".join(hints), chosen=targets.values())
+        self.typing_hero.set_vexpand(not self.guide.get_visible())
+        self.typing_hero.set_valign(Gtk.Align.START if self.guide.get_visible() else Gtk.Align.CENTER)
 
     def toggle_typing_pause(self):
         self.typing_resume() if self.paused else self.typing_pause()
@@ -2510,9 +2496,13 @@ class Studio(Gtk.Application):
                           symbols=self.set_kind.get_selected() == 1, content=buffer.get_text(*buffer.get_bounds(), False))
 
     def confirm_delete(self, operation, item_id):
-        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True, text="Удалить личный набор или сочетание?")
+        title = "Удалить личное сочетание?" if operation == "shortcut-delete" else "Удалить личный набор?"
+        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True, text=title)
+        dialog.add_css_class("studio-dialog")
+        if self.window.has_css_class("reference-light"):
+            dialog.add_css_class("light-dialog")
         dialog.add_button("Отмена", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Удалить", Gtk.ResponseType.OK)
+        dialog.add_button("Удалить", Gtk.ResponseType.OK).add_css_class("destructive-action")
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
         def response(_dialog, result):
             dialog.destroy()
@@ -2749,6 +2739,8 @@ class Studio(Gtk.Application):
                                  ("V", False), ("LShift", False), ("RCtrl", False)):
                 self.send_shortcut_key(key, pressed, "v" if key == "V" else "")
             assert self.state["solved"] == 1 and self.state["score"]["verifiedResults"] == 1
+            for hint in ("keys", "hands"):
+                self.hint_buttons[hint].set_active(True)
             self.hint_key("keys")
             assert not self.guide.board.get_visible() and all(h.get_visible() for h in self.guide.hands.values())
             self.hint_key("keys")
@@ -3801,7 +3793,8 @@ class LabPage(Gtk.Box):
         coach_prompt = state.get("coachPrompt") or ""
         self.task.set_label(task.get("title", "") if guided else coach_prompt or state.get("phase", ""))
         hints = [task.get("hint", ""), (state.get("guide") or {}).get("note", "")] if guided else []
-        raw_keys = task.get("keys", "")
+        authored_keys = task.get("keys", "")
+        raw_keys = task.get("physicalKeys") or authored_keys
         gesture = raw_keys.replace("+", " + ") or task.get("text", "")
         if guided and not task.get("keys") and task.get("id", "").startswith("open-"):
             gesture = "⊞ → " + task["text"] + " → Enter"
@@ -3826,7 +3819,7 @@ class LabPage(Gtk.Box):
             self.gesture_tokens = tuple(token for token, _ in tokens)
             clear(self.gesture)
             for token, connector in tokens:
-                label = key_label(token) if token in self.arrow_names else token
+                label = key_label(token) if token in self.arrow_names or token in MODIFIERS else token
                 tile = text(label, "reference-key-join" if connector else "reference-keycap")
                 tile.set_ellipsize(Pango.EllipsizeMode.END)
                 tile.set_max_width_chars(25 if len(tokens) == 1 else 11)
@@ -3858,7 +3851,7 @@ class LabPage(Gtk.Box):
         demo_available = self.window_only_keys and state.get("canSimulateWindowSwitch") and not state["paused"]
         self.window_switch_demo.set_visible(bool(demo_available))
         x11_reserved = self.window_only_keys and guided and (
-            "Super" in raw_keys or raw_keys in ("Alt+Tab", "Alt+Shift+Tab", "Alt+F4", "Print", "Alt+Print")
+            "Super" in authored_keys or authored_keys in ("Alt+Tab", "Alt+Shift+Tab", "Alt+F4", "Print", "Alt+Print")
             or task.get("id", "").startswith("open-"))
         important = state["paused"] or state.get("feedback") in ("error", "layout", "simulation", "recovery")
         if not important and (x11_reserved or demo_available):

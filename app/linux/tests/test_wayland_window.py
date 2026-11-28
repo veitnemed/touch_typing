@@ -85,7 +85,9 @@ class WindowTest(Studio):
                 assert self.state["score"]["substituteVerifiedResults"] == 2
             else:
                 requests = self.notifications
-                yield from keys(56, 62, -62, -56)
+                alt = next(cap["key"] for cap in self.state["guide"]["steps"][self.state["step"]] if cap["token"].endswith("Alt"))
+                code = 100 if alt == "RAlt" else 56
+                yield from keys(code, 62, -62, -code)
                 assert self.notifications == requests, "Captured Alt+F4 must act only inside the lesson"
                 assert self.state["score"]["verifiedResults"] == 1
             assert self.window.is_visible() and self.state["solved"] == 2 and not self.state["verifiedScene"]["window"]
@@ -113,9 +115,9 @@ class WindowTest(Studio):
             self.typing_pick.grab_focus()
             yield from keys(63, -63)  # F5 also works from the exercise selector
             yield
-            assert self.workout == "typing" and self.state["key"] == "D"
-            yield from keys(32, -32)
-            assert self.state["count"] == 1 and self.state["before"].endswith("d")
+            assert self.workout == "typing" and self.state["key"] == "F", self.state
+            yield from keys(33, -33)
+            assert self.state["count"] == 1 and self.state["before"].endswith("f")
         finally:
             call(session, interface + ".Session", "Stop")
 

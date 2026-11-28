@@ -2690,7 +2690,23 @@ internal static partial class LiveUiSmoke
     }
     private static Stroke[] Parse(string chord)
     {
-        return chord.Split('+').Select(token =>
+        var requested = chord.Split('+');
+        if (window != null && requested.Any(key => key == "Ctrl" || key == "Shift" || key == "Alt" || key == "Super") &&
+            Visible("LabKeys"))
+        {
+            var physicalSteps = Find("LabKeys").Current.HelpText.Split(new[] { " → " }, StringSplitOptions.None);
+            foreach (string step in physicalSteps)
+            {
+                var physical = step.Split('+');
+                if (physical.Length == requested.Length && physical.Select((key, i) => key == requested[i] ||
+                    ((key.StartsWith("L") || key.StartsWith("R")) && key.Substring(1) == requested[i])).All(matches => matches))
+                {
+                    requested = physical;
+                    break;
+                }
+            }
+        }
+        return requested.Select(token =>
         {
             switch (token)
             {

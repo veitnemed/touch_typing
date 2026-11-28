@@ -46,7 +46,7 @@ namespace TouchTypingStudio
                 case "Down": return "↓";
                 case "Left": return "←";
                 case "Right": return "→";
-                default: return token;
+                default: return IsModifier(token) ? EditorPhysicalLabel(token) : token;
             }
         }
 
@@ -102,7 +102,7 @@ namespace TouchTypingStudio
             prompt.Children.Add(referenceKeysFrame);
 
             var taskBox = ReferenceLessonPanel(prompt, new Thickness(14, 5, 14, 5), 11);
-            taskBox.BorderBrush = Ui.Brush("#77658B");
+            taskBox.BorderBrush = Ui.Brush("#425C58");
             taskBox.Margin = new Thickness(16, 6, 16, 0);
             root.Children.Add(taskBox);
 
@@ -173,8 +173,8 @@ namespace TouchTypingStudio
             DockPanel.SetDock(timerLabel, Dock.Left);
             progress.Children.Add(timerLabel);
             referenceScenarioProgress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 12,
-                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = Ui.Brush("#A89BB9"),
-                Background = Ui.Brush("#47424D"), Template = ReferenceProgressTemplate() };
+                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = Ui.Brush("#75DABD"),
+                Background = Ui.Brush("#33404C"), Template = ReferenceProgressTemplate() };
             AutomationProperties.SetAutomationId(referenceScenarioProgress, "LabScenarioProgress");
             progress.Children.Add(referenceScenarioProgress);
             footer.Children.Add(progress);
@@ -277,11 +277,11 @@ namespace TouchTypingStudio
         private static Button ReferenceLessonButton(string glyph, string name, Action action, string id, double width)
         {
             var b = ReferenceButton(action, 10);
-            b.Content = ReferenceLabel(glyph, width > 40 ? 25 : 16, ReferenceText, true);
+            b.Content = ReferenceLabel(glyph, glyph.Length > 2 ? 13 : width > 40 ? 21 : 16, ReferenceText, true);
             b.Width = width; b.Height = width > 40 ? 32 : 29;
             b.Margin = new Thickness(6, 0, 0, 0); b.VerticalAlignment = VerticalAlignment.Center;
-            b.Background = ReferenceGradient("#3C3642", "#303039", 90);
-            b.BorderBrush = Ui.Brush("#56515D"); b.BorderThickness = new Thickness(1);
+            b.Background = ReferenceGradient("#293741", "#283540", 90);
+            b.BorderBrush = Ui.Brush("#40515E"); b.BorderThickness = new Thickness(1);
             AutomationProperties.SetAutomationId(b, id);
             SetReferenceLessonAction(b, name);
             return b;

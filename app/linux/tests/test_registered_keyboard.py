@@ -114,11 +114,11 @@ class RegisteredKeyboard(unittest.TestCase):
 
     def _complete_shortcut(self, skill, layout, caps):
         engine = self.engine.call
-        run = engine("shortcut-start", ids=[skill["id"]], level=skill["tier"], limit=3)
+        run = engine("shortcut-start", ids=[skill["id"]], level=skill["tier"], limit=3, physicalHands=True)
         before = run["solved"]
         action = skill["action"]
-        def chord(keys, text="", right=False):
-            return transitions("shortcut-key", keys, engine, text, right)
+        def chord(keys, text=""):
+            return transitions("shortcut-key", keys, engine, text)
 
         if action in ("layout", "layout-back"):
             other = "ф" if layout == "EN" else "a"
@@ -145,7 +145,8 @@ class RegisteredKeyboard(unittest.TestCase):
                 self.assertEqual([cell["token"] for cell in guide["steps"][step]], label.split("+"))
                 terminal = label.split("+")[-1]
                 text = skill["character"] or caps.get(terminal, {}).get(layout.lower(), "")
-                run = chord(label, text, right=layout == "RU")
+                physical = "+".join(cell["key"] for cell in guide["steps"][step])
+                run = chord(physical, text)
                 if step + 1 < len(guide["steps"]):
                     self.assertEqual((run["solved"], run["step"]), (before, step + 1))
         self.assertEqual(run["solved"], before + 1, (skill, run["status"]))

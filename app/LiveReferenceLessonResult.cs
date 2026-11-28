@@ -25,12 +25,13 @@ namespace TouchTypingStudio
 
         private FrameworkElement MakeReferenceLabResult(Data result, FrameworkElement backdrop, bool pausedPreview)
         {
-            var outer = new Grid { Background = Ui.Brush("#191820") };
+            var outer = new Grid { Background = Ui.Brush("#141B23") };
             if (backdrop != null)
             {
                 backdrop.IsHitTestVisible = false;
+                backdrop.IsEnabled = false;
                 outer.Children.Add(backdrop);
-                outer.Children.Add(new Border { Background = Ui.Brush("#B5100F15") });
+                outer.Children.Add(new Border { Background = Ui.Brush("#C30C1218") });
             }
             bool complete = result.B("completed");
             int count = result.I("solved"), seconds = result.I("seconds"), errors = result.I("errors");
@@ -42,9 +43,9 @@ namespace TouchTypingStudio
 
             var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 17) };
             var badge = new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(15),
-                Background = Ui.Brush(pausedPreview ? "#413849" : "#21403B"), Margin = new Thickness(0, 0, 17, 0),
+                Background = Ui.Brush(pausedPreview ? "#284A43" : "#21403B"), Margin = new Thickness(0, 0, 17, 0),
                 VerticalAlignment = VerticalAlignment.Center };
-            var badgeText = ReferenceLabel(pausedPreview ? "Ⅱ" : "✓", 30, Ui.Brush(pausedPreview ? "#D4C8DE" : "#A9D9AE"), true);
+            var badgeText = ReferenceLabel(pausedPreview ? "Ⅱ" : "✓", 30, Ui.Brush(pausedPreview ? "#C4F3E5" : "#A9D9AE"), true);
             badgeText.HorizontalAlignment = HorizontalAlignment.Center;
             badgeText.VerticalAlignment = VerticalAlignment.Center;
             badge.Child = badgeText;
@@ -141,6 +142,7 @@ namespace TouchTypingStudio
             var scroll = new ScrollViewer { Content = inner, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 614, Margin = new Thickness(16), Focusable = false };
+            ApplyLiveScrollStyle(scroll);
             outer.Children.Add(scroll);
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, outer)) (pausedPreview ? next : restart).Focus(); }));
@@ -149,37 +151,37 @@ namespace TouchTypingStudio
 
         private static FrameworkElement ReferenceResultMetric(string icon, string title, string value, string unit)
         {
-            var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-            var image = new Image { Source = ResultIcon(icon), Width = 42, Height = 42,
-                Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 9, 0) };
+            var stack = Stack();
+            var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var image = new Image { Source = ResultIcon(icon), Width = 18, Height = 18,
+                Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(image, Dock.Left);
-            row.Children.Add(image);
-            var text = Stack();
-            text.VerticalAlignment = VerticalAlignment.Center;
-            text.Children.Add(ReferenceLabel(title, 13, ReferenceMuted, false));
+            heading.Children.Add(image);
+            heading.Children.Add(ReferenceLabel(title, 13, ReferenceMuted, false));
+            stack.Children.Add(heading);
             var valueText = ReferenceLabel(value, 22, ReferenceText, true);
             AutomationProperties.SetAutomationId(valueText, "ResultMetric-" + icon);
             AutomationProperties.SetName(valueText, title + " " + value + (unit.Length == 0 ? "" : " " + unit));
-            text.Children.Add(valueText);
-            if (unit.Length > 0) text.Children.Add(ReferenceLabel(unit, 11, ReferenceMuted, false));
-            row.Children.Add(text);
-            var frame = ReferenceLessonPanel(row, new Thickness(11, 8, 8, 8), 13);
-            frame.MinHeight = 78; frame.Margin = new Thickness(0, 0, 9, 0);
+            stack.Children.Add(valueText);
+            if (unit.Length > 0) stack.Children.Add(ReferenceLabel(unit, 11, ReferenceMuted, false));
+            var frame = ReferenceLessonPanel(stack, new Thickness(10), 10);
+            frame.MinHeight = 78;
+            frame.Margin = new Thickness(0, 0, 9, 0);
             return frame;
         }
 
         private static Button ReferenceResultAction(string title, Action action, string id, int role)
         {
             var button = ReferenceButton(action, 12);
-            var text = ReferenceLabel(title, 15, ReferenceText, true);
+            var text = ReferenceLabel(title, 15, role == 2 ? Night : ReferenceText, true);
             text.TextAlignment = TextAlignment.Center;
             button.Content = text;
             button.Margin = new Thickness(0, 0, 8, 0);
             button.Padding = new Thickness(6, 6, 6, 6);
             button.MinHeight = 51;
-            button.Background = role == 2 ? ReferenceGradient("#71617B", "#64556E", 90) :
-                role == 1 ? Ui.Brush("#28272E") : Ui.Brush("#3C3642");
-            button.BorderBrush = role == 1 ? Ui.Brush("#A89BB9") : ReferenceEdge;
+            button.Background = role == 2 ? ReferenceAccent :
+                role == 1 ? Ui.Brush("#202B36") : Ui.Brush("#293741");
+            button.BorderBrush = role == 1 ? Ui.Brush("#75DABD") : ReferenceEdge;
             button.BorderThickness = new Thickness(role == 1 ? 1.5 : 1);
             AutomationProperties.SetAutomationId(button, id);
             AutomationProperties.SetName(button, title);

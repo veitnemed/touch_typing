@@ -10,11 +10,13 @@ namespace TouchTypingStudio
 {
     internal sealed class FocusTape : FrameworkElement
     {
-        private static readonly Brush Fill = Ui.Brush("#292D36");
-        private static readonly Brush Edge = Ui.Brush("#333944");
-        private static readonly Brush Ink = Ui.Brush("#CAC9CF");
-        private static readonly Brush Previous = Ui.Brush("#898B94");
-        private static readonly Brush Error = Ui.Brush("#FF5366");
+        private static readonly Brush Fill = Ui.Brush("#202B36");
+        private static readonly Brush Edge = Ui.Brush("#364752");
+        private static readonly Brush Ink = Ui.Brush("#E4ECEF");
+        private static readonly Brush CursorFill = Ui.Brush("#75DABD");
+        private static readonly Brush CursorInk = Ui.Brush("#142621");
+        private static readonly Brush Previous = Ui.Brush("#96A6B0");
+        private static readonly Brush Error = Ui.Brush("#FF98A3");
         private static readonly Typeface Typeface = new Typeface("Courier New");
 
         public void Update(string before, string current, string after, bool error = false, bool command = false)
@@ -30,7 +32,7 @@ namespace TouchTypingStudio
 
         private string Left = "", Current = "", Right = "";
         private bool Incorrect, IsCommand;
-        private static readonly Brush Command = Ui.Brush("#CBBAEA");
+        private static readonly Brush Command = Ui.Brush("#CBBBF5");
         private void AutomationPropertiesText()
         { System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right); }
 
@@ -44,23 +46,27 @@ namespace TouchTypingStudio
 
         protected override void OnRender(DrawingContext dc)
         {
-            if (ActualWidth < 2) return;
-            var bounds = new Rect(3, 3, ActualWidth - 6, ActualHeight - 6);
-            dc.DrawRoundedRectangle(Fill, new Pen(Edge, 6), bounds, 10, 10);
+            if (ActualWidth < 48 || ActualHeight < 24) return;
+            var bounds = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
+            dc.DrawRoundedRectangle(Fill, new Pen(Edge, 1), bounds, 10, 10);
             double center = ActualWidth / 2;
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
-            var active = Make(Current, size, Incorrect ? Error : IsCommand ? Command : Ink);
+            var active = Make(Current, size, CursorInk);
             if (active.Width > center - 20)
             {
                 size *= (center - 20) / active.Width;
-                active = Make(Current, size, Incorrect ? Error : IsCommand ? Command : Ink);
+                active = Make(Current, size, CursorInk);
             }
             var previous = Make(Left, size, Previous);
             var next = Make(Right, size, Ink);
             // Place all three segments on one baseline even when their glyphs have different bounds.
             double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
             dc.PushClip(new RectangleGeometry(new Rect(6, 6, ActualWidth - 12, ActualHeight - 12), 6, 6));
-            dc.DrawRectangle(Ui.Brush("#1F2125"), null, new Rect(6, 6, center - 6, ActualHeight - 12));
+            double activeWidth = Math.Max(2, active.WidthIncludingTrailingWhitespace);
+            double top = baseline - active.Baseline;
+            if (Current.Length > 0)
+                dc.DrawRoundedRectangle(Incorrect ? Error : IsCommand ? Command : CursorFill, null,
+                    new Rect(center, top, activeWidth, active.Height), 4, 4);
             dc.DrawText(previous, new Point(center - previous.WidthIncludingTrailingWhitespace, baseline - previous.Baseline));
             dc.DrawText(active, new Point(center, baseline - active.Baseline));
             dc.DrawText(next, new Point(center + active.WidthIncludingTrailingWhitespace, baseline - next.Baseline));
@@ -82,7 +88,7 @@ namespace TouchTypingStudio
             "#96B07C", "#CAA56F", "#C38E9A", "#A78FB1", "#A78FB1"
         };
         private static readonly Brush TextDark = Ui.Brush("#17171B");
-        private static readonly Brush Shell = Ui.Brush("#333944");
+        private static readonly Brush Shell = Ui.Brush("#364752");
         private static readonly Brush Muted = Ui.Brush("#AFB6C2");
         private static readonly Brush Edge = Ui.Brush("#232832");
         private static readonly Typeface Mono = new Typeface("Courier New");
@@ -230,7 +236,7 @@ namespace TouchTypingStudio
 
         protected override void OnRender(DrawingContext dc)
         {
-            if (ActualWidth < 20 || (!keys && !hands)) return;
+            if (ActualWidth < 48 || ActualHeight < 240 || (!keys && !hands)) return;
             var bounds = ReferenceAidRail ? ReferenceKeyboardBounds() :
                 new Rect((ActualWidth - Math.Min(636, ActualWidth - (hands ? 280 : 10))) / 2, 1,
                     Math.Max(1, Math.Min(636, ActualWidth - (hands ? 280 : 10))), functionRow ? 212 : 184);

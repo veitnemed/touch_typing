@@ -9,6 +9,35 @@ internal sealed partial class LabRun
 {
     private readonly HashSet<string> repeatTextHeld = new(StringComparer.Ordinal);
 
+    internal bool PhysicalHands { get; set; }
+    internal bool RightAltAvailable { get; set; }
+    private readonly HashSet<string> rejectedTriggers = [];
+    private bool modifierOnlyCandidate;
+
+    internal Gesture PracticeGesture(Gesture gesture) =>
+        !PhysicalHands ? gesture : new Gesture(gesture.Chords.Select(chord =>
+            ShortcutCatalog.PracticeChord(chord, RightAltAvailable)).ToArray());
+
+    // Check before applying the command to the simulated desktop. Keep ordinary
+    // shifted text editable and retain the authored sides of explicit exercises.
+    private string WrongHand(string key, string text)
+    {
+        if (!PhysicalHands || held.Count == 0 || KeyChord.IsModifier(key)) return null;
+        var modifiers = held.Where(KeyChord.IsModifier).ToArray();
+        if (modifiers.Length == 0 || modifiers.All(k => KeyChord.Family(k) == "Shift") &&
+            !string.IsNullOrEmpty(text) && !text.Any(char.IsControl)) return null;
+
+        var generic = new KeyChord(modifiers.Select(KeyChord.Family).Distinct().ToArray(), key);
+        KeyChord authored = null;
+        if (Gesture.TryParse(Task.Keys, out var target))
+            authored = target.Chords.FirstOrDefault(c => c.Trigger != null && (c.Trigger == key ||
+                c.Trigger == TypingKeyboard.NavigationAlias(key)) &&
+                c.Modifiers.Select(KeyChord.Family).ToHashSet().SetEquals(generic.Modifiers));
+        var chord = authored ?? generic;
+        if (ShortcutCatalog.FitsPracticeModifiers(chord, modifiers, RightAltAvailable)) return null;
+        return ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(chord, RightAltAvailable));
+    }
+
     internal ShortcutAttempt Input(string key, bool pressed, string text, string nativeLayout = "")
     {
         if (Finished || AwaitingLimitChoice || Paused || string.IsNullOrEmpty(key)) return null;
@@ -16,6 +45,16 @@ internal sealed partial class LabRun
         {
             inputAtActiveMilliseconds = ActiveMilliseconds;
             if (inputAtActiveMilliseconds >= TimeLimit * 1000.0) return null;
+        }
+        if (pressed)
+        {
+            if (held.Count == 0) modifierOnlyCandidate = true;
+            if (!KeyChord.IsModifier(key)) modifierOnlyCandidate = false;
+        }
+        if (rejectedTriggers.Contains(key))
+        {
+            if (!pressed) rejectedTriggers.Remove(key);
+            return null;
         }
         if (!pressed)
         {
@@ -59,10 +98,33 @@ internal sealed partial class LabRun
         // Capture before a layout switch or other action can modify the scene.
         bool useNativeEnglish = targetedText && nativeLayout == "EN";
         attemptLayout = useNativeEnglish ? "EN" : Scene.Layout;
+        if (pressed && !restoring && WrongHand(key, text) is string hint)
+        {
+            rejectedTriggers.Add(key);
+            // A rejected Super chord must not open Start when Super is released.
+            if (held.Any(k => KeyChord.Family(k) == "Super")) superUsed = true;
+            return Miss(key, hint);
+        }
         trace.Add(new(key, pressed, text, useNativeEnglish));
         if (!pressed)
         {
+            // Modifier-only bindings fire on the first release so the modifier
+            // prefix of a longer command can never switch the training layout.
+            var layoutChord = PhysicalHands && modifierOnlyCandidate && Task.Action == "layout" &&
+                KeyChord.TryParse(Task.Keys, out var binding) && binding.Trigger == null &&
+                binding.Modifiers.Length > 1 && binding.FitsModifiers(held) ? binding : null;
+            modifierOnlyCandidate = false;
+            bool correctSide = layoutChord != null &&
+                ShortcutCatalog.FitsPracticeModifiers(layoutChord, held, RightAltAvailable);
             if (!held.Remove(key)) return null;
+            if (layoutChord != null)
+            {
+                superUsed = true;
+                if (!correctSide)
+                    return Miss(key, ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(layoutChord, RightAltAvailable)));
+                Watch();
+                return Perform(Task, key);
+            }
             if (Scene.Switcher && (key == switchReleaseKey || switchReleaseKey == null && KeyChord.Family(key) == "Alt"))
             {
                 Watch(); Scene.CommitSwitch();

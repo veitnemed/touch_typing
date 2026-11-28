@@ -7,7 +7,7 @@ namespace TouchTypingStudio;
 internal sealed record LabTask(string Id, string Title, string Keys, string Hint, string Text = "", string Action = "", int Level = 0, string TargetPath = null)
 {
     internal (string File, string Line)? Replacement { get; init; }
-    internal object Snapshot() => new { Id, Title, Keys, Hint, Text };
+    internal object Snapshot(string physicalKeys = null) => new { Id, Title, Keys, physicalKeys = physicalKeys ?? Keys, Hint, Text };
 }
 
 internal static partial class LabCatalog

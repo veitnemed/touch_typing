@@ -89,34 +89,35 @@ internal static partial class LiveUiSmoke
             Find("HomeClass-chrome").SetFocus();
             Key("Enter");
             Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 0; }, "ordinary Chrome course");
-            Check(OrdinaryVisibleKeys() == "Ctrl+L", "expected fresh real course standard action, observed: " + OrdinaryVisibleKeys());
-            Chord("Ctrl+L");
-            Until(delegate { return OrdinaryCourseValue() == 1 && OrdinaryVisibleKeys() == "Ctrl+C"; },
+            Check(OrdinaryVisibleKeys() == "ЛевыйCtrl+L", "expected fresh real course standard action, observed: " + OrdinaryVisibleKeys());
+            Chord("LCtrl+L");
+            Until(delegate { return OrdinaryCourseValue() == 1 && OrdinaryVisibleKeys() == "ПравыйCtrl+C"; },
                   "location submitted to the virtual address field");
+            Chord("LCtrl+C");
+            Check(OrdinaryCourseValue() == 1 && OrdinaryVisibleKeys() == "ПравыйCtrl+C",
+                  "left Ctrl cannot complete a left-hand letter");
+            Chord("RCtrl+C");
+            Until(delegate { return OrdinaryCourseValue() == 2; }, "right Ctrl copies the address");
             CaptureReferenceFrame("ordinary-wpf-02-address");
             Invoke("LabBack");
-            Until(delegate { return Visible("HomeClass-chrome") && Visible("LiveResume-chrome"); }, "draft remains on the original card");
+            Until(delegate { return Visible("HomeClass-chrome") && !Visible("LiveResume-chrome"); }, "direct return to catalog");
             RequestClose(); UntilExit(); app.Dispose(); app = null;
-            Check(File.Exists(profile), "the real production profile was written on the isolated runner");
 
             AttachOrdinaryWpf(executable);
-            Check(Visible("LiveResume-chrome"), "same native start offers saved state");
+            Check(!Visible("LiveResume-chrome"), "return to catalog discarded the partial attempt");
             Find("HomeClass-chrome").SetFocus(); Key("Enter");
-            Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 1; }, "ordinary card resumed the same goal after restart");
-            Check(OrdinaryVisibleKeys() == "Ctrl+C", "restart retained the address selection objective: " + OrdinaryVisibleKeys());
-            Chord("Ctrl+C");
-            Until(delegate { return OrdinaryCourseValue() == 2 && OrdinaryVisibleKeys() == "Ctrl+T"; },
-                  "the saved address selection really provides a value");
-            CaptureReferenceFrame("ordinary-wpf-03-restored");
+            Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 0; }, "fresh attempt after restart");
+            Check(OrdinaryVisibleKeys() == "ЛевыйCtrl+L", "restart opens the first objective: " + OrdinaryVisibleKeys());
+            CaptureReferenceFrame("ordinary-wpf-03-fresh-start");
             Invoke("LabBack");
             Until(delegate { return Visible("HomeClass-chrome"); }, "return to ordinary route");
             // Intentionally crash only a child of this disposable test's own app.
-            // The next user action must re-open the durable draft, not re-run an old write.
+            // The next card launch should also start a fresh exercise.
             StopOwnedPracticeEngine();
             Find("HomeClass-chrome").SetFocus(); Key("Enter");
-            Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 2; },
-                  "desktop menu recovers and resumes the exact saved position");
-            Check(OrdinaryVisibleKeys() == "Ctrl+T", "expected next action after engine relaunch");
+            Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 0; },
+                  "desktop menu recovers and starts a fresh exercise");
+            Check(OrdinaryVisibleKeys() == "ЛевыйCtrl+L", "expected first action after engine relaunch");
             Invoke("LabBack");
             Until(delegate { return Visible("HomeClass-chrome"); }, "second return to ordinary route");
             Chord("Alt+2");
@@ -128,7 +129,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingChoose"); }, "typing result after recovered start");
             Invoke("TypingChoose");
             RequestClose(); UntilExit();
-            Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> checkpoint -> reopen -> next task.");
+            Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");
             return 0;
         }
         catch(Exception ex)

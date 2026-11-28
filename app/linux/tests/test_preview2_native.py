@@ -13,7 +13,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkX11", "4.0")
 from gi.repository import Gdk, GdkX11, GLib
-from test_lab_window import LabWindowTest
+from test_lab_window import LabWindowTest, practice_keys
 from platform_linux import PHYSICAL
 
 out = Path(os.environ['TOUCH_TYPING_QA_OUTPUT'])
@@ -60,8 +60,11 @@ class QA(LabWindowTest):
         if keycode in (79, 110):
             self.witness.append([keycode, Gdk.keyval_name(keyval)])
         return super().key_pressed(controller,keyval,keycode,modifiers)
+    def chord_codes(self, label):
+        return [codes[key] for key in practice_keys(self, label)]
+
     def chord(self, label):
-        keys = [codes[alias.get(k,k)] for k in label.split('+')]
+        keys = self.chord_codes(label)
         for val in keys:
             xt.XTestFakeKeyEvent(ptr,val,1,0)
         for val in keys[::-1]:

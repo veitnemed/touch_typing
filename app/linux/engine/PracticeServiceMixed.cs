@@ -15,6 +15,7 @@ internal sealed partial class PracticeService
         mixedTyping = MixedTypingRun.Create(mode, Text(m, "layout") is "RU" or "EN" ? Text(m, "layout") : layout,
             Number(m, "level"), Number(m, "seconds"), Number(m, "cycles", 1), Flag(m, "infinite"),
             verifyInputs && m.TryGetProperty("seed", out _) ? new Random(Number(m, "seed")) : Random.Shared, rightAltMode, windows);
+        mixedTyping.PhysicalHands = Flag(m, "physicalHands");
         mixedTyping.SetLayoutBindings(forward, backward);
         mixedTyping.SetGuide(profile.RightHandChord, rightAltMode, windows);
         BeginTypingOwnership(profile.ClassicTypingDraft, false);
@@ -22,11 +23,12 @@ internal sealed partial class PracticeService
         return true;
     }
 
-    private bool ContinueMixedTyping()
+    private bool ContinueMixedTyping(JsonElement m)
     {
         var restored = MixedTypingRun.Restore(profile.ClassicTypingDraft);
         if (restored == null) return false;
         mixedTyping = restored;
+        mixedTyping.PhysicalHands = Flag(m, "physicalHands");
         mixedTyping.SetLayoutBindings(forward, backward);
         mixedTyping.SetGuide(profile.RightHandChord, rightAltMode, windows);
         BeginTypingOwnership(profile.ClassicTypingDraft, true);

@@ -18,7 +18,6 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GdkX11, Graphene, Gtk
 from test_typing_cycles_native import TypingCycles, x, xt, ptr, out
-from test_preview2_native import alias, codes
 
 # XkbUseCoreKbd; a new Xvfb with US/RU and the standard Mod2 NumLock mapping.
 DEV = 0x0100
@@ -57,7 +56,7 @@ class NativeMixed(TypingCycles):
     def chord(self, label):
         # GTK can defer queued XTest events while redrawing the keyboard.
         # Wait for actual press/release delivery before judging a native chord.
-        keys = [codes[alias.get(key, key)] for key in label.split("+")]
+        keys = self.chord_codes(label)
         receipts = {(key, down): self.received.get((key, down), 0)
                     for key in keys for down in (True, False)}
         yield from super().chord(label)
@@ -144,7 +143,7 @@ class NativeMixed(TypingCycles):
         value = s["expected"]
         if s["expectedKind"] == "command":
             assert self.typing_text.command == s["expectedDisplay"] == "⟦" + value + "⟧"
-            label = value
+            label = "+".join(target["key"] for target in s["expectedTargets"])
         else:
             # Use exactly the physical position(s) shown. Let XKB produce text.
             label = "+".join(s["expectedKeys"])
@@ -236,12 +235,15 @@ class NativeMixed(TypingCycles):
         yield from self.os_layout("RU")
         cells = self.guide.board.cells
         assert "м" in cells["V"][0].get_label().lower() and "и" in cells["B"][0].get_label().lower()
-        assert cells["V"][0].has_css_class("target") and cells["LCtrl"][0].has_css_class("target")
+        assert cells["V"][0].has_css_class("target") and cells["RCtrl"][0].has_css_class("target"), (s["expectedTargets"], self.library["showKeys"], cells["RCtrl"][0].get_css_classes())
         assert not cells["B"][0].has_css_class("target")
         assert self.typing_text.command == "⟦Ctrl+V⟧"
         before = s["progressDone"]
+        yield from self.chord("LCtrl+V")
+        assert self.state["progressDone"] == before and self.state["errors"] == s["errors"] + 1
+        assert self.state["handHint"] and self.typing_detail.get_label() == self.state["handHint"]
         yield from self.chord("RCtrl+B")
-        assert self.state["progressDone"] == before and self.state["errors"] == s["errors"]+1
+        assert self.state["progressDone"] == before and self.state["errors"] == s["errors"] + 2
         # As on the physical ANSI board, XKB labels V with Cyrillic М and B with И.
         yield from self.landmark("12-ctrl-v-not-b-russian")
         yield from self.chord("RCtrl+V")

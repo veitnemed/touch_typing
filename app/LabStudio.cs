@@ -50,23 +50,19 @@ namespace TouchTypingStudio
 
         private FrameworkElement BuildDesktopProfileChoice(Action redraw)
         {
-            var group = Stack();
-            group.Margin = new Thickness(0, 0, 0, 14);
-            var title = ReferenceLabel("Система для тренировки", 17, ReferenceText, true);
+            var group = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            var title = ReferenceLabel("Учебная система", 14, ReferenceMuted, false);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            title.Margin = new Thickness(0, 0, 14, 0);
             AutomationProperties.SetAutomationId(title, "LabDesktopProfileHeading");
             group.Children.Add(title);
-            var row = new WrapPanel { Margin = new Thickness(0, 5, 0, 1) };
             labDesktopUbuntuChoice = DesktopProfileButton("Ubuntu", "ubuntu", redraw);
             labDesktopWindowsChoice = DesktopProfileButton("Windows 10", "windows", redraw);
-            row.Children.Add(labDesktopUbuntuChoice);
-            row.Children.Add(labDesktopWindowsChoice);
-            group.Children.Add(row);
-            const string detail = "Выбор системы меняет сочетания и задания, но не настройки компьютера.";
-            var hint = ReferenceLabel(detail, 13, ReferenceMuted, false);
+            group.Children.Add(labDesktopUbuntuChoice);
+            group.Children.Add(labDesktopWindowsChoice);
+            const string detail = "Определяет сочетания клавиш и задания в симуляторе.";
             group.ToolTip = detail;
             AutomationProperties.SetHelpText(title, detail);
-            hint.TextWrapping = TextWrapping.Wrap;
-            group.Children.Add(hint);
             return group;
         }
 
@@ -92,34 +88,18 @@ namespace TouchTypingStudio
                 if (next != null) next.Focus();
             }, 8);
             button.Content = label;
-            button.Foreground = ReferenceText;
-            button.Background = selected ? ReferencePrimary : ReferenceField;
+            button.Foreground = selected ? Night : ReferenceText;
+            button.Background = selected ? ReferenceAccent : ReferenceField;
             button.BorderBrush = selected ? ReferenceAccent : ReferenceEdge;
             button.BorderThickness = new Thickness(1);
             button.Padding = new Thickness(12, 6, 12, 6);
-            button.Margin = new Thickness(0, 0, 10, 5);
-            button.MinWidth = 130;
+            button.Margin = new Thickness(0, 0, 6, 0);
+            button.MinWidth = 90;
+            button.MinHeight = 34;
             AutomationProperties.SetAutomationId(button, "LabDesktopProfile-" + id);
             AutomationProperties.SetName(button, label + (selected ? ", выбрано" : ", выбрать для практики"));
             button.ToolTip = "Тренировать сочетания и рабочий стол " + label + " в симуляции";
             return button;
-        }
-
-        private static void ConfigureDesktopDensity(FrameworkElement element, bool compact)
-        {
-            var group = (StackPanel)element;
-            var title = (TextBlock)group.Children[0];
-            var row = (WrapPanel)group.Children[1];
-            title.FontSize = compact ? 13 : 17;
-            title.LineHeight = title.FontSize * 1.26;
-            row.Margin = new Thickness(0, compact ? 3 : 5, 0, compact ? 0 : 1);
-            foreach (Button button in row.Children)
-            {
-                button.MinWidth = compact ? 105 : 130;
-                button.Margin = new Thickness(0, 0, 8, compact ? 0 : 5);
-                button.Padding = new Thickness(12, compact ? 4 : 6, 12, compact ? 4 : 6);
-            }
-            group.Children[2].Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private bool UsesSelectedDesktop(Data item)
@@ -351,6 +331,7 @@ namespace TouchTypingStudio
             if (overlay != null) overlay.Children.Remove(pausedLabView);
             center.Content = null;
             pausedLabView.IsHitTestVisible = true;
+            pausedLabView.IsEnabled = true;
             center.Content = pausedLabView;
             pausedLabView = null;
             labLimitOverlay = null;
@@ -487,7 +468,7 @@ namespace TouchTypingStudio
             labTask.ToolTip = (state.S("desktopProfile", LessonDesktopProfile) == "windows" ? "Windows 10" : "Ubuntu") + " · " + state.S("scenario") +
                 "\n" + objectives;
             labKeys.ToolTip = guided ? task.S("hint") : "";
-            AutomationProperties.SetHelpText(labKeys, guided ? task.S("keys") : "");
+            AutomationProperties.SetHelpText(labKeys, guided ? task.S("physicalKeys", task.S("keys")) : "");
             AutomationProperties.SetHelpText(labTask, guided ? task.S("text") : "");
             // A WPF TextBlock with empty HelpText falls back to its tooltip.
             // Keep QA input metadata separate from visible/accessibility hints.
@@ -552,8 +533,9 @@ namespace TouchTypingStudio
             if (pausedLabView != null)
             {
                 pausedLabView.IsHitTestVisible = false;
+                pausedLabView.IsEnabled = false;
                 overlay.Children.Add(pausedLabView);
-                overlay.Children.Add(new Border { Background = Ui.Brush("#BF080B12") });
+                overlay.Children.Add(new Border { Background = Ui.Brush("#C30C1218") });
             }
             var card = Stack();
             // The engine latches which limit actually won (a late UI timer
@@ -565,7 +547,7 @@ namespace TouchTypingStudio
             title.Focusable = true;
             AutomationProperties.SetAutomationId(title, extensionPause ? "LabExtensionPause" : "LabLimitChoice");
             card.Children.Add(title);
-            var detail = Label(extensionPause ? "Текущий шаг сохранён. Продолжите с того же места или завершите занятие." :
+            var detail = Label(extensionPause ? "Продолжите с текущего шага или завершите занятие." :
                 "Можно завершить занятие сейчас или доделать текущую миссию. Введённый текст останется на месте.", 13, Dim);
             detail.TextWrapping = TextWrapping.Wrap;
             detail.Margin = new Thickness(0, 8, 0, 12);
@@ -596,8 +578,12 @@ namespace TouchTypingStudio
             actions.Children.Add(labLimitFinish);
             actions.Children.Add(labLimitContinue);
             card.Children.Add(actions);
-            overlay.Children.Add(new Border { Child = card, Padding = new Thickness(22), Width = 470,
-                Background = Night, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            var panel = ReferenceLessonPanel(card, new Thickness(24), 14);
+            panel.MaxWidth = 470;
+            panel.Margin = new Thickness(16);
+            panel.HorizontalAlignment = HorizontalAlignment.Center;
+            panel.VerticalAlignment = VerticalAlignment.Center;
+            overlay.Children.Add(panel);
             labLimitOverlay = overlay;
             center.Content = overlay;
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
@@ -645,8 +631,9 @@ namespace TouchTypingStudio
             if (pausedLabView != null)
             {
                 pausedLabView.IsHitTestVisible = false;
+                pausedLabView.IsEnabled = false;
                 overlay.Children.Add(pausedLabView);
-                overlay.Children.Add(new Border { Background = Ui.Brush("#BF080B12") });
+                overlay.Children.Add(new Border { Background = Ui.Brush("#C30C1218") });
             }
             var card = Stack();
             var heading = Label("Занятие пока не сохранено", 18, Ink, true);
@@ -660,9 +647,12 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(retry, "LabRetrySave");
             card.Children.Add(ActionButton("В каталог", BackFromLab, false));
             card.Children.Add(retry);
-            overlay.Children.Add(new Border { Child = card, Padding = new Thickness(24), Width = 470,
-                Background = Night, HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center });
+            var panel = ReferenceLessonPanel(card, new Thickness(24), 14);
+            panel.MaxWidth = 470;
+            panel.Margin = new Thickness(16);
+            panel.HorizontalAlignment = HorizontalAlignment.Center;
+            panel.VerticalAlignment = VerticalAlignment.Center;
+            overlay.Children.Add(panel);
             center.Content = overlay;
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, overlay)) retry.Focus(); }));

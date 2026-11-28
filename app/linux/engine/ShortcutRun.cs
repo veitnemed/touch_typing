@@ -44,6 +44,7 @@ internal sealed class ShortcutRun
         "substitute" => TargetChord?.Substitute(),
         _ => TargetChord
     };
+    internal bool PhysicalHands { get; set; }
     internal string TargetKeys => TargetChord?.Label ?? "";
     internal string InputKeys => Chord?.Label ?? "";
     internal string SubstituteKeys => NeedsSystem ? TargetChord.Substitute().Label : "";
@@ -140,20 +141,37 @@ internal sealed class ShortcutRun
         Status = "";
     }
 
-    internal ShortcutAttempt Input(string key, bool pressed, string text)
+    internal ShortcutAttempt Input(string key, bool pressed, string text, string rightAltMode = "alt",
+        bool paired = true, Dictionary<string, int> overrides = null)
     {
         if (Finished || Paused || InputMode == "waiting") return null;
         if (pressed && tracker.Held.Count == 0) VerifiedScene = null;
         if (IsLayout) return pressed ? CheckLayout(key, text) : null;
         if (Skill.Action == "reboot") return pressed ? CheckCommand(key, text) : null;
         if (Chord == null) return null;
-        var outcome = tracker.Change(Chord, key, pressed, Skill.Character == "" || text == Skill.Character, clock());
+        bool wrongHand = false;
+        if (PhysicalHands && pressed)
+        {
+            if (Chord.Label == "RAlt" && rightAltMode == "altgr" && key == "RAlt" && tracker.Held.SequenceEqual(["LCtrl"]))
+                tracker.Reset(clock());
+            if (Chord.Trigger == null && KeyChord.IsModifier(key))
+            {
+                var modifiers = tracker.Held.Append(key);
+                if (Chord.FitsModifiers(modifiers))
+                    wrongHand = !ShortcutCatalog.FitsPracticeModifiers(Chord, modifiers, rightAltMode == "alt", overrides, paired);
+            }
+            else if (!KeyChord.IsModifier(key) && Chord.Modifiers.Length > 0 && (Chord.Trigger == key || Chord.AcceptsNavigationKeypad(key, tracker.Held)))
+            {
+                wrongHand = !ShortcutCatalog.FitsPracticeModifiers(Chord, tracker.Held, rightAltMode == "alt", overrides, paired);
+            }
+        }
+        var outcome = tracker.Change(Chord, key, pressed, Skill.Character == "" || text == Skill.Character, clock(), !wrongHand);
         if (outcome == StrokeOutcome.Pending) return null;
         if (outcome == StrokeOutcome.Error)
         {
             string keyName = tracker.ErrorKey ?? tracker.LastKey ?? key;
-            var attempt = Fail("Промах. Повторите текущий шаг.", keyName);
-            return attempt;
+            var hint = wrongHand || PhysicalHands && Chord.Trigger == null ? ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(Chord, rightAltMode == "alt", overrides, paired)) : "";
+            return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName);
         }
 
         elapsed += tracker.ReactionMs;

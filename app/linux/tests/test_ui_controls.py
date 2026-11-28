@@ -51,16 +51,10 @@ class ControlsTest(LabWindowTest):
         assert not self.signal_errors, (self.signal_errors, self.trace)
 
     def finish_live(self):
-        if self.lab.state["paused"] and self.lab.modal_layer.get_visible():
-            # A paused learner cannot reach the toolbar behind the modal.
-            yield from self.click("Завершить")
-            return
-        # Running lessons expose Finish in the compact settings popover.
-        self.lab.settings_menu.popup()
-        for _ in range(8):
-            yield
-        assert self.lab.settings_menu.get_popover().get_visible()
-        yield from self.click(self.lab.finish.get_label())
+        if not self.lab.state["paused"]:
+            yield from self.click(self.lab.pause.get_label())
+        assert self.lab.state["paused"] and self.lab.modal_layer.get_visible()
+        yield from self.click("Завершить")
 
     def check_starting_level_advice(self):
         lab = self.lab
@@ -114,7 +108,7 @@ class ControlsTest(LabWindowTest):
                 key(1, False); yield
                 self.window.present()
             self.navigate("lab")
-            self.mark("starting level advice leaves saved draft and manual levels available")
+            self.mark("starting level advice leaves manual levels available")
             self.check_starting_level_advice()
             for title in ("Ubuntu", "Chrome", "VS Code", "Терминал"):
                 yield from self.click(title)
@@ -194,7 +188,7 @@ class ControlsTest(LabWindowTest):
                 if not self.lab.state["paused"]:break
                 yield
             assert not self.lab.state["paused"]
-            self.mark("focus loss and close request protect the running lesson")
+            self.mark("focus loss pauses the running lesson")
             probe = Gtk.Window(title="QA focus probe", transient_for=self.window)
             probe.present()
             for _ in range(40):yield
@@ -211,13 +205,6 @@ class ControlsTest(LabWindowTest):
                 key(28, False);yield
                 for _ in range(50):yield
             assert not self.lab.state["paused"]
-            self.window.close()
-            for _ in range(20):yield
-            assert self.window.get_visible() and self.lab.state["paused"] and self.close_dialog
-            assert self.lab.surface is None
-            self.close_dialog.response(Gtk.ResponseType.CANCEL)
-            for _ in range(20):yield
-            assert self.close_dialog is None and self.window.get_visible() and self.lab.state["paused"]
             yield from self.finish_live()
             assert self.lab.result and not self.lab.active and self.lab.surface is None
             panel = self.lab.modal_layer.get_first_child()
@@ -229,7 +216,7 @@ class ControlsTest(LabWindowTest):
             snapshot = Gtk.Snapshot()
             paintable.snapshot(snapshot, paintable.get_intrinsic_width(), paintable.get_intrinsic_height())
             self.window.get_renderer().render_texture(snapshot.to_node(), None).save_to_png(str(output / "lab-result-early.png"))
-            yield from self.click("Завершить")
+            yield from self.click("В каталог")
             self.mark("editor invalid input and editable custom key")
             self.navigate("editor")
             yield from self.click("Сохранить сочетание")
@@ -274,8 +261,12 @@ class ControlsTest(LabWindowTest):
             assert self.workout == "typing"
             self.hint_key("keys");yield
             self.hint_key("hands");yield
-            self.typing_pause();yield
-            assert self.paused
+            self.window.close()
+            for _ in range(20):yield
+            assert self.paused and self.close_dialog and self.window.get_visible()
+            self.close_dialog.response(Gtk.ResponseType.CANCEL)
+            for _ in range(20):yield
+            assert self.close_dialog is None and self.paused
             self.typing_resume();yield
             assert not self.paused
             self.stop();yield
@@ -285,34 +276,20 @@ class ControlsTest(LabWindowTest):
             self.lab.start();yield
             self.hold()
             try:
-                # Force a real local save failure through ProfileStore's target,
-                # in the isolated QA profile only. Not a mocked engine response.
+                # An unfinished Live exercise must close even when the profile is unwritable.
                 profile = Path(os.environ.get("TOUCH_TYPING_QA_DATA_ROOT") or os.environ["XDG_DATA_HOME"]) / "TouchTypingStudio-QA"
                 profile.mkdir(exist_ok=True, parents=True)
                 obstacle = profile / "progress.xml.writing"
-                self.lab.release_capture()
-                self.lab.waiting_capture = False
-                self.call("lab-resume")
-                state = self.call("lab-key", key="A", pressed=True, text="a")
-                self.call("lab-key", key="A", pressed=False, text="")
-                assert state
                 obstacle.mkdir()
-                self.window.close()
-                for _ in range(20):yield
-                assert self.close_dialog and self.lab.state["paused"] and self.lab.surface is None
-                self.close_dialog.response(Gtk.ResponseType.ACCEPT)
-                for _ in range(20):yield
-                assert self.window.get_visible(), "Failed save must veto window close"
-                assert self.lab.active and self.lab.save_pending and self.lab.state["paused"]
-                assert not self.lab.state["saved"] and self.lab.surface is None
-                self.lab.acquire()
-                assert self.lab.surface is None, "Save retry must not re-acquire keys"
-                obstacle.rmdir()
-                yield from self.click("Повторить сохранение")
-                assert not self.window.get_visible(), "Successful retry must finish the original close"
-            finally:
-                if 'obstacle' in locals() and obstacle.is_dir():
+                try:
+                    self.window.close()
+                    for _ in range(20):yield
+                    assert not self.window.get_visible()
+                    assert self.close_dialog is None and not self.lab.active
+                    assert self.lab.surface is None and not self.lab.save_pending
+                finally:
                     obstacle.rmdir()
+            finally:
                 self.release()
             assert not self.signal_errors, (self.signal_errors, self.trace)
             output = Path(os.environ.get("TOUCH_TYPING_QA_OUTPUT", "."))

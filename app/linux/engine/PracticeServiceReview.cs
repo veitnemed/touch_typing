@@ -65,6 +65,7 @@ internal sealed partial class PracticeService
             if (review?.SourceId == id && !review.Conflict && !review.FinishedOnDisk)
             {
                 RequireReviewCapture(review.RequiresCapture, m);
+                review.Run.PhysicalHands = Flag(m, "physicalHands");
                 review.Run.Resume();
                 response = review.State(lang);
                 return true;
@@ -90,6 +91,7 @@ internal sealed partial class PracticeService
             });
             if (store.Error != null) throw new InvalidOperationException(store.Error);
             review = opened;
+            review.Run.PhysicalHands = Flag(m, "physicalHands");
             review.Run.SetLayoutBindings(forward, backward);
             review.Run.SetGuide(profile.RightHandChord, rightAltMode, windows);
             typing = null;

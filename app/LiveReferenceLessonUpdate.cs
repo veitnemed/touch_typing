@@ -34,7 +34,7 @@ namespace TouchTypingStudio
         private void UpdateReferenceKeycaps(Data task, int count, int step)
         {
             bool guided = state.B("showGuide", true) || referenceHelpOpen;
-            string raw = task.S("keys"), text = task.S("text");
+            string raw = task.S("physicalKeys", task.S("keys")), text = task.S("text");
             var steps = raw.Split(new[] { " → " }, StringSplitOptions.None);
             string shown = !guided ? "" : raw.Length > 0 ? string.Join(" → ", steps.Select(chord =>
                 string.Join(" + ", chord.Split('+').Select(LessonCap)))) :
@@ -48,7 +48,7 @@ namespace TouchTypingStudio
             referenceKeySignature = signature;
             labKeys.ToolTip = guided && raw.Length > 0 && DisplayLabGesture(raw) != shown ? DisplayLabGesture(raw) : null;
             string accessible = raw.Length == 0 || !guided ? shown : string.Join(" → ", steps.Select(chord =>
-                string.Join(" + ", chord.Split('+').Select(token => ArrowName(token) ?? token))));
+                string.Join(" + ", chord.Split('+').Select(token => ArrowName(token) ?? EditorPhysicalLabel(token)))));
             AutomationProperties.SetName(labKeys, accessible + (count > 0 ? "   ·   шаг " + step + "/" + count : ""));
             referenceKeysFrame.Visibility = guided && shown.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (!guided || raw.Length == 0)
@@ -65,9 +65,9 @@ namespace TouchTypingStudio
                 {
                     if (i > 0) labKeys.Inlines.Add(new Run(" + "));
                     var chip = new Border { Child = ReferenceLabel(LessonCap(keys[i]), 17, ReferenceText, true),
-                        ToolTip = ArrowName(keys[i]), Padding = new Thickness(9, 2, 9, 2), CornerRadius = new CornerRadius(6),
-                        BorderThickness = new Thickness(1), BorderBrush = Ui.Brush("#8F819D"),
-                        Background = ReferenceGradient("#64556E", "#48414F", 70) };
+                        ToolTip = ArrowName(keys[i]) ?? EditorPhysicalLabel(keys[i]), Padding = new Thickness(9, 2, 9, 2), CornerRadius = new CornerRadius(6),
+                        BorderThickness = new Thickness(1), BorderBrush = Ui.Brush("#678C82"),
+                        Background = ReferenceGradient("#33574E", "#2C4741", 70) };
                     labKeys.Inlines.Add(new InlineUIContainer(chip) { BaselineAlignment = BaselineAlignment.Center });
                 }
             }

@@ -33,7 +33,7 @@ namespace TouchTypingStudio
             back.Content = "‹  К списку Live";
             back.Padding = new Thickness(10, 6, 10, 6);
             back.Foreground = ReferenceText;
-            back.Background = Ui.Brush("#303039");
+            back.Background = Ui.Brush("#283540");
             back.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(back, "LiveConfigureBack");
             stack.Children.Add(back);
@@ -109,8 +109,8 @@ namespace TouchTypingStudio
             start.Padding = new Thickness(25, 10, 25, 10);
             start.Margin = new Thickness(0, 13, 0, 0);
             start.HorizontalAlignment = HorizontalAlignment.Left;
-            start.Background = ReferencePrimary;
-            start.Foreground = ReferenceText;
+            start.Background = ReferenceAccent;
+            start.Foreground = Night;
             AutomationProperties.SetAutomationId(start, "LabStart");
             beginControl = start;
             form.Children.Add(start);
@@ -169,7 +169,7 @@ namespace TouchTypingStudio
             var box = new ComboBox
             {
                 Style = null, FontFamily = LiveUiFont.Sans, FontSize = 14,
-                Foreground = ReferenceText, Background = Ui.Brush("#303039"), BorderBrush = Ui.Brush("#544F5C"),
+                Foreground = ReferenceText, Background = Ui.Brush("#283540"), BorderBrush = Ui.Brush("#40515E"),
                 MinHeight = 34, MaxDropDownHeight = 216, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 ItemsSource = options.Select((value, i) => new Option(i.ToString(), value)).ToArray(),
                 SelectedIndex = index, Template = LiveSelectTemplate(), ItemContainerStyle = LiveSelectItemStyle()
@@ -195,14 +195,14 @@ namespace TouchTypingStudio
             toggle.SetBinding(ToggleButton.IsCheckedProperty, open);
             var buttonTemplate = new ControlTemplate(typeof(ToggleButton));
             var tint = new FrameworkElementFactory(typeof(Border), "LivePickerEdge");
-            tint.SetValue(Border.BackgroundProperty, Ui.Brush("#303039"));
-            tint.SetValue(Border.BorderBrushProperty, Ui.Brush("#5A5461"));
+            tint.SetValue(Border.BackgroundProperty, Ui.Brush("#283540"));
+            tint.SetValue(Border.BorderBrushProperty, Ui.Brush("#536772"));
             tint.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             tint.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             var arrow = new FrameworkElementFactory(typeof(TextBlock));
             arrow.SetValue(TextBlock.TextProperty, "⌄");
             arrow.SetValue(TextBlock.FontSizeProperty, 17.0);
-            arrow.SetValue(TextBlock.ForegroundProperty, Ui.Brush("#F0ECF4"));
+            arrow.SetValue(TextBlock.ForegroundProperty, Ui.Brush("#F3F7F9"));
             arrow.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right);
             arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 10, 0));
@@ -211,8 +211,8 @@ namespace TouchTypingStudio
             foreach (DependencyProperty property in new[] { UIElement.IsMouseOverProperty, ToggleButton.IsCheckedProperty })
             {
                 var over = new Trigger { Property = property, Value = true };
-                over.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Brush("#393640"), "LivePickerEdge"));
-                over.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#A89BB9"), "LivePickerEdge"));
+                over.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Brush("#31424C"), "LivePickerEdge"));
+                over.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#75DABD"), "LivePickerEdge"));
                 buttonTemplate.Triggers.Add(over);
             }
             toggle.SetValue(Control.TemplateProperty, buttonTemplate);
@@ -238,8 +238,8 @@ namespace TouchTypingStudio
             var panel = new FrameworkElementFactory(typeof(Border));
             panel.SetBinding(FrameworkElement.MinWidthProperty, LiveSelectBind("ActualWidth"));
             panel.SetBinding(FrameworkElement.MaxHeightProperty, LiveSelectBind("MaxDropDownHeight"));
-            panel.SetValue(Border.BackgroundProperty, Ui.Brush("#28272E"));
-            panel.SetValue(Border.BorderBrushProperty, Ui.Brush("#6F6677"));
+            panel.SetValue(Border.BackgroundProperty, Ui.Brush("#202B36"));
+            panel.SetValue(Border.BorderBrushProperty, Ui.Brush("#526872"));
             panel.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             panel.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             panel.SetValue(Border.PaddingProperty, new Thickness(3));
@@ -252,7 +252,7 @@ namespace TouchTypingStudio
             panel.AppendChild(scroll); popup.AppendChild(panel); grid.AppendChild(popup);
             template.VisualTree = grid;
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusWithinProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#D4C8DE"), "LivePickerKeyboardFocus"));
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#C4F3E5"), "LivePickerKeyboardFocus"));
             template.Triggers.Add(focus);
             return template;
         }
@@ -280,17 +280,17 @@ namespace TouchTypingStudio
             box.AppendChild(row);
             template.VisualTree = box;
             var chosen = new Trigger { Property = ComboBoxItem.IsSelectedProperty, Value = true };
-            chosen.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Brush("#64556E"), "ItemEdge"));
+            chosen.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Brush("#33574E"), "ItemEdge"));
             chosen.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "SelectedIndicator"));
             template.Triggers.Add(chosen);
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#A89BB9"), "ItemEdge"));
+            hover.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#75DABD"), "ItemEdge"));
             template.Triggers.Add(hover);
             var focus = new Trigger { Property = ComboBoxItem.IsHighlightedProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#DED4E7"), "ItemEdge"));
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#AFEAD8"), "ItemEdge"));
             template.Triggers.Add(focus);
             var keyboard = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-            keyboard.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#F0ECF4"), "ItemEdge"));
+            keyboard.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#F3F7F9"), "ItemEdge"));
             template.Triggers.Add(keyboard);
             var style = new Style(typeof(ComboBoxItem));
             style.Setters.Add(new Setter(Control.TemplateProperty, template));

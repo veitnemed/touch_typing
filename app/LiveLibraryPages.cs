@@ -420,7 +420,7 @@ namespace TouchTypingStudio
 
         private bool ConfirmRemoval(string prompt)
         {
-            return MessageBox.Show(this, prompt, "Редактор", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+            return ShowStudioDialog(prompt, "", "Удалить", true);
         }
 
         private void UpdateEditor(Data changed, string notice)

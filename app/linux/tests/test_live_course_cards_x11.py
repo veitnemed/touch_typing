@@ -1,6 +1,6 @@
 """Hosted X11: use real ordinary cards and continue active practice past the first task."""
 import json
-from test_preview2_native import QA, alias, codes, out
+from test_preview2_native import QA, out
 from test_home_focus_x11 import exercise_header_focus
 
 TEXT_PREFIX = {"code-rename-confirm", "project-search-submit", "exact-find-submit", "quick-choose"}
@@ -13,7 +13,7 @@ class CourseCards(QA):
         # number of GTK timer ticks can elapse before routing the events. Wait
         # for observed press AND release on every physical key; never repeat a
         # credited shortcut merely because the renderer has not seen it yet.
-        keys = [codes[alias.get(key, key)] for key in label.split("+")]
+        keys = self.chord_codes(label)
         receipts = {(key, down): self.received.get((key, down), 0) for key in keys for down in (True, False)}
         yield from super().chord(label)
         for _ in range(100):

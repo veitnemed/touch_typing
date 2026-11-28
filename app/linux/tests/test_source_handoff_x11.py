@@ -7,7 +7,7 @@ TOUCH_TYPING_QA_SOURCE_ROUTES selects a comma-delimited subset for video chapter
 TOUCH_TYPING_QA_VIDEO=1 keeps key frames on screen long enough to read.
 """
 import os
-from test_preview2_native import QA, CaptureConsent, alias, codes, out
+from test_preview2_native import QA, CaptureConsent, out
 from test_source_handoff import CASES, CONFIGS, ROUTES, active, disk
 from touch_typing import LabPage
 
@@ -29,8 +29,7 @@ class SourceQA(QA):
         # XTest can queue events faster than GDK/render + engine storage process
         # them while ffmpeg records. Wait for the final release acknowledgement
         # rather than queuing a second Alt+Tab and undoing the first.
-        head=label.split("+",1)[0]
-        release=(codes[alias.get(head,head)],False)
+        release = (self.chord_codes(label)[0], False)
         before=self.received.get(release,0)
         yield from super().chord(label)
         for _ in range(120):

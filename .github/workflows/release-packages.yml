@@ -1,0 +1,83 @@
+name: Verify and publish desktop release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag and launch the offline GTK package
+        run: |
+          test "v$(python3 run.py --version)" = "$GITHUB_REF_NAME"
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb
+          export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
+          export XDG_DATA_HOME="$RUNNER_TEMP/profile" XDG_CACHE_HOME="$RUNNER_TEMP/cache"
+          xvfb-run -a dbus-run-session -- /usr/bin/python3 run.py --smoke -
+
+  windows:
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open the packaged WPF catalog and test fresh practice and typing
+        shell: pwsh
+        run: |
+          $version = (python run.py --version).Trim()
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw 'Version mismatch' }
+          $app = python -c "from pathlib import Path; import os, run; print(run.unpack(run.package_for_host(), Path(os.environ['RUNNER_TEMP']) / 'release'))"
+          if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
+          if ((Get-Item -LiteralPath $app).VersionInfo.FileVersion -ne "$version.0") { throw 'Incorrect Windows build version' }
+          & (Join-Path (Split-Path $app) 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-launch-report
+          path: ${{ runner.temp }}/ordinary-launch
+          if-no-files-found: ignore
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the verified archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          notes="app/docs/releases/$tag.md"
+          test -s "$notes"
+          cd app/packages
+          files=("touch-typing-$tag-linux-x64.tar.gz" "touch-typing-$tag-windows-x64.zip")
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          # A retried run may be resuming an interrupted upload to our draft.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --title "Код вслепую ${tag#v}" --notes-file "../../$notes"
+          fi
+          if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
+            gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --clobber
+          fi
+          gh release download "$tag" --dir "$RUNNER_TEMP/download"
+          cmp SHA256SUMS.txt "$RUNNER_TEMP/download/SHA256SUMS.txt"
+          (cd "$RUNNER_TEMP/download" && sha256sum -c SHA256SUMS.txt)
+          if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
+            gh release edit "$tag" --draft=false --latest
+          fi

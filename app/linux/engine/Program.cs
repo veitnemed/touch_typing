@@ -83,6 +83,7 @@ internal sealed partial class PracticeService
         if (alt is "alt" or "altgr" or "unknown")
         {
             rightAltMode = alt;
+            if (lab != null) lab.RightAltAvailable = alt == "alt";
             mixedTyping?.SetGuide(profile.RightHandChord, alt, windows);
             review?.Run.SetGuide(profile.RightHandChord, alt, windows);
         }
@@ -160,6 +161,8 @@ internal sealed partial class PracticeService
                     message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"));
                 persistedLabAttempts = 0;
                 singleLabSession = singleSession;
+                lab.PhysicalHands = Flag(message, "physicalHands");
+                lab.RightAltAvailable = rightAltMode == "alt";
                 labCheckpoint = draft;
                 preservePreviousLabDraft = !continuing && Flag(message, "preserveDraft");
                 labLimitCheckpointAttempted = draft?.Progress?.LimitDecisionPending == true;
@@ -261,7 +264,7 @@ internal sealed partial class PracticeService
                 if (lab?.LimitFlowInProgress == true || lab?.Finished == true && !lab.Saved) return null;
                 return lab?.Result(profile.LabSessions, profile.LabRecords);
             case "library": return Library();
-            case "inspect": return Describe(Gesture.Parse(Text(message, "keys")), Text(message, "fingers"));
+            case "inspect": return Describe(Gesture.Parse(Text(message, "keys")), Text(message, "fingers"), Flag(message, "physicalHands"));
             case "shortcut-save": SaveShortcut(message); return Library();
             case "shortcut-delete": DeleteShortcut(Text(message, "id")); return Library();
             case "shortcut-hide": HideShortcut(Text(message, "id"), Flag(message, "hide")); return Library();
@@ -278,7 +281,7 @@ internal sealed partial class PracticeService
                 if (run == null) throw new InvalidOperationException("Сначала начните тренировку.");
                 string key = Text(message, "key");
                 if (key.Length == 0) return ShortcutState();
-                var recorded = run.Input(key, Flag(message, "pressed"), Text(message, "text"));
+                var recorded = run.Input(key, Flag(message, "pressed"), Text(message, "text"), rightAltMode, profile.RightHandChord, ReadFingers(run.Skill.Fingers));
                 if (recorded != null) Persist(recorded);
                 return ShortcutState();
             case "shortcut-result": return run?.Result();
@@ -310,7 +313,7 @@ internal sealed partial class PracticeService
                 RequireRequestedTypingDraft(message, profile.ClassicTypingDraft);
                 if (MixedTypingRun.NeedsSystemCapture(profile.ClassicTypingDraft) && !Flag(message, "systemCapture"))
                     throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
-                if (ContinueMixedTyping()) return TypingState(message);
+                if (ContinueMixedTyping(message)) return TypingState(message);
                 mixedTyping = null;
                 typing = TypingRun.Continue(profile.ClassicTypingDraft);
                 BeginTypingOwnership(profile.ClassicTypingDraft, true);
@@ -345,7 +348,10 @@ internal sealed partial class PracticeService
     {
         if (lab == null) return null;
         var prompt = lab.ShowGuide ? lab.Scene.ReplacementGuide(lab.Task) : lab.Task;
-        return new { lab.App, lab.Mode, lab.Level, desktopProfile = lab.EnvironmentProfile, task = prompt.Snapshot(), commandTheory = ConsoleTheory.For(lab.Task, lab.Scene, lab.ShowGuide), scene = lab.Scene.Snapshot(), held = lab.Held,
+        var gesture = Gesture.TryParse(prompt.Keys, out var parsed) ? lab.PracticeGesture(parsed) : null;
+        if (lab.PhysicalHands && prompt.Action == "layout" && gesture?.Chords is [{ Trigger: null }])
+            prompt = prompt with { Hint = "Удержите обе клавиши и отпустите сочетание." };
+        return new { lab.App, lab.Mode, lab.Level, desktopProfile = lab.EnvironmentProfile, task = prompt.Snapshot(gesture?.Label), commandTheory = ConsoleTheory.For(lab.Task, lab.Scene, lab.ShowGuide), scene = lab.Scene.Snapshot(), held = lab.Held,
             lab.LastKey, lab.Status, feedback = lab.WindowsRecoveryHint() != null ? "recovery" : lab.Feedback,
             lab.Errors, lab.Solved, lab.Block, index = lab.Solved % 20 + 1,
             lab.Seconds, lab.Remaining, lab.TimeLimit, lab.ActionLimit, lab.Guidance, lab.ShowGuide, lab.Finished, lab.Paused, lab.Saved, startBlocked, saveError = labSaveError, needsCapture = true,
@@ -354,7 +360,7 @@ internal sealed partial class PracticeService
             limitDecisionPending = lab.Paused && lab.AwaitingLimitChoice, finishingMission = lab.FinishingMission, limitReached = lab.LimitReached,
             lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
             mission = lab.MissionId, phase = lab.PhaseTitle, objectives = lab.Objectives, scenario = lab.ScenarioTitle, scenarioStep = lab.ScenarioStep, scenarioLength = lab.ScenarioLength, scenarioCompletedGoals = lab.ScenarioCompletedGoals,
-            guide = !lab.ShowGuide || prompt.Keys.Length == 0 ? null : Describe(Gesture.Parse(prompt.Keys), "") };
+            guide = !lab.ShowGuide || gesture == null ? null : Describe(gesture, "") };
     }
 
     private void CheckLabLimit()
@@ -500,6 +506,7 @@ internal sealed partial class PracticeService
         int tier = Math.Clamp(Number(message, "level"), 0, 2);
         if (selection.Length > 0) tier = Math.Max(tier, selection.Min(skill => skill.Tier));
         run = new ShortcutRun(selection, tier, Flag(message, "auto"), study, Number(message, "limit", 10), () => profile.ShortcutHistory);
+        run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();
     }
 
@@ -511,7 +518,7 @@ internal sealed partial class PracticeService
             run.Skill, run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
             run.NeedsSystem, run.Activity, run.ExitKey, run.PreviewKey, scene = run.SceneRow, run.VerifiedScene, run.Step,
             run.StepToken, run.InputMode, run.TargetKeys, run.InputKeys, run.SubstituteKeys, run.Paused, run.Seconds,
-            guide = run.Guide is { } guide ? Describe(guide, run.Skill.Fingers) : null,
+            guide = run.Guide is { } guide ? Describe(guide, run.Skill.Fingers, run.PhysicalHands) : null,
             score = ShortcutScore.From(run.Attempts),
             lifetime = ShortcutScore.From(profile.ShortcutHistory.Where(item => item.Skill == run.Skill.Id))
         };
@@ -576,7 +583,7 @@ internal sealed partial class PracticeService
         return gesture.Label;
     }
 
-    private object Describe(Gesture gesture, string fingers)
+    private object Describe(Gesture gesture, string fingers, bool physicalHands = false)
     {
         var overrides = ReadFingers(fingers);
         string[][] choices = gesture.Chords.Select(chord => chord.Tokens.SelectMany(token =>
@@ -585,7 +592,7 @@ internal sealed partial class PracticeService
         return new
         {
             keys = gesture.Label,
-            steps = gesture.Chords.Select(chord => ShortcutCatalog.Guide(chord, overrides, profile.RightHandChord, rightAltMode == "alt")),
+            steps = gesture.Chords.Select(chord => ShortcutCatalog.Guide(chord, overrides, profile.RightHandChord, rightAltMode == "alt", physicalHands)),
             note = string.Join(" ", gesture.Chords.Select(chord => ShortcutCatalog.AltGuideNote(chord, rightAltMode))
                 .Where(note => note.Length > 0).Distinct()),
             choices = choices.SelectMany(choice => choice).Distinct().Select(key => new

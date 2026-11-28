@@ -124,6 +124,76 @@ class AltGuidance(unittest.TestCase):
                     s = transitions("typing-physical", "LAlt+Left", self.engine.call)
                     self.assertEqual((s["progressDone"], s["errors"]), (before[0] + 1, before[1]))
 
+    def test_opposite_hand_guides_and_physical_progress(self):
+        for layout in ("EN", "RU"):
+            self.engine.call("configure", layout=layout, rightAltMode="alt")
+            for gesture, physical in (("Ctrl+C", "RCtrl+C"), ("Ctrl+P", "LCtrl+P"),
+                                      ("Alt+F", "RAlt+F"), ("Shift+Right", "LShift+Right"),
+                                      ("Ctrl+Shift+V", "RCtrl+RShift+V")):
+                with self.subTest(layout=layout, gesture=gesture):
+                    targets = self.guide(gesture, physicalHands=True)["steps"][0]
+                    self.assertEqual("+".join(row["key"] for row in targets), physical)
+            run = self.engine.call("typing-start", mode="Hotkeys", layout=layout, seed=5, physicalHands=True)
+            for _ in range(7):
+                if run["expected"] == "Ctrl+C":
+                    break
+                run = transitions("typing-physical", "+".join(run["expectedKeys"]), self.engine.call)
+            self.assertEqual(run["expected"], "Ctrl+C")
+            before = run["progressDone"]
+            wrong = transitions("typing-physical", "LCtrl+C", self.engine.call)
+            self.assertEqual(wrong["progressDone"], before)
+            self.assertIn("правый Ctrl", wrong["handHint"])
+            correct = transitions("typing-physical", "RCtrl+C", self.engine.call)
+            self.assertEqual(correct["progressDone"], before + 1)
+            self.assertFalse(correct["handHint"])
+
+    def test_split_modifiers_credit_and_single_super_and_altgr_fallback(self):
+        for combo in ("RCtrl+RShift+V", "RCtrl+LShift+V", "LCtrl+RShift+V"):
+            run = self.engine.call("shortcut-start", ids=["terminal-paste"], physicalHands=True)
+            wrong = transitions("shortcut-key", "LCtrl+LShift+V", self.engine.call)
+            self.assertEqual(wrong["solved"], 0)
+            self.assertIn("правый Ctrl", wrong["status"])
+            self.assertEqual(transitions("shortcut-key", combo, self.engine.call)["solved"], 1)
+        self.engine.call("configure", platform="windows", layout="EN", rightAltMode="altgr")
+        run = self.engine.call("shortcut-start", ids=["alt-right"], physicalHands=True)
+        self.assertEqual(transitions("shortcut-key", "LCtrl+RAlt", self.engine.call)["solved"], 1)
+        run = self.engine.call("shortcut-start", ids=["window-close"], physicalHands=True)
+        self.engine.call("shortcut-input-mode", mode="exact", stepToken=run["stepToken"])
+        wrong = transitions("shortcut-key", "LCtrl+RAlt+F4", self.engine.call)
+        self.assertEqual(wrong["solved"], 0)
+        self.assertEqual(transitions("shortcut-key", "LAlt+F4", self.engine.call)["solved"], 1)
+        for key in ("LSuper", "RSuper"):
+            run = self.engine.call("shortcut-start", ids=["window-max"], physicalHands=True)
+            self.engine.call("shortcut-input-mode", mode="exact", stepToken=run["stepToken"])
+            # A right-handed arrow uses left Super when available.
+            result = transitions("shortcut-key", key + "+Up", self.engine.call)
+            self.assertEqual(result["solved"], int(key == "LSuper"))
+
+    def test_modifier_only_chords_split_hands_unless_the_sides_are_fixed(self):
+        def start(gesture):
+            library = self.engine.call("shortcut-save", title=gesture, group="Сочетания", keys=gesture)
+            skill = next(s["skill"] for s in library["skills"] if s["editable"] and s["skill"]["title"] == gesture)
+            state = self.engine.call("shortcut-start", ids=[skill["id"]], physicalHands=True)
+            if state["needsSystem"]:
+                state = self.engine.call("shortcut-input-mode", mode="exact", stepToken=state["stepToken"])
+            return state
+
+        start("Ctrl+Shift")
+        for wrong in ("LCtrl+LShift", "RCtrl+RShift"):
+            # Includes both key releases: the hint must survive key-up.
+            state = transitions("shortcut-key", wrong, self.engine.call)
+            self.assertEqual(state["solved"], 0)
+            self.assertIn("левый Ctrl + правый Shift", state["status"])
+        for solved, correct in enumerate(("LCtrl+RShift", "RCtrl+LShift"), 1):
+            self.assertEqual(transitions("shortcut-key", correct, self.engine.call)["solved"], solved)
+        start("LCtrl+LShift")
+        self.assertEqual(transitions("shortcut-key", "LCtrl+RShift", self.engine.call)["solved"], 0)
+        self.assertEqual(transitions("shortcut-key", "LCtrl+LShift", self.engine.call)["solved"], 1)
+        self.engine.call("configure", rightAltMode="altgr")
+        start("Ctrl+Alt")
+        self.assertEqual(transitions("shortcut-key", "LCtrl+RAlt", self.engine.call)["solved"], 0)
+        self.assertEqual(transitions("shortcut-key", "RCtrl+LAlt", self.engine.call)["solved"], 1)
+
     def test_linux_queries_right_alt_role_from_real_position_not_the_keyboard_language_name(self):
         gdk = SimpleNamespace(keyval_name=lambda value: value)
         mode = SimpleNamespace(name="GdkX11Display")

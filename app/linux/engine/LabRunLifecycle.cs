@@ -59,7 +59,7 @@ internal sealed partial class LabRun
         if (activeSince is double since) activeMilliseconds += Math.Max(0, clock() - since);
         if (!Paused && held.Count > 0) trace.Add(new("@release"));
         Scene.Switcher = false; Scene.SwitchTarget = null; Scene.SwitchChoices = []; switchReleaseKey = switchEvidenceId = null;
-        activeSince = null; Paused = true; held.Clear(); layoutBlockedKeys.Clear(); superUsed = false;
+        activeSince = null; Paused = true; held.Clear(); rejectedTriggers.Clear(); layoutBlockedKeys.Clear(); superUsed = false;
         Scene.ResetNotebookChord();
     }
     internal void Resume()

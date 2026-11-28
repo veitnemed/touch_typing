@@ -7,13 +7,13 @@ from platform_linux import Engine
 from test_editor_course import checkpoint, first_difference
 from test_project_file_practice import active, disk
 from test_editor_guide_note import NOTE, source_fragments
-from test_preview2_native import QA, CaptureConsent, alias, codes, out
+from test_preview2_native import QA, CaptureConsent, out
 from touch_typing import LabPage
 
 
 class CourseWindowQA(QA):
     def chord(self, label):
-        keys = [codes[alias.get(key, key)] for key in label.split("+")]
+        keys = self.chord_codes(label)
         expected = {(code, pressed) for code in keys for pressed in (True, False)}
         before = {event: self.received.get(event, 0) for event in expected}
         yield from super().chord(label)

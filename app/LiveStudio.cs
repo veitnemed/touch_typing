@@ -26,12 +26,12 @@ namespace TouchTypingStudio
         private const string EditorPage = "Редактор";
         private const string ProgressPage = "Прогресс";
 
-        private static readonly Brush Ink = Ui.Brush("#F1EDF5");
-        private static readonly Brush Dim = Ui.Brush("#C6BFCC");
-        private static readonly Brush Accent = Ui.Brush("#A89BB9");
-        private static readonly Brush Card = Ui.Brush("#28272E");
-        private static readonly Brush Edge = Ui.Brush("#504C58");
-        private static readonly Brush Night = Ui.Brush("#232833");
+        private static readonly Brush Ink = Ui.Brush("#F3F7F9");
+        private static readonly Brush Dim = Ui.Brush("#B9C7D0");
+        private static readonly Brush Accent = Ui.Brush("#75DABD");
+        private static readonly Brush Card = Ui.Brush("#202B36");
+        private static readonly Brush Edge = Ui.Brush("#40515E");
+        private static readonly Brush Night = Ui.Brush("#141B23");
         private static readonly Brush Error = Ui.Brush("#F18991");
 
         private PracticeEngineClient engine;
@@ -71,7 +71,7 @@ namespace TouchTypingStudio
             internal string Mode, Name;
             internal Button Button;
             internal Border Mark;
-            internal TextBlock Accuracy, Seconds;
+            internal TextBlock Accuracy, Seconds, Separator;
         }
         private readonly List<TypingRow> typingRows = new List<TypingRow>();
         private Button beginControl;
@@ -130,7 +130,7 @@ namespace TouchTypingStudio
                         e.Cancel = true;
                         string problem = notice.Text.Length > 0 ? notice.Text : "Не удалось сохранить прогресс. Занятие осталось на паузе.";
                         SetNotice(problem);
-                        MessageBox.Show(this, problem, "Ошибка сохранения", MessageBoxButton.OK, MessageBoxImage.Error);
+                        ShowStudioDialog("Ошибка сохранения", problem, "Хорошо", false);
                         return;
                     }
                     StopLabCapture();
@@ -140,8 +140,7 @@ namespace TouchTypingStudio
                     closeAccepted = true;
                 }
                 else if (page == LivePage && beginControl != null)
-                    e.Cancel = MessageBox.Show(this, "Закрыть тренажёр?", Title, MessageBoxButton.YesNo,
-                        MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes;
+                    e.Cancel = !ShowStudioDialog("Закрыть тренажёр?", "", "Закрыть", true);
             };
             Closed += delegate
             {
@@ -170,34 +169,47 @@ namespace TouchTypingStudio
 
         private bool ConfirmActiveClose()
         {
-            var dialog = new Window
-            {
-                Owner = this, Title = "Завершить занятие?", Width = 430, Height = 174,
-                ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                ShowInTaskbar = false, Background = Night, Foreground = Ink
+            string detail = page == TypingPage && !state.B("infinite") ?
+                "Позиция и пройденные знаки сохранятся. Продолжите из раздела «Печать»." :
+                "Тренажёр сохранит результат и закроет окно.";
+            return ShowStudioDialog("Сохранить занятие?", detail, "Сохранить и закрыть", true, "LabExit");
+        }
+
+        private bool ShowStudioDialog(string title, string detail, string action, bool canCancel, string id = "Studio")
+        {
+            var dialog = new Window {
+                Owner = this, Title = title, Width = 430, MaxHeight = SystemParameters.WorkArea.Height,
+                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false, FontFamily = LiveUiFont.Sans, Background = ReferencePanel, Foreground = Ink
             };
-            AutomationProperties.SetAutomationId(dialog, "LabExitDialog");
+            AutomationProperties.SetAutomationId(dialog, id + "Dialog");
             var panel = Stack();
-            panel.Margin = new Thickness(22, 17, 22, 14);
-            panel.Children.Add(Label("Сохранить прогресс и закрыть тренажёр?", 16, Ink, true));
-            var detail = Label(labActive && (state.B("limitDecisionPending") || state.B("finishingMission")) ?
-                "Миссию можно будет продолжить с сохранённого места." :
-                page == TypingPage && !state.B("infinite") ? "Позиция и пройденные знаки сохранятся. Продолжите из раздела «Печать»." :
-                "Текущее занятие остановится; результаты сохранятся.", 12, Dim);
-            detail.Margin = new Thickness(0, 7, 0, 16);
-            panel.Children.Add(detail);
-            var actions = Stack(true);
-            actions.HorizontalAlignment = HorizontalAlignment.Right;
-            var cancel = ActionButton("Отмена", delegate { dialog.DialogResult = false; });
-            var save = ActionButton("Сохранить и закрыть", delegate { dialog.DialogResult = true; }, true);
-            cancel.IsCancel = true;
-            AutomationProperties.SetAutomationId(cancel, "LabExitCancel");
-            AutomationProperties.SetAutomationId(save, "LabExitSave");
-            actions.Children.Add(cancel);
-            actions.Children.Add(save);
+            panel.Margin = new Thickness(24);
+            panel.Children.Add(Label(title, 22, Ink, true));
+            if (!string.IsNullOrEmpty(detail))
+            {
+                var note = Label(detail, 14, Dim);
+                note.Margin = new Thickness(0, 8, 0, 0);
+                panel.Children.Add(note);
+            }
+            var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
+            var accept = ActionButton(action, delegate { dialog.DialogResult = true; }, true);
+            Button initial = accept;
+            if (canCancel)
+            {
+                var cancel = ActionButton("Отмена", delegate { dialog.DialogResult = false; });
+                AutomationProperties.SetAutomationId(cancel, id + "Cancel");
+                cancel.IsCancel = true;
+                initial = cancel;
+                actions.Children.Add(cancel);
+            }
+            AutomationProperties.SetAutomationId(accept, id + "Save");
+            accept.Margin = new Thickness(0);
+            actions.Children.Add(accept);
             panel.Children.Add(actions);
-            dialog.Content = panel;
-            dialog.Loaded += delegate { cancel.Focus(); };
+            dialog.Content = Scroll(panel);
+            dialog.Loaded += delegate { initial.Focus(); };
             return dialog.ShowDialog() == true;
         }
 
@@ -264,6 +276,9 @@ namespace TouchTypingStudio
         {
             try
             {
+                if (command == "inspect" || command == "shortcut-start" || command == "lab-start" || command == "typing-start" ||
+                    command == "typing-continue" || command == "typing-review-start")
+                    fields = fields.Concat(new object[] { "physicalHands", true }).ToArray();
                 if (command == "configure" || command == "inspect" || command == "shortcut-start" || command == "lab-start" ||
                     command == "lab-native-layout" || command == "typing-start" || command == "typing-continue" ||
                     command == "typing-review-start" || ((command == "typing-physical" || command == "lab-key") &&
@@ -353,7 +368,7 @@ namespace TouchTypingStudio
             if (!legacyLive) { beginControl = null; return BuildReferenceHome(); }
             var root = PagePanel("Live", "Сочетания для работы без мыши");
             root.Children.Add(ActionButton("Классы и рабочий стол", delegate { legacyLive = false; ShowPage(LivePage); }));
-            var choices = Stack(true);
+            var choices = new WrapPanel();
             var all = library.Items("skills").Select(item => item.D("skill")).Where(item => !item.B("hidden")).ToArray();
             var groups = all.Select(item => item.S("group")).Distinct().Select(group => new Option(group, group)).ToArray();
             groupSelect = Select("Группа", groups, selectedGroup, 190);
@@ -443,7 +458,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(typingLevel, "TypingLevel");
             AutomationProperties.SetAutomationId(typingTime, "TypingTime");
             AutomationProperties.SetAutomationId(typingCycles, "TypingCycles");
-            var choices = Stack(true);
+            var choices = new WrapPanel();
             beginControl = ActionButton("Начать · F5", delegate { StartTyping(); }, true);
             AutomationProperties.SetAutomationId(beginControl, "TypingStart");
             choices.Children.Add(beginControl);
@@ -468,7 +483,8 @@ namespace TouchTypingStudio
                 root.Children.Add(continuation);
             }
             var summary = Label("", 13, ReferenceMuted);
-            summary.Margin = new Thickness(0, 7, 0, 4);
+            summary.Margin = new Thickness(10, 0, 0, 0);
+            summary.VerticalAlignment = VerticalAlignment.Center;
             Action describe = delegate {
                 int index = Math.Max(0, typingCycles.SelectedIndex);
                 string mode = Get(typingSelect);
@@ -487,12 +503,12 @@ namespace TouchTypingStudio
             typingCycles.SelectionChanged += delegate { describe(); };
             typingTime.SelectionChanged += delegate { describe(); };
             describe();
-            root.Children.Add(summary);
+            choices.Children.Add(summary);
             var systemKeys = ActionButton("Win/Super: тренировать в Live", delegate {
                 ReturnToLiveCatalog();
             });
             systemKeys.ToolTip = "Системные сочетания тренируются на учебном рабочем столе с захватом клавиш.";
-            root.Children.Add(systemKeys);
+
             var settings = Stack(true);
             var volume = Stack(); ConfigureField(volume, "Объём", typingCycles); settings.Children.Add(volume);
             var difficulty = Stack(); ConfigureField(difficulty, "Сложность", typingLevel); settings.Children.Add(difficulty);
@@ -500,11 +516,12 @@ namespace TouchTypingStudio
             var allSettings = Stack();
             allSettings.Children.Add(settings);
             ConfigureField(allSettings, "Поиск по всем упражнениям", typingSelect);
-            var expander = new Expander { Header = Label("Параметры занятия", 14, ReferenceText, true), Content = allSettings, Foreground = ReferenceText };
+            allSettings.Children.Add(systemKeys);
+            var expander = new Expander { Margin = new Thickness(0, 12, 0, 0), Header = Label("Параметры занятия", 14, ReferenceText, true), Content = allSettings, Foreground = ReferenceText };
             AutomationProperties.SetAutomationId(expander, "TypingParameters");
             root.Children.Add(expander);
-            var heading = Label("Упражнение   ·   лучшая точность и активное время одной попытки", 13, ReferenceMuted);
-            heading.Margin = new Thickness(0, 8, 0, 4);
+            var heading = Label("Упражнения", 19, ReferenceText, true);
+            heading.Margin = new Thickness(0, 16, 0, 8);
             root.Children.Add(heading);
             typingRows.Clear();
             root.Children.Add(BuildTypingGrid(items.Take(mainCount)));
@@ -522,43 +539,103 @@ namespace TouchTypingStudio
         private Grid BuildTypingGrid(IEnumerable<Option> options)
         {
             var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            int index = 0;
             foreach (var item in options)
             {
                 var option = item;
                 var entry = new TypingRow { Mode = option.Value, Name = option.Caption };
-                entry.Button = ActionButton("", delegate { typingSelect.SelectedItem = option; StartTyping(); });
-                var control = entry.Button;
+                var control = ReferenceButton(delegate { typingSelect.SelectedItem = option; StartTyping(); }, 12);
+                entry.Button = control;
                 AutomationProperties.SetAutomationId(control, "TypingRow-" + entry.Mode);
                 control.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                control.Padding = new Thickness(7, 3, 8, 3);
-                control.Margin = new Thickness(index % 2 == 0 ? 0 : 3, 1, index % 2 == 0 ? 3 : 0, 3);
-                control.MinHeight = 32;
-                var body = new Grid();
-                body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                body.ColumnDefinitions.Add(new ColumnDefinition());
-                body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                entry.Mark = new Border { Width = 3, Height = 19, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 8, 0) };
+                control.Padding = new Thickness(12, 8, 12, 8);
+                control.MinHeight = 62;
+                control.Background = ReferencePanel;
+                control.BorderThickness = new Thickness(1);
+                control.BorderBrush = ReferenceEdge;
+                var body = new DockPanel();
+                entry.Mark = new Border { Width = 3, Height = 27, CornerRadius = new CornerRadius(2),
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+                DockPanel.SetDock(entry.Mark, Dock.Left);
                 body.Children.Add(entry.Mark);
-                var name = Label(entry.Name, 14, ReferenceText, true);
-                name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
-                name.VerticalAlignment = VerticalAlignment.Center;
-                Grid.SetColumn(name, 1); body.Children.Add(name);
-                entry.Accuracy = Label("—", 13, ReferenceMuted);
-                entry.Seconds = Label("—", 13, ReferenceMuted);
-                entry.Accuracy.Margin = new Thickness(5, 0, 0, 0); entry.Seconds.Margin = new Thickness(8, 0, 0, 0);
-                entry.Seconds.MinWidth = 33;
-                Grid.SetColumn(entry.Accuracy, 2); body.Children.Add(entry.Accuracy);
-                Grid.SetColumn(entry.Seconds, 3); body.Children.Add(entry.Seconds);
+                var sampleText = ReferenceLabel(TypingSample(entry.Mode), 15, ReferenceAccent, true);
+                sampleText.VerticalAlignment = VerticalAlignment.Center;
+                sampleText.HorizontalAlignment = HorizontalAlignment.Center;
+                var sample = new Border { Child = sampleText, Width = 44, Height = 36,
+                    CornerRadius = new CornerRadius(7), Background = ReferenceField,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+                DockPanel.SetDock(sample, Dock.Left);
+                body.Children.Add(sample);
+                var copy = Stack();
+                copy.VerticalAlignment = VerticalAlignment.Center;
+                copy.Children.Add(Label(entry.Name, 14, ReferenceText, true));
+                var metrics = Stack(true);
+                metrics.Margin = new Thickness(0, 2, 0, 0);
+                entry.Accuracy = Label("", 12, ReferenceMuted);
+                entry.Seconds = Label("", 12, ReferenceMuted);
+                entry.Separator = Label("  ·  ", 12, ReferenceMuted);
+                metrics.Children.Add(entry.Accuracy);
+                metrics.Children.Add(entry.Separator);
+                metrics.Children.Add(entry.Seconds);
+                copy.Children.Add(metrics);
+                body.Children.Add(copy);
                 control.Content = body;
-                if (index % 2 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetColumn(control, index % 2); Grid.SetRow(control, index / 2);
-                grid.Children.Add(control); typingRows.Add(entry); index++;
+                grid.Children.Add(control);
+                typingRows.Add(entry);
             }
+            Action<double> arrange = delegate(double width)
+            {
+                int columns = width >= 850 ? 3 : width >= 560 ? 2 : 1;
+                if (grid.ColumnDefinitions.Count == columns) return;
+                grid.ColumnDefinitions.Clear();
+                grid.RowDefinitions.Clear();
+                for (int i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+                for (int i = 0; i < grid.Children.Count; i++)
+                {
+                    var card = (Button)grid.Children[i];
+                    if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    card.Margin = new Thickness(0, 0, i % columns == columns - 1 ? 0 : 8, 8);
+                    Grid.SetColumn(card, i % columns);
+                    Grid.SetRow(card, i / columns);
+                }
+            };
+            arrange(ActualWidth - 80);
+            grid.SizeChanged += delegate { arrange(grid.ActualWidth); };
             return grid;
+        }
+
+        private static string TypingSample(string mode)
+        {
+            switch (mode)
+            {
+                case "WeakRU": case "Russian": case "WordsRU": return "Аа";
+                case "WeakEN": case "English": case "WordsEN": return "Aa";
+                case "Digits": case "WordsDigits": return "123";
+                case "TopRow": case "Symbols": return "#!";
+                case "Hotkeys": case "WordsDigitsHotkeys": case "SystemHotkeys": return "Ctrl";
+                case "Project": return "def";
+                default: return mode.StartsWith("project:", StringComparison.Ordinal) ? "def" : "Тт";
+            }
+        }
+
+        private static string TypingPreview(string mode)
+        {
+            switch (mode)
+            {
+                case "Russian": return "Пришла весна.";
+                case "English": return "The day begins.";
+                case "WordsRU": return "река  ·  мост  ·  берег";
+                case "WordsEN": return "river  ·  bridge  ·  shore";
+                case "Digits": return "507  ·  128  ·  936";
+                case "TopRow": return "1!  ·  2@  ·  3#";
+                case "Hotkeys": return "Ctrl + C  ·  Ctrl + V";
+                case "SystemHotkeys": return "Win + E  ·  Alt + Tab";
+                case "WordsDigits": return "page 12  ·  шаг 24";
+                case "WordsDigitsHotkeys": return "Слова, числа и сочетания";
+                case "Symbols": return "[ ]   ( )   { }";
+                case "WeakRU": case "WeakEN": return "По истории ошибок";
+                default: return mode == "Project" || mode.StartsWith("project:", StringComparison.Ordinal) ?
+                    "Код проекта" : "Практика по тексту";
+            }
         }
 
         private void RefreshTypingRecords()
@@ -574,9 +651,11 @@ namespace TouchTypingStudio
                 var color = Ui.Brush(record.S("band") == "green" ? "#A7D4B4" : record.S("band") == "orange" ? "#ECC38F" :
                     record.S("band") == "red" ? "#EAA2AD" : "#AAA4AE");
                 row.Mark.Background = color; row.Accuracy.Foreground = color;
-                row.Accuracy.Text = known ? record.S("accuracyLabel") : "—";
+                row.Accuracy.Text = known ? record.S("accuracyLabel") : TypingPreview(row.Mode);
                 int secs = (int)record.N("seconds");
                 row.Seconds.Text = record.D("seconds").Exists ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "—";
+                row.Separator.Visibility = row.Seconds.Visibility = known && record.D("seconds").Exists ?
+                    Visibility.Visible : Visibility.Collapsed;
                 string note = row.Name + ". " + (known ? "Лучшая точность: " + row.Accuracy.Text + ". Активное время этой попытки: " +
                     row.Seconds.Text + "." : "Нет завершённых сопоставимых попыток.") +
                     (record.B("legacy") ? " Из прежней версии, параметры не записаны." : "");
@@ -864,11 +943,15 @@ namespace TouchTypingStudio
             tape.Update(TapeText(Tail(before, 90)), TapeText(after.Substring(0, count)),
                 TapeText(after.Substring(count, Math.Min(after.Length - count, 90))), !state.B("correct", true), command);
             feedback.Text = paused ? "Пауза. Нажмите " + DisplayLabGesture(PauseKey()) + " для продолжения." :
+                state.S("handHint").Length > 0 ? state.S("handHint") :
                 !command && state.S("wantedLayout") != CurrentLayout() ? "Переключите раскладку: " + state.S("wantedLayout") :
                 command ? state.S("expectedNote") : "";
             sceneLabel.Visibility = Visibility.Collapsed;
             keyHints.Text = "";
             var targets = state.Items("expectedTargets").ToList();
+            AutomationProperties.SetAcceleratorKey(tape, command ?
+                string.Join("+", targets.Select(item => item.S("key"))) : "");
+            feedback.ToolTip = feedback.Text;
             if (targets.Count == 0)
             {
                 if (state.S("key").Length > 0) targets.Add(Target(state.S("key"), state.I("finger", -1)));
@@ -887,7 +970,10 @@ namespace TouchTypingStudio
             titleLabel.Text = "Live  ›  " + skill.S("group") + "  ›  " + skill.S("title", LivePage);
             string original = state.S("targetKeys"), effective = state.S("inputKeys", original);
             bool substitute = state.S("inputMode") == "substitute";
-            string target = DisplayLabGesture(effective);
+            var targets = state.D("guide").Items("steps").Skip(state.I("step")).FirstOrDefault();
+            string shown = targets != null && effective.Length > 0 && state.I("tier") != 2 ?
+                string.Join("+", targets.Items().Select(item => item.S("key"))) : effective;
+            string target = DisplayLabGesture(shown);
             string upcoming = "";
             if (LayoutStep)
             {
@@ -917,7 +1003,6 @@ namespace TouchTypingStudio
             sceneLabel.Text = scene;
             sceneLabel.Visibility = scene.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
-            var targets = state.D("guide").Items("steps").Skip(state.I("step")).FirstOrDefault();
             var keys = LayoutStep && state.S("activity") != "layout-after" ? new[] { Target("A", 0) } :
                 targets == null ? new Data[0] : targets.Items().ToArray();
             if (state.I("tier") == 2 && !LayoutStep && !substitute) keys = new Data[0];
@@ -1083,7 +1168,7 @@ namespace TouchTypingStudio
                 backdrop.IsHitTestVisible = false;
                 backdrop.IsEnabled = false;
                 root.Children.Add(backdrop);
-                root.Children.Add(new Border { Background = Ui.Brush("#B5100F15") });
+                root.Children.Add(new Border { Background = Ui.Brush("#C30C1218") });
             }
             var card = Stack();
             var heading = ReferenceLabel("Результат", 29, ReferenceText, true);
@@ -1160,8 +1245,9 @@ namespace TouchTypingStudio
             if (backdrop != null)
             {
                 backdrop.IsHitTestVisible = false;
+                backdrop.IsEnabled = false;
                 root.Children.Add(backdrop);
-                root.Children.Add(new Border { Background = Ui.Brush("#BF080B12") });
+                root.Children.Add(new Border { Background = Ui.Brush("#C30C1218") });
             }
             var card = Stack();
             card.Background = Ui.Brush("#292E39");
@@ -1690,9 +1776,11 @@ namespace TouchTypingStudio
 
         private static Button ActionButton(string text, Action handler, bool primary = false)
         {
-            var button = Ui.Button(text, handler, primary);
-            button.Background = primary ? ReferencePrimary : Card;
-            button.Foreground = Ink;
+            var button = ReferenceButton(handler, 8);
+            button.Content = text;
+            button.BorderThickness = new Thickness(1);
+            button.Background = primary ? ReferenceAccent : Card;
+            button.Foreground = primary ? Night : Ink;
             button.BorderBrush = primary ? Accent : Edge;
             button.MinHeight = 32;
             button.FontSize = 13;
@@ -1717,7 +1805,12 @@ namespace TouchTypingStudio
         }
 
         private static ScrollViewer Scroll(FrameworkElement content)
-        { return new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }; }
+        {
+            var viewer = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            ApplyLiveScrollStyle(viewer);
+            return viewer;
+        }
 
         private sealed class Option
         {

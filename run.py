@@ -12,11 +12,11 @@ import tempfile
 import zipfile
 
 
-VERSION = "1.9.3"
+VERSION = "1.9.4"
 PACKAGES = Path(__file__).resolve().parent / "app" / "packages"
 CHECKSUMS = {
-    "linux-x64.tar.gz": "136fac9fc66a00e82800eaa5f03ae07aa1480d3ae09b917e4243b5b683d3b31e",
-    "windows-x64.zip": "74ec5fd4d264122f5c68bcb9e564193726086bea6ca0cc0117260d6acebfa4f1",
+    "linux-x64.tar.gz": "163f947c2241ef8e0fa12a66cfb6dbc9bd0b13a1597f0e02f0f1bac75b883e81",
+    "windows-x64.zip": "61b261afb0adea6e5c51f0839a4b29a2b071d26136f2b0edf32bb96fd4f76e9c",
 }
 
 
@@ -35,18 +35,7 @@ def package_for_host():
 
 def unpack(package, cache):
     windows = package.endswith(".zip")
-    files = {"engine/TouchTyping.Engine.dll": PACKAGES / "TouchTyping.Engine.dll"}
-    if windows:
-        files["TouchTyping.exe"] = PACKAGES / "TouchTyping.exe"
-    else:
-        for name in ("touch_typing.py", "lab_view.py"):
-            files[name] = PACKAGES.parent / "linux" / name
-    patches = {name: path.read_bytes() for name, path in files.items()}
-    revision = hashlib.sha256(CHECKSUMS[package].encode("ascii"))
-    for name, content in patches.items():
-        revision.update(name.encode("ascii"))
-        revision.update(hashlib.sha256(content).digest())
-    cache = cache / revision.hexdigest()[:16]
+    cache = cache / CHECKSUMS[package][:16]
     destination = cache / ("windows-x64" if windows else "linux-x64")
     entry = "TouchTyping.exe" if windows else "touch_typing.py"
     if (destination / entry).is_file():
@@ -73,8 +62,6 @@ def unpack(package, cache):
             staged = Path(temp) / "touch-typing-linux-x64"
         if not (staged / entry).is_file():
             raise RuntimeError(f"В архиве отсутствует {entry}")
-        for name, content in patches.items():
-            (staged / name).write_bytes(content)
         try:
             staged.rename(destination)
         except OSError:

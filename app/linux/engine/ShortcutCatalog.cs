@@ -102,14 +102,72 @@ internal static class ShortcutCatalog
         LinuxKey.Up => "Up", LinuxKey.Down => "Down", _ => cap.English.ToUpperInvariant()
     };
 
-    // Suggestions do not change the authored gesture or its recognition. Pick
-    // the whole chord together so two simultaneous keys never share a finger.
-    internal static GuideKey[] Guide(KeyChord chord, Dictionary<string, int> overrides, bool paired, bool rightAltAvailable)
+    // Keep authored sides, while presenting a concrete, physically available
+    // example for unsided modifiers. Either thumb can type Space; many laptops
+    // have a single Super key, so those keys have no mandatory opposite side.
+    internal static KeyChord PracticeChord(KeyChord chord, bool rightAltAvailable, Dictionary<string, int> overrides = null,
+        bool paired = true)
+    {
+        if (chord.Modifiers.Length == 0 || chord.Trigger == null && chord.Modifiers.Length == 1) return chord;
+        bool left = chord.Trigger != null && LeftHand(Finger(chord.Trigger));
+        string Choose(string token)
+        {
+            if (!KeyChord.Families.Contains(token)) return token;
+            string preferred = token == "Super" || token == "Alt" && !rightAltAvailable ? "L" :
+                left && chord.Trigger != "Space" ? "R" : "L";
+            if (token == "Shift" && !paired && chord.Trigger is ("C" or "V" or "X") &&
+                chord.Modifiers.Any(m => KeyChord.Family(m) == "Ctrl")) preferred = "L";
+            if (overrides != null && overrides.ContainsKey("L" + token) != overrides.ContainsKey("R" + token))
+                preferred = overrides.ContainsKey("L" + token) || token == "Alt" && !rightAltAvailable ? "L" : "R";
+            return preferred + token;
+        }
+        var sides = chord.Modifiers.Select(Choose).ToArray();
+        if (chord.Trigger == null && sides.All(k => k[0] == sides[0][0]))
+        {
+            // Anchor one modifier on its chosen side. Move another generic
+            // modifier when both sides exist and no personal side was set.
+            int movable = Array.FindLastIndex(chord.Modifiers, token =>
+                (token is "Ctrl" or "Shift" || token == "Alt" && rightAltAvailable) &&
+                (overrides == null || overrides.ContainsKey("L" + token) == overrides.ContainsKey("R" + token)));
+            if (movable >= 0) sides[movable] = (sides[0][0] == 'L' ? "R" : "L") + chord.Modifiers[movable];
+        }
+        return new KeyChord(sides, chord.Trigger);
+    }
+
+    internal static bool FitsPracticeModifiers(KeyChord chord, IEnumerable<string> held, bool rightAltAvailable,
+        Dictionary<string, int> overrides = null, bool paired = true)
+    {
+        var modifiers = held.Where(KeyChord.IsModifier).ToArray();
+        if (!chord.FitsModifiers(modifiers)) return false;
+        if (modifiers.Length == 0 || chord.Trigger == null && modifiers.Length == 1) return true;
+        if (!rightAltAvailable && modifiers.Contains("RAlt")) return false;
+        if (chord.Trigger == "Space") return true;
+        if (chord.Trigger == null)
+        {
+            if (modifiers.Any(m => m[0] != modifiers[0][0])) return true;
+        }
+        else if (modifiers.Any(m => (m[0] == 'L') != LeftHand(Finger(chord.Trigger)))) return true;
+        var recommended = PracticeChord(chord, rightAltAvailable, overrides, paired);
+        return recommended.FitsModifiers(modifiers);
+    }
+
+    internal static string SideHint(KeyChord practiceChord)
+    {
+        string[] sides = practiceChord.Modifiers.Where(KeyChord.IsModifier)
+            .Select(k => (k[0] == 'L' ? "левый " : "правый ") + KeyChord.Family(k)).ToArray();
+        if (sides.Length == 0) return "";
+        return "Нажмите " + string.Join(" + ", sides.Append(practiceChord.Trigger).Where(k => k != null)) + ".";
+    }
+
+    // Choose fingers for the entire chord together. The authored token and
+    // its visible physical key are separate so a saved gesture stays portable.
+    internal static GuideKey[] Guide(KeyChord chord, Dictionary<string, int> overrides, bool paired, bool rightAltAvailable, bool physicalHands = false)
     {
         overrides ??= [];
         var tokens = chord.Tokens.ToArray();
         int triggerFinger = chord.Trigger == null ? 3 : overrides.GetValueOrDefault(chord.Trigger, Finger(chord.Trigger));
         bool onRight = PairOnRight(chord, overrides, paired);
+        var physical = physicalHands ? PracticeChord(chord, rightAltAvailable, overrides, paired) : chord;
         var choices = tokens.Select(token => Options(token).ToArray()).ToArray();
         var chosen = new GuideKey[tokens.Length];
         GuideKey[] winner = null;
@@ -138,7 +196,10 @@ internal static class ShortcutCatalog
         IEnumerable<(string Key, int Finger, int Cost)> Options(string token)
         {
             string[] sides;
-            if (!KeyChord.Families.Contains(token)) sides = [token];
+            int modifierIndex = Array.IndexOf(chord.Modifiers, token);
+            if (modifierIndex >= 0 && KeyChord.IsModifier(physical.Modifiers[modifierIndex]))
+                sides = [physical.Modifiers[modifierIndex]];
+            else if (!KeyChord.Families.Contains(token)) sides = [token];
             else
             {
                 sides = KeyChord.ModifierFamilies.Where(pair => pair.Value == token &&

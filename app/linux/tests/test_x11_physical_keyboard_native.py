@@ -79,6 +79,8 @@ class PhysicalMapWindow(QA):
         yield from edit(("abd", 2), "Right", "Right", "Delete")
         self.capture_widget_png(out / f"{RULES}-caret-delete.png", lab.desktop)
         yield from edit(("ad", 1), "Backspace")
+        yield from edit(("ad", 1), "LCtrl+C")
+        assert lab.status.get_visible() and "правый Ctrl" in lab.status.get_label(), lab.status.get_label()
         yield from edit(("", 0), "RCtrl+C")
         yield from edit(("", 0), "P", "W", "D", "Enter")
         yield from edit(("pwd", 3), "A", "B", "Up")

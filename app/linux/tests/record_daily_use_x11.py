@@ -12,7 +12,7 @@ import subprocess
 import sys
 import traceback
 
-from test_lab_window import LabWindowTest
+from test_lab_window import LabWindowTest, practice_keys
 from platform_linux import PHYSICAL
 from gi.repository import GLib
 
@@ -81,17 +81,18 @@ class Recorder(LabWindowTest):
         self.xlib.XFlush(self.xd)
 
     def chord(self, label):
-        keys = label.split("+")
+        keys = practice_keys(self, label)
         self.send([(key, True) for key in keys] + [(key, False) for key in reversed(keys)])
         self.next_delay = 210
         yield
 
     def switch_preview(self, frame):
-        self.send([("Alt", True), ("Tab", True), ("Tab", False)])
+        alt, tab = practice_keys(self, "Alt+Tab")
+        self.send([(alt, True), (tab, True), (tab, False)])
         yield
         assert self.lab.state["scene"]["switcher"]
         yield from frame("gnome-04a-switcher")
-        self.send([("Alt", False)])
+        self.send([(alt, False)])
         self.next_delay = 210
         yield
 

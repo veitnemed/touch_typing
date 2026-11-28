@@ -133,8 +133,8 @@ class PracticeLine(Gtk.Widget):
         width, height = self.get_width(), self.get_height()
         if width <= 0 or height <= 0:
             return
-        pivot = width / 2
-        font = Pango.FontDescription.from_string("Roboto")
+        pivot = width / 3
+        font = Pango.FontDescription.from_string("DejaVu Sans Mono")
         font.set_absolute_size(min(49, max(35, width / 22)) * Pango.SCALE)
 
         def rect(x, y, w, h):
@@ -151,8 +151,8 @@ class PracticeLine(Gtk.Widget):
             snapshot.restore()
 
         snapshot.push_clip(rect(0, 0, width, height))
-        snapshot.append_color(rgba("#1e1d25"), rect(0, 0, pivot, height))
-        snapshot.append_color(rgba("#28272e"), rect(pivot, 0, width - pivot, height))
+        snapshot.append_color(rgba("#172029"), rect(0, 0, pivot, height))
+        snapshot.append_color(rgba("#202b36"), rect(pivot, 0, width - pivot, height))
         if not self.before and not self.after:
             if self.placeholder:
                 font.set_absolute_size(15 * Pango.SCALE)
@@ -165,17 +165,21 @@ class PracticeLine(Gtk.Widget):
             before, after = self.printable(self.before), self.printable(self.after)
             if self.command:
                 token_width = self.layout(self.command, font).get_pixel_size()[0]
-                room = max(80, width / 2 - 16)
+                room = max(80, width - pivot - 16)
                 if token_width > room:
                     font.set_absolute_size(font.get_size() * room / token_width)
             layout = self.layout(before + after, font)
             before_end = len(before.encode("utf-8"))
             caret, _ = layout.get_cursor_pos(before_end)
             attrs = Pango.AttrList()
-            ranges = [(0, before_end, (0x9696, 0x9191, 0x9e9e))]
-            if after and (self.command or not self.correct):
+            ranges = [(0, before_end, (0xa0a0, 0xb1b1, 0xbaba))]
+            if after:
                 count = len((self.command or after[0]).encode("utf-8"))
-                tone = (0xcbcb, 0xbaba, 0xeaea) if self.correct else (0xffff, 0x6868, 0x7b7b)
+                tone = (0x1111, 0x2828, 0x2222)
+                fill = (0x7575, 0xdada, 0xbdbd) if self.correct else (0xffff, 0xa1a1, 0xabab)
+                highlight = Pango.attr_background_new(*fill)
+                highlight.start_index, highlight.end_index = before_end, before_end + count
+                attrs.insert(highlight)
                 ranges.append((before_end, before_end + count, tone))
             for start_index, end_index, (red, green, blue) in ranges:
                 attr = Pango.attr_foreground_new(red, green, blue)
@@ -183,7 +187,7 @@ class PracticeLine(Gtk.Widget):
                 attrs.insert(attr)
             layout.set_attributes(attrs)
             _, line_height = layout.get_pixel_size()
-            draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#e4e0e8")
+            draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#ecf2f6")
         snapshot.pop()
 
 

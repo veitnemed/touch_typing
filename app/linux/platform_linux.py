@@ -40,7 +40,7 @@ FINGERS = (
 KEY_LABELS = {
     "Space": "Пробел", "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "Print": "PrtSc",
     "LCtrl": "Ctrl лев.", "RCtrl": "Ctrl прав.", "LShift": "Shift лев.", "RShift": "Shift прав.",
-    "LAlt": "Alt лев.", "RAlt": "Alt прав.", "Super": "⊞", "LSuper": "⊞", "RSuper": "⊞ прав.",
+    "LAlt": "Alt лев.", "RAlt": "Alt прав.", "Super": "⊞", "LSuper": "⊞ лев.", "RSuper": "⊞ прав.",
 }
 
 

@@ -69,6 +69,8 @@ internal sealed partial class MixedTypingRun
     private KeyChord[] layoutBindings = [];
     private string rightAltMode = "alt";
     private bool paired = true;
+    internal bool PhysicalHands { get; set; }
+    private string handHint = "";
     internal bool WindowsLabels { get; private set; }
     private bool saved;
     internal string AttemptId { get; } = Guid.NewGuid().ToString("N");
@@ -224,9 +226,15 @@ internal sealed partial class MixedTypingRun
             return ConsumePhysical = false;
         if (!held.Add(key)) return ConsumePhysical = ConsumePhysical || consumedTriggers.Contains(key);
         bool onlyTrigger = held.All(k => KeyChord.IsModifier(k) || k == key);
-        bool matches = chord != null && (chord.Trigger == null ? modifier && chord.FitsModifiers(held) :
+        // Windows may precede AltGr with synthetic LCtrl. Only a drill on
+        // the standalone physical RAlt position folds that specific pair.
+        bool standaloneAltGr = chord?.Trigger == null && chord?.Label == "RAlt" && rightAltMode == "altgr" &&
+            key == "RAlt" && held.SetEquals(["LCtrl", "RAlt"]);
+        bool targetPressed = chord != null && (chord.Trigger == null ? modifier && (standaloneAltGr || chord.FitsModifiers(held)) :
             !modifier && onlyTrigger && (chord.Trigger == key && chord.FitsModifiers(held) ||
             chord.AcceptsNavigationKeypad(key, held)));
+        bool matches = targetPressed && (!PhysicalHands || standaloneAltGr ||
+            ShortcutCatalog.FitsPracticeModifiers(chord, held, rightAltMode == "alt", paired: paired));
         // A modifier-only OS binding (e.g. Alt+Shift) has no trigger key. Its
         // prefix must also remain unconsumed so a native frontend can route the
         // full switch. Track it for exact matching; never credit an unrelated step.
@@ -235,7 +243,7 @@ internal sealed partial class MixedTypingRun
                 c.Modifiers.Any(expected => KeyChord.Fits(expected, active))) &&
                 held.Select(KeyChord.Family).Distinct().Count() == held.Count
             : c.Trigger == key && onlyTrigger && c.FitsModifiers(held));
-        if (switchingLayout && !matches) return ConsumePhysical = false;
+        if (switchingLayout && !targetPressed) return ConsumePhysical = false;
         if (modifier && (chord == null || chord.Trigger != null)) return ConsumePhysical;
         if (chord != null)
         {
@@ -244,7 +252,14 @@ internal sealed partial class MixedTypingRun
             // with a synthetic Ctrl (Windows). It is not a system Alt in either case.
             bool unavailable = rightAltMode != "alt" && chord.Trigger != null && held.Contains("RAlt");
             if (matches && !unavailable) Advance();
-            else if (!modifier && !unavailable) Miss();
+            else if ((!modifier || PhysicalHands && targetPressed) && !unavailable)
+            {
+                Miss();
+                if (PhysicalHands && chord.Modifiers.Length > 0 && (targetPressed || key == chord.Trigger))
+                    handHint = ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(chord, rightAltMode == "alt", paired: paired));
+            }
+            else if (unavailable && PhysicalHands && !modifier)
+                handHint = ShortcutCatalog.AltGuideNote(chord, rightAltMode);
         }
         else if (blockedText && !modifier) Miss(); // Ctrl+V over a text unit is not text input
         return ConsumePhysical;
@@ -252,12 +267,14 @@ internal sealed partial class MixedTypingRun
 
     private void Miss()
     {
+        handHint = "";
         var atom = Expected;
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
         Errors++; LastCorrect = false;
     }
     private void Advance()
     {
+        handHint = "";
         Position++; LastCorrect = true;
         if (Completed) { watch.Stop(); return; }
         if (IsInfinite && Position == absoluteOffset + plan.Count)
@@ -276,7 +293,7 @@ internal sealed partial class MixedTypingRun
         KeyHint hint = atom != null && !atom.Command ? TypingKeyboard.Hint(atom.Value[0], preferred) : null;
         string key = atom == null ? "" : atom.Command ? atom.Chord.Trigger ?? "" : hint == null ? "" : ShortcutCatalog.KeyName(hint.Cap);
         string modifier = hint?.Modifier switch { LinuxKey.LeftShift => "LShift", LinuxKey.RightShift => "RShift", _ => "" };
-        GuideKey[] targets = atom == null ? [] : atom.Command ? ShortcutCatalog.Guide(atom.Chord, null, paired, rightAltMode == "alt") :
+        GuideKey[] targets = atom == null ? [] : atom.Command ? ShortcutCatalog.Guide(atom.Chord, null, paired, rightAltMode == "alt", PhysicalHands) :
             (modifier == "" ? new[] { key } : [modifier, key]).Select(k => new GuideKey(k, k, ShortcutCatalog.Finger(k))).ToArray();
         string expectedNote = atom?.Value switch
         {
@@ -295,13 +312,16 @@ internal sealed partial class MixedTypingRun
             "RAlt+D" => "Правый Alt этой раскладки не подтверждён как обычный Alt. Выберите стандартную раскладку EN или RU.",
             _ => atom?.Command == true ? ShortcutCatalog.AltGuideNote(atom.Chord, rightAltMode) : ""
         };
+        if (PhysicalHands && atom?.Command == true && (atom.Chord.Trigger != null || atom.Chord.Modifiers.Length > 1) &&
+            (rightAltMode == "alt" || !atom.Chord.Modifiers.Contains("RAlt")))
+            expectedNote = (expectedNote + " " + ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(atom.Chord, rightAltMode == "alt", paired: paired))).Trim();
         int visibleIndex = Position - absoluteOffset;
         string before = (IsInfinite && visibleIndex < 9 ? carry : "") + string.Concat(plan.Take(visibleIndex).TakeLast(18).Select(a => a.DisplayFor(WindowsLabels)));
         string after = string.Concat(plan.Skip(visibleIndex).Take(75).Select(a => a.DisplayFor(WindowsLabels)));
         var errors = Mistakes.GroupBy(kv => kv.Key.LabelFor(WindowsLabels)).Select(g => new { key = g.Key, count = g.Sum(kv => kv.Value) }).OrderByDescending(a => a.count).ThenBy(a => a.key).ToArray();
         return new {
             id = AttemptId, infinite = IsInfinite, completedPlan = Completed, title = Title, source = "", mode = Mode, typedActions = true, requiresSystemCapture = Mode == SystemMode, expectedKind = atom?.Kind ?? "", expectedKeys = targets.Select(k => k.Key).ToArray(),
-            expectedTargets = targets.Select(k => new { key = k.Key, finger = k.Finger }).ToArray(), expectedNote,
+            expectedTargets = targets.Select(k => new { key = k.Key, finger = k.Finger }).ToArray(), expectedNote, handHint,
             expected = atom == null ? "" : atom.Command ? atom.Value : CodeText.Display(atom.Value[0]),
             // Ribbon: command label is an atomic unit, not the sequence of characters C,t,r,l,+,...
             expectedDisplay = atom?.DisplayFor(WindowsLabels) ?? "", before, after,

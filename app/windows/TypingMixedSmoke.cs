@@ -68,7 +68,7 @@ internal static partial class LiveUiSmoke
     private static void MixedStep(uint thread, string atom, string group)
     {
         int before = MixedCount();
-        if (atom[0] == '⟦') Chord(atom.Substring(1, atom.Length-2).Replace("Win+", "Super+"));
+        if (atom[0] == '⟦') Chord(Find("TypingTape").Current.AcceleratorKey);
         else
         {
             bool ru = group == "RU";
@@ -190,6 +190,8 @@ internal static partial class LiveUiSmoke
                          caps.EndsWith(" + v",StringComparison.OrdinalIgnoreCase)),
                         "English chord and corresponding highlighted physical key on " + layout + ": " + caps);
                     int before=MixedCount();
+                    Chord("LCtrl+V");
+                    Check(MixedCount() == before && MixedAtom() == "⟦Ctrl+V⟧", "one-handed Ctrl+V must not advance");
                     Chord("RCtrl+B");
                     Check(MixedCount()==before && MixedAtom()=="⟦Ctrl+V⟧", "RCtrl+B / И is not V / М");
                     if(layout=="RU" && !ruV) MixedLandmark("wpf-12-ru-ctrl-v-not-b");

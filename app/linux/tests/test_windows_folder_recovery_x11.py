@@ -5,7 +5,7 @@ TOUCH_TYPING_QA_RECOVERY_BEFORE=1 to verify the old failure, not the new behavio
 """
 import ctypes as C
 import os
-from test_preview2_native import QA, out, ptr, x, xt, codes, alias
+from test_preview2_native import QA, out, ptr, x, xt
 from test_windows_folder_recovery import HOME, LOGS, LOG, PROJECT, active
 from gi.repository import GdkX11
 
@@ -20,8 +20,7 @@ xt.XTestFakeButtonEvent.argtypes = [C.c_void_p,C.c_uint,C.c_int,C.c_ulong]
 
 class NativeRecovery(QA):
     def chord(self, label):
-        head = label.split("+",1)[0]
-        release = (codes[alias.get(head,head)],False)
+        release = (self.chord_codes(label)[0], False)
         before = self.received.get(release,0)
         yield from super().chord(label)
         for _ in range(100):

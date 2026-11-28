@@ -14,6 +14,28 @@ from gi.repository import Gio, GLib, Gtk
 from touch_typing import Studio
 from platform_linux import PHYSICAL
 
+def practice_keys(app, label):
+    """Translate an unsided test gesture to real PC keys. Explicit sides stay literal."""
+    parts = label.split("+")
+    families = ("Ctrl", "Shift", "Alt", "Super")
+    if not any(token in families for token in parts):
+        return parts
+    lab = app.lab
+    if lab and lab.active and not lab.state.get("paused"):
+        task = lab.state.get("task") or {}
+        if label == task.get("keys") and task.get("physicalKeys"):
+            parts = task["physicalKeys"].split("+")
+        trigger = parts[-1]
+        # Serve free editing between objectives as well as the displayed task.
+        # The catalog provides the actual finger assignment for the main keys.
+        cap = next((cap for row in app.library["keyboard"] for cap in row if cap["key"] == trigger), {})
+        left = cap.get("finger", 7) in (0, 1, 2, 3) or trigger in ("Tab", "Esc", "F1", "F2", "F3", "F4", "F5", "F6")
+        if left:
+            parts = [("R" + k if k in ("Ctrl", "Shift") or k == "Alt" and app.physical_keyboard.right_alt_mode() == "alt" else k)
+                     for k in parts]
+    return ["L" + token if token in families else token for token in parts]
+
+
 class LabWindowTest(Studio):
     def __init__(self):
         self.received = {}
@@ -106,8 +128,7 @@ class LabWindowTest(Studio):
         def event(key,down):
             call(session,api+'.Session','NotifyKeyboardKeycode',GLib.Variant('(ub)',(keycodes[key],down)))
         def chord(label):
-            parts=label.split('+')
-            parts=[{'Ctrl':'LCtrl','Shift':'LShift','Alt':'LAlt','Super':'LSuper'}.get(p,p) for p in parts]
+            parts = practice_keys(self, label)
             for key, down in [(k, True) for k in parts] + [(k, False) for k in reversed(parts)]:
                 observed = (keycodes[key] + 8, down)
                 count = self.received.get(observed, 0)
@@ -178,7 +199,8 @@ class LabWindowTest(Studio):
                 yield from self.exercise_terminal(chord, hold, capture_png, output)
                 return
             for index in ([1] if '--timed' in sys.argv else range(5)):
-                desired = "RU" if index in (1, 2) else "EN"
+                # The text missions in these classes contain literal English terms.
+                desired = "EN"
                 for _ in range(20):yield
                 yield from chord('A')
                 print('PROBE', index, self.window.is_active(), self.layout, getattr(self,'last_character',''),flush=True)
@@ -197,7 +219,7 @@ class LabWindowTest(Studio):
                 self.lab.limit.set_selected(0)
                 self.lab.time_limit.set_selected(1 if '--timed' in sys.argv else 0)
                 self.lab.start()
-                assert 'RSuper' not in self.lab.guide.board.cells
+                assert self.lab.guide.board.cells['RSuper'][0].get_parent() is self.lab.guide.board.aux_groups['service']
                 assert self.lab.guide.board.cells['LSuper'][0].get_label() == '⊞'
                 assert self.lab.guide.board.cells['F11'][0].get_label() == 'F11\nPrtSc'
                 assert not self.lab.guide.board.cells['Print'][0].get_visible()
@@ -217,7 +239,10 @@ class LabWindowTest(Studio):
                         pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(path))
                         pixels = pixbuf.get_pixels()
                         channels = pixbuf.get_n_channels()
-                        return sum(pixels[i:i+3] == bytes((53, 98, 155))
+                        # The omnibox and editor use their own native selection colors.
+                        from lab_view import CODE_SELECTION
+                        highlight = bytes.fromhex("415c84" if index == 1 else CODE_SELECTION.lstrip("#"))
+                        return sum(pixels[i:i+3] == highlight
                                    for i in range(0, len(pixels) - 2, channels))
                     yield from chord('Ctrl+L')
                     for _ in range(3):yield
@@ -245,7 +270,7 @@ class LabWindowTest(Studio):
                         assert removed >= 3 and after['cursor'] == cursor - removed, (before, after)
                         assert after['input'] == before[:cursor-removed] + before[cursor:], (before, after)
                         assert not after['selected'] and solved == self.lab.state['solved']
-                        yield from chord('Ctrl+L' if self.lab.state['task']['id'] == 'copy' else 'Esc')
+                        yield from chord('Ctrl+L')
                     else:
                         yield from chord('Ctrl+J')
                         assert self.lab.state['scene']['windows'][0]['panel']
@@ -301,6 +326,15 @@ class LabWindowTest(Studio):
                     capture_png(Path(os.environ.get('TOUCH_TYPING_QA_OUTPUT',str(Path(__file__).parent)))/'lab-result.png')
                     print('PASS full180s record',results['solved'],results['errors'],results['record'],flush=True)
                     break
+                if not self.lab.active:
+                    # Finite missions show their result. Free editing and capture need a running scene.
+                    assert self.lab.result
+                    self.lab.replay()
+                    for _ in range(100):
+                        if self.lab.active and not self.lab.state['paused']:
+                            break
+                        yield
+                    assert self.lab.active and not self.lab.state['paused']
                 capture_png(Path(os.environ.get('TOUCH_TYPING_QA_OUTPUT',str(Path(__file__).parent)))/('lab-'+self.lab.state['app']+('-small' if '--small' in sys.argv else '')+'.png'))
                 lab=self.lab
                 for widget in (lab.desktop,lab.guide.board,*lab.guide.hands.values()):
@@ -321,7 +355,7 @@ class LabWindowTest(Studio):
                     yield from chord('Print')
                     yield from chord('Enter')
                     scene = lab.state['scene']
-                    assert scene['clipboardMime'] == 'image/png'
+                    assert scene['clipboardMime'] == 'image/png', (lab.active, lab.state['paused'], lab.state.get('limitDecisionPending'), lab.state['task'], lab.state['status'], scene['screenshotReady'])
                     payload = next(f['content'] for f in scene['terminal']['files'] if f['path'].endswith('/'+scene['clipboard']))
                     import base64, struct
                     width, height = struct.unpack('>II', base64.b64decode(payload.split(',')[1])[16:24])

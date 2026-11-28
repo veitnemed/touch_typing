@@ -92,6 +92,42 @@ class LiveRoutePolicyTests(unittest.TestCase):
             finally:
                 e.close()
 
+    def test_custom_layout_chord_checks_both_hands_on_release(self):
+        def check(e):
+            e.call("configure", platform="linux", layout="RU", forward="Ctrl+Shift")
+            state = begin(e, "terminal", desktop="ubuntu", physicalHands=True,
+                          nativeEnglishInput=False, layout="RU")
+            self.assertEqual(state["task"]["physicalKeys"], "LCtrl+RShift")
+            rejected = chord(e, "LCtrl+LShift")
+            self.assertEqual(rejected["solved"], 0)
+            self.assertEqual(rejected["scene"]["layout"], "RU")
+            accepted = chord(e, "RCtrl+LShift")
+            self.assertEqual(accepted["solved"], 1)
+            self.assertEqual(accepted["scene"]["layout"], "EN")
+        self.run_profile(check)
+
+    def test_two_hand_chords_in_chrome_require_the_free_hand(self):
+        for desktop in ("ubuntu", "windows"):
+            def check(e):
+                state = begin(e, "chrome", desktop=desktop, singleSession=True, physicalHands=True)
+                self.assertEqual(state["task"]["physicalKeys"], "LCtrl+L")
+                blocked = chord(e, "RCtrl+L")
+                self.assertEqual(blocked["solved"], 0)
+                self.assertEqual(blocked["scene"], state["scene"])
+                self.assertIn("левый Ctrl", blocked["status"])
+                state = chord(e, "LCtrl+L")
+                self.assertEqual(state["task"]["physicalKeys"], "RCtrl+C")
+                for key in ("LCtrl", "C", "C"):
+                    blocked = e.call("lab-key", key=key, pressed=True)
+                self.assertEqual(blocked["solved"], 1)
+                self.assertEqual(blocked["errors"], state["errors"] + 1)
+                self.assertIn("правый Ctrl", blocked["status"])
+                e.call("lab-key", key="C", pressed=False)
+                e.call("lab-key", key="LCtrl", pressed=False)
+                self.assertEqual(chord(e, "RCtrl+C")["solved"], 2)
+            with self.subTest(desktop=desktop):
+                self.run_profile(check, desktop)
+
     def test_quick_terminal_exit_starts_fresh_and_preserves_prior_records(self):
         for desktop in ("ubuntu", "windows"):
             def check(e):

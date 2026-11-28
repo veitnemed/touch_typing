@@ -136,7 +136,7 @@ internal sealed class GestureTracker
         LastKey = ErrorKey = null;
     }
 
-    internal StrokeOutcome Change(KeyChord chord, string key, bool pressed, bool characterMatches, double now)
+    internal StrokeOutcome Change(KeyChord chord, string key, bool pressed, bool characterMatches, double now, bool physicalSideMatches = true)
     {
         if (pressed)
         {
@@ -144,6 +144,11 @@ internal sealed class GestureTracker
             LastKey = key;
             if (suppressUntilTriggerReleased) return StrokeOutcome.Pending;
             hasInput = true;
+            if (!physicalSideMatches)
+            {
+                Invalidate(key);
+                return StrokeOutcome.Error;
+            }
             if (matched)
                 Invalidate(key);
             else if (KeyChord.IsModifier(key))
