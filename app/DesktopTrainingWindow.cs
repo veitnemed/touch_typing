@@ -104,7 +104,6 @@ namespace TouchTypingStudio
             Register(CopyKey, (uint)'C');
             Register(RecoverKey, 0x78);
             Register(SkipKey, 0x76);
-            elapsed.Start();
             timer.Start();
             Render();
         }
@@ -177,6 +176,7 @@ namespace TouchTypingStudio
             while (input.TryRead(out stroke))
                 if (input.MouseClicks == stroke.MouseClicks)
                 {
+                    elapsed.Start();
                     localNotice = null;
                     course.Key(stroke);
                 }

@@ -200,7 +200,7 @@ namespace TouchTypingStudio
             surface.Focusable = true;
             KeyboardNavigation.SetIsTabStop(surface, true);
             Ui.Name(surface, "Учебное окно. Клавиши обрабатываются в тренажёре.");
-            surface.GotKeyboardFocus += delegate { surface.BorderBrush = Blue; activeTime.Start(); };
+            surface.GotKeyboardFocus += delegate { surface.BorderBrush = Blue; };
             surface.LostKeyboardFocus += delegate { surface.BorderBrush = Ui.Border; };
             surface.PreviewMouseDown += delegate
             {
@@ -279,6 +279,7 @@ namespace TouchTypingStudio
             var step = session.Step;
             if (step != null && surface.IsKeyboardFocused && session.Press(key, modifiers))
             {
+                activeTime.Start();
                 e.Handled = true;
                 if (session.Step != step) StepDone();
                 else if (session.NeedsInput)
@@ -321,6 +322,7 @@ namespace TouchTypingStudio
 
         private void CountMiss()
         {
+            activeTime.Start();
             misses++;
             string label = session.Step.Chord.Label;
             int value;

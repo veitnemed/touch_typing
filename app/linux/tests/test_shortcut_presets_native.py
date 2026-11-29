@@ -1,0 +1,108 @@
+"""Verify shortcut sets through the normal GTK menu with XTest key events."""
+from collections import Counter
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk
+
+from test_shortcut_catalog_native import ShortcutCatalogWindow, button_named
+from test_typing_cycles_native import out
+
+
+class PresetsWindow(ShortcutCatalogWindow):
+    def exercise(self):
+        self.focus_window()
+        yield from self.chord("Alt+6")
+        assert self.mode == "shortcut-presets" and self.navigation["shortcuts"].has_css_class("active")
+        assert len(self.preset_cards) == 8 and all(start.get_sensitive() for start, _ in self.preset_cards.values())
+        assert self.preset_repetitions == 6
+        editing = self.preset_cards["editing"][0]
+        assert editing.get_label() == "Начать · 24 задания"
+        assert self.preset_cards["vscode"][0].get_label() == "Начать · 72 задания"
+        yield from self.landmark("01-shortcut-presets")
+        self.preset_repetition_picker.set_selected(2)
+        assert editing.get_label() == "Начать · 40 заданий"
+        self.preset_repetition_picker.set_selected(0)
+        assert editing.get_label() == "Начать · 16 заданий"
+        yield from self.activate_button(self.preset_cards["editing"][1])
+        assert self.preset_items == {"edit-copy": 1, "edit-paste": 1, "edit-cut": 1, "edit-undo": 1}
+        cut = self.preset_members.get_first_child().get_next_sibling()
+        paste = cut.get_next_sibling()
+        paste.get_last_child().get_prev_sibling().set_value(5)
+        yield from self.activate_button(cut.get_last_child())
+        assert self.preset_items == {"edit-copy": 1, "edit-paste": 5, "edit-undo": 1}
+        yield from self.landmark("02-edit-shortcut-preset")
+        yield from self.activate_button(self.preset_save)
+        assert self.mode == "shortcut-presets"
+        assert self.preset_repetitions == 4 and self.preset_repetition_picker.get_selected() == 0
+        expected_length = int(self.preset_cards["editing"][0].get_label().split()[2])
+        yield from self.activate_button(self.preset_cards["editing"][0])
+        assert self.state["limit"] == expected_length
+        seen = Counter()
+        for _ in range(self.state["limit"]):
+            assert self.state["preset"] == "editing"
+            seen[self.state["skill"]["id"]] += 1
+            keys = "+".join(key["key"] for key in self.state["guide"]["steps"][self.state["step"]])
+            yield from self.chord(keys)
+        assert self.result_kind == "shortcuts"
+        assert seen == {"edit-copy": 4, "edit-paste": 8, "edit-undo": 4}, seen
+        assert button_named(self.page, "К наборам")
+        yield from self.chord("Enter")
+        assert self.workout == "shortcuts" and self.state["preset"] == "editing"
+        assert self.state["limit"] == expected_length
+        yield from self.chord("Esc")
+        assert self.paused
+        yield from self.chord("Esc")
+        assert self.mode == "shortcut-presets"
+        yield from self.activate_button(self.preset_cards["editing"][1])
+        assert self.preset_items["edit-paste"] == 5 and "edit-cut" not in self.preset_items
+        yield from self.activate_button(button_named(self.page, "Сбросить"))
+        self.confirm()
+        yield from self.activate_button(self.preset_cards["editing"][1])
+        assert self.preset_items["edit-paste"] == 1 and "edit-cut" in self.preset_items
+        yield from self.chord("Esc")
+        yield from self.activate_button(button_named(self.page, "＋ Новый набор"))
+        self.preset_title.set_text("Навигация и правки")
+        for query, wanted in (("Ctrl+Z", "edit-undo"), ("Ctrl+Alt+B", "code-sidebar")):
+            self.preset_search.set_text(query)
+            for _ in range(12):
+                yield
+            yield from self.activate_button(self.preset_choices.get_first_child().get_last_child())
+            assert wanted in self.preset_items
+        yield from self.activate_button(self.preset_save)
+        own = next(key for key in self.preset_cards if key not in (
+            "editing", "vscode", "browser", "desktop", "terminal", "taskbar", "navigation", "digits"))
+        yield from self.activate_button(self.preset_cards[own][1])
+        assert set(self.preset_items) == {"edit-undo", "code-sidebar"}
+        yield from self.activate_button(button_named(self.page, "Удалить набор"))
+        self.confirm()
+        assert self.mode == "shortcut-presets" and own not in self.preset_cards
+        yield from self.activate_button(self.preset_cards["taskbar"][0])
+        for _ in range(35):
+            if self.state["inputMode"] == "exact":
+                break
+            yield
+        assert self.state["preset"] == "taskbar" and self.state["inputMode"] == "exact" and self.shortcut_x11_grab
+        keys = "+".join(key["key"] for key in self.state["guide"]["steps"][0])
+        yield from self.chord(keys)
+        assert self.state["solved"] == 1
+        yield from self.chord("Esc")
+        assert self.paused and not self.shortcut_x11_grab
+        yield from self.chord("Esc")
+        assert self.mode == "shortcut-presets"
+        self.toggle_reference_theme()
+        yield from self.landmark("03-shortcut-presets-light")
+        print("PASS default shortcut groups, weighted drill and repeat, pause return, reset, custom set and deletion", flush=True)
+
+    def confirm(self):
+        dialog = next(window for window in Gtk.Window.list_toplevels()
+                      if isinstance(window, Gtk.MessageDialog) and window.is_visible())
+        dialog.response(Gtk.ResponseType.OK)
+        self.focus_window()
+
+
+if __name__ == "__main__":
+    app = PresetsWindow()
+    app.run([])
+    raise SystemExit(bool(app.smoke_failure))

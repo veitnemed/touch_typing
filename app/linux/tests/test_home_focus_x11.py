@@ -1,4 +1,4 @@
-"""Exercise a keyboard-only theme change and measure focus on the two real header tabs."""
+"""Exercise a keyboard-only theme change and measure focus on every header tab."""
 import gi
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "4.0")
@@ -24,17 +24,24 @@ def exercise_header_focus(self):
         yield
     selected = self.navigation['home']
     other = self.navigation['typing']
+    hotkeys = self.navigation['shortcuts']
+    plan = self.navigation['journey']
     # Reach the theme control by keyboard and toggle it with Space.
     selected.grab_focus()
     yield from self.chord('Tab')
     assert other.has_focus()
+    yield from self.chord('Tab')
+    assert hotkeys.has_focus()
+    yield from self.chord('Tab')
+    assert plan.has_focus()
     yield from self.chord('Tab')
     theme = self.window.get_focus()
     assert theme.has_css_class('reference-icon-control')
     yield from self.chord('Space')
     assert self.window.has_css_class('reference-light')
     frames = {}
-    for button, name in ((other, 'unselected'), (selected, 'selected')):
+    order = ((plan, 'plan'), (hotkeys, 'hotkeys'), (other, 'unselected'), (selected, 'selected'))
+    for button, name in order:
         yield from self.chord('Shift+Tab')
         assert button.has_focus() and button.has_visible_focus(), name
         assert not (button.get_state_flags() & Gtk.StateFlags.PRELIGHT), name
@@ -52,7 +59,8 @@ def exercise_header_focus(self):
         return tuple(raw[start:start + 3])
 
     contrasts = []
-    for button, name, off in ((other, 'unselected', 'selected'), (selected, 'selected', 'unselected')):
+    for button, name in order:
+        off = 'unselected' if name == 'selected' else 'selected'
         mapped, rect = button.compute_bounds(self.window)
         assert mapped
         x = round(rect.get_x() + rect.get_width() / 2)
@@ -63,11 +71,53 @@ def exercise_header_focus(self):
     assert all(ratio >= 3 for _, ratio in contrasts), contrasts
     print('PASS GTK tab keyboard focus:', contrasts, flush=True)
     # Restore the initial theme before the caller continues its course run.
-    yield from self.chord('Tab')
-    yield from self.chord('Tab')
+    for _ in order:
+        yield from self.chord('Tab')
     assert self.window.get_focus() is theme
     yield from self.chord('Space')
     assert not self.window.has_css_class('reference-light')
+
+    def open_settings():
+        self.focus_window()
+        yield from self.chord('Tab')
+        focus = self.window.get_focus()
+        assert focus is self.utility_menu or focus.get_ancestor(Gtk.MenuButton) is self.utility_menu
+        yield from self.chord('Space')
+        assert self.utility_menu.get_popover().get_mapped()
+        assert self.utility_actions['settings'].grab_focus()
+        yield from self.chord('Enter')
+        assert self.mode == 'settings'
+
+    yield from open_settings()
+    control = self.aid_controls['liveKeys']
+    before = control.get_active()
+    control.grab_focus()
+    for expected in (not before, before):
+        yield from self.chord('Space')
+        for _ in range(50):
+            if control.get_active() == expected:
+                break
+            yield
+        assert self.call('library')['liveShowKeys'] == expected
+    yield from self.chord('Esc')
+    assert self.mode == 'home'
+    configure = self.home_configure['chrome'][0]
+    configure.grab_focus()
+    yield from self.chord('Enter')
+    assert not self.reference_catalog_board.get_visible()
+    yield from self.chord('Esc')
+    assert self.reference_catalog_board.get_visible() and configure.has_focus()
+    assert self.theme_button.grab_focus()
+    yield from self.chord('Space')
+    assert self.call('library')['lightTheme']
+    self.navigate('shortcut-presets')
+    self.theme_button.grab_focus()
+    yield from open_settings()
+    self.capture_widget_png(out / 'app-settings-light.png')
+    yield from self.chord('Esc')
+    assert self.mode == 'shortcut-presets' and self.window.has_css_class('reference-light')
+    self.toggle_reference_theme()
+    print('PASS app menu, independent Live aids, theme storage and return to current catalog', flush=True)
 
 
 class FocusTest(QA):

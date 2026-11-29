@@ -10,12 +10,16 @@ internal static class LiveRoutePolicy
 {
     internal const string Course = "course";
     internal const string Mission = "mission";
+    internal const string RecordedLoop = "recorded-loop";
     internal const int DefaultActions = 40;
 
     internal static string Resolve(string requested, string mission, bool legacyEditorCourse, string app, LiveDraft draft)
     {
         if (draft != null)
             return draft.RouteKind is Course or Mission ? draft.RouteKind : draft.EditorCourse && app == "code" ? Course : "";
+        if (requested == RecordedLoop && app == "code" && mission == LiveCourse.RecordedNavigation) return RecordedLoop;
+        if (requested == "exam" && string.IsNullOrEmpty(mission)) return "exam";
+        if (requested == "circle" && app == "workday" && string.IsNullOrEmpty(mission)) return "circle";
         if (requested == Course && string.IsNullOrEmpty(mission) ||
             legacyEditorCourse && app == "code" && string.IsNullOrEmpty(mission)) return Course;
         return requested == Mission && !string.IsNullOrEmpty(mission) ? Mission : "";

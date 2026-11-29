@@ -1,0 +1,162 @@
+"""Exercise both layouts and the pause surfaces on a disposable X11 desktop."""
+import subprocess
+
+from test_preview2_native import QA
+from test_typing_mixed_native import DEV, NativeMixed, ptr, x, xkb_group
+
+
+class BilingualPause(NativeMixed):
+    def geometry(self, *widgets):
+        bounds = []
+        for widget in widgets:
+            valid, rect = widget.compute_bounds(self.window)
+            assert valid and widget.get_mapped()
+            bounds.append((rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()))
+        return bounds
+
+    def enter_next_key(self):
+        done = self.state["progressDone"]
+        yield from self.chord(self.state["key"])
+        assert self.state["progressDone"] == done + 1
+
+    def do_activate(self):
+        self.window_size = (960, 600)
+        super().do_activate()
+        self.window.unmaximize()
+        self.window.set_default_size(960, 600)
+
+    def exercise(self):
+        self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru,fr", "-option", "", "-option", "grp:alt_shift_toggle"], check=True)
+        yield from self.os_layout("EN")
+        yield from self.chord("Alt+2")
+        self.typing_catalog_tabs["mixed"].grab_focus()
+        yield from self.chord("Enter")
+        assert self.typing_choice == "Bilingual"
+        letters, words, phrases = self.bilingual_levels
+        self.typing_rows["Bilingual"].grab_focus()
+        yield from self.chord("Tab")
+        assert self.window.get_focus() is letters and letters.has_css_class("selected")
+        yield from self.chord("Tab")
+        assert self.window.get_focus() is words
+        yield from self.chord("Space")
+        assert self.typing_level.get_selected() == 1 and words.has_css_class("selected")
+        assert "перевод" in self.typing_examples["Bilingual"].get_label()
+        yield from self.chord("Tab")
+        assert self.window.get_focus() is phrases
+        yield from self.chord("Enter")
+        assert self.typing_level.get_selected() == 2 and phrases.has_css_class("selected")
+        yield from self.landmark("bilingual-phrases")
+        yield from self.chord("F5")
+        assert self.state["level"] == 2 and self.state["after"][:1].isupper()
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        self.typing_level.set_selected(1)
+        assert self.bilingual_levels[1].has_css_class("selected")
+        self.typing_level.set_selected(0)
+        assert self.bilingual_levels[0].has_css_class("selected")
+        yield from self.landmark("bilingual-catalog")
+        self.typing_rows["Bilingual"].grab_focus()
+        yield from self.chord("Enter")
+        assert self.workout == "typing" and self.state["wantedLayout"] == "EN"
+        while self.state["wantedLayout"] == "EN":
+            yield from self.enter_next_key()
+        done = self.state["progressDone"]
+        assert self.typing_layout_hint.get_mapped() and self.typing_layout_hint.has_css_class("switch-needed")
+        yield from self.landmark("bilingual-switch")
+        surfaces = (self.typing_layout_hint, self.typing_text, self.typing_hero)
+        warning_geometry = self.geometry(*surfaces)
+        yield from self.chord("A")
+        assert self.state["progressDone"] == done and self.state["errors"] == 1
+        self.update_layout(None, self.state["after"][0])
+        assert self.bilingual_input_layout == "EN", "A Cyrillic glyph alone must not change the observed layout"
+        assert x.XkbLockGroup(ptr, DEV, 2)
+        x.XSync(ptr, False)
+        for _ in range(60):
+            if self.typing_layout_hint.get_label() == "Выберите раскладку RU":
+                break
+            yield
+        assert self.bilingual_input_layout is None and xkb_group() == 2
+        yield from self.landmark("bilingual-unsupported-layout")
+        assert self.geometry(*surfaces) == warning_geometry, "An unsupported keyboard layout shifted the lesson"
+        yield from self.chord("A")
+        assert (self.state["progressDone"], self.state["errors"]) == (done, 1)
+        yield from self.os_layout("EN")
+        # The layout shortcut can be consumed by XKB before GTK dispatches it.
+        yield from QA.chord(self, "Alt+Shift")
+        assert xkb_group() == 1
+        for _ in range(60):
+            if not self.typing_layout_hint.has_css_class("switch-needed"):
+                break
+            yield
+        assert self.layout == "RU" and not self.state["wrongLayout"]
+        assert (self.state["progressDone"], self.state["errors"]) == (done, 1)
+        yield from self.landmark("bilingual-layout-ready")
+        assert self.geometry(*surfaces) == warning_geometry, "Switching from the orange notice shifted the lesson"
+        yield from self.enter_next_key()
+        yield from self.chord("F8")
+        assert self.paused and self.practice_pause_layer.get_mapped() and not self.practice_content.get_sensitive()
+        assert self.window.get_focus() is self.practice_resume
+        position = self.state["progressDone"], self.state["errors"]
+        yield from self.chord("A")
+        yield from self.chord("Tab")
+        assert self.window.get_focus() is self.practice_finish
+        yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is self.practice_resume
+        assert position == (self.state["progressDone"], self.state["errors"])
+        yield from self.landmark("typing-pause-dark")
+        self.toggle_reference_theme()
+        yield from self.landmark("typing-pause-light")
+        yield from self.chord("Space")
+        assert not self.paused and not self.practice_pause_layer.get_mapped()
+        assert self.window.get_focus() is self.typing_hero
+        yield from self.enter_next_key()
+        yield from self.landmark("bilingual-active-light")
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        assert self.typing_section == "mixed"
+        yield from self.landmark("bilingual-catalog-light")
+
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", "", "-option", "grp:alt_shift_toggle"], check=True)
+        yield from self.os_layout("EN")
+        self.typing_catalog_tabs["free"].grab_focus()
+        yield from self.chord("Enter")
+        self.typing_pick.set_selected(self.typing_indexes["WordsEN"])
+        yield from self.chord("F5")
+        assert self.workout == "typing" and self.state["wantedLayout"] == "EN"
+        yield from self.landmark("plain-layout-ready")
+        surfaces = (self.typing_text, self.typing_hero)
+        ready_geometry = self.geometry(*surfaces)
+        for group in (1, 0):
+            yield from QA.chord(self, "Alt+Shift")
+            assert xkb_group() == group
+            for _ in range(60):
+                if self.typing_detail.has_css_class("switch-needed") == bool(group):
+                    break
+                yield
+            assert self.typing_detail.has_css_class("switch-needed") == bool(group)
+            yield from self.landmark("plain-layout-warning" if group else "plain-layout-reset")
+            assert self.geometry(*surfaces) == ready_geometry, "The single-layout warning moved the text field"
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+
+        self.navigate("shortcuts")
+        self.set_group("tab-new")
+        yield from self.chord("F5")
+        assert self.workout == "shortcuts"
+        yield from self.chord(self.shortcut_control_keys()[2])
+        assert self.paused and self.practice_pause_layer.get_mapped()
+        yield from self.landmark("shortcuts-pause-light")
+        yield from self.chord("Space")
+        assert not self.paused and self.window.get_focus() is self.hero
+        self.pause_live()
+        yield from self.chord("Tab")
+        yield from self.chord("Enter")
+        assert self.result_kind == "shortcuts"
+        print("PASS GTK stable keyboard layout cues in the bilingual and regular lessons, pause, resume and both themes", flush=True)
+
+
+if __name__ == "__main__":
+    app = BilingualPause()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

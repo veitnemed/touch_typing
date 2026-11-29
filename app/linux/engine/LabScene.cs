@@ -25,7 +25,8 @@ internal sealed class LabTab(string title, string url, string body)
     internal FieldPosition Position = new();
     internal readonly List<int> ExtraMatches = [];
     internal readonly Stack<EditRevision> Undo = [], Redo = [];
-    internal object Snapshot(bool editorDetail = false) => new { Id, Title, Url, Body, SavedBody, notebook = editorDetail ? Notebook?.Snapshot() : null, modified = Body != SavedBody, syntax = editorDetail ? PythonHighlight.For(Body, Url) : [] };
+    internal object Snapshot(bool editorDetail = false) => new { Id, Title, Url, Body, SavedBody,
+        notebook = editorDetail ? Notebook?.Snapshot() : null, modified = Body != SavedBody, syntax = editorDetail ? PythonHighlight.For(Body, Url) : [] };
     internal LabTab Clone()
     {
         var copy = new LabTab(Title, Url, Body) { Id = Id, Origin = Origin, Notebook = Notebook?.Clone(), SavedBody = SavedBody, HistoryIndex = HistoryIndex, Position = Position.Clone() };
@@ -47,7 +48,13 @@ internal sealed class LabWindow(string app, int number, int workspace)
     internal int SearchIndex, SearchAnchor, SearchCaret, UntitledCount, Group, Activation;
     internal string SearchDraft = "", SearchFrom = "";
     internal string ShellInput = "";
-    internal string OtherTab, ImagePreview;
+    internal ShellCompletion Completion;
+    private object TerminalCandidates => Completion is ShellCompletion completion && completion.Applied == ShellInput &&
+        completion.Caret == Cursor && (App == "terminal" && Focus == "body" || Focus == "terminal")
+        ? new { completion.Options, completion.Index } : null;
+    internal string OtherTab, ImagePreview, PickerMode = "";
+    internal string EditorClosingId;
+    internal int EditorCloseSelection;
     internal string View = "explorer", Query = "", ProjectSearchQuery = "";
     internal string Folder = "/home/student";
     internal string FileSearchReturnPath;
@@ -59,7 +66,11 @@ internal sealed class LabWindow(string app, int number, int workspace)
     internal string State = "normal", Focus = "body", Find = "", Status = "Готово";
     internal string MinimizedFrom = "normal", UntileTo = "normal";
     internal int NormalSlot => int.Parse(Id.AsSpan(7)) - 1;
-    internal bool Sidebar = true, Split, Panel, Bookmarks;
+    internal bool Sidebar = true, SecondarySidebar, Split, Panel, PanelMaximized, Bookmarks;
+    internal readonly List<EditorTerminalTab> TerminalTabs = [];
+    internal IReadOnlyList<string> TerminalSessions => TerminalTabs.Select(t => t.Title).ToArray();
+    internal string ActiveTerminalId = "", TerminalNotice = "";
+    internal int TerminalOrdinal;
     private readonly Dictionary<string, FieldPosition> positions = [];
     private readonly Dictionary<string, string> fields = [];
     internal string Input { get => fields.GetValueOrDefault(Focus, ""); set => fields[Focus] = value; }
@@ -110,8 +121,10 @@ internal sealed class LabWindow(string app, int number, int workspace)
     internal int ActiveTab, Zoom = 100, OptionIndex;
     internal readonly List<LabTab> Tabs = [];
     internal string RenamePath = "", PaletteFrom = "body";
+    internal string CircleNewFilePath, CircleComparisonTab;
     internal string TabSearchFrom = "body", TabSearchSelection = "", TabSearchFromStatus = "Готово";
     internal int TabSearchIndex;
+    internal int ChromeMenuSelection = -1;
     internal bool TabSearchNarrowed;
     internal string ReviewInput => fields.GetValueOrDefault("source-review", "");
     internal readonly HashSet<string> ExpandedProjectFolders = new(StringComparer.Ordinal);
@@ -121,29 +134,36 @@ internal sealed class LabWindow(string app, int number, int workspace)
     internal LabTab Tab => Tabs.Count == 0 ? null : Tabs[Math.Clamp(ActiveTab, 0, Tabs.Count - 1)];
     internal string Body { get => Tab?.Body ?? ""; set { if (Tab != null) Tab.Body = value; } }
     internal string Url => Tab?.Url ?? "";
+    internal LabTab EditorClosingTab => EditorClosingId == null ? null : Tabs.Find(tab => tab.Id == EditorClosingId);
     internal object Snapshot(bool active, LabEntry[] entries, IEnumerable<string> projectFiles, IEnumerable<string> changedFiles, IEnumerable<string> searchResults, string projectName, string projectRelative, string windowsPath = null, bool browserPractice = false, int projectRootDepth = 3,
         LabEntry[] explorerEntries = null, bool canUndoExplorer = false, bool explorerCanPaste = false, bool canPasteCell = false,
-        object tabSearch = null, object sourceReview = null, object sourceControl = null) => new { sourceControl, windowsPath, browserPractice, projectRootDepth, renamePath = RenamePath, tabSearch, sourceReview,
+        object tabSearch = null, object sourceReview = null, object sourceControl = null, object fileManager = null, object chromeMenu = null, bool examMode = false) => new { sourceControl, windowsPath, fileManager, browserPractice, projectRootDepth, renamePath = RenamePath, tabSearch, sourceReview, chromeMenu, creatingProjectFile = CircleNewFilePath != null, comparisonSplit = Split && CircleComparisonTab != null,
         explorerActions = App == "code", explorerEntries, canUndoExplorer, explorerCanPaste, expandedFolders = ExpandedProjectFolders, notebook = Tab?.Notebook?.Snapshot(canPasteCell), notebookDescription = Tab?.Notebook?.Describe(), syntax = App == "code" ? PythonHighlight.For(Body, Url) : [], projectFiles, changedFiles, searchResults, projectName, projectRelative, ProjectSearchQuery, Id, App, Title, Workspace, State, NormalSlot, canGoBack = App == "chrome" && Tab?.HistoryIndex > 0, canGoForward = App == "chrome" && Tab != null && Tab.HistoryIndex + 1 < Tab.History.Count, restoreState = MinimizedFrom, active, Folder, folderCanBack = FolderBack.Count != 0, folderCanForward = FolderForward.Count != 0, Item, Group, ImagePreview, otherTab = Tabs.Find(tab => tab.Id == OtherTab)?.Snapshot(App == "code"), View, Query, matches = Tab?.ExtraMatches.ToArray() ?? [], entries,
-        tabs = Tabs.Select(tab => tab.Snapshot()), ActiveTab, Url, Body, Focus, Input, HistorySearch, Find, Sidebar, Split, Status = StatusFor(entries), Zoom, Selected, Cursor, Anchor, Panel, bodyCursor = Tab?.Position.Caret ?? 0, bodyAnchor = Tab?.Position.Anchor ?? 0, OptionIndex, Bookmarks, savedBookmarks = SavedBookmarks.ToArray() };
+        tabs = Tabs.Select(tab => tab.Snapshot()), editorClose = EditorClosingTab is LabTab closing ? new { closing.Title, selected = EditorCloseSelection } : null,
+        ActiveTab, Url, Body, Focus, Input, HistorySearch, Find, Sidebar, SecondarySidebar, PanelMaximized, PickerMode, TerminalSessions, ActiveTerminalId, TerminalNotice, terminalTabs = TerminalTabs.Select(t => new { t.Id, t.Title, active = t.Id == ActiveTerminalId }), terminalCompletion = TerminalCandidates, Split, Status = examMode ? "" : StatusFor(entries), Zoom, Selected, Cursor, Anchor, Panel, bodyCursor = Tab?.Position.Caret ?? 0, bodyAnchor = Tab?.Position.Anchor ?? 0, OptionIndex, Bookmarks, savedBookmarks = SavedBookmarks.ToArray() };
     internal LabWindow Clone()
     {
         var copy = new LabWindow(App, int.Parse(Id[7..]), Workspace)
         {
             Activation = Activation, ShellInput = ShellInput, UntitledCount = UntitledCount, ImagePreview = ImagePreview, OtherTab = OtherTab, Group = Group, Folder = Folder, Item = Item, View = View, Query = Query, ProjectSearchQuery = ProjectSearchQuery, SearchIndex = SearchIndex, Title = Title, State = State, Focus = Focus, Input = Input, Find = Find, Status = Status,
             Sidebar = Sidebar, Split = Split, Panel = Panel, Bookmarks = Bookmarks, FileSearchReturnPath = FileSearchReturnPath,
-            SearchDraft = SearchDraft, SearchFrom = SearchFrom, SearchAnchor = SearchAnchor, SearchCaret = SearchCaret,
+            SearchDraft = SearchDraft, SearchFrom = SearchFrom, SearchAnchor = SearchAnchor, SearchCaret = SearchCaret, Completion = Completion,
             MinimizedFrom = MinimizedFrom, UntileTo = UntileTo,
-            ActiveTab = ActiveTab, Zoom = Zoom, OptionIndex = OptionIndex, PromptHistorySelection = PromptHistorySelection
+            ActiveTab = ActiveTab, Zoom = Zoom, OptionIndex = OptionIndex, PromptHistorySelection = PromptHistorySelection,
+            EditorClosingId = EditorClosingId, EditorCloseSelection = EditorCloseSelection
         };
         foreach (var jump in SymbolBack.Reverse()) copy.SymbolBack.Push(jump);
         copy.SymbolReferences = [.. SymbolReferences];
         copy.PendingSymbol = PendingSymbol;
         foreach (string path in FolderBack.Reverse()) copy.FolderBack.Push(path);
         foreach (string path in FolderForward.Reverse()) copy.FolderForward.Push(path);
-        copy.RenamePath = RenamePath; copy.PaletteFrom = PaletteFrom; copy.ExpandedProjectFolders.UnionWith(ExpandedProjectFolders);
+        copy.SecondarySidebar = SecondarySidebar; copy.PanelMaximized = PanelMaximized;
+        copy.TerminalTabs.AddRange(TerminalTabs); copy.TerminalOrdinal = TerminalOrdinal; copy.ActiveTerminalId = ActiveTerminalId; copy.TerminalNotice = TerminalNotice;
+        copy.PickerMode = PickerMode; copy.RenamePath = RenamePath; copy.PaletteFrom = PaletteFrom; copy.ExpandedProjectFolders.UnionWith(ExpandedProjectFolders);
+        copy.CircleNewFilePath = CircleNewFilePath; copy.CircleComparisonTab = CircleComparisonTab;
         copy.TabSearchFrom = TabSearchFrom; copy.TabSearchSelection = TabSearchSelection; copy.TabSearchFromStatus = TabSearchFromStatus;
         copy.TabSearchNarrowed = TabSearchNarrowed; copy.TabSearchIndex = TabSearchIndex;
+        copy.ChromeMenuSelection = ChromeMenuSelection;
         copy.Tabs.AddRange(Tabs.Select(tab => tab.Clone()));
         foreach (var tab in ClosedTabs.Reverse()) copy.ClosedTabs.Push(tab.Clone());
         foreach (var item in fields) copy.fields[item.Key] = item.Value;
@@ -165,7 +185,7 @@ internal sealed partial class LabScene
     internal string Clipboard { get => clipboard; set { clipboard = value; notebookClipboard = ""; } }
     internal bool Overview, Switcher, Screenshot, ScreenshotReady, ScreenshotCopied, ShowDesktop, LayoutIsVirtual;
     internal bool ReplayLegacyNavigation, ReplayLegacyLineEditing, ReplayLegacyQuickOpen, ReplayLegacyTerminalSearch, UseWindowsBindings;
-    internal bool GnomeWindows;
+    internal bool GnomeWindows, ReplayLegacyTerminalCompletion;
     internal const string GnomeNoteText = "gnome";
     private string GnomeCodeBody => NeutralWorkspace ? "# \nfrom tasks import add_task\n" : "# \nfrom src.spectrum import fft\n";
 
@@ -178,7 +198,25 @@ internal sealed partial class LabScene
         Open("chrome"); // Python documentation is the first tab by default.
     }
     internal string Search = "";
-    internal string TerminalInput { get => Active?.ShellInput ?? ""; set { if (Active != null) Active.ShellInput = value; } }
+    internal int OverviewIndex;
+    private static readonly (string Id, string Title, string Aliases)[] LauncherApps = [
+        ("chrome", "Google Chrome", "браузер хром chromium web browser"),
+        ("code", "Visual Studio Code", "код vscode редактор editor"),
+        ("terminal", "Терминал", "terminal console консоль shell bash"),
+        ("files", "Файлы", "files nautilus проводник folders папки")
+    ];
+    private LabEntry[] OverviewApps() => LauncherApps.Where(a => PickerMatches(Search, a.Id, a.Title, a.Aliases))
+        .Select(a => new LabEntry(a.Title, a.Id, "app")).ToArray();
+    internal string TerminalInput
+    {
+        get => Active?.ShellInput ?? "";
+        set
+        {
+            if (Active is not { } window) return;
+            window.ShellInput = value;
+            window.Completion = null;
+        }
+    }
     private int windowNumber;
     private readonly List<string> commands = [];
     private int commandIndex;
@@ -217,7 +255,11 @@ internal sealed partial class LabScene
 
     private LabScene(LabScene source)
     {
+        ReplayLegacyTerminalCompletion = source.ReplayLegacyTerminalCompletion;
         NeutralWorkspace = source.NeutralWorkspace;
+        CircleDesktop = source.CircleDesktop; StartQuery = source.StartQuery;
+        circleProjectLesson = source.circleProjectLesson; circleProjectOpened = source.circleProjectOpened;
+        expandedCircleProject = source.expandedCircleProject; circleLastOutput = source.circleLastOutput;
         guideExpected = source.guideExpected;
         journalCase = source.journalCase;
         tracebackCase = source.tracebackCase;
@@ -235,14 +277,14 @@ internal sealed partial class LabScene
         CloneDebugDay(source);
         CloneDiskCapacity(source);
         RestoreSourceFixture(source);
-        symbolWorkspace = source.symbolWorkspace;
+        symbolWorkspace = source.symbolWorkspace; RecordedNavigation = source.RecordedNavigation;
         SearchProjectRoot = source.SearchProjectRoot; ExactEdit = source.ExactEdit;
         foreach (var file in source.originalFiles) originalFiles[file.Key] = file.Value;
         Dock = [.. source.Dock]; LayoutKey = source.LayoutKey; SwitchTarget = source.SwitchTarget;
         Workspace = source.Workspace; WorkspaceCount = source.WorkspaceCount; Version = source.Version;
         Screenshots = source.Screenshots; Layout = source.Layout; clipboard = source.clipboard;
         notebookClipboard = source.notebookClipboard;
-        ActiveWindow = source.ActiveWindow; Overview = source.Overview; Switcher = source.Switcher;
+        ActiveWindow = source.ActiveWindow; OverviewIndex = source.OverviewIndex; Overview = source.Overview; Switcher = source.Switcher;
         Screenshot = source.Screenshot; ScreenshotReady = source.ScreenshotReady;
         ScreenshotCopied = source.ScreenshotCopied; ShowDesktop = source.ShowDesktop;
         UseWindowsBindings = source.UseWindowsBindings;
@@ -260,6 +302,8 @@ internal sealed partial class LabScene
         fileTransfer = source.fileTransfer; fileCut = source.fileCut; trashSequence = source.trashSequence;
         foreach (var item in source.trash) trash[item.Key] = item.Value;
         recentUrls.AddRange(source.recentUrls); downloads.AddRange(source.downloads);
+        recentFiles.AddRange(source.recentFiles);
+        GnomeDockUsed = source.GnomeDockUsed;
         commands.AddRange(source.commands); commandIndex = source.commandIndex;
         Windows.AddRange(source.Windows.Select(window => window.Clone()));
     }
@@ -297,9 +341,10 @@ internal sealed partial class LabScene
     internal void Activate(LabWindow window)
     {
         if (window == null) return;
+        if (Active is { } previous && previous != window) previous.ChromeMenuSelection = -1;
         window.Activation = Windows.Max(w => w.Activation) + 1;
         ActiveWindow = window.Id; Workspace = window.Workspace; ShowDesktop = Overview = false;
-        if (window.State == "minimized") window.State = GnomeWindows || WindowsDesktop ? window.MinimizedFrom : "normal";
+        if (window.State == "minimized") window.State = window.MinimizedFrom;
     }
 
     internal bool Has(string app) => Windows.Any(window => window.App == app);
@@ -311,28 +356,34 @@ internal sealed partial class LabScene
 
     internal bool Apply(string action)
     {
-        try { return ApplyCore(action); }
+        try
+        {
+            bool changed = ApplyCore(action);
+            if (changed && Active is { App: "code", Panel: true, Focus: "terminal" } w) EnsureEditorTerminal(w);
+            return changed;
+        }
         catch (ArgumentException error) { if (Active != null) Active.Status = error.Message; return false; }
     }
 
     private bool ApplyCore(string action)
     {
+        if (action.StartsWith("circle-", StringComparison.Ordinal)) return ApplyCircleProject(action);
         if (action.StartsWith("win-", StringComparison.Ordinal)) return ApplyWindowsAction(action);
         var window = Active;
         if (action.StartsWith("scm-", StringComparison.Ordinal))
         { bool applied = ApplyGitAction(window, action); if (applied) Version++; return applied; }
         if (ApplyNotebook(action, window) is bool notebookChanged) return notebookChanged;
-        if (ApplyNotebookPalette(action, window) is bool notebookCommand) return notebookCommand;
+        if (ApplyEditorPalette(action, window) is bool editorCommand) return editorCommand;
         if (ApplyDebugDayAction(action, window) is bool debug) return debug;
         bool changed = true;
         switch (action)
         {
-            case "overview": Overview = !Overview; Search = ""; break;
+            case "overview": Overview = !Overview; Search = ""; OverviewIndex = 0; break;
             case "switch-next": Switch(1); break;
             case "switch-prev": Switch(-1); break;
             case "switch-group-next": Switch(1, sameApp: true); break;
             case "switch-group-prev": Switch(-1, sameApp: true); break;
-            case "gnome-left-super": if (GnomePractice != "matebook") return false; Overview = !Overview; Search = ""; break;
+            case "gnome-left-super": if (GnomePractice != "matebook") return false; Overview = !Overview; Search = ""; OverviewIndex = 0; break;
             case "open-chrome": Ensure("chrome"); break;
             case "open-code": Ensure("code"); break;
             case "open-terminal": Ensure("terminal"); break;
@@ -447,18 +498,12 @@ internal sealed partial class LabScene
                 if (!browser && !code) return false;
                 string origin = window.Tab?.Id;
                 string name = code
-                    ? (CanCreateGuideNote(window) ? GuideNoteName : "notes-" + (++window.UntitledCount) + ".py")
+                    ? (CanCreateGuideNote(window) ? GuideNoteName : RecordedNavigation ? "Untitled-" + (++window.UntitledCount) : "notes-" + (++window.UntitledCount) + ".py")
                     : "";
                 window.Tabs.Add(browser ? new LabTab("Новая вкладка", "about:blank", "") : new LabTab(name, name, "") { Origin = origin });
                 window.ActiveTab = window.Tabs.Count - 1; window.Focus = browser ? "url" : "body"; window.Input = ""; window.Cursor = 0; break;
             case "close-tab":
-                if (window.Tabs.Count <= 1) return false;
-                var closing = window.Tab;
-                window.ClosedTabs.Push(closing); window.Tabs.RemoveAt(window.ActiveTab);
-                int parent = window.Tabs.FindIndex(t => t.Id == closing.Origin);
-                window.ActiveTab = parent >= 0 ? parent : Math.Min(window.ActiveTab, window.Tabs.Count - 1);
-                if (closing.Id == window.OtherTab) { window.Split = false; window.Group = 0; window.OtherTab = null; }
-                window.Focus = "body"; break;
+                return CloseTab(window, window.ActiveTab);
             case "restore-tab":
                 if (!window.ClosedTabs.TryPop(out var restored)) return false;
                 window.Tabs.Add(restored); window.ActiveTab = window.Tabs.Count - 1;
@@ -497,12 +542,14 @@ internal sealed partial class LabScene
                     ? "Сохранено в закладки: «" + window.Tab.Title + "». Открыть закладки: Ctrl+Shift+O."
                     : "Закладка сохранена"; break;
             case "bookmarks": window.Bookmarks = !window.Bookmarks; break;
+            case "secondary-sidebar": if (!code) return false; window.SecondarySidebar = !window.SecondarySidebar; break;
             case "sidebar": if (!code) return false; window.Sidebar = !window.Sidebar; if (!window.Sidebar) window.Focus = "body"; break;
             case "split":
                 if (!code) return false;
+                if (CanCreateCircleFile) window.CircleComparisonTab = window.Tab.Id;
                 window.OtherTab = window.Tab.Id; window.Split = true; window.Group = 1; window.Focus = "body"; break;
             case "quick-open":
-                if (!code) return false; window.Focus = "quick-open"; window.Cursor = 0; window.Input = ""; window.OptionIndex = 0; break;
+                if (!code) return false; window.PickerMode = "files"; window.Focus = "quick-open"; window.Cursor = 0; window.Input = ""; window.OptionIndex = 0; break;
             case "quick-next": case "quick-prev":
                 var options = Entries(window);
                 if (options.Length == 0 || options.Length == 1 && action == "quick-prev") return false;
@@ -510,8 +557,16 @@ internal sealed partial class LabScene
             case "quick-choose":
                 var chosen = Entries(window).ElementAtOrDefault(window.OptionIndex);
                 if (chosen == null) return false;
+                if (CirclePicker) return ApplyCircleProject(CircleFolderPicker ? "circle-folder-open" : "circle-project-open");
+                if (window.PickerMode == "terminal-list") return EditorTerminalAction("select", chosen.Path);
+                if (OpenEditorPicker(window))
+                {
+                    int tabIndex = window.Tabs.FindIndex(tab => tab.Id == chosen.Path);
+                    if (tabIndex < 0) return false;
+                    window.ActiveTab = tabIndex; window.Focus = "body"; break;
+                }
                 OpenDocument(chosen.Path); break;
-            case "palette": if (!code) return false; window.PaletteFrom = window.Focus; window.Focus = "palette"; window.Cursor = 0; window.Input = ""; window.OptionIndex = 0; break;
+            case "palette": if (!code) return false; window.TerminalNotice = ""; window.PaletteFrom = window.Focus; window.Focus = "palette"; window.Cursor = 0; window.Input = ""; window.OptionIndex = 0; break;
             case "palette-next": case "palette-prev":
                 if (!code || window.Focus != "palette") return false;
                 if (BrowserPracticeActive) return false; // Git: Clone is the sole command here.
@@ -532,17 +587,20 @@ internal sealed partial class LabScene
             case "project-search": if (!code) return false; window.View = "project-search"; window.Sidebar = true; window.Focus = "project-search"; window.Input = ""; window.Cursor = 0; window.OptionIndex = 0; break;
             case "panel":
                 window.Panel = !window.Panel;
-                if (!window.Panel && window.Focus == "terminal") window.Focus = "body";
+                if (window.Panel && !DiagnosticWorkspace) EnsureEditorTerminal(window);
+                if (RecordedNavigation) window.Focus = window.Panel ? "terminal" : "body";
+                else if (!window.Panel && window.Focus == "terminal") window.Focus = "body";
                 break;
             case "extensions": window.View = "extensions"; window.Sidebar = true; window.Focus = "extensions"; break;
             case "terminal-toggle":
                 window.Panel = window.Focus != "terminal";
+                if (window.Panel) EnsureEditorTerminal(window);
                 window.Focus = window.Panel ? "terminal" : "body"; break;
             case "select-line":
                 int first = LineStart(window.Body, window.Start);
                 int last = LineEnd(window.Body, window.End);
                 window.Select(first, Math.Min(window.Body.Length, last + 1)); break;
-            case "save": if (!code || window.Tab == null) return false; Terminal.StoreFile(EditorPath(window.Tab), window.Body); window.Tab.SavedBody = window.Body; AfterNotebookSave(window); window.Status = "Файл «" + window.Tab.Title + "» сохранён"; break;
+            case "save": if (!code || window.Tab == null) return false; SaveEditorTab(window, window.Tab); break;
             case "select-all": window.Selected = true; break;
             case "terminal-copy":
                 if (!window.Selected) return false;
@@ -685,6 +743,7 @@ internal sealed partial class LabScene
         else if (w.Focus != "body")
         {
             w.Input = updated;
+            if (w.Focus is "palette" or "quick-open" or "symbols") w.OptionIndex = 0;
             if (w.Focus == "scm-message") gitMessage = updated;
             if (w.Focus == "history" && OnChromeHistory(w)) { w.Item = -1; w.PromptHistorySelection = false; }
             if (w.Focus == "tab-search") w.TabSearchIndex = 0;
@@ -748,13 +807,16 @@ internal sealed partial class LabScene
     {
         if (Overview)
         {
-            if (key == "Enter")
+            if (key is "Enter" or "Up" or "Down")
             {
-                string name = Search.ToLowerInvariant().Trim();
-                string app = name.Contains("chrome") || name.Contains("хром") ? "chrome" : name.Contains("code") || name.Contains("код") ? "code" : name.Contains("terminal") || name.Contains("терминал") ? "terminal" : name.Contains("files") || name.Contains("файл") ? "files" : "";
-                if (app.Length == 0) return false;
-                Ensure(app); Search = ""; Overview = false; Version++; return true;
+                var apps = OverviewApps();
+                if (apps.Length == 0 || Search.Length == 0) return false;
+                if (key == "Enter")
+                { Ensure(apps[Math.Clamp(OverviewIndex, 0, apps.Length - 1)].Path); Search = ""; Overview = false; }
+                else OverviewIndex = (OverviewIndex + (key == "Up" ? apps.Length - 1 : 1)) % apps.Length;
+                Version++; return true;
             }
+            OverviewIndex = 0;
             if (key == "Backspace") Search = Erase(Search, Search.Length, key, out _);
             else if (text.Length > 0 && text.All(c => !char.IsControl(c))) Search += text;
             else return false;
@@ -776,6 +838,7 @@ internal sealed partial class LabScene
         }
         if (window.App == "files" && window.Focus == "file-results" || window.Focus is "scm-menu" or "changes") return false;
         bool terminal = window.App == "terminal" || window.Focus == "terminal";
+        if (key != "Tab") window.Completion = null;
         if (window.Focus == "reverse-search")
         {
             if (!ReplayLegacyTerminalSearch) return SearchTerminalInput(window, key, text);
@@ -885,6 +948,7 @@ internal sealed partial class LabScene
         if (terminal && key is "Up" or "Down") return Apply(key == "Up" ? "terminal-history-up" : "terminal-history-down");
         if (terminal && key == "Tab")
         {
+            if (!ReplayLegacyTerminalCompletion) return CompleteTerminalLine(window, extend);
             int caret = Math.Clamp(window.Cursor, 0, TerminalInput.Length);
             string last = TerminalInput[..caret].Split(' ').Last();
             string[] options = Terminal.Complete(last);
@@ -1030,9 +1094,10 @@ internal sealed partial class LabScene
         tab.Position = new();
     }
 
-    internal object Snapshot() => new { Workspace, WorkspaceCount, Overview, Switcher, SwitchTarget, switchChoices = GnomePractice == "same-app" || WindowsDesktop ? SwitchChoices : [],
-        desktopStyle = WindowsDesktop || Terminal.IsPowerShell ? "win10" : "ubuntu", DesktopOverlay, DesktopOverlaySelection, DesktopOverlayWindows,
-        desktopStartApps = WindowsDesktop ? WindowsStartApps : [], Dock, Layout, ActiveWindow, GnomeWindows, GnomePractice, DebugDay,
-        windows = Windows.Select(WindowSnapshot), terminal = Terminal.Snapshot(), terminalInput = TerminalInput,
-        Clipboard, clipboardMime = ClipboardImage == null ? "text/plain" : "image/png", Screenshot, ScreenshotReady, ScreenshotCopied, Screenshots, ShowDesktop, Search, LayoutIsVirtual, Version, DiagnosticWorkspace, DiagnosticProblemCount };
+    internal object Snapshot(bool windowsStyle = false, bool editorControlsLocked = false, bool examMode = false) => new { Workspace, WorkspaceCount, Overview, Switcher, SwitchTarget, switchChoices = SwitchChoices, OverviewIndex, overviewApps = Overview && Search.Length > 0 ? OverviewApps() : [],
+        desktopStyle = windowsStyle || WindowsDesktop || Terminal.IsPowerShell ? "win10" : "ubuntu", DesktopOverlay, DesktopOverlaySelection, DesktopOverlayWindows,
+        startApps = VisibleStartApps, StartQuery, desktopStartApps = WindowsDesktop ? VisibleStartApps : [], Dock,
+        gnomeDockTargets = Dock.Where(IsGnomeDockTarget), Layout, ActiveWindow, GnomeWindows, GnomePractice, DebugDay, circleProject = CircleProjectSnapshot(),
+        windows = Windows.Select(window => WindowSnapshot(window, examMode)), terminal = Terminal.Snapshot(), terminalInput = TerminalInput, editorControlsLocked, examMode,
+        RecordedNavigation, Clipboard, clipboardMime = ClipboardImage == null ? "text/plain" : "image/png", Screenshot, ScreenshotReady, ScreenshotCopied, Screenshots, ShowDesktop, Search, LayoutIsVirtual, Version, DiagnosticWorkspace, DiagnosticProblemCount };
 }

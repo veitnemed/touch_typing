@@ -49,8 +49,6 @@ internal sealed partial class MixedTypingRun
         "Ctrl+F", "Ctrl+Y", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+T",
         "Ctrl+Left", "Ctrl+Right", "Ctrl+Backspace", "Ctrl+Delete", "Shift+Home", "Shift+End"];
     private static readonly string[] MoreCommands = ["Ctrl+Shift+P", "Ctrl+Enter", "Ctrl+P", "Ctrl+F", "F3", "Shift+F3", "F12", "Ctrl+2", "Alt+Left"];
-    private static readonly string[] RussianWords = ["отчёт", "готово", "этап", "смета", "итог", "план", "срок", "файл", "задача", "смена", "строка"];
-    private static readonly string[] EnglishWords = ["report", "total", "ready", "plan", "item", "batch", "draft", "file", "row", "task", "order", "stock"];
 
     internal readonly string Mode, Title, StartLayout;
     internal readonly int Level, TimeLimit, Cycles;
@@ -72,16 +70,18 @@ internal sealed partial class MixedTypingRun
     internal bool PhysicalHands { get; set; }
     private string handHint = "";
     internal bool WindowsLabels { get; private set; }
-    private bool saved;
+    private bool saved, paused;
+    internal ExamHintBudget Exam { get; private set; }
     internal string AttemptId { get; } = Guid.NewGuid().ToString("N");
     internal int Position { get; private set; }
     internal int Errors { get; private set; }
     internal bool IsInfinite => Cycles == 0;
     internal int? PlannedUnits => IsInfinite ? null : plan.Count;
     internal bool Completed => !IsInfinite && Position >= plan.Count;
-    internal bool Finished => Completed || (TimeLimit > 0 && Seconds >= TimeLimit);
-    internal bool Running => watch.IsRunning && !Finished;
-    internal bool CanSave => !saved && (Position > 0 || Errors > 0);
+    internal bool Finished => Completed || Exam?.Failed == true || (TimeLimit > 0 && Seconds >= TimeLimit);
+    internal bool Running => !paused && !saved && !Finished;
+    private bool WaitingForInput => Position == 0 && Errors == 0 && priorSeconds == 0;
+    internal bool CanSave => !saved && (Exam == null || Finished) && (Position > 0 || Errors > 0);
     internal bool LastCorrect { get; private set; } = true;
     internal bool ConsumePhysical { get; private set; }
     internal double Seconds => TimeLimit > 0 ? Math.Min(TimeLimit, priorSeconds + watch.Elapsed.TotalSeconds) : priorSeconds + watch.Elapsed.TotalSeconds;
@@ -107,10 +107,11 @@ internal sealed partial class MixedTypingRun
         if (Guid.TryParseExact(attemptId, "N", out _)) AttemptId = attemptId;
         mistakes = previousMistakes == null ? [] : new(previousMistakes);
         while (cycleIndex < lengths.Length - 1 && Position >= cycleStart + lengths[cycleIndex]) cycleStart += lengths[cycleIndex++];
-        if (!Finished) watch.Start();
+        Resume();
     }
 
-    internal static MixedTypingRun Create(string mode, string layout, int level, int seconds, int cycles, bool infinite, Random random, string rightAltMode = "alt", bool windows = false)
+    internal static MixedTypingRun Create(string mode, string layout, int level, int seconds, int cycles, bool infinite, Random random,
+        string rightAltMode = "alt", bool windows = false, bool examMode = false)
     {
         if (!Modes.TryGetValue(mode, out string title)) throw new ArgumentException("Выберите режим практики.");
         layout = layout == "RU" ? "RU" : "EN"; level = Math.Clamp(level, 0, 2);
@@ -119,11 +120,12 @@ internal sealed partial class MixedTypingRun
             string[] commands = [.. SystemCommon, .. windows ? SystemWindows : SystemUbuntu];
             var plan = Enumerable.Range(0, 4).SelectMany(_ => commands.OrderBy(_ => random.Next()))
                 .Select(key => new TypingAtom("command", key, layout)).ToArray();
-            return new(mode, title, layout, 0, 0, false, [plan], random);
+            return new(mode, title, layout, 0, 0, false, [plan], random) { Exam = examMode ? new ExamHintBudget() : null };
         }
+        if (examMode) infinite = false;
         var plans = Enumerable.Range(0, infinite ? 1 : Math.Clamp(cycles, 1, 5))
             .Select(_ => (IReadOnlyList<TypingAtom>)Generate(mode, layout, level, random, rightAltMode)).ToArray();
-        return new(mode, title, layout, level, seconds, infinite, plans, random);
+        return new(mode, title, layout, level, seconds, infinite, plans, random) { Exam = examMode ? new ExamHintBudget() : null };
     }
 
     internal static MixedTypingRun FromPlan(string mode, string title, IReadOnlyList<TypingAtom> units,
@@ -160,7 +162,6 @@ internal sealed partial class MixedTypingRun
         while (atoms.Count < goal)
         {
             string lang = (i % 2 == 0 || mode is "TopRow" or "Digits") ? firstLayout : (firstLayout == "RU" ? "EN" : "RU");
-            string[] words = lang == "RU" ? RussianWords : EnglishWords;
             if (mode == "Digits") Text(random.Next(10).ToString(System.Globalization.CultureInfo.InvariantCulture), lang);
             else if (mode == "TopRow")
             {
@@ -175,8 +176,7 @@ internal sealed partial class MixedTypingRun
             {
                 if (mode != "Hotkeys")
                 {
-                    var num = random.Next(1, level == 0 ? 30 : level == 1 ? 300 : 10000);
-                    Text(words[random.Next(words.Length)] + " " + num.ToString(System.Globalization.CultureInfo.InvariantCulture), lang);
+                    Text(TypingMaterial.NumberPhrase(random, lang, level), lang);
                     if (mode == "WordsDigitsHotkeys" && i % 3 == 1)
                         Text(lang == "RU" ? "№" : "#", lang);
                     Text(" ", lang);
@@ -195,13 +195,20 @@ internal sealed partial class MixedTypingRun
     internal void SetLayoutBindings(params string[] bindings) => layoutBindings = bindings
         .Where(b => Gesture.TryParse(b, out var g) && g.Chords.Length == 1)
         .Select(b => Gesture.Parse(b).Chords[0]).ToArray();
-    internal void Pause() { watch.Stop(); held.Clear(); consumedTriggers.Clear(); ConsumePhysical = false; }
-    internal void Resume() { if (!saved && !Finished) watch.Start(); }
+    internal void Pause() { paused = true; watch.Stop(); held.Clear(); consumedTriggers.Clear(); ConsumePhysical = false; }
+    internal void Resume()
+    {
+        if (saved || Finished) return;
+        paused = false;
+        if (!WaitingForInput) watch.Start();
+    }
     internal void Saved() => saved = true;
 
     internal void Enter(string text)
     {
         if (!Running || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
+        if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return;
+        if (Exam != null && text[0] == '\b') return;
         if (consumedTriggers.Count > 0 || held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super")) return;
         var target = Expected;
         // Physical events are the only way to enter or miss a command. Its
@@ -267,15 +274,20 @@ internal sealed partial class MixedTypingRun
 
     private void Miss()
     {
+        if (WaitingForInput) watch.Start();
         handHint = "";
         var atom = Expected;
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
         Errors++; LastCorrect = false;
+        Exam?.Reject();
+        if (Finished) watch.Stop();
     }
     private void Advance()
     {
+        if (WaitingForInput) watch.Start();
         handHint = "";
         Position++; LastCorrect = true;
+        Exam?.Advance();
         if (Completed) { watch.Stop(); return; }
         if (IsInfinite && Position == absoluteOffset + plan.Count)
         {
@@ -289,6 +301,7 @@ internal sealed partial class MixedTypingRun
     internal object State(string nativeLayout)
     {
         var atom = Expected;
+        bool showGuide = Exam == null || Exam.Revealed;
         var preferred = atom?.Layout == "RU" ? Layout.Russian : Layout.English;
         KeyHint hint = atom != null && !atom.Command ? TypingKeyboard.Hint(atom.Value[0], preferred) : null;
         string key = atom == null ? "" : atom.Command ? atom.Chord.Trigger ?? "" : hint == null ? "" : ShortcutCatalog.KeyName(hint.Cap);
@@ -315,24 +328,36 @@ internal sealed partial class MixedTypingRun
         if (PhysicalHands && atom?.Command == true && (atom.Chord.Trigger != null || atom.Chord.Modifiers.Length > 1) &&
             (rightAltMode == "alt" || !atom.Chord.Modifiers.Contains("RAlt")))
             expectedNote = (expectedNote + " " + ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(atom.Chord, rightAltMode == "alt", paired: paired))).Trim();
+        string Display(TypingAtom item, bool isCurrent) => Exam != null && item.Command && !(isCurrent && showGuide)
+            ? "⟦Действие⟧" : item.DisplayFor(WindowsLabels);
         int visibleIndex = Position - absoluteOffset;
-        string before = (IsInfinite && visibleIndex < 9 ? carry : "") + string.Concat(plan.Take(visibleIndex).TakeLast(18).Select(a => a.DisplayFor(WindowsLabels)));
-        string after = string.Concat(plan.Skip(visibleIndex).Take(75).Select(a => a.DisplayFor(WindowsLabels)));
-        var errors = Mistakes.GroupBy(kv => kv.Key.LabelFor(WindowsLabels)).Select(g => new { key = g.Key, count = g.Sum(kv => kv.Value) }).OrderByDescending(a => a.count).ThenBy(a => a.key).ToArray();
+        string before = (IsInfinite && visibleIndex < 9 ? carry : "") + string.Concat(plan.Take(visibleIndex).TakeLast(18).Select(a => Display(a, false)));
+        string after = string.Concat(plan.Skip(visibleIndex).Take(75).Select((a, i) => Display(a, i == 0)));
+        var errors = Mistakes.Where(kv => Exam == null || !kv.Key.Command).GroupBy(kv => kv.Key.LabelFor(WindowsLabels))
+            .Select(g => new { key = g.Key, count = g.Sum(kv => kv.Value) }).OrderByDescending(a => a.count).ThenBy(a => a.key).ToArray();
+        double elapsed = Seconds;
+        double cpm = elapsed > 0 && (elapsed >= 1 || Finished) ? 60d * Position / elapsed : 0;
         return new {
-            id = AttemptId, infinite = IsInfinite, completedPlan = Completed, title = Title, source = "", mode = Mode, typedActions = true, requiresSystemCapture = Mode == SystemMode, expectedKind = atom?.Kind ?? "", expectedKeys = targets.Select(k => k.Key).ToArray(),
-            expectedTargets = targets.Select(k => new { key = k.Key, finger = k.Finger }).ToArray(), expectedNote, handHint,
-            expected = atom == null ? "" : atom.Command ? atom.Value : CodeText.Display(atom.Value[0]),
+            id = AttemptId, infinite = IsInfinite, completedPlan = Completed, title = Title, source = "", mode = Mode, typedActions = true, requiresSystemCapture = Mode == SystemMode, expectedKind = atom?.Kind ?? "",
+            expectedKeys = showGuide ? targets.Select(k => k.Key).ToArray() : [],
+            expectedTargets = (showGuide ? targets : []).Select(k => new { key = k.Key, finger = k.Finger }).ToArray(),
+            expectedNote = showGuide ? expectedNote : "", handHint = showGuide ? handHint : "",
+            expected = atom == null ? "" : atom.Command ? showGuide ? atom.Value : ExamCommand(atom.Value) : CodeText.Display(atom.Value[0]),
+            examMode = Exam != null, isExam = Exam != null, examPassed = Exam != null && Completed && !Exam.Failed,
+            examFailed = Exam != null && Finished && (!Completed || Exam.Failed), examAction = Exam != null && atom?.Command == true ? ExamCommand(atom.Value) : "",
+            examHint = Exam?.Revealed == true, examStepErrors = Exam?.StepErrors ?? 0, examHintsUsed = Exam?.HintsUsed ?? 0,
+            examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,
             // Ribbon: command label is an atomic unit, not the sequence of characters C,t,r,l,+,...
-            expectedDisplay = atom?.DisplayFor(WindowsLabels) ?? "", before, after,
-            wantedLayout = atom?.Layout ?? StartLayout, key, modifier, finger = key == "" ? (int?)null : ShortcutCatalog.Finger(key),
+            expectedDisplay = atom == null ? "" : Display(atom, true), before, after,
+            wantedLayout = atom?.Layout ?? StartLayout, key = showGuide ? key : "", modifier = showGuide ? modifier : "",
+            finger = !showGuide || key == "" ? (int?)null : ShortcutCatalog.Finger(key),
             held = held.ToArray(), consumePhysical = ConsumePhysical, written = "", weak = (string)null,
             count = Position, progressDone = Position, progressTotal = PlannedUnits, progressVisible = !IsInfinite,
             progressFraction = PlannedUnits is int total ? (double)Position / total : (double?)null,
             fragmentProgress = !IsInfinite ? (double)Position / plan.Count : 0d, cycle = cycleIndex + 1, cycles = Cycles,
             cycleLengths = IsInfinite ? Array.Empty<int>() : lengths, level = Level,
-            errors = Errors, accuracy = Accuracy, accuracyLabel = TypingPrecision.Label(Position, Errors), cpm = Seconds > 0 ? Math.Round(60 * Position / Seconds) : 0, wpm = Seconds > 0 ? Math.Round(12 * Position / Seconds) : 0,
-            seconds = (int)Seconds, timeLimit = TimeLimit, topMistakes = errors, running = Running, finished = Finished,
+            errors = Errors, accuracy = Accuracy, accuracyLabel = TypingPrecision.Label(Position, Errors), cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5),
+            seconds = (int)elapsed, timeLimit = TimeLimit, topMistakes = errors, running = Running, waitingForInput = WaitingForInput, finished = Finished,
             correct = LastCorrect, round = 0, rounds = 0, lesson = (string)null
         };
     }
@@ -341,6 +366,33 @@ internal sealed partial class MixedTypingRun
 
     internal TypingResult MakeResult(DateTime now) => new() {
         Date = now, Lesson = Title, Task = Mode, Activity = "TypingPractice", Count = Position, Errors = Errors,
-        Seconds = Seconds, Language = StartLayout, Completed = Completed || (IsInfinite && TimeLimit > 0 && Finished)
+        Seconds = Seconds, Language = StartLayout, Completed = Completed || (IsInfinite && TimeLimit > 0 && Finished),
+        IsExam = Exam != null, Qualified = Exam != null && Completed && !Exam.Failed,
+        ExamFailed = Exam != null && (!Completed || Exam.Failed), ExamHintsUsed = Exam?.HintsUsed ?? 0
+    };
+
+    private static string ExamCommand(string gesture) => gesture switch
+    {
+        "Ctrl+C" => "Скопируйте выделение", "Ctrl+V" => "Вставьте из буфера", "Ctrl+X" => "Вырежьте выделение",
+        "Ctrl+Z" => "Отмените правку", "Ctrl+Y" => "Верните отменённую правку", "Ctrl+S" => "Сохраните файл",
+        "Ctrl+A" => "Выделите всё", "F2" => "Переименуйте выбранный объект", "Ctrl+F" => "Откройте поиск",
+        "F3" => "Перейдите к следующему совпадению", "Shift+F3" => "Перейдите к предыдущему совпадению",
+        "Ctrl+T" => "Откройте новую вкладку", "Ctrl+W" => "Закройте текущую вкладку", "Ctrl+Shift+T" => "Верните закрытую вкладку",
+        "Ctrl+Left" => "Перейдите на слово влево", "Ctrl+Right" => "Перейдите на слово вправо",
+        "Ctrl+Backspace" => "Удалите слово слева", "Ctrl+Delete" => "Удалите слово справа",
+        "Shift+Left" => "Выделите знак слева", "Shift+Right" => "Выделите знак справа",
+        "Shift+Home" => "Выделите текст до начала строки", "Shift+End" => "Выделите текст до конца строки",
+        "Ctrl+Shift+P" => "Откройте палитру команд", "Ctrl+Enter" => "Вставьте строку ниже",
+        "Ctrl+P" => "Откройте быстрый поиск файла", "F12" => "Перейдите к определению", "Ctrl+2" => "Перейдите во вторую группу редактора",
+        "Alt+Left" or "LAlt+Left" => "Вернитесь назад по истории", "Alt+Right" or "LAlt+Right" => "Перейдите вперёд по истории",
+        "Alt+Home" => "Откройте домашнюю страницу", "RAlt+D" => "Перейдите в адресную строку правой рукой",
+        "RAlt" => "Нажмите правый модификатор рядом с пробелом", "Shift+Tab" => "Верните фокус к предыдущему элементу",
+        "Alt+Down" => "Переместите строку вниз", "Alt+Tab" => "Переключитесь на другое окно",
+        "Super+Left" => "Закрепите окно слева", "Super+Right" => "Закрепите окно справа", "Super+Up" => "Разверните окно",
+        "Super+E" => "Откройте Проводник", "Super+D" => "Покажите рабочий стол", "Super+I" => "Откройте параметры системы",
+        "Alt+Super+1" => "Откройте список действий первого приложения на панели задач",
+        "Super+PageUp" => "Перейдите на предыдущий рабочий стол", "Super+PageDown" => "Перейдите на следующий рабочий стол",
+        "Super+A" => "Откройте список приложений", "Shift+Super+PageDown" => "Перенесите окно на следующий рабочий стол",
+        _ => "Выполните учебное действие"
     };
 }

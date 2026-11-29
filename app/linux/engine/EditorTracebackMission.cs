@@ -47,7 +47,7 @@ internal sealed partial class LabScene
         code.ClosedTabs.Clear();
         OpenDocument(fixture.Path);
         code.Focus = "body";
-        code.Panel = true;
+        code.Panel = true; EnsureEditorTerminal(code);
         code.Status = "Запуск завершился ошибкой. Перейдите к строке, указанной в терминале.";
     }
 

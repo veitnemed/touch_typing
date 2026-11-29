@@ -11,6 +11,10 @@ namespace TouchTypingStudio;
 internal sealed class ClassicTypingPlan
 {
     internal const int MinUnits = 350, MaxUnits = 550, MaxCycles = 5;
+    // Curriculum rounds have authored boundaries; free practice uses a character budget.
+    internal const int MaxLessonUnits = 4000;
+    internal static (int Min, int Max) CycleBounds(bool wholeLesson) =>
+        wholeLesson ? (1, MaxLessonUnits) : (MinUnits, MaxUnits);
     private readonly string[][] cycles;
     internal int[] Lengths { get; }
     internal int Total { get; }
@@ -24,15 +28,19 @@ internal sealed class ClassicTypingPlan
     internal string Prefix { get; private set; } = "";
     internal TypingAttempt Attempt { get; private set; }
     internal bool Finished => cycle == cycles.Length - 1 && fragment == cycles[cycle].Length - 1 && Attempt.Finished;
+    internal IEnumerable<TypingAttempt> CompletedAttempts => Finished ? completed.Append(Attempt) : completed;
 
-    internal ClassicTypingPlan(string[][] material)
+    internal ClassicTypingPlan(string[][] material, bool wholeLesson = false)
     {
         if (material == null || material.Length is < 1 or > MaxCycles) throw InvalidDraft();
+        var bounds = CycleBounds(wholeLesson);
         foreach (var segment in material)
         {
-            if (segment == null || segment.Length is < 1 or > MaxUnits ||
-                segment.Any(s => string.IsNullOrEmpty(s) || s.Length > MaxUnits) ||
-                segment.Sum(s => s.Length) is < MinUnits or > MaxUnits)
+            if (segment == null || segment.Length is < 1 or > MaxUnits || (wholeLesson && segment.Length != 1) ||
+                segment.Any(s => string.IsNullOrEmpty(s) || s.Length > bounds.Max))
+                throw InvalidDraft();
+            int length = segment.Sum(s => s.Length);
+            if (length < bounds.Min || length > bounds.Max)
                 throw InvalidDraft();
         }
         cycles = material;
@@ -138,10 +146,10 @@ internal sealed class ClassicTypingPlan
     internal ClassicPlanCheckpoint Checkpoint() => new(cycles,
         completed.Append(Attempt).Select(t => t.Draft(null, 0)).ToArray());
 
-    internal static ClassicTypingPlan Restore(ClassicPlanCheckpoint data)
+    internal static ClassicTypingPlan Restore(ClassicPlanCheckpoint data, bool wholeLesson = false)
     {
         if (data == null) throw InvalidDraft();
-        var plan = new ClassicTypingPlan(data.Cycles);
+        var plan = new ClassicTypingPlan(data.Cycles, wholeLesson);
         if (data.Attempts == null || data.Attempts.Length == 0 || data.Attempts.Length > data.Cycles.Sum(c => c.Length)) throw InvalidDraft();
         foreach (var (d, i) in data.Attempts.Select((d, i) => (d, i)))
         {
@@ -170,4 +178,4 @@ internal sealed class ClassicTypingPlan
 internal sealed record ClassicPlanCheckpoint(string[][] Cycles, TypingDraft[] Attempts);
 internal sealed record ClassicRunCheckpoint(string Format, string Id, string Mode, string Title, string Source,
     int Level, int Round, int TimeLimit, string Kind, int Cycle, int Cycles, int Done, int Total,
-    ClassicPlanCheckpoint Plan, string RecordMaterial = null);
+    ClassicPlanCheckpoint Plan, string RecordMaterial = null, int? GeneratedRoundLength = null);

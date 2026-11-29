@@ -22,6 +22,7 @@ namespace TouchTypingStudio
         {
             AtlasAndCampaign();
             MotorAndDraft();
+            FreshCourseAttempts();
             StoreCompatibility();
             ExerciseModes();
             RandomPythonDrills();
@@ -54,6 +55,26 @@ namespace TouchTypingStudio
         }
 
 #endif
+
+        private static void FreshCourseAttempts()
+        {
+            foreach (var lesson in Lessons.All)
+            {
+                var texts = new HashSet<string>();
+                int round = 0;
+                for (int seed = 10; seed < 20; seed++)
+                    texts.Add(lesson.PracticeText(new Random(seed), ref round, null));
+                Check(texts.Count == 10, "Fresh variants in legacy lesson " + lesson.Id);
+                var saved = new TypingDraft { Lesson = lesson.Id, Target = texts.First(), Variant = 0, Position = 1 };
+                round = 1;
+                Check(lesson.PracticeText(new Random(21), ref round, saved) == saved.Target && round == 0,
+                    "Restore generated lesson without changing its text: " + lesson.Id);
+                saved.Target = lesson.Rounds[1];
+                saved.Variant = 1;
+                Check(lesson.PracticeText(new Random(22), ref round, saved) == saved.Target && round == 1,
+                    "Restore authored lesson from a previous version: " + lesson.Id);
+            }
+        }
 
         private static void PracticeRecordThreshold()
         {

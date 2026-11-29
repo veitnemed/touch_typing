@@ -31,6 +31,8 @@ internal static partial class LiveUiSmoke
         if (owner != (uint)app.Id) throw new InvalidOperationException("Layout target is not the QA application.");
         SetNativeLessonLayout(thread, "00000409", 0x0409);
         Invoke("ReferenceNav-learn");
+        Until(delegate { return Visible("TypingCatalog-free"); }, "practice tabs");
+        Invoke("TypingCatalog-free");
         Until(delegate { return Visible("TypingStart"); }, "ordinary typing catalog");
     }
 

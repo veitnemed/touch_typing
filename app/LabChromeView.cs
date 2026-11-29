@@ -41,12 +41,12 @@ namespace TouchTypingStudio
         private void DrawChromeMark(string kind, double x, double y, double size, string tint, string background = ChromeStrap)
         {
             double scale = size/16;
-            var fill = Ui.Brush(tint);
+            var fill = SceneInk(tint);
             var pen = new Pen(fill, 1.5*scale) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             Func<double,double,Point> position = (px, py) => new Point(x+px*scale, y+py*scale);
             Action<double,double,double,Brush> disk = (px,py,r,brush) => context.DrawEllipse(brush,null,position(px,py),r*scale,r*scale);
             Action<double,double,double> ring = (px,py,r) => {
-                disk(px,py,r,fill); disk(px,py,r-1.5,Ui.Brush(background));
+                disk(px,py,r,fill); disk(px,py,r-1.5,SceneFill(background));
             };
             double[][] contours = new double[0][];
             switch (kind)
@@ -96,8 +96,8 @@ namespace TouchTypingStudio
                     context.DrawLine(pen,position(path[index-2],path[index-1]),position(path[index],path[index+1]));
             if (kind == "sliders")
             {
-                disk(6,5,2.3,fill); disk(6,5,1,Ui.Brush(background));
-                disk(11,11,2.3,fill); disk(11,11,1,Ui.Brush(background));
+                disk(6,5,2.3,fill); disk(6,5,1,SceneFill(background));
+                disk(11,11,2.3,fill); disk(11,11,1,SceneFill(background));
             }
         }
 
@@ -235,23 +235,25 @@ namespace TouchTypingStudio
                 Rounded(w-104*unit,nav+5*unit,70*unit,34*unit,ChromePill,17*unit);
                 Text("Учебный",w-96*unit,nav+13*unit,12*unit,ChromeText,58*unit);
             }
+            AddChromeSurfaceHit(window,new Rect(w-30*unit,nav+4*unit,26*unit,34*unit),"menu","Меню браузера · Alt+F");
             DrawChromeMark("more",w-24*unit,nav+12*unit,16*unit,ChromeIcon);
 
             double top = nav+navHeight;
             if (window.B("bookmarks"))
             {
                 Rectangle(0,top,w,booksHeight,ChromeStrap);
-                DrawChromeMark("apps",12*unit,top+11*unit,15*unit,"#B8BABC");
-                Rectangle(42*unit,top+10*unit,1,16*unit,"#686868");
-                double px = 58*unit;
+                double px = 12*unit;
                 var entries = window.Items("entries").ToArray();
-                foreach (string bookmark in saved)
+                for (int i = 0; i < saved.Length; i++)
                 {
                     if (px >= w-152*unit) break;
+                    string bookmark = saved[i];
                     string caption = BrowserBookmarkTitle(bookmark,tabs,entries);
                     double bw = Math.Min(212*unit,Math.Min(MeasureSceneText(caption,13*unit)+28*unit,w-148*unit-px));
                     DrawChromeSiteMark(bookmark,px,top+11*unit,15*unit,ChromeIcon,ChromeStrap);
                     Text(caption,px+21*unit,top+10*unit,13*unit,"#EEEEEE",Math.Max(1,bw-21*unit));
+                    AddChromeSurfaceHit(window,new Rect(px-3*unit,top+3*unit,bw+6*unit,booksHeight-6*unit),
+                        "saved-bookmark","Открыть закладку: " + caption,i);
                     px += bw+8*unit;
                 }
                 if (w>=345)
@@ -259,11 +261,59 @@ namespace TouchTypingStudio
                     Rectangle(w-151*unit,top+10*unit,1,16*unit,"#686868");
                     DrawChromeMark("folder",w-135*unit,top+10*unit,17*unit,ChromeIcon);
                     Text("Все закладки",w-112*unit,top+9*unit,13*unit,"#EEEEEE",108*unit);
+                    AddChromeSurfaceHit(window,new Rect(w-146*unit,top+3*unit,143*unit,booksHeight-6*unit),
+                        "bookmark-manager","Все закладки · Ctrl+Shift+O");
                 }
                 top += booksHeight;
             }
             Rectangle(0,top-1,w,1,"#222326");
             return top;
+        }
+
+        private void DrawChromeMenu(Data window, double width, double height, double top)
+        {
+            Data menu = window.D("chromeMenu");
+            if (!menu.Exists || !window.B("active")) return;
+            var rows = menu.Items("rows").ToArray();
+            if (rows.Length == 0) return;
+            AddChromeSurfaceHit(window,new Rect(0,0,width,height),"menu","Закрыть меню браузера");
+            double panel = Math.Min(334,width-12), left = width-panel-6;
+            top = Math.Max(5,Math.Min(top,height-170));
+            const double header = 35, controls = 30;
+            double span = height-top-6;
+            double pitch = Math.Max(24,Math.Min(28,Math.Floor((span-header-10)/rows.Length)));
+            bool paged = rows.Length*pitch+header+10 > span;
+            int visible = Math.Min(rows.Length,Math.Max(1,(int)((span-header-10-(paged ? controls : 0))/pitch)));
+            int selected = menu.I("selected"), start = Math.Min(Math.Max(0,selected-visible+1),rows.Length-visible);
+            double paneHeight = header+visible*pitch+10+(paged ? controls : 0);
+            Rounded(left,top,panel,paneHeight,"#515357",9);
+            Rounded(left+1,top+1,panel-2,paneHeight-2,"#303134",8);
+            Text("Команды браузера",left+13,top+9,14,"#F2F2F2",panel-105);
+            Text(window.I("zoom",100).ToString()+"%",left+panel-64,top+10,12,ChromeIcon,55);
+            Rectangle(left+9,top+header-3,panel-18,1,"#515357");
+            for (int i = start; i < start+visible; i++)
+            {
+                bool showKeys = !scene.B("examMode");
+                double rowY = top+header+(i-start)*pitch, keyWidth = showKeys ? Math.Min(109,panel*.39) : 0;
+                bool enabled = rows[i].B("enabled");
+                string color = enabled ? "#F2F2F2" : "#757773", title = rows[i].S("title");
+                if (i == selected) Rounded(left+6,rowY,panel-12,pitch-2,"#384962",5);
+                Text(title,left+14,rowY+5,13,color,panel-keyWidth-21);
+                if (showKeys) Text(rows[i].S("keys"),left+panel-keyWidth,rowY+6,11,enabled ? ChromeIcon : color,keyWidth-7);
+                AddChromeSurfaceHit(window,new Rect(left+5,rowY,panel-10,pitch-1),"menu-option",enabled ? title : null,i);
+            }
+            if (paged)
+            {
+                double rowY = top+header+visible*pitch;
+                for (int i = 0; i < 2; i++)
+                {
+                    double x = left+panel/2+(i-1)*44;
+                    Rounded(x+3,rowY+3,38,controls-7,"#384962",5);
+                    Text(i == 0 ? "↑" : "↓",x+17,rowY+3,15,"#F2F2F2");
+                    AddChromeSurfaceHit(window,new Rect(x+3,rowY+3,38,controls-7), i == 0 ? "menu-prev" : "menu-next",
+                        i == 0 ? "Предыдущий пункт" : "Следующий пункт");
+                }
+            }
         }
 
         private void DrawChromeHistory(Data window,double width,double top,double bottom,Data[] entries)
@@ -355,7 +405,7 @@ namespace TouchTypingStudio
                 string host = BrowserHost(path);
                 if (host.Length > 0 && pane-titleWidth>=168)
                     Text(host,left+58+titleWidth,ty+1,12,ChromeHistoryMuted,pane-84-titleWidth);
-                if (chosen && pane>=260) Text("Enter",left+pane-57,ty+1,11,ChromeFocus,44);
+                if (chosen && pane>=260 && !scene.B("examMode")) Text("Enter",left+pane-57,ty+1,11,ChromeFocus,44);
                 if (interactive && path.Length > 0)
                     hit(new Rect(left+8,rowY+2,pane-16,pitch-4),"entry","Выбрать: "+title+" · Enter — открыть",path);
             }

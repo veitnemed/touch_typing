@@ -266,6 +266,72 @@ class TypingReviewProtocol(unittest.TestCase):
                 self.assertTrue(self.eng.call("typing-state")["finished"])
                 self.assertTrue(self.result()["reviewAvailable"])
 
+    def test_reading_a_new_prompt_never_spends_the_time_limit(self):
+        for mode in ("English", "WordsRU", "Digits", "Hotkeys", "exam:en-letters"):
+            with self.subTest(mode=mode):
+                state = self.eng.call("typing-start", mode=mode, seconds=1, infinite=True, seed=48)
+                self.assertTrue(state["running"] and state["waitingForInput"])
+                self.eng.call("typing-key", text="paste")
+                self.eng.call("typing-key", text="\x1b")
+                if state.get("typedActions"):
+                    for key in ("CapsLock", "LShift"):
+                        self.eng.call("typing-physical", key=key, pressed=True)
+                        self.eng.call("typing-physical", key=key, pressed=False)
+                self.eng.call("typing-pause")
+                self.eng.call("typing-key", text="?")
+                self.eng.call("typing-resume")
+                time.sleep(1.05)
+                idle = self.eng.call("typing-state")
+                self.assertTrue(idle["running"] and not idle["finished"] and idle["waitingForInput"])
+                self.assertEqual((idle["seconds"], idle["errors"], idle["progressDone"]), (0, 0, 0))
+                if idle.get("expectedKind") == "command":
+                    self.eng.call("typing-physical", key="F13", pressed=True)
+                    first = self.eng.call("typing-physical", key="F13", pressed=False)
+                else:
+                    first = self.eng.call("typing-key", text="?")
+                self.assertEqual((first["waitingForInput"], first["errors"]), (False, 1))
+                time.sleep(1.05)
+                after = self.eng.call("typing-state")
+                self.assertGreaterEqual(after["seconds"], 1)
+                self.assertEqual(after["finished"], mode != "exam:en-letters")
+
+    def test_review_waits_for_its_own_first_input_and_resumes_saved_time(self):
+        source = self.main("a", errors={0: 30})["attemptId"]
+        before = self.start_review(source)
+        self.assertTrue(before["waitingForInput"] and before["running"])
+        time.sleep(1.05)
+        self.assertEqual(self.eng.call("typing-state")["seconds"], 0)
+        wrong = self.eng.call("typing-key", text="?")
+        self.assertFalse(wrong["waitingForInput"])
+        time.sleep(1.05)
+        paused = self.eng.call("typing-pause")
+        self.assertGreaterEqual(paused["seconds"], 1)
+        time.sleep(1.05)
+        self.assertEqual(self.eng.call("typing-state")["seconds"], paused["seconds"])
+        self.reopen()
+        restored = self.start_review(source)
+        self.assertTrue(restored["running"] and not restored["waitingForInput"])
+        self.assertEqual((restored["seconds"], restored["errors"]), (paused["seconds"], 1))
+
+    def test_existing_classic_and_mixed_drafts_keep_active_time(self):
+        for mode in ("English", "Digits"):
+            with self.subTest(mode=mode):
+                state = self.eng.call("typing-start", mode=mode)
+                text = state["after"][0] if mode == "English" else state["expected"]
+                first = self.eng.call("typing-key", text=text)
+                self.assertEqual((first["waitingForInput"], first["progressDone"]), (False, 1))
+                self.assertEqual((first["cpm"], first["wpm"], first["seconds"]), (0, 0, 0))
+                self.assertEqual(self.eng.call("typing-result")["series"], [])
+                time.sleep(1.05)
+                saved = self.eng.call("typing-suspend")
+                self.assertGreaterEqual(saved["seconds"], 1)
+                self.assertGreater(saved["cpm"], 0)
+                self.reopen()
+                restored = self.eng.call("typing-continue", id=state["id"])
+                self.assertFalse(restored["waitingForInput"])
+                self.assertEqual((restored["seconds"], restored["progressDone"]), (saved["seconds"], 1))
+                self.eng.call("typing-stop")
+
     def test_damaged_new_draft_never_breaks_existing_profile_or_silently_starts_over(self):
         src = self.main("a", errors={0:20})
         self.start_review(src["attemptId"])
@@ -306,6 +372,7 @@ class TypingReviewProtocol(unittest.TestCase):
         def open_captured():
             return self.eng.call("typing-review-start", sourceId=source, layout="RU", systemCapture=True)
         s = open_captured()
+        self.assertEqual((s["sourceMode"], history["sourceMode"]), ("SystemHotkeys", "SystemHotkeys"))
         self.assertEqual((s["requiresSystemCapture"], s["expectedDisplay"]), (True, "⟦Win+Alt+1⟧"))
         self.assertEqual(self.physical(["LAlt", "1"])["progressDone"], 0)
         real = s["expectedKeys"]
@@ -318,9 +385,18 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertFalse(self.eng.call("typing-state")["running"])
         self.eng.call("typing-resume", systemCapture=True)
         self.eng.call("typing-suspend")
-        self.eng.close(); self.eng = Engine(verify=True)
+        draft = self.eng.call("library")["typing"]["reviewDrafts"][0]
+        self.assertEqual(draft["sourceMode"], "SystemHotkeys")
+        self.eng.close()
+        # Profiles from before the two catalog sections existed lack SourceMode.
+        tree = self.xml()
+        old_ticket = tree.find("./TypingReviews/TypingReviewTicket")
+        old_ticket.remove(old_ticket.find("SourceMode"))
+        tree.write(self.root / "TouchTypingStudio-QA" / "progress.xml", encoding="utf-8", xml_declaration=True)
+        self.eng = Engine(verify=True)
         cat = self.eng.call("configure", platform="windows", layout="RU")
         self.assertTrue(cat["typing"]["reviewDrafts"][0]["reviewRequiresCapture"])
+        self.assertEqual(cat["typing"]["reviewDrafts"][0]["sourceMode"], "SystemHotkeys")
         with self.assertRaisesRegex(EngineError, "захват"):
             self.start_review(source)
         s = open_captured()
@@ -328,6 +404,8 @@ class TypingReviewProtocol(unittest.TestCase):
         while not s["finished"]:
             s = self.physical(s["expectedKeys"])
         self.assertFalse(self.result()["reviewAvailable"])
+        archive = self.eng.call("typing-history-result", sourceId="review/" + source)["state"]
+        self.assertEqual(archive["sourceMode"], "SystemHotkeys")
         with self.assertRaises(EngineError):
             open_captured()
         self.assertEqual(sum(r.findtext("ReviewOf") == source for r in self.xml().findall("./Results/TypingResult")), 1)

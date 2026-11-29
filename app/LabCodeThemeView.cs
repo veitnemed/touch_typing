@@ -42,9 +42,11 @@ namespace TouchTypingStudio
             double fieldWidth = Math.Min(380, width < 790 ? width * .5 : width * .36);
             double fieldX = (width - fieldWidth) / 2 + (width >= 790 ? 65 : 0);
             Rounded(fieldX, 4, fieldWidth, 21, CodeActiveLine, 5);
-            string title = CodeProjectName(window);
+            string title = window.S("url") == "welcome" ? "Visual Studio Code" : CodeProjectName(window);
             if (title == "EXPLORER") title = "Visual Studio Code";
             Text("⌕   " + title, fieldX + 10, 6, 12, CodeMuted, fieldWidth - 18);
+            if (window.S("url") != "welcome")
+                AddEditorSurfaceHit(window, new Rect(fieldX, 4, fieldWidth, 21), "file-search", "Быстрый поиск файла · Ctrl+P");
             Text("−       □       ×", width - 98, 5, 13, CodeMuted, 96);
         }
 
@@ -52,7 +54,9 @@ namespace TouchTypingStudio
         {
             Rectangle(0, 29, width, h - 50, CodeCanvas);
             Rectangle(width - 1, 29, 1, h - 50, CodeBorder);
-            string[] glyphs = { "▤", "⌕", "", "▷", "▦" };
+            string[] glyphs = { "▤", "⌕", "", "›_", "▦", "☷" };
+            string[] actions = { "explorer", "search", "", "terminal", "extensions", "editors" };
+            string[] titles = { "Проводник файлов", "Поиск по проекту", "", "Показать или скрыть терминал", "Расширения", "Открытые редакторы" };
             string view = window.S("view");
             int current = view == "project-search" ? 1 : view == "changes" ? 2 : view == "extensions" ? 4 : 0;
             for (int index = 0; index < glyphs.Length && 39 + index * 44 < h - 66; index++)
@@ -72,7 +76,11 @@ namespace TouchTypingStudio
                     }
                     AddNotebookHit(new Rect(0,y,width,44),ExplorerPrefix+"scm-open","Source Control · Git");
                 }
-                else Text(glyphs[index], 12, y + 9, 23, tint, 29);
+                else
+                {
+                    Text(glyphs[index], 12, y + (index == 3 ? 13 : 9), index == 3 ? 16 : 23, tint, 29);
+                    AddEditorSurfaceHit(window, new Rect(0, y, width, 44), actions[index], titles[index]);
+                }
             }
             if (h > 270) Text("◉", 12, h - 93, 22, CodeMuted, 27);
             Text("⚙", 12, h - 54, 22, CodeMuted, 27);
@@ -92,7 +100,12 @@ namespace TouchTypingStudio
                 DrawCodeSourceControl(window.D("sourceControl"), x, width, h);
                 return;
             }
-            bool projectView = view != "changes" && view != "project-search" && view != "extensions";
+            if (view == "project-search")
+            {
+                DrawEditorProjectSearch(window, x, width, h);
+                return;
+            }
+            bool projectView = view != "changes" && view != "extensions";
             if (projectView && window.B("explorerActions"))
             {
                 DrawWorkingExplorer(window, x, width, h);
@@ -101,7 +114,7 @@ namespace TouchTypingStudio
             if (projectView)
                 Text("⌄   " + CodeProjectName(window).ToUpperInvariant(), x + 6, 65, 12, CodeForeground, width - 12);
             var names = view == "extensions" ? new[] { "Python", "Pylance" } :
-                window.Items(view == "changes" ? "changedFiles" : view == "project-search" ? "searchResults" : "projectFiles").Select(item => item.Value()).ToArray();
+                window.Items(view == "changes" ? "changedFiles" : "projectFiles").Select(item => item.Value()).ToArray();
             string active = CodeRelativePath(window);
             double row = projectView ? 85 : 68;
             if (projectView && (window.S("focus") == "explorer" || window.S("focus") == "file-name"))
@@ -164,7 +177,7 @@ namespace TouchTypingStudio
             string focus = source.S("focus"), message = source.S("message");
             Rounded(x + 8, 88, width - 16, 27, focus == "scm-message" ? CodeCaret : CodeBorder, 3);
             Rounded(x + 9, 89, width - 18, 25, CodeCanvas, 2);
-            string display = message.Length == 0 ? "Message (Ctrl+Enter)" : message;
+            string display = message.Length == 0 ? (scene.B("examMode") ? "Message" : "Message (Ctrl+Enter)") : message;
             if (focus == "scm-message")
             {
                 int caret = Math.Max(0, Math.Min(message.Length, source.I("messageCursor")));
@@ -263,7 +276,7 @@ namespace TouchTypingStudio
         {
             // Vector equivalents of the Copy and Source Control marks. No platform font fallback.
             double factor = size / 16;
-            var pen = new Pen(Ui.Brush(color), 1.35 * factor) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            var pen = new Pen(SceneInk(color), 1.35 * factor) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             Func<double, double, Point> point = (a, b) => new Point(x + a * factor, y + b * factor);
             var paths = name == "copy" ? new[] {
                 new[] { point(2, 11), point(2, 2), point(10, 2), point(10, 4) },
@@ -277,7 +290,7 @@ namespace TouchTypingStudio
                 for (int index = 1; index < path.Length; index++) context.DrawLine(pen, path[index - 1], path[index]);
             if (name == "branch")
                 foreach (var center in new[] { point(4, 3.5), point(4, 12.5), point(11.5, 4) })
-                    context.DrawEllipse(Ui.Brush(CodeCanvas), pen, center, 1.975 * factor, 1.975 * factor);
+                    context.DrawEllipse(SceneFill(CodeCanvas), pen, center, 1.975 * factor, 1.975 * factor);
         }
 
         private void DrawCodeFileIcon(string file, double x, double y)
@@ -292,7 +305,7 @@ namespace TouchTypingStudio
             }
             else if (file.EndsWith(".ipynb", StringComparison.OrdinalIgnoreCase))
             {
-                var ring = new Pen(Ui.Brush("#F4A261"), 1.2);
+                var ring = new Pen(SceneFill("#F4A261"), 1.2);
                 context.DrawEllipse(null, ring, new Point(x + 7, y + 7), 5.5, 4);
                 Rectangle(x + 11, y + 1, 2, 2, "#F4A261");
                 Rectangle(x + 2, y + 11, 2, 2, "#B1BAC4");
@@ -303,6 +316,35 @@ namespace TouchTypingStudio
                 Rectangle(x+3,y+2,8,11,CodeInset);
                 string ink = file.EndsWith(".md",StringComparison.OrdinalIgnoreCase) ? "#58A6FF" : CodeMuted;
                 Rectangle(x+4,y+5,5,1,ink); Rectangle(x+4,y+8,5,1,ink);
+            }
+        }
+
+        private void DrawCodeSourceRows(Data document, string code, double x, double y, double width, int visible,
+            bool focused, int caret = 0, int anchor = 0)
+        {
+            const int rowPitch = 20;
+            string[] lines = code.Split('\n');
+            int caretLine = code.Substring(0, caret).Count(c => c == '\n');
+            int first = focused ? Math.Max(0, caretLine - visible + 1) : 0;
+            double gutter = Math.Max(49, 21 + lines.Length.ToString(CultureInfo.InvariantCulture).Length * 8);
+            int offset = 0;
+            var syntax = document.Items("syntax").ToArray();
+            for (int i = 0; i < Math.Min(lines.Length, first + visible); i++)
+            {
+                if (i >= first)
+                {
+                    double row = y + (i - first) * rowPitch;
+                    bool current = focused && i == caretLine;
+                    if (current) Rectangle(x, row - 1, width, rowPitch, CodeActiveLine);
+                    CodeRightText((i + 1).ToString(CultureInfo.InvariantCulture), x + 5, row, gutter - 19, 13,
+                        current ? CodeForeground : CodeGutter);
+                    bool hasLineBreak = i + 1 < lines.Length;
+                    string line = hasLineBreak && lines[i].EndsWith("\r", StringComparison.Ordinal)
+                        ? lines[i].Substring(0, lines[i].Length - 1) : lines[i];
+                    DrawStyledCodeLine(line, document, syntax, x + gutter, row, width - gutter - 10,
+                        offset, caret, anchor, focused, hasLineBreak);
+                }
+                offset += lines[i].Length + 1;
             }
         }
 
@@ -331,7 +373,7 @@ namespace TouchTypingStudio
         private void CodeRightText(string value, double x, double y, double width, double size, string color)
         {
             var text = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                mono, size, Ui.Brush(color), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                mono, size, SceneInk(color), VisualTreeHelper.GetDpi(this).PixelsPerDip);
             text.TextAlignment = TextAlignment.Right;
             text.MaxTextWidth = Math.Max(1, width);
             context.DrawText(text, new Point(x, y));
@@ -367,10 +409,10 @@ namespace TouchTypingStudio
                 int end = Math.Min(value.Length, span.I("end") - offset);
                 if (end <= start) continue;
                 string color = CodeTokenColor(span.S("kind"));
-                if (color != null) colors.Add(new TextEffect(null, Ui.Brush(color), null, start, end - start));
+                if (color != null) colors.Add(new TextEffect(null, SceneInk(color), null, start, end - start));
             }
 
-            using (var line = new ChromeTextLine(value, mono, CodeFontSize, Ui.Brush(CodeForeground),
+            using (var line = new ChromeTextLine(value, mono, CodeFontSize, SceneInk(CodeForeground),
                 VisualTreeHelper.GetDpi(this).PixelsPerDip, colors))
             {
                 double cx = drawCaret ? line.Distance(localCaret) : 0;
@@ -384,10 +426,10 @@ namespace TouchTypingStudio
                     foreach (Data match in window.Items("matches"))
                     {
                         int mark = match.Integer() - offset;
-                        DrawProportionalBounds(line, origin, mark, mark + matchLength, Ui.Brush("#8063461C"));
+                        DrawProportionalBounds(line, origin, mark, mark + matchLength, SceneFill("#8063461C"));
                     }
                     string selection = focused ? CodeSelection : CodeInactiveSelection;
-                    if (hasSelection) DrawProportionalBounds(line, origin, low, high, Ui.Brush(selection));
+                    if (hasSelection) DrawProportionalBounds(line, origin, low, high, SceneFill(selection));
                     if (selectBreak)
                         Rectangle(origin.X + line.WidthWithTrailingWhitespace, y, breakWidth, 17, selection);
                     line.Draw(context, origin);

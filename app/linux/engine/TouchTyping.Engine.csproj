@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <Version>1.9.4</Version>
+    <Version>1.9.20</Version>
     <TargetFramework>net10.0</TargetFramework>
     <DefineConstants>LINUX</DefineConstants>
     <AssemblyName>TouchTyping.Engine</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="piling-python.json" />
-    <Compile Include="../../Core.cs;../../ShortcutProfile.cs;../../ContinuousTyping.cs;../../PracticeCorpus.cs;../../Training.cs;../../Course.cs;../../MotionPractice.cs;../../PythonDrills.cs;../../KeyboardMap.cs;../../PracticeRecords.cs;../../PracticeSetInput.cs;../../ChallengePlanner.cs;../../RouteCatalog.cs;../../WorkbenchTasks.cs;../../WorkbenchPractice.cs" LinkBase="Shared"/>
+    <Compile Include="../../Core.cs;../../ShortcutProfile.cs;../../ContinuousTyping.cs;../../PracticeCorpus.cs;../../PracticeScenes.cs;../../Training.cs;../../Course.cs;../../MotionPractice.cs;../../PythonDrills.cs;../../KeyboardMap.cs;../../PracticeRecords.cs;../../PracticeSetInput.cs;../../ChallengePlanner.cs;../../RouteCatalog.cs;../../WorkbenchTasks.cs;../../WorkbenchPractice.cs" LinkBase="Shared"/>
   </ItemGroup>
 </Project>

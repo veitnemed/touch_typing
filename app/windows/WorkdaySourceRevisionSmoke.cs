@@ -72,7 +72,7 @@ internal static partial class LiveUiSmoke
     private static void OpenWorkdayRevisionCourse(bool rotation)
     {
         OpenLiveConfiguration("workday");
-        Select("LabMode", 1);
+        Select("LabMode", 0);
         Select("LabLevel", 1);
         Select("LabDuration", 0);
         Select("LabTimer", 0);
@@ -125,6 +125,7 @@ internal static partial class LiveUiSmoke
         }
         Until(delegate { return !Visible("LabResult") && ReadSolved() == before + 1; },
             "ordinary Workday " + before + " " + prompt);
+        ContinueCompletedScene();
     }
 
     private static void CheckSelectedOldCitation(WorkdayCitationCase lesson)
@@ -262,6 +263,7 @@ internal static partial class LiveUiSmoke
             else
             {
                 WorkdayRevisionAction("Enter");
+                ContinueCompletedScene();
                 Check(WorkdayRevisionScenario() != RevisionScenario, "Ordinary practice moves on after verifying the saved note.");
                 CaptureReferenceFrame("07-next-normal-workday-objective");
             }

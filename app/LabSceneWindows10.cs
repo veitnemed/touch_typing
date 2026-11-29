@@ -17,16 +17,24 @@ namespace TouchTypingStudio
 
         private void DrawUbuntuGrayWallpaper(DrawingContext dc)
         {
-            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(32, 32, 39), Color.FromRgb(83, 82, 90), 27), null,
+            dc.DrawRectangle(new LinearGradientBrush(
+                LivePalette.IsLight ? Color.FromRgb(224, 232, 237) : Color.FromRgb(32, 32, 39),
+                LivePalette.IsLight ? Color.FromRgb(201, 215, 225) : Color.FromRgb(83, 82, 90), 27), null,
                 new Rect(0, 0, WidthUnits, HeightUnits));
-            dc.DrawGeometry(Ui.Brush("#393B3F"), null, UbuntuFacetA);
-            dc.DrawGeometry(Ui.Brush("#474A4E"), null, UbuntuFacetB);
+            dc.DrawGeometry(SceneFill("#393B3F"), null, UbuntuFacetA);
+            dc.DrawGeometry(SceneFill("#474A4E"), null, UbuntuFacetB);
+        }
+
+        private string[] StartMenuApps()
+        {
+            return scene.Items(scene.D("startApps").Exists ? "startApps" : "desktopStartApps")
+                .Select(app => app.Value()).ToArray();
         }
 
         private string Windows10StateDescription()
         {
             string overlay = scene.S("desktopOverlay");
-            var selection = scene.Items("desktopStartApps").Select(app => app.Value()).ToArray();
+            var selection = StartMenuApps();
             int index = scene.I("desktopOverlaySelection", -1);
             var windows = scene.Items("windows").Where(w => w.S("state") != "closed").ToArray();
             var description = scene.B("showDesktop") ? "Показан рабочий стол" : "Рабочий стол " + (scene.I("workspace") + 1) +
@@ -35,7 +43,9 @@ namespace TouchTypingStudio
                 w.S("title", AppTitle(w.S("app"))) + ": " + Windows10AccessibleState(w.S("state")));
             description += ". Окна: " + string.Join("; ", open);
             if (overlay == "start")
-                return description + ". Меню Пуск." + (index >= 0 && index < selection.Length ? " Выбрано: " + AppTitle(selection[index]) + "." : "");
+                return description + ". Меню Пуск." +
+                    (scene.S("startQuery").Length > 0 ? " Поиск: " + scene.S("startQuery") + "." : "") +
+                    (selection.Length == 0 ? " Нет совпадений." : "") + (index >= 0 && index < selection.Length ? " Выбрано: " + AppTitle(selection[index]) + "." : "");
             if (overlay == "task-view") return description + ". Представление задач.";
             if (overlay == "snap")
             {
@@ -69,13 +79,14 @@ namespace TouchTypingStudio
             dc.PushTransform(new ScaleTransform(scale, scale));
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, WidthUnits, HeightUnits), 10, 10));
             var background = new LinearGradientBrush { StartPoint = new Point(0, .1), EndPoint = new Point(1, .75) };
-            background.GradientStops.Add(new GradientStop(Color.FromRgb(6, 38, 76), 0));
-            background.GradientStops.Add(new GradientStop(Color.FromRgb(6, 75, 135), .35));
-            background.GradientStops.Add(new GradientStop(Color.FromRgb(8, 124, 186), .71));
-            background.GradientStops.Add(new GradientStop(Color.FromRgb(6, 62, 130), 1));
+            background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(211, 228, 243) : Color.FromRgb(6, 38, 76), 0));
+            background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(197, 220, 239) : Color.FromRgb(6, 75, 135), .35));
+            background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(213, 236, 248) : Color.FromRgb(8, 124, 186), .71));
+            background.GradientStops.Add(new GradientStop(LivePalette.IsLight ? Color.FromRgb(192, 214, 238) : Color.FromRgb(6, 62, 130), 1));
             var surface = new Rect(0, 0, WidthUnits, HeightUnits);
             dc.DrawRectangle(background, null, surface);
-            var glow = new RadialGradientBrush(Color.FromArgb(115, 58, 197, 249), Colors.Transparent);
+            var glow = new RadialGradientBrush(LivePalette.IsLight ? Color.FromArgb(115, 249, 253, 255)
+                : Color.FromArgb(115, 58, 197, 249), Colors.Transparent);
             glow.Center = glow.GradientOrigin = new Point(.70, .47);
             glow.RadiusX = .38; glow.RadiusY = .52;
             dc.DrawRectangle(glow, null, surface);
@@ -125,7 +136,11 @@ namespace TouchTypingStudio
             // Register in paint order: top windows block hits on anything they cover.
             AddNotebookHit(new Rect(0, 0, bounds.Width, bounds.Height), ExplorerPrefix + "desktop-focus",
                 window.B("active") ? null : "Перейти в «" + window.S("title", AppTitle(app)) + "»", path: window.S("id"));
-            if (app == "code" || app == "vscode") DrawCode(window, bounds.Width, bounds.Height);
+            if (app == "code" || app == "vscode")
+            {
+                DrawCode(window, bounds.Width, bounds.Height);
+                DrawEditorClosePrompt(window, bounds.Width, bounds.Height);
+            }
             else if (app == "chrome")
             {
                 DrawChrome(window, bounds.Width, bounds.Height);
@@ -248,11 +263,20 @@ namespace TouchTypingStudio
 
         private void DrawWindows10Start()
         {
-            string[] apps = scene.Items("desktopStartApps").Select(a => a.Value()).ToArray();
+            string[] apps = StartMenuApps();
             Rectangle(0, WindowsWorkHeight - 328, 389, 328, "#1B2636");
             WindowsMark(19, WindowsWorkHeight - 310, 18);
             Text("Пуск", 49, WindowsWorkHeight - 313, 24, "#FFFFFF");
-            Text("Приложения", 19, WindowsWorkHeight - 273, 14, "#BBD1EA");
+            bool search = scene.D("startQuery").Exists;
+            if (search)
+            {
+                string query = scene.S("startQuery");
+                Rounded(12, WindowsWorkHeight - 279, 364, 32, "#293D53", 5);
+                Text(query.Length == 0 ? "Найти приложение" : query, 22, WindowsWorkHeight - 272, 14,
+                    query.Length == 0 ? "#BBD1EA" : "#FFFFFF", 342);
+                if (apps.Length == 0) Text("Совпадений нет", 21, WindowsWorkHeight - 230, 14, "#BBD1EA");
+            }
+            else Text("Приложения", 19, WindowsWorkHeight - 273, 14, "#BBD1EA");
             int selected = scene.I("desktopOverlaySelection", -1);
             for (int i = 0; i < apps.Length && i < 5; i++)
             {

@@ -125,17 +125,21 @@ def run(application, data_root, out):
                 press(wid,proc,"F5");time.sleep(.5)
                 frame(wid,"ordinary-02-classic")
                 for key in ("x","q","z"): press(wid,proc,key)
-                press(wid,proc,"Escape");time.sleep(.5)
-                frame(wid,"ordinary-03-result")
+                press(wid,proc,"Escape"); time.sleep(.35)
+                frame(wid,"ordinary-03-pause")
+                press(wid,proc,"F10"); time.sleep(.5)
+                frame(wid,"ordinary-04-result")
                 path=Path(root)/"TouchTypingStudio"/"progress.xml"
                 doc=ET.parse(path)
                 attempts=[r for r in doc.findall("./Results/TypingResult") if r.findtext("Activity")=="TypingPractice"]
-                assert len(attempts)==1 and attempts[0].findtext("Task")=="Russian"
+                assert len(attempts) == 1 and attempts[0].findtext("Task") in {
+                    "lesson:stamina-en-25", "lesson:stamina-ru-1",
+                }
                 assert attempts[0].findtext("Completed")=="false" and int(attempts[0].findtext("Errors"))>0
                 assert not doc.findall("./TypingReviews/TypingReviewTicket"), "withdrawn attempt created a correction"
                 close_owned(wid,proc)
                 print("PASS: actual extracted GTK executable (no flags, no imported UI), empty normal profile, "
-                      "real Alt+2 → F5 → three US strokes → Esc → result → clean close.",flush=True)
+                      "real Alt+2 → F5 → three US strokes → Esc → pause → F10 → result → clean close.",flush=True)
             finally:
                 if proc.poll() is None:
                     proc.terminate();proc.wait(timeout=6)

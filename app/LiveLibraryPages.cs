@@ -7,7 +7,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Markup;
 using System.Windows.Media;
 
 namespace TouchTypingStudio
@@ -26,8 +25,15 @@ namespace TouchTypingStudio
 
         private FrameworkElement BuildEditor()
         {
-            var page = LibraryPage("Редактор", "Сочетания Live, тексты и настройки Windows");
+            var page = LibraryPage("Редактор", "Соберите свою коллекцию упражнений для клавиатуры.");
+            page.MaxWidth = 1360;
             var tabs = new WrapPanel { Margin = new Thickness(0, 0, 0, 13) };
+            if (shortcutEditorSource)
+            {
+                var back = ActionButton("← К сочетаниям", delegate { ShowPage(HotkeysPage); });
+                AutomationProperties.SetAutomationId(back, "ShortcutEditorBack");
+                tabs.Children.Add(back);
+            }
             foreach (string section in new[] { "Сочетания", "Тексты и символы", "Раскладка Windows" })
             {
                 string choice = section;
@@ -45,24 +51,86 @@ namespace TouchTypingStudio
             return LibraryViewport(page);
         }
 
+        private FrameworkElement EditorWorkspace(string heading, ComboBox selector, FrameworkElement form)
+        {
+            var rail = Stack();
+            rail.Children.Add(ReferenceLabel(heading, 20, ReferenceText, true));
+            var compact = LibraryField("Выбрать", selector);
+            rail.Children.Add(compact);
+            var libraryList = Stack();
+            var search = LibraryInput("Поиск в библиотеке", 120);
+            libraryList.Children.Add(LibraryField("Найти упражнение", search));
+            var add = ActionButton(selector.Items[0].ToString(), delegate
+            {
+                search.Clear();
+                selector.SelectedIndex = 0;
+                form.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            });
+            add.Margin = new Thickness(0, 10, 0, 7);
+            libraryList.Children.Add(add);
+            var list = new ListBox { Background = Night, Foreground = Ink, BorderThickness = new Thickness(0),
+                Height = 246, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetAutomationId(list, "EditorMaterials");
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+            list.ItemContainerStyle = LiveChoiceStyle(typeof(ListBoxItem));
+            var blank = LibraryNote("");
+            libraryList.Children.Add(list);
+            libraryList.Children.Add(blank);
+            rail.Children.Add(libraryList);
+            var choices = selector.Items.Cast<object>().Skip(1)
+                .Select((item, index) => new Option((index + 1).ToString(CultureInfo.InvariantCulture), item.ToString())).ToArray();
+            Action refresh = delegate
+            {
+                var filtered = choices.Where(item => item.Caption.IndexOf(search.Text.Trim(),
+                    StringComparison.CurrentCultureIgnoreCase) >= 0).ToArray();
+                list.ItemsSource = filtered;
+                list.SelectedItem = choices.ElementAtOrDefault(selector.SelectedIndex - 1);
+                list.Visibility = filtered.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                blank.Text = choices.Length == 0 ? "Сохранённые материалы появятся здесь." : "Совпадений нет.";
+                blank.Visibility = filtered.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            };
+            search.TextChanged += delegate { refresh(); };
+            list.SelectionChanged += delegate
+            {
+                var item = list.SelectedItem as Option;
+                if (item != null) selector.SelectedIndex = int.Parse(item.Value, CultureInfo.InvariantCulture);
+            };
+            selector.SelectionChanged += delegate { list.SelectedItem = choices.ElementAtOrDefault(selector.SelectedIndex - 1); };
+            refresh();
+            var workspace = ResponsiveColumns(LibraryCard(rail), form, 850, 340);
+            compact.Visibility = Visibility.Visible;
+            libraryList.Visibility = Visibility.Collapsed;
+            workspace.SizeChanged += delegate(object sender, SizeChangedEventArgs e)
+            {
+                if (!e.WidthChanged) return;
+                bool wide = e.NewSize.Width >= 850;
+                compact.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+                libraryList.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+                if (wide) list.Height = Math.Max(240, Math.Min(480, ActualHeight - 290));
+            };
+            return workspace;
+        }
+
         private FrameworkElement BuildShortcutEditor()
         {
             var panel = Stack();
             var items = library.Items("skills").ToArray();
-            CollectionField(panel, "Сочетание");
             var selector = LibraryCombo("Сочетание", new[] { "Новое сочетание" }.Concat(items.Select(item =>
             {
                 var skill = item.D("skill");
                 return skill.S("group") + "  ·  " + skill.S("title") + (skill.B("hidden") ? "  ·  скрыто" : "");
             })));
-            panel.Children.Add(selector);
 
             var form = Stack();
-            form.Margin = new Thickness(0, 14, 0, 0);
+            panel.Children.Add(ReferenceLabel("Сочетание", 21, ReferenceText, true));
+            form.Margin = new Thickness(0, 7, 0, 0);
             panel.Children.Add(form);
             var title = LibraryInput("Название сочетания", 80);
             var group = LibraryInput("Группа сочетания", 50);
             var keys = LibraryInput("Клавиши сочетания", 250);
+            AutomationProperties.SetAutomationId(title, "ShortcutEditorTitle");
+            AutomationProperties.SetAutomationId(group, "ShortcutEditorGroup");
+            AutomationProperties.SetAutomationId(keys, "ShortcutEditorKeys");
             form.Children.Add(LibraryPair(LibraryField("Название", title), LibraryField("Группа", group)));
             CollectionField(form, "Клавиши");
             form.Children.Add(keys);
@@ -174,7 +242,8 @@ namespace TouchTypingStudio
                 string id = skill.S("id");
                 editorShortcutId = id;
                 title.Text = skill.S("title");
-                group.Text = !skill.Exists || copy ? "Мои сочетания" : skill.S("group");
+                group.Text = !skill.Exists && shortcutEditorSource && selectedGroup.Length > 0 && selectedGroup != AllShortcutGroups ? selectedGroup :
+                    !skill.Exists || copy ? "Мои сочетания" : skill.S("group");
                 keys.Text = skill.S("keys");
                 bool editable = !skill.Exists || copy || item.B("editable");
                 title.IsReadOnly = group.IsReadOnly = keys.IsReadOnly = !editable;
@@ -186,22 +255,32 @@ namespace TouchTypingStudio
                 if (!editable && notice.Text.Length == 0)
                     notice.Text = "Встроенные сочетания можно скрыть или сохранить как личную копию.";
                 if (editable)
-                    actions.Children.Add(ActionButton("Сохранить сочетание", delegate
+                {
+                    var save = ActionButton("Сохранить сочетание", delegate
                     {
                         var changed = Request("shortcut-save", "id", copy ? "" : id, "title", title.Text, "group", group.Text,
                             "keys", keys.Text, "fingers", inspectedKeys == keys.Text ? assignmentsText() : "");
                         if (!changed.Exists) return;
                         editorShortcutId = copy || id.Length == 0 ? NewLibraryId(changed.Items("skills").Select(i => i.D("skill")),
                             items.Select(i => i.D("skill"))) : id;
-                        UpdateEditor(changed, "Изменения сохранены.");
-                    }, true));
+                        if (shortcutEditorSource)
+                        {
+                            selectedGroup = group.Text.Trim();
+                            selectedSkill = editorShortcutId;
+                            UpdateShortcutCatalog(changed);
+                        }
+                        else UpdateEditor(changed, "Изменения сохранены.");
+                    }, true);
+                    AutomationProperties.SetAutomationId(save, "ShortcutEditorSave");
+                    actions.Children.Add(save);
+                }
                 if (id.Length > 0 && !copy)
                 {
                     bool hidden = skill.B("hidden");
                     actions.Children.Add(ActionButton(hidden ? "Показать" : "Скрыть", delegate
                     {
                         var changed = Request("shortcut-hide", "id", id, "hide", !hidden);
-                        UpdateEditor(changed, hidden ? "Сочетание снова видно в Live." : "Сочетание скрыто.");
+                        UpdateEditor(changed, hidden ? "Сочетание снова видно в занятиях." : "Сочетание скрыто.");
                     }));
                     if (editable)
                         actions.Children.Add(ActionButton("Удалить", delegate
@@ -242,16 +321,15 @@ namespace TouchTypingStudio
                 }
                 wrapper.Children.Add(LibraryCard(imports));
             }
-            return wrapper;
+            return EditorWorkspace("Библиотека сочетаний", selector, wrapper);
         }
 
         private FrameworkElement BuildTextSetEditor()
         {
             var panel = Stack();
             var items = library.D("typing").Items("sets").ToArray();
-            CollectionField(panel, "Набор");
+            panel.Children.Add(ReferenceLabel("Текст для печати", 21, ReferenceText, true));
             var selector = LibraryCombo("Набор", new[] { "Новый набор" }.Concat(items.Select(set => set.S("title"))));
-            panel.Children.Add(selector);
             var title = LibraryInput("Название набора печати", 70);
             var kind = LibraryCombo("Тип набора", new[] { "Текст или код", "Символы" });
             panel.Children.Add(LibraryPair(LibraryField("Название", title), LibraryField("Тип", kind)));
@@ -302,7 +380,7 @@ namespace TouchTypingStudio
             selector.SelectedIndex = 1 + Array.FindIndex(items, item => item.S("id") == editorSetId);
             selector.SelectionChanged += delegate { editorNotice = ""; load(selector.SelectedIndex); };
             load(selector.SelectedIndex);
-            return LibraryCard(panel);
+            return EditorWorkspace("Мои материалы", selector, LibraryCard(panel));
         }
 
         private FrameworkElement BuildLayoutEditor()
@@ -400,6 +478,8 @@ namespace TouchTypingStudio
                         var result = Request("typing-history-result", "sourceId", sourceId);
                         if (!result.Exists) return;
                         ShowPage(TypingPage);
+                        practiceCatalog = IsShortcutReview(result.D("state")) ? HotkeysPage : TypingPage;
+                        UpdateHeader();
                         var backdrop = center.Content as FrameworkElement;
                         center.Content = null;
                         center.Content = BuildResult(result, backdrop);
@@ -516,8 +596,8 @@ namespace TouchTypingStudio
         {
             var field = new TextBox
             {
-                MaxLength = maximum, Foreground = Ink, CaretBrush = Ink, Background = Background,
-                BorderBrush = Edge, BorderThickness = new Thickness(1), Padding = new Thickness(9, 5, 9, 5),
+                MaxLength = maximum, Foreground = Ink, CaretBrush = Ink, Background = ReferenceField,
+                SelectionBrush = ReferencePrimary, SelectionOpacity = 1, BorderBrush = Edge, BorderThickness = new Thickness(1), Padding = new Thickness(9, 5, 9, 5),
                 FontSize = 14, MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center
             };
             AutomationProperties.SetName(field, name);
@@ -532,64 +612,10 @@ namespace TouchTypingStudio
                 Foreground = Ink, FontSize = 14, Background = Background, BorderBrush = Edge,
                 MaxDropDownHeight = 320, VerticalContentAlignment = VerticalAlignment.Center, IsTextSearchEnabled = true
             };
-            var items = new Style(typeof(ComboBoxItem));
-            items.Setters.Add(new Setter(Control.ForegroundProperty, Ink));
-            items.Setters.Add(new Setter(Control.BackgroundProperty, Card));
-            items.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 5, 8, 5)));
-            combo.ItemContainerStyle = items;
-            combo.Template = LibraryComboTemplate;
+            combo.ItemContainerStyle = LiveSelectItemStyle();
+            combo.Template = LiveSelectTemplate();
             AutomationProperties.SetName(combo, name);
             return combo;
-        }
-
-        private static ControlTemplate editorComboTemplate;
-        private static ControlTemplate LibraryComboTemplate
-        {
-            get
-            {
-                if (editorComboTemplate == null)
-                    editorComboTemplate = (ControlTemplate)XamlReader.Parse(@"<ControlTemplate
-                        xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
-                        xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
-                        TargetType='ComboBox'>
-                        <Grid>
-                          <ToggleButton x:Name='DropToggle' Focusable='False' ClickMode='Press'
-                              Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'
-                              IsChecked='{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}'>
-                            <ToggleButton.Template>
-                              <ControlTemplate TargetType='ToggleButton'>
-                                <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'
-                                        BorderThickness='1' CornerRadius='5'>
-                                  <Path Data='M 0 0 L 4 4 L 8 0' Stroke='#C6B9AF' StrokeThickness='1.5'
-                                        HorizontalAlignment='Right' VerticalAlignment='Center' Margin='0,0,10,0'/>
-                                </Border>
-                              </ControlTemplate>
-                            </ToggleButton.Template>
-                          </ToggleButton>
-                          <ContentPresenter IsHitTestVisible='False' Margin='9,1,25,1' VerticalAlignment='Center'
-                              Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}'/>
-                          <Popup x:Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' Focusable='False'
-                                 IsOpen='{TemplateBinding IsDropDownOpen}'>
-                            <Border Background='#272524' BorderBrush='#5B504A' BorderThickness='1' Padding='4'
-                                    MinWidth='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}'
-                                    MaxHeight='{TemplateBinding MaxDropDownHeight}'>
-                              <ScrollViewer VerticalScrollBarVisibility='Auto'>
-                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/>
-                              </ScrollViewer>
-                            </Border>
-                          </Popup>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                          <Trigger Property='IsKeyboardFocusWithin' Value='True'>
-                            <Setter TargetName='DropToggle' Property='BorderBrush' Value='#F7B575'/>
-                          </Trigger>
-                          <Trigger Property='IsEnabled' Value='False'>
-                            <Setter TargetName='DropToggle' Property='Opacity' Value='0.5'/>
-                          </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>");
-                return editorComboTemplate;
-            }
         }
 
         private static string EditorPhysicalLabel(string key)

@@ -39,6 +39,8 @@ def run_window():
             assert self.mode == "home"
             yield from self.chord("Alt+2")
             assert self.mode == "typing"
+            self.typing_catalog_tabs["free"].grab_focus()
+            yield from self.chord("Enter")
             for _ in range(10): yield
             expected = {
                 "Russian": ("red", "89,99%", "01:11"),
@@ -47,7 +49,6 @@ def run_window():
                 "WordsEN": ("orange", "97,49%", "00:32"),
                 "Digits": ("green", "97,5%", "00:20"),
                 "TopRow": ("orange", "90%", "00:40"),
-                "Hotkeys": ("gray", "—", "—"),
             }
             for mode, (band, accuracy, duration) in expected.items():
                 control = self.typing_rows[mode]
@@ -56,7 +57,7 @@ def run_window():
                 assert control.get_mapped() and control.has_css_class("typing-record-" + band), mode
             assert "прежней версии" in self.typing_rows["WordsRU"].get_tooltip_text()
             assert "прежней версии" not in self.typing_rows["Digits"].get_tooltip_text()
-            assert "Нет завершённых" in self.typing_rows["Hotkeys"].get_tooltip_text()
+            assert "Hotkeys" not in self.typing_rows
             self.capture_widget_png(out / "typing-course-records.png")
             yield from self.video_hold("typing-menu-accuracy-and-time")
             self.typing_settings.set_expanded(True)
@@ -68,11 +69,17 @@ def run_window():
             self.typing_rows["English"].grab_focus()
             yield from self.chord("Enter")
             assert self.workout == "typing" and self.state["mode"] == "English", self.state
-            yield from self.chord("Esc")
+            yield from self.chord("F10")
             yield from self.chord("Alt+2")
             assert self.typing_rows["English"].has_css_class("typing-record-green")
             assert tuple(w.get_label() for w in self.typing_record_labels["English"]) == ("98%", "00:25")
-            print("PASS GTK course records, 1024×600: actual Alt+2, seven rendered bands/pairs, "
+            yield from self.chord("Alt+6")
+            self.command_series_tab.grab_focus()
+            yield from self.chord("Enter")
+            assert self.typing_rows["Hotkeys"].get_mapped()
+            assert "Нет завершённых" in self.typing_rows["Hotkeys"].get_tooltip_text()
+            assert tuple(label.get_label() for label in self.typing_record_labels["Hotkeys"]) == ("—", "—")
+            print("PASS GTK course records, 1024×600: separate catalogs, seven rendered bands/pairs, "
                   "config change to gray, Enter starts row, exit preserves winner.", flush=True)
 
     app = RecordWindow()

@@ -62,6 +62,8 @@ namespace TouchTypingStudio
 
         private void NotebookStartFrame(double scale, double x, double y)
         {
+            terminalListBounds = Rect.Empty;
+            terminalView = null;
             notebookTransform = new Matrix(scale, 0, 0, scale, x, y);
             notebookWindowOffset = new Vector();
             notebookWindowClip = new Rect(0, 0, ActualWidth, ActualHeight);
@@ -91,10 +93,14 @@ namespace TouchTypingStudio
 
         private void AddNotebookHit(Rect box, string action, string label, int cell = -1, int clicks = 1, Func<Point,int> offset = null, string path = "")
         {
-            bool desktopPin = action == ExplorerPrefix + "desktop-taskbar" && scene.B("showDesktop") &&
-                !scene.B("switcher") && !scene.B("overview") && !scene.B("screenshot") && scene.S("desktopOverlay").Length == 0;
+            if (scene.B("examMode")) return;
+            bool desktopPin = action == ExplorerPrefix + "desktop-taskbar" && scene.B("showDesktop") && !scene.B("overview");
+            bool overviewControl = action == ExplorerPrefix + "gnome-dock" || action == ExplorerPrefix + "gnome-overview" ||
+                action == ExplorerPrefix + "gnome-result" || action == ExplorerPrefix + "gnome-preview" || action == ExplorerPrefix + "gnome-workspace";
+            bool desktopControl = (desktopPin || overviewControl) && !scene.B("switcher") &&
+                !scene.B("screenshot") && scene.S("desktopOverlay").Length == 0;
             if (NotebookCommand == null && ExplorerCommand == null && BrowserHistoryCommand == null && BrowserTabCommand == null && ChromeSurfaceCommand == null ||
-                !NotebookInteractionClear() && !desktopPin || box.IsEmpty || box.Width < 1 || box.Height < 1)
+                !NotebookInteractionClear() && !desktopControl || box.IsEmpty || box.Width < 1 || box.Height < 1)
                 return;
             Rect surface = NotebookToSurface(box);
             if (!surface.IsEmpty && surface.Width >= 1 && surface.Height >= 1)
@@ -122,7 +128,7 @@ namespace TouchTypingStudio
                 return;
             }
             Focus();
-            if (OnChromeSurfaceHotspot(hit) || OnExplorerHotspot(hit) || OnBrowserHistoryHotspot(hit) || OnBrowserTabHotspot(hit)) { e.Handled = true; return; }
+            if (OnCodeListHotspot(hit) || OnChromeSurfaceHotspot(hit) || OnExplorerHotspot(hit) || OnBrowserHistoryHotspot(hit) || OnBrowserTabHotspot(hit)) { e.Handled = true; return; }
             explorerMenu = false;
             if (hit.Action == NotebookOverflow || hit.Action == NotebookKernelMenu)
             {
@@ -146,7 +152,8 @@ namespace TouchTypingStudio
         {
             base.OnMouseWheel(e);
             var mouse = e.GetPosition(this);
-            if (ExplorerMenuWheel(mouse, e.Delta)) { e.Handled = true; return; }
+            if (ScrollTerminalList(mouse, e.Delta) || ExplorerMenuWheel(mouse, e.Delta) ||
+                TerminalOutputWheel(mouse, e.Delta)) { e.Handled = true; return; }
             if (notebookTarget == null || !notebookTarget.Bounds.Contains(mouse)) return;
             if (notebookMenuVisible && notebookMenu.Length != 0)
             {
@@ -161,7 +168,7 @@ namespace TouchTypingStudio
 
         internal bool NotebookViewportKey(string key, bool shift = false)
         {
-            if (ExplorerViewportKey(key, shift)) return true;
+            if (ExplorerViewportKey(key, shift) || TerminalOutputKey(key, shift)) return true;
             if (key == "F10" && shift)
             {
                 if (notebookTarget == null || !notebookTarget.Open || !NotebookInteractionClear() ||
@@ -311,7 +318,7 @@ namespace TouchTypingStudio
                 {
                     string activeLine = chosen.Source[Math.Min(caretRow, chosen.Source.Length - 1)];
                     double caretX;
-                    using (var measure = new ChromeTextLine(activeLine, mono, CodeFontSize, Ui.Brush(CodeForeground),
+                    using (var measure = new ChromeTextLine(activeLine, mono, CodeFontSize, SceneInk(CodeForeground),
                         VisualTreeHelper.GetDpi(this).PixelsPerDip))
                         caretX = measure.Distance(Math.Min(caretColumn, activeLine.Length));
                     viewport.MaxSide = Math.Max(viewport.MaxSide, caretX - usable + 13);
@@ -384,7 +391,7 @@ namespace TouchTypingStudio
                 Point local = inverse.Transform(clicked) - offset;
                 int row = Math.Max(0, Math.Min(lines.Length - 1, (int)Math.Floor((local.Y - lineY) / NotebookLine)));
                 int start = lines.Take(row).Sum(line => line.Length + 1);
-                using (var shape = new ChromeTextLine(lines[row].TrimEnd('\r'), mono, CodeFontSize, Ui.Brush(CodeForeground),
+                using (var shape = new ChromeTextLine(lines[row].TrimEnd('\r'), mono, CodeFontSize, SceneInk(CodeForeground),
                     VisualTreeHelper.GetDpi(this).PixelsPerDip))
                     return start + shape.CharacterAt(local.X - lineX + scroll);
             };
@@ -537,7 +544,8 @@ namespace TouchTypingStudio
                 if (enabled)
                     AddNotebookHit(new Rect(left + 4, row, panel - 8, 22), actions[i], labels[i], NotebookMenuCellFor(actions[i], cell));
             }
-            Text("↑↓   Enter   Esc  ·  " + (notebookMenuIndex + 1) + "/" + actions.Length,
+            string footer = (notebookMenuIndex + 1) + "/" + actions.Length;
+            Text(scene.B("examMode") ? footer : "↑↓   Enter   Esc  ·  " + footer,
                 left + 10, top + menuH - 18, 10, NotebookMuted, panel - 18);
         }
 
@@ -553,7 +561,7 @@ namespace TouchTypingStudio
             if (rowData.Code || rowData.Editing)
             {
                 Rounded(contentX, top + 1, width, rowData.SourceHeight - 1, NotebookEditor, 4);
-                context.DrawRoundedRectangle(null, new Pen(Ui.Brush(editing ? CodeCaret : NotebookLineBorder), 1),
+                context.DrawRoundedRectangle(null, new Pen(SceneFill(editing ? CodeCaret : NotebookLineBorder), 1),
                     new Rect(contentX + .5, top + 1.5, Math.Max(1, width - 1), Math.Max(1, rowData.SourceHeight - 2)), 4, 4);
             }
             if (rowData.Code)
@@ -610,7 +618,7 @@ namespace TouchTypingStudio
                 {
                     var lineY = outputY + 21 + j * NotebookLine;
                     context.PushClip(new RectangleGeometry(new Rect(lineX, lineY, usable, NotebookLine)));
-                    using (var line = new ChromeTextLine(rowData.Output[j], mono, 13, Ui.Brush(cell.B("failed") ? NotebookError : CodeForeground),
+                    using (var line = new ChromeTextLine(rowData.Output[j], mono, 13, SceneInk(cell.B("failed") ? NotebookError : CodeForeground),
                         VisualTreeHelper.GetDpi(this).PixelsPerDip))
                         line.Draw(context, new Point(lineX - xScroll, lineY));
                     context.Pop();
@@ -642,7 +650,7 @@ namespace TouchTypingStudio
             {
                 var label = new FormattedText(value.Substring(marks + 1), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                     LiveUiFont.Typeface(FontWeights.SemiBold), marks == 1 ? 31 : marks == 2 ? 25 : 18,
-                    Ui.Brush(CodeForeground), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                    SceneInk(CodeForeground), VisualTreeHelper.GetDpi(this).PixelsPerDip);
                 label.MaxTextWidth = Math.Max(1, w);
                 label.MaxLineCount = 1;
                 label.Trimming = TextTrimming.CharacterEllipsis;

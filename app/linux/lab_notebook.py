@@ -150,7 +150,7 @@ class NotebookSurface:
             if count < clicks or not contains(box, x, y):
                 continue
             self.grab_focus()
-            if (self.chrome_surface_hotspot(action,path,cell) or self.explorer_hotspot(action,path) or self.browser_history_hotspot(action,path)
+            if (self.editor_list_hotspot(action,path,cell) or self.chrome_surface_hotspot(action,path,cell) or self.explorer_hotspot(action,path) or self.browser_history_hotspot(action,path)
                     or self.browser_tab_hotspot(action,path)):
                 gesture.set_state(Gtk.EventSequenceState.CLAIMED)
                 return
@@ -172,7 +172,7 @@ class NotebookSurface:
             self.queue_draw()
 
     def _on_nb_scroll(self, controller, dx, dy):
-        if self.explorer_menu_wheel(dx,dy):
+        if self.explorer_menu_wheel(dx,dy) or self.terminal_wheel(dy):
             return True
         if not self._notebook_view or (self._notebook_pointer_pos is not None and
                 not contains(self._notebook_view.bounds, *self._notebook_pointer_pos)):
@@ -185,7 +185,7 @@ class NotebookSurface:
         return self.scroll_notebook(dy)
 
     def notebook_viewport_key(self, key, shift=False):
-        if self.explorer_viewport_key(key,shift):
+        if self.explorer_viewport_key(key,shift) or self.terminal_viewport_key(key, shift):
             return True
         if key == "F10" and shift and self._notebook_view and self._notebook_view.active and any(
                 part[1] == NB_MORE for part in self._notebook_hits):
@@ -238,10 +238,15 @@ class NotebookSurface:
         return True
 
     def _nb_hit(self, box, action, title, cell=-1, clicks=1, offset=None, path=""):
-        desktop_pin = action=="explorer:desktop-taskbar" and self.scene.get("showDesktop") and not any(
-            self.scene.get(key) for key in ("overview","switcher","screenshot","desktopOverlay"))
-        if (not (self.notebook_command or self.explorer_command or self.browser_history_command or self.chrome_surface_command)
-                or not self.notebook_interaction_clear() and not desktop_pin):
+        if self.scene.get("examMode"):
+            return
+        desktop_pin = action=="explorer:desktop-taskbar" and self.scene.get("showDesktop") and not self.scene.get("overview")
+        overview_control = action in ("explorer:gnome-dock", "explorer:gnome-overview", "explorer:gnome-result",
+                                      "explorer:gnome-preview", "explorer:gnome-workspace")
+        desktop_control = (desktop_pin or overview_control) and not any(
+            self.scene.get(key) for key in ("switcher", "screenshot", "desktopOverlay"))
+        if (not (self.terminal_command or self.picker_command or self.notebook_command or self.explorer_command or self.browser_history_command or self.chrome_surface_command)
+                or not self.notebook_interaction_clear() and not desktop_control):
             return
         box = overlap(box, (0, 0, self.get_width(), self.get_height()))
         if min(box[2:]) >= 1:
@@ -500,7 +505,9 @@ class NotebookSurface:
             self.label(title,left+10,row+2,12,NB_FG if enabled else NB_MUTED,width=panel-18)
             if enabled:
                 self._nb_hit((left+4,row,panel-8,22),cmd,title,self._nb_menu_cell(cmd,selected))
-        self.label(f"↑↓   Enter   Esc  ·  {index+1}/{len(states)}",left+10,top+menu_h-18,10,NB_MUTED,width=panel-18)
+        footer = f"{index+1}/{len(states)}"
+        self.label(footer if self.scene.get("examMode") else "↑↓   Enter   Esc  ·  " + footer,
+                   left+10,top+menu_h-18,10,NB_MUTED,width=panel-18)
 
     def _nb_draw_cell(self, cell, index, chosen, body, interactive, busy, code, editing, caret, anchor,
                       clip, left, start, end, row, source, source_h, output, output_h, width, hscroll):

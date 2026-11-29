@@ -72,6 +72,8 @@ namespace TouchTypingStudio
 
         }
 
+        private TextBlock lessonContext;
+
         private FrameworkElement MakeReferenceLesson()
         {
             referenceHeader.Visibility = Visibility.Collapsed;
@@ -87,22 +89,36 @@ namespace TouchTypingStudio
             var root = new Grid { Focusable = true, Background = ReferenceHomeSurface() };
             for (int row = 0; row < 6; row++)
                 root.RowDefinitions.Add(new RowDefinition { Height = row == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-            var prompt = Stack();
+            var prompt = new Grid();
+            foreach (int height in new[] { 17, 51, 32 })
+                prompt.RowDefinitions.Add(new RowDefinition { Height = new GridLength(height) });
+            lessonContext = ReferenceLabel("", 13, ReferenceAccent, true);
+            lessonContext.TextAlignment = TextAlignment.Center;
+            lessonContext.TextWrapping = TextWrapping.NoWrap;
+            lessonContext.TextTrimming = TextTrimming.CharacterEllipsis;
+            AutomationProperties.SetAutomationId(lessonContext, lastLabRouteKind == "recorded-loop" ? "RecordedLoopContext" :
+                lastLabRouteKind == "circle" ? "CircleContext" : "LabScenarioTitle");
+            prompt.Children.Add(lessonContext);
             labTask = ReferenceLabel("", 21, ReferenceText, true);
             labTask.TextAlignment = TextAlignment.Center;
             labTask.TextWrapping = TextWrapping.Wrap;
+            labTask.TextTrimming = TextTrimming.CharacterEllipsis;
+            labTask.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAutomationId(labTask, "LabTask");
+            Grid.SetRow(labTask, 1);
             prompt.Children.Add(labTask);
             labKeys = ReferenceLabel("", 17, ReferenceText, true);
             labKeys.TextAlignment = TextAlignment.Center;
-            labKeys.TextWrapping = TextWrapping.Wrap;
+            labKeys.TextWrapping = TextWrapping.NoWrap;
+            labKeys.TextTrimming = TextTrimming.CharacterEllipsis;
             AutomationProperties.SetAutomationId(labKeys, "LabKeys");
             referenceKeysFrame = new Border { Child = labKeys, Margin = new Thickness(0, 3, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Center };
+            Grid.SetRow(referenceKeysFrame, 2);
             prompt.Children.Add(referenceKeysFrame);
 
             var taskBox = ReferenceLessonPanel(prompt, new Thickness(14, 5, 14, 5), 11);
-            taskBox.BorderBrush = Ui.Brush("#425C58");
+            taskBox.BorderBrush = LivePalette.Paint("#425C58", "#A8C4BA");
             taskBox.Margin = new Thickness(16, 6, 16, 0);
             root.Children.Add(taskBox);
 
@@ -110,11 +126,13 @@ namespace TouchTypingStudio
             var hintScroll = new ScrollViewer { Content = referenceHelpText, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 67 };
             referenceHintPanel = ReferenceLessonPanel(hintScroll, new Thickness(12, 7, 12, 7), 9);
-            referenceHintPanel.Margin = new Thickness(16, 8, 16, 0);
+            referenceHintPanel.Margin = new Thickness(24, 16, 24, 0);
+            referenceHintPanel.VerticalAlignment = VerticalAlignment.Top;
             referenceHintPanel.Visibility = Visibility.Collapsed;
             AutomationProperties.SetAutomationId(referenceHintPanel, "LabHelpPanel");
             AutomationProperties.SetAutomationId(referenceHelpText, "LabHelpText");
-            Grid.SetRow(referenceHintPanel, 1);
+            Grid.SetRow(referenceHintPanel, 2);
+            Panel.SetZIndex(referenceHintPanel, 2);
             root.Children.Add(referenceHintPanel);
 
             labDesktop = new LabSceneView { MinHeight = 118, Focusable = true, WitnessPythonEditor = verifyMode &&
@@ -122,6 +140,24 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(labDesktop, "LabDesktop");
             labDesktop.NotebookCommand += ApplyLabNotebookCommand;
             labDesktop.ExplorerCommand += ApplyLabExplorerCommand;
+            labDesktop.TerminalCommand += delegate(string action, string id)
+            {
+                if (!labActive || paused || !IsActive || referenceHelpOpen) return;
+                var next = Request("lab-terminal-action", "action", action, "id", id);
+                if (next.Exists) RenderLab(next);
+            };
+            labDesktop.PickerCommand += delegate(string action, int index)
+            {
+                if (!labActive || paused || !IsActive || referenceHelpOpen) return;
+                var next = Request("lab-picker-action", "action", action, "index", index);
+                if (next.Exists) RenderLab(next);
+            };
+            labDesktop.EditorSurfaceCommand += delegate(string action, string owner, int slot)
+            {
+                if (!labActive || paused || !IsActive || referenceHelpOpen) return;
+                var next = Request("lab-editor-surface-action", "action", action, "owner", owner, "slot", slot);
+                if (next.Exists) RenderLab(next);
+            };
             labDesktop.ChromeSurfaceCommand += ApplyLabChromeSurfaceCommand;
             labDesktop.BrowserHistoryCommand += ApplyLabBrowserHistoryCommand;
             labDesktop.BrowserTabCommand += ApplyLabBrowserTabCommand;
@@ -173,8 +209,8 @@ namespace TouchTypingStudio
             DockPanel.SetDock(timerLabel, Dock.Left);
             progress.Children.Add(timerLabel);
             referenceScenarioProgress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 12,
-                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = Ui.Brush("#75DABD"),
-                Background = Ui.Brush("#33404C"), Template = ReferenceProgressTemplate() };
+                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = LivePalette.Paint("#75DABD", "#286752"),
+                Background = LivePalette.Paint("#33404C", "#CEDFD9"), Template = ReferenceProgressTemplate() };
             AutomationProperties.SetAutomationId(referenceScenarioProgress, "LabScenarioProgress");
             progress.Children.Add(referenceScenarioProgress);
             footer.Children.Add(progress);
@@ -187,7 +223,7 @@ namespace TouchTypingStudio
             var feedbackStrip = new DockPanel { Margin = new Thickness(17, 4, 17, 6), MinHeight = 32 };
             var aids = Stack(true);
             aids.VerticalAlignment = VerticalAlignment.Center;
-            var back = ReferenceLessonButton("‹ В каталог", "Вернуться к каталогу", BackFromLab, "LabBack", 88);
+            var back = ReferenceLessonButton(journeyStep.Exists ? "‹ К плану" : "‹ В каталог", journeyStep.Exists ? "Вернуться к плану" : "Вернуться к каталогу", BackFromLab, "LabBack", 88);
             back.Background = Brushes.Transparent;
             KeyboardNavigation.SetTabIndex(back, 0);
             aids.Children.Add(back);
@@ -196,8 +232,10 @@ namespace TouchTypingStudio
             referenceTheory.Content = commandTheoryToggleText = ReferenceLabel("Теория", 13, ReferenceText, true);
             referenceTheory.Visibility = Visibility.Collapsed;
             labHint = ReferenceLessonButton("?", "Подсказка · F1", OpenReferenceLessonHelp, "LabHint", 26);
-            labKeyAid = ReferenceLessonButton("⌨", "Показать или скрыть клавиатуру", delegate { ToggleLabAid(true); }, "LabKeyboardAid", 28);
-            labHandAid = ReferenceLessonButton("👐", "Показать или скрыть руки", delegate { ToggleLabAid(false); }, "LabHandAid", 28);
+            labKeyAid = ReferenceLessonButton("", "Показать или скрыть клавиатуру", delegate { ToggleLabAid(true); }, "LabKeyboardAid", 28);
+            labHandAid = ReferenceLessonButton("", "Показать или скрыть руки", delegate { ToggleLabAid(false); }, "LabHandAid", 28);
+            labKeyAid.Content = ReferenceIcon("keyboard-aid", 17);
+            labHandAid.Content = ReferenceIcon("hand-aid", 17);
             labMistakeAid = ReferenceLessonButton("✕", "Подсветка ошибочной клавиши", ToggleLabMistake, "LabMistakeHighlight", 26);
             labFinish = ReferenceLessonButton("■", "Результат", FinishLab, "LabFinish", 26);
             int tabIndex = 6;
@@ -205,6 +243,7 @@ namespace TouchTypingStudio
             {
                 button.Height = 27;
                 button.Margin = new Thickness(3, 0, 0, 0);
+                if (InLiveExam) button.Visibility = Visibility.Collapsed;
                 KeyboardNavigation.SetTabIndex(button, tabIndex++);
                 aids.Children.Add(button);
             }
@@ -215,6 +254,8 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(labStatus, "LabStatus");
             AutomationProperties.SetLiveSetting(labStatus, AutomationLiveSetting.Polite);
             labStatus.VerticalAlignment = VerticalAlignment.Center;
+            labStatus.TextWrapping = TextWrapping.NoWrap;
+            labStatus.TextTrimming = TextTrimming.CharacterEllipsis;
             feedbackStrip.Children.Add(labStatus);
             Grid.SetRow(feedbackStrip, 4);
             root.Children.Add(feedbackStrip);
@@ -238,7 +279,7 @@ namespace TouchTypingStudio
         {
             if (!customLiveChrome) return;
             var chrome = WindowChrome.GetWindowChrome(this);
-            if (chrome != null) chrome.CaptionHeight = compact ? 25 : 71;
+            if (chrome != null) chrome.CaptionHeight = compact ? 25 : 63;
         }
 
         private void AddReferenceLessonWindowActions(Panel controls)
@@ -280,8 +321,8 @@ namespace TouchTypingStudio
             b.Content = ReferenceLabel(glyph, glyph.Length > 2 ? 13 : width > 40 ? 21 : 16, ReferenceText, true);
             b.Width = width; b.Height = width > 40 ? 32 : 29;
             b.Margin = new Thickness(6, 0, 0, 0); b.VerticalAlignment = VerticalAlignment.Center;
-            b.Background = ReferenceGradient("#293741", "#283540", 90);
-            b.BorderBrush = Ui.Brush("#40515E"); b.BorderThickness = new Thickness(1);
+            b.Background = ReferenceField;
+            b.BorderBrush = LivePalette.Paint("#40515E", "#ADC4BF"); b.BorderThickness = new Thickness(1);
             AutomationProperties.SetAutomationId(b, id);
             SetReferenceLessonAction(b, name);
             return b;
@@ -303,7 +344,7 @@ namespace TouchTypingStudio
             grid.AppendChild(track);
             var fill = new FrameworkElementFactory(typeof(Border), "PART_Indicator");
             fill.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-            fill.SetValue(Border.BackgroundProperty, ReferenceGradient("#B0A3BF", "#887993", 90));
+            fill.SetValue(Border.BackgroundProperty, LivePalette.Paint("#A198B7", "#4D8775"));
             fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
             grid.AppendChild(fill);
             template.VisualTree = grid;

@@ -92,6 +92,8 @@ class WindowTest(Studio):
                 assert self.state["score"]["verifiedResults"] == 1
             assert self.window.is_visible() and self.state["solved"] == 2 and not self.state["verifiedScene"]["window"]
             yield from keys(1, -1)
+            assert self.paused and self.practice_pause_layer.get_mapped()
+            yield from keys(68, -68)  # F10 opens the result from pause.
             assert self.result_kind == "shortcuts"
             self.navigate("shortcuts")
             self.set_group("terminal-paste")
@@ -103,6 +105,9 @@ class WindowTest(Studio):
             yield from keys(-47, -42, -97)
             assert self.state["solved"] == 1 and self.state["score"]["verifiedResults"] == 1
             yield from keys(1, -1)
+            assert self.paused and self.practice_pause_layer.get_mapped()
+            yield from keys(68, -68)
+            assert self.result_kind == "shortcuts"
             yield from keys(30, -30)  # Probe actual system layout before text input.
             if self.layout != "EN":
                 yield from keys(125, 57, -57, -125)

@@ -13,6 +13,15 @@ internal sealed partial class LabRun
     internal bool RightAltAvailable { get; set; }
     private readonly HashSet<string> rejectedTriggers = [];
     private bool modifierOnlyCandidate;
+    private int commandChordIndex;
+    internal bool WaitingForCommandChord => commandChordIndex > 0;
+    internal bool CanCancelCircleFolderPicker => Task?.Action == "circle-folder-open" && Scene.CircleFolderPicker;
+    private bool ReopeningCircleFolderPicker => Task?.Action == "circle-folder-open" && !Scene.CircleFolderPicker;
+    internal LabTask PromptTask => ReopeningCircleFolderPicker ? Task with
+    {
+        Title = "Снова откройте диалог выбора папки", Keys = LiveCourse.CircleFolderPickerTask.Keys,
+        Hint = LiveCourse.CircleFolderPickerTask.Hint, Text = ""
+    } : Task;
 
     internal Gesture PracticeGesture(Gesture gesture) =>
         !PhysicalHands ? gesture : new Gesture(gesture.Chords.Select(chord =>
@@ -41,6 +50,17 @@ internal sealed partial class LabRun
     internal ShortcutAttempt Input(string key, bool pressed, string text, string nativeLayout = "")
     {
         if (Finished || AwaitingLimitChoice || Paused || string.IsNullOrEmpty(key)) return null;
+        if (Scene.EditorClosePromptActive) { EditorCloseKey(key, pressed); return null; }
+        // Capture, hints, focus, layout notifications and stray key-up events
+        // can all arrive while the learner is still reading the first prompt.
+        if (!clockStarted && pressed && key is not ("CapsLock" or "NumLock" or "ScrollLock") &&
+            !(IsExam && key == "Esc" && held.Count == 0))
+        {
+            clockStarted = true;
+            sinceTask = clock();
+            activeSince = sinceTask;
+        }
+        if (IsExam) return ExamInput(key, pressed);
         if (!restoring && !FinishingMission && TimeLimit > 0 && ActionLimit > 0)
         {
             inputAtActiveMilliseconds = ActiveMilliseconds;
@@ -78,7 +98,7 @@ internal sealed partial class LabRun
                 !held.Any(KeyChord.IsModifier))
             {
                 if (Scene.Apply(key == "Up" ? "palette-prev" : "palette-next"))
-                    trace.Add(new(key, true, ""));
+                    if (circle == null && !IsRecordedLoop) trace.Add(new(key, true, ""));
                 return null;
             }
             bool repeatText = repeatTextHeld.Contains(key) && text?.Length > 0 && !text.Any(char.IsControl);
@@ -88,7 +108,7 @@ internal sealed partial class LabRun
             {
                 string repeated = repeatText ? text : "";
                 bool nativeEnglish = repeatText && targetedText && nativeLayout == "EN";
-                trace.Add(new(key, true, repeated, nativeEnglish));
+                if (circle == null && !IsRecordedLoop) trace.Add(new(key, true, repeated, nativeEnglish));
                 Scene.Text(key, nativeEnglish ? repeated : VirtualText(key, repeated), held.Any(item => KeyChord.Family(item) == "Shift"),
                     held.Any(item => KeyChord.Family(item) == "Ctrl"));
             }
@@ -105,7 +125,7 @@ internal sealed partial class LabRun
             if (held.Any(k => KeyChord.Family(k) == "Super")) superUsed = true;
             return Miss(key, hint);
         }
-        trace.Add(new(key, pressed, text, useNativeEnglish));
+        if (circle == null && !IsRecordedLoop) trace.Add(new(key, pressed, text, useNativeEnglish));
         if (!pressed)
         {
             // Modifier-only bindings fire on the first release so the modifier
@@ -129,7 +149,8 @@ internal sealed partial class LabRun
             {
                 Watch(); Scene.CommitSwitch();
                 var credited = switchEvidenceId; switchEvidenceId = switchReleaseKey = null;
-                return Observe(key, actualTaskId: credited);
+                var verified = Observe(key, actualTaskId: credited);
+                return verified ?? (ExamMode ? Miss(key, "") : null);
             }
             if (Task.Id == "gnome-left-super" && held.Count == 0)
             {
@@ -154,6 +175,12 @@ internal sealed partial class LabRun
             return null;
         }
         if (held.Any(item => KeyChord.Family(item) == "Super")) superUsed = true;
+        if (circle == null && Scene.ChromeMenuKey(key, held))
+        {
+            Status = LastKey = "";
+            Feedback = "ready";
+            return null;
+        }
         bool commandModifiers = held.Any(item => KeyChord.Family(item) is "Ctrl" or "Alt" or "Super");
         if (Task.Id == "gnome-left-super" && key == "Z")
             return Miss(key, "Это клавиша Z (Я). Левый Super ⊞ находится ниже, левее Alt.");
@@ -195,6 +222,47 @@ internal sealed partial class LabRun
         }
         // Lock toggles affect the physical keyboard, not progress in a lesson.
         if (key is "NumLock" or "CapsLock" or "ScrollLock") return null;
+        if (CanCancelCircleFolderPicker && key == "Esc" && !held.Any(KeyChord.IsModifier))
+        {
+            Scene.CancelCircleFolderPicker();
+            Status = "Диалог закрыт. Откройте его снова, чтобы выбрать папку.";
+            Feedback = "ready";
+            return null;
+        }
+        if (ReopeningCircleFolderPicker || Task.Action is "circle-folder-picker" or "circle-folder-close")
+        {
+            var sequence = Gesture.Parse(PromptTask.Keys);
+            var chord = sequence.Chords[commandChordIndex];
+            if (key == "Esc" && WaitingForCommandChord && !held.Any(KeyChord.IsModifier))
+            {
+                commandChordIndex = 0;
+                Status = ExamMode ? "Последовательность отменена." : "Последовательность отменена. Начните с Ctrl+K.";
+                Feedback = "ready";
+                return null;
+            }
+            if (chord.Trigger != key || !chord.FitsModifiers(held))
+            {
+                commandChordIndex = 0;
+                return Miss(key, WrongKeyMessage(key));
+            }
+            if (++commandChordIndex < sequence.Chords.Length)
+            {
+                Status = ExamMode ? "Первое сочетание принято." :
+                    "Первое сочетание принято. Теперь нажмите " + sequence.Chords[commandChordIndex].Label + ".";
+                LastKey = "";
+                Feedback = "ready";
+                return null;
+            }
+            commandChordIndex = 0;
+            if (ReopeningCircleFolderPicker)
+            {
+                if (!Scene.Apply("circle-folder-picker")) return Miss(key, "Вернитесь на стартовый экран VS Code.");
+                Status = "Диалог открыт. Выберите папку проекта.";
+                Feedback = "ready";
+                return null;
+            }
+            return Perform(Task, key);
+        }
         if (!replayLegacyExplorerTargetGuard && Task.TargetPath is string expectedFile &&
             Gesture.TryParse(Task.Keys, out var transfer) && transfer.Chords.Length == 1 &&
             transfer.Chords[0].Trigger == key && transfer.Chords[0].FitsModifiers(held))
@@ -215,8 +283,33 @@ internal sealed partial class LabRun
             return Miss(key, "Журнал ещё открыт. Ctrl+C остановит просмотр.");
         if (Scene.OnNotebook && actual != null && (!LabScene.NotebookGlobalAction(actual.Action) ||
             Scene.ReplayLegacyNotebookActions && actual.Action is "palette" or "code-definition" or "code-back" or "restore-tab")) actual = null;
+        if (TryPromptEditorShortcutClose(actual)) return null;
         string before = Scene.Overview ? Scene.Search : Scene.Active?.App == "terminal" || Scene.Active?.Focus is "terminal" or "reverse-search" ? Scene.TerminalInput : Scene.Active?.Input ?? "";
+        if (circle != null && key == "Enter" && Task.Action == "file-name-commit" &&
+            before != Task.Text + System.IO.Path.GetExtension(Scene.Active.RenamePath))
+            return Miss(key, "Исправьте имя и сохраните расширение файла.");
+        if (circle != null && key == "Enter" && Task.Text.Length > 0 &&
+            (Task.Action is "code-rename-confirm" or "navigate-pasted") && before.Trim() != Task.Text)
+            return Miss(key, "Проверьте введённый текст: " + Task.Text);
+        if ((circle != null || Scene.RecordedNavigation) && actual == null && Task.Text.Length == 0 && Task.Action is not ("circle-project-open" or "circle-folder-open"))
+            return Miss(key, WrongKeyMessage(key));
         bool searching = !Scene.ReplayLegacyTerminalSearch && Scene.Active?.Focus == "reverse-search";
+        if (Task.Action == "circle-start-search")
+        {
+            if (commandModifiers || key != "Backspace" && (string.IsNullOrEmpty(text) || text.Any(char.IsControl)))
+                return Miss(key, WrongKeyMessage(key));
+            string query = key == "Backspace" ? (Scene.StartQuery.Length > 0 ? Scene.StartQuery[..^1] : "") :
+                Scene.StartQuery + (useNativeEnglish ? text : VirtualText(key, text));
+            if (!Scene.FilterCircleStart(query)) return Miss(key, WrongKeyMessage(key));
+            if (Scene.StartQuery.Equals(Task.Text, StringComparison.OrdinalIgnoreCase))
+            {
+                Scene.FilterCircleStart(Task.Text);
+                return Observe(key, actualTaskId: Task.Id);
+            }
+            if (!Task.Text.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+                return Miss(key, "Исправьте поисковый запрос клавишей Backspace.");
+            Status = Task.Title; Feedback = "ready"; return null;
+        }
         if (actual == null && Scene.WindowsDesktop && (Scene.DesktopOverlay.Length > 0 || Scene.ShowDesktop))
             return Miss(key, WrongKeyMessage(key));
         if (searching && key == "Enter" && !commandModifiers && !Scene.CanExecuteHistoryMatch)
@@ -229,6 +322,7 @@ internal sealed partial class LabRun
         }
         bool submitting = Task.Action == "command" && key == "Enter" && !commandModifiers;
         bool matches = submitting && Scene.Terminal.MatchesCommand(before, Task.Text);
+        if (ExamMode && submitting && !matches) return Miss(key, "");
         if (actual != null && !submitting)
         {
             if (actual.Id is "screenshot" or "debug-window-shot") Scene.StartCapture(text);
@@ -244,6 +338,7 @@ internal sealed partial class LabRun
             if (word && key == "X" && Scene.Active?.Focus == "url") return null;
             return Miss(key, WrongKeyMessage(key));
         }
+        if (ExamMode && !submitting && !ExamAllowsTextInput()) return Miss(key, "");
         bool editableText = !commandModifiers && text?.Length > 0 && !text.Any(char.IsControl)
             && key is not ("Enter" or "NumEnter" or "Tab" or "Backspace" or "Delete" or "Print")
             && Scene.CanRepeatText();
@@ -256,6 +351,8 @@ internal sealed partial class LabRun
         var passed = Observe(key, matches && Scene.Terminal.LastSuccess ? Task.Text : null, actualTaskId:
             matches && Scene.Terminal.LastSuccess || typedEdit || changed && !continuousTextGoal && Task.Keys.Length == 0 && key == "Enter" && !submitting ? Task.Id : null);
         if (passed != null) return passed;
+        if (ExamMode && key == "Enter" && !(Scene.OnNotebook && Scene.Active.Tab.Notebook.Editing))
+            return Miss(key, "");
         if (submitting && !Scene.Terminal.LastSuccess) return Miss(key, Scene.Active.Status);
         if (submitting && searching && !matches) return Miss(key, ShowGuide
             ? "Выполнена другая команда. Перед Enter сравните строку с заданием."
@@ -294,6 +391,7 @@ internal sealed partial class LabRun
             held.Any(item => KeyChord.Family(item) is "Ctrl" or "Alt" or "Super"))
             return false;
         var window = Scene.Active;
+        if (Task.Action == "circle-start-search") return true;
         if (Scene.Overview) return Task.Action == "launch" && Task.Text.All(char.IsAscii);
         if (window == null || Scene.Switcher) return false;
         return Task.Action switch
@@ -302,7 +400,7 @@ internal sealed partial class LabRun
             "navigate-pasted" => Scene.BrowserPracticeActive && Task.Text.Length > 0 && window.Focus == "url",
             "file-name-commit" => window.Focus == "file-name",
             "code-clone-command" => Scene.BrowserPracticeActive && window.Focus == "palette",
-            "palette-choose" => Scene.AdvancedNotebook && window.Focus == "palette" && Task.Text.Length > 0,
+            "palette-choose" => (Scene.AdvancedNotebook || Scene.RecordedNavigation || Scene.IsCircleNewFileCommand(Task)) && window.Focus == "palette" && Task.Text.Length > 0,
             "notebook-type" => Scene.OnNotebook && window.Tab.Notebook.Editing,
             "release-find" => window.App == "code" && window.Focus == "find",
             "scm-commit" => window.App == "code" && window.Focus == "scm-message",

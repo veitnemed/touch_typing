@@ -11,7 +11,7 @@ class PauseFocusWindow(QA):
             "Focus escaped the live pause overlay", label, type(focused).__name__,
             focused.get_label() if isinstance(focused, Gtk.Button) else None)
         assert focused.get_label() == label, (label, focused.get_label())
-        assert not self.lab.content.get_can_focus(), "Covered lesson remains eligible for focus"
+        assert not self.lab.content.get_sensitive(), "Covered lesson remains interactive"
 
     @staticmethod
     def location(lab):
@@ -44,13 +44,16 @@ class PauseFocusWindow(QA):
         before = self.location(lab)
         assert lab.bindings()[0] == "F8"
 
-        yield from self.chord("F8")
+        yield from self.chord("Esc")
         yield from self.wait_pause(True)
         self.focus_is("Продолжить")
+        panel = lab.modal_layer.get_first_child()
+        assert panel.get_width() <= 400 and panel.get_height() <= 205, (panel.get_width(), panel.get_height())
         self.capture_widget_png(out / "live-pause-01-resume-focus.png")
         for gesture, label in (
-            ("Shift+Tab", "Завершить"), ("Shift+Tab", "Начать сначала"), ("Shift+Tab", "Продолжить"),
-            ("Tab", "Начать сначала"), ("Tab", "Завершить"), ("Tab", "Продолжить"),
+            ("Shift+Tab", "Завершить"), ("Shift+Tab", "Начать сначала"),
+            ("Shift+Tab", "В каталог"), ("Shift+Tab", "Продолжить"),
+            ("Tab", "В каталог"), ("Tab", "Начать сначала"), ("Tab", "Завершить"), ("Tab", "Продолжить"),
         ):
             yield from self.chord(gesture)
             self.focus_is(label)
@@ -60,12 +63,14 @@ class PauseFocusWindow(QA):
         assert lab.state["paused"], "Enter from an exercise must not resume it"
         yield from self.chord("Space")
         yield from self.wait_pause(False)
-        assert self.window.get_focus() is lab.desktop and lab.content.get_can_focus()
+        assert self.window.get_focus() is lab.desktop and lab.content.get_sensitive()
         assert self.location(lab) == before
 
         yield from self.chord("F8")
         yield from self.wait_pause(True)
         self.focus_is("Продолжить")
+        yield from self.chord("Tab")
+        self.focus_is("В каталог")
         yield from self.chord("Tab")
         self.focus_is("Начать сначала")
         yield from self.chord("F8")
@@ -77,6 +82,9 @@ class PauseFocusWindow(QA):
         self.focus_is("Продолжить")
         yield from self.chord("Shift+Tab")
         self.focus_is("Завершить")
+        self.toggle_reference_theme()
+        for _ in range(8):
+            yield
         self.capture_widget_png(out / "live-pause-02-finish-focus.png")
         yield from self.chord("Enter")
         for _ in range(90):

@@ -7,6 +7,6 @@
     <StartupObject>TouchTypingStudio.TrainingTests</StartupObject>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../tests/TrainingTests.cs;../engine/LinuxKey.cs;../../Core.cs;../../ShortcutProfile.cs;../../ContinuousTyping.cs;../../PracticeCorpus.cs;../../Training.cs;../../Course.cs;../../MotionPractice.cs;../../PythonDrills.cs;../../KeyboardMap.cs;../../PracticeRecords.cs;../../PracticeSetInput.cs;../../ChallengePlanner.cs;../../RouteCatalog.cs;../../WorkbenchTasks.cs;../../WorkbenchPractice.cs"/>
+    <Compile Include="../../tests/TrainingTests.cs;../engine/LinuxKey.cs;../../Core.cs;../../ShortcutProfile.cs;../../ContinuousTyping.cs;../../PracticeCorpus.cs;../../PracticeScenes.cs;../../Training.cs;../../Course.cs;../../MotionPractice.cs;../../PythonDrills.cs;../../KeyboardMap.cs;../../PracticeRecords.cs;../../PracticeSetInput.cs;../../ChallengePlanner.cs;../../RouteCatalog.cs;../../WorkbenchTasks.cs;../../WorkbenchPractice.cs"/>
   </ItemGroup>
 </Project>

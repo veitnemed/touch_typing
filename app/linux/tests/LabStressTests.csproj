@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../engine/piling-python.json" LogicalName="TouchTyping.Engine.piling-python.json" />
-    <Compile Include="LabStressTests.cs;../engine/*.cs;../../Core.cs;../../ShortcutProfile.cs;../../ContinuousTyping.cs;../../PracticeCorpus.cs;../../Training.cs;../../Course.cs;../../MotionPractice.cs;../../PythonDrills.cs;../../KeyboardMap.cs;../../PracticeRecords.cs;../../PracticeSetInput.cs;../../ChallengePlanner.cs;../../RouteCatalog.cs;../../WorkbenchTasks.cs;../../WorkbenchPractice.cs" />
+    <Compile Include="LabStressTests.cs;../engine/*.cs;../../Core.cs;../../ShortcutProfile.cs;../../ContinuousTyping.cs;../../PracticeCorpus.cs;../../PracticeScenes.cs;../../Training.cs;../../Course.cs;../../MotionPractice.cs;../../PythonDrills.cs;../../KeyboardMap.cs;../../PracticeRecords.cs;../../PracticeSetInput.cs;../../ChallengePlanner.cs;../../RouteCatalog.cs;../../WorkbenchTasks.cs;../../WorkbenchPractice.cs" />
   </ItemGroup>
 </Project>

@@ -120,27 +120,13 @@ internal sealed partial class LabScene
     private LabEntry[] NotebookPalette(LabWindow w)
     {
         if (w?.App != "code" || w.Focus != "palette") return [];
-        string query = w.Input.Trim().TrimStart('>').Trim();
+
         return NotebookCommands.Where(c => c.Action is "new-notebook" or "new-folder" || w.Tab?.Notebook != null)
-            .Where(c => c.Label.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Select(c => new LabEntry(c.Label, c.Action, "notebook-command")).ToArray();
     }
 
-    private bool? ApplyNotebookPalette(string action, LabWindow w)
+    private bool ExecuteNotebookChoice(LabWindow w, string command)
     {
-        if (ReplayLegacyNotebookActions || w?.App != "code" || w.Focus != "palette" || action is not ("palette-next" or "palette-prev" or "palette-choose")) return null;
-        var available = NotebookPalette(w);
-        // Preserve older editor/clone palette behavior unless a notebook
-        // command is actually selected from the filtered list.
-        if (available.Length == 0) return w.Tab?.Notebook != null ? false : null;
-        if (w.Tab?.Notebook == null && w.Input.Trim().Length == 0) return null;
-        if (action is "palette-next" or "palette-prev")
-        {
-            int direction = action == "palette-next" ? 1 : available.Length - 1;
-            w.OptionIndex = (Math.Clamp(w.OptionIndex, 0, available.Length - 1) + direction) % available.Length;
-            Version++; return true;
-        }
-        var command = available[Math.Clamp(w.OptionIndex, 0, available.Length - 1)].Path;
         if (command == "new-notebook") return CreateNotebook(w);
         if (command == "new-folder")
         {

@@ -49,7 +49,7 @@ internal sealed partial class LabScene
         }
     }
 
-    internal string FileRouteTarget(string value) => NotebookFileTarget(value) ?? (projectFileFamily == null ? value : value switch
+    internal string FileRouteTarget(string value) => value == "@circle-folder" ? CircleNewFolder : NotebookFileTarget(value) ?? (projectFileFamily == null ? value : value switch
     {
         "@source" => IncomingDirectory + "/" + FileCase.Download,
         "@reveal" => RevealTitle(FileCase.Download),
@@ -150,6 +150,7 @@ internal sealed partial class LabScene
         FileProblem = null;
         string oldPath = w.RenamePath, newPath = oldPath;
         if (w.Focus != "file-name" || oldPath.Length == 0) return false;
+        if (w.CircleNewFilePath != null) return FinishCircleFileName(w, cancel);
         bool makingFolder = oldPath.EndsWith('/');
         if (!cancel)
         {
@@ -238,11 +239,13 @@ internal sealed partial class LabScene
     internal bool ExplorerPointer(string action, string path)
     {
         if (action.StartsWith("desktop-", StringComparison.Ordinal)) return WindowsDesktopPointer(action, path);
+        if (action.StartsWith("manager-", StringComparison.Ordinal)) return FileManagerPointer(action, path);
+        if (action.StartsWith("gnome-", StringComparison.Ordinal)) return GnomeDesktopPointer(action, path);
         var w = Active;
         if (action == "source-control" || action.StartsWith("scm-", StringComparison.Ordinal)) return SourceControlPointer(w, action, path);
         if (w?.App != "code" || w.Focus is not ("body" or "explorer" or "file-name") ||
             Switcher || Overview || Screenshot || DesktopOverlay.Length > 0) return false;
-        if (w.Focus == "file-name") return action switch
+        if (w.Focus == "file-name") return w.CircleNewFilePath == null && action switch
         {
             "commit" => Apply("file-name-commit"), "cancel" => Apply("file-name-cancel"), _ => false
         };

@@ -102,8 +102,17 @@ namespace TouchTypingStudio
 
         public static Func<Random, string>[] Prose(ContinuousKind kind, int level)
         {
-            string[] sentences = kind == ContinuousKind.Russian ? Russian[level] : English[level];
-            return AsBlocks(sentences);
+            bool ru = kind == ContinuousKind.Russian;
+            return TypingPassageTheme.All.Select(scene => (Func<Random, string>)(r => scene.Sentence(r, ru, level)))
+                .ToArray();
+        }
+
+        public static string[] Words(bool ru, int level)
+        {
+            return (ru ? Russian : English).Take(level + 1).SelectMany(group => group)
+                .SelectMany(line => line.ToLowerInvariant().Split(' '))
+                .Select(token => new string(token.Where(char.IsLetter).ToArray()))
+                .Where(word => word.Length >= (level == 2 ? 4 : 2)).Distinct().ToArray();
         }
 
         public static Func<Random, string>[] AsBlocks(IEnumerable<string> snippets)

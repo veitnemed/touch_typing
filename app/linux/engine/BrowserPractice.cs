@@ -133,7 +133,7 @@ internal sealed partial class LabScene
         switch (action)
         {
             case "code-clone-command" when window.Focus == "palette" &&
-                string.Equals(window.Input.Trim(), "Git: Clone", StringComparison.OrdinalIgnoreCase):
+                Entries(window).ElementAtOrDefault(window.OptionIndex)?.Path == "code-clone-command":
                 window.Input = "";
                 window.Focus = "clone-url";
                 window.Input = "";

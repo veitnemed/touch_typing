@@ -1,11 +1,55 @@
 """Real XKB RU→EN and identical physical shortcut in ordinary GTK Live."""
+import ctypes as C
 import subprocess
 from unittest.mock import patch
-from test_preview2_native import QA, CaptureConsent, out
+from test_journey_native import JourneyWindow
+from test_preview2_native import CaptureConsent, out, ptr, x
+from gi.repository import GdkX11
 from touch_typing import LabPage
 
+x.XResizeWindow.argtypes = C.c_void_p, C.c_ulong, C.c_uint, C.c_uint
 
-class GuideLayoutQA(QA):
+
+class GuideLayoutQA(JourneyWindow):
+    def check_compact_guide(self, lesson):
+        surface = self.window.get_surface()
+        xid = GdkX11.X11Surface.get_xid(surface)
+        original_size = (surface.get_width(), surface.get_height())
+        original_theme = self.window.has_css_class("reference-light")
+        original_hands = lesson.aids["hands"].get_active()
+        lesson.aids["hands"].set_active(True)
+        for light in (False, True):
+            if self.window.has_css_class("reference-light") != light:
+                self.toggle_reference_theme()
+            assert self.window.has_css_class("reference-light") == light
+            for attempt in range(48):
+                if (surface.get_width(), surface.get_height()) == (606, 455):
+                    break
+                if attempt % 8 == 0:
+                    # The initial X resize can reach the previous minimum first.
+                    # Then the compact guide updates the GTK minimum requisition.
+                    x.XResizeWindow(ptr, xid, 606, 455)
+                    x.XFlush(ptr)
+                yield
+            for _ in range(24):
+                yield
+            assert (surface.get_width(), surface.get_height()) == (606, 455), (
+                surface.get_width(), surface.get_height())
+            for widget in (lesson.footer, lesson.desktop, lesson.guide.board, *lesson.guide.hands.values()):
+                found, bounds = widget.compute_bounds(self.window)
+                assert found and widget.get_mapped()
+                assert 0 <= bounds.get_x() and bounds.get_x() + bounds.get_width() <= self.window.get_width()
+                assert 0 <= bounds.get_y() and bounds.get_y() + bounds.get_height() <= self.window.get_height()
+            theme = "light" if light else "dark"
+            self.capture_widget_png(out / f"live-compact-guide-{theme}.png")
+        if self.window.has_css_class("reference-light") != original_theme:
+            self.toggle_reference_theme()
+        lesson.aids["hands"].set_active(original_hands)
+        x.XResizeWindow(ptr, xid, *original_size)
+        x.XFlush(ptr)
+        for _ in range(24):
+            yield
+
     def exercise(self):
         def consent(page):
             page.surface = CaptureConsent()
@@ -50,11 +94,13 @@ class GuideLayoutQA(QA):
                 lesson.aids["keys"].set_active(True)
             keys = lesson.guide.board.cells
             token = tuple(t for t in lesson.gesture_tokens if t != "+")
-            assert token == ("Ctrl", "L"), token
+            assert token == ("LCtrl", "L"), token
             assert keys["L"][0].get_label().lower() == "д"
             assert "target" in keys["L"][0].get_css_classes()
-            assert any("target" in keys[side][0].get_css_classes() for side in ("LCtrl", "RCtrl"))
+            assert "target" in keys["LCtrl"][0].get_css_classes()
+            assert "target" not in keys["RCtrl"][0].get_css_classes()
             self.capture_widget_png(out / "live-ru-physical-ctrl-l.png")
+            yield from self.check_compact_guide(lesson)
             yield from self.chord("Ctrl+L")
             assert lesson.state["solved"] == 1
             subprocess.run(["setxkbmap", "-layout", "us"], check=True)
@@ -82,6 +128,8 @@ class GuideLayoutQA(QA):
         pad = board.cells["NumPad7"][0]
         assert not board.aux_groups["service"].get_mapped()
         assert pad.get_mapped() and "target" in pad.get_css_classes()
+        target_finger = next(key["finger"] for key in pad_lesson.state["guide"]["steps"][0] if key["key"] == "Home")
+        assert pad.has_css_class(f"finger-{target_finger}"), pad.get_css_classes()
         assert "Home" in pad.get_label() and "7" in pad.get_label()
         self.capture_widget_png(out / "live-matebook-pad7-home.png")
         step = pad_lesson.state["solved"]

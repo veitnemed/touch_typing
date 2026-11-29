@@ -69,7 +69,7 @@ internal static partial class LiveUiSmoke
             Check(owner == (uint)app.Id,"Language switch is scoped to the owned test application.");
             SetNativeLessonLayout(thread,"00000409",0x0409);
             OpenLiveConfiguration("chrome");
-            Select("LabMode",0); Select("LabLevel",2); Select("LabDuration",0); Select("LabTimer",0);
+            Select("LabMode", 1); Select("LabLevel",2); Select("LabDuration",0); Select("LabTimer",0);
             SelectMissionByName("Восстановить рабочий источник из истории");
             Key("F5");
             Until(delegate { return Visible("LabTask") && Name("LabPause").StartsWith("Пауза"); },

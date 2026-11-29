@@ -185,6 +185,7 @@ def run_checks(args):
             check("ui-controls", [sys.executable, str(tests / "test_ui_controls.py"), "--small"])
             check("capture-denied", [sys.executable, str(tests / "test_ui_controls.py"), "--small", "--deny-capture"])
             check("legacy-window", [sys.executable, str(tests / "test_wayland_window.py")])
+            check("layout-picker", [sys.executable, str(tests / "test_lab_window.py"), "--layout-picker"])
             if args.timed:
                 check("native-180-seconds", [sys.executable, str(tests / "test_lab_window.py"), "--timed"], timeout=300)
         if args.soft_limit:

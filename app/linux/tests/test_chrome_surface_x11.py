@@ -20,6 +20,22 @@ class ChromeSurfaceX11(CourseCards):
         def missing(command):
             return not any(part[1]=="browser-surface:"+command for part in lab.desktop._notebook_hits)
         assert missing("back") and missing("forward"),"disabled history buttons must not consume clicks"
+        yield from pointer("menu")
+        assert active(lab)["chromeMenu"]["selected"]==0 and lab.state["sceneUsesEscape"]
+        self.capture_widget_png(out/"00-browser-menu-dark.png")
+        self.toggle_reference_theme()
+        for _ in range(8): yield
+        self.capture_widget_png(out/"00-browser-menu-light.png")
+        self.toggle_reference_theme()
+        for _ in range(8): yield
+        yield from self.chord("Esc")
+        assert not active(lab).get("chromeMenu") and not lab.state["paused"]
+        yield from self.chord("Alt+F")
+        assert active(lab)["chromeMenu"]["selected"]==0
+        yield from self.chord("Down")
+        assert active(lab)["chromeMenu"]["selected"]==2
+        yield from self.chord("Esc")
+        assert lab.state["solved"]==0 and active(lab)["url"]==url
         yield from pointer("address")
         w=active(lab); assert (w["focus"],w["anchor"],w["cursor"],lab.state["solved"])==("url",0,len(url),0)
         self.capture_widget_png(out/"01-pointer-selected-address.png")
@@ -74,7 +90,31 @@ class ChromeSurfaceX11(CourseCards):
         yield from pointer("back"); assert active(lab)["url"]==url and lab.state["solved"]==before
         yield from self.chord("Ctrl+L")
         assert lab.state["solved"]==1 and active(lab)["selected"]
-        print(f"PASS native X11 ordinary Chrome {lab.desktop.get_width()}×{lab.desktop.get_height()}: Back/Forward, reload, new/close and background-tab draft; restored {url}; no mouse credit; physical Ctrl+L earned 1.",flush=True)
+        yield from self.chord("Alt+F")
+        menu=active(lab)["chromeMenu"]
+        bookmarks=next(i for i,row in enumerate(menu["rows"]) if row["action"]=="bookmarks")
+        for i in range(bookmarks):
+            if active(lab)["chromeMenu"]["selected"]==bookmarks: break
+            yield from self.chord("Down")
+        yield from pointer("menu-option",bookmarks)
+        assert active(lab)["bookmarks"]
+        yield from pointer("home")
+        yield from pointer("saved-bookmark",0)
+        assert active(lab)["url"]==url
+        self.capture_widget_png(out/"07-bookmark-shelf.png")
+        data=active(lab)["entries"]
+        download_slot=next(i for i,item in enumerate(data) if item["kind"]=="download")
+        yield from pointer("page-entry",download_slot)
+        yield from pointer("downloads")
+        download=active(lab)["entries"][0]["path"]
+        assert download.endswith("/"+data[download_slot]["path"])
+        self.capture_widget_png(out/"08-downloads.png")
+        yield from pointer("reveal-download",0)
+        files=active(lab)
+        assert files["app"]=="files" and files["entries"][files["item"]]["path"]==download
+        assert lab.state["solved"]==1
+        self.capture_widget_png(out/"09-download-revealed.png")
+        print(f"PASS native X11 ordinary Chrome {lab.desktop.get_width()}×{lab.desktop.get_height()}: menu in both themes, real Back/Forward, tabs, saved bookmarks, download and reveal; only physical Ctrl+L earned credit.",flush=True)
 
 
 if __name__=="__main__":

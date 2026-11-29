@@ -30,6 +30,7 @@ internal static class Program
         }
         service.SuspendTyping();
         service.FinishLab();
+        service.SavePendingShortcuts();
     }
 }
 
@@ -42,6 +43,7 @@ internal sealed partial class PracticeService
     private string rightAltMode = "alt";
     private string layout = "EN", forward = DefaultLayoutBinding, backward = "Super+Shift+Space";
     private ShortcutRun run;
+    private readonly List<ShortcutAttempt> pendingShortcuts = [];
     private TypingRun typing;
     private LabRun lab;
     private LiveDraft labCheckpoint;
@@ -91,6 +93,31 @@ internal sealed partial class PracticeService
         bool verifyProfile = false;
         switch (Text(message, "command"))
         {
+            case "practice-hold":
+                // The desktop input-source picker owns focus until Win is released.
+                // Freeze the active clock and abandon held keys without saving a draft.
+                switch (Text(message, "scope"))
+                {
+                    case "typing":
+                        if (review != null) review.Run.Pause();
+                        else if (mixedTyping != null) mixedTyping.Pause();
+                        else typing?.Pause();
+                        break;
+                    case "shortcuts": run?.Pause(); break;
+                    case "live": lab?.Pause(); break;
+                    default: throw new ArgumentException("Неизвестный режим тренировки.");
+                }
+                return true;
+            case "mode-options": return ModeOptions(message);
+            case "journey-state":
+                profile = store.Read();
+                if (store.Error != null) throw new InvalidOperationException(store.Error);
+                return LearningJourney.State(profile, RequestedDesktop(message), layout, Text(message, "layout"));
+            case "journey-select":
+                string journeyEnvironment = RequestedDesktop(message);
+                Save(p => LearningJourney.Select(p, Text(message, "goal"), Text(message, "layout")));
+                if (store.Error != null) throw new InvalidOperationException(store.Error);
+                return LearningJourney.State(profile, journeyEnvironment, layout);
             case "configure":
                 layout = Text(message, "layout") == "RU" ? "RU" : "EN";
                 string platform = Text(message, "platform");
@@ -113,7 +140,8 @@ internal sealed partial class PracticeService
                 if (message.TryGetProperty("dock", out var pinned) && pinned.ValueKind == JsonValueKind.Array)
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
                 return Library();
-            case "lab-catalog": return LabCatalog.Catalog(profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message));
+            case "circle-settings": return CircleSettings(message);
+            case "lab-catalog": return LabCatalog.Catalog(profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords));
             case "lab-next-mission":
                 string suggestApp = Text(message, "app");
                 string suggestEnvironment = RequestedDesktop(message, suggestApp);
@@ -122,6 +150,7 @@ internal sealed partial class PracticeService
                     .Where(m => m.App == suggestApp && (m.Level == suggestLevel || suggestApp == "terminal" && LiveCourse.TerminalEnvironment(m.Id) == suggestEnvironment) &&
                         (suggestApp != "terminal" || LiveCourse.TerminalCourseMission(m, suggestEnvironment)) &&
                         (LabScene.MissionEnvironment(m) is null || LabScene.MissionEnvironment(m) == suggestEnvironment)).ToArray();
+                routes = routes.Where(m => m.Id != LiveCourse.RecordedNavigation).ToArray();
                 if (suggestApp == "code") routes = routes.Where(m => !LiveRoutePolicy.EditorSupplement(m.Id)).ToArray();
                 var lastUsed = profile.ShortcutHistory.Where(a => a.Correct && a.Mission != null)
                     .GroupBy(a => a.Mission).ToDictionary(g => g.Key, g => g.Max(a => a.Date));
@@ -133,7 +162,24 @@ internal sealed partial class PracticeService
                 if (chosenApp == "ubuntu" && chosenEnvironment == "windows") chosenApp = "windows";
                 if (chosenApp == "windows" && chosenEnvironment != "windows")
                     throw new ArgumentException("Для этого класса выберите Windows 10.");
-                bool singleSession = Flag(message, "singleSession");
+                bool circle = Text(message, "routeKind") == "circle";
+                if (circle && (chosenApp != "workday" || chosenEnvironment != "windows" || Text(message, "mission").Length > 0))
+                    throw new ArgumentException("Личный круг открывается в учебном рабочем столе Windows.");
+                if (circle)
+                {
+                    profile = store.Read();
+                    if (store.Error != null) throw new InvalidOperationException(store.Error);
+                }
+                bool recordedLoop = Text(message, "routeKind") == LiveRoutePolicy.RecordedLoop;
+                bool recordedMission = Text(message, "mission") == LiveCourse.RecordedNavigation;
+                if ((recordedMission || recordedLoop) && (!recordedMission || chosenEnvironment != "ubuntu" ||
+                    chosenApp != "code" || Number(message, "level") != 0))
+                    throw new ArgumentException("Откройте цикл навигации в классе VS Code для Ubuntu.");
+                bool exam = Text(message, "routeKind") == "exam";
+                bool examMode = exam || Flag(message, "examMode");
+                if (exam && (!string.IsNullOrEmpty(Text(message, "mission")) || Number(message, "level") is < 0 or > 2))
+                    throw new ArgumentException("Выберите класс и уровень экзамена.");
+                bool singleSession = recordedLoop || examMode || circle || Flag(message, "singleSession");
                 bool continuing = !singleSession && Flag(message, "continue");
                 bool explicitEnvironment = message.TryGetProperty("desktopProfile", out _);
                 LiveDraft MatchingDraft() => profile.LiveDrafts.LastOrDefault(item =>
@@ -146,6 +192,8 @@ internal sealed partial class PracticeService
                 // Finishing may update the durable revision. Read the current
                 // draft again, while preserving old clients' fresh fallback.
                 var draft = continuing ? MatchingDraft() : null;
+                if (draft?.Mission == LiveCourse.RecordedNavigation && chosenEnvironment != "ubuntu")
+                    throw new ArgumentException("Для продолжения этого цикла выберите Ubuntu.");
                 if (continuing && explicitEnvironment && draft == null)
                     throw new ArgumentException("Для выбранной среды нет сохранённого поручения.");
                 bool combinedLimits = Flag(message, "combinedLimits");
@@ -158,7 +206,7 @@ internal sealed partial class PracticeService
                 bool course = LiveRoutePolicy.Resolve(routeKind, selectedMission, editorCourse, chosenApp, draft) == LiveRoutePolicy.Course;
                 lab = new LabRun(chosenApp, Text(message, "mode"), Number(message, "level"),
                     Number(message, "seconds", combinedLimits || course || routeKind == LiveRoutePolicy.Mission ? 0 : 180), layout, profile.ShortcutHistory,
-                    message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"));
+                    message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"), circle: circle ? new PersonalCircle(profile) : null, explicitTransitions: Flag(message, "explicitTransitions"), examMode: examMode);
                 persistedLabAttempts = 0;
                 singleLabSession = singleSession;
                 lab.PhysicalHands = Flag(message, "physicalHands");
@@ -181,10 +229,11 @@ internal sealed partial class PracticeService
             case "lab-key":
                 if (lab == null) throw new InvalidOperationException("Сначала выберите учебный класс.");
                 var beforeTerminal = TerminalDraftPosition();
+                bool editorClosePending = lab.Scene.EditorClosePromptActive;
                 var labAttempt = lab.Input(Text(message, "key"), Flag(message, "pressed"), Text(message, "text"), Text(message, "nativeLayout"));
                 if (lab.Finished) FinishLabAutomatically();
                 else if (lab.AwaitingLimitChoice) CheckLabLimit();
-                else if (labAttempt != null) SaveLabCheckpoint();
+                else if (labAttempt != null || editorClosePending != lab.Scene.EditorClosePromptActive) SaveLabCheckpoint();
                 else
                 {
                     if (TerminalDraftPosition() is { } after && after != beforeTerminal)
@@ -212,6 +261,18 @@ internal sealed partial class PracticeService
                 CheckLabLimit();
                 if (lab?.ChromeSurfacePointer(Text(message, "owner"), Text(message, "action"), Number(message, "slot", -1)) == true) SaveLabCheckpoint();
                 return LabState();
+            case "lab-terminal-action":
+                CheckLabLimit();
+                if (lab?.TerminalPointer(Text(message, "action"), Text(message, "id")) == true) SaveLabCheckpoint();
+                return LabState();
+            case "lab-editor-surface-action":
+                CheckLabLimit();
+                if (lab?.EditorSurfacePointer(Text(message, "owner"), Text(message, "action"), Number(message, "slot", -1)) == true) SaveLabCheckpoint();
+                return LabState();
+            case "lab-picker-action":
+                CheckLabLimit();
+                if (lab?.PickerPointer(Text(message, "action"), Number(message, "index", -1)) == true) SaveLabCheckpoint();
+                return LabState();
             case "lab-explorer-action":
                 CheckLabLimit();
                 if (lab?.ExplorerPointer(Text(message, "action"), Text(message, "path")) == true) SaveLabCheckpoint();
@@ -225,6 +286,13 @@ internal sealed partial class PracticeService
             case "lab-hint":
                 CheckLabLimit();
                 if (lab?.AwaitingLimitChoice != true) lab?.Hint();
+                return LabState();
+            case "lab-advance-scene":
+                if (lab?.TransitionPending == true && !lab.Finished)
+                {
+                    if (labSaveError != null) SaveLabCheckpoint();
+                    if (labSaveError == null && lab.AdvanceScene()) SaveLabCheckpoint();
+                }
                 return LabState();
             case "lab-limit-choice":
                 if (lab == null || !lab.ChooseLimit(Text(message, "choice"))) return LabState();
@@ -254,6 +322,7 @@ internal sealed partial class PracticeService
                 if (lab != null && !lab.Finished && !lab.Paused && !lab.Saved) labFinishAttempted = false;
                 return LabState();
             case "lab-leave":
+                if (!SaveCircleEpisodes()) throw new InvalidOperationException(labSaveError);
                 lab = null;
                 terminalDraftDue = null;
                 return true;
@@ -268,6 +337,10 @@ internal sealed partial class PracticeService
             case "shortcut-save": SaveShortcut(message); return Library();
             case "shortcut-delete": DeleteShortcut(Text(message, "id")); return Library();
             case "shortcut-hide": HideShortcut(Text(message, "id"), Flag(message, "hide")); return Library();
+            case "shortcut-presets": return ShortcutPresets();
+            case "shortcut-preset-save": return SaveShortcutPreset(message);
+            case "shortcut-preset-delete": return ClearShortcutPreset(Text(message, "id"), false);
+            case "shortcut-preset-reset": return ClearShortcutPreset(Text(message, "id"), true);
             case "shortcut-import": ImportShortcuts(Text(message, "id")); return Library();
             case "typing-save-set": SaveSet(message); return Library();
             case "typing-delete-set": DeleteSet(Text(message, "id")); return Library();
@@ -282,9 +355,15 @@ internal sealed partial class PracticeService
                 string key = Text(message, "key");
                 if (key.Length == 0) return ShortcutState();
                 var recorded = run.Input(key, Flag(message, "pressed"), Text(message, "text"), rightAltMode, profile.RightHandChord, ReadFingers(run.Skill.Fingers));
-                if (recorded != null) Persist(recorded);
+                if (recorded != null)
+                {
+                    pendingShortcuts.Add(recorded);
+                    SavePendingShortcuts();
+                }
                 return ShortcutState();
-            case "shortcut-result": return run?.Result();
+            case "shortcut-result":
+                SavePendingShortcuts();
+                return run?.Result();
             case "shortcut-state": return ShortcutState();
             case "shortcut-pause": run?.Pause(); return ShortcutState();
             case "shortcut-resume": run?.Resume(); return ShortcutState();
@@ -302,7 +381,7 @@ internal sealed partial class PracticeService
                 typing = new TypingRun(typingMode.Length == 0 ? "Russian" : typingMode, Number(message, "level"), Number(message, "round", -1),
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
-                    Number(message, "cycles", 1), Flag(message, "infinite"));
+                    Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"));
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":
@@ -320,7 +399,7 @@ internal sealed partial class PracticeService
                 return TypingState(message);
             case "typing-physical": return MixedInputState(message);
             case "typing-key":
-                if (mixedTyping != null) mixedTyping.Enter(Text(message, "text")); else typing?.Enter(Text(message, "text"));
+                if (mixedTyping != null) mixedTyping.Enter(Text(message, "text")); else typing?.Enter(Text(message, "text"), TypingInputLayout(message));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
@@ -347,18 +426,34 @@ internal sealed partial class PracticeService
     private object LabState(bool startBlocked = false)
     {
         if (lab == null) return null;
-        var prompt = lab.ShowGuide ? lab.Scene.ReplacementGuide(lab.Task) : lab.Task;
+        var prompt = lab.ExamMode ? lab.ExamPrompt : lab.ShowGuide ? lab.Scene.ReplacementGuide(lab.PromptTask) : lab.PromptTask;
         var gesture = Gesture.TryParse(prompt.Keys, out var parsed) ? lab.PracticeGesture(parsed) : null;
+        bool escapeGesture = Gesture.TryParse(lab.PromptTask.Keys, out var actualGesture) && actualGesture.Chords.Any(chord => chord.Trigger == "Esc");
         if (lab.PhysicalHands && prompt.Action == "layout" && gesture?.Chords is [{ Trigger: null }])
             prompt = prompt with { Hint = "Удержите обе клавиши и отпустите сочетание." };
-        return new { lab.App, lab.Mode, lab.Level, desktopProfile = lab.EnvironmentProfile, task = prompt.Snapshot(gesture?.Label), commandTheory = ConsoleTheory.For(lab.Task, lab.Scene, lab.ShowGuide), scene = lab.Scene.Snapshot(), held = lab.Held,
-            lab.LastKey, lab.Status, feedback = lab.WindowsRecoveryHint() != null ? "recovery" : lab.Feedback,
+        return new { lab.App, lab.Mode, lab.Level, desktopProfile = lab.EnvironmentProfile, task = prompt.Snapshot(gesture?.Label),
+            acceptsNativeLayoutChord = actualGesture?.Chords.Any(c => c.Trigger == "Space" &&
+                c.Modifiers.Any(k => KeyChord.Family(k) == "Super")) == true,
+            lab.ExamMode, lab.ExamStepErrors, lab.ExamHintsUsed, lab.ExamHintKeys, lab.ExamHintText, lab.ExamHint, lab.ExamFailed,
+            examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,
+            commandTheory = lab.ExamMode ? null : ConsoleTheory.For(lab.Task, lab.Scene, lab.ShowGuide),
+            scene = lab.Scene.Snapshot(lab.IsExam && lab.EnvironmentProfile == "windows", lab.EditorControlsLocked, lab.ExamMode), held = lab.Held,
+            editorClosePending = lab.Scene.EditorClosePromptActive,
+            lab.WaitingForCommandChord,
+            sceneUsesEscape = lab.CanCancelCircleFolderPicker || lab.WaitingForCommandChord || lab.Scene.EditorClosePromptActive || !lab.IsExam && lab.Scene.ChromeMenuActive
+                || !lab.IsExam && !lab.Scene.RecordedNavigation && (escapeGesture
+                || lab.RouteKind != "circle" && (lab.Scene.DesktopOverlay.Length > 0 || lab.Scene.Switcher || lab.Scene.Overview || lab.Scene.Screenshot
+                    || lab.Scene.Active?.Focus is "quick-open" or "palette" or "tab-search" or "code-quick-fix" or "project-search" or "project-results"
+                        or "symbol-rename" or "file-name" or "find" or "replace" or "reverse-search")),
+            lab.LastKey, status = lab.ExamMode ? lab.ExamStatus : lab.Status, feedback = !lab.ExamMode && lab.WindowsRecoveryHint() != null ? "recovery" : lab.Feedback,
             lab.Errors, lab.Solved, lab.Block, index = lab.Solved % 20 + 1,
-            lab.Seconds, lab.Remaining, lab.TimeLimit, lab.ActionLimit, lab.Guidance, lab.ShowGuide, lab.Finished, lab.Paused, lab.Saved, startBlocked, saveError = labSaveError, needsCapture = true,
+            lab.Seconds, lab.Remaining, lab.WaitingForInput, lab.TimeLimit, lab.ActionLimit, lab.Guidance, lab.ShowGuide, lab.Finished, lab.Paused, lab.Saved, startBlocked, saveError = labSaveError, needsCapture = true,
             // A time cap may be crossed between polling and serialization.
             // Never show its decision until capture actually paused.
             limitDecisionPending = lab.Paused && lab.AwaitingLimitChoice, finishingMission = lab.FinishingMission, limitReached = lab.LimitReached,
+            transitionPending = lab.TransitionPending && !lab.Finished, transitionNextTitle = "",
             lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
+            circleTrack = lab.CircleTrack, circleLevel = lab.CircleLevel, lab.CircleCompleted, lab.RecordedLaps,
             mission = lab.MissionId, phase = lab.PhaseTitle, objectives = lab.Objectives, scenario = lab.ScenarioTitle, scenarioStep = lab.ScenarioStep, scenarioLength = lab.ScenarioLength, scenarioCompletedGoals = lab.ScenarioCompletedGoals,
             guide = !lab.ShowGuide || gesture == null ? null : Describe(gesture, "") };
     }
@@ -382,6 +477,7 @@ internal sealed partial class PracticeService
     {
         if (lab == null || lab.Saved) return;
         labFinishAttempted = true;
+        if (!SaveCircleEpisodes()) return;
         lab.Pause();
         lab.HoldForLimit();
         var record = lab.SessionRecord();
@@ -415,7 +511,7 @@ internal sealed partial class PracticeService
     private void SaveLabCheckpoint(LabSessionRecord record = null)
     {
         terminalDraftDue = null;
-        if (singleLabSession && record == null) return;
+        if (singleLabSession && record == null) { SaveCircleEpisodes(); return; }
         var pending = lab.Attempts.Skip(persistedLabAttempts).ToArray();
         var draft = !singleLabSession && lab.HasDraft ? lab.Draft() : null;
         if (draft != null) draft.Progress.Revision = Guid.NewGuid().ToString("N");
@@ -487,9 +583,13 @@ internal sealed partial class PracticeService
                 .TakeLast(60).Reverse().Select(item => new
             {
                 item.Lesson, item.Date, item.Speed, item.Accuracy, accuracyLabel = TypingPrecision.Label(item.Count, item.Errors), item.Count, item.Errors, item.Seconds,
-                sourceId = TypingReviewLedger.HistoryId(item)
+                isExam = item.IsExam || TypingExams.Find(item.Task) != null,
+                examPassed = (item.IsExam || TypingExams.Find(item.Task) != null) && item.Qualified,
+                item.ExamFailed, item.ExamHintsUsed,
+                sourceId = TypingReviewLedger.HistoryId(item),
+                sourceMode = item.Activity == "TypingMistakeReview" ? TypingReviewLedger.SourceMode(profile, TypingReviewLedger.Find(profile, item.ReviewOf)) : item.Task
             }),
-            profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands,
+            profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
             profile.ShowMistakeKey, profile.RightHandChord,
             profile.KeyboardProfile, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
         };
@@ -497,6 +597,8 @@ internal sealed partial class PracticeService
 
     private object StartShortcut(JsonElement message)
     {
+        string presetId = Text(message, "preset");
+        if (presetId.Length > 0) return StartShortcutPreset(message, presetId);
         var ids = message.GetProperty("ids").EnumerateArray().Select(value => value.GetString()).ToHashSet();
         bool study = Flag(message, "studied");
         var studied = profile.ShortcutHistory.Where(item => item.Correct && !item.IsSubstitute).Select(item => item.Skill).ToHashSet();
@@ -505,7 +607,8 @@ internal sealed partial class PracticeService
             throw new ArgumentException("Для случайной серии сначала выполните хотя бы два разных упражнения.");
         int tier = Math.Clamp(Number(message, "level"), 0, 2);
         if (selection.Length > 0) tier = Math.Max(tier, selection.Min(skill => skill.Tier));
-        run = new ShortcutRun(selection, tier, Flag(message, "auto"), study, Number(message, "limit", 10), () => profile.ShortcutHistory);
+        run = new ShortcutRun(selection, tier, Flag(message, "auto"), study, Number(message, "limit", 10), () => profile.ShortcutHistory,
+            examMode: Flag(message, "examMode"));
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();
     }
@@ -515,10 +618,17 @@ internal sealed partial class PracticeService
         if (run == null) return null;
         return new
         {
-            run.Skill, run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
+            skill = run.VisibleSkill, run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
             run.NeedsSystem, run.Activity, run.ExitKey, run.PreviewKey, scene = run.SceneRow, run.VerifiedScene, run.Step,
-            run.StepToken, run.InputMode, run.TargetKeys, run.InputKeys, run.SubstituteKeys, run.Paused, run.Seconds,
-            guide = run.Guide is { } guide ? Describe(guide, run.Skill.Fingers, run.PhysicalHands) : null,
+            run.StepToken, run.InputMode, targetKeys = run.ShowGuide ? run.TargetKeys : "", inputKeys = run.ShowGuide ? run.InputKeys : "",
+            acceptsNativeLayoutChord = run.AcceptsNativeLayoutChord, ownsSuper = run.OwnsSuper,
+            substituteKeys = run.ExamMode ? "" : run.SubstituteKeys, run.Paused, run.Seconds, run.WaitingForInput,
+            run.Preset, run.PresetTitle,
+            run.ExamMode, examStepErrors = run.Exam?.StepErrors ?? 0, examHintsUsed = run.Exam?.HintsUsed ?? 0,
+            examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,
+            examHint = run.Exam?.Revealed == true, examFailed = run.Exam?.Failed == true,
+            examHintText = run.Exam?.Revealed == true && run.Skill.Action == "reboot" ? "reboot" : "",
+            guide = run.VisibleGuide is { } guide ? Describe(guide, run.Skill.Fingers, run.PhysicalHands) : null,
             score = ShortcutScore.From(run.Attempts),
             lifetime = ShortcutScore.From(profile.ShortcutHistory.Where(item => item.Skill == run.Skill.Id))
         };
@@ -544,6 +654,7 @@ internal sealed partial class PracticeService
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
             if (message.TryGetProperty("hands", out var hands)) current.ShowHands = hands.GetBoolean();
+            if (message.TryGetProperty("lightTheme", out var light)) current.LightTheme = light.GetBoolean();
             if (message.TryGetProperty("liveKeys", out var liveKeys)) current.LiveShowKeys = liveKeys.GetBoolean();
             if (message.TryGetProperty("liveHands", out var liveHands)) current.LiveShowHands = liveHands.GetBoolean();
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();
@@ -625,7 +736,11 @@ internal sealed partial class PracticeService
     private void DeleteShortcut(string id)
     {
         if (!id.StartsWith("own/")) throw new ArgumentException("Встроенную комбинацию можно скрыть.");
-        Save(current => current.Shortcuts.RemoveAll(item => item.Id == id));
+        Save(current =>
+        {
+            current.Shortcuts.RemoveAll(item => item.Id == id);
+            foreach (var preset in current.ShortcutPresets) preset.Items.RemoveAll(item => item.Id == id);
+        });
     }
 
     private void HideShortcut(string id, bool hide)
@@ -682,11 +797,20 @@ internal sealed partial class PracticeService
 
     private void DeleteSet(string id) => Save(current => current.PracticeSets.RemoveAll(item => item.Id == id && item.Kind != PracticeSetKind.Shortcuts));
 
-    private void Persist(ShortcutAttempt attempt) => Save(current =>
+    internal void SavePendingShortcuts()
     {
-        current.ShortcutHistory.Add(attempt);
-        TrimShortcutHistory(current);
-    });
+        if (pendingShortcuts.Count == 0) return;
+        var previousProfile = profile;
+        Save(current =>
+        {
+            foreach (var attempt in pendingShortcuts)
+                JourneyRecords.RecordShortcut(current, attempt);
+            current.ShortcutHistory.AddRange(pendingShortcuts);
+            TrimShortcutHistory(current);
+        });
+        if (store.Error == null) pendingShortcuts.Clear();
+        else profile = previousProfile;
+    }
 
     private static void TrimShortcutHistory(StudioProfile current)
     {
@@ -721,13 +845,19 @@ internal sealed partial class PracticeService
         else if (typing.Finished || close && typing.CycleCount == 0) FinishTyping();
     }
 
-    private object TypingState(JsonElement message) => mixedTyping?.State(Text(message, "layout")) ?? typing?.State(Text(message, "layout") == "RU" ? "RU" : "EN");
+    private string TypingInputLayout(JsonElement message)
+    {
+        string active = Text(message, "layout");
+        return active is "RU" or "EN" ? active : layout;
+    }
+    private object TypingState(JsonElement message) => mixedTyping?.State(Text(message, "layout")) ?? typing?.State(TypingInputLayout(message));
 
     private void Save(Action<StudioProfile> change)
     {
         profile = store.Update(current =>
         {
             TrainingProgress.Migrate(current, DateTime.Now);
+            JourneyRecords.Progress(current);
             change(current);
         });
     }

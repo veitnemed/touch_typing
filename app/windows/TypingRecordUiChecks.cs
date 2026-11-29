@@ -41,6 +41,9 @@ internal static class TypingRecordUiChecks
     private static void EnterCourse()
     {
         Key(0x12, true); Key(0x32, true); Key(0x32, false); Key(0x12, false); // Alt+2
+        Until(delegate { return Find("TypingCatalog-free") != null; }, "practice tabs");
+        var free = Find("TypingCatalog-free");
+        ((InvokePattern)free.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         Until(delegate { return Find("TypingRow-Russian") != null; }, "ordinary course row");
     }
     private static bool ColorInMark(Bitmap image, int sx, int sy, AutomationElement element, Color expected)
@@ -81,8 +84,8 @@ internal static class TypingRecordUiChecks
             string[,] checks = {
                 {"Russian","89,99%","01:11","#EAA2AD"}, {"English","98%","00:25","#A7D4B4"},
                 {"WordsRU","98%","—","#A7D4B4"}, {"WordsEN","97,49%","00:32","#ECC38F"},
-                {"Digits","97,5%","00:20","#A7D4B4"}, {"TopRow","90%","00:40","#ECC38F"},
-                {"Hotkeys","—","—","#AAA4AE"} };
+                {"Digits","97,5%","00:20","#A7D4B4"}, {"TopRow","90%","00:40","#ECC38F"} };
+            Assert(Find("TypingRow-Hotkeys") == null, "command ribbons belong to the Hotkeys catalog");
             Until(delegate { var b = Find("TypingRow-English"); return b != null && b.Current.Name.Contains("00:25"); }, "paired record load");
             Thread.Sleep(300);
             Own();
@@ -101,8 +104,7 @@ internal static class TypingRecordUiChecks
                     Assert(GetAncestor(WindowFromPoint(new Pt { X=(int)(box.Left + box.Width/2), Y=(int)(box.Top+box.Height/2) }),2) == window,
                         "Overlapped row " + mode);
                     var name = b.Current.Name;
-                    if (mode == "Hotkeys") Assert(name.Contains("Нет завершённых"), name);
-                    else Assert(name.Contains("точность: " + checks[i,1] + ".") &&
+                    Assert(name.Contains("точность: " + checks[i,1] + ".") &&
                                 name.Contains("попытки: " + checks[i,2] + "."), name);
                     Assert(name.Contains("прежней версии") == (mode == "WordsRU"), name);
                     Assert(ColorInMark(image, frame.X, frame.Y, b, ColorTranslator.FromHtml(checks[i,3])),

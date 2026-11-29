@@ -176,7 +176,7 @@ internal static partial class LiveUiSmoke
             Check(Exists("HomeDashboard") && !Exists("LabTask"), "Modified F5 keeps the Live catalog open");
             // Keep key/cursor evidence independent of later window-close assertions.
             OpenLiveConfiguration("terminal");
-            Select("LabMode", 0);
+            Select("LabMode", 1);
             Select("LabTimer", 1);
             Key("F5");
             Until(delegate { return Exists("LabTask") && Name("LabPause").StartsWith("Пауза"); }, "focused terminal lesson");
@@ -194,12 +194,11 @@ internal static partial class LiveUiSmoke
                 foreach (int mode in new[] { 0, 1 })
                 {
                     OpenLiveConfiguration(name);
-                    Select("LabMode", mode);
+                    Select("LabMode", mode == 0 ? 1 : 0);
                     Select("LabTimer", 1);
-                    var started = Stopwatch.StartNew();
                     Key("F5");
                     Until(delegate { return Exists("LabTask") && Name("LabPause").StartsWith("Пауза"); }, "active " + name + " lesson");
-                    CheckFresh180sCountdown(started, name + "/" + mode);
+                    CheckFresh180sCountdown(name + "/" + mode);
                     Check(Visible("LabScenarioProgress") && !Visible("ResultMetric-accuracy"), "Active lesson shows scenario progress, not accuracy");
                     Check(Name("LabTask").Length > 0 && Exists("LabDesktop"), "Task and Ubuntu scene are accessible");
                     if (mode == 0)
@@ -209,17 +208,17 @@ internal static partial class LiveUiSmoke
                     }
                     Key("F8");
                     Until(delegate { return Exists("LabPauseResult"); }, "pause result overlay");
-                    Check(Name("LabPauseResult") == "Пауза", "Pause shows a Stamina-style result panel");
-                    CheckThreeHeadlineMetrics("Pause");
+                    Check(Name("LabPauseResult") == "Пауза", "Pause shows a compact panel");
+                    CheckCompactPause();
                     Check(!Visible("LabErrorReview"), "Pause has no mistake-review statistics");
-                    CheckStored180sCheckpoint(name, mode == 0 ? "independent" : "guided");
+                    CheckPausedBeforeFirstAction(name, mode == 0 ? "independent" : "guided");
                     if (name == "ubuntu" && mode == 0) CaptureReferenceFrame("04-pause");
                     string frozen = Name("LabClock");
                     Chord("Ctrl+F10");
                     Check(Exists("LabTask") && Exists("LabPauseResult"), "Modified F10 keeps the paused lesson open");
                     Wait(1100);
                     Check(Name("LabClock") == frozen, "The clock stops during a pause");
-                    Find("LabPauseRestart").SetFocus();
+                    Find("LabPauseFinish").SetFocus();
                     Key("Tab");
                     var focused = AutomationElement.FocusedElement;
                     Check(focused != null && focused.Current.ProcessId == app.Id && focused.Current.AutomationId == "LabPauseContinue", "Tab reaches the pause controls");
@@ -240,11 +239,10 @@ internal static partial class LiveUiSmoke
                         Key("F8");
                         Until(delegate { return Exists("LabPauseResult"); }, "pause before keyboard restart");
                         Find("LabPauseRestart").SetFocus();
-                        var restarted = Stopwatch.StartNew();
                         Key("Enter");
                         Until(delegate { return !Exists("LabPauseResult") && Exists("LabTask"); },
                             "Enter restarts through the focused pause button");
-                        CheckFresh180sCountdown(restarted, name + "/" + mode + " restart");
+                        CheckFresh180sCountdown(name + "/" + mode + " restart");
                     }
                     if (name == "terminal")
                     {
@@ -280,7 +278,7 @@ internal static partial class LiveUiSmoke
             if (arguments.Contains("--full-session"))
             {
                 OpenLiveConfiguration("terminal");
-                Select("LabMode", 1);
+                Select("LabMode", 0);
                 Select("LabTimer", 1);
                 Key("F5");
                 Until(delegate { return Exists("LabTask"); }, "full timed session");
@@ -365,8 +363,8 @@ internal static partial class LiveUiSmoke
     private static void CheckLiveUx(string executable, bool small)
     {
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); }, "single Live catalog opens on startup");
-        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") &&
-            !Exists("ReferenceNav-home") && !Exists("ReferenceNav-progress"), "Only Live and typing are top-level sections");
+        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-journey") &&
+            !Exists("ReferenceNav-home") && !Exists("ReferenceNav-progress"), "Live, typing and learning plan are available in the header");
         Check(!Exists("LabStart") && !Exists("LabMission"), "No duplicate chooser or permanent Start controls");
         CaptureLiveUxFrame("live-ux-01-catalog");
         if (small)
@@ -626,7 +624,7 @@ internal static partial class LiveUiSmoke
         Check(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_SEED") == "0",
             "Use the pinned Python documentation fixture (seed 0)");
         OpenLiveConfiguration("chrome");
-        Select("LabMode", 1);
+        Select("LabMode", 0);
         Select("LabLevel", 0);
         Select("LabDuration", 0);
         Select("LabTimer", 0);
@@ -658,7 +656,7 @@ internal static partial class LiveUiSmoke
         Check(true, "Native address selection and clipboard sequence advanced in order");
         Key("F8");
         Until(delegate { return Exists("LabPauseResult"); }, "native Chrome pause");
-        CheckThreeHeadlineMetrics("Chrome pause");
+        CheckCompactPause();
         CaptureReferenceFrame("09-chrome-pause");
         Key("Space");
         Until(delegate { return !Exists("LabPauseResult"); }, "native Chrome resume");
@@ -699,7 +697,7 @@ internal static partial class LiveUiSmoke
     private static void CheckCatalogMission(string area, int level, string title, Action<int, string> inspect)
     {
         OpenLiveConfiguration(area);
-        Select("LabMode", 1); Select("LabLevel", level); Select("LabDuration", 0); Select("LabTimer", 0);
+        Select("LabMode", 0); Select("LabLevel", level); Select("LabDuration", 0); Select("LabTimer", 0);
         SelectMissionByName(title);
         Key("F5");
         Until(delegate { return Visible("LabTask") && Visible("LabDesktop") && Name("LabPause").StartsWith("Пауза"); },
@@ -793,6 +791,7 @@ internal static partial class LiveUiSmoke
                 if (ReadSolved() > solved) break;
             }
             Until(delegate { return ReadSolved() == solved + 1; }, "one exact credit at " + solved + " for " + keys);
+            ContinueCompletedScene();
         };
 
         for (int solved = 1; solved < 22; solved++) next(solved);
@@ -859,6 +858,7 @@ internal static partial class LiveUiSmoke
                 if (ReadSolved() > solved) break;
             }
             Until(delegate { return ReadSolved() == solved + 1; }, "one exact key credit for " + keys + " at " + solved);
+            ContinueCompletedScene();
         };
 
         for (int solved = 0; solved < 33; solved++)
@@ -1009,7 +1009,7 @@ internal static partial class LiveUiSmoke
         Check(owner == (uint)app.Id, "Set language only on the owned WPF lesson");
         SetNativeLessonLayout(thread, "00000409", 0x0409);
         OpenLiveConfiguration("chrome");
-        Select("LabMode", 1); Select("LabLevel", 0); Select("LabDuration", 0); Select("LabTimer", 0);
+        Select("LabMode", 0); Select("LabLevel", 0); Select("LabDuration", 0); Select("LabTimer", 0);
         SelectMissionByName("Найти репозиторий и открыть учебную копию");
         Key("F5");
         Until(delegate { return Visible("LabTask") && Visible("LabDesktop"); }, "new standalone Chrome practice");
@@ -1113,7 +1113,7 @@ internal static partial class LiveUiSmoke
         Invoke("LabDesktopProfile-windows");
         Until(delegate { return Exists("HomeClass-windows"); }, "select the Windows 10 simulation");
         OpenLiveConfiguration("workday");
-        Select("LabMode", 0); Select("LabLevel", 1); Select("LabDuration", 0); Select("LabTimer", 0);
+        Select("LabMode", 1); Select("LabLevel", 1); Select("LabDuration", 0); Select("LabTimer", 0);
         SelectMissionByName("Windows 10: перенести проверенный отчёт в проект");
         Key("F5");
         Until(delegate { return Visible("LabDesktop") && Name("LabPause").StartsWith("Пауза"); }, "new Windows Workday");
@@ -1194,7 +1194,7 @@ internal static partial class LiveUiSmoke
         OpenLiveConfiguration("workday");
         // Inspect the suggested physical key in the explicitly guided mode.
         // An independent lesson must never reveal the answer merely via F4.
-        Select("LabMode", 1);
+        Select("LabMode", 0);
         Select("LabLevel", 0);
         Select("LabDuration", 0);
         Select("LabTimer", 0);
@@ -1342,7 +1342,7 @@ internal static partial class LiveUiSmoke
     private static void CheckSoftFinish(string path)
     {
         OpenLiveConfiguration("terminal");
-        Select("LabMode", 0);
+        Select("LabMode", 1);
         Check(Exists("LabDuration") && Exists("LabTimer"), "Action limit and timer are independent controls");
         Select("LabDuration", 4); // 100 actions, alongside the timer.
         Select("LabTimer", 1); // QA-only seven-second clock cap.
@@ -1382,7 +1382,7 @@ internal static partial class LiveUiSmoke
         window = AutomationElement.FromHandle(trainer);
         Focus();
         OpenLiveConfiguration("terminal");
-        Select("LabMode", 0);
+        Select("LabMode", 1);
         SelectMissionByName("Продолжить с сохранённого места");
         Check(!Find("LabDuration").Current.IsEnabled && !Find("LabTimer").Current.IsEnabled,
             "A resumed attempt does not offer to overwrite its budgets");
@@ -1433,7 +1433,7 @@ internal static partial class LiveUiSmoke
             Invoke("LabChooseClass");
             Until(delegate { return Exists("HomeDashboard"); }, "Python lesson catalog");
         }
-        OpenLiveConfiguration("code"); Select("LabMode", 0); Select("LabLevel", level);
+        OpenLiveConfiguration("code"); Select("LabMode", 1); Select("LabLevel", level);
         Select("LabDuration", 0); Select("LabTimer", 0);
         SelectMissionByName(mission);
         Key("F5");
@@ -1647,7 +1647,7 @@ internal static partial class LiveUiSmoke
             Invoke("LabChooseClass");
             Until(delegate { return Exists("HomeDashboard"); }, "editor chooser");
         }
-        OpenLiveConfiguration("code"); Select("LabMode", 0); Select("LabLevel", 0);
+        OpenLiveConfiguration("code"); Select("LabMode", 1); Select("LabLevel", 0);
         Select("LabDuration", 0); Select("LabTimer", 0);
         SelectMissionByName("Составить заметку по проекту");
         Key("F5");
@@ -1775,7 +1775,7 @@ internal static partial class LiveUiSmoke
                 Invoke("LabChooseClass");
                 Until(delegate { return Exists("HomeDashboard"); }, "debug-day chooser");
             }
-            OpenLiveConfiguration("workday"); Select("LabMode", 0); Select("LabLevel", 1);
+            OpenLiveConfiguration("workday"); Select("LabMode", 1); Select("LabLevel", 1);
             Select("LabDuration", 0); Select("LabTimer", 0);
             SelectMissionByName("Разобрать ошибку без мыши · " + (guided ? "с подсказками" : "самостоятельно"));
             Key("F5");
@@ -1827,7 +1827,7 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return Exists("HomeDashboard"); }, "daily-use chooser");
             }
             OpenLiveConfiguration(area);
-            Select("LabMode", 0);
+            Select("LabMode", 1);
             Select("LabLevel", level);
             Select("LabDuration", 0);
             Select("LabTimer", 0);
@@ -1995,7 +1995,7 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return Exists("HomeDashboard"); }, "GNOME chooser");
             }
             OpenLiveConfiguration("ubuntu");
-            Select("LabMode", 0);
+            Select("LabMode", 1);
             Select("LabLevel", 1);
             Select("LabDuration", 0);
             Select("LabTimer", 0);
@@ -2141,6 +2141,7 @@ internal static partial class LiveUiSmoke
         for (int i = 0; i < attempts && Exists("LabTask"); i++)
         {
             if (timeout.Elapsed.TotalSeconds > (full ? 195 : 25)) break;
+            ContinueCompletedScene();
             var task = Find("LabTask");
             string instruction = task.Current.ItemStatus;
             string title = task.Current.Name;
@@ -2180,6 +2181,21 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static void ContinueCompletedScene()
+    {
+        if (!Visible("LabSceneContinue")) return;
+        string completed = Name("LabScenarioTitle");
+        int before = ReadSolved();
+        Check(!String.IsNullOrEmpty(completed) && Visible("LabDesktop") && Visible("LabSceneFinish"), "completed scene and its actions remain visible");
+        Key("X");
+        Check(Visible("LabSceneContinue") && Name("LabScenarioTitle") == completed && ReadSolved() == before,
+            "an ordinary practice keystroke cannot replace the completed scene");
+        Find("LabSceneContinue").SetFocus();
+        Key("Enter");
+        Until(delegate { return !Visible("LabSceneContinue") && !Visible("LabPauseResult") && Name("LabPause").StartsWith("Пауза"); },
+            "explicitly continue with keyboard capture in the next scene");
+    }
+
     private static int ReadSolved()
     {
         var value = Regex.Match(Find("LabTask").Current.ItemType, "Выполнено ([0-9]+)");
@@ -2207,7 +2223,7 @@ internal static partial class LiveUiSmoke
             OpenLiveConfiguration("terminal");
             Select("LabLevel", 1);
             SelectMissionByName("Сопоставить журнал и процессы");
-            Select("LabMode", 1);
+            Select("LabMode", 0);
             Select("LabDuration", 0);
             Select("LabTimer", 0);
             Key("F5");
@@ -2327,42 +2343,26 @@ internal static partial class LiveUiSmoke
             int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
     }
 
-    private static void CheckFresh180sCountdown(Stopwatch launch, string lesson)
+    private static void CheckFresh180sCountdown(string lesson)
     {
-        // UI Automation/runner scheduling can observe the newly launched app
-        // several seconds after the engine resumed. Bound by measured wall time
-        // since the key was sent, with one second for display quantization.
-        int remaining = ReadVisibleClock();
-        double observedSeconds = launch.Elapsed.TotalSeconds;
-        int earliestAllowed = Math.Max(1, 180 - (int)Math.Ceiling(observedSeconds) - 1);
-        Check(remaining >= earliestAllowed && remaining <= 180,
-            "180s start " + lesson + ": observed remaining " + remaining +
-            ", minimum " + earliestAllowed + ", after " +
-            observedSeconds.ToString("0.000", CultureInfo.InvariantCulture) + "s wall");
+        Check(ReadVisibleClock() == 180 && Name("LabStatus").Contains("первой клавиши"),
+            "The full 180-second budget remains until the first exercise input in " + lesson);
         Check(ReadSolved() == 0, "A fresh or restarted class has no inherited credit");
     }
 
-    private static void CheckStored180sCheckpoint(string appId, string guidance)
+    private static void CheckPausedBeforeFirstAction(string appId, string guidance)
     {
+        Check(ReadVisibleClock() == 180, "Pausing before input keeps the full time budget");
         var profile = Path.Combine(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT"),
             "TouchTypingStudio-QA", "progress.xml");
+        if (!File.Exists(profile)) return;
         var xml = new XmlDocument();
         xml.XmlResolver = null;
         using (var stream = new FileStream(profile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             xml.Load(stream);
         var draft = xml.SelectSingleNode("/StudioProfile/LiveDrafts/LiveDraft[App='" + appId +
             "' and Guidance='" + guidance + "']/Progress");
-        Check(draft != null, "Pause commits an actual timing checkpoint for " + appId + "/" + guidance);
-        Check(draft.SelectSingleNode("TimeLimit").InnerText == "180" &&
-            draft.SelectSingleNode("ActionLimit").InnerText == "0" &&
-            draft.SelectSingleNode("Solved").InnerText == "0" &&
-            draft.SelectSingleNode("Errors").InnerText == "0",
-            "Persisted fresh profile confirms a 180-second budget and no inherited actions/errors");
-        double activeMs = double.Parse(draft.SelectSingleNode("ActiveMilliseconds").InnerText, CultureInfo.InvariantCulture);
-        int expected = Math.Max(0, 180 - (int)Math.Floor(activeMs / 1000));
-        int actual = ReadVisibleClock();
-        Check(actual == expected, "Paused clock equals 180 minus the actual saved active time (" +
-            actual + "s remaining, " + activeMs.ToString("0", CultureInfo.InvariantCulture) + "ms active)");
+        Check(draft == null, "Reading the first prompt creates no resumable progress for " + appId + "/" + guidance);
     }
 
     private static void CheckThreeHeadlineMetrics(string page)
@@ -2370,6 +2370,15 @@ internal static partial class LiveUiSmoke
         Check(Visible("ResultMetric-time") && Visible("ResultMetric-count") &&
             Visible("ResultMetric-speed"), page + " shows time, actions and pace");
         Check(!Visible("ResultMetric-accuracy"), page + " does not show headline accuracy");
+    }
+
+    private static void CheckCompactPause()
+    {
+        Check(Visible("LabPauseContinue") && Visible("LabPauseFinish") && Visible("LabPauseRestart") && Visible("LabPauseBack"),
+            "Pause shows resume, finish, restart and return");
+        Check(!Visible("ResultMetric-time") && !Visible("ResultMetric-count") && !Visible("ResultMetric-speed"),
+            "Headline metrics appear only in the result");
+        Check(!Find("LabDesktop").Current.IsEnabled, "Pause disables the underlying desktop");
     }
 
     private static void CheckReferenceReview()

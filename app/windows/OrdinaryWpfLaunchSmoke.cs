@@ -3,12 +3,34 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Management;
 using System.Windows.Automation;
 using System.Xml;
 
 internal static partial class LiveUiSmoke
 {
+    private static void CheckOriginalLessons(string layout, int first, int last)
+    {
+        string prefix = "lesson:stamina-" + layout + "-";
+        for (int i = first; i <= last; i++)
+        {
+            string lesson = prefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var card = Find("TypingRow-" + lesson);
+            var original = Find("TypingOriginal-" + lesson);
+            Check(original.Current.IsKeyboardFocusable && original.Current.ControlType == ControlType.Button &&
+                  original.Current.HelpText == "https://stamina-online.com/ru/workout/lesson/" +
+                      i.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+                  original.Current.Name.Contains("Stamina") &&
+                  card.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty,
+                      original.Current.AutomationId)) == null, "independent original lesson link " + lesson);
+        }
+        Find("TypingRow-" + prefix + first).SetFocus();
+        Key("Tab");
+        Until(delegate { return Find("TypingOriginal-" + prefix + first).Current.HasKeyboardFocus; },
+              "Tab from the local card reaches its original");
+    }
+
     private static void AttachOrdinaryWpf(string executable)
     {
         app = Process.Start(new ProcessStartInfo(executable) {
@@ -23,8 +45,108 @@ internal static partial class LiveUiSmoke
         Chord("Alt+1");
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); },
               "visible ordinary Live catalog");
-        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") &&
-              !Visible("ReferenceNav-home") && !Visible("ReferenceNav-progress"), "the two real top level sections");
+        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-journey") &&
+              !Visible("ReferenceNav-home") && !Visible("ReferenceNav-progress"), "three main sections available at ordinary startup");
+    }
+
+    private static void CheckPersonalCircle()
+    {
+        Until(delegate { return Visible("CircleStart"); }, "personal circle on first visit before choosing a goal");
+        var panel = (ExpandCollapsePattern)Find("CircleSettings").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        if (panel.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) panel.Expand();
+        Check(Name("Circle-windowsCompleted").Contains("0") && Name("Circle-chromeCompleted").Contains("0") &&
+            Name("Circle-codeCompleted").Contains("0"), "circle starts with real zero counters");
+        Select("Circle-windowsLevel", 2);
+        Select("Circle-chromeLevel", 0);
+        Select("Circle-codeLevel", 0);
+        Select("Circle-windowsLevel", 0);
+        var choice = (SelectionPattern)Find("Circle-windowsLevel").GetCurrentPattern(SelectionPattern.Pattern);
+        Check(choice.Current.GetSelection()[0].Current.Name == "Средний", "last active circle track remains enabled");
+        panel.Collapse();
+        Invoke("CircleStart");
+        Until(delegate { return Visible("LabBack") && Name("CircleContext").Contains("Окна Windows"); }, "personal circle launches normal Windows scene");
+        Key("Esc");
+        Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses circle");
+        Key("Esc");
+        Until(delegate { return Visible("CircleStart"); }, "Escape returns to the personal plan");
+        panel = (ExpandCollapsePattern)Find("CircleSettings").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        if (panel.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) panel.Expand();
+        choice = (SelectionPattern)Find("Circle-chromeLevel").GetCurrentPattern(SelectionPattern.Pattern);
+        Check(choice.Current.GetSelection()[0].Current.Name == "Выключено", "circle preferences survive reopening");
+        panel.Collapse();
+    }
+
+    private static void CheckBilingualSession()
+    {
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            Invoke("TypingCatalog-mixed");
+            Check(Visible("BilingualLevel-0") && Visible("BilingualLevel-1") && Visible("BilingualLevel-2"),
+                "letters, words and phrases are visible while settings are collapsed");
+            Invoke("BilingualLevel-2");
+            Until(delegate { return Name("TypingRow-Bilingual").Contains("Open the file"); }, "phrase example selected");
+            var parameters = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            parameters.Expand();
+            var level = (SelectionPattern)Find("TypingLevel").GetCurrentPattern(SelectionPattern.Pattern);
+            Check(level.Current.GetSelection()[0].Current.Name == "Продвинутый", "visible control updates the settings level");
+            Select("TypingLevel", 0);
+            parameters.Collapse();
+            Until(delegate { return Find("BilingualLevel-0").Current.ItemStatus == "Выбрано" &&
+                Name("TypingRow-Bilingual").Contains("фы"); }, "settings update the visible control and example");
+            Invoke("BilingualLevel-1");
+            Until(delegate { return Name("TypingRow-Bilingual").Contains("river"); }, "word example selected");
+            Find("TypingRow-Bilingual").SetFocus();
+            Key("Enter");
+            Until(delegate { return Visible("TypingLayoutCue") && Name("TypingLayoutCue").EndsWith("EN"); },
+                "bilingual lesson starts using the current Windows layout");
+            string tape = Name("TypingTape");
+            Check((tape[0] + tape.Substring(2)).Split(' ')[0].Length > 2,
+                "Enter launches a word rather than a two-key letter group");
+            for (int i = 0; i < 60 && !Name("TypingLayoutCue").StartsWith("Переключите"); i++)
+            {
+                char expected = Name("TypingTape")[0];
+                int before = int.Parse(Name("TypingCount").Split('/')[0]);
+                Send(Character(expected));
+                Until(delegate { return int.Parse(Name("TypingCount").Split('/')[0]) == before + 1; }, "accepted English key");
+            }
+            Check(Name("TypingLayoutCue").EndsWith("RU"), "the next Russian word requests a real switch");
+            string count = Name("TypingCount");
+            Key("Esc");
+            Until(delegate { return Visible("PracticePauseTitle"); }, "Escape opens central pause");
+            var field = Find("TypingTape").Current.BoundingRectangle;
+            var title = Find("PracticePauseTitle").Current.BoundingRectangle;
+            Check(!Find("TypingTape").Current.IsEnabled && title.Height > 30 && title.Left < field.Right && title.Right > field.Left,
+                "input disabled with a large pause title in the working area");
+            Key("A");
+            Check(Name("TypingCount") == count, "paused input leaves the exercise untouched");
+            Key("Space");
+            Until(delegate { return !Visible("PracticePauseTitle") && Find("TypingTape").Current.IsEnabled; }, "space resumes the same task");
+            char target = Name("TypingTape")[0];
+            const string russian = "йцукенгшщзхъфывапролджэячсмитьбю";
+            const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+            int index = russian.IndexOf(target);
+            Check(index >= 0, "a Russian letter follows the switch prompt");
+            Send(Character(english[index]));
+            Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
+            var fieldBeforeSwitch = Find("TypingTape").Current.BoundingRectangle;
+            var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Until(delegate { return Name("TypingLayoutCue") == "Печатайте в раскладке RU"; }, "layout hint follows Windows");
+            Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
+                  cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
+                "switching the layout leaves the cue and typing field at the same positions");
+            Send(Character(english[index]));
+            Until(delegate { return Name("TypingCount") != count; }, "Russian physical input accepted after the switch");
+            Key("F8");
+            Invoke("PracticePauseFinish");
+            Until(delegate { return Visible("TypingChoose"); }, "finish from pause");
+            Invoke("TypingChoose");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
 
     private static void StopOwnedPracticeEngine()
@@ -46,10 +168,344 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static string FirstJourneyStage(string kind)
+    {
+        var item = window.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.ItemTypeProperty, kind)));
+        if (item == null) throw new InvalidOperationException("Missing plan stage " + kind);
+        return item.Current.AutomationId;
+    }
+
     private static double OrdinaryCourseValue()
     {
         var bar = Find("LabScenarioProgress");
         return ((RangeValuePattern)bar.GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
+    }
+
+    private static void CheckOrdinaryLiveExam()
+    {
+        Chord("Alt+1");
+        Until(delegate { return Exists("LiveExams-chrome"); }, "Chrome exam entry");
+        Invoke("LiveExams-chrome");
+        Check(Exists("LiveExamLevel-0") && Exists("LiveExamLevel-1") && Exists("LiveExamLevel-2"),
+            "each Live class offers three exam levels");
+        Invoke("LiveExamLevel-0");
+        Until(delegate { return Visible("LiveExamPosition") && Name("LiveExamPosition") == "Задание 1 из 5"; }, "fresh Live exam");
+        Wait(1200);
+        Check(Name("LabStatus").Contains("первой клавиши"), "reading the first action leaves the Live clock armed");
+        Check(!Exists("LabKeys") && !Exists("LabDesktop") && !Exists("LiveAidPanel") && !Exists("LabHint"),
+            "exam exposes only an action, without keycaps, interactive scene or hint controls");
+        Key("Esc");
+        Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses an exam");
+        Check(Name("ResultMetric-time").Contains("00:00"), "pausing before an answer gives zero active time");
+        Key("Space");
+        Until(delegate { return !Visible("LabPauseResult") && OrdinaryCourseValue() == 0; }, "return to same question");
+        Key("F1");
+        Until(delegate { return OrdinaryCourseValue() == 1; }, "F1 submits one answer and opens no help");
+        Check(!Name("LabStatus").Contains("первой клавиши"), "first exam response starts the clock");
+        for (int i = 1; i < 5; i++)
+        {
+            string prompt = Name("LabTask");
+            Check(Find("LabTask").Current.HelpText == "" && Find("LabTask").Current.ItemStatus == "", "no answer in the accessible prompt");
+            switch (prompt)
+            {
+                case "Создайте вкладку": Chord("RCtrl+T"); break;
+                case "Выделите адрес страницы": Chord("LCtrl+L"); break;
+                case "Откройте поиск в документе": Chord("RCtrl+F"); break;
+                case "Перейдите на следующую вкладку": Chord("RCtrl+Tab"); break;
+                case "Закройте текущую вкладку": Chord("RCtrl+W"); break;
+                default: throw new InvalidOperationException("Unexpected Chrome objective " + prompt);
+            }
+            if (i < 4) Until(delegate { return OrdinaryCourseValue() == i + 1; }, "one chord advances one question");
+        }
+        Until(delegate { return Visible("LabResult") && Name("LabResult") == "Экзамен сдан"; }, "4/5 passes on the last release");
+        Invoke("LabRepeat");
+        Until(delegate { return Visible("LabTask") && !Visible("LabResult") && OrdinaryCourseValue() == 0; }, "Live exam repeat");
+        Invoke("LabFinish");
+        Until(delegate { return Visible("LabResult") && Name("LabResult") == "Экзамен прерван"; }, "ending a fresh exam is an interruption");
+        Invoke("LabChooseClass");
+        Check(Name("LiveExamLevel-0").Contains("Сдан"), "returning to level selection shows the earned result");
+    }
+
+    private static void CheckOrdinaryTypingExam()
+    {
+        Chord("Alt+2");
+        Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
+        Invoke("TypingCatalog-exams");
+        Check(Exists("TypingExam-exam:ru-symbols") && Exists("TypingExam-exam:en-note") &&
+            Exists("TypingExam-exam:mixed-note"), "language and mixed typing exams can be launched");
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            Invoke("TypingExam-exam:en-letters");
+            Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
+            Wait(1200);
+            Check(Visible("PracticeWaitingForInput") && Name("PracticeClock") == "00:00", "exam reading time is excluded");
+            Key("F4");
+            Check(!Exists("TypingKeyboard") && Name("TypingCount").StartsWith("0/"), "function key cannot reveal a typing guide");
+            int total = int.Parse(Name("TypingCount").Split('/')[1]);
+            Check(total > 0 && total < 300, "finite exam of a stated length");
+            for (int i = 0; i < total; i++)
+            {
+                Send(Character(Name("TypingTape")[0]));
+                if (i < total - 1) Until(delegate { return Name("TypingCount").StartsWith((i + 1) + "/"); }, "accept physical input");
+                if (i == 0) Until(delegate { return !Visible("PracticeWaitingForInput") && Name("PracticeClock") != "00:00"; },
+                    "first character starts the timer");
+            }
+            Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен сдан"; }, "all letters accepted");
+            Invoke("TypingRepeat");
+            Until(delegate { return !Visible("PracticeResult") && Visible("TypingCount") &&
+                Name("TypingCount").StartsWith("0/") && Name("TypingLayoutLabel").Contains("Экзамен"); }, "retry starts same exam");
+            Key("F10");
+            Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен прерван"; }, "incomplete attempt cannot pass");
+            Invoke("TypingChoose");
+            Check(Name("TypingExam-exam:en-letters").Contains("Сдан"), "earned letter exam persists");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
+    private static void CheckHotkeyCatalog()
+    {
+        Chord("Alt+2");
+        Invoke("TypingCatalog-free");
+        Check(!Exists("TypingRow-Hotkeys") && !Exists("TypingRow-SystemHotkeys") && !Exists("TypingRow-WordsDigitsHotkeys"),
+            "command ribbons are kept in Hotkeys");
+        Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutGroups"); }, "top-level Hotkeys via Alt+6");
+        Invoke("ShortcutGroups");
+        var group = (SelectionPattern)Find("ShortcutGroup").GetCurrentPattern(SelectionPattern.Pattern);
+        Check(group.Current.GetSelection()[0].Current.Name == "Все группы", "fresh catalog searches every group");
+        var search = (ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern);
+        foreach (string alias in new[] { "Win+3", "Super + 3", "⊞ + 3", "WINDOWS+3" })
+        {
+            search.SetValue(alias);
+            Until(delegate { return Exists("ShortcutTrain-dock-3") && !Exists("ShortcutTrain-edit-copy"); }, "taskbar aliases find the same command");
+        }
+        search.SetValue("Ctrl + Shift + P");
+        Until(delegate { return Find("ShortcutTrain-code-palette").Current.ItemStatus.Contains("Выбрано"); }, "the search result becomes the launch target");
+        Find("ShortcutSearch").SetFocus();
+        Key("End");
+        Key("Space");
+        Check(Exists("ShortcutSearch") && search.Current.Value == "Ctrl + Shift + P ", "space can be typed in search");
+        Key("F5");
+        Until(delegate { return Name("ShortcutInstruction") == "Открыть палитру команд"; }, "F5 starts the matching command");
+        Key("F10");
+        Until(delegate { return Visible("ShortcutChoose"); }, "single command finished");
+        Invoke("ShortcutChoose");
+        search = (ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern);
+        search.SetValue("нет такого упражнения");
+        Check(!Find("ShortcutStart").Current.IsEnabled, "an empty filtered list cannot launch a stale command");
+        search.SetValue("ПАЛИТРУ КОМАНД");
+        ((ExpandCollapsePattern)Find("ShortcutParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        Select("ShortcutSelectionMode", 1);
+        Invoke("ShortcutStart");
+        Until(delegate { return Name("ShortcutInstruction") == "Открыть палитру команд"; }, "group training starts within the filtered list");
+        Chord("LCtrl+LShift+P");
+        Until(delegate { return Name("ShortcutCount").StartsWith("1/") && Name("ShortcutInstruction") == "Открыть палитру команд"; },
+            "the next item also comes from the filtered group");
+        Key("F10");
+        Until(delegate { return Visible("ShortcutChoose"); }, "filtered group finished");
+        Invoke("ShortcutChoose");
+        ((ExpandCollapsePattern)Find("ShortcutParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        var mode = (SelectionPattern)Find("ShortcutSelectionMode").GetCurrentPattern(SelectionPattern.Pattern);
+        Check(mode.Current.GetSelection()[0].Current.Name == "Вся группа", "explicit training settings survive reentry");
+        Select("ShortcutSelectionMode", 0);
+        Invoke("ShortcutRibbon");
+        Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-SystemHotkeys") && Exists("TypingRow-WordsDigitsHotkeys") &&
+            !Exists("TypingRow-Russian"), "three existing exercises moved with their entry points");
+        Find("TypingRow-WordsDigitsHotkeys").SetFocus();
+        Until(delegate { return Find("TypingRow-WordsDigitsHotkeys").Current.ItemStatus.Contains("F5") &&
+            !Find("TypingRow-Hotkeys").Current.ItemStatus.Contains("F5"); }, "F5 belongs to the focused ribbon");
+        Key("F5");
+        Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("Слова"); }, "F5 opens the selected series");
+        Key("F10");
+        Until(delegate { return Visible("TypingChoose"); }, "ribbon result offers a return to the catalog");
+        Invoke("TypingChoose");
+        Invoke("ShortcutGroups");
+        Invoke("ShortcutAdd");
+        Until(delegate { return Visible("ShortcutEditorTitle"); }, "new command editor");
+        ((ValuePattern)Find("ShortcutEditorTitle").GetCurrentPattern(ValuePattern.Pattern)).SetValue("Повторить копирование");
+        ((ValuePattern)Find("ShortcutEditorGroup").GetCurrentPattern(ValuePattern.Pattern)).SetValue("Оконная проверка");
+        ((ValuePattern)Find("ShortcutEditorKeys").GetCurrentPattern(ValuePattern.Pattern)).SetValue("RCtrl+C");
+        Invoke("ShortcutEditorSave");
+        Until(delegate { return Visible("ShortcutStart") && Visible("ShortcutGroup"); }, "return to edited group");
+        var launch = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))
+            .Cast<AutomationElement>().Single(b => b.Current.AutomationId.StartsWith("ShortcutTrain-") && b.Current.Name.Contains("Повторить копирование"));
+        ((InvokePattern)launch.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        Until(delegate { return Visible("ShortcutTape"); }, "direct custom shortcut practice");
+        for (int i = 0; i < 10; i++) Chord("RCtrl+C");
+        Until(delegate { return Visible("ShortcutChoose"); }, "ten complete repetitions through physical input");
+        Invoke("ShortcutRepeat");
+        Until(delegate { return Visible("ShortcutTape") && !Visible("ShortcutChoose"); }, "retry exact custom command");
+        Key("F10");
+        Invoke("ShortcutChoose");
+        Check(Visible("ShortcutGroup") && Visible("ShortcutAdd"), "exercise result returns to Hotkeys");
+    }
+
+    private static void CheckShortcutPresets()
+    {
+        Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutPresetStart-editing") && Visible("ShortcutPresetNew"); },
+            "ready preset cards are the Hotkeys landing page");
+        Check(!Exists("ShortcutSearch"), "command library remains separate");
+        Check(Name("ShortcutPresetTotal-editing").Contains("24 задания"), "the default lesson includes six repeats per command");
+        Select("ShortcutPresetRepetitions", 2);
+        Until(delegate { return Name("ShortcutPresetTotal-editing").Contains("40 заданий"); }, "ten repeats update the advertised total");
+        Select("ShortcutPresetRepetitions", 0);
+        Until(delegate { return Name("ShortcutPresetTotal-editing").Contains("16 заданий"); }, "four repeats update the advertised total");
+        Invoke("ShortcutPresetStart-editing");
+        var tasks = new System.Collections.Generic.Dictionary<string, int>();
+        for (int index = 0; index < 16; index++)
+        {
+            Until(delegate { return Visible("ShortcutTape"); }, "preset launches directly");
+            Check(Name("ShortcutCount").EndsWith("/16"), "lesson total matches the card");
+            string chord = Name("ShortcutTape").Trim().Replace("Пр. Ctrl", "RCtrl").Replace("Л. Ctrl", "LCtrl").Replace(" ", "");
+            Check(new[] { "RCtrl+C", "RCtrl+V", "RCtrl+X", "RCtrl+Z" }.Contains(chord), "editing preset exposes a physical command, got " + chord);
+            int count;
+            tasks.TryGetValue(chord, out count);
+            tasks[chord] = count + 1;
+            Chord(chord);
+            if (index < 15)
+                Until(delegate { return Name("ShortcutCount").StartsWith((index + 1) + "/"); }, "editing task accepted");
+        }
+        Check(tasks.Count == 4 && tasks.Values.All(count => count == 4), "all four editing commands are completed four times");
+        Until(delegate { return Visible("ShortcutChoose"); }, "preset result");
+        Invoke("ShortcutRepeat");
+        Until(delegate { return Visible("ShortcutTape") && !Visible("ShortcutChoose"); }, "result repeats the same preset");
+        Check(Name("ShortcutCount").EndsWith("/16"), "repeat retains the chosen length");
+        Key("F10");
+        Invoke("ShortcutChoose");
+        Until(delegate { return Visible("ShortcutPresetNew"); }, "result returns to preset cards");
+        CaptureReferenceFrame("ordinary-wpf-shortcut-presets");
+
+        Invoke("ShortcutPresetNew");
+        ((ValuePattern)Find("ShortcutPresetTitle").GetCurrentPattern(ValuePattern.Pattern)).SetValue("Личный набор QA");
+        var search = (ValuePattern)Find("ShortcutPresetSearch").GetCurrentPattern(ValuePattern.Pattern);
+        search.SetValue("Скопировать выделение");
+        Invoke("ShortcutPresetAddItem");
+        search.SetValue("Вставить из буфера");
+        Invoke("ShortcutPresetAddItem");
+        Select("ShortcutPresetWeight-edit-copy", 2);
+        Invoke("ShortcutPresetRemove-edit-paste");
+        Check(!Exists("ShortcutPresetWeight-edit-paste"), "a removal applies to this preset");
+        CaptureReferenceFrame("ordinary-wpf-shortcut-preset-editor");
+        Invoke("ShortcutPresetSave");
+        AutomationElement personal = null;
+        Until(delegate
+        {
+            personal = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty,
+                "Настроить набор «Личный набор QA»"));
+            return personal != null;
+        }, "saved custom preset appears in the catalog");
+        string personalId = personal.Current.AutomationId;
+        ((InvokePattern)personal.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        Until(delegate { return Visible("ShortcutPresetWeight-edit-copy"); }, "saved custom preset is reopened");
+        var weight = (SelectionPattern)Find("ShortcutPresetWeight-edit-copy").GetCurrentPattern(SelectionPattern.Pattern);
+        Check(weight.Current.GetSelection()[0].Current.Name == "3" && !Exists("ShortcutPresetWeight-edit-paste"),
+            "saved frequency and removal survive reopening");
+        Invoke("ShortcutPresets");
+        Check(Exists(personalId), "personal preset remains available");
+        string presetId = personalId.Substring("ShortcutPresetEdit-".Length);
+        Check(Name("ShortcutPresetTotal-" + presetId).Contains("6 заданий"), "frequency 3 adds two repeats");
+        Invoke("ShortcutPresetStart-" + presetId);
+        Until(delegate { return Name("ShortcutInstruction") == "Скопировать выделение"; }, "custom preset launches its saved command");
+        Check(Name("ShortcutCount").EndsWith("/6"), "custom lesson total matches the advertised weighted length");
+        Key("F10");
+        Invoke("ShortcutChoose");
+    }
+
+    private static void CheckRecordedLoop()
+    {
+        Chord("Alt+1");
+        Until(delegate { return Exists("LabDesktopProfile-ubuntu"); }, "Live desktop selector");
+        string previous = Find("LabDesktopProfile-windows").Current.Name.Contains("выбрано") ? "windows" : "ubuntu";
+        Invoke("LabDesktopProfile-windows");
+        Check(!Exists("RecordedMissions"), "the Ubuntu routine is scoped to its desktop");
+        Invoke("LabDesktopProfile-ubuntu");
+        Until(delegate { return Visible("RecordedMissions"); }, "recorded workflows in Ubuntu");
+        ((ExpandCollapsePattern)Find("RecordedMissions").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        Invoke("RecordedStart-code-recording-navigation");
+        Until(delegate { return Visible("LabDesktop") && Visible("RecordedLoopContext"); }, "recorded workflow opens the Live scene");
+        Check(Name("RecordedLoopContext").Contains("Круг 1") && !Visible("LabClock"), "first lap with no time cap");
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previousLayout = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            bool sawFolderPicker = false, sawHiddenExplorer = false, sawReopenedExplorer = false;
+            bool sawSidebar = false, sawTerminal = false, sawMaximized = false, killed = false;
+            bool namedNewFile = false, sawRightFile = false, sawLeftSource = false;
+            for (int step = 0; step < 70 && Name("RecordedLoopContext").Contains("Круг 1"); step++)
+            {
+                var scene = Find("LabDesktop").Current;
+                string prompt = Name("LabTask");
+                string text = Find("LabTask").Current.HelpText;
+                string physical = Find("LabKeys").Current.HelpText;
+                if (scene.ItemStatus.Contains("Левый проводник скрыт")) sawHiddenExplorer = true;
+                if (sawHiddenExplorer && scene.ItemStatus.StartsWith("editor:explorer:") &&
+                    scene.ItemStatus.Contains("Левый проводник открыт")) sawReopenedExplorer = true;
+                if (scene.ItemStatus.Contains("Дополнительная боковая панель открыта")) sawSidebar = true;
+                if (scene.ItemStatus.Contains("Нижняя панель открыта") && scene.ItemStatus.Contains("bash (2)")) sawTerminal = true;
+                if (scene.ItemStatus.Contains("Нижняя панель развёрнута")) sawMaximized = true;
+                if (scene.HelpText.StartsWith("Активна правая область.") && namedNewFile && scene.HelpText.Contains(".py"))
+                    sawRightFile = true;
+                if (scene.HelpText.StartsWith("Активна левая область.") && namedNewFile && scene.HelpText.Contains("main.py"))
+                    sawLeftSource = true;
+                if (scene.ItemStatus.StartsWith("editor:quick-open:") && text.Length > 0)
+                {
+                    sawFolderPicker = true;
+                    Check(scene.HelpText.Contains(text), "requested project is visible along with other folders");
+                    foreach (char c in text) Send(Character(c));
+                    Until(delegate { return Find("LabDesktop").Current.HelpText.Contains("Выбрано: " + text + "."); },
+                        "the folder chooser selects the requested project");
+                }
+                if (scene.ItemStatus.StartsWith("editor:palette:") && text.Length > 0)
+                {
+                    Check(scene.HelpText.Contains(text), "requested command is visible in the palette, including over the maximized terminal");
+                    foreach (char c in text) Send(Character(c));
+                    Until(delegate { return Find("LabDesktop").Current.HelpText.Contains("Выбрано: " + text + "."); },
+                        "filter the displayed palette");
+                    if (text == "Terminal: Kill All Terminals") killed = true;
+                }
+                if (scene.ItemStatus.StartsWith("editor:file-name:"))
+                {
+                    Check(prompt.Contains("/") && text.EndsWith(".py"), "new file prompt names a subfolder and a Python file");
+                    foreach (char c in text) Send(Character(c));
+                    physical = "Enter";
+                    namedNewFile = true;
+                }
+                Check(physical.Length > 0, "recorded practice provides the current physical action");
+                double before = OrdinaryCourseValue();
+                if (prompt.StartsWith("Выберите подпапку"))
+                {
+                    for (int row = 0; row < 24 && OrdinaryCourseValue() == before && Name("LabTask") == prompt; row++)
+                        Chord("Down");
+                }
+                else
+                    foreach (string key in physical.Split(new[] { " → " }, StringSplitOptions.None)) Chord(key);
+                Until(delegate { return OrdinaryCourseValue() != before || Name("LabTask") != prompt ||
+                    Name("RecordedLoopContext").Contains("Круг 2"); }, "the current workflow action advanced");
+            }
+            Check(sawFolderPicker && sawHiddenExplorer && sawReopenedExplorer && sawSidebar && sawTerminal &&
+                sawMaximized && killed && namedNewFile && sawRightFile && sawLeftSource &&
+                Name("RecordedLoopContext").Contains("Круг 2") && Find("LabDesktop").Current.ItemStatus.Contains("Нижняя панель закрыта"),
+                "a full VS Code loop uses the Explorer, creates a file, and returns to Welcome");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previousLayout); }
+        Key("Esc");
+        Until(delegate { return Visible("LabPauseResult"); }, "pause the recorded routine");
+        Invoke("LabPauseFinish");
+        Until(delegate { return Visible("LabResult"); }, "finish a recorded session without a time cap");
+        Invoke("LabRepeat");
+        Until(delegate { return !Visible("LabResult") && Visible("RecordedLoopContext"); }, "repeat the same routine");
+        Invoke("LabBack");
+        Until(delegate { return Visible("RecordedMissions"); }, "back to catalog with recorded routines");
+        if (previous == "windows") Invoke("LabDesktopProfile-windows");
     }
 
     private static string OrdinaryVisibleKeys()
@@ -121,13 +577,79 @@ internal static partial class LiveUiSmoke
             Invoke("LabBack");
             Until(delegate { return Visible("HomeClass-chrome"); }, "second return to ordinary route");
             Chord("Alt+2");
-            Until(delegate { return Visible("TypingStart"); }, "ordinary typing menu");
+            Until(delegate { return Visible("TypingCatalog-EN"); }, "ordinary typing catalog");
+            Invoke("TypingCatalog-RU");
+            Until(delegate { return Visible("TypingRow-lesson:stamina-ru-1"); }, "Russian course");
+            CheckOriginalLessons("ru", 1, 24);
+            Invoke("TypingCatalog-EN");
+            Until(delegate { return Visible("TypingRow-lesson:stamina-en-25"); }, "English course");
+            CheckOriginalLessons("en", 25, 52);
+            var first = Find("TypingRow-lesson:stamina-en-25").Current.BoundingRectangle;
+            double right = first.Right;
+            foreach (string suffix in new[] { "26", "27", "28" })
+            {
+                var next = Find("TypingRow-lesson:stamina-en-" + suffix).Current.BoundingRectangle;
+                Check(Math.Abs(next.Top - first.Top) <= 2 && next.Left > right && next.Height > next.Width * 1.25,
+                    "four portrait lesson cards share the same row");
+                right = next.Right;
+            }
+            CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
+            CheckBilingualSession();
+            Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();
-            Invoke("TypingStart");
+            Invoke("TypingRow-lesson:stamina-en-25");
             Until(delegate { return Visible("TypingCount"); }, "typing start recovers the engine too");
-            Key("Esc");
+            Key("F10");
             Until(delegate { return Visible("TypingChoose"); }, "typing result after recovered start");
             Invoke("TypingChoose");
+            Chord("Alt+5");
+            Until(delegate { return Visible("JourneyGoal-fluency"); }, "first visit asks for a goal");
+            CheckPersonalCircle();
+            Check(!Find("JourneyConfirm").Current.IsEnabled, "no plan until the learner chooses a goal");
+            Invoke("JourneyGoal-fluency");
+            Invoke("JourneyLayout-EN");
+            Invoke("JourneyConfirm");
+            Until(delegate { return Visible("JourneyEdit"); }, "saved plan");
+            string xp = Name("JourneyXP");
+            CaptureReferenceFrame("ordinary-wpf-05-journey");
+            Invoke("JourneyEdit");
+            Invoke("JourneyGoal-developer");
+            Invoke("JourneyCancel");
+            Check(Name("JourneyXP") == xp, "editing without saving retains experience");
+            var plannedTyping = FirstJourneyStage("typing");
+            Invoke(plannedTyping);
+            Until(delegate { return Visible("TypingCount"); }, "typing step launches a real session");
+            Key("F10");
+            Until(delegate { return Visible("TypingChoose"); }, "planned typing result");
+            Check(Name("TypingChoose") == "К плану", "return action leads back to plan");
+            Invoke("TypingChoose");
+            Until(delegate { return Visible("JourneyEdit"); }, "back to plan");
+            Check(Name("JourneyXP") == xp, "empty typing attempt gives no points");
+            Invoke(FirstJourneyStage("live"));
+            Until(delegate { return Visible("LabBack"); }, "plan launches a real Live mission");
+            Invoke("LabBack");
+            Until(delegate { return Visible("JourneyEdit"); }, "Live goes back to plan");
+            Check(Name("JourneyXP") == xp, "abandoned Live mission gives no points");
+            Invoke("JourneyEdit");
+            Invoke("JourneyGoal-keyboard");
+            Invoke("JourneyConfirm");
+            Invoke(FirstJourneyStage("shortcuts"));
+            Until(delegate { return Visible("ShortcutTape"); }, "keyboard goal launches a shortcut stage");
+            for (int i = 0; i < 5; i++)
+            {
+                string gesture = Name("ShortcutTape").Trim().Replace("Пр. Ctrl", "RCtrl").Replace("Л. Ctrl", "LCtrl").Replace(" ", "");
+                Check(gesture == "RCtrl+W" || gesture == "RCtrl+T" || gesture == "RCtrl+Tab", "expected basic tab shortcut, got " + gesture);
+                Chord(gesture);
+            }
+            Until(delegate { return Visible("ShortcutChoose"); }, "finished shortcut series");
+            Invoke("ShortcutChoose");
+            long startingExperience = long.Parse(xp.Split(' ')[0]);
+            Check(Name("JourneyXP") == (startingExperience + 10) + " XP всего", "five correct shortcuts earn 10 XP");
+            CheckOrdinaryLiveExam();
+            CheckOrdinaryTypingExam();
+            CheckRecordedLoop();
+            CheckShortcutPresets();
+            CheckHotkeyCatalog();
             RequestClose(); UntilExit();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");
             return 0;

@@ -83,6 +83,8 @@ internal static partial class LiveUiSmoke
         uint pid; uint thread = GetWindowThreadProcessId(trainer, out pid);
         SetNativeLessonLayout(thread, "00000409", 0x0409);
         Chord("Alt+2");
+        Until(delegate { return Visible("TypingCatalog-free"); }, "practice tabs");
+        Invoke("TypingCatalog-free");
         Until(delegate { return Visible("TypingStart"); }, "ordinary Печать catalog");
     }
     private static void CloseTypingNormally()
@@ -111,7 +113,7 @@ internal static partial class LiveUiSmoke
     }
     private static void ReturnToTypingCards()
     {
-        Key("Esc"); Until(delegate { return Visible("TypingChoose"); }, "result window");
+        Key("F10"); Until(delegate { return Visible("TypingChoose"); }, "result window");
         Invoke("TypingChoose"); Until(delegate { return Visible("TypingStart"); }, "Печать after result");
     }
     private static void VolumeAndWords(int index)

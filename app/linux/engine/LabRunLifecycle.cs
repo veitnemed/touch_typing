@@ -48,26 +48,38 @@ internal sealed partial class LabRun
         MissionRevision = App == "terminal" && IsCourse && !restoreLegacyTerminalCourse ? LiveCourse.TerminalCourseRevision : Scene.BlockRepair && !Scene.Terminal.LegacyCheckoutStdout ? LabScene.CheckoutRevision : Scene.GuideNoteActive ? LabScene.GuideNoteRevision : Scene.SafeReorder ? LabScene.SafeReorderRevision : null,
         Trace = JsonSerializer.Serialize(trace),
         Progress = new() { Session = Session, Mode = Mode, TimeLimit = TimeLimit, ActionLimit = ActionLimit, Solved = Solved,
-            Errors = Errors, SimulatedWindowSwitches = SimulatedWindowSwitches, ActiveMilliseconds = ActiveMilliseconds,
+            Errors = Errors, SimulatedWindowSwitches = SimulatedWindowSwitches, ActiveMilliseconds = ActiveMilliseconds, ClockStarted = clockStarted,
             Series = JsonSerializer.Serialize(points),
             LimitDecisionPending = PendingLimitChoice, LimitReached = LimitReached,
-            FinishingMission = FinishingMission } };
+            FinishingMission = FinishingMission, TransitionPending = TransitionPending } };
 
     internal void Pause()
     {
         nextLogArrival = null;
+        if (IsExam) ResetExamChord();
         if (activeSince is double since) activeMilliseconds += Math.Max(0, clock() - since);
-        if (!Paused && held.Count > 0) trace.Add(new("@release"));
+        if (circle == null && !Paused && held.Count > 0) trace.Add(new("@release"));
         Scene.Switcher = false; Scene.SwitchTarget = null; Scene.SwitchChoices = []; switchReleaseKey = switchEvidenceId = null;
         activeSince = null; Paused = true; held.Clear(); rejectedTriggers.Clear(); layoutBlockedKeys.Clear(); superUsed = false;
+        commandChordIndex = 0;
         Scene.ResetNotebookChord();
     }
     internal void Resume()
     {
-        if (Finished || AwaitingLimitChoice) return;
+        if (Finished || AwaitingLimitChoice || TransitionPending) return;
         if (!Paused) return;
-        Paused = false; held.Clear(); activeSince = clock(); sinceTask = clock();
+        Paused = false; held.Clear();
+        if (clockStarted) { sinceTask = clock(); activeSince = sinceTask; }
         Feedback = "ready"; Status = "Клавиши принимаются. Выполните задание.";
+    }
+    internal bool AdvanceScene()
+    {
+        if (!TransitionPending || Finished || AwaitingLimitChoice) return false;
+        TransitionPending = false;
+        Next(advanceScene: true);
+        Status = "Следующее задание готово.";
+        Feedback = "ready";
+        return true;
     }
     internal void HoldForLimit()
     {
@@ -110,21 +122,61 @@ internal sealed partial class LabRun
             value == Scene.Layout && !Scene.LayoutIsVirtual) return;
         Scene.Layout = value;
         Scene.LayoutIsVirtual = false;
-        trace.Add(new(NativeLayoutEvent, Text: value));
+        if (circle == null) trace.Add(new(NativeLayoutEvent, Text: value));
     }
 
     internal bool NotebookPointer(string action, int index, int offset)
     {
-        if (Finished || AwaitingLimitChoice || Paused || !Scene.NotebookPointer(action, index, offset)) return false;
+        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.NotebookPointer(action, index, offset)) return false;
         // Mouse/UI Automation and keyboard shortcuts alter the same document.
         // Only physical keyboard Input() can earn an exact-shortcut credit.
         trace.Add(new(NotebookPointerEvent, Text: action + ":" + index + ":" + offset));
         return true;
     }
 
+    internal bool TerminalPointer(string action, string id)
+    {
+        if (ExamMode || Finished || AwaitingLimitChoice || Paused || TransitionPending || Scene.Active is not { App: "code", Panel: true } w) return false;
+        if (Scene.RecordedNavigation && action is ("kill" or "kill-all") && (action == "kill-all" || w.TerminalTabs.Count == 1))
+        { Status = "Последний терминал закройте командой из палитры в конце упражнения."; return false; }
+        if (!Scene.EditorTerminalAction(action, id)) return false;
+        trace.Add(new("@terminal-pointer", Text: action + ":" + id)); return true;
+    }
+
+    internal bool PickerPointer(string action, int index)
+    {
+        var w = Scene.Active;
+        if (ExamMode || Finished || AwaitingLimitChoice || Paused || TransitionPending || w?.App != "code" ||
+            w.Focus is not ("quick-open" or "palette" or "symbols") || index < 0 || index >= Scene.Entries(w).Length ||
+            action is not ("choose" or "select")) return false;
+        w.OptionIndex = index; Scene.Version++;
+        if (action == "choose")
+        {
+            if (mission != null || circle != null || Scene.RecordedNavigation) Status = "Строка выбрана. Нажмите Enter для подтверждения.";
+            else Scene.Apply(w.Focus == "palette" ? "palette-choose" : w.Focus == "symbols" ? "symbol-open" : "quick-choose");
+        }
+        trace.Add(new("@picker-pointer", Text: action + ":" + index)); return true;
+    }
+
     internal bool ExplorerPointer(string action, string path)
     {
-        if (Finished || AwaitingLimitChoice || Paused) return false;
+        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused) return false;
+        if (action.StartsWith("gnome-", StringComparison.Ordinal) && (TransitionPending ||
+            action == "gnome-close" && Task.Action == "close-window" ||
+            action == "gnome-minimize" && Task.Action == "minimize" ||
+            action == "gnome-maximize" && Task.Action is "maximize" or "restore" ||
+            action == "gnome-result" && Task.Action == "launch")) return false;
+        if (action.StartsWith("manager-", StringComparison.Ordinal))
+        {
+            if (TransitionPending) return false;
+            if (action == "manager-open" && pending.Count > 0 && Task.Action == "item-open")
+            {
+                // Selecting is harmless. Keep the selected target available for
+                // the learner to demonstrate the opening key in this step.
+                action = "manager-select";
+                Status = "Объект выбран. Откройте его клавишей Enter.";
+            }
+        }
         if (Scene.ReleasePractice && action is "scm-commit" or "scm-stage" or "scm-unstage")
         {
             // Performing the assessed mutation early with a mouse would leave a
@@ -147,8 +199,8 @@ internal sealed partial class LabRun
         trial.CommitSwitch();
         // Demonstrate an actual change in the same desktop, not skip the step
         // from a stale or incorrect window.
-        if (LiveCourse.Evidence(goal.Task, trial) != goal.Target ||
-            LiveCourse.Evidence(goal.Task, Scene) == goal.Target) return false;
+        string target = GoalTarget(goal);
+        if (ObserveEvidence(goal, null, false, trial) != target || ObserveEvidence(goal, null, false) == target) return false;
         string noCredit = ShowGuide ? goal.Task.Keys + " не зачтено." : "Сочетание не проверялось.";
         Scene = trial;
         watching = null;
@@ -167,21 +219,21 @@ internal sealed partial class LabRun
 
     internal bool BrowserHistoryPointer(string action, string path)
     {
-        if (Finished || AwaitingLimitChoice || Paused || !Scene.BrowserHistoryPointer(action, path)) return false;
+        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.BrowserHistoryPointer(action, path)) return false;
         trace.Add(new(ChromeHistoryPointerEvent, Text: action + ":" + path));
         return true;
     }
 
     internal bool BrowserTabPointer(string action, string index)
     {
-        if (Finished || AwaitingLimitChoice || Paused || !Scene.BrowserTabPointer(action, index)) return false;
+        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.BrowserTabPointer(action, index)) return false;
         trace.Add(new(ChromeTabPointerEvent, Text: action + ":" + index));
         return true;
     }
 
     internal bool ChromeSurfacePointer(string owner, string action, int slot)
     {
-        if (Finished || AwaitingLimitChoice || Paused || !Scene.ChromeSurfacePointer(owner, action, slot)) return false;
+        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.ChromeSurfacePointer(owner, action, slot)) return false;
         trace.Add(new(ChromeSurfaceEvent, Text: owner + ":" + action + ":" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return true;
     }

@@ -37,6 +37,8 @@ namespace TouchTypingStudio
         private readonly Random random;
         private readonly int goal;
         private readonly string[] custom;
+        private readonly Func<Random, string>[] generatedBlocks;
+        private readonly Func<Random, int, string> generatedRound;
         private Func<Random, string>[] blocks;
         private sealed class Miss
         {
@@ -56,6 +58,7 @@ namespace TouchTypingStudio
 
         public ContinuousKind Kind { get; private set; }
         public bool AutoAdvance { get; private set; }
+        internal int OrderedRound { get; private set; }
         public int Level { get; private set; }
         public TypingAttempt Attempt { get; private set; }
         public string Prefix { get; private set; }
@@ -101,21 +104,27 @@ namespace TouchTypingStudio
         }
 
         public ContinuousTyping(Random random, ContinuousKind kind, int level, int goal, IEnumerable<string> custom = null,
-            bool autoAdvance = false, bool authored = false)
+            bool autoAdvance = false, bool authored = false, int orderedRound = -1, Func<Random, string>[] generatedBlocks = null,
+            Func<Random, int, string> generatedRound = null)
         {
             if (random == null) throw new ArgumentNullException("random");
             this.random = random;
+            this.generatedBlocks = generatedBlocks;
+            this.generatedRound = generatedRound;
             Kind = kind;
             AutoAdvance = autoAdvance && kind == ContinuousKind.Python;
             Level = Math.Max(0, Math.Min(level, LevelNames(kind).Length - 1));
             this.goal = goal;
-            this.custom = (custom ?? Enumerable.Empty<string>()).Select(CodeText.Normalize)
+            var fragments = custom ?? Enumerable.Empty<string>();
+            this.custom = orderedRound >= 0 ? fragments.ToArray() : fragments.Select(CodeText.Normalize)
                 .Where(text => !string.IsNullOrWhiteSpace(text)).Distinct().ToArray();
-            string validation = authored ? null : ValidateSnippets(kind, this.custom);
+            OrderedRound = orderedRound;
+            if (orderedRound >= this.custom.Length) throw new ArgumentOutOfRangeException("orderedRound");
+            string validation = authored || generatedBlocks != null ? null : ValidateSnippets(kind, this.custom);
             if (validation != null) throw new ArgumentException(validation, "custom");
             Prefix = "";
-            SelectBlocks();
-            BeginFragment(StandardBlock(), false);
+            if (orderedRound < 0) SelectBlocks();
+            BeginFragment(orderedRound < 0 ? StandardBlock() : CurrentRoundText(), false);
         }
 
         public static string ValidateSnippets(ContinuousKind kind, IEnumerable<string> snippets)
@@ -133,7 +142,13 @@ namespace TouchTypingStudio
 
         public ContinuousTyping Restart()
         {
-            return new ContinuousTyping(random, Kind, Level, goal, custom, AutoAdvance);
+            return new ContinuousTyping(random, Kind, Level, goal, custom, AutoAdvance,
+                authored: OrderedRound >= 0, orderedRound: OrderedRound, generatedBlocks: generatedBlocks, generatedRound: generatedRound);
+        }
+
+        private string CurrentRoundText()
+        {
+            return generatedRound == null ? custom[OrderedRound] : generatedRound(random, OrderedRound);
         }
 
         public ContinuousTypingSnapshot Snapshot()
@@ -161,7 +176,7 @@ namespace TouchTypingStudio
                 long missed;
                 totalMistakes.TryGetValue(expected, out missed);
                 totalMistakes[expected] = missed + 1;
-                if (!wrongLayout && recordedMisses.Add(position)) RecordMiss(Attempt.Target, position);
+                if (OrderedRound < 0 && !wrongLayout && recordedMisses.Add(position)) RecordMiss(Attempt.Target, position);
             }
             if (Attempt.Finished) NextFragment();
             return accepted;
@@ -198,6 +213,12 @@ namespace TouchTypingStudio
             typed += completed.Position;
             errors += completed.Errors;
             completedSeconds += completed.Seconds;
+            if (OrderedRound >= 0)
+            {
+                OrderedRound = (OrderedRound + 1) % custom.Length;
+                BeginFragment(CurrentRoundText(), true);
+                return;
+            }
             Prefix += completed.Written;
             if (Prefix.Length > 160) Prefix = Prefix.Substring(Prefix.Length - 160);
 
@@ -243,7 +264,7 @@ namespace TouchTypingStudio
                     blocks = PracticeCorpus.SymbolBlocks(Level, custom);
                     break;
                 default:
-                    blocks = PracticeCorpus.AsBlocks(custom);
+                    blocks = generatedBlocks ?? PracticeCorpus.AsBlocks(custom);
                     break;
             }
             remainingBlocks.Clear();
@@ -317,7 +338,7 @@ namespace TouchTypingStudio
             if (start) Attempt.Start();
         }
 
-        public void SaveProgress(StudioProfile profile, DateTime now)
+        public void SaveProgress(StudioProfile profile, DateTime now, bool standalone = true)
         {
             if (!HasPendingProgress) return;
             var result = new TypingResult
@@ -333,6 +354,7 @@ namespace TouchTypingStudio
                 Kind == ContinuousKind.Symbols ? "symbols" : result.Language == "RU" ? "ru" : "qwerty";
             result.Qualified = result.Accuracy >= goal;
             if (Kind == ContinuousKind.Python) profile.AdaptivePythonLevel = Level;
+            if (standalone) JourneyRecords.RecordTyping(profile, result);
             profile.Results.Add(result);
             if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
             foreach (var segment in pending)

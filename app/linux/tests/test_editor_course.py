@@ -1,4 +1,5 @@
 """Regression for the VS Code card, rather than a manually selected exercise."""
+from contextlib import closing
 from copy import deepcopy
 import os
 import tempfile
@@ -103,6 +104,35 @@ def advance(e, state):
 
 
 class EditorCourseTests(unittest.TestCase):
+    def test_editor_pointer_and_save_confirmation_replay(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": directory}):
+            with closing(Engine(verify=True)) as e:
+                e.call("configure", platform="linux", layout="EN")
+                options = dict(level=0, mission="code-go-definition", actionLimit=0, seconds=0, seed=0)
+                state = begin(e, **options)
+                owner = active(state)["id"]
+
+                def click(action, slot=-1):
+                    return e.call("lab-editor-surface-action", owner=owner, action=action, slot=slot)
+
+                state = click("tab", 1)
+                original = active(state)["body"]
+                path = active(state)["url"]
+                state = chord(e, "X", "x")
+                edited = active(state)["body"]
+                self.assertNotEqual(edited, original)
+                state = chord(e, "Ctrl+W")
+                self.assertTrue(state["editorClosePending"])
+                self.assertEqual(disk(state)[path], original)
+                state = chord(e, "Enter")
+                self.assertEqual(disk(state)[path], edited)
+                self.assertNotIn(path, [tab["url"] for tab in active(state)["tabs"]])
+                self.assertEqual(state["solved"], 0)
+                self.assertTrue(e.call("lab-stop")["saved"])
+                restored = begin(e, **options, **{"continue": True})
+                self.assertEqual(disk(restored)[path], edited)
+                self.assertEqual(first_difference(checkpoint(state), checkpoint(restored)), None)
+
     def test_duplicate_line_recovers_after_editing_the_search_field(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": directory}):
             e = Engine(verify=True)
@@ -221,7 +251,11 @@ class EditorCourseTests(unittest.TestCase):
                 e = Engine(verify=True)
                 try:
                     e.call("configure", platform="linux", layout="EN")
-                    missions = {m["id"] for m in e.call("lab-catalog")["missions"] if m["app"] == "code" and m["level"] == level}
+                    catalog = e.call("lab-catalog")
+                    recorded = {row["id"] for row in catalog.get("recordedMissions", [])}
+                    self.assertIn("code-recording-navigation", recorded)
+                    missions = {m["id"] for m in catalog["missions"] if m["app"] == "code" and m["level"] == level
+                                and m["id"] not in recorded}
                     self.assertTrue(expected <= missions, sorted(expected - missions))
                     state = begin(e, level=level, editorCourse=True, actionLimit=0, seconds=0, seed=0)
                     self.assertFalse(supplement(state["mission"]))

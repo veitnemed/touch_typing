@@ -66,7 +66,7 @@ class TypingCycles(QA):
             assert self.state["after"] == prior["after"] and self.state["progressTotal"] == prior["total"]
             yield from self.type_words(1)
             yield from self.landmark("07-restarted-one-more")
-            yield from self.chord("Esc")
+            yield from self.chord("F10")
             assert self.result_kind == "typing"
             yield from self.chord("Alt+2")
             self.typing_pick.set_selected([item[0] for item in self.typing_options].index("WordsEN"))
@@ -78,10 +78,12 @@ class TypingCycles(QA):
             assert self.typing_counter.get_label() == "Набрано: 3"
             assert self.state["progressTotal"] is None
             yield from self.landmark("08-infinite-no-bar")
-            yield from self.chord("Esc")
+            yield from self.chord("F10")
             assert self.result_kind == "typing"
             print("PASS GTK: real restart preserves exact position/plan; infinite removes progress widget.", flush=True)
             return
+        self.typing_catalog_tabs["free"].grab_focus()
+        yield from self.chord("Space")
         assert self.typing_choice == "Russian" and self.typing_cycles.get_selected() == 0
         assert self.typing_time.get_selected() == 0
         yield from self.chord("F5")
@@ -90,7 +92,7 @@ class TypingCycles(QA):
         assert self.state["cycles"] == 1 and 350 <= self.state["progressTotal"] <= 550
         assert self.typing_counter.get_label() == f'0/{self.state["progressTotal"]}'
         yield from self.landmark("01-classic-one-cycle")
-        yield from self.chord("Esc")
+        yield from self.chord("F10")
         yield from self.chord("Alt+2")
         self.typing_pick.set_selected([item[0] for item in self.typing_options].index("WordsEN"))
         self.typing_settings.set_expanded(True)

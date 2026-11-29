@@ -13,10 +13,13 @@ namespace TouchTypingStudio
     public class StudioProfile
     {
         public string LabDesktopEnvironment;
+        public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
+        public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;
         public bool Configured;
         public bool F2Seen;
         public bool ShowKeys;
         public bool ShowHands;
+        public bool LightTheme;
         public bool LiveShowKeys;
         public bool LiveShowHands;
         public bool ShowMistakeKey = true;
@@ -32,11 +35,15 @@ namespace TouchTypingStudio
         public List<PracticeSet> PracticeSets = new List<PracticeSet>();
         public List<PracticeRecord> PracticeRecords = new List<PracticeRecord>();
         public List<TypingModeBest> TypingModeBests = new List<TypingModeBest>();
+        public List<TypingExamProgress> TypingExamResults = new List<TypingExamProgress>();
         public List<SavedShortcut> Shortcuts = new List<SavedShortcut>();
+        public List<SavedShortcutPreset> ShortcutPresets = new List<SavedShortcutPreset>();
         public List<ShortcutAttempt> ShortcutHistory = new List<ShortcutAttempt>();
         public List<LiveDraft> LiveDrafts = new List<LiveDraft>();
         public List<LabSessionRecord> LabSessions = new List<LabSessionRecord>();
         public List<LabSessionRecord> LabRecords = new List<LabSessionRecord>();
+        public LearningJourneyProgress Journey;
+        public List<PracticeModeOptions> ModeOptions = new List<PracticeModeOptions>();
         // Versioned payload owned by the packaged practice engine; older XML profiles simply lack it.
         public string ClassicTypingDraft;
         public int TypingCourse;
@@ -78,6 +85,19 @@ namespace TouchTypingStudio
         }
     }
 
+    public class PracticeModeOptions
+    {
+        public string Scope, Mode, Mission;
+        public int Level, Length, Timer, Variant;
+    }
+
+    public class LearningJourneyProgress
+    {
+        public string Goal, Layout;
+        public long TypingSessions, LiveSessions, ShortcutActions;
+        public List<string> CompletedLiveApps = new List<string>();
+    }
+
     public class RecallDate
     {
         public string Lesson;
@@ -114,12 +134,19 @@ namespace TouchTypingStudio
     // deliberately not serialized by the desktop client (.NET Framework 4.8).
     public class TypingReviewTicket
     {
-        public string SourceId, Title;
+        public string SourceId, Title, SourceMode;
         public string Weights, Plan, Mistakes;
         public bool SystemCapture;
         public int Position, Errors, Revision;
         public double Seconds;
         public bool Completed;
+    }
+
+    public class TypingExamProgress
+    {
+        public string Mode;
+        public int Attempts;
+        public bool Passed;
     }
 
     public class TypingResult
@@ -138,6 +165,11 @@ namespace TouchTypingStudio
         public bool Independent;
         public bool Completed = true;
         public bool Qualified;
+        public bool IsExam, ExamFailed;
+        public int ExamHintsUsed;
+        public bool ShouldSerializeIsExam() { return IsExam; }
+        public bool ShouldSerializeExamFailed() { return ExamFailed; }
+        public bool ShouldSerializeExamHintsUsed() { return ExamHintsUsed > 0; }
         public int FirstMs;
         public string Context;
         public TypingRecordConditions TypingConditions;
@@ -279,6 +311,7 @@ namespace TouchTypingStudio
         public int Number, CourseSize;
         public int CheckRounds = 4;
         public bool WholeRounds; // Authored messages keep their complete ending in a finite cycle.
+        public Func<Random, int, string> PracticeRound;
         public LessonStage[] Opening = new LessonStage[0];
         public int PreviousIntroRounds; // 4.x kept each introductory sequence in a separate round.
 
@@ -294,6 +327,23 @@ namespace TouchTypingStudio
         }
 
         public bool Recall(int variant) { return variant >= Rounds.Length - CheckRounds; }
+
+        public string PracticeText(Random random, ref int variant, TypingDraft saved)
+        {
+            if (saved != null && saved.Lesson == Id && saved.Variant >= 0 && saved.Variant < Rounds.Length &&
+                !string.IsNullOrEmpty(saved.Target) && saved.Position >= 0 && saved.Position < saved.Target.Length)
+            {
+                bool original = saved.Target == Rounds[saved.Variant];
+                bool generated = PracticeRound != null && saved.Target.Length <= 4000 &&
+                    saved.Target.All(c => c == CodeText.Erase || TypingKeyboard.Supports(c));
+                if (original || generated)
+                {
+                    variant = saved.Variant;
+                    return saved.Target;
+                }
+            }
+            return PracticeRound == null ? Rounds[variant] : PracticeRound(random, variant);
+        }
         public string OpeningPhase(int variant, int position)
         {
             if (variant != 0) return "";

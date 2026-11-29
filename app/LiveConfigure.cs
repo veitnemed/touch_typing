@@ -12,18 +12,20 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private string liveConfiguredMissionApp, liveConfiguredMission;
+        private string LiveOptionId { get { return labDesktopProfile + "/" + labApp; } }
+
 
         private void OpenLiveConfigure(string app)
         {
             if (active || !EnsureMenuEngine()) return;
             labApp = app;
-            NavigateReference(ConfigurePage, true);
+            NavigateReference(ConfigurePage);
         }
 
         private FrameworkElement BuildLiveConfigure()
         {
             var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile);
+            var savedOptions = Request("mode-options", "scope", "live", "mode", LiveOptionId);
             var course = catalog.Items("classes").FirstOrDefault(item => item.S("id") == labApp);
             string title = course != null ? course.S("title") : ReferenceAppTitle();
             var stack = Stack();
@@ -33,7 +35,7 @@ namespace TouchTypingStudio
             back.Content = "‹  К списку Live";
             back.Padding = new Thickness(10, 6, 10, 6);
             back.Foreground = ReferenceText;
-            back.Background = Ui.Brush("#283540");
+            back.Background = LivePalette.Paint("#283540", "#EDF5F2");
             back.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(back, "LiveConfigureBack");
             stack.Children.Add(back);
@@ -43,7 +45,7 @@ namespace TouchTypingStudio
             stack.Children.Add(heading);
 
             var form = Stack();
-            var fields = new Grid { MinHeight = 260 };
+            var fields = new Grid();
             fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             fields.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -58,16 +60,16 @@ namespace TouchTypingStudio
             form.Children.Add(fields);
             var choiceGroup = ConfigureGroup(choice, "Упражнение");
             var mission = LiveSelect("Поручение", "LabMission", new string[0], -1);
-            var level = LiveSelect("Сложность", "LabLevel", new[] { "Базовый", "Средний", "Сложный" }, labLevel);
+            var level = LiveSelect("Сложность", "LabLevel", new[] { "Базовый", "Средний", "Сложный" }, savedOptions.I("level"));
             ConfigureField(choiceGroup, "Поручение", mission);
             ConfigureField(choiceGroup, "Сложность", level);
             var guideGroup = ConfigureGroup(guide, "Как тренироваться");
-            var mode = LiveSelect("Режим подсказок", "LabMode", new[] { "Самостоятельно", "По шагам", "По ситуации" }, labMode == "sandbox" ? 1 : 0);
+            var mode = LiveSelect("Режим подсказок", "LabMode", new[] { "По шагам", "Самостоятельно", "По ситуации" }, savedOptions.I("variant", 2));
             ConfigureField(guideGroup, "Подсказки", mode);
             var durationGroup = ConfigureGroup(guide, "Длительность");
             var actions = LiveSelect("Лимит действий", "LabDuration",
-                new[] { "Без лимита", "20 действий", "40 действий", "60 действий", "100 действий" }, lastLabLimit);
-            var timer = LiveSelect("Таймер", "LabTimer", new[] { "Без таймера", "3 минуты", "10 минут" }, lastLabTimer);
+                new[] { "Без лимита", "20 действий", "40 действий", "60 действий", "100 действий" }, savedOptions.I("length", 2));
+            var timer = LiveSelect("Таймер", "LabTimer", new[] { "Без таймера", "3 минуты", "10 минут" }, savedOptions.I("timer"));
             var durations = new UniformGrid { Columns = 2 };
             var actionField = Stack();
             actionField.Margin = new Thickness(0, 0, 7, 0);
@@ -86,50 +88,64 @@ namespace TouchTypingStudio
                     .Where(item => item.S("app") == labApp && item.I("level") == level.SelectedIndex && UsesSelectedDesktop(item))
                     .Select(item => new Option(item.S("id"), item.S("title")))).ToArray();
                 mission.ItemsSource = missions;
-                mission.SelectedIndex = Pick(missions, liveConfiguredMissionApp == labApp ? liveConfiguredMission : "");
+                mission.SelectedIndex = Pick(missions, savedOptions.S("mission"));
             };
-            level.SelectionChanged += delegate { refresh(); };
             refresh();
-            var start = ReferenceButton(delegate
+            bool reloadingMissions = false;
+            Action persist = delegate
+            {
+                if (reloadingMissions || mission.SelectedIndex < 0) return;
+                var saved = Request("mode-options", "scope", "live", "mode", LiveOptionId,
+                    "level", level.SelectedIndex, "length", actions.SelectedIndex, "timer", timer.SelectedIndex,
+                    "variant", mode.SelectedIndex, "mission", Get(mission));
+                if (saved.Exists && string.IsNullOrWhiteSpace(engine.Notice)) savedOptions = saved;
+            };
+            level.SelectionChanged += delegate
+            {
+                reloadingMissions = true;
+                try { refresh(); }
+                finally { reloadingMissions = false; }
+                persist();
+            };
+            mission.SelectionChanged += delegate { persist(); };
+            mode.SelectionChanged += delegate { persist(); };
+            actions.SelectionChanged += delegate { persist(); };
+            timer.SelectionChanged += delegate { persist(); };
+            Action<bool> launch = exam =>
             {
                 labLevel = Math.Max(0, level.SelectedIndex);
-                labMode = mode.SelectedIndex == 0 ? "drill" : "sandbox";
+                labMode = exam || mode.SelectedIndex == 1 ? "drill" : "sandbox";
                 lastLabLimit = Math.Max(0, actions.SelectedIndex);
                 lastLabTimer = Math.Max(0, timer.SelectedIndex);
-                liveConfiguredMissionApp = labApp;
-                liveConfiguredMission = Get(mission);
+                string liveConfiguredMission = Get(mission);
                 StartLabAttempt(liveConfiguredMission, string.IsNullOrEmpty(liveConfiguredMission) ? "course" : "mission",
-                    adaptiveGuide: mode.SelectedIndex == 2);
-            }, 10);
+                    actionOverride: exam ? (int?)0 : null, timeOverride: exam ? (int?)0 : null,
+                    adaptiveGuide: !exam && mode.SelectedIndex == 2, examMode: exam);
+            };
+            var start = ReferenceButton(delegate { launch(false); }, 10);
             start.Content = "Начать";
             start.IsDefault = true;
             start.FontFamily = LiveUiFont.ForWeight(FontWeights.Bold);
             start.FontWeight = FontWeights.Bold;
             start.IsEnabled = course != null;
             start.Padding = new Thickness(25, 10, 25, 10);
-            start.Margin = new Thickness(0, 13, 0, 0);
             start.HorizontalAlignment = HorizontalAlignment.Left;
-            start.Background = ReferenceAccent;
-            start.Foreground = Night;
+            start.Background = PrimaryFill;
+            start.Foreground = PrimaryInk;
             AutomationProperties.SetAutomationId(start, "LabStart");
             beginControl = start;
-            form.Children.Add(start);
-
-            var utility = new Expander { Header = "Клавиатура, Fn и дополнительные упражнения", Foreground = ReferenceMuted,
-                Margin = new Thickness(0, 10, 0, 0) };
-            var support = Stack();
-            var keyboardProfile = LiveSelect("Профиль клавиатуры", "LiveHardwareKeyboard", new[] { "MateBook D16", "Стандартная" },
-                library.S("keyboardProfile") == "standard" ? 1 : 0);
-            var fn = LiveSelect("Режим Fn", "LiveHardwareFn", new[] { "Мультимедиа без Fn", "F1–F12 без Fn" },
-                library.S("fnMode") == "functions" ? 1 : 0);
-            ConfigureField(support, "Клавиатура", keyboardProfile);
-            ConfigureField(support, "Fn", fn);
-            keyboardProfile.SelectionChanged += delegate { SaveLiveOption("keyboardProfile", keyboardProfile.SelectedIndex == 1 ? "standard" : "matebook-d16"); };
-            fn.SelectionChanged += delegate { SaveLiveOption("fnMode", fn.SelectedIndex == 1 ? "functions" : "hotkeys"); };
-            support.Children.Add(ActionButton("Отдельные сочетания", delegate { legacyLive = true; ShowPage(LivePage); }));
-            support.Children.Add(ActionButton("Редактор упражнений", delegate { NavigateReference(EditorPage, false); }));
-            utility.Content = support;
-            stack.Children.Add(utility);
+            var examButton = ReferenceButton(delegate { launch(true); }, 10);
+            examButton.Content = "Экзамен";
+            examButton.IsEnabled = course != null;
+            examButton.Padding = new Thickness(20, 10, 20, 10);
+            examButton.ToolTip = "Выбранный маршрут без ответов. Третья подсказка завершает экзамен.";
+            examButton.Margin = new Thickness(0, 0, 8, 0);
+            AutomationProperties.SetAutomationId(examButton, "LabStartExam");
+            var startRow = new StackPanel { Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 13, 0, 0) };
+            startRow.Children.Add(examButton);
+            startRow.Children.Add(start);
+            form.Children.Add(startRow);
 
             var scroll = new ScrollViewer { Content = stack, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = ReferenceHomeSurface(), Focusable = false };
@@ -169,7 +185,7 @@ namespace TouchTypingStudio
             var box = new ComboBox
             {
                 Style = null, FontFamily = LiveUiFont.Sans, FontSize = 14,
-                Foreground = ReferenceText, Background = Ui.Brush("#283540"), BorderBrush = Ui.Brush("#40515E"),
+                Foreground = ReferenceText, Background = LivePalette.Paint("#283540", "#EDF5F2"), BorderBrush = LivePalette.Paint("#40515E", "#ADC4BF"),
                 MinHeight = 34, MaxDropDownHeight = 216, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 ItemsSource = options.Select((value, i) => new Option(i.ToString(), value)).ToArray(),
                 SelectedIndex = index, Template = LiveSelectTemplate(), ItemContainerStyle = LiveSelectItemStyle()
@@ -195,14 +211,14 @@ namespace TouchTypingStudio
             toggle.SetBinding(ToggleButton.IsCheckedProperty, open);
             var buttonTemplate = new ControlTemplate(typeof(ToggleButton));
             var tint = new FrameworkElementFactory(typeof(Border), "LivePickerEdge");
-            tint.SetValue(Border.BackgroundProperty, Ui.Brush("#283540"));
-            tint.SetValue(Border.BorderBrushProperty, Ui.Brush("#536772"));
+            tint.SetValue(Border.BackgroundProperty, LivePalette.Paint("#283540", "#EDF5F2"));
+            tint.SetValue(Border.BorderBrushProperty, LivePalette.Paint("#536772", "#9BB8AC"));
             tint.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             tint.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             var arrow = new FrameworkElementFactory(typeof(TextBlock));
             arrow.SetValue(TextBlock.TextProperty, "⌄");
             arrow.SetValue(TextBlock.FontSizeProperty, 17.0);
-            arrow.SetValue(TextBlock.ForegroundProperty, Ui.Brush("#F3F7F9"));
+            arrow.SetValue(TextBlock.ForegroundProperty, LivePalette.Paint("#F3F7F9", "#193039"));
             arrow.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right);
             arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 10, 0));
@@ -211,8 +227,8 @@ namespace TouchTypingStudio
             foreach (DependencyProperty property in new[] { UIElement.IsMouseOverProperty, ToggleButton.IsCheckedProperty })
             {
                 var over = new Trigger { Property = property, Value = true };
-                over.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Brush("#31424C"), "LivePickerEdge"));
-                over.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#75DABD"), "LivePickerEdge"));
+                over.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#31424C", "#DDEEE5"), "LivePickerEdge"));
+                over.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#75DABD", "#286752"), "LivePickerEdge"));
                 buttonTemplate.Triggers.Add(over);
             }
             toggle.SetValue(Control.TemplateProperty, buttonTemplate);
@@ -238,8 +254,8 @@ namespace TouchTypingStudio
             var panel = new FrameworkElementFactory(typeof(Border));
             panel.SetBinding(FrameworkElement.MinWidthProperty, LiveSelectBind("ActualWidth"));
             panel.SetBinding(FrameworkElement.MaxHeightProperty, LiveSelectBind("MaxDropDownHeight"));
-            panel.SetValue(Border.BackgroundProperty, Ui.Brush("#202B36"));
-            panel.SetValue(Border.BorderBrushProperty, Ui.Brush("#526872"));
+            panel.SetValue(Border.BackgroundProperty, LivePalette.Paint("#202B36", "#FBFDFD"));
+            panel.SetValue(Border.BorderBrushProperty, LivePalette.Paint("#526872", "#9FB8AF"));
             panel.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             panel.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             panel.SetValue(Border.PaddingProperty, new Thickness(3));
@@ -252,14 +268,19 @@ namespace TouchTypingStudio
             panel.AppendChild(scroll); popup.AppendChild(panel); grid.AppendChild(popup);
             template.VisualTree = grid;
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusWithinProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#C4F3E5"), "LivePickerKeyboardFocus"));
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#C4F3E5", "#2B6455"), "LivePickerKeyboardFocus"));
             template.Triggers.Add(focus);
             return template;
         }
 
         private static Style LiveSelectItemStyle()
         {
-            var template = new ControlTemplate(typeof(ComboBoxItem));
+            return LiveChoiceStyle(typeof(ComboBoxItem));
+        }
+
+        private static Style LiveChoiceStyle(Type itemType)
+        {
+            var template = new ControlTemplate(itemType);
             var box = new FrameworkElementFactory(typeof(Border), "ItemEdge");
             box.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             box.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
@@ -279,20 +300,23 @@ namespace TouchTypingStudio
             row.AppendChild(item);
             box.AppendChild(row);
             template.VisualTree = box;
-            var chosen = new Trigger { Property = ComboBoxItem.IsSelectedProperty, Value = true };
-            chosen.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Brush("#33574E"), "ItemEdge"));
+            var chosen = new Trigger { Property = Selector.IsSelectedProperty, Value = true };
+            chosen.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#33574E", "#CDE8DE"), "ItemEdge"));
             chosen.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "SelectedIndicator"));
             template.Triggers.Add(chosen);
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#75DABD"), "ItemEdge"));
+            hover.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#75DABD", "#286752"), "ItemEdge"));
             template.Triggers.Add(hover);
-            var focus = new Trigger { Property = ComboBoxItem.IsHighlightedProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#AFEAD8"), "ItemEdge"));
-            template.Triggers.Add(focus);
+            if (itemType == typeof(ComboBoxItem))
+            {
+                var focus = new Trigger { Property = ComboBoxItem.IsHighlightedProperty, Value = true };
+                focus.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#AFEAD8", "#438574"), "ItemEdge"));
+                template.Triggers.Add(focus);
+            }
             var keyboard = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-            keyboard.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#F3F7F9"), "ItemEdge"));
+            keyboard.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#F3F7F9", "#193039"), "ItemEdge"));
             template.Triggers.Add(keyboard);
-            var style = new Style(typeof(ComboBoxItem));
+            var style = new Style(itemType);
             style.Setters.Add(new Setter(Control.TemplateProperty, template));
             style.Setters.Add(new Setter(Control.ForegroundProperty, ReferenceText));
             return style;

@@ -4,7 +4,8 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-internal sealed record LabEntry(string Title, string Path, string Kind);
+internal sealed record LabEntry(string Title, string Path, string Kind,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string Detail = null);
 internal sealed record LabReportArtifact(string Path, string Content, bool DownloadStillPresent);
 
 internal sealed partial class LabScene
@@ -31,7 +32,12 @@ internal sealed partial class LabScene
 
     internal LabEntry[] Entries(LabWindow w)
     {
+        if (CirclePicker && w == Active)
+            return CircleFolderPicker ? CircleFolderEntries(w.Input) : RecentProjectEntries(w.Input);
         if (IsFileSearch(w)) return FileSearchEntries(w);
+        if (w.App == "files" && w.Folder == RecentFiles) return RecentFileEntries();
+        if (w.App == "files" && w.Folder == FilesHome + "/.Trash") return trash.Reverse().Select(item =>
+            new LabEntry(NameOf(item.Value), item.Key, "file", ParentOf(item.Value))).ToArray();
         if (w.App == "files")
             return Terminal.Entries(w.Folder).Where(path => !NameOf(path).StartsWith('.'))
                 .Select(path => new LabEntry(NameOf(path), path, Terminal.DirectoryExists(path) ? "folder" : "file")).ToArray();
@@ -49,7 +55,15 @@ internal sealed partial class LabScene
             _ => Links
         };
         if (w.App == "code" && w.Focus is "explorer" or "file-name") return ProjectTree(EditorProjectRoot, w.ExpandedProjectFolders).ToArray();
-        if (w.Focus == "palette" && NotebookPalette(w) is { Length: > 0 } commands) return commands;
+        if (w.App == "code" && w.Focus == "palette") return EditorPalette(w);
+        if (w.Focus == "quick-open" && w.PickerMode == "terminal-list")
+            return w.TerminalTabs.Where(t => PickerMatches(w.Input, t.Title)).Select(t => new LabEntry(t.Title, t.Id, "terminal")).ToArray();
+        if (OpenEditorPicker(w))
+        {
+            string query = w.PickerMode == "files" ? w.Input[4..] : w.Input;
+            return w.Tabs.Where(t => PickerMatches(query, t.Title, t.Url))
+                .Select(t => new LabEntry(t.Title, t.Id, "editor", EditorLessonRelativePath(EditorPath(t)))).ToArray();
+        }
         if (w.Focus == "project-results") return ProjectMatchEntries(w);
         if (w.App == "code" && DiagnosticWorkspace &&
             (w.Focus is "code-problems" or "code-quick-fix" || w.Panel && w.Focus == "body"))
@@ -64,43 +78,45 @@ internal sealed partial class LabScene
                 if (line.StartsWith("def ")) result.Add(new(line[4..].Split('(')[0], offset.ToString(), "symbol"));
                 offset += line.Length + 1;
             }
-            return result.ToArray();
+            return result.Where(e => PickerMatches(w.Input.TrimStart('@'), e.Title)).ToArray();
         }
         if (ExactEdit && w.Focus == "quick-open") return ExactFileEntries(w.Input);
         if (w.App == "code" && w.Focus == "quick-open")
             return ProjectDocuments()
-                .Where(path => (w.Focus != "quick-open" || path.Contains(w.Input, StringComparison.OrdinalIgnoreCase))).Select(path => new LabEntry(NameOf(path), path, "file")).ToArray();
+                .Where(path => PickerMatches(w.Input, EditorLessonRelativePath(path))).Select(path => new LabEntry(NameOf(path), path, "file")).ToArray();
         return [];
     }
 
     private readonly Dictionary<string, string> originalFiles = [];
     internal string EditorLessonRelativePath(string path) => path.StartsWith(EditorProjectRoot + "/", StringComparison.Ordinal) ? path[(EditorProjectRoot.Length + 1)..] : path;
     private string EditorProjectRoot => ReleasePractice ? ReleaseRoot : NotebookCourse ? NotebookRoot : RepoCloned ? CloneRoot : ExactEdit ? ExactRoot : BlockRepair ? BlockRepairRoot : PythonEditingExercise ? PythonEditRoot : DiagnosticWorkspace ? DiagnosticRoot : SearchProjectRoot ?? (symbolWorkspace ? SymbolProject : Project);
-    private IEnumerable<string> ProjectDocuments() => projectFileFamily != null || ContextHandoffActive || NotebookCourse ?
+    private IEnumerable<string> ProjectDocuments() => projectFileFamily != null || ContextHandoffActive || NotebookCourse || symbolWorkspace ?
         ProjectTree(EditorProjectRoot, null, recursive: true).Where(e => e.Kind == "file").Select(e => e.Path) : DebugDay ? DebugProjectDocuments() :
         DiagnosticWorkspace ? Terminal.Entries(DiagnosticRoot).Where(path => !Terminal.DirectoryExists(path)) :
         Terminal.Entries(EditorProjectRoot)
         .Concat(Terminal.Entries(EditorProjectRoot + "/src"))
         .Where(path => !Terminal.DirectoryExists(path));
-    private object WindowSnapshot(LabWindow w)
+    private object WindowSnapshot(LabWindow w, bool examMode)
     {
         w.Tab?.Notebook?.SynchronizeWorkspace(NotebookRead);
-        var paths = w.App == "code" ? ProjectDocuments().ToArray() : [];
+        bool editorWithFolder = w.App == "code" && w.Url != "welcome";
+        var paths = editorWithFolder ? ProjectDocuments().ToArray() : [];
         string Relative(string path) => DebugDay ? DebugRelative(path) : path[(EditorProjectRoot.Length + 1)..];
         var changes = paths.Where(path => !originalFiles.TryGetValue(path, out var original) || original != Terminal.ReadFile(path)).Select(Relative);
         var results = w.App == "code" && w.View == "project-search" ? ProjectSearchSidebar(w) : [];
         var activePath = w.Tab == null || w.App != "code" ? "" : EditorPath(w.Tab);
-        var projectName = w.App != "code" ? "" :
+        var projectName = !editorWithFolder ? "" :
             NeutralWorkspace && EditorProjectRoot == Project && !DebugDay ? NeutralProject.Name : NameOf(DebugDay ? debugDay.Root : EditorProjectRoot);
         var projectRelative = w.App != "code" ? "" : w.Tab == null ? "" :
             DebugDay && activePath.StartsWith(debugDay.Root + "/", StringComparison.Ordinal) ? DebugRelative(activePath) : activePath.StartsWith(EditorProjectRoot + "/", StringComparison.Ordinal)
                 ? Relative(activePath) : NameOf(activePath);
         return w.Snapshot(w.Id == ActiveWindow, Entries(w), paths.Select(Relative), changes, results, projectName, projectRelative,
-            WindowsDesktop && w.App == "files" ? WindowsPath(w.Folder) : null, BrowserPracticeActive, EditorProjectRoot.Count(ch => ch == '/'),
-            w.App == "code" ? ProjectTree(EditorProjectRoot, w.ExpandedProjectFolders).ToArray() : null, CanUndoProjectFile,
+            WindowsDesktop && w.App == "files" && w.Folder != RecentFiles ? WindowsPath(w.Folder) : null, BrowserPracticeActive, EditorProjectRoot.Count(ch => ch == '/'),
+            editorWithFolder ? ProjectTree(EditorProjectRoot, w.ExpandedProjectFolders).ToArray() : null, CanUndoProjectFile,
             CanPasteProjectFile, CanPasteNotebookCell,
-            tabSearch: ChromeTabsSnapshot(w), sourceReview: ChromeReviewSnapshot(w),
-            sourceControl: w.App == "code" && w.View == "changes" ? SourceControlSnapshot(w, paths, Relative) : null);
+            tabSearch: ChromeTabsSnapshot(w), sourceReview: ChromeReviewSnapshot(w), chromeMenu: ChromeMenuSnapshot(w),
+            sourceControl: w.App == "code" && w.View == "changes" ? SourceControlSnapshot(w, paths, Relative) : null,
+            fileManager: w.App == "files" ? FileManagerSnapshot(w) : null, examMode: examMode);
     }
 
     private object SourceControlSnapshot(LabWindow window, string[] current, Func<string, string> relative)
@@ -437,6 +453,7 @@ internal sealed partial class LabScene
                             if (!w.ExpandedProjectFolders.Add(entry.Path)) w.ExpandedProjectFolders.Remove(entry.Path);
                             SelectPath(w, entry.Path);
                         }
+                        else if (w.Folder == RecentFiles) return FollowFilePlace(w, entry.Path);
                         else ChangeFolder(w, entry.Path);
                         break;
                     case "download":
@@ -448,6 +465,7 @@ internal sealed partial class LabScene
                     case "file":
                         string content = Terminal.ReadFile(entry.Path);
                         if (content == null) { w.Status = "Файл был перемещён или переименован"; return false; }
+                        if (w.App == "files" && w.Folder != FilesHome + "/.Trash") RememberOpenedFile(entry.Path);
                         if (content?.StartsWith("data:image/png;base64,") == true)
                         { w.Focus = "image-preview"; w.ImagePreview = content; }
                         else OpenDocument(entry.Path);
@@ -459,12 +477,14 @@ internal sealed partial class LabScene
             case "file-name-cancel": return EndFileName(w, true);
             case "file-name-commit": return EndFileName(w, false);
             case "file-home": ChangeFolder(w, "/home/student"); return true;
-            case "file-parent": ChangeFolder(w, w.Folder[..Math.Max(1, w.Folder.LastIndexOf('/'))]); return true;
+            case "file-parent":
+                if (w.Folder == RecentFiles) return false;
+                ChangeFolder(w, w.Folder[..Math.Max(1, w.Folder.LastIndexOf('/'))]); return true;
             case "file-back": case "file-forward":
                 var source = action == "file-back" ? w.FolderBack : w.FolderForward;
                 if (!source.TryPop(out var dest)) return false;
                 (action == "file-back" ? w.FolderForward : w.FolderBack).Push(w.Folder);
-                w.Folder = dest; w.Item = -1; return true;
+                w.Folder = dest; w.Focus = "body"; w.Item = -1; return true;
             case "file-copy": case "file-cut":
                 var file = Entries(w).ElementAtOrDefault(w.Item);
                 if (file == null) return false;
@@ -495,6 +515,7 @@ internal sealed partial class LabScene
     private static void ChangeFolder(LabWindow w, string path)
     {
         if (path != w.Folder) { w.FolderBack.Push(w.Folder); w.FolderForward.Clear(); w.Folder = path; }
+        w.Focus = "body";
         w.Item = -1;
     }
 }

@@ -47,7 +47,7 @@ def lab_for(path, backend="GdkWaylandDisplay"):
                      ModifierType=S(CONTROL_MASK=1, SHIFT_MASK=2, ALT_MASK=4, SUPER_MASK=8)))
     methods = {"acquire", "resolve_capture", "check_denied", "capture_expired",
                "release_capture", "clear_capture_timers", "schedule_capture_denial", "focus", "resume_with_capture",
-               "demonstrate_window_switch"}
+               "demonstrate_window_switch", "forget_physical_keys"}
     lab_ast = next(c for c in ast.parse(path.read_text()).body if isinstance(c, ast.ClassDef) and c.name == "LabPage")
     lab_ast.body = [f for f in lab_ast.body if isinstance(f,ast.FunctionDef) and f.name in methods]
     lab_ast.bases = []
@@ -56,11 +56,12 @@ def lab_for(path, backend="GdkWaylandDisplay"):
     lab = namespace["LabPage"]()
     surface=Surface()
     result={"paused": False}
-    lab.host=S(window=S(is_active=lambda:True,get_surface=lambda:surface,
+    lab.host=S(focus_loss=None, window=S(is_active=lambda:True,get_surface=lambda:surface,
         get_display=lambda:S(__gtype__=S(name=backend),
             get_default_seat=lambda:S(get_keyboard=lambda:S(get_modifier_state=lambda:0)))),call=lambda operation:result)
     lab.active=True
     lab.waiting_capture=False
+    lab.transition_visible=False
     lab.save_pending=lab.limit_resume_wait=False
     lab.state={"paused": True}
     lab.status=S(set_label=lambda value:setattr(lab,"notice",value),set_visible=lambda value:None)
@@ -100,7 +101,7 @@ def repro(path):
     assert lab.waiting_capture and lab.surface is s, "old denial cancelled live second request"
     # The actual second denial remains effective; no consent bypass.
     sch.run(second_deny)
-    assert not lab.waiting_capture and lab.surface is None and "отклонён" in lab.notice
+    assert not lab.waiting_capture and lab.surface is None and "отклонён" in lab.pause_notice
     print("OK old timers isolated from new request; true current denial remains effective")
 
 def regain_focus(path):

@@ -88,24 +88,28 @@ namespace TouchTypingStudio
             return true;
         }
 
-        private static string ExplorerDescription(Data window)
+        private string ExplorerDescription(Data window)
         {
             string status = window.S("status");
             if (window.S("focus") == "file-name")
-                return (window.S("renamePath").EndsWith("/",StringComparison.Ordinal) ? "Новая папка. " : "Имя файла. ") +
+                return (window.B("creatingProjectFile") ? "Новый файл. " :
+                    window.S("renamePath").EndsWith("/",StringComparison.Ordinal) ? "Новая папка. " : "Имя файла. ") +
                     "Введено: " + window.S("input") + ". " + status;
             var selected = window.Items("explorerEntries").ElementAtOrDefault(window.I("item",-1));
+            string keys = scene.B("examMode") ? "" : " Ctrl+P — поиск файла; Shift+F10 — действия.";
             return "Проводник " + CodeProjectName(window) + ". " + (selected == null ? "" :
-                "Выбрано: " + selected.S("title") + ". ") + status + " Ctrl+P — поиск файла; Shift+F10 — действия.";
+                "Выбрано: " + selected.S("title") + ". ") + status + keys;
         }
 
         private void DrawWorkingExplorer(Data window, double x, double width, double h)
         {
             var entries = window.Items("explorerEntries").ToArray();
             string focus = window.S("focus");
-            bool nameField = focus == "file-name", folderName = nameField && window.S("renamePath").EndsWith("/", StringComparison.Ordinal);
+            bool nameField = focus == "file-name";
+            bool newFile = nameField && window.B("creatingProjectFile");
+            bool folderName = nameField && !newFile && window.S("renamePath").EndsWith("/", StringComparison.Ordinal);
             bool treeFocus = focus == "explorer" || nameField;
-            bool canAct = window.B("active") && NotebookInteractionClear() && ExplorerCommand != null && (focus == "body" || treeFocus);
+            bool canAct = !scene.B("examMode") && window.B("active") && NotebookInteractionClear() && ExplorerCommand != null && (focus == "body" || treeFocus);
             explorerFocused = window.B("active") && treeFocus;
             var clip = new Rect(x + 1, 30, Math.Max(1, width - 2), Math.Max(1, h - 53));
             context.PushClip(new System.Windows.Media.RectangleGeometry(clip));
@@ -113,7 +117,7 @@ namespace TouchTypingStudio
             {
                 string projectLabel = CodeProjectName(window).ToUpperInvariant();
                 Text("⌄  " + projectLabel, x + 8, 64, 11, CodeForeground, width - (canAct ? 70 : 16));
-                if (canAct)
+                if (canAct && !newFile)
                 {
                     if (nameField)
                     {
@@ -151,7 +155,7 @@ namespace TouchTypingStudio
                 var cursorEntry = entries.ElementAtOrDefault(Math.Max(-1, chosen));
                 string selectedPath = cursorEntry == null ? "" : cursorEntry.S("path");
                 if (explorerFocused) explorerSelectedPath = selectedPath;
-                int max = Math.Max(1, (int)((limit - row) / 22)), first = Math.Max(0, chosen - max + 1);
+                int max = Math.Max(1, (int)((limit - row) / 22) - (newFile ? 1 : 0)), first = Math.Max(0, chosen - max + 1);
                 string currentPath = window.S("url");
                 int rootDepth = window.I("projectRootDepth", 3);
                 for (int i = first; i < Math.Min(entries.Length, first + max) && row < limit; i++, row += 22)
@@ -173,7 +177,7 @@ namespace TouchTypingStudio
                     else DrawCodeFileIcon(caption, left, row+3);
                     left += 16;
                     double textWidth = Math.Max(1, x+width-left-6);
-                    if (i == chosen && nameField && !folderName)
+                    if (i == chosen && nameField && !folderName && !newFile)
                     {
                         Rectangle(left-2, row+1, textWidth+2, 20, CodeCaret);
                         Rectangle(left-1, row+2, textWidth, 18, CodeCanvas);
@@ -193,6 +197,17 @@ namespace TouchTypingStudio
                                 AddNotebookHit(new Rect(left - 27,row,25,22), ExplorerPrefix+"open",
                                     "Раскрыть или свернуть " + caption, path: path);
                         }
+                    }
+                    if (i == chosen && newFile)
+                    {
+                        row += 22;
+                        string input = window.S("input");
+                        DrawCodeFileIcon(input.Length > 0 ? input : "new.py", left - 4, row + 3);
+                        double nameX = left + 14, nameWidth = Math.Max(1, x + width - nameX - 6);
+                        Rectangle(nameX - 2, row + 1, nameWidth + 2, 20, CodeCaret);
+                        Rectangle(nameX - 1, row + 2, nameWidth, 18, CodeCanvas);
+                        if (input.Length == 0) Text("Имя нового файла", nameX + 4, row + 2, 11, NotebookMuted, nameWidth - 7);
+                        Field(input, window, nameX + 2, row + 2, nameWidth - 4, 12, CodeForeground, 0, true, face: regular);
                     }
                 }
                 if (note)

@@ -52,6 +52,202 @@ class CourseModes(unittest.TestCase):
         self.assertEqual(s["progressDone"], 1)
         self.engine.call("typing-stop", layout=s["wantedLayout"])
 
+    def test_bilingual_practice_requires_switches_and_tracks_a_whole_attempt(self):
+        mode = "Bilingual"
+        for self.platform, self.layout, other in (("linux", "EN", "RU"), ("windows", "RU", "EN")):
+            temp, env = self.temp_profile()
+            with self.subTest(platform=self.platform), temp, env:
+                lib = self.open_engine()
+                try:
+                    cards = {item["id"]: item["title"] for item in lib["typing"]["modes"]}
+                    self.assertEqual(cards[mode], "Смена раскладки")
+                    self.assertNotIn(mode, [item["id"] for item in lib["typing"]["actionModes"]])
+                    key_map = {cap[self.layout.lower()]: cap[other.lower()]
+                               for row in lib["keyboard"] for cap in row}
+                    basic = self.start(mode)
+                    a, b, c, d = basic["after"].split()
+                    self.assertEqual([b, d], ["".join(key_map[k] for k in pair) for pair in (a, c)])
+                    self.assertEqual((basic["wantedLayout"], basic["wrongLayout"]), (self.layout, False))
+                    for _ in a:
+                        basic = self.advance(basic)
+                    self.assertEqual(basic["after"][0], " ")
+                    early = self.engine.call("typing-key", text=" ", layout=other)
+                    self.assertEqual((early["progressDone"], early["wantedLayout"], early["wrongLayout"], early["errors"]),
+                                     (len(a) + 1, other, False, 0))
+
+                    words = self.start(mode, level=1, infinite=True)
+                    word_prompt = words["after"]
+                    self.assertTrue(all(word.islower() for word in word_prompt.split()))
+                    for i in range(len(word_prompt)):
+                        words = self.advance(words)
+                    self.assertFalse(words["finished"])
+                    self.assertEqual((words["wantedLayout"], words["progressDone"]), (self.layout, len(word_prompt)))
+                    self.assertNotEqual(words["after"], word_prompt)
+
+                    run = self.start(mode, level=2)
+                    self.assertTrue(run["after"][0].isupper())
+                    while run["wantedLayout"] == self.layout:
+                        run = self.advance(run)
+                    count = run["progressDone"]
+                    self.assertTrue(run["wrongLayout"])
+                    wrong = self.engine.call("typing-key", text="x" if self.layout == "EN" else "ч", layout=self.layout)
+                    self.assertEqual((wrong["progressDone"], wrong["errors"]), (count, 1))
+                    # Text composed in the old layout cannot bypass a switch.
+                    wrong = self.engine.call("typing-key", text=run["after"][0], layout=self.layout)
+                    self.assertEqual(wrong["progressDone"], count)
+                    # The native layout event alone has no cost and advances no text.
+                    switched = self.engine.call("typing-state", layout=other)
+                    self.assertEqual((switched["wrongLayout"], switched["progressDone"], switched["errors"]),
+                                     (False, count, wrong["errors"]))
+                    self.engine.call("typing-pause", layout=other)
+                    paused = self.advance(switched)
+                    self.assertEqual((paused["running"], paused["progressDone"]), (False, count))
+                    self.engine.call("typing-suspend", layout=other)
+                    self.engine.close()
+                    self.open_engine()
+                    run = self.engine.call("typing-continue", id=switched["id"], layout=other)
+                    self.assertEqual((run["after"], run["wantedLayout"], run["progressDone"]),
+                                     (switched["after"], other, count))
+                    while not run["finished"]:
+                        run = self.advance(run)
+                    self.assertEqual(run["progressDone"], run["progressTotal"])
+                    records = self.engine.call("typing-records", level=2, cycles=1, layout=other)
+                    self.assertEqual(records[mode]["band"], "green")
+                    self.assertNotIn(mode, self.engine.call("typing-records", level=1, cycles=1, layout=other))
+                    self.assertEqual(self.engine.call("journey-state")["xp"], 20)
+                finally:
+                    self.engine.close()
+
+    def test_grouped_curriculum_has_distinct_rounds_on_its_selected_layout(self):
+        self.platform, self.layout = "linux", "EN"
+        temp, env = self.temp_profile()
+        with temp, env:
+            lib = self.open_engine()
+            try:
+                groups = ["basic"] * 8 + ["words"] * 4 + ["punctuation"] * 4 + ["numbers"] * 8
+                ru_ids = [*range(1, 9), *range(21, 25), *range(17, 21), *range(9, 17)]
+                en_ids = [*range(25, 33), *range(49, 53), *range(45, 49), *range(33, 45)]
+                for language, ids, card_groups in (("RU", ru_ids, groups), ("EN", en_ids, groups + ["symbols"] * 4)):
+                    lesson_cards = [row for row in lib["typing"]["lessons"] if row.get("group") and row["language"] == language]
+                    self.assertEqual([c["sourceLessonId"] for c in lesson_cards], ids)
+                    self.assertEqual([c["id"] for c in lesson_cards], [f"lesson:stamina-{language.lower()}-{i}" for i in ids])
+                    self.assertEqual([c["group"] for c in lesson_cards], card_groups)
+                    layout_key = language.lower()
+                    glyphs = {cap[field] for row in lib["keyboard"] for cap in row
+                              for field in (layout_key, layout_key + "Shift")
+                              if len(cap[field]) == 1 and cap["key"] not in ("Left", "Up", "Down", "Right")}
+                    glyphs.add(" ")
+                    for card in lesson_cards:
+                        with self.subTest(lesson=card["id"]):
+                            self.assertTrue(card["specimen"] and card["groupTitle"])
+                            self.assertEqual((card["roundCount"], card["completedRounds"]), (5, 0))
+                            material = []
+                            for index in range(card["roundCount"]):
+                                run = self.start(card["id"], round=index)
+                                text = run["after"]
+                                self.assertEqual(run["wantedLayout"], language)
+                                self.assertEqual(len(text), run["progressTotal"])
+                                self.assertTrue(1 <= len(text) <= 4000)
+                                self.assertEqual(set(text) - glyphs, set())
+                                self.assertEqual(text, text.strip())
+                                material.append(text)
+                            self.assertEqual(len(set(material)), card["roundCount"])
+                            repeated = self.engine.call("typing-start", mode=card["id"], round=0, layout=language, seed=71)
+                            self.assertEqual(repeated["after"], material[0], "Revisiting the same round changed its text")
+                            if card["sourceLessonId"] == ids[0]:
+                                opening = "вввооо " if language == "RU" else "dddjjj "
+                                self.assertTrue(all(text.startswith(opening) for text in material))
+                            if card["sourceLessonId"] in (12, 36):
+                                for text in material:
+                                    self.assertEqual(len(text), 296)
+                                    self.assertEqual(sorted(text.split(" ")), [f"{n:02d}" for n in range(1, 100)])
+            finally:
+                self.engine.close()
+
+    def test_course_card_rounds_survive_restart_and_count_only_qualified_variants(self):
+        self.platform, self.layout = "windows", "EN"
+        temp, env = self.temp_profile()
+        mode = "lesson:stamina-ru-1"
+        with temp, env:
+            self.open_engine()
+            try:
+                def completed_rounds():
+                    cards = self.engine.call("library")["typing"]["lessons"]
+                    return next(card["completedRounds"] for card in cards if card["id"] == mode)
+
+                self.assertEqual(completed_rounds(), 0)
+                state = self.start(mode, cycles=2)
+                first_round, _ = state["cycleLengths"]
+                while state["progressDone"] < first_round:
+                    state = self.advance(state)
+                self.assertEqual(completed_rounds(), 0)
+                self.engine.call("typing-suspend", layout="RU")
+                self.engine.close()
+                self.open_engine()
+                state = self.engine.call("typing-continue", id=state["id"], layout="RU")
+                for _ in range(80):
+                    state = self.engine.call("typing-key", text="с", layout="RU")
+                while not state["finished"]:
+                    state = self.advance(state)
+                self.assertEqual(completed_rounds(), 1)
+                self.assertIn(mode, self.engine.call("typing-records", cycles=2, layout="EN"))
+                state = self.start(mode)
+                self.assertEqual(state["round"], 2)
+                while not state["finished"]:
+                    state = self.advance(state)
+                self.assertEqual(completed_rounds(), 2)
+                state = self.start(mode, cycles=2)
+                self.assertEqual(state["round"], 3)
+                original_record = self.engine.call("typing-records", cycles=2, layout=self.layout)[mode]
+                while state["cycle"] == 1:
+                    state = self.advance(state)
+                self.engine.call("typing-stop", layout="RU")
+                self.assertEqual(completed_rounds(), 3)
+                self.assertEqual(self.engine.call("typing-records", cycles=2, layout=self.layout)[mode], original_record)
+                self.assertEqual(self.start(mode)["round"], 4)
+            finally:
+                self.engine.close()
+
+    def test_previous_course_keeps_its_record_route_credit_and_interrupted_text(self):
+        self.platform, self.layout = "linux", "EN"
+        temp, env = self.temp_profile()
+        with temp, env:
+            original = gzip.decompress((Path(__file__).parent / "fixtures/v1.9.9-course-progress.xml.gz").read_bytes())
+            profile = Path(temp.name) / "TouchTypingStudio-QA" / "progress.xml"
+            profile.parent.mkdir()
+            profile.write_bytes(original)
+            old_words = "lesson:keys-en-short-words"
+            new_words = "lesson:stamina-en-50"
+            lib = self.open_engine()
+            try:
+                self.assertEqual(profile.read_bytes(), original)
+                plan = self.engine.call("journey-state")
+                self.assertEqual((plan["goal"], plan["done"], plan["xp"]), ("fluency", 1, 20))
+                self.assertEqual((plan["steps"][1]["target"], plan["steps"][1]["done"]), (new_words, True))
+                cards = {card["id"]: card for card in lib["typing"]["lessons"]}
+                self.assertNotIn(old_words, cards)
+                self.assertEqual(cards[new_words]["completedRounds"], 0)
+                records = self.engine.call("typing-records", layout="EN")
+                self.assertIn(old_words, records)
+                self.assertNotIn(new_words, records)
+                options = self.engine.call("mode-options", scope="typing", mode=old_words)
+                self.assertEqual(options["level"], 2)
+                draft = lib["typing"]["draft"]
+                saved = self.engine.call("typing-continue", id=draft["id"], layout="EN")
+                self.assertEqual((saved["mode"], saved["progressDone"], saved["cycleLengths"]),
+                                 ("lesson:keys-en-anchor", 7, [369, 389]))
+                self.assertEqual(saved["after"][:12], "jf fjfj jfjf")
+                saved = self.advance(saved)
+                self.assertEqual(saved["progressDone"], 8)
+                while not saved["finished"]:
+                    saved = self.advance(saved)
+                self.assertTrue(saved["finished"])
+                self.assertEqual(self.engine.call("journey-state")["done"], 2)
+                current = self.engine.call("library")["typing"]["lessons"]
+                self.assertEqual(next(c for c in current if c["id"] == "lesson:stamina-en-25")["completedRounds"], 0)
+            finally:
+                self.engine.close()
+
     def test_roster_constraints_and_all_free_choices_in_both_client_configs(self):
         for self.platform in ("linux", "windows"):
             for self.layout in ("RU", "EN"):
@@ -111,7 +307,12 @@ class CourseModes(unittest.TestCase):
                                                   finite["progressVisible"]), (mode, 2, 0, True))
                                 self.assertEqual(bool(finite.get("typedActions")), mode in mixed)
                                 self.assertEqual(sum(finite["cycleLengths"]), finite["progressTotal"])
-                                self.assertTrue(all(350 <= n <= 550 for n in finite["cycleLengths"]))
+                                if mode in ("lesson:stamina-ru-12", "lesson:stamina-en-36"):
+                                    self.assertEqual(finite["cycleLengths"], [296, 296])
+                                elif mode.startswith("lesson:stamina-"):
+                                    self.assertTrue(all(1 <= n <= 4000 for n in finite["cycleLengths"]))
+                                else:
+                                    self.assertTrue(all(350 <= n <= 550 for n in finite["cycleLengths"]))
                                 for n in range(1, 21 if mode in modes else 3):
                                     finite = self.advance(finite)
                                     self.assertEqual(finite["progressDone"], n)
@@ -214,12 +415,13 @@ class CourseModes(unittest.TestCase):
                     self.assertEqual(self.engine.call("typing-records", cycles=2, layout=self.layout)[mode]["band"], "green")
                     trial = self.start(mode, infinite=True)
                     text = trial["after"]
-                    self.assertIn(text.removesuffix("\n"), notes)
+                    self.assertNotIn(text.removesuffix("\n"), notes)
+                    self.assertTrue(text.startswith("Тема: ") and 350 <= len(text.rstrip()) <= 550)
                     self.assertFalse(trial["progressVisible"])
                     for _ in range(len(text)):
                         trial = self.advance(trial)
                     self.assertFalse(trial["finished"])
-                    self.assertIn(trial["after"].removesuffix("\n"), notes)
+                    self.assertTrue(trial["after"].startswith("Тема: ") and 350 <= len(trial["after"].rstrip()) <= 550)
                     self.assertNotEqual(trial["after"], text)
                 finally:
                     self.engine.close()

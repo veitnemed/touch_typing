@@ -11,6 +11,7 @@ namespace TouchTypingStudio;
 internal sealed class TypingReviewSession
 {
     internal readonly string SourceId;
+    internal readonly string SourceMode;
     internal readonly ReviewDeck Deck;
     internal readonly MixedTypingRun Run;
     internal readonly bool RequiresCapture;
@@ -21,6 +22,7 @@ internal sealed class TypingReviewSession
     internal TypingReviewSession(TypingReviewTicket ticket)
     {
         SourceId = ticket.SourceId;
+        SourceMode = ticket.SourceMode;
         Deck = TypingReviewPlan.ReadDeck(ticket.Plan);
         RequiresCapture = ticket.SystemCapture || Deck.Units.Any(a => a.Command && a.Chord.UsesSystem);
         if (ticket.Position < 0 || ticket.Position >= Deck.Units.Length || ticket.Errors < 0 ||
@@ -55,6 +57,7 @@ internal sealed class TypingReviewSession
         state["after"] = Deck.Ribbon(at, Math.Min(Deck.Units.Length, at + 75), Run.WindowsLabels);
         state["source"] = Deck.GroupLabel(at);
         state["isReview"] = true;
+        state["sourceMode"] = SourceMode;
         state["requiresSystemCapture"] = RequiresCapture;
         state["attemptId"] = SourceId;
         state["reviewAvailable"] = false;

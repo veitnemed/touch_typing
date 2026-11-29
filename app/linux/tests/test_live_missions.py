@@ -388,8 +388,13 @@ class MissionTest(unittest.TestCase):
                     self.assertTrue(all(any(m["id"] == name and m["curated"] for m in catalog)
                                         for name in ["code-go-definition", "code-rename-symbol"]))
                     state = start("code-go-definition")
-                    self.assertEqual(sorted(active(state)["projectFiles"]),
-                                     ["src/helpers.py", "src/main.py", "src/signal_ops.py"])
+                    self.assertEqual(sorted(active(state)["projectFiles"]), [
+                        "README.md", "pyproject.toml", "src/helpers.py", "src/main.py",
+                        "src/signal_ops.py", "tests/test_signal_ops.py",
+                    ])
+                    self.assertEqual({t["title"] for t in active(state)["tabs"]}, {
+                        "signal_ops.py", "helpers.py", "test_signal_ops.py", "README.md", "main.py",
+                    })
                     original = position(state)
                     self.assertEqual(original[1:], (active(state)["body"].index("normalize(12)") + 2,) * 2)
                     state = chord(["F12"])
@@ -438,6 +443,8 @@ class MissionTest(unittest.TestCase):
                                      .replace("normalize(12)", "scale_sample(12)").replace("normalize(24)", "scale_sample(24)"))
                     self.assertIn('label = "normalize"', changed["main.py"])
                     self.assertIn("    normalize = 7\n    return normalize", changed["main.py"])
+                    for other in ("README.md", "helpers.py", "test_signal_ops.py"):
+                        self.assertEqual(changed[other], before[other], other)
                     self.assertIn("def scale_sample(value):", changed["signal_ops.py"])
                     self.assertIn("return scale_sample(0)", changed["signal_ops.py"])
                     disk = {f["path"].split("/")[-1]: f["content"] for f in state["scene"]["terminal"]["files"]
@@ -647,6 +654,69 @@ class MissionTest(unittest.TestCase):
                     os.environ.pop("XDG_DATA_HOME", None)
                 else:
                     os.environ["XDG_DATA_HOME"] = original
+
+    def test_gnome_minimize_scores_after_switching_tabs_or_moving_the_other_window(self):
+        from unittest.mock import patch
+
+        options = dict(app="ubuntu", level=1, mode="sandbox", seconds=0, actionLimit=0,
+                       guidance="guided", mission="ubuntu-gnome-windows", routeKind="mission", seed=7)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": directory}):
+            engine = Engine(verify=True)
+
+            def chord(*keys):
+                for key in keys:
+                    engine.call("lab-key", key=key, pressed=True, text=key.lower() if len(key) == 1 else "")
+                for key in reversed(keys):
+                    state = engine.call("lab-key", key=key, pressed=False)
+                return state
+
+            def window(state, app):
+                return next(w for w in state["scene"]["windows"] if w["app"] == app)
+
+            def dock(app):
+                return engine.call("lab-explorer-action", action="gnome-dock", path=app)
+
+            try:
+                engine.call("configure", layout="EN", dock=["chrome", "code", "terminal", "files"])
+                engine.call("lab-start", **options)
+                engine.call("lab-resume")
+                for step in ("Left", "2", "Right", "Right", "Right", "Up", "Down", "Right"):
+                    state = chord("LSuper", step)
+                self.assertEqual((state["solved"], state["task"]["id"]), (8, "minimize"))
+                code = window(state, "code")["id"]
+                dock("chrome")
+                chord("LSuper", "Up")
+                wrong = chord("LSuper", "H")
+                self.assertEqual((wrong["solved"], wrong["feedback"], window(wrong, "chrome")["state"]), (8, "error", "maximized"))
+                self.assertIn("Visual Studio Code", wrong["status"])
+                dock("code")
+                engine.call("lab-editor-surface-action", owner=code, action="tab", slot=1)
+                state = chord("LSuper", "H")
+                self.assertEqual((state["solved"], state["task"]["id"]), (9, "switch-next"))
+                self.assertEqual((window(state, "code")["state"], window(state, "code")["restoreState"],
+                                  window(state, "code")["url"]), ("minimized", "right", "README.md"))
+                self.assertTrue(engine.call("lab-stop")["saved"])
+            finally:
+                engine.close()
+
+            engine = Engine(verify=True)
+            try:
+                restored = engine.call("lab-start", **options, **{"continue": True})
+                self.assertEqual((restored["solved"], restored["task"]["id"]), (9, "switch-next"))
+                engine.call("lab-resume")
+                state = chord("LAlt", "Tab")
+                self.assertEqual((state["solved"], state["task"]["id"]), (10, "gnome-write"))
+                self.assertEqual((window(state, "code")["id"], window(state, "code")["state"],
+                                  window(state, "code")["url"]), (code, "right", "README.md"))
+                engine.call("lab-editor-surface-action", owner=code, action="tab", slot=0)
+                for key in "GNOME":
+                    chord(key)
+                state = chord("Enter")
+                self.assertEqual(state["solved"], 11)
+                self.assertEqual(window(state, "chrome")["state"], "maximized")
+                self.assertTrue(window(state, "code")["body"].startswith("# gnome\n"))
+            finally:
+                engine.close()
 
     def test_gnome_window_mission_preserves_editor_and_uses_exact_chords(self):
         from pathlib import Path
@@ -1235,8 +1305,8 @@ class MissionTest(unittest.TestCase):
                 first = engine.call("lab-start", **options)
                 self.assertEqual((first["timeLimit"], first["actionLimit"]), (0, 2))
                 engine.call("lab-resume")
-                sleep(1.1)
                 missed = command(engine, "wrong")
+                sleep(1.1)
                 self.assertEqual(missed["errors"], 1)
                 engine.call("lab-key", key="Enter", pressed=False, text="")
                 first = command(engine, first["task"]["text"])
@@ -1316,6 +1386,10 @@ class MissionTest(unittest.TestCase):
             try:
                 engine.call("lab-start", **options)
                 engine.call("lab-resume")
+                self.assertTrue(engine.call("lab-state")["waitingForInput"])
+                typed = engine.call("lab-key", key="C", pressed=True, text="c")
+                self.assertFalse(typed["waitingForInput"])
+                engine.call("lab-key", key="C", pressed=False)
                 sleep(0.1)
                 paused = engine.call("lab-pause")
                 self.assertEqual((paused["solved"], paused["errors"]), (0, 0))
@@ -1715,6 +1789,13 @@ class MissionTest(unittest.TestCase):
                     from test_editor_notebooks import chord_for
                     for char in task["text"]:
                         state = chord([sides.get(k, k) for k in chord_for(char).split("+")], char)
+                if task["id"] == "palette-choose" and task["text"] and attempt == 0:
+                    from test_editor_notebooks import chord_for
+                    for char in task["text"].lower():
+                        state = chord([sides.get(k, k) for k in chord_for(char).split("+")], char)
+                    picker = next(w for w in state["scene"]["windows"] if w["active"])
+                    choice = picker["entries"][picker["optionIndex"]]["title"]
+                    self.assertIn(task["text"].casefold(), choice.casefold())
                 if task["id"] == "command/check-destination-space":
                     for char in task["text"]:
                         keys = ["Space"] if char == " " else ["LShift", char] if char.isupper() else [char.upper()]

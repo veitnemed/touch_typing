@@ -10,14 +10,14 @@ namespace TouchTypingStudio
 {
     internal sealed class FocusTape : FrameworkElement
     {
-        private static readonly Brush Fill = Ui.Brush("#202B36");
-        private static readonly Brush Edge = Ui.Brush("#364752");
-        private static readonly Brush Ink = Ui.Brush("#E4ECEF");
-        private static readonly Brush CursorFill = Ui.Brush("#75DABD");
+        private static readonly Brush Fill = LivePalette.Paint("#202B36", "#FBFDFD");
+        private static readonly Brush Edge = LivePalette.Paint("#364752", "#ABC3BE");
+        private static readonly Brush Ink = LivePalette.Paint("#E4ECEF", "#18343D");
+        private static readonly Brush CursorFill = LivePalette.Paint("#75DABD", "#AADFCB");
         private static readonly Brush CursorInk = Ui.Brush("#142621");
-        private static readonly Brush Previous = Ui.Brush("#96A6B0");
-        private static readonly Brush Error = Ui.Brush("#FF98A3");
-        private static readonly Typeface Typeface = new Typeface("Courier New");
+        private static readonly Brush Previous = LivePalette.Paint("#96A6B0", "#547174");
+        private static readonly Brush Error = LivePalette.Paint("#FF98A3", "#AA304A");
+        private static readonly Typeface Typeface = new Typeface("Consolas");
 
         public void Update(string before, string current, string after, bool error = false, bool command = false)
         {
@@ -32,7 +32,8 @@ namespace TouchTypingStudio
 
         private string Left = "", Current = "", Right = "";
         private bool Incorrect, IsCommand;
-        private static readonly Brush Command = Ui.Brush("#CBBBF5");
+        internal bool Keycaps { get; set; }
+        private static readonly Brush Command = LivePalette.Paint("#CBBBF5", "#5A4B85");
         private void AutomationPropertiesText()
         { System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right); }
 
@@ -42,13 +43,14 @@ namespace TouchTypingStudio
         { return new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this); }
 
         protected override Size MeasureOverride(Size availableSize)
-        { return new Size(double.IsInfinity(availableSize.Width) ? 300 : availableSize.Width, 90); }
+        { return new Size(double.IsInfinity(availableSize.Width) ? 300 : availableSize.Width, 96); }
 
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 48 || ActualHeight < 24) return;
             var bounds = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
-            dc.DrawRoundedRectangle(Fill, new Pen(Edge, 1), bounds, 10, 10);
+            dc.DrawRoundedRectangle(Fill, new Pen(Edge, 1), bounds, 14, 14);
+            if (Keycaps) { DrawKeycaps(dc); return; }
             double center = ActualWidth / 2;
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
             var active = Make(Current, size, CursorInk);
@@ -73,6 +75,37 @@ namespace TouchTypingStudio
             dc.Pop();
         }
 
+        private void DrawKeycaps(DrawingContext dc)
+        {
+            var words = Current.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries).Select(word => word.Trim()).ToArray();
+            if (words.Length == 0) words = new[] { Current };
+            var caps = words.Select(word => Make(word, 25, Incorrect ? Error : Ink)).ToArray();
+            double width = caps.Sum(cap => cap.WidthIncludingTrailingWhitespace + 26) + 24 * (caps.Length - 1);
+            double scale = Math.Min(1, (ActualWidth - 30) / Math.Max(1, width));
+            double left = (ActualWidth - width * scale) / 2;
+            double y = (ActualHeight - 49 * scale) / 2;
+            if (Right.Length > 0) y -= 7;
+            dc.PushTransform(new TranslateTransform(left, y));
+            dc.PushTransform(new ScaleTransform(scale, scale));
+            double x = 0;
+            foreach (var cap in caps)
+            {
+                double cell = cap.WidthIncludingTrailingWhitespace + 26;
+                dc.DrawRoundedRectangle(Incorrect ? Fill : LivePalette.Paint("#293E41", "#E0F0EA"), new Pen(Incorrect ? Error : CursorFill, 1),
+                    new Rect(x, 0, cell, 48), 7, 7);
+                dc.DrawText(cap, new Point(x + 13, (47 - cap.Height) / 2));
+                x += cell;
+                if (x < width) dc.DrawText(Make("+", 16, Previous), new Point(x + 7, 13));
+                x += 24;
+            }
+            dc.Pop(); dc.Pop();
+            if (Right.Length > 0)
+            {
+                var next = Make(Right.Trim(), 13, Previous);
+                dc.DrawText(next, new Point(Math.Max(3, (ActualWidth - next.Width) / 2), Math.Min(ActualHeight - next.Height, y + 53 * scale)));
+            }
+        }
+
         private FormattedText Make(string value, double size, Brush brush)
         {
             return new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -84,23 +117,51 @@ namespace TouchTypingStudio
     {
         private static readonly string[] Colors =
         {
-            "#C38E9A", "#CAA56F", "#96B07C", "#82AFB2", "#8A9EB2",
-            "#96B07C", "#CAA56F", "#C38E9A", "#A78FB1", "#A78FB1"
+            "#FFB5CD", "#FFD195", "#C8E995", "#9CE6DD", "#ADCCFF",
+            "#C8E995", "#FFD195", "#FFB5CD", "#DCC3FF", "#DCC3FF"
         };
+        private static readonly Brush GuideHighlight = Ui.Brush("#2B2454");
+        private static readonly Brush GuidePressed = Ui.Brush("#166A58");
+        private static readonly Brush GuideError = Ui.Brush("#A72A48");
         private static readonly Brush TextDark = Ui.Brush("#17171B");
-        private static readonly Brush Shell = Ui.Brush("#364752");
-        private static readonly Brush Muted = Ui.Brush("#AFB6C2");
-        private static readonly Brush Edge = Ui.Brush("#232832");
+        private static readonly Brush Shell = LivePalette.Paint("#364752", "#ABC3BE");
+        private static readonly Brush Muted = LivePalette.Paint("#AFB6C2", "#3C5D5D");
+        private static readonly Brush Edge = LivePalette.Paint("#232832", "#A9C3BA");
         private static readonly Typeface Mono = new Typeface("Courier New");
         private static readonly BitmapSource[] Hands = LoadHands();
         private static BitmapSource[] LoadHands()
         {
             using (var stream = typeof(LiveKeyboard).Assembly.GetManifestResourceStream("TouchTyping.Hands.png"))
             {
-                var sprite = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                var original = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                var rgba = new FormatConvertedBitmap(original, PixelFormats.Bgra32, null, 0);
+                int stride = rgba.PixelWidth * 4;
+                var pixels = new byte[stride * rgba.PixelHeight];
+                rgba.CopyPixels(pixels, stride, 0);
+                var tints = new Dictionary<int, string>
+                {
+                    { 0xC38E9A, Colors[0] }, { 0xCAA56F, Colors[1] }, { 0x96B07C, Colors[2] },
+                    { 0x89A071, Colors[2] }, { 0x82AFB2, Colors[3] }, { 0x8A9EB2, Colors[4] },
+                    { 0xA78FB1, Colors[8] }, { 0xCCCCCC, "#EEF3F8" }, { 0x101114, "#35455C" }
+                }.ToDictionary(pair => pair.Key, pair => Ui.Brush(pair.Value).Color);
+                for (int offset = 0; offset < pixels.Length; offset += 4)
+                {
+                    if (pixels[offset + 3] == 0) continue;
+                    int color = pixels[offset + 2] << 16 | pixels[offset + 1] << 8 | pixels[offset];
+                    Color tint;
+                    if (!tints.TryGetValue(color, out tint)) continue;
+                    pixels[offset] = tint.B;
+                    pixels[offset + 1] = tint.G;
+                    pixels[offset + 2] = tint.R;
+                }
+                var sprite = BitmapSource.Create(rgba.PixelWidth, rgba.PixelHeight, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+                sprite.Freeze();
                 int half = sprite.PixelWidth / 2;
-                return new BitmapSource[] { new CroppedBitmap(sprite, new Int32Rect(0, 0, half, sprite.PixelHeight)),
-                    new CroppedBitmap(sprite, new Int32Rect(half, 0, half, sprite.PixelHeight)) };
+                var left = new CroppedBitmap(sprite, new Int32Rect(0, 0, half, sprite.PixelHeight));
+                var right = new CroppedBitmap(sprite, new Int32Rect(half, 0, half, sprite.PixelHeight));
+                left.Freeze();
+                right.Freeze();
+                return new BitmapSource[] { left, right };
             }
         }
         private static readonly string[] FingerNames =
@@ -236,10 +297,12 @@ namespace TouchTypingStudio
 
         protected override void OnRender(DrawingContext dc)
         {
-            if (ActualWidth < 48 || ActualHeight < 240 || (!keys && !hands)) return;
+            if (ActualWidth < 300 || ActualHeight < 65 || (!keys && !hands)) return;
+            double standardKeyHeight = Math.Min(functionRow ? 212 : 184, ActualHeight - (hands ? 22 : 2));
+            double sideSpace = hands ? Math.Min(280, ActualWidth * .32) : 10;
             var bounds = ReferenceAidRail ? ReferenceKeyboardBounds() :
-                new Rect((ActualWidth - Math.Min(636, ActualWidth - (hands ? 280 : 10))) / 2, 1,
-                    Math.Max(1, Math.Min(636, ActualWidth - (hands ? 280 : 10))), functionRow ? 212 : 184);
+                new Rect((ActualWidth - Math.Min(636, ActualWidth - sideSpace)) / 2, 1,
+                    Math.Min(636, ActualWidth - sideSpace), standardKeyHeight);
             double keyHeight = bounds.Height;
             double keyWidth = bounds.Width;
             if (keys)
@@ -300,7 +363,8 @@ namespace TouchTypingStudio
                 }
             }
             if (!hands) return;
-            double handScale = ReferenceAidRail ? ReferenceHandScale : Math.Min(1, Math.Max(.6, (ActualWidth - keyWidth - 40) / 272));
+            double handScale = ReferenceAidRail ? ReferenceHandScale
+                : Math.Min(1, Math.Min((ActualHeight - 22) / 148, (keys ? ActualWidth - keyWidth - 24 : ActualWidth - 20) / 272));
             double yHands = keys ? Math.Max(0, (keyHeight - 148 * handScale) / 2) : 0;
             double gap = ReferenceAidRail ? 12 : 18;
             double left = keys ? bounds.Left - gap - 136 * handScale : ActualWidth / 2 - 150 * handScale;
@@ -331,16 +395,14 @@ namespace TouchTypingStudio
             bool pressed = held.Contains(id) || combinedPrint && held.Contains("Print");
             bool error = incorrect.Length > 0 && (id == incorrect || combinedPrint && incorrect == "Print");
             bool special = id.Length > 1 && id != "Space";
-            Brush fill = error ? Ui.Brush("#DC566A") : special || !assigned ? Ui.Brush("#ABABAB") :
-                anchor ? Ui.Brush(id == "F" ? "#669195" : "#708699") : Ui.Brush(Colors[finger]);
+            Brush fill = error ? Ui.Brush("#FFC4D2") : assigned ? Ui.Brush(Colors[finger]) : Ui.Brush("#E9EFF7");
             Brush text = TextDark;
-            var pen = new Pen(pressed ? Brushes.White : target != null ? Ui.Brush("#CE0D29") : Edge,
-                pressed || target != null ? 2.5 : 1);
+            var pen = new Pen(error ? GuideError : pressed ? GuidePressed : target != null ? GuideHighlight : Edge,
+                pressed || target != null || error ? 2.5 : 1);
             dc.DrawRoundedRectangle(fill, pen, rectangle, 4, 4);
             bool twoLines = label.Contains("\n");
             double textSize = id == "LSuper" ? 18 : twoLines ? 9 : special ? 11 : 19;
-            if (ReferenceAidRail)
-                textSize = Math.Min(textSize, (rectangle.Height - 1) * (twoLines ? .39 : .8));
+            textSize = Math.Max(4, Math.Min(textSize, (rectangle.Height - 1) * (twoLines ? .39 : .8)));
             var primary = Make(label, textSize, text);
             var offset = new Point(Math.Max(rectangle.X + 2, rectangle.X + (rectangle.Width - primary.Width) / 2),
                 rectangle.Y + (rectangle.Height - primary.Height) / 2);
@@ -358,8 +420,8 @@ namespace TouchTypingStudio
             var codes = right ? new[] { 7, 6, 5, 4, 9 } : new[] { 0, 1, 2, 3, 8 };
             for (int i = 0; i < tips.Length; i++)
                 if (fingers.Contains(codes[i]))
-                    dc.DrawEllipse(Ui.Brush("#EA1736"), new Pen(Brushes.White, scale),
-                        new Point(x + (right ? 136 - tips[i].X : tips[i].X) * scale, y + tips[i].Y * scale), 4 * scale, 4 * scale);
+                    dc.DrawEllipse(Brushes.White, new Pen(GuideHighlight, Math.Max(1.5, 2.2 * scale)),
+                        new Point(x + (right ? 136 - tips[i].X : tips[i].X) * scale, y + tips[i].Y * scale), 5.5 * scale, 5.5 * scale);
         }
 
         internal static string Title(string key)
@@ -411,7 +473,7 @@ namespace TouchTypingStudio
             double high = Math.Max(1, points.Where(point => point.HasValue).Select(point => point.Value).DefaultIfEmpty().Max());
             double left = 5, width = ActualWidth - 10, bottom = ActualHeight - 8, height = bottom - 8;
             var accent = new Pen(ink, 2);
-            var lines = new Pen(Ui.Brush("#473B38"), 1);
+            var lines = new Pen(LivePalette.Paint("#473B38", "#D0DBD7"), 1);
             for (int level = 0; level <= 4; level++)
             {
                 double y = bottom - level * height / 4;
@@ -423,7 +485,7 @@ namespace TouchTypingStudio
                 double center = left + index * width / Math.Max(1, points.Length - 1);
                 if (!points[index].HasValue)
                 {
-                    dc.DrawEllipse(Ui.Brush("#EF8691"), null, new Point(center, bottom - 5), 3, 3);
+                    dc.DrawEllipse(LivePalette.Paint("#EF8691", "#B82F49"), null, new Point(center, bottom - 5), 3, 3);
                     previous = null;
                     continue;
                 }
@@ -459,19 +521,19 @@ namespace TouchTypingStudio
             double plotWidth = right - left, plotHeight = bottom - top;
             double peak = Math.Max(1, speed.Where(item => item.HasValue).Select(item => item.Value).DefaultIfEmpty(0).Max());
             peak = Math.Ceiling(peak / 10) * 10;
-            var grid = new Pen(Ui.Brush("#333B4B"), 1);
+            var grid = new Pen(LivePalette.Paint("#333B4B", "#CFDAD7"), 1);
             for (int tick = 0; tick <= 4; tick++)
             {
                 double y = bottom - plotHeight * tick / 4;
                 dc.DrawLine(grid, new Point(left, y), new Point(right, y));
-                DrawLabel(dc, ((int)(peak * tick / 4)).ToString(), 0, y - 7, 10, "#89909F");
+                DrawLabel(dc, ((int)(peak * tick / 4)).ToString(), 0, y - 7);
             }
             int length = Math.Max(2, Math.Max(speed.Length, errors.Length));
             for (int tick = 0; tick <= 4; tick++)
             {
                 double x = left + plotWidth * tick / 4;
                 dc.DrawLine(grid, new Point(x, top), new Point(x, bottom));
-                DrawLabel(dc, ((length - 1) * tick / 4).ToString(), x - 4, bottom + 5, 10, "#89909F");
+                DrawLabel(dc, ((length - 1) * tick / 4).ToString(), x - 4, bottom + 5);
             }
 
             var area = new PathFigure { StartPoint = new Point(left, bottom), IsClosed = true };
@@ -490,21 +552,21 @@ namespace TouchTypingStudio
             {
                 area.Segments.Add(new LineSegment(new Point(right, bottom), true));
                 dc.DrawGeometry(Ui.Brush("#5A3479A8"), null, new PathGeometry(new[] { area }));
-                dc.DrawGeometry(null, new Pen(Ui.Brush("#48A7DE"), 2.4), new PathGeometry(new[] { line }));
+                dc.DrawGeometry(null, new Pen(LivePalette.Paint("#48A7DE", "#1C709E"), 2.4), new PathGeometry(new[] { line }));
             }
             for (int index = 0; index < errors.Length; index++)
             {
                 if (errors[index] <= 0) continue;
                 double x = left + index * plotWidth / (length - 1);
                 double h = Math.Min(plotHeight * .32, 5 + errors[index] * 7);
-                dc.DrawRectangle(Ui.Brush("#D96468"), null, new Rect(x - 2, bottom - h, 4, h));
+                dc.DrawRectangle(LivePalette.Paint("#D96468", "#B4324F"), null, new Rect(x - 2, bottom - h, 4, h));
             }
         }
 
-        private void DrawLabel(DrawingContext dc, string value, double x, double y, double size, string color)
+        private void DrawLabel(DrawingContext dc, string value, double x, double y)
         {
             var text = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                Labels, size, Ui.Brush(color), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                Labels, 10, LivePalette.Paint("#89909F", "#4E6667"), VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(text, new Point(x, y));
         }
     }

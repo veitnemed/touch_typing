@@ -10,13 +10,15 @@ internal sealed class ShortcutRun
     private static int nextStepToken;
     private readonly Func<double> clock;
     private readonly SkillPicker picker;
+    private readonly Skill[] presetRoute;
     private readonly Func<IEnumerable<ShortcutAttempt>> history;
     private readonly GestureTracker tracker = new();
     private PracticeScene scene;
     private Gesture gesture;
     private int step, elapsed;
     private string entry = "", beforeLayout = "";
-    private bool hadErrors, usedSubstitute;
+    private bool hadErrors, usedSubstitute, usedExamHint;
+    private bool clockStarted;
     private double started, activeMilliseconds;
     private double? activeSince;
     internal readonly List<ShortcutAttempt> Attempts = [];
@@ -24,9 +26,19 @@ internal sealed class ShortcutRun
     internal readonly int Limit;
     internal int Solved { get; private set; }
     internal Skill Skill { get; private set; }
-    internal int Tier => picker.Tier;
-    internal bool Finished => Solved >= Limit;
+    internal int Tier => picker?.Tier ?? 0;
+    internal string Preset { get; }
+    internal string PresetTitle { get; }
+    internal ExamHintBudget Exam { get; }
+    internal bool Finished => Solved >= Limit || Exam?.Failed == true;
+    internal bool ShowGuide => Exam == null || Exam.Revealed;
+    internal bool ExamMode => Exam != null;
+    internal Skill VisibleSkill => !ExamMode ? Skill : Skill with
+    {
+        Title = ExamPrompt(Skill), Keys = "", Note = "", Character = "", Fingers = ""
+    };
     internal bool Paused { get; private set; }
+    internal bool WaitingForInput => !clockStarted && !Finished;
     internal int Seconds => (int)((activeMilliseconds +
         (activeSince is double since ? Math.Max(0, clock() - since) : 0)) / 1000);
     internal object VerifiedScene { get; private set; }
@@ -47,10 +59,13 @@ internal sealed class ShortcutRun
     internal bool PhysicalHands { get; set; }
     internal string TargetKeys => TargetChord?.Label ?? "";
     internal string InputKeys => Chord?.Label ?? "";
+    internal bool OwnsSuper => Chord?.Modifiers.Any(key => KeyChord.Family(key) == "Super") == true;
+    internal bool AcceptsNativeLayoutChord => IsLayout || OwnsSuper && Chord?.Trigger == "Space";
     internal string SubstituteKeys => NeedsSystem ? TargetChord.Substitute().Label : "";
     internal Gesture Guide => InputMode == "substitute" && Chord is { } replacement
         ? new Gesture(gesture.Chords.Select((chord, index) => index == step ? replacement : chord).ToArray())
         : gesture;
+    internal Gesture VisibleGuide => !ShowGuide ? null : !ExamMode ? Guide : Chord is { } current ? new Gesture([current]) : null;
     internal string LastKey => tracker.LastKey;
     internal string MistakeKey { get; private set; }
     internal string[] Held => tracker.Held.ToArray();
@@ -60,24 +75,36 @@ internal sealed class ShortcutRun
     internal string Activity => IsLayout && beforeLayout != "" ? "layout-after" : Skill.Action;
 
     internal ShortcutRun(Skill[] skills, int tier, bool auto, bool studyOnly, int limit,
-        Func<IEnumerable<ShortcutAttempt>> history, Random random = null, Func<double> clock = null)
+        Func<IEnumerable<ShortcutAttempt>> history, Random random = null, Func<double> clock = null,
+        string preset = "", string presetTitle = "", bool examMode = false)
     {
         if (skills.Length == 0) throw new ArgumentException("Выберите хотя бы одно упражнение.");
         this.clock = clock ?? (() => Environment.TickCount64);
         this.history = history;
-        picker = new SkillPicker(random ?? Random.Shared, skills, tier, auto, studyOnly);
-        Limit = Math.Clamp(limit, 3, 60);
+        Preset = preset;
+        PresetTitle = presetTitle;
+        Exam = examMode ? new ExamHintBudget() : null;
+        if (Preset.Length == 0)
+        {
+            picker = new SkillPicker(random ?? Random.Shared, skills, tier, auto, studyOnly);
+            Limit = Math.Clamp(limit, 3, 60);
+        }
+        else
+        {
+            presetRoute = skills;
+            Limit = skills.Length;
+        }
         Next(false);
     }
 
     private void Next(bool keepFeedback)
     {
-        Skill = picker.Next(history());
+        Skill = presetRoute == null ? picker.Next(history()) : presetRoute[Solved];
         scene = new PracticeScene(Skill.Action);
         gesture = Skill.Gesture;
         step = elapsed = 0;
         entry = beforeLayout = "";
-        hadErrors = usedSubstitute = false;
+        hadErrors = usedSubstitute = usedExamHint = false;
         if (!keepFeedback) ClearFeedback();
         BeginStep();
     }
@@ -94,7 +121,7 @@ internal sealed class ShortcutRun
     {
         if (mode is not ("exact" or "substitute" or "waiting"))
             throw new ArgumentException("Выберите проверку исходного сочетания или учебную замену.");
-        if (token != StepToken || !NeedsSystem || mode == InputMode) return;
+        if (token != StepToken || !NeedsSystem || mode == InputMode || ExamMode && mode == "substitute") return;
         bool beginsStep = InputMode == "waiting";
         InputMode = mode;
         UpdateSessionClock();
@@ -111,6 +138,7 @@ internal sealed class ShortcutRun
 
     internal void Resume()
     {
+        if (Finished) return;
         Paused = false;
         UpdateSessionClock();
         ResetTiming();
@@ -119,7 +147,7 @@ internal sealed class ShortcutRun
 
     private void UpdateSessionClock()
     {
-        if (!Paused && !Finished && InputMode != "waiting")
+        if (clockStarted && !Paused && !Finished && InputMode != "waiting")
             activeSince ??= clock();
         else if (activeSince is double since)
         {
@@ -145,6 +173,12 @@ internal sealed class ShortcutRun
         bool paired = true, Dictionary<string, int> overrides = null)
     {
         if (Finished || Paused || InputMode == "waiting") return null;
+        if (pressed && !clockStarted && key.Length > 0)
+        {
+            clockStarted = true;
+            UpdateSessionClock();
+            ResetTiming();
+        }
         if (pressed && tracker.Held.Count == 0) VerifiedScene = null;
         if (IsLayout) return pressed ? CheckLayout(key, text) : null;
         if (Skill.Action == "reboot") return pressed ? CheckCommand(key, text) : null;
@@ -183,6 +217,7 @@ internal sealed class ShortcutRun
         string result = scene.Outcome;
         if (step < gesture.Chords.Length)
         {
+            Exam?.Advance();
             Feedback = "good";
             Status = result.Length > 0 ? result : "Шаг выполнен. Следующее нажатие.";
             BeginStep();
@@ -201,6 +236,7 @@ internal sealed class ShortcutRun
         if (beforeLayout == "")
         {
             beforeLayout = observed;
+            Exam?.Advance();
             Feedback = "good";
             Status = $"Сейчас {observed}. Переключите раскладку и снова нажмите A.";
             ResetTiming();
@@ -233,9 +269,12 @@ internal sealed class ShortcutRun
         hadErrors = true;
         MistakeKey = mistake;
         Feedback = "error";
-        Status = message;
+        if (Exam?.Reject() == true) usedExamHint = true;
+        Status = ExamMode ? Exam.Failed ? "Экзамен не сдан. Использованы три подсказки." :
+            Exam.Revealed ? "Подсказка открыта. Выполните текущий шаг." : "Действие не засчитано. Повторите попытку." : message;
         var attempt = Record(false, "keys", 0, mistake);
         ResetTiming(true);
+        if (Finished) UpdateSessionClock();
         return attempt;
     }
 
@@ -247,7 +286,8 @@ internal sealed class ShortcutRun
         VerifiedScene = scene.HasResult && !IsLayout ? scene.Snapshot(entry) : null;
         var attempt = Record(true, verification, Math.Clamp(milliseconds, 1, 60000));
         Solved++;
-        picker.Update(completed, hadErrors, Attempts);
+        Exam?.Advance();
+        picker?.Update(completed, hadErrors, Attempts);
         if (!Finished) Next(true);
         else UpdateSessionClock();
         return attempt;
@@ -259,7 +299,9 @@ internal sealed class ShortcutRun
         var substitute = Attempts.Where(attempt => attempt.IsSubstitute).ToArray();
         return new
         {
-            Solved, Limit, Finished, Seconds,
+            Solved, Limit, Finished, Seconds, Preset, PresetTitle,
+            ExamMode, examPassed = ExamMode && Solved >= Limit, examFailed = Exam?.Failed == true,
+            examHintsUsed = Exam?.HintsUsed ?? 0,
             score = ShortcutScore.From(Attempts),
             series = Times(exact),
             topMistakes = Mistakes(exact),
@@ -282,11 +324,25 @@ internal sealed class ShortcutRun
         {
             Skill = Skill.Id, Session = Session, Date = DateTime.Now,
             Correct = correct, Verification = verification, Milliseconds = milliseconds, MistakeKey = mistake,
-            InputMode = usedSubstitute || InputMode == "substitute" ? "substitute" : "exact"
+            InputMode = usedSubstitute || InputMode == "substitute" ? "substitute" : "exact",
+            Assisted = usedExamHint, Independent = ExamMode && !usedExamHint
         };
         Attempts.Add(attempt);
         return attempt;
     }
+
+    private static string ExamPrompt(Skill skill) => skill.Id switch
+    {
+        "code-help" => "Откройте палитру команд через справку редактора",
+        "window-layout" => "Вызовите меню смены раскладки средствами системы",
+        "layout-forward" => "Отметьте исходную раскладку пробной клавишей A, переключите язык и снова нажмите A",
+        "layout-back" => "Отметьте исходную раскладку клавишей A, вернитесь к предыдущему языку и снова нажмите A",
+        "chord-alt-j" => "Вызовите дополнительную команду редактора для J",
+        "reboot" => "Перезапустите учебную систему командой",
+        _ => skill.Keys.Contains('+') && (skill.Title.Contains(skill.Keys, StringComparison.OrdinalIgnoreCase) ||
+            Gesture.TryParse(skill.Title, out var label) && label.Label == skill.Keys)
+                ? "Выполните действие из группы «" + skill.Group + "»" : skill.Title
+    };
 }
 
 internal sealed class PracticeScene
@@ -312,7 +368,9 @@ internal sealed class PracticeScene
         }
         if (action == "paste") clipboard = Sample;
         if (action is "copy" or "cut" or "transfer") panel.Body = Sample;
+        if (action == "undo") panel.Body = Sample + "!";
         if (action == "terminal-open") panel.Terminal = false;
+        if (action == "window-switch") panel.ReplaceItems("Проводник", "Браузер");
     }
 
     internal void Apply(int step)
@@ -323,14 +381,17 @@ internal sealed class PracticeScene
             "cut" => Cut(),
             "paste" => Paste(),
             "transfer" => step == 0 ? Cut() : Paste(),
+            "undo" => Undo(),
             "tab-new" => NewTab(),
             "tab-cycle" => step == 0 ? NewTab() : ChangeTab(-1),
             "tab-close" => CloseTab(),
+            "tab-restore" => RestoreTab(),
             "tab-prev" => ChangeTab(-1),
             "tab-next" => ChangeTab(1),
             "window-close" => Toggle(ref window, "Учебное окно закрыто."),
             "window-max" => Toggle(ref maximized, "Учебное окно развёрнуто."),
             "window-full" => Toggle(ref fullscreen, "Учебное окно перешло в полный экран."),
+            "window-switch" => ChangeTab(1, "Активное окно"),
             "terminal-open" => Toggle(ref panel.Terminal, "Учебная консоль открыта."),
             "screenshot" => TakeCapture("Учебный снимок создан."),
             "screenshot-copy" => step == 0 ? TakeCapture("Снимок готов. Скопируйте его.") : CopyCapture(),
@@ -345,11 +406,14 @@ internal sealed class PracticeScene
         "cut" => clipboard == Sample && panel.Body.Length == 0,
         "paste" => clipboard == Sample && panel.Body == Sample,
         "transfer" => clipboard == Sample && panel.Body == (step == 0 ? "" : Sample),
+        "undo" => panel.Body == Sample,
         "tab-new" => panel.Items.Count == 4 && panel.Selected == "Новая вкладка",
         "tab-cycle" => panel.Items.Count == 4 && panel.Selected == (step == 0 ? "Новая вкладка" : "Справка"),
         "tab-close" => panel.Items.Count == 2 && !panel.Items.Contains("Черновик"),
         "tab-prev" => panel.Selected == "Журнал",
         "tab-next" => panel.Selected == "Справка",
+        "tab-restore" => panel.Items.Count == 4 && panel.Selected == "Архив",
+        "window-switch" => panel.Selected == "Браузер",
         "window-close" => !window,
         "window-full" => fullscreen,
         "window-max" => maximized,
@@ -367,14 +431,16 @@ internal sealed class PracticeScene
     };
 
     private string Copy() { clipboard = panel.Body; return "Учебная строка в буфере обмена."; }
+    private string Undo() { panel.Body = Sample; return "Последний введённый знак удалён."; }
     private string Cut() { clipboard = panel.Body; panel.Body = ""; return "Строка вырезана в учебный буфер."; }
     private string Paste() { panel.Body = clipboard; return "Вставленная строка совпала с содержимым буфера."; }
     private string NewTab() { panel.AddItem("Новая вкладка"); return "Новая вкладка открыта."; }
     private string CloseTab() { panel.RemoveSelected(); return "Закрыта выбранная вкладка «Черновик»."; }
-    private string ChangeTab(int offset)
+    private string RestoreTab() { panel.AddItem("Архив"); return "Вкладка «Архив» восстановлена."; }
+    private string ChangeTab(int offset, string label = "Активна вкладка")
     {
         panel.Selection = (panel.Selection + offset + panel.Items.Count) % panel.Items.Count;
-        return $"Активна вкладка «{panel.Selected}».";
+        return $"{label} «{panel.Selected}».";
     }
     private static string Toggle(ref bool value, string message) { value = !value; return message; }
     private string TakeCapture(string message)

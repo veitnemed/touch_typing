@@ -20,11 +20,11 @@ internal sealed partial class LabScene
         if (firstLine.Length > 42) firstLine = firstLine[..40] + "…";
         int current = w.Body[..Math.Clamp(w.Tab.Position.Caret,0,w.Body.Length)].Count(c => c == '\n') + 1;
         string target = ReleasePractice ? releaseCase.Target : file;
-        string[] palette = ["Форматировать документ", "Переключить боковую панель", "Разделить редактор"];
-        string paletteName = palette[Math.Clamp(w.OptionIndex, 0, palette.Length-1)];
         return task.Action switch {
-            "palette-next" when !BrowserPracticeActive && !AdvancedNotebook => task with { Title = "Выберите в палитре «" + palette[(w.OptionIndex + 1) % palette.Length] + "»" },
-            "palette-choose" when !BrowserPracticeActive && !AdvancedNotebook => task with { Title = "Выполните «" + paletteName + "» в " + file },
+            "palette-next" or "palette-prev" when !BrowserPracticeActive && !AdvancedNotebook && Neighbor(task.Action == "palette-next" ? 1 : -1) is LabEntry command =>
+                task with { Title = "Выберите в палитре «" + command.Title + "»" },
+            "palette-choose" when !BrowserPracticeActive && !AdvancedNotebook && entry != null =>
+                task with { Title = "Выполните «" + entry.Title + "» в " + file },
             "file-name-start" when pickedFile?.Kind == "file" => task with {
                 Title = "Начните переименование файла «" + EditorLessonRelativePath(pickedFile.Path) + "» в проводнике",
                 Hint = "Меняется имя файла в дереве проекта, не имя символа в редакторе." },

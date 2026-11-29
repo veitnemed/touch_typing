@@ -27,6 +27,28 @@ internal static class ShortcutCatalog
     {
         var builtins = new List<Skill>
         {
+            new("edit-copy", "Редактирование", "Скопировать выделение", "Ctrl+C", Action: "copy"),
+            new("edit-paste", "Редактирование", "Вставить из буфера", "Ctrl+V", Action: "paste"),
+            new("edit-cut", "Редактирование", "Вырезать выделение", "Ctrl+X", Action: "cut"),
+            new("edit-undo", "Редактирование", "Отменить последнее изменение", "Ctrl+Z", Action: "undo"),
+            new("code-new", "VS Code", "Создать новую вкладку с файлом", "Ctrl+N"),
+            new("code-open", "VS Code", "Открыть файл с диска", "Ctrl+O"),
+            new("code-quick-open", "VS Code", "Быстро перейти к файлу", "Ctrl+P"),
+            new("code-palette", "VS Code", "Открыть палитру команд", "Ctrl+Shift+P"),
+            new("code-help", "VS Code", "Открыть палитру клавишей F1", "F1"),
+            new("code-rename", "VS Code", "Переименовать символ", "F2"),
+            new("code-find-next", "VS Code", "Найти следующее совпадение в тексте", "F3"),
+            new("code-chord", "VS Code", "Начать двухшаговую команду", "Ctrl+K", Note: "Ctrl+K — первый шаг многих команд VS Code."),
+            new("code-open-folder", "VS Code", "Открыть папку проекта", "Ctrl+K → Ctrl+O", 1),
+            new("code-sidebar", "VS Code", "Переключить правую боковую панель", "Ctrl+Alt+B", 1),
+            new("code-panel", "VS Code", "Показать или скрыть нижнюю панель", "Ctrl+J"),
+            new("code-symbol", "VS Code", "Перейти к символу в проекте", "Ctrl+T"),
+            new("chord-alt-j", "Отдельные клавиши", "Отработать сочетание с J", "Ctrl+Alt+J", 1),
+            new("window-down", Desktop, "Восстановить развёрнутое окно", "Super+Down", 1),
+            new("window-left", Desktop, "Закрепить окно слева", "Super+Left", 1),
+            new("window-right", Desktop, "Закрепить окно справа", "Super+Right", 1),
+            new("window-layout", Desktop, "Нажать Win + Пробел", "Super+Space", 1, Note: "Привязка смены языка в Windows. Здесь проверяется сочетание."),
+            new("window-switch", Desktop, "Переключиться на предыдущее окно", "Alt+Tab", 1, "window-switch"),
             new("terminal-paste", Terminal, "Вставить в терминал", "Ctrl+Shift+V", 0, "paste",
                 "Удерживайте Ctrl и Shift и нажмите физическую V (М). Для повтора можно отпускать только V."),
             new("terminal-copy", Terminal, "Скопировать из терминала", "Ctrl+Shift+C", 0, "copy"),
@@ -54,6 +76,10 @@ internal static class ShortcutCatalog
             new("tab-next", Tabs, "Следующая вкладка", "Ctrl+Tab", 0, "tab-next"),
             new("tab-prev", Tabs, "Предыдущая вкладка", "Ctrl+Shift+Tab", 1, "tab-prev"),
             new("tab-cycle", Tabs, "Открыть вкладку и вернуться", "Ctrl+T → Ctrl+Shift+Tab", 2, "tab-cycle"),
+            new("browser-address", "Браузер", "Выделить адрес страницы", "Ctrl+L"),
+            new("browser-restore-tab", "Браузер", "Восстановить закрытую вкладку", "Ctrl+Shift+T", 1, "tab-restore"),
+            new("browser-find", "Браузер", "Открыть поиск на странице", "Ctrl+F"),
+            new("browser-reload", "Браузер", "Обновить страницу", "Ctrl+R"),
             new("window-close", Desktop, "Закрыть учебное окно", "Alt+F4", 1, "window-close",
                 "Если F4 управляет яркостью или звуком, используйте Fn + F4."),
             new("window-max", Desktop, "Развернуть учебное окно", "Super+Up", 1, "window-max"),
@@ -67,6 +93,13 @@ internal static class ShortcutCatalog
             new("reboot", Desktop, "Ввести команду reboot", "", 1, "reboot",
                 "Наберите reboot и нажмите Enter в учебной консоли.")
         };
+        foreach (char digit in "1234567890")
+            builtins.Add(new($"dock-{digit}", "Панель задач",
+                $"Перейти к приложению №{(digit == '0' ? "10" : digit.ToString())}", $"Super+{digit}",
+                Note: "Позиция приложения на панели задач Windows. Win + 0 соответствует десятой позиции."));
+        foreach (var (key, title) in new[] { ("Up", "Стрелка вверх"), ("Down", "Стрелка вниз"),
+            ("Left", "Стрелка влево"), ("Right", "Стрелка вправо"), ("Space", "Пробел"), ("J", "Клавиша J"), ("T", "Клавиша T") })
+            builtins.Add(new($"key-{key.ToLowerInvariant()}", "Отдельные клавиши", title, key));
         string digitOrder = "3478562910";
         foreach (char digit in digitOrder)
             builtins.Add(new($"digit-{digit}", Digits, $"Цифра {digit}", digit.ToString(), 0, "digit"));

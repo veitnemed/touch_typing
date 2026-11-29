@@ -20,7 +20,7 @@ namespace TouchTypingStudio
         private readonly HashSet<int> held = new HashSet<int>();
         private readonly HashSet<int> carried = new HashSet<int>();
         private IntPtr handle;
-        private bool disposed, suspended;
+        private bool disposed, suspended, suppressCarriedRepeats;
         private int generation;
 
         internal LabKeyboardCapture(IntPtr window, Dispatcher dispatcher, Action<int, int, bool, bool, bool, string, IntPtr> receive)
@@ -46,13 +46,16 @@ namespace TouchTypingStudio
                 return CallNextHookEx(handle, code, message, pointer);
             bool down = kind == 0x100 || kind == 0x104;
             bool passive = suspended || GetForegroundWindow() != window;
-            if (passive && down) return CallNextHookEx(handle, code, message, pointer);
+            if (passive && down && !suppressCarriedRepeats) return CallNextHookEx(handle, code, message, pointer);
             var stroke = (Stroke)Marshal.PtrToStructure(pointer, typeof(Stroke));
             int vk = (int)stroke.VirtualKey;
             // Keep hardware Num Lock under the OS's control while practising.
             if (vk == 0x90) return CallNextHookEx(handle, code, message, pointer);
             if (passive)
             {
+                if (down)
+                    return carried.Contains(vk) && GetForegroundWindow() == window ? new IntPtr(1) :
+                        CallNextHookEx(handle, code, message, pointer);
                 held.Remove(vk);
                 carried.Remove(vk);
                 return CallNextHookEx(handle, code, message, pointer);
@@ -86,10 +89,11 @@ namespace TouchTypingStudio
             return new IntPtr(1);
         }
 
-        internal void Suspend()
+        internal void Suspend(bool suppressRepeats = false)
         {
             if (suspended || disposed) return;
             suspended = true;
+            suppressCarriedRepeats = suppressRepeats;
             generation++;
             carried.UnionWith(held);
             held.Clear();
@@ -103,6 +107,7 @@ namespace TouchTypingStudio
             // carried set from the prior session and add only genuinely visible keys.
             for (int vk = 8; vk < keys.Length; vk++)
                 if ((GetAsyncKeyState(vk) & 0x8000) != 0) carried.Add(vk);
+            suppressCarriedRepeats = false;
             suspended = false;
         }
 

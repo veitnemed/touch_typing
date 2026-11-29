@@ -72,6 +72,7 @@ internal sealed partial class LabScene
         if (w?.App != "files" || ReplayLegacyDesktopFileSearch) return null;
         if (action == "file-search-open")
         {
+            if (w.Folder == RecentFiles) return false;
             if (w.Focus == "body")
             {
                 w.FileSearchReturnPath = Entries(w).ElementAtOrDefault(w.Item)?.Path;

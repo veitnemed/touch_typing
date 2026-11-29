@@ -191,6 +191,49 @@ def _x11_physical_codes(display_name):
         x11.XCloseDisplay(connection)
 
 
+class FocusedX11Keyboard:
+    """Route reserved X11 combinations to the active GTK exercise window."""
+    def __init__(self, library, connection):
+        self.library = library
+        self.connection = connection
+
+    @classmethod
+    def acquire(cls, window):
+        if not window.is_active() or not window.get_mapped():
+            return None
+        try:
+            import gi
+            gi.require_version("GdkX11", "4.0")
+            from gi.repository import GdkX11
+            # A separate X connection would receive the events instead of GTK.
+            # Use the native display behind this GObject and its own toplevel.
+            pointer = ctypes.pythonapi.PyCapsule_GetPointer
+            pointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
+            pointer.restype = ctypes.c_void_p
+            gtk = ctypes.CDLL("libgtk-4.so.1")
+            gtk.gdk_x11_display_get_xdisplay.argtypes = [ctypes.c_void_p]
+            gtk.gdk_x11_display_get_xdisplay.restype = ctypes.c_void_p
+            connection = gtk.gdk_x11_display_get_xdisplay(pointer(window.get_display().__gpointer__, None))
+            xid = GdkX11.X11Surface.get_xid(window.get_surface())
+            lib = ctypes.CDLL("libX11.so.6")
+            lib.XGrabKeyboard.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                                          ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
+            lib.XUngrabKeyboard.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            lib.XFlush.argtypes = [ctypes.c_void_p]
+            # Owner events, asynchronous pointer and keyboard, CurrentTime.
+            if connection and xid and lib.XGrabKeyboard(connection, xid, 1, 1, 1, 0) == 0:
+                return cls(lib, connection)
+        except (AttributeError, ImportError, OSError, TypeError, ValueError):
+            pass
+        return None
+
+    def release(self):
+        if self.connection:
+            self.library.XUngrabKeyboard(self.connection, 0)
+            self.library.XFlush(self.connection)
+            self.connection = None
+
+
 class PhysicalKeyboard:
     """Resolve native keyboard input before dispatching it to any training mode."""
     def __init__(self, Gdk, display):
@@ -320,7 +363,8 @@ class EngineError(Exception):
 class Engine:
     # Limit only menu requests. Never retry a write whose reply was lost.
     menu_timeout = 4.0
-    menu_requests = frozenset(("configure", "lab-catalog", "shortcut-start",
+    menu_requests = frozenset(("configure", "lab-catalog", "journey-state", "journey-select", "mode-options", "circle-settings", "shortcut-start",
+                              "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset",
                               "lab-start", "typing-start", "typing-continue",
                               "typing-review-start"))
     def __init__(self, verify=False):

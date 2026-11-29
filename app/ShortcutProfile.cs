@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace TouchTypingStudio
 {
@@ -7,6 +8,18 @@ namespace TouchTypingStudio
         public string Id, Title, Group, Gesture;
         public bool Hidden;
         public string Fingers;
+    }
+
+    public class SavedShortcutPreset
+    {
+        public string Id, Title;
+        public List<ShortcutPresetItem> Items = new List<ShortcutPresetItem>();
+    }
+
+    public class ShortcutPresetItem
+    {
+        public string Id;
+        public int Weight = 1;
     }
 
     public class LiveDraft
@@ -33,7 +46,7 @@ namespace TouchTypingStudio
         public string Session, Mode, Series, Revision, LimitReached;
         public int TimeLimit, ActionLimit, Solved, Errors, SimulatedWindowSwitches;
         public double ActiveMilliseconds;
-        public bool LimitDecisionPending, FinishingMission;
+        public bool LimitDecisionPending, FinishingMission, ClockStarted, TransitionPending;
     }
 
     public class LabSessionRecord

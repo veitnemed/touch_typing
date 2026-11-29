@@ -293,7 +293,7 @@ namespace TouchTypingStudio
                         route.OpenTargets();
                         break;
                 }
-                routeTimer.Restart();
+                routeTimer.Reset();
                 poll.Start();
                 result.Text = "Задание началось. Карточка остаётся поверх рабочего окна.";
                 UpdatePanel();
@@ -424,7 +424,11 @@ namespace TouchTypingStudio
             }
             try
             {
-                while (input.Events.Count > 0) route.Key(input.Events.Dequeue());
+                while (input.Events.Count > 0)
+                {
+                    routeTimer.Start();
+                    route.Key(input.Events.Dequeue());
+                }
                 if (active == ownerHandle && !route.HasSampleWindows && !route.IsSystemShortcut &&
                     route.Spec.Kind != RouteKind.CloseWindow && route.Spec.Kind != RouteKind.StartMenu)
                 {

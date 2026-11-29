@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from platform_linux import Engine, EngineError, InputSources, PHYSICAL
@@ -647,6 +648,25 @@ class PracticeTest(unittest.TestCase):
         self.assertEqual(self.engine.call("shortcut-state")["seconds"], paused["seconds"])
         self.assertFalse(self.engine.call("shortcut-resume")["paused"])
         self.assertEqual(self.press("RCtrl", "RShift", "V")["score"]["correct"], 1)
+
+    def test_shortcut_clock_waits_for_first_key(self):
+        state = self.start("window-close")
+        self.assertTrue(state["waitingForInput"])
+        self.input_mode(state, "substitute")
+        self.engine.call("shortcut-pause")
+        self.assertTrue(self.event("A")["waitingForInput"])
+        self.engine.call("shortcut-resume")
+        self.event("A", False)
+        time.sleep(1.1)
+        initial = self.engine.call("shortcut-state")
+        self.assertTrue(initial["waitingForInput"])
+        self.assertEqual(initial["seconds"], 0)
+
+        first = self.press("A")
+        self.assertFalse(first["waitingForInput"])
+        self.assertEqual(first["score"]["substituteCount"], 1)
+        time.sleep(1.1)
+        self.assertGreaterEqual(self.engine.call("shortcut-pause")["seconds"], 1)
 
     def test_windows_layout_binding_and_legacy_profile(self):
         self.engine.close()

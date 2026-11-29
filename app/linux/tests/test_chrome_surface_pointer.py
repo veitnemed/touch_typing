@@ -11,6 +11,64 @@ from test_project_file_practice import active, chord
 
 
 class ChromeSurfaceTests(unittest.TestCase):
+    def test_browser_menu_bookmarks_and_downloads_share_the_same_workspace(self):
+        for platform in ("linux", "windows"):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{"TOUCH_TYPING_QA_DATA_ROOT":root}):
+                e = Engine(verify=True)
+                opts = options("chrome",0,"ubuntu",routeKind="mission",mission="chrome-reader",actionLimit=0,seconds=0,seed=1)
+                try:
+                    e.call("configure",platform=platform,layout="EN")
+                    e.call("lab-start",**opts)
+                    start = e.call("lab-resume")
+                    owner = active(start)["id"]
+                    source = active(start)["url"]
+                    def click(action, slot=-1):
+                        return e.call("lab-browser-surface-action",owner=owner,action=action,slot=slot)
+                    def choose(state, action):
+                        rows = active(state)["chromeMenu"]["rows"]
+                        return click("menu-option",next(i for i,row in enumerate(rows) if row["action"]==action))
+                    s=click("menu")
+                    self.assertTrue(s["sceneUsesEscape"])
+                    self.assertFalse(active(s)["chromeMenu"]["rows"][1]["enabled"])
+                    s=chord(e,"Down")  # closed-tab history is initially empty
+                    self.assertEqual(active(s)["chromeMenu"]["selected"],2)
+                    s=chord(e,"Esc")
+                    self.assertFalse(s["paused"] or s["sceneUsesEscape"])
+                    self.assertFalse(active(s).get("chromeMenu"))
+                    s=chord(e,"Alt+F")
+                    s=choose(s,"zoom-in")
+                    self.assertGreater(active(s)["zoom"],100)
+                    s=choose(s,"zoom-reset")
+                    self.assertEqual(active(s)["zoom"],100)
+                    s=choose(s,"bookmarks")
+                    self.assertTrue(active(s)["bookmarks"])
+                    self.assertFalse(active(s).get("chromeMenu"))
+                    self.assertEqual(active(click("bookmark"))["savedBookmarks"],[source])
+                    entries=active(s)["entries"]
+                    page_slot=next(i for i,row in enumerate(entries) if row["kind"]=="page" and row["path"]!=source)
+                    self.assertEqual(active(click("page-entry",page_slot))["url"],entries[page_slot]["path"])
+                    self.assertEqual(active(click("saved-bookmark",0))["url"],source)
+                    s=click("bookmark-manager")
+                    self.assertEqual(active(s)["url"],"chrome://bookmarks")
+                    self.assertEqual(active(click("page-entry",0))["url"],source)
+                    s=click("page-entry",next(i for i,row in enumerate(entries) if row["kind"]=="download"))
+                    s=choose(click("menu"),"downloads")
+                    self.assertEqual(active(s)["url"],"chrome://downloads")
+                    download=active(s)["entries"][0]["path"]
+                    self.assertTrue(download.endswith("/task-list-report.txt"))
+                    s=click("reveal-download",0)
+                    w=active(s)
+                    self.assertEqual((w["app"],w["folder"],w["entries"][w["item"]]["path"]),
+                                     ("files","/home/student/Downloads",download))
+                    self.assertEqual((s["solved"],s["task"]["id"]),(start["solved"],start["task"]["id"]))
+                    self.assertTrue(e.call("lab-stop")["saved"])
+                    e.close(); e=Engine(verify=True)
+                    e.call("configure",platform=platform,layout="EN")
+                    e.call("lab-start",**(opts|{"continue":True}))
+                    s=e.call("lab-resume"); restored=active(s)
+                    self.assertEqual((restored["app"],restored["entries"][restored["item"]]["path"]),("files",download))
+                finally: e.close()
+
     def test_old_query_draft_opens_at_the_old_url_then_uses_new_search(self):
         # Created by the unmodified v1.9.2 engine with a disposable profile:
         # ordinary card, click address, type report, Enter, save. No learner data.

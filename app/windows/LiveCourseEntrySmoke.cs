@@ -77,6 +77,7 @@ internal static partial class LiveUiSmoke
                             var ru = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
                             Key(Decimal.Parse(free[free.Count-1].Groups[1].Value,ru) >= Decimal.Parse(needed.Groups[1].Value,ru) ? "2":"1");
                             Until(delegate {return ReadSolved()==before+1;},"real capacity decision");
+                            ContinueCompletedScene();
                             continue;
                         }
                         if (prompt.StartsWith("text:",StringComparison.Ordinal))
@@ -104,6 +105,7 @@ internal static partial class LiveUiSmoke
                         Until(delegate {return Visible("LabResult") || ReadSolved()==before+1;},
                               environment+"/"+mode+" "+before+" "+prompt);
                         Check(!Visible("LabResult"),"Ordinary practice didn't terminate at the end of its first activity");
+                        ContinueCompletedScene();
                     }
                     int earned=ReadSolved();
                     string next=CourseScenario();
@@ -176,7 +178,7 @@ internal static partial class LiveUiSmoke
         Invoke("LabDesktopProfile-" + desktop);
         Until(delegate {return Visible("HomeClass-" + desktop);}, "disk exercise profile "+desktop);
         OpenLiveConfiguration("terminal");
-        Select("LabMode", 1);
+        Select("LabMode", 0);
         Select("LabLevel", 0);
         Select("LabDuration", 0);
         Select("LabTimer", 0);

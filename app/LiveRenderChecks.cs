@@ -22,7 +22,11 @@ namespace TouchTypingStudio
         {
             var view = new LabSceneView();
             view.Update(state.D("scene"), app);
-            var size = new Size(960, 470);
+            return DrawView(directory, name, view, new Size(960, 470), dpi);
+        }
+
+        private static byte[] DrawView(string directory, string name, FrameworkElement view, Size size, int dpi)
+        {
             view.Measure(size);
             view.Arrange(new Rect(size));
             view.UpdateLayout();
@@ -35,6 +39,51 @@ namespace TouchTypingStudio
             var bytes = new byte[width * height * 4];
             bitmap.CopyPixels(bytes, width * 4, 0);
             return bytes;
+        }
+
+        private static void CheckLightAppearance(PracticeEngineClient engine, string directory)
+        {
+            // Check real raster colors at the rail heights used in compact Windows lessons.
+            var library = engine.Call("configure", "platform", "windows", "layout", "EN");
+            var guide = new LiveKeyboard { ReferenceAidRail = true };
+            var target = new Data(new Dictionary<string, object> { { "key", "A" }, { "finger", 0 } });
+            guide.Update(library.Items("keyboard"), "EN", new[] { target }, new string[0], "", true, true, true);
+            try
+            {
+                foreach (bool light in new[] { false, true })
+                {
+                    LivePalette.SetLight(light);
+                    guide.InvalidateVisual();
+                    var pixels = DrawView(directory, light ? "guide-light" : "guide-dark", guide, new Size(800, 112), 96);
+                    if (MatchingPixels(pixels, 255, 181, 205) < 150 ||
+                        MatchingPixels(pixels, 238, 243, 248) < 150 ||
+                        MatchingPixels(pixels, 43, 36, 84) < 20)
+                        throw new InvalidOperationException("Compact guide must paint bright keys and hands, plus the finger and key outline.");
+                }
+
+                foreach (string app in new[] { "ubuntu", "windows", "chrome", "code", "terminal" })
+                {
+                    engine.Call("lab-start", "app", app, "desktopProfile", app == "windows" ? "windows" : "ubuntu",
+                        "mode", "sandbox", "level", 0, "seconds", 0, "seed", 9);
+                    var state = engine.Call("lab-resume");
+                    var pixels = Draw(directory, app, app + "-light", state);
+                    int pale = 0;
+                    for (int i = 0; i < pixels.Length; i += 4)
+                        if (pixels[i + 3] > 200 && pixels[i] > 175 && pixels[i + 1] > 175 && pixels[i + 2] > 175) pale++;
+                    if (pale < pixels.Length / 8)
+                        throw new InvalidOperationException("Light scene has a dark primary surface in " + app);
+                    engine.Call("lab-stop");
+                }
+            }
+            finally { LivePalette.SetLight(false); }
+        }
+
+        private static int MatchingPixels(byte[] pixels, int r, int g, int b)
+        {
+            int count = 0;
+            for (int i = 0; i < pixels.Length; i += 4)
+                if (pixels[i + 3] == 255 && NearPixel(pixels, i, r, g, b)) count++;
+            return count;
         }
 
         private static int Highlight(byte[] pixels)
@@ -169,6 +218,8 @@ namespace TouchTypingStudio
                 CheckEditorNewlineSelection(directory);
                 CheckEditorDpiRenders(directory);
                 using (var engine = new PracticeEngineClient(executable, true))
+                    CheckLightAppearance(engine, directory);
+                using (var engine = new PracticeEngineClient(executable, true))
                 foreach (string app in new[] { "chrome", "code", "terminal" })
                 {
                     engine.Call("lab-start", "app", app, "mode", "sandbox", "level", 0, "seconds", 0, "seed", 9);
@@ -206,7 +257,7 @@ namespace TouchTypingStudio
                     }
                     engine.Call("lab-stop");
                 }
-                File.WriteAllText(Path.Combine(directory, "result.txt"), "PASS WPF selection, caret, Chrome Ctrl+F, editor LF/CRLF geometry and theme at 96/120/144 render DPI, Delete and Ctrl+J");
+                File.WriteAllText(Path.Combine(directory, "result.txt"), "PASS WPF selection, caret, Chrome Ctrl+F, editor LF/CRLF geometry at 96/120/144 render DPI, Delete and Ctrl+J. Light scene surfaces and compact guides in both palettes.");
                 return 0;
             }
             catch (Exception error)

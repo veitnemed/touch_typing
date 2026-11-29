@@ -50,6 +50,15 @@ class PowerShellWindow(CourseCards):
         before = sync_log(lab.state)
         yield from self.frame("powershell-02-start.png")
         yield from self.video_hold("Windows 10 → PowerShell: своё окно, приглашение и журнал")
+        yield from self.typed({"id": "type-code", "text": "Get-Content "})
+        yield from self.chord("Tab")
+        assert lab.state["scene"]["terminalInput"] == "Get-Content archive.log"
+        yield from self.chord("Tab")
+        assert lab.state["scene"]["terminalInput"] == "Get-Content sync.log"
+        yield from self.frame("powershell-completion.png")
+        yield from self.chord("Shift+Tab")
+        assert lab.state["scene"]["terminalInput"] == "Get-Content archive.log"
+        yield from self.chord("Ctrl+C")
         yield from self.run_command("Select-String ERROR sync.log")
         assert lab.state["solved"] == 1 and sync_log(lab.state) == before
         assert "-Wait" in lab.theory_why.get_label()

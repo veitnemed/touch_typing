@@ -15,7 +15,7 @@ gi.require_version("Graphene", "1.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import GdkPixbuf, GLib, Graphene, Gtk, Pango
 
-from lab_view import CODE_FOCUS, CODE_SELECTION, DesktopView
+from lab_view import CODE_FOCUS, CODE_SELECTION, LIGHT_SURFACES, DesktopView
 
 
 def verify(window, view, output):
@@ -91,47 +91,74 @@ def verify(window, view, output):
     # the shell/title alone can leave a nonempty render node. Require actual
     # text ink and selection coverage from the second body row as well.
     view.presentation_app = "chrome"
-    selection = bytes((53, 98, 155))
     browser_first, browser_second = "Русский абзац", "Вторая строка"
+    word = "Вторая"
     browser_offset = view.units(browser_first) + 1
     browser = {"id": "chrome-test", "app": "chrome", "active": True, "focus": "body",
                "url": "https://docs.example.test/lesson", "body": browser_first + "\n" + browser_second, "activeTab": 0,
                "tabs": [{"title": "Учебная страница"}]}
-    view.update({"windows": [dict(browser, bodyAnchor=0, bodyCursor=0)]})
-    ordinary = capture_frame("chrome-multiline-body")
-    def body_ink(frame, top):
-        return sum(len(frame(y, bytes((38, 51, 66)), 12)) for y in range(top, top + 20))
-    assert body_ink(ordinary, 145) > 20
-    assert body_ink(ordinary, 167) > 20, "Chrome rendered shell but not the second paragraph"
-    assert ordinary(170, selection) == []
 
-    view.update({"windows": [dict(browser, bodyAnchor=browser_offset,
-                                 bodyCursor=browser_offset + view.units("Вторая"))]})
-    selected = capture_frame("chrome-second-line-selection")
-    assert selected(151, selection) == [], "Chrome highlight leaked to the first paragraph"
-    assert len(selected(173, selection)) >= 10, "Chrome second-line selection was not rendered"
+    def chrome_frame(name, **change):
+        view.update({"windows": [dict(browser, **change)]})
+        return capture_frame(name)
+
+    def changed_rows(before, after, tone, tolerance=0):
+        return {y: sorted(set(after(y, tone, tolerance)) - set(before(y, tone, tolerance)))
+                for y in range(view.get_height())}
+
+    # Witness the actual text rows from painted frames so that a font,
+    # header-density or DPI change does not swap first-line and second-line probes.
+    document_ink = bytes((38, 51, 66))
+    word_layout = view.text_layout(browser_second, 14, family=view.chrome_font)
+    word_width = word_layout.get_cursor_pos(len(word.encode()))[0].x / Pango.SCALE
+    for theme in ("dark", "light"):
+        if theme == "light":
+            window.add_css_class("reference-light")
+        tone = "#35629b"
+        selection = bytes.fromhex((LIGHT_SURFACES[tone] if theme == "light" else tone)[1:])
+        empty = chrome_frame(f"chrome-empty-body-{theme}", body="")
+        first = chrome_frame(f"chrome-single-line-{theme}", body=browser_first)
+        ordinary = chrome_frame(f"chrome-multiline-body-{theme}")
+        first_rows = [y for y, ink in changed_rows(empty, first, document_ink, 12).items() if len(ink) >= 4]
+        second_rows = [y for y, ink in changed_rows(first, ordinary, document_ink, 12).items() if len(ink) >= 4]
+        assert first_rows and second_rows and max(first_rows) < min(second_rows), (theme, first_rows, second_rows)
+
+        selected = chrome_frame(f"chrome-second-line-selection-{theme}", bodyAnchor=browser_offset,
+                                bodyCursor=browser_offset + view.units(word))
+        added = {y: row for y, row in changed_rows(ordinary, selected, selection).items() if row}
+        wid = max(added.values(), key=len, default=[])
+        assert wid and min(added) > max(first_rows), ("Selection painted into the first paragraph", theme)
+        assert set(added).intersection(second_rows), ("Selection missed the second paragraph", theme)
+        left = min(64, view.get_width() * .07)
+        assert abs(wid[0] - left) <= 2 and abs(wid[-1] + 1 - left - word_width) <= 2, (theme, wid, word_width)
+    window.remove_css_class("reference-light")
     # Google, results, browser manager and a documentation page must use
     # different surfaces rather than repaint the same generic article shell.
     google = "https://www.google.com/"
     query = google + "search?q=python"
     def page_frame(name, address, body="", **state):
-        page = dict(browser, url=address, body=body, bodyAnchor=0, bodyCursor=0, **state)
-        view.update({"windows": [page]})
-        return capture_frame(name)
+        return chrome_frame(name, url=address, body=body, bodyAnchor=0, bodyCursor=0, **state)
+
+    def wide_rows(frame, tone, width):
+        return [y for y in range(view.get_height()) if len(frame(y, bytes.fromhex(tone))) > width]
+
     home = page_frame("chrome-search-home", google)
     for color in ("4285f4", "ea4335", "fbbc05", "34a853"):
         hue = bytes.fromhex(color)
         assert sum(len(home(y, hue, 5)) for y in range(95, 190)) > 10, color
     docs = {"title": "Документация Python", "path": "https://docs.python.org/3/", "kind": "page"}
     repo = {"title": "Исходный репозиторий", "path": "https://github.com/veitnemed/touch_typing", "kind": "page"}
-    results = page_frame("chrome-search-results", query, "python", entries=[docs, repo], item=1)
-    assert len(results(246, bytes.fromhex("e9f1fd"))) > 300, "Second result lost its keyboard focus"
+    first_result = page_frame("chrome-search-first-result", query, "python", entries=[docs, repo], item=0)
+    second_result = page_frame("chrome-search-results", query, "python", entries=[docs, repo], item=1)
+    first_focus = wide_rows(first_result, "e9f1fd", 300)
+    second_focus = wide_rows(second_result, "e9f1fd", 300)
+    assert first_focus and second_focus and max(first_focus) < min(second_focus), "Second result lost its keyboard focus"
     no_hits = page_frame("chrome-search-empty", query, "неизвестный запрос")
-    assert not no_hits(246, bytes.fromhex("e9f1fd"))
+    assert not wide_rows(no_hits, "e9f1fd", 300)
     bookmarks = page_frame("chrome-bookmarks", "chrome://bookmarks", entries=[docs, repo], item=0)
-    assert len(bookmarks(71, bytes.fromhex("dce7fc"))) > 400, "Bookmark manager header did not render"
+    assert len(wide_rows(bookmarks, "dce7fc", 400)) > 12, "Bookmark manager header did not render"
     document = page_frame("chrome-python-document", docs["path"], "Наборы данных\nФайлы и кодировки")
-    assert len(document(72, bytes.fromhex("285273"))) > 400, "Python site chrome did not render"
+    assert len(wide_rows(document, "285273", 400)) > 12, "Python site chrome did not render"
     page_frame("chrome-invalid-address", "https://[invalid")
     print(f"PASS real GTK editor and multi-line Chrome selection, combining mark and emoji offsets {after_cluster}/{after_emoji}px, "
           f"newline marker {len(first_row)}px; frames={output}", flush=True)

@@ -17,6 +17,19 @@ namespace TouchTypingStudio
     {
         private void UpdateReferenceLesson(Data task)
         {
+            bool circle = state.S("routeKind") == "circle";
+            bool recorded = state.S("routeKind") == "recorded-loop";
+            if (recorded)
+                lessonContext.Text = state.S("scenario") + "   ·   Круг " + (state.I("recordedLaps") + 1);
+            else if (circle)
+            {
+                string track = state.S("circleTrack");
+                string topic = track == "chrome" ? "Chrome" : track == "code" ? "VS Code" : "Окна Windows";
+                lessonContext.Text = "Мой круг  /  " + topic + "   ·   " + state.S("scenario") +
+                    "   ·   Пройдено за занятие: " + state.I("circleCompleted");
+            }
+            else lessonContext.Text = state.S("scenario");
+            if (InLiveExam) lessonContext.Text = "Экзамен  /  " + lessonContext.Text;
             int count = state.I("scenarioLength"), step = state.I("scenarioStep");
             bool boundedCourse = state.S("routeKind") == "course" && state.I("actionLimit") > 0;
             int total = boundedCourse ? state.I("actionLimit") : count;
@@ -31,12 +44,22 @@ namespace TouchTypingStudio
             if (referenceHelpOpen) DrawReferenceLessonHelp(task);
         }
 
+        private bool PickingProjectFolder(Data task)
+        {
+            if (task.S("id") != "circle-folder-open") return false;
+            var editor = state.D("scene").Items("windows").FirstOrDefault(w => w.B("active") && w.S("pickerMode") == "open-folders");
+            return editor != null && !editor.Items("entries").Skip(Math.Max(0, editor.I("optionIndex"))).Take(1)
+                .Any(item => string.Equals(task.S("text"), item.S("title"), StringComparison.OrdinalIgnoreCase));
+        }
+
         private void UpdateReferenceKeycaps(Data task, int count, int step)
         {
-            bool guided = state.B("showGuide", true) || referenceHelpOpen;
-            string raw = task.S("physicalKeys", task.S("keys")), text = task.S("text");
+            string raw = InLiveExam ? state.S("examHintKeys") : task.S("physicalKeys", task.S("keys"));
+            string text = InLiveExam ? state.S("examHintText") : task.S("text");
+            bool guided = InLiveExam ? raw.Length > 0 || text.Length > 0 : state.B("showGuide", true) || referenceHelpOpen;
             var steps = raw.Split(new[] { " → " }, StringSplitOptions.None);
-            string shown = !guided ? "" : raw.Length > 0 ? string.Join(" → ", steps.Select(chord =>
+            bool folderSelection = !InLiveExam && guided && PickingProjectFolder(task);
+            string shown = !guided ? "" : folderSelection ? "↑ / ↓" : raw.Length > 0 ? string.Join(" → ", steps.Select(chord =>
                 string.Join(" + ", chord.Split('+').Select(LessonCap)))) :
                 task.S("id").StartsWith("open-") ? "⊞  →  " + text + "  →  Enter" :
                 task.S("id") == "command/delivery-read-match" ? (state.S("desktopProfile") == "windows" ? "Get-Content" : "cat") + " [CSV]" :
@@ -46,11 +69,12 @@ namespace TouchTypingStudio
             string signature = (guided ? "guided:" : "independent:") + shown + "|" + raw + "|" + step + "/" + count;
             if (signature == referenceKeySignature) return; // Input and timer ticks should not rebuild visual children.
             referenceKeySignature = signature;
-            labKeys.ToolTip = guided && raw.Length > 0 && DisplayLabGesture(raw) != shown ? DisplayLabGesture(raw) : null;
-            string accessible = raw.Length == 0 || !guided ? shown : string.Join(" → ", steps.Select(chord =>
+            labKeys.ToolTip = InLiveExam ? null : folderSelection ? "Выберите папку стрелками или введите часть её имени." :
+                guided && raw.Length > 0 && DisplayLabGesture(raw) != shown ? DisplayLabGesture(raw) : null;
+            string accessible = folderSelection ? "Стрелки вверх и вниз" : raw.Length == 0 || !guided ? shown : string.Join(" → ", steps.Select(chord =>
                 string.Join(" + ", chord.Split('+').Select(token => ArrowName(token) ?? EditorPhysicalLabel(token)))));
             AutomationProperties.SetName(labKeys, accessible + (count > 0 ? "   ·   шаг " + step + "/" + count : ""));
-            referenceKeysFrame.Visibility = guided && shown.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            referenceKeysFrame.Visibility = guided && shown.Length > 0 ? Visibility.Visible : Visibility.Hidden;
             if (!guided || raw.Length == 0)
             {
                 labKeys.Text = shown;
@@ -64,10 +88,11 @@ namespace TouchTypingStudio
                 for (int i = 0; i < keys.Length; i++)
                 {
                     if (i > 0) labKeys.Inlines.Add(new Run(" + "));
-                    var chip = new Border { Child = ReferenceLabel(LessonCap(keys[i]), 17, ReferenceText, true),
-                        ToolTip = ArrowName(keys[i]) ?? EditorPhysicalLabel(keys[i]), Padding = new Thickness(9, 2, 9, 2), CornerRadius = new CornerRadius(6),
-                        BorderThickness = new Thickness(1), BorderBrush = Ui.Brush("#678C82"),
-                        Background = ReferenceGradient("#33574E", "#2C4741", 70) };
+                    var chip = new Border { Child = ReferenceLabel(folderSelection ? shown : LessonCap(keys[i]), 17, ReferenceText, true),
+                        ToolTip = InLiveExam ? null : folderSelection ? "Стрелки вверх и вниз" : ArrowName(keys[i]) ?? EditorPhysicalLabel(keys[i]),
+                        Padding = new Thickness(9, 2, 9, 2), CornerRadius = new CornerRadius(6),
+                        BorderThickness = new Thickness(1), BorderBrush = LivePalette.Paint("#678C82", "#83AB9C"),
+                        Background = ReferencePrimary };
                     labKeys.Inlines.Add(new InlineUIContainer(chip) { BaselineAlignment = BaselineAlignment.Center });
                 }
             }
@@ -78,7 +103,7 @@ namespace TouchTypingStudio
             if (labGuide == null) return;
             bool keys = library.B("liveShowKeys"), hands = library.B("liveShowHands");
             bool allows = keys || hands;
-            labGuide.Visibility = allows && !referenceHelpOpen ? Visibility.Visible : Visibility.Collapsed;
+            labGuide.Visibility = allows && !referenceHelpOpen && !InLiveExam ? Visibility.Visible : Visibility.Collapsed;
             string aidName = keys && hands ? "Клавиатура и положение рук" :
                 keys ? "Клавиатура" : hands ? "Положение рук" : "Учебные подсказки скрыты";
             string keyLabels = keyboard == null ? null : keyboard.ReferenceAidDescription;
@@ -95,7 +120,7 @@ namespace TouchTypingStudio
 
         private void ToggleReferenceTerminalTheory()
         {
-            if (!state.D("commandTheory").Exists || !labActive || paused || labSavePending || state.B("limitDecisionPending")) return;
+            if (InLiveExam || !state.D("commandTheory").Exists || !labActive || paused || labSavePending || state.B("limitDecisionPending")) return;
             commandTheoryChoice = commandTheoryRail.Visibility != Visibility.Visible;
             DrawReferenceTerminalTheory();
             labDesktop.Focus();
@@ -105,9 +130,10 @@ namespace TouchTypingStudio
         {
             var card = state.D("commandTheory");
             bool expanded = commandTheoryChoice ?? state.B("showGuide", true);
-            referenceTheory.Visibility = card.Exists ? Visibility.Visible : Visibility.Collapsed;
-            commandTheoryRail.Visibility = card.Exists && expanded ? Visibility.Visible : Visibility.Collapsed;
-            if (!card.Exists) { commandTheorySignature = null; return; }
+            bool available = card.Exists && !InLiveExam;
+            referenceTheory.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+            commandTheoryRail.Visibility = available && expanded ? Visibility.Visible : Visibility.Collapsed;
+            if (!available) { commandTheorySignature = null; return; }
             var signature = card.S("shell") + "|" + card.S("title") + "|" + card.S("why") + "|" + card.S("observe") + "|" + expanded;
             if (signature == commandTheorySignature) return;
             commandTheorySignature = signature;
@@ -122,7 +148,7 @@ namespace TouchTypingStudio
 
         private void OpenReferenceLessonHelp()
         {
-            if (!labActive || paused || labSavePending) return;
+            if (InLiveExam || !labActive || paused || labSavePending) return;
             if (referenceHelpOpen) { CloseReferenceLessonHelp(); return; }
             referenceHelpOpen = true;
             if (!state.B("showGuide", true))

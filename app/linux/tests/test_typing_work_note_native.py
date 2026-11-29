@@ -6,6 +6,7 @@ map, independently of the trainer's suggested physical positions.
 """
 import ctypes as C
 import os
+import re
 import subprocess
 
 from test_preview2_native import Gdk, codes, out, ptr, x, xt
@@ -34,8 +35,10 @@ class Notes(NativeMixed):
     def select_note(self):
         yield from self.chord("Alt+2")
         assert self.mode == "typing"
+        self.typing_catalog_tabs["free"].grab_focus()
+        yield from self.chord("Space")
         card = self.typing_rows[MODE]
-        node = self.typing_prep.get_first_child()
+        node = self.typing_free_practice.get_first_child()
         while node and (not hasattr(node, "get_expanded") or not node.get_label().startswith("Дополнительные")):
             node = node.get_next_sibling()
         assert node and not node.get_expanded() and not card.get_mapped()
@@ -70,12 +73,15 @@ class Notes(NativeMixed):
         assert self.state["wantedLayout"] == "RU"
         maps = [type_map(0), type_map(1)]
         note = self.state["after"]
-        assert 350 <= len(note) <= 550 and "reports/weekly.csv" in note
+        filename = re.search(r"[a-z]+/[a-z0-9_]+\.[a-z]+", note)
+        assert 350 <= len(note) <= 550 and filename
         assert self.state["progressTotal"] == len(note)
         yield from self.chord("T")
         assert (self.state["progressDone"], self.state["errors"], self.last_event["text"]) == (0, 1, "t")
         pos, group, witnessed = 0, xkb_group(), set()
-        markers = {note.index("reports"): "02-file-name-EN", note.index("отчёта"): "03-cyrillic-RU",
+        cyrillic = re.search("[А-Яа-яЁё]", note[filename.end():])
+        assert cyrillic
+        markers = {filename.start(): "02-file-name-EN", filename.end() + cyrillic.start(): "03-cyrillic-RU",
                    note.index("@example"): "04-email-symbol-EN"}
         while pos < len(note):
             if note[pos] not in maps[group]:

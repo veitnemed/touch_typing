@@ -14,9 +14,25 @@ internal sealed partial class LabScene
 
     internal static string DesktopEnvironment(string value) => value == "windows" ? "windows" : "ubuntu";
     internal static string MissionEnvironment(LiveMission mission) =>
+        mission.Id == LiveCourse.RecordedNavigation ? "ubuntu" :
         mission.App == "windows" || LiveCourse.TerminalEnvironment(mission.Id) == "windows" ||
             mission.Id.StartsWith("workday-windows-", StringComparison.Ordinal) ? "windows"
         : mission.App is "ubuntu" or "workday" || LiveCourse.TerminalEnvironment(mission.Id) == "ubuntu" ? "ubuntu" : null;
+
+    internal bool CircleDesktop;
+    internal string StartQuery = "";
+    internal string CircleStartTarget => new[] { "chrome", "code", "terminal" }[browserCaseVariant];
+    internal string[] VisibleStartApps => StartQuery.Length == 0 ? WindowsStartApps :
+        WindowsStartApps.Where(id => id.Contains(StartQuery, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    internal bool FilterCircleStart(string query)
+    {
+        if (!CircleDesktop || DesktopOverlay != "start" || query.Length > 64) return false;
+        StartQuery = query;
+        DesktopOverlaySelection = 0;
+        Version++;
+        return true;
+    }
 
     internal void PrepareWindowsDesktop()
     {
@@ -27,6 +43,7 @@ internal sealed partial class LabScene
 
     private void ClearWindowsOverlay()
     {
+        StartQuery = "";
         DesktopOverlay = "";
         DesktopOverlaySelection = 0;
         DesktopOverlayWindows = [];
@@ -50,11 +67,11 @@ internal sealed partial class LabScene
             "win-cancel" => DesktopOverlay.Length > 0 || Switcher,
             "win-overlay-next" or "win-overlay-prev" => DesktopOverlay switch
             {
-                "start" => WindowsStartApps.Length > 1,
+                "start" => VisibleStartApps.Length > 1,
                 "snap" or "task-view" => DesktopOverlayWindows.Length > 1,
                 _ => false
             },
-            "win-overlay-open" => DesktopOverlay == "start" || (DesktopOverlay is "snap" or "task-view" && DesktopOverlayWindows.Length > 0),
+            "win-overlay-open" => (DesktopOverlay == "start" && VisibleStartApps.Length > 0) || (DesktopOverlay is "snap" or "task-view" && DesktopOverlayWindows.Length > 0),
             "win-switch" => DesktopOverlay.Length == 0 && Windows.Count(w => w.Workspace == Workspace) > 1,
             "win-explorer-parent" => DesktopOverlay.Length == 0 && window?.App == "files" && window.Folder != "/home/student",
             "win-new-desktop" => WorkspaceCount < 9,
@@ -95,13 +112,13 @@ internal sealed partial class LabScene
             case "win-explorer-parent": return Apply("file-parent");
             case "win-overlay-next":
             case "win-overlay-prev":
-                int count = DesktopOverlay == "start" ? WindowsStartApps.Length : DesktopOverlayWindows.Length;
+                int count = DesktopOverlay == "start" ? VisibleStartApps.Length : DesktopOverlayWindows.Length;
                 DesktopOverlaySelection = (DesktopOverlaySelection + (action == "win-overlay-next" ? 1 : count - 1)) % count;
                 break;
             case "win-overlay-open":
                 if (DesktopOverlay == "start")
                 {
-                    string app = WindowsStartApps[DesktopOverlaySelection];
+                    string app = VisibleStartApps[DesktopOverlaySelection];
                     ClearWindowsOverlay();
                     var local = Windows.Where(w => w.App == app && w.Workspace == Workspace).MaxBy(w => w.Activation);
                     if (local == null) Open(app); else Activate(local);

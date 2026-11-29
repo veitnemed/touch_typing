@@ -1,11 +1,33 @@
 """The ordinary GTK card, actual input, a live log file and exact recovery."""
+import ctypes as C
 import json
 from test_live_course_cards_x11 import CourseCards
-from test_preview2_native import out
+from test_preview2_native import out, ptr, x, xt
 from test_terminal_practical import log, terminal
+from gi.repository import GdkX11, Graphene
 
 
 class PracticalJournal(CourseCards):
+    def wheel_up(self, desktop):
+        ok, pixel = desktop.compute_point(self.window, Graphene.Point().init(120, 80))
+        assert ok
+        xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
+        x.XDefaultRootWindow.argtypes = [C.c_void_p]
+        x.XDefaultRootWindow.restype = C.c_ulong
+        x.XTranslateCoordinates.argtypes = [C.c_void_p, C.c_ulong, C.c_ulong, C.c_int, C.c_int,
+                                            C.POINTER(C.c_int), C.POINTER(C.c_int), C.POINTER(C.c_ulong)]
+        xt.XTestFakeMotionEvent.argtypes = [C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_ulong]
+        xt.XTestFakeButtonEvent.argtypes = [C.c_void_p, C.c_uint, C.c_int, C.c_ulong]
+        sx, sy, child = C.c_int(), C.c_int(), C.c_ulong()
+        assert x.XTranslateCoordinates(ptr, xid, x.XDefaultRootWindow(ptr), round(pixel.x), round(pixel.y),
+                                       C.byref(sx), C.byref(sy), C.byref(child))
+        xt.XTestFakeMotionEvent(ptr, -1, sx.value, sy.value, 0)
+        xt.XTestFakeButtonEvent(ptr, 4, 1, 0)
+        xt.XTestFakeButtonEvent(ptr, 4, 0, 0)
+        x.XFlush(ptr)
+        for _ in range(12):
+            yield
+
     def run_command(self, value):
         yield from self.typed({"id": "type-code", "text": value})
         yield from self.chord("Enter")
@@ -29,6 +51,23 @@ class PracticalJournal(CourseCards):
         assert lesson.theory_rail.get_mapped() and lesson.theory_button.get_mapped()
         assert lesson.stage.get_allocation().x + lesson.stage.get_width() <= lesson.theory_rail.get_allocation().x
         assert lesson.theory_shell.get_label().endswith("Bash") and "grep" in lesson.theory_why.get_label()
+        yield from self.run_command("ls -la / / / / / / / / / / /")
+        for _ in range(12):
+            yield
+        desktop = lesson.desktop
+        scroll_key, _, limit, _, focused = desktop._terminal_view
+        assert focused and limit > 0, desktop._terminal_view
+        yield from self.wheel_up(desktop)
+        assert desktop._terminal_scroll[scroll_key][1] > 0
+        yield from self.chord("Shift+PageUp")
+        assert desktop._terminal_scroll[scroll_key][1] >= 3
+        yield from self.rendered_frame("terminal-practical-scrollback.png")
+        for _ in range(8):
+            if desktop._terminal_scroll[scroll_key][1] == 0:
+                break
+            yield from self.chord("Shift+PageDown")
+        assert desktop._terminal_scroll[scroll_key][1] == 0
+        assert lesson.state["solved"] == 0
         yield from self.typed({"id": "type-code", "text": "grep"})
         yield from self.chord("F2")
         assert not lesson.theory_rail.get_mapped() and self.window.get_focus() is lesson.desktop

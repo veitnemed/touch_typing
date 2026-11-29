@@ -39,9 +39,14 @@ internal static partial class LiveUiSmoke
     {
         if (Exists("TypingTape"))
         {
-            Key("Esc"); Until(delegate { return Visible("TypingChoose"); }, "result window after Esc");
+            Key("F10"); Until(delegate { return Visible("TypingChoose"); }, "result window after F10");
             Invoke("TypingChoose");
         }
+        bool commands = mode == "Hotkeys" || mode == "WordsDigitsHotkeys" || mode == "SystemHotkeys";
+        Chord(commands ? "Alt+6" : "Alt+2");
+        string section = commands ? "ShortcutRibbon" : "TypingCatalog-free";
+        Until(delegate { return Visible(section); }, "catalog for " + mode);
+        Invoke(section);
         string card = "TypingRow-" + mode;
         Until(delegate { return Exists(card); }, card);
         var item = Find(card);
@@ -91,10 +96,31 @@ internal static partial class LiveUiSmoke
     }
     private static bool MixedPaused()
     {
-        var texts = window.FindAll(TreeScope.Descendants,
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
-        return texts.Cast<AutomationElement>().Any(t => !t.Current.IsOffscreen &&
-            t.Current.Name.StartsWith("Пауза.", StringComparison.Ordinal));
+        return Visible("PracticePauseTitle");
+    }
+    private static void CheckWindowsLayoutChord(uint thread)
+    {
+        MixedLayout(thread, true);
+        MixedLayout(thread, false);
+        int position = MixedCount();
+        foreach (string win in new[] { "LSuper", "RSuper" })
+        {
+            var before = GetKeyboardLayout(thread);
+            Chord(win + "+Space");
+            Until(delegate { return GetKeyboardLayout(thread) != before && GetForegroundWindow() == trainer; },
+                win + "+Space switched the actual Windows input layout");
+            Check(!MixedPaused() && Name("PracticePause") == "Пауза" && MixedCount() == position,
+                win + "+Space leaves the exercise running at the same position");
+        }
+        Key("Esc");
+        Until(MixedPaused, "explicit Escape pause");
+        var pausedLayout = GetKeyboardLayout(thread);
+        Chord("LSuper+Space");
+        Until(delegate { return GetKeyboardLayout(thread) != pausedLayout && GetForegroundWindow() == trainer; },
+            "layout switched while the learner's pause was open");
+        Check(MixedPaused(), "changing layout preserves an explicit pause");
+        Key("Space");
+        Until(delegate { return !MixedPaused(); }, "resume with plain Space");
     }
     private static void FocusMixedNumLockProbe()
     {
@@ -141,12 +167,17 @@ internal static partial class LiveUiSmoke
             previous = GetKeyboardLayout(thread);
             MixedLayout(thread, false);
             Chord("Alt+2");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "practice tabs");
+            Invoke("TypingCatalog-free");
             Until(delegate { return Visible("TypingStart"); }, "catalog through Alt+2");
-            foreach (string mode in new[] {"Digits","TopRow","Hotkeys","WordsDigits","WordsDigitsHotkeys"})
+            foreach (string mode in new[] {"Digits","TopRow","WordsDigits"})
                 Check(Exists("TypingRow-"+mode), "visible catalog route: " + mode);
+            Check(!Exists("TypingRow-Hotkeys") && !Exists("TypingRow-WordsDigitsHotkeys") && !Exists("TypingRow-SystemHotkeys"),
+                "touch typing catalog contains only text entry");
             MixedLandmark("wpf-09-mode-list");
 
             MixedChoose("WordsDigitsHotkeys");
+            CheckWindowsLayoutChord(thread);
             Check(!Visible("TypingKeyboard"), "Fresh typing aids leave the work area clear");
             Key("F4");
             Until(delegate { return Visible("TypingKeyboard"); }, "keyboard aid enabled explicitly");
@@ -300,7 +331,7 @@ internal static partial class LiveUiSmoke
             Focus(); Key("F8"); Until(delegate { return !MixedPaused(); }, "correction reacquires capture on resume");
             MixedStep(thread, MixedAtom(), MixedLayoutTitle());
             Check(MixedCount() == 2 && GetForegroundWindow() == trainer, "capture does not leak taskbar action");
-            Key("Esc");
+            Key("F10");
             Until(delegate { return Visible("TypingChoose"); }, "captured corrective exercise can be suspended");
             Console.WriteLine("PASS " + count + " real WPF mixed checks; isolated profile, real HKLs, SendInput scan codes (no claim of physical laptop test).");
             return 0;

@@ -52,7 +52,7 @@ internal static partial class LiveUiSmoke
             Focus(); TypingProofClient.Fit(app, trainer);
             Invoke("LabDesktopProfile-ubuntu");
             OpenLiveConfiguration("code");
-            Select("LabMode",1); Select("LabLevel",1); Select("LabDuration",0); Select("LabTimer",0);
+            Select("LabMode", 0); Select("LabLevel",1); Select("LabDuration",0); Select("LabTimer",0);
             SelectMissionByName("Исправить формулу в блокноте по заявке");
             Key("F5");
             Until(delegate { return Visible("LabTask") && Name("LabPause").StartsWith("Пауза"); }, "workbench fixture through Live catalog");

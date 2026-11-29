@@ -7,7 +7,7 @@ namespace TouchTypingStudio;
 
 internal sealed record LivePhase(string Title, string Route);
 internal sealed record LiveMission(string App, int Level, string Id, string Title, LivePhase[] Phases, bool FinishAfterRoute = false, bool Curated = false, Action<LabScene> Prepare = null);
-internal sealed record LiveGoal(int Phase, LabTask Task, string Target, string Layout, bool VerifyReport = false, string LegacyTarget = null, string ArtifactPath = null, string CsvExplorerTarget = null, string WindowsRecoveryTarget = null);
+internal sealed record LiveGoal(int Phase, LabTask Task, string Target, string Layout, bool VerifyReport = false, string LegacyTarget = null, string ArtifactPath = null, string CsvExplorerTarget = null, string WindowsRecoveryTarget = null, GnomeWindowGoal GnomeWindowTarget = null);
 
 internal static partial class LiveCourse
 {
@@ -19,6 +19,7 @@ internal static partial class LiveCourse
         BrowserMissions(result);
         ChromeTabReviewMissions(result);
         EditorMissions(result);
+        result.Add(RecordedNavigationMission());
         EditorProjectSearchMissions(result);
         EditorExactEditMissions(result);
         LineEditMissions(result);
@@ -47,14 +48,14 @@ internal static partial class LiveCourse
         {
             foreach (string token in RouteTokens(mission.Phases[phase]))
             {
-                if (!nativeEnglishInput && (token.StartsWith("release-find-", StringComparison.Ordinal) || token == "scm-commit" || token.StartsWith("delivery-", StringComparison.Ordinal) || IsCommandToken(token) || token is "disk-capacity-query" or "source-log-command" or "source-config-test" || IsProjectSearchQuery(token) || token is "browser-search" or "code-clone-command" or "research-find" or "file-name-commit" ||
-                    NotebookEnglishToken(token) || token is "checkout-expect" or "terminal-incident-filter" or "code-rename-confirm" or "debug-unit" or "debug-report-check"
+                if (!nativeEnglishInput && (token.StartsWith("release-find-", StringComparison.Ordinal) || token == "scm-commit" || token.StartsWith("delivery-", StringComparison.Ordinal) || IsCommandToken(token) || token is "disk-capacity-query" or "source-log-command" or "source-config-test" || IsProjectSearchQuery(token) || token is "circle-start-search" or "circle-file-new" or "browser-search" or "code-clone-command" or "research-find" or "file-name-commit" ||
+                    trial.RecordedNavigation && token.StartsWith("recorded-command-", StringComparison.Ordinal) || NotebookEnglishToken(token) || token is "checkout-expect" or "terminal-incident-filter" or "code-rename-confirm" or "debug-unit" or "debug-report-check"
                     or "debug-project-query" or "debug-doc-submit" or "debug-rewrite" or "exact-find-submit" or "python-edit-write" or "python-edit-write-fee" or "python-edit-write-total" or "notebook-file" or "notebook-report" or "notebook-type" or "notebook-report-save" or "moved-report-save" ||
                     trial.ExactEdit && token is "quick-choose" or "save") && trial.Layout == "RU")
                 {
-                    var change = trial.WithBinding(Actions["layout"]);
+                    var change = trial.WithBinding(Actions[trial.WindowsDesktop && mission.Id.StartsWith("circle-") ? "win-layout" : "layout"]);
                     string layout = trial.Layout;
-                    trial.Apply("layout");
+                    trial.Apply(change.Action);
                     goals.Add(new(phase, change with { Title = "Переключите ввод на английский для команды" }, Evidence(change, trial), layout));
                 }
                 var task = MakeTask(token, trial);
@@ -81,7 +82,8 @@ internal static partial class LiveCourse
                 if (original == proof) { trial = before; continue; }
                 goals.Add(new(phase, task, proof, before.Layout, verifyReport, verifyReport ? Evidence(task, trial) : null,
                     artifactPath, CsvExplorerProof(task, trial),
-                    HasWindowsRecoveryScope(mission.Id) ? WindowsRecoveryProof(task, trial) : null));
+                    HasWindowsRecoveryScope(mission.Id) ? WindowsRecoveryProof(task, trial) : null,
+                    HasGnomeWindowGoals(mission.Id) ? GnomeWindowTarget(task, before, trial) : null));
             }
         }
         if (goals.Count < (mission.Curated ? 1 : 20)) throw new InvalidOperationException(mission.Id + ": меньше 20 результатов");
@@ -115,6 +117,15 @@ internal static partial class LiveCourse
     private static readonly Dictionary<string, LabTask> Actions = LabCatalog.AllTasks.ToDictionary(task => task.Id);
     private static LabTask MakeTask(string token, LabScene scene)
     {
+        if (token == "circle-start-search")
+            return new(token, "Наберите «" + scene.CircleStartTarget + "» в меню Пуск", "",
+                "Поиск сузит список приложений. Ошибку можно исправить клавишей Backspace.", scene.CircleStartTarget, token);
+        if (token == LabScene.CircleNewFileCommandAction)
+            return Actions["palette-choose"] with { Title = "Выберите команду создания файла", Text = LabScene.CircleNewFileCommandName,
+                Hint = "Введите часть названия команды и подтвердите подходящую строку." };
+        if (token.StartsWith("circle-", StringComparison.Ordinal)) return scene.DescribeRecordedTask(scene.DescribeCircleProjectTask(CircleProjectActions.Single(t => t.Id == token)));
+        if (token.StartsWith("recorded-command-", StringComparison.Ordinal)) return scene.RecordedCommandTask(Actions["palette-choose"], token);
+        if (token == RecordedSidebar.Id) return scene.DescribeRecordedTask(RecordedSidebar);
         token = scene.ResolveTabReviewToken(token);
         if (token.StartsWith("delivery-", StringComparison.Ordinal)) return scene.DeliveryTask(token);
         if (scene.DiskSpaceLesson && scene.MakeDiskCapacityTask(token) is LabTask diskTask) return diskTask;
@@ -143,6 +154,8 @@ internal static partial class LiveCourse
         if (token == "source-log-command") token = "cmd:" + scene.SourceLogCommand.Replace(' ', '~');
         if (token == "source-config-test") token = "cmd:" + LabScene.SourceTestCommand.Replace(' ', '~');
         if (token == "file-route-parent") token = scene.WindowsDesktop ? "win-explorer-parent" : "file-parent";
+        if (token == "file-name-commit" && scene.Active?.CircleNewFilePath != null)
+            return scene.CircleNewFileCommitTask(Actions[token]);
         if (token == "file-name-commit") return Actions[token] with { Keys = "", Text = scene.FileStem,
             Title = "Введите «" + scene.FileStem + "» вместо выделенного имени и нажмите Enter",
             Hint = "Сохраните расширение .csv. Если передумали, Esc отменит переименование." };
@@ -180,7 +193,8 @@ internal static partial class LiveCourse
                 item.Path == query || item.Title == query || item.Path.EndsWith("/" + query, StringComparison.Ordinal));
             if (entry == null) throw new InvalidOperationException("Не найден объект: " + query + " в " + w.Url + w.Folder);
             var picker = Actions[w.Focus == "quick-open" ? "quick-next" : w.Focus == "symbols" ? "symbol-next" : (w.App == "files" || w.Focus == "explorer") ? "file-next" : "link-next"];
-            return scene.DescribeDesktopSearchTask(picker with { Title = "Выберите «" + entry.Title + "»", Text = entry.Title });
+            string title = token == "pick:@circle-folder" ? "Выберите подпапку «" + entry.Title + "» в проводнике" : "Выберите «" + entry.Title + "»";
+            return scene.DescribeDesktopSearchTask(picker with { Title = title, Text = entry.Title });
         }
         if (IsCommandToken(token))
         {
@@ -223,7 +237,7 @@ internal static partial class LiveCourse
             string query = token == "project-search-submit" ? LabScene.SearchNeedle : token[13..].Replace('~', ' ');
             return Actions["project-search-submit"] with { Text = query, Title = "Введите «" + query + "» и нажмите Enter" };
         }
-        var task = scene.DescribeTabReview(scene.DescribeSourceTask(scene.WithBinding(Actions[token])));
+        var task = scene.DescribeCircleExplorerTask(scene.DescribeRecordedTask(scene.DescribeTabReview(scene.DescribeSourceTask(scene.WithBinding(Actions[token])))));
         if (scene.GnomePractice == "matebook" && token == "layout")
             return task with { Title = "Переключите учебный ввод на " + (scene.Layout == "RU" ? "EN" : "RU") };
         if (!scene.ContextHandoffActive && scene.GnomePractice == "same-app" && token.StartsWith("switch-group-", StringComparison.Ordinal))
@@ -271,7 +285,11 @@ internal static partial class LiveCourse
 
     private static bool Demonstrate(LabTask task, LabScene trial)
     {
+        if (task.Action == "circle-start-search") return trial.FilterCircleStart(task.Text);
+        if (!trial.DemonstrateCircleProjectSelection(task)) return false;
         trial.DemonstrateTabReview(task);
+        if (task.Action == "palette-choose" && (trial.RecordedNavigation || trial.IsCircleNewFileCommand(task)))
+            trial.Active.Input = task.Text;
         if (trial.DemonstrateRelease(task) is bool release) return release;
         if (task.Action == "checkout-expect")
         {
@@ -356,6 +374,13 @@ internal static partial class LiveCourse
     {
         var w = scene.Active;
         string app = w?.App ?? "", action = task.Action;
+        if (scene.CircleDesktop && action == "win-layout") return scene.Layout;
+        if (action == "circle-start-search")
+            return JsonSerializer.Serialize(new { scene.DesktopOverlay, scene.StartQuery, scene.VisibleStartApps });
+        if (action.StartsWith("circle-", StringComparison.Ordinal)) return JsonSerializer.Serialize(scene.CircleProjectEvidence());
+        if (scene.CircleFileEvidence(task) is object circleFile) return JsonSerializer.Serialize(circleFile);
+        if (scene.RecordedNavigation && action == "palette-choose")
+            return JsonSerializer.Serialize(new { w?.Panel, w?.PanelMaximized, hasTerminals = w?.TerminalTabs.Count > 0, w?.Focus, w?.Url });
         if (scene.ReleaseEvidence(task, equivalentCommand) is object release) return JsonSerializer.Serialize(release);
         if (task.Id.StartsWith("command/delivery-", StringComparison.Ordinal))
             return JsonSerializer.Serialize(scene.Terminal.DeliveryProof(task.Id, equivalentCommand));
@@ -366,7 +391,7 @@ internal static partial class LiveCourse
         if (scene.SourceHandoffEvidence(task, equivalentCommand) is object source) return JsonSerializer.Serialize(source);
         if (scene.ProjectFileEvidence(task) is object files) return JsonSerializer.Serialize(files);
         if (scene.NotebookCourse) return JsonSerializer.Serialize(scene.NotebookEvidence(task));
-        if (scene.WindowsDesktop && (!scene.BrowserResearchActive || action.StartsWith("win-", StringComparison.Ordinal)))
+        if (scene.WindowsDesktop && ((!scene.CircleDesktop && !scene.BrowserResearchActive) || action.StartsWith("win-", StringComparison.Ordinal)))
             return JsonSerializer.Serialize(scene.WindowsDesktopEvidence());
         if (scene.BlockRepair) return JsonSerializer.Serialize(scene.CheckoutEvidence(task, equivalentCommand));
         if (scene.PythonEditingExercise) return JsonSerializer.Serialize(scene.PythonEditEvidence());
@@ -425,6 +450,7 @@ internal static partial class LiveCourse
             "history" when LabScene.OnChromeHistory(w) => new { focus = w.Focus is "body" or "history" ? "history" : w.Focus, w.Url },
             "history" or "downloads" or "bookmark-manager" => new { w?.Focus, w?.Url },
             "panel" or "terminal-toggle" => new { w?.Panel, w?.Focus }, "sidebar" => w?.Sidebar, "split" or "focus-editor" or "focus-second" => new { w?.Split, w?.Group, w?.Url, w?.Focus },
+            "secondary-sidebar" => w?.SecondarySidebar,
             "save" => new { w?.Url, w?.Tab?.SavedBody },
             _ => new { app, w?.Focus, w?.OptionIndex, w?.Url, w?.Cursor, w?.View, w?.Find, scene.Overview, scene.ScreenshotReady }
         });

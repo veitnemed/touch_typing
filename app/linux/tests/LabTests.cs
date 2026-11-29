@@ -518,7 +518,7 @@ internal static class LabTests
         scene.PrepareCase(0, "code");
         Check(scene.Apply("palette"), "Open ordinary palette");
         Check(LabCatalog.Resolve("Up", ["Up"], scene)?.Action == "palette-prev", "Physical Up resolves to previous palette command");
-        Check(scene.Apply("palette-prev") && scene.Active.OptionIndex == 2 &&
+        Check(scene.Apply("palette-prev") && scene.Active.OptionIndex == scene.Entries(scene.Active).Length - 1 &&
             scene.Apply("palette-next") && scene.Active.OptionIndex == 0, "Arrow pair moves selection only");
         Check(scene.Active.Focus == "palette" && !scene.Active.Split, "Arrow keys do not execute any action");
         scene.PrepareNotebookCourse(0);
@@ -526,8 +526,449 @@ internal static class LabTests
         Check(scene.Apply("palette-prev") && scene.Active.Focus == "palette", "Notebook-specific list handles backward motion without executing");
     }
 
+    private static void TestExplicitLiveTransitions()
+    {
+        double now = 0;
+        static void ReachBoundary(LabRun run)
+        {
+            run.Resume();
+            for (int step = 0; step < 120 && !run.TransitionPending && !run.Finished; step++)
+            {
+                int before = run.Solved;
+                Complete(run);
+                Check(run.Solved > before, "Complete a transition step: " + run.Task.Id);
+            }
+            Check(run.TransitionPending && run.Paused && !run.Finished, "Finished scene waits for acknowledgement");
+        }
+        LabRun Course(LiveDraft draft = null) => new("chrome", "sandbox", 0, 180, "EN", [], new Random(3), () => now,
+            routeKind: LiveRoutePolicy.Course, draft: draft, explicitTransitions: true);
+        var course = Course();
+        string first = course.MissionId;
+        var original = course.Scene;
+        ReachBoundary(course);
+        Check(course.ScenarioCompletedGoals == course.ScenarioLength && course.MissionId == first &&
+            ReferenceEquals(original, course.Scene), "Last visible scene and completed mission are retained");
+        int seconds = course.Seconds, solved = course.Solved;
+        now += 200000;
+        course.Resume(); Chord(course, "Enter");
+        Check(course.TransitionPending && course.Paused && course.Seconds == seconds && course.Solved == solved,
+            "Polling, resume and repeated keys cannot consume time or the next mission");
+        var restored = Course(course.Draft());
+        Check(restored.TransitionPending && restored.Paused && restored.Solved == course.Solved && restored.MissionId == first &&
+            restored.Scene.Active.Url == course.Scene.Active.Url && restored.Scene.Active.Focus == course.Scene.Active.Focus &&
+            restored.Scene.Active.Tabs.Select(t => t.Url).SequenceEqual(course.Scene.Active.Tabs.Select(t => t.Url)),
+            "Checkpoint reopens on the same completed scene");
+        Check(restored.AdvanceScene() && restored.Paused && !restored.TransitionPending && restored.MissionId != first &&
+            restored.ScenarioCompletedGoals == 0 && !restored.AdvanceScene(), "One acknowledgement prepares exactly one new mission");
+        now += 12000;
+        Check(restored.Seconds == seconds, "New scene waits for fresh keyboard capture");
+        restored.Resume(); now += 1000;
+        Check(restored.Seconds == seconds + 1, "Reacquired lesson resumes active time");
+        var circle = new LabRun("workday", "drill", 0, 0, "EN", [], new Random(1), routeKind: "circle",
+            circle: new PersonalCircle(new StudioProfile { CircleWindowsLevel = 0, CircleChromeLevel = -1, CircleCodeLevel = -1 }),
+            environment: "windows", explicitTransitions: true);
+        ReachBoundary(circle);
+        Check(circle.CircleCompleted == 1 && circle.PendingCircleWins.Windows == 1 &&
+            circle.FinishedCircleAttempts == circle.Attempts.Count, "Circle already credited at the boundary");
+        Check(circle.AdvanceScene() && circle.CircleCompleted == 1 && circle.PendingCircleWins.Windows == 1,
+            "Advancing cannot credit the previous episode twice");
+        var capped = new LabRun("chrome", "drill", 0, 0, "EN", [], new Random(3), routeKind: LiveRoutePolicy.Course,
+            actionLimit: course.ScenarioLength, explicitTransitions: true);
+        var cappedScene = capped.Scene;
+        capped.Resume();
+        for (int i = 0; i < course.ScenarioLength; i++) Complete(capped);
+        Check(capped.Finished && !capped.TransitionPending && ReferenceEquals(cappedScene, capped.Scene),
+            "A final action limit keeps its scene and presents only its result");
+    }
+
+    private static void TestEditorChoicesAndTerminalSessions()
+    {
+        for (int cycle = 0; cycle < 10; cycle++)
+        {
+            var scene = new LabScene("code", "EN");
+            var w = scene.Active;
+            bool Palette(string query)
+            {
+                if (!scene.Apply("palette")) return false;
+                if (query.Length > 0) scene.Text("Text", query);
+                return scene.Apply("palette-choose");
+            }
+            Check(scene.Apply("palette") && scene.Entries(w).Length >= 14, "Multiple real categories in ordinary command palette");
+            scene.Text("Text", "zzzzzz");
+            Check(scene.Entries(w).Length == 0 && !scene.Apply("palette-choose") && w.Focus == "palette", "Empty query results stay empty on Enter");
+            Check(Palette("show all editors") && scene.Entries(w).Length == w.Tabs.Count, "Editor picker contains precisely open editors");
+            string second = w.Tabs[^1].Url;
+            w.OptionIndex = w.Tabs.Count - 1;
+            Check(scene.Apply("quick-choose") && w.Url == second && w.Focus == "body", "Editor picker opens actual selected tab");
+            Check(Palette("Terminal: Create") && w.TerminalTabs.Count == 1, "Create first real terminal");
+            string first = w.ActiveTerminalId;
+            scene.Text("Text", "pwd"); scene.Text("Enter", ""); scene.Text("Text", "first draft");
+            Check(scene.EditorTerminalAction("new", "") && w.TerminalTabs.Count == 2 &&
+                w.ShellInput == "" && scene.Terminal.History.Length == 0, "Second shell starts with independent input and scrollback");
+            string other = w.ActiveTerminalId;
+            scene.Text("Text", "second draft");
+            Check(!scene.EditorTerminalAction("select", "deleted-id") && w.ActiveTerminalId == other, "Stale id cannot select another shell");
+            Check(Palette("switch active terminal") && scene.Entries(w).Length == 2 && scene.Apply("quick-choose") &&
+                w.ActiveTerminalId == first && w.ShellInput == "first draft" && scene.Terminal.History.Length > 0,
+                "Switching restores actual draft, command transcript and stable identity");
+            var clone = scene.Clone();
+            Check(clone.EditorTerminalAction("kill", other) && clone.Active.TerminalTabs.Count == 1 && w.TerminalTabs.Count == 2,
+                "Trial mutations preserve original terminals");
+            Check(scene.EditorTerminalAction("kill", first) && w.ActiveTerminalId == other && w.ShellInput == "second draft" &&
+                w.TerminalNotice.Contains("bash"), "Closing active session selects neighbor and names removed shell");
+            Check(Palette("Maximized Panel") && w.PanelMaximized, "Maximize an open terminal panel");
+            Check(Palette("Kill All") && w.TerminalTabs.Count == 0 && !w.Panel && !w.PanelMaximized && w.Focus == "body" &&
+                w.TerminalNotice.Contains("(2)"), "Kill All closes remaining shell and returns focus to editor");
+            Check(Palette("Create New Terminal") && w.ActiveTerminalId != first && w.ActiveTerminalId != other, "New shell never reuses an old ID");
+            Check(scene.Apply("overview") && scene.Text("Text", "visual studio") && scene.Text("Enter", "") && !scene.Overview &&
+                scene.Active.App == "code", "Overview lists, filters and launches a matching real app");
+        }
+    }
+
+    private static void TestRecordedNavigation()
+    {
+        static LabRun Start(int? seed, bool examMode = false)
+        {
+            var run = new LabRun("code", "sandbox", 0, 60, "EN", [], seed.HasValue ? new Random(seed.Value) : null, actionLimit: 1,
+                routeKind: LiveRoutePolicy.RecordedLoop, missionId: LiveCourse.RecordedNavigation, nativeEnglishInput: true,
+                neutralProject: true, windowsBindings: true, explicitTransitions: true, examMode: examMode) { PhysicalHands = true, RightAltAvailable = true };
+            run.Resume();
+            return run;
+        }
+        static void GestureFor(LabRun run, string keys)
+        {
+            foreach (var chord in run.PracticeGesture(Gesture.Parse(keys)).Chords)
+                Chord(run, chord.Label);
+        }
+        static LabEntry Selected(LabRun run) => run.Scene.Entries(run.Scene.Active).ElementAtOrDefault(run.Scene.Active.OptionIndex);
+        (string Output, string Order) CompleteLap(LabRun run, bool resumeChord = false)
+        {
+            int lap = run.RecordedLaps;
+            Check(run.ScenarioStep == 1 && run.Scene.Active.Url == "welcome", "A new lap begins at the editor Welcome screen");
+            var actions = new List<string>();
+            string main = null;
+            string output = null;
+            string definitionCaller = null;
+            int callSite = 0;
+            string windowId = run.Scene.Active.Id;
+            string newFile = null, createdTab = null;
+            (string Id, string Body, int Caret, int Anchor) leftSource = default;
+            for (int step = 0; step < 70 && run.RecordedLaps == lap; step++)
+            {
+                var task = run.Task;
+                string id = task.Id;
+                int solved = run.Solved;
+                var scene = run.Scene;
+                var window = scene.Active;
+                string priorUrl = window.Url;
+                string[] history = scene.Terminal.History;
+                actions.Add(id == "palette-choose" ? id + ":" + task.Text : id);
+                if (id == "circle-folder-picker" && resumeChord)
+                {
+                    var gesture = run.PracticeGesture(Gesture.Parse(task.Keys));
+                    Check(gesture.Chords.Length == 2, "Open Folder teaches the two-step VS Code key sequence");
+                    Chord(run, gesture.Chords[0].Label);
+                    Check(run.Solved == solved && window.Url == "welcome", "The prefix cannot open or credit a folder");
+                    run.Pause();
+                    run.Resume();
+                    Chord(run, gesture.Chords[1].Label);
+                    Check(run.Solved == solved && window.Url == "welcome", "Pausing clears a partially entered key sequence");
+                }
+                if (id == "circle-folder-open")
+                {
+                    int count = scene.Entries(window).Length;
+                    Check(count >= 2, "The folder chooser has plausible alternatives");
+                    if (resumeChord)
+                    {
+                        GestureFor(run, "Esc");
+                        Check(run.Solved == solved && !run.Paused && run.Task.Id == id && window.Url == "welcome" && window.Focus == "body",
+                            "Escape cancels the folder chooser and leaves the exact selection step ready to retry");
+                        GestureFor(run, "Ctrl+K → Ctrl+O");
+                        Check(run.Solved == solved && run.Task.Id == id && window.Focus == "quick-open" && scene.Entries(window).Length == count,
+                            "Reopening a canceled chooser preserves the selected route and awards no duplicate credit");
+                        if (Selected(run)?.Title == task.Text) GestureFor(run, "Down");
+                        GestureFor(run, task.Keys);
+                        Check(run.Solved == solved && run.Task.Id == id && window.Url == "welcome", "A different folder cannot pass or leave the chooser");
+                    }
+                    for (int i = 0; i < count && Selected(run)?.Title != task.Text; i++) GestureFor(run, "Down");
+                    Check(Selected(run)?.Title == task.Text, "The requested folder is selectable from the displayed list");
+                }
+                if (id == "circle-project-open")
+                {
+                    for (int i = 0; i < scene.Entries(window).Length && !scene.RequestedRecentSelected; i++) GestureFor(run, "Down");
+                    Check(scene.RequestedRecentSelected, "A recent project opens only after its entry is selected");
+                }
+                if (id == "code-definition")
+                {
+                    definitionCaller = priorUrl;
+                    callSite = window.Cursor;
+                }
+                if (id == "split") leftSource = (window.Tab.Id, window.Body, window.Cursor, window.Anchor);
+                if (id == "file-next" && scene.IsCircleFileFolderSelection(task))
+                {
+                    for (int i = 0; i < scene.Entries(window).Length && run.Solved == solved; i++)
+                        GestureFor(run, resumeChord ? "Up" : "Down");
+                }
+                else
+                {
+                    if (id == "palette-choose" || task.Keys.Length == 0) Type(run, task.Text);
+                    if (scene.IsCircleNewFileCommand(task))
+                    {
+                        var wrongFolder = scene.Clone();
+                        wrongFolder.Active.Item = window.Item == 0 ? 1 : 0;
+                        Check(!wrongFolder.Apply("palette-choose") && wrongFolder.Active.CircleNewFilePath == null &&
+                            wrongFolder.Active.Focus == "palette", "The New File command rejects another Explorer location");
+                    }
+                    if (window.CircleNewFilePath != null && id == "file-name-commit")
+                    {
+                        newFile = window.CircleNewFilePath;
+                        var wrongName = scene.Clone();
+                        wrongName.Active.Input = "incorrect.py";
+                        Check(!wrongName.Apply("file-name-commit") && wrongName.Terminal.ReadFile(newFile) == null &&
+                            wrongName.Terminal.ReadFile(newFile.Substring(0, newFile.LastIndexOf('/')) + "/incorrect.py") == null &&
+                            wrongName.Active.Focus == "file-name", "An incorrect name cannot create a file or dismiss the field");
+                    }
+                    GestureFor(run, task.Keys.Length == 0 ? "Enter" : task.Keys);
+                }
+                Check(run.Solved == solved + 1, "Recorded action credited: " + id + " — " + run.Status);
+                if (id is "circle-folder-open" or "circle-project-open")
+                {
+                    if (main != null) Check(window.Url == main, "The same project is reopened during this lap");
+                    main = window.Url;
+                    Check(main.EndsWith("/main.py", StringComparison.Ordinal) && window.Body.Length > 0, "The opened project supplies a runnable Python file");
+                }
+                if (id == "circle-run")
+                {
+                    var transcript = scene.Terminal.History;
+                    output = transcript.LastOrDefault();
+                    Check(priorUrl.EndsWith("/main.py", StringComparison.Ordinal) && window.Panel && window.Focus == "terminal" &&
+                        transcript.Except(history).Any(line => line.Contains("python") && line.Contains("main.py")) &&
+                        output is "3" or "4" or "6", "Running the prepared source writes its calculated result to the terminal");
+                }
+                if (id == "split")
+                    Check(window.Split && window.Group == 1 && window.OtherTab == leftSource.Id, "Split creates a right group and leaves the left source open");
+                if (id == "sidebar") Check(!window.Sidebar && window.Focus == "body", "The left Explorer hides without changing editors");
+                if (id == "explorer") Check(window.Sidebar && window.Focus == "explorer", "The left Explorer reopens and receives focus");
+                if (id == "file-name-commit")
+                {
+                    createdTab = window.Tab.Id;
+                    Check(window.Id == windowId && window.Split && window.Group == 1 && window.OtherTab == leftSource.Id &&
+                        window.Url == newFile && scene.Terminal.ReadFile(newFile) == "",
+                        "An empty file is created inside the requested subfolder and opens in the right editor");
+                }
+                if (id == "focus-editor")
+                    Check(window.Split && window.Group == 0 && window.OtherTab == createdTab &&
+                        (window.Tab.Id, window.Body, window.Cursor, window.Anchor) == leftSource,
+                        "Ctrl+1 restores the exact source editor while keeping the new file open");
+                if (id == "focus-second")
+                    Check(window.Split && window.Group == 1 && window.OtherTab == leftSource.Id && window.Tab.Id == createdTab,
+                        "Ctrl+2 focuses the existing new file on the right");
+                if (id == "close-tab" && priorUrl == newFile)
+                    Check(!window.Split && window.Group == 0 && window.OtherTab == null &&
+                        (window.Tab.Id, window.Body, window.Cursor, window.Anchor) == leftSource &&
+                        !window.Tabs.Any(tab => tab.Id == createdTab) && scene.Terminal.ReadFile(newFile) == "",
+                        "Closing the right group preserves both the original source editor and the new file");
+                if (id == "code-definition") Check(window.Url != definitionCaller && window.Body.Length > 0, "Definition opens real source");
+                if (id == "code-back") Check(window.Url == definitionCaller && window.Cursor == callSite, "Back restores the exact call site");
+                if (id == "recorded-secondary-sidebar") Check(window.Sidebar, "The secondary sidebar leaves the Explorer unchanged");
+                if (id == "palette-choose" && task.Text.Contains("Maximized"))
+                    Check(window.PanelMaximized && window.Focus == "terminal" && window.TerminalSessions.Count > 0, "The terminal panel really maximizes");
+                if (id == "palette-choose" && task.Text.Contains("Kill All"))
+                    Check(!window.Panel && !window.PanelMaximized && window.TerminalSessions.Count == 0 && window.Focus == "body", "Kill All returns to the editor");
+                if (id == "circle-folder-close")
+                    Check(window.Url == "welcome" && window.Tabs.Count == 1 && !window.Panel && window.TerminalSessions.Count == 0,
+                        "Closing the folder returns to Welcome and clears its tabs and terminals");
+            }
+            Check(createdTab != null && new[] { "circle-folder-picker", "circle-folder-open", "circle-folder-close", "circle-run", "split", "focus-editor", "focus-second",
+                "sidebar", "explorer", "file-next", "file-name-commit",
+                "new-file", "next-tab", "close-tab", "code-definition", "code-back", "recorded-secondary-sidebar", "palette", "panel" }
+                .All(actions.Contains), "Each lap covers opening a real folder, running code, using Explorer and creating a file");
+            Check(run.RecordedLaps == lap + 1 && run.Finished == run.ExamMode && run.MissionId == LiveCourse.RecordedNavigation &&
+                run.TimeLimit == 0 && run.ActionLimit == 0 && !run.HasDraft && run.Scene.Active.Url == "welcome",
+                "A lap ends back at Welcome and regular practice continues without a timer");
+            if (run.ExamMode) Check(run.ExamPassed && run.ExamHintsUsed == 0, "A complete recorded lap can pass as a hint-free exam");
+            return (output, string.Join(" ", actions));
+        }
+
+        var first = Start(4);
+        var reference = CompleteLap(first, resumeChord: true);
+        Check(CompleteLap(Start(4)) == reference, "An explicit seed reproduces the same program and route");
+        Check(CompleteLap(Start(4, examMode: true)) == reference, "The recorded exam performs the exact same scene transitions as practice");
+        var starts = Enumerable.Range(0, 6).Select(seed => CompleteLap(Start(seed))).ToArray();
+        Check(starts.Select(lap => lap.Output).Distinct().Count() > 1 && starts.Select(lap => lap.Order).Distinct().Count() > 1,
+            "Different seeds vary both runnable input and order");
+        Check(Enumerable.Range(0, 6).Select(_ => CompleteLap(Start(null)).Order).Distinct().Count() > 1,
+            "Normal launches vary the order without specifying a seed");
+        var another = CompleteLap(first);
+        Check(another != reference, "Successive laps vary inside one run as well");
+        first.Stop();
+        Check(first.SessionRecord().Completed && JsonSerializer.SerializeToElement(first.Result([]), Program.Json)
+            .GetProperty("recordedLaps").GetInt32() == 2, "Explicit finish reports completed laps");
+    }
+
+    private static void TestExamBrowserAlternatives()
+    {
+        static LabRun At(string app, string task)
+        {
+            var run = new LabRun(app, "drill", 0, 0, "EN", [], new Random(3), routeKind: "exam")
+                { PhysicalHands = true, RightAltAvailable = true };
+            run.Resume();
+            while (!run.Finished && run.Task.Id != task)
+                Chord(run, run.PracticeGesture(Gesture.Parse(run.Task.Keys)).Label);
+            Check(!run.Finished, "Question exists: " + task);
+            return run;
+        }
+        foreach (var (id, keys) in new[] { ("url", "F6"), ("url", "RAlt+D"), ("find", "F3"),
+            ("close-tab", "RCtrl+F4"), ("next-tab", "LCtrl+PageDown") })
+        {
+            var run = At("chrome", id);
+            var scene = run.Scene;
+            string before = LiveCourse.Evidence(run.Task, scene);
+            var task = run.Task;
+            int solved = run.Solved;
+            Chord(run, keys);
+            Check(run.Solved == solved + 1 && LiveCourse.Evidence(task, scene) != before, "Browser equivalent: " + keys);
+        }
+        var sameHand = At("chrome", "close-tab");
+        Chord(sameHand, "LCtrl+F4");
+        Check(sameHand.Errors == 1, "Close-tab alternative checks the hand used for F4");
+        var otherApp = At("code", "find");
+        Chord(otherApp, "F3");
+        Check(otherApp.Errors == 1, "Browser find alternative is scoped to Chrome");
+        var otherFocus = At("chrome", "url");
+        otherFocus.Scene.Apply("find");
+        Chord(otherFocus, "F6");
+        Check(otherFocus.Errors == 1, "F6 only selects the address from the page surface");
+    }
+
+    private static void TestLiveClockStartsWithInput()
+    {
+        foreach (var route in new[] { "course", "exam", "circle" })
+        {
+            double now = 0;
+            var run = new LabRun(route == "circle" ? "workday" : "chrome", "drill", 0, 10, "EN", [], new Random(4),
+                () => now, routeKind: route, environment: route == "circle" ? "windows" : "ubuntu",
+                circle: route == "circle" ? new PersonalCircle(new StudioProfile()) : null);
+            run.Resume();
+            run.Input("A", false, "");
+            Chord(run, "CapsLock");
+            run.Hint();
+            run.ApplyNativeLayout("RU", true);
+            now = 25000;
+            Check(run.WaitingForInput && run.Seconds == 0 && !run.Finished, "Reading never starts " + route);
+            run.Pause();
+            now += 30000;
+            run.Resume();
+            now += 30000;
+            Check(run.WaitingForInput && run.Seconds == 0, "Pause and resume before input remain armed");
+            run.Input("LCtrl", true, "");
+            Check(!run.WaitingForInput, "First physical modifier starts " + route);
+            now += 2500;
+            run.Input("A", true, "");
+            run.Input("A", false, ""); run.Input("LCtrl", false, "");
+            Check(run.Seconds == 2 && run.Solved + run.Errors <= 1, "First chord delivered once");
+            run.Pause();
+            now += 12000;
+            run.Resume();
+            now += 1000;
+            Check(run.Seconds == 3, "Started activity keeps its clock across pause");
+            if (route == "course")
+            {
+                now += 7000;
+                Check(run.Finished && run.Seconds == 10, "Budget measured from the physical key");
+            }
+        }
+        double time = 0;
+        var exam = new LabRun("chrome", "drill", 0, 0, "EN", [], clock: () => time, routeKind: "exam");
+        exam.Resume();
+        Chord(exam, "Esc");
+        time = 75000;
+        Check(exam.WaitingForInput && exam.Seconds == 0, "Pause key excluded from exam timing");
+        exam.Input("F7", true, "");
+        time += 1500;
+        exam.Input("F7", false, "");
+        Check(!exam.WaitingForInput && exam.Errors == 1 && exam.Seconds == 1, "First wrong answer starts timing");
+
+        LabRun Terminal(LiveDraft saved = null) => new LabRun("terminal", "drill", 1, 10, "EN", [],
+            new Random(3), () => time, missionId: "terminal-access", draft: saved);
+        var waiting = Terminal(); waiting.Resume();
+        time += 15000;
+        waiting.Pause();
+        var reopened = Terminal(waiting.Draft()); reopened.Resume(); time += 15000;
+        Check(reopened.WaitingForInput && reopened.Remaining == 10, "Unstarted checkpoint still waits");
+        Type(reopened, "x"); time += 1500; reopened.Pause();
+        var legacy = reopened.Draft(); legacy.Progress.ClockStarted = false;
+        var continued = Terminal(legacy); continued.Resume(); time += 500;
+        Check(!continued.WaitingForInput && continued.Seconds == 2, "Old active checkpoint keeps elapsed and resumes immediately");
+    }
+
+    private static void TestLiveExams()
+    {
+        foreach (string environment in new[] { "ubuntu", "windows" })
+        foreach (string app in LabCatalog.VisibleApps(environment))
+        for (int level = 0; level <= 2; level++)
+        {
+            var run = new LabRun(app, "drill", level, 30, "RU", [], new Random(41), environment: environment,
+                routeKind: "exam", actionLimit: 1, softFinish: true, adaptiveGuide: true, neutralProject: true, explicitTransitions: true)
+                { PhysicalHands = true, RightAltAvailable = true };
+            Check(run.Paused && run.IsExam && !run.ShowGuide && !run.HasDraft && !run.CanSimulateWindowSwitch, "Exam admission");
+            run.Hint();
+            Check(!run.ShowGuide && !run.HintVisible && !run.AdaptiveGuide && run.ActionLimit == 0 && run.TimeLimit == 0, "Exam rules");
+            run.Resume();
+            for (int i = 0; i < LiveExam.Total; i++)
+            {
+                string id = run.Task.Id;
+                Check(!run.Finished && run.ScenarioStep == i + 1 && run.ScenarioLength == LiveExam.Total, "Exam progress " + id);
+                Chord(run, run.PracticeGesture(Gesture.Parse(run.Task.Keys)).Label);
+                Check(run.Solved == i + 1 && run.Errors == 0, $"Exam answer {environment}/{app}/{level}/{id}");
+            }
+            Check(run.Finished && run.SessionRecord().Completed && run.SessionRecord().Mode == "exam", "Final exam record");
+            var result = JsonSerializer.SerializeToElement(run.Result([]));
+            Check(result.GetProperty("examPassed").GetBoolean(), "Perfect exam passes");
+        }
+        var failed = new LabRun("chrome", "drill", 0, 0, "EN", [], routeKind: "exam");
+        failed.Resume();
+        failed.Input("LCtrl", true, "");
+        failed.Pause();
+        failed.Resume();
+        failed.Input("LCtrl", false, "");
+        Check(failed.Solved + failed.Errors == 0, "Pause discards a partial exam gesture");
+        for (int hints = 0; hints < ExamHintBudget.HintLimit; hints++)
+        {
+            string question = failed.Task.Id;
+            for (int i = 0; i < ExamHintBudget.AttemptsPerHint; i++)
+            {
+                int errors = failed.Errors;
+                failed.Input("F7", true, ""); failed.Input("F7", true, "");
+                Check(failed.Errors == errors, "Autorepeat never submits an extra answer");
+                failed.Input("F7", false, "");
+                Check(failed.Task.Id == question && failed.ExamHintsUsed == hints + (i == 2 ? 1 : 0),
+                    "A mistake stays on the current question and a hint opens on the third answer");
+            }
+            if (hints + 1 < ExamHintBudget.HintLimit)
+            {
+                Check(failed.ExamHintKeys.Length > 0 && !failed.Finished, "Hint remains available for this question");
+                Chord(failed, "F7");
+                Check(failed.ExamHintsUsed == hints + 1, "Repeated mistakes do not pay twice for the same hint");
+                Chord(failed, failed.Task.Keys);
+                Check(failed.ExamHintKeys.Length == 0 && failed.ExamStepErrors == 0, "Next question starts with a fresh count");
+            }
+        }
+        Check(failed.Finished && failed.ExamFailed && failed.Solved == 2 &&
+            !JsonSerializer.SerializeToElement(failed.Result([])).GetProperty("examPassed").GetBoolean(), "Failed exam ends");
+        failed.Resume();
+        Chord(failed, failed.Task.Keys);
+        Check(failed.Paused && failed.Solved == 2, "A failed exam can only be restarted");
+    }
+
     private static void Main()
     {
+        TestExplicitLiveTransitions();
+        TestEditorChoicesAndTerminalSessions();
+        TestRecordedNavigation();
+        TestLiveClockStartsWithInput();
+        TestLiveExams();
+        TestExamBrowserAlternatives();
         ReviewCheckoutRepair();
         ReviewPaletteArrows();
         TestTerminalEssentialsTimedRotation();
@@ -622,11 +1063,11 @@ internal static class LabTests
 
         double now = 0;
         var unlimited = new LabRun("chrome", "sandbox", 0, 0, "EN", [], new Random(4), () => now);
-        unlimited.Resume(); now += 8 * 3600 * 1000;
+        unlimited.Resume(); Chord(unlimited, "A"); now += 8 * 3600 * 1000;
         Check(!unlimited.Finished && unlimited.Seconds == 8 * 3600, "An untimed lesson survives eight hours");
         var timed = Create("chrome", clock: () => now);
         now += 100000; Check(timed.Seconds == 0, "Capture waiting excludes clock");
-        timed.Resume(); now += 10000; timed.Pause(); now += 90000; Check(timed.Seconds == 10, "Pause excludes clock");
+        timed.Resume(); Chord(timed, "A"); now += 10000; timed.Pause(); now += 90000; Check(timed.Seconds == 10, "Pause excludes clock");
         timed.Resume(); Complete(timed); now += 170000;
         Check(timed.Finished && timed.Seconds == 180, "Timed completion");
         var record = timed.SessionRecord(); Check(record.Completed && record.Solved > 0, "Completed session record");
@@ -846,8 +1287,8 @@ internal static class LabTests
                 return (LiveDraft)xml.Deserialize(bytes);
             }
             var budgetTimed = OpenBudget(180, 0);
-            budgetTimed.Resume(); budgetNow = 10500;
-            Type(budgetTimed, "bad-command"); Chord(budgetTimed, "Enter"); Complete(budgetTimed);
+            budgetTimed.Resume(); Type(budgetTimed, "b"); budgetNow = 10500;
+            Type(budgetTimed, "ad-command"); Chord(budgetTimed, "Enter"); Complete(budgetTimed);
             budgetTimed.Pause();
             var checkpoint = RoundTrip(budgetTimed.Draft());
             Check(checkpoint.Progress.ActiveMilliseconds == 10500 && budgetTimed.Solved == 1 && budgetTimed.Errors == 1,

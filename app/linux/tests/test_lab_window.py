@@ -164,6 +164,9 @@ class LabWindowTest(Studio):
             if "--system-typing-native" in sys.argv:
                 yield from self.exercise_system_typing(chord, capture_png, Path(os.environ["TOUCH_TYPING_QA_OUTPUT"]))
                 return
+            if "--layout-picker" in sys.argv:
+                yield from self.exercise_layout_picker(event, chord)
+                return
             self.navigate('lab')
             if '--gnome-profile' in sys.argv or '--gnome-profile-custom' in sys.argv:
                 yield from self.exercise_gnome_profile(chord, event, capture_png, Path(os.environ["TOUCH_TYPING_QA_OUTPUT"]))
@@ -391,13 +394,74 @@ class LabWindowTest(Studio):
                 assert self.result_kind=='shortcuts'
         finally:call(session,api+'.Session','Stop')
 
+    def exercise_layout_picker(self, event, chord):
+        from gi.repository import Gdk
+        from platform_linux import active_keyboard_layout
+
+        def layout():
+            return active_keyboard_layout(Gdk, self.window.get_display(), self.physical_keyboard.layout_probe)
+
+        def wait_until(condition, description):
+            deadline = time.monotonic() + 4
+            while not condition():
+                assert time.monotonic() < deadline, (description, self.window.is_active(), layout(), self.paused)
+                yield
+
+        def switch(held):
+            previous = layout()
+            position = self.state["progressDone"], self.state["errors"]
+            previous_pause = self.paused
+            event("LSuper", True)
+            yield
+            event("Space", True)
+            event("Space", False)
+            if held:
+                yield from wait_until(lambda: not self.window.is_active(), "GNOME picker owns focus")
+                deadline = time.monotonic() + 1.2
+                while time.monotonic() < deadline:
+                    assert self.practice_pause_layer.get_visible() == previous_pause, "chooser opened the pause screen"
+                    yield
+            event("LSuper", False)
+            expected = "RU" if previous == "EN" else "EN"
+            yield from wait_until(lambda: self.window.is_active() and layout() == expected, "changed layout")
+            assert self.paused == previous_pause, ("switch changed pause", held, previous, layout())
+            assert (self.state["progressDone"], self.state["errors"]) == position, "shortcut typed into exercise"
+
+        self.navigate("typing")
+        self.start_typing_card(None, "WordsDigits")
+        yield from wait_until(lambda: self.window.is_active() and layout() in ("EN", "RU"), "ready")
+        assert self.workout == "typing" and not self.paused
+        yield from chord(self.state["key"])
+        assert self.state["progressDone"] == 1
+        checkpoint = self.call("library")["typing"].get("draft")
+        yield from switch(held=True)
+        yield from switch(held=False)
+        assert self.call("library")["typing"].get("draft") == checkpoint, "layout switch saved a manual pause"
+        yield from chord(self.state["key"])
+        assert self.state["progressDone"] == 2
+        yield from chord("Esc")
+        assert self.paused
+        yield from switch(held=True)
+        yield from chord("Space")
+        assert not self.paused
+
+        decoy = Gtk.ApplicationWindow(application=self, title="Другое окно")
+        try:
+            decoy.present()
+            yield from wait_until(lambda: decoy.is_active() and self.paused, "real focus loss still pauses")
+        finally:
+            decoy.close()
+        print("PASS GNOME Win+Space while typing and paused, held picker, quick switch, Esc and genuine focus loss", flush=True)
+
     def exercise_system_typing(self, chord, capture_png, output):
         """Use GNOME's real shortcut inhibition; never mock its permission."""
         from time import monotonic
         assert os.environ["WAYLAND_DISPLAY"] == "training-qa"
         assert self.window.get_display().__gtype__.name == "GdkWaylandDisplay"
-        self.navigate("typing")
+        self.navigate("shortcuts")
         yield
+        self.command_series_tab.grab_focus()
+        yield from chord("Space")
         assert self.typing_rows["SystemHotkeys"].grab_focus()
         yield from chord("Enter")
 
@@ -424,7 +488,7 @@ class LabWindowTest(Studio):
             if chord_name == "Shift+Super+PageDown":
                 yield from chord("Super+PageDown")  # wrong: switch instead of moving the window
                 assert self.state["progressDone"] == index and self.system_typing_available()
-            yield from chord(chord_name)
+            yield from chord("+".join(self.state["expectedKeys"]))
             assert self.state["progressDone"] == index + 1 and self.system_typing_available(), chord_name
             seen.add(chord_name)
         assert {"Super+PageUp", "Super+PageDown", "Super+A", "Shift+Super+PageDown", "Super+Left", "Alt+Tab", "Alt+Home"} <= seen, seen
@@ -439,11 +503,11 @@ class LabWindowTest(Studio):
         yield from chord("F8")
         yield from acquire()
         assert self.state["progressDone"] == 11
-        yield from chord(self.state["expected"])
+        yield from chord("+".join(self.state["expectedKeys"]))
         assert self.state["progressDone"] == 12
         capture_png(output / "system-typing-native-resumed.png")
         while self.workout == "typing":
-            yield from chord(self.state["expected"])
+            yield from chord("+".join(self.state["expectedKeys"]))
         assert self.result_kind == "typing" and self.correction_button.get_mapped()
         assert self.system_typing_capture is None
         self.correction_button.grab_focus()
@@ -451,8 +515,10 @@ class LabWindowTest(Studio):
         yield from acquire()
         assert self.workout == "typing" and self.state["requiresSystemCapture"] and self.state["isReview"]
         assert self.state["expected"] == "Shift+Super+PageDown"
-        yield from chord(self.state["expected"])
+        yield from chord("+".join(self.state["expectedKeys"]))
         assert self.state["progressDone"] == 1 and self.system_typing_available()
+        yield from chord("Esc")
+        assert self.paused and self.system_typing_capture is None
         yield from chord("Esc")
         assert self.workout is None and self.system_typing_capture is None
         print("PASS GTK Wayland SystemHotkeys:", sorted(seen), "revocation pauses and explicit resume preserves progress", flush=True)

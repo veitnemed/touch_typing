@@ -9,6 +9,7 @@ gi.require_version("Gsk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 from lab_notebook import NB_A11Y, NotebookSurface, fit_code_tabs
 from lab_explorer import ExplorerSurface
+from lab_editor_lists import EDITOR_CLOSE_CHOICES, EditorListsSurface
 
 # GitHub Dark Default role mapping: primer/github-vscode-theme, src/theme.js.
 CODE_BG = "#0d1117"
@@ -23,8 +24,87 @@ CODE_FOCUS = "#2f81f7"
 CODE_SELECTION = "#264f78"
 CODE_SYNTAX = {"keyword": "#ff7b72", "operator": "#ff7b72", "string": "#a5d6ff",
                "comment": "#8b949e", "number": "#79c0ff", "function": "#d2a8ff", "variable": "#ffa657"}
+LIGHT_CODE_SYNTAX = {"keyword": "#a3243d", "operator": "#a3243d", "string": "#165481",
+                     "comment": "#586875", "number": "#245baa", "function": "#643981", "variable": "#8e4116"}
+
+# Light variants follow the original semantic roles. Keep icon colors and
+# already-light web pages intact; split surface tones from text and glyph ink.
+LIGHT_SURFACES = {
+    # Ubuntu shell and its instructional overlays.
+    "#53525a": "#e8d9e8", "#33343d": "#d6dce8", "#202027": "#becbdc",
+    "#261f2b": "#f4edf5", "#241e2c": "#e6dce9", "#24232e": "#f6f2f8",
+    "#292833": "#f5f1f8", "#292932": "#fbf8fd", "#464851": "#dfd2e9",
+    "#818498": "#cfbbdf", "#7c5b75": "#b4a3c1", "#e1d1e0": "#674881",
+    "#28282e": "#edf1f8", "#32333d": "#edf1f8", "#16151b": "rgba(53,67,85,.19)",
+    "#303036": "#d5dde8", "#66616c": "#b8becb", "#242427": "#eef2f7",
+    # Windows shell and its instructional overlays.
+    "#06264c": "#d9eafa", "#064b87": "#b9dcf8", "#087cba": "#96cdef",
+    "#063e82": "#c1d8f0", "#43dcfb": "#ecfcff", "#1cb3e7": "#c8f7fe",
+    "#1093c8": "#b3e8fa", "#167dbc": "#a6dbf3",
+    "rgba(1,9,37,.40)": "rgba(87,142,194,.12)", "rgba(0,5,28,.38)": "rgba(40,89,137,.12)",
+    "#101a29": "#e9f2f9", "#192b3f": "#ecf4fb", "#263f57": "#cce2f5",
+    "#30425a": "#d1e3f6", "#19212b": "#e8f0f7", "#202832": "#f3f8fc",
+    "#34485b": "#d6e7f7", "#10243b": "#e0eef9", "#152a42": "#f7fbff",
+    "#20354b": "#e3edf7", "#24517b": "#ddebf8", "#286090": "#c7e2f6",
+    "#1762a1": "#cfebfc", "#1d4c77": "#dae7f7", "#176197": "#d3eaf7", "#28405b": "#e0eaf4",
+    "#4f6883": "#9cb5c9", "rgba(7,20,38,.91)": "rgba(217,233,246,.95)",
+    "#e9f1ff": "#516f8b", "#d3e0ed": "#486782",
+    # Chrome tabs, toolbar, browser popovers and history.
+    "#202124": "#edf1f7", "#202020": "#cbd5e3", "#20211f": "#dee9f9",
+    "#222326": "#d8e4f6", "#272727": "#dce5f2", "#282828": "#dce5f2",
+    "#292b28": "#ffffff", "#32332f": "#f1f5fb", "#3d3d3d": "#f7faff",
+    "#415c84": "#c8ddff", "#646464": "#cddcf0", "#686868": "#ccd9ed",
+    "#16171a": "#adbacb", "#27282b": "#f9fbff", "#303134": "#edf3fb",
+    "#41536d": "#d4e4fa", "#212225": "#c3cfdf", "#252629": "#f3f6fb",
+    "#292929": "#ffffff", "#2d2e31": "#ffffff", "#384962": "#d7e7fa",
+    "#3b3c40": "#e3ebf5", "#3c3d41": "#c8d4e3", "#515357": "#c1cddd",
+    # VS Code editor, notebook, diffs, lists and terminal tabs.
+    CODE_BG: "#fafcff", CODE_INSET: "#eff3f8", CODE_BORDER: "#d3deeb",
+    CODE_ROW: "#f3f6fc", CODE_LIST_SELECTION: "#d9e8f8", CODE_SELECTION: "#c9e0ff",
+    CODE_FG: "#254c76", CODE_FOCUS: "#246db4",
+    "#1f1f1f": "#f3f6fa", "#161b22": "#f5f8fc", "#121419": "#e5ecf5",
+    "#27323c": "#e8f1fa", "#455462": "#abc1d7", "#182821": "#e5f4ec",
+    "#1f2937": "#eef3f9", "#142b22": "#e6f5eb", "#351b21": "#fae8ed",
+    "#11161d": "#f4f7fb", "#25191d": "#faeef1", "#535b65": "#acbdcf",
+    "#131519": "#c8d4e1", "#191e24": "#ffffff", "#252a31": "#f0f5fa",
+    "#374d67": "#d7e8fa", "#404750": "#acbed2", "#556d89": "#8aa8c8",
+    "#191b1f": "#ecf2f8", "#202328": "#f1f5fa", "#25282e": "#d3deea",
+    "#344558": "#d3e5f7", "#353b43": "#c4d2e1", "#35629b": "#c7dffb",
+    "#385677": "#c6dbf5",
+    # Bash and PowerShell retain different surface tints in either theme.
+    "#181818": "#fbfcfe", "#012456": "#edf5ff", "#291726": "#faf2f8",
+    "#566272": "#c7d3df", "#a9bacb": "#60758a", "#303c47": "#dcebf7",
+}
+
+LIGHT_FOREGROUND = {
+    CODE_FG: "#202e3d", CODE_MUTED: "#4d6276", CODE_LINE_NO: "#546a80", CODE_FOCUS: "#235f9f",
+    "#eeeeef": "#26394b", "#c0bfca": "#47566c", "#eeeef1": "#26374b",
+    "#e2eaf3": "#29445e", "#f2f5fa": "#2a4a68", "#74caff": "#286b9e",
+    "#d2deea": "#3e5870", "#bfccd7": "#3d5771", "#f3f6f9": "#263c55",
+    "#e9f0f8": "#2c4560", "#d1e1f3": "#405b75", "#e1ecf9": "#29455e",
+    "#b7babc": "#4e6073", "#b8babc": "#4e6073", "#bcbcbc": "#475a70",
+    "#bcbcbe": "#475a70", "#c4c7c5": "#3e536b", "#dededc": "#334b62",
+    "#e1e1e1": "#30465d", "#e2e2e2": "#293e55", "#e4e4e4": "#293e55",
+    "#e7e7e7": "#293f57", "#eeeeee": "#293e55", "#f2f2f2": "#273e56",
+    "#f3f3f3": "#243d56", "#f5f5f5": "#25425e", "#757773": "#65768a",
+    "#bdc1c6": "#495d72", "#c2c8d0": "#4b6075", "#d4e3fb": "#285d94",
+    "#f3f4f6": "#273e55", "#a7c6fa": "#285b95",
+    "#9da7b3": "#4e6276", "#a5acb5": "#4a5d72", "#e6e9ee": "#273c52",
+    "#bfc7d1": "#415971", "#9ba6b2": "#52677e", "#b1bdcb": "#455c74",
+    "#b4c1ce": "#445c74", "#bbc3cd": "#475e74", "#edf0f5": "#24394c",
+    "#eef2f6": "#273d52", "#b4bfcd": "#465d74", "#c6ccd4": "#3d576f",
+    "#d1dceb": "#344e66", "#e1e9ef": "#2d465b", "#eef1f8": "#2a4159",
+    "#a5d6ff": "#244f7e", "#93d4b0": "#286348", "#accfae": "#295b3f",
+    "#9dc9a8": "#2c6447", "#f3cc73": "#77520c", "#d3ae78": "#78521c",
+    "#58a6ff": "#246bb2", "#b1bac4": "#516375", "#8b949e": "#526474",
+    "#7ee787": "#25643d", "#ff7b72": "#a22c43", "#f78166": "#a74530",
+    "#ff9b92": "#972e43", "#d29922": "#81560e",
+    "#e7effb": "#183d66", "#dccfdc": "#4c3b55", "#f1c77c": "#794c10", "#e5efe4": "#2d5342",
+    "#a9bacb": "#4a6076", "#c8d3de": "#425b71",
+}
 
 
+@lru_cache(maxsize=256)
 def ink(value):
     result = Gdk.RGBA()
     result.parse(value)
@@ -107,7 +187,7 @@ def win_shell_glyph(kind):
     return Gdk.MemoryTexture.new(size,size,Gdk.MemoryFormat.R8G8B8A8,GLib.Bytes.new(bytes(pixels)),size*4)
 
 
-class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
+class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface, EditorListsSurface):
     __gtype_name__ = "TouchTypingLabDesktop"
 
     def __init__(self):
@@ -115,9 +195,15 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.scene = {}
         self.icons = {}
         self.field_scroll = {}
+        self._terminal_scroll = {}
+        self._terminal_view = None
+        self._terminal_wrap = ((), 0, [])
         self.presentation_app = "ubuntu"
         self.reference_chrome = False
+        self.light_theme = False
         self.chrome_surface_command = None
+        self.terminal_command = self.picker_command = None
+        self.editor_surface_command = None
         self.browser_history_command = None
         self.browser_tab_command = None
         self.set_overflow(Gtk.Overflow.HIDDEN)
@@ -138,7 +224,37 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                        if active.get("focus") in ("code-problems", "code-quick-fix") else "")
             detail = (self.explorer_description(active) if active.get("explorerActions") and
                       active.get("focus") in ("explorer","file-name") else active.get("notebookDescription") or active.get("body","")[:300])
-            if search := active.get("tabSearch"):
+            if active.get("focus") in ("palette", "quick-open", "symbols"):
+                rows = active.get("entries", ())
+                index = active.get("optionIndex", 0)
+                current = rows[index]["title"] if 0 <= index < len(rows) else "нет"
+                prefix = "Открыть папку. " if active.get("pickerMode") == "open-folders" else ""
+                detail = f"{prefix}Строк: {len(rows)}. Выбрано: {current}. ↑ и ↓ выбирают строку, Enter подтверждает."
+            elif active.get("app") == "code" and active.get("url") == "welcome":
+                detail = "Папка проекта не открыта. Ctrl+K, затем Ctrl+O — открыть папку. Ctrl+R — недавние проекты."
+                recent = (scene.get("circleProject") or {}).get("recentProjects", ())
+                if recent:
+                    detail += " Недавние папки: " + ", ".join(row["title"] for row in recent) + "."
+            elif active.get("terminalTabs") and active.get("panel"):
+                detail = "Терминалы: " + ", ".join(t["title"] + (" (активен)" if t["active"] else "") for t in active["terminalTabs"])
+            if completion := active.get("terminalCompletion"):
+                items, selected = completion["options"], completion["index"]
+                detail += " Варианты дополнения: " + ", ".join(items[:3]) + "." if items else " Нет вариантов дополнения."
+                if 0 <= selected < len(items):
+                    detail += f" Выбрано: {items[selected]}."
+            if dialog := active.get("editorClose"):
+                detail = (f"Сохранить изменения в файле {dialog['title']}? "
+                          f"Выбрано: {EDITOR_CLOSE_CHOICES[dialog['selected']]}. Enter подтверждает, Esc отменяет.")
+            elif active.get("focus") in ("project-search", "project-results"):
+                rows = active.get("searchResults", [])
+                query = active.get("input") or active.get("projectSearchQuery", "")
+                index = active.get("optionIndex", 0)
+                selected = rows[index] if active.get("focus") == "project-results" and 0 <= index < len(rows) else ""
+                detail = f"Поиск по проекту. Запрос: {query or 'пусто'}. Совпадений: {len(rows)}. " + selected
+            if menu := active.get("chromeMenu"):
+                rows, index = menu["rows"], menu["selected"]
+                detail = "Меню браузера. Выбрано: " + rows[index]["title"] + ". Стрелки выбирают пункт, Enter выполняет."
+            elif search := active.get("tabSearch"):
                 rows, index = search["rows"], search["selected"]
                 current = rows[index]["title"] if 0 <= index < len(rows) else ""
                 detail = (f"Поиск открытых вкладок. Запрос: {active.get('input') or 'пусто'}. "
@@ -154,12 +270,27 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 selected = rows[item].get("title", "") if 0 <= item < len(rows) else ""
                 detail = f"История Chrome. Поиск в истории: {query or 'пусто'}. Записей: {len(rows)}. "
                 detail += (f"Выбрано: {selected}. Enter — открыть." if selected else "Введите запрос или нажмите Tab, чтобы выбрать запись.")
+            if scene.get("desktopOverlay") == "start" and "startApps" in scene:
+                apps = scene["startApps"]
+                index = scene.get("desktopOverlaySelection", 0)
+                selected = self.win10_caption(apps[index]) if 0 <= index < len(apps) else "ничего не найдено"
+                detail = f"Поиск приложений. Запрос {scene.get('startQuery') or 'пуст'}. Выбор: {selected}."
+            if scene.get("examMode"):
+                detail = active.get("body", "")[:300]
+                if active.get("explorerActions") and active.get("focus") in ("explorer", "file-name"):
+                    detail = self.explorer_description(active, exam_mode=True)
+                elif active.get("url") == "welcome":
+                    detail = "Папка проекта не открыта."
+                if active.get("focus") in ("palette", "quick-open", "symbols"):
+                    options = active.get("entries", ())
+                    index = active.get("optionIndex", 0)
+                    detail = f"Строк: {len(options)}." + (f" Выбрано: {options[index]['title']}." if 0 <= index < len(options) else "")
             self.update_property([Gtk.AccessibleProperty.LABEL], [
                 ("Учебный рабочий стол Windows 10. " if scene.get("desktopStyle") == "win10" else "Учебная сцена. ")
                 + {"start": "Пуск. ", "task-view": "Представление задач. ", "snap": "Выберите второе окно. "}
                   .get(scene.get("desktopOverlay"), "")
                  + active.get("title", "Рабочий стол") + ". " + detail + choices
-                + (" " + NB_A11Y if active.get("notebook") and active.get("focus") == "body" else "")])
+                + (" " + NB_A11Y if not scene.get("examMode") and active.get("notebook") and active.get("focus") == "body" else "")])
 
     @staticmethod
     def rect(x, y, width, height):
@@ -173,7 +304,8 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             rounded = Gsk.RoundedRect()
             rounded.init_from_rect(rect, radius)
             self.snapshot.push_rounded_clip(rounded)
-        self.snapshot.append_color(ink(value), rect)
+        tone = LIGHT_SURFACES.get(value, value) if self.light_theme else value
+        self.snapshot.append_color(ink(tone), rect)
         if radius:
             self.snapshot.pop()
 
@@ -194,6 +326,9 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
     def text_width(self, value, size):
         return self.text_layout(value, size).get_size()[0] / Pango.SCALE
 
+    def foreground(self, value):
+        return LIGHT_FOREGROUND.get(value.lower(), value) if self.light_theme else value
+
     def label(self, value, x, y, size=13, color="#eeeeef", width=None, mono=False, bold=False,
               *, family="Noto Sans"):
         layout = self.text_layout(value, size, mono=mono, bold=bold, family=family)
@@ -204,7 +339,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         point.init(x, y)
         self.snapshot.save()
         self.snapshot.translate(point)
-        self.snapshot.append_layout(layout, ink(color))
+        self.snapshot.append_layout(layout, ink(self.foreground(color)))
         self.snapshot.restore()
 
     @staticmethod
@@ -229,10 +364,11 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 units += 2 if ord(ch) > 0xFFFF else 1
                 count += len(ch.encode())
                 boundaries[units] = count
+            palette = LIGHT_CODE_SYNTAX if self.light_theme else CODE_SYNTAX
             for token in syntax:
                 first = max(0, token["start"] - offset)
                 last = min(units, token["end"] - offset)
-                tone = CODE_SYNTAX.get(token["kind"])
+                tone = palette.get(token["kind"])
                 if first < last and first in boundaries and last in boundaries and tone:
                     color16 = (int(tone[i:i + 2], 16) * 257 for i in (1, 3, 5))
                     attr = Pango.attr_foreground_new(*color16)
@@ -279,10 +415,10 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         point.init(x, y)
         self.snapshot.save()
         self.snapshot.translate(point)
-        self.snapshot.append_layout(layout, ink(color))
+        self.snapshot.append_layout(layout, ink(self.foreground(color)))
         self.snapshot.restore()
         if draw_caret:
-            self.fill(caret_color or color, x + caret_x, y + 1, 1.5, size * 1.35)
+            self.fill(self.foreground(caret_color or color), x + caret_x, y + 1, 1.5, size * 1.35)
         self.snapshot.pop()
 
     def app_icon(self, app, x, y, size=30):
@@ -315,7 +451,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         colors = {"code": "#007acc", "terminal": "#4a2347", "ubuntu": "#e95420"}
         self.fill(colors.get(app, "#555763"), x, y, size, size, 7)
         self.label({"code": "‹›", "terminal": ">_", "ubuntu": "●"}.get(app, "□"),
-                   x + 4, y + size * .13, size * .55, bold=True)
+                   x + 4, y + size * .13, size * .55, "#ffffff", bold=True)
 
     def capture_png(self, active_only=False):
         if active_only:
@@ -337,12 +473,13 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             scale = min(1, 500 / w)
             snap = Gtk.Snapshot()
             snap.scale(scale, scale)
-            old = self.snapshot
+            old, old_terminal_view = self.snapshot, self._terminal_view
             try:
                 self.snapshot = snap
+                self.sync_theme()
                 self.draw_window(active, 0, 0, w, h, win10=win10)
             finally:
-                self.snapshot = old
+                self.snapshot, self._terminal_view = old, old_terminal_view
             node = snap.to_node()
             renderer = self.get_native().get_renderer()
             if node is None or renderer is None:
@@ -370,7 +507,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         for offset, color in palette:
             stop = Gsk.ColorStop()
             stop.offset = offset
-            stop.color = ink(color)
+            stop.color = ink(LIGHT_SURFACES.get(color, color) if self.light_theme else color)
             stops.append(stop)
         self.snapshot.append_linear_gradient(self.rect(x, y, w, h), *points, stops)
 
@@ -430,7 +567,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         mid = top + height / 2
         if overlay == "start":
             self.fill("#30425a", 0, top, 44, height)
-        self.win10_mark(14, mid - 8, 16, "#74caff" if overlay == "start" else "#f2f5fa")
+        self.win10_mark(14, mid - 8, 16, self.foreground("#74caff" if overlay == "start" else "#f2f5fa"))
         # Search icon and a two-window Task View glyph, without depending on symbol fonts.
         self.fill("#e9f1ff", 56, mid - 6, 11, 11, 6)
         self.fill("#101a29", 58, mid - 4, 7, 7, 4)
@@ -465,10 +602,10 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.label("≡", 14, y + 8, 17)
         self.label("⊙", 14, top - 29, 16)
         self.label("Пуск", 57, y + 11, 14, "#f3f6f9", bold=True, width=wm - 65)
-        apps = self.scene.get("desktopStartApps") or ("chrome", "code", "terminal", "files")
+        apps = self.scene.get("startApps", self.scene.get("desktopStartApps", ("chrome", "code", "terminal", "files")))
         selection = self.scene.get("desktopOverlaySelection", 0)
-        query = self.scene.get("search", "")
-        has_tiles = wm >= 355
+        query = self.scene.get("startQuery", self.scene.get("search", ""))
+        has_tiles = wm >= 355 and not query
         list_width = 169 if has_tiles else wm - 58
         show_query = hm >= 146
         row = max(18, min(34, (hm - 32 - (26 if show_query else 0)) / max(1, len(apps))))
@@ -483,6 +620,8 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             self.win10_app_icon(app, 59, ty + (row - size) / 2, size)
             self.label(self.win10_caption(app), 85, ty + (row - 15) / 2, 11,
                        "#e9f0f8", width=list_width - 40)
+        if not apps:
+            self.label("Ничего не найдено", 59, y + 40, 12, "#bfccd7", width=list_width - 16)
         if show_query:
             self.fill("#f3f5f7", 50, top - 26, list_width, 22)
             self.label(str(query or "Поиск приложения"), 57, top - 23, 11, "#253648", width=list_width - 12)
@@ -595,9 +734,15 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                              next((i for i, v in enumerate(candidates) if v["id"] == target), -1))
         self.win10_taskbar(width, top, bar, state_windows, workspace, overlay)
 
+    def sync_theme(self):
+        root = self.get_root()
+        self.light_theme = root is not None and root.has_css_class("reference-light")
+
     def do_snapshot(self, snapshot):
+        self.sync_theme()
         self.start_notebook_frame()
         self.start_explorer_frame()
+        self._terminal_view = None
         self.snapshot = snapshot
         width, height = self.get_width(), self.get_height()
         if self.presentation_app == "terminal" and not any(self.scene.get(key) for key in
@@ -636,12 +781,21 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.fill("#261f2b", 0, 0, width, 25)
         workspace = self.scene.get("workspace", 0)
         self.label("Деятельность", 12, 4, 11, bold=True)
+        self._nb_hit((0, 0, 108, 25), "explorer:gnome-overview", "Обзор приложений и окон")
         self.label("Рабочий стол " + str(workspace + 1), width / 2 - 55, 4, 11)
         self.label(self.scene.get("layout", "EN").lower() + "    ◉    ◖    ⏻", width - 125, 4, 11)
         self.fill("#241e2c", 0, 25, 51, height - 25)
-        for index, app in enumerate(self.scene.get("dock", [])):
-            spacing = min(43, (height - 40) / max(1, len(self.scene.get("dock", []))))
-            self.app_icon(app, 12, 32 + index * spacing, min(30, spacing - 4))
+        dock = self.scene.get("dock", [])
+        dock_targets = set(self.scene.get("gnomeDockTargets", ()))
+        spacing = min(43, (height - 40) / max(1, len(dock)))
+        running_apps = {window.get("app") for window in self.scene.get("windows", [])}
+        for index, app in enumerate(dock):
+            top = 29 + index * spacing
+            self.app_icon(app, 12, top + 3, min(30, spacing - 4))
+            if app in running_apps:
+                self.fill("#f6ae78", 4, top + spacing / 2 - 3, 5, 5, 3)
+            if app in dock_targets:
+                self._nb_hit((2, top, 45, spacing), "explorer:gnome-dock", "Файлы" if app == "files" else self.win10_caption(app), path=app)
         windows = [window for window in self.scene.get("windows", [])
                    if window.get("workspace", 0) == workspace and window.get("state") != "minimized"
                    and not self.scene.get("showDesktop")]
@@ -658,6 +812,9 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 windows = [v for v in windows[:-1] if v.get("state") == other_side][-1:] + [active]
             else:
                 windows = windows[-2:]
+        if self.scene.get("overview"):
+            windows = [] if self.scene.get("search") else [window for window in self.scene.get("windows", [])
+                                                            if window.get("workspace", 0) == workspace][-6:]
         for index, window in enumerate(windows):
             x, y, w, h = self.window_bounds(window, index, width, height, self.scene.get("gnomeWindows", False))
             if self.scene.get("overview"):
@@ -665,13 +822,37 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 w, h = (width - 115) / 2, (height - 83) / max(1, rows) - 10
                 x = 65 + index % 2 * (w + 12)
                 y = 66 + (index // 2) * (h + 9)
-            self.draw_window(window, x, y, w, h)
+            if self.scene.get("overview"):
+                if window.get("state") == "minimized":
+                    self.fill("#30303b", x, y, w, h, 8)
+                    self.app_icon(window["app"], x + (w - 30) / 2, y + max(3, h / 2 - 30), 30)
+                    self.label(window.get("title", ""), x + 12, y + h / 2 + 5, 11, width=w - 24)
+                else:
+                    self.draw_window(window, x, y, w, h)
+                self._nb_hit((x, y, w, h), "explorer:gnome-preview", window.get("title", "Открыть окно"), path=window["id"])
+            else:
+                self.draw_window(window, x, y, w, h, gnome_desktop=True)
         if self.scene.get("overview"):
             self.fill("#24232e", width * .27, 30, width * .48, 27, 13)
             self.label("Поиск приложений  " + str(self.scene.get("search", "")), width * .29, 35, 11)
+            if self.scene.get("search") and "overviewApps" in self.scene:
+                apps = self.scene["overviewApps"]
+                left, box_width = width * .27, width * .48
+                row = min(43, max(29, (height - 78) / max(1, len(apps))))
+                self.fill("#292932", left, 60, box_width, max(1, len(apps)) * row + 8, 9)
+                if not apps:
+                    self.label("Приложений не найдено", left + 12, 70, 12, "#c0bfca")
+                for i, item in enumerate(apps):
+                    top = 64 + i * row
+                    if i == self.scene.get("overviewIndex", 0):
+                        self.fill("#464851", left + 5, top, box_width - 10, row - 2, 6)
+                    self.app_icon(item["path"], left + 12, top + 4, row - 10)
+                    self.label(item["title"], left + row + 7, top + (row-17)/2, 12, "#eeeef1", width=box_width-row-19)
+                    self._nb_hit((left + 5, top, box_width - 10, row - 2), "explorer:gnome-result", item["title"], path=item["path"])
             count = self.scene.get("workspaceCount", 3)
             for i in range(count):
                 self.fill("#e1d1e0" if i == workspace else "#7c5b75", width - 24, 65 + i * 18, 12, 10, 3)
+                self._nb_hit((width - 30, 61 + i * 18, 24, 18), "explorer:gnome-workspace", f"Рабочий стол {i + 1}", path=str(i))
         switcher = self.scene.get("switcher")
         if switcher:
             self.fill("#292833", width * .25, height * .35, width * .5, 90, 12)
@@ -695,6 +876,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.snapshot = None
 
     def draw_capture_feedback(self, width, height):
+        exam = self.scene.get("examMode")
         if self.scene.get("screenshot"):
             self.fill("rgba(12, 13, 20, .55)", 0, 25, width, height - 25)
             self.fill("#f1f1f1", width * .17, height * .17, width * .66, 2)
@@ -702,10 +884,13 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             self.fill("#f1f1f1", width * .17, height * .17, 2, height * .59)
             self.fill("#f1f1f1", width * .83, height * .17, 2, height * .59)
             self.fill("#28282e", width * .25, height * .8, width * .5, 38, 12)
-            self.label("Область  ·  Экран  ·  Окно     Enter — снимок", width * .27, height * .8 + 11, 11)
+            caption = "Область  ·  Экран  ·  Окно"
+            self.label(caption if exam else caption + "     Enter — снимок", width * .27, height * .8 + 11, 11)
         elif self.scene.get("screenshotReady"):
             self.fill("#32333d", width - min(320, width - 70), 31, min(310, width - 80), 30, 7)
-            self.label("Снимок в учебном буфере" if self.scene.get("screenshotCopied") else "Снимок сделан  ·  Ctrl+C — скопировать", width - min(310, width - 80), 40, 10)
+            caption = "Снимок в учебном буфере" if self.scene.get("screenshotCopied") else (
+                "Снимок сделан" if exam else "Снимок сделан  ·  Ctrl+C — скопировать")
+            self.label(caption, width - min(310, width - 80), 40, 10)
 
     @staticmethod
     def window_bounds(window, index, width, height, stable_normal=False):
@@ -722,7 +907,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             return 52 + (width - 54 - w) * (.15 + .7 * slot), 27 + (height - 29 - h) * (.24 + .52 * slot), w, h
         return 67 + index * 18, 39 + index * 16, width - 105 - index * 18, height - 60 - index * 16
 
-    def draw_window(self, window, x, y, w, h, *, win10=False):
+    def draw_window(self, window, x, y, w, h, *, win10=False, gnome_desktop=False):
         if h < 50 or w < 90:
             return
         radius = 0 if win10 else 7
@@ -730,8 +915,8 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.fill("#569ace" if win10 and window.get("active") else "#303036", x, y, w, h, radius)
         self.snapshot.push_clip(self.rect(x + 1, y + 1, w - 2, h - 2))
         app = window.get("app", "terminal")
-        if win10:
-            self._nb_hit((x,y,w,h),"explorer:desktop-focus",
+        if win10 or gnome_desktop:
+            self._nb_hit((x,y,w,h), "explorer:desktop-focus" if win10 else "explorer:gnome-focus",
                          None if window.get("active") else "Перейти в «"+window.get("title",self.win10_caption(app))+"»",
                          path=window["id"])
         if app == "chrome":
@@ -763,10 +948,16 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             self.label("−    □", x + w - 79, y + 5, 12)
             self.fill("#e95420" if window.get("active") else "#66616c", x + w - 25, y + 5, 17, 17, 9)
             self.label("×", x + w - 21, y + 3, 15)
+        if gnome_desktop:
+            for index, (action, title) in enumerate((("minimize", "Свернуть"),
+                    ("maximize", "Восстановить размер" if window.get("state") == "maximized" else "Развернуть"),
+                    ("close", "Закрыть"))):
+                self._nb_hit((x + w - 83 + index * 27, y, 27, 27), "explorer:gnome-" + action, title, path=window["id"])
         if app == "files":
             self.files(window, x, y + 27, w, h - 27, win10=win10)
         elif app == "code":
             self.code(window, x, y + 27, w, h - 27)
+            self.editor_close_prompt(window, x, y + 27, w, h - 27)
         else:
             self.terminal(window, x, y + 27, w, h - 27)
         self.snapshot.pop()
@@ -780,9 +971,13 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
     def files_caption(window, win10):
         if window.get("focus") == "image-preview":
             return "Просмотр фотографий" if win10 else "Просмотр изображения"
+        if (window.get("fileManager") or {}).get("recent"):
+            return "Быстрый доступ" if win10 else "Недавние файлы"
         folder = window.get("folder", "/home/student")
         if folder == "/home/student":
             return "Student" if win10 else "Домашняя папка"
+        if folder == "/home/student/.Trash":
+            return "Корзина"
         return folder.rsplit("/", 1)[-1] or ("Учебный диск" if win10 else "Файловая система")
 
     def files(self, window, x, y, w, h, *, win10=False):
@@ -798,9 +993,17 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         folder = window.get("folder", home)
         leaf = self.files_caption(window, win10)
         focus = window.get("focus")
+        manager = window.get("fileManager") or {}
+        recent = manager.get("recent", False)
+        interactive = self.explorer_command and window.get("active") and focus != "file-name"
+
+        def hit(box, action, label, path="", clicks=1):
+            if interactive:
+                self._nb_hit(box, "explorer:manager-" + action, label, path=path, clicks=clicks)
+
         search = focus in ("file-search", "file-results")
         query = window.get("input" if focus == "file-search" else "query", "")
-        inline_search = win10 and w > 595
+        inline_search = win10 and w > 595 and not recent
         fg = "#232323"
         muted = "#5b6470" if win10 else "#5d5c59"
         edge = "#dedfe2" if win10 else "#ddd9d5"
@@ -821,19 +1024,24 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             for offset, caption in ((56, "Главная"), (118, "Поделиться"), (199, "Вид")):
                 self.label(caption, x + offset, y + 3, 10, fg)
             self.fill(edge, x + 47, bar - 1, w - 47, 1)
-        for offset, glyph, available in (
-            (8, "←", window.get("folderCanBack")), (26, "→", window.get("folderCanForward")),
-            (44, "↑" if win10 else "⌃", folder != "/")
+        for offset, glyph, available, command, caption in (
+            (8, "←", window.get("folderCanBack"), "back", "Назад"),
+            (26, "→", window.get("folderCanForward"), "forward", "Вперёд"),
+            (44, "↑" if win10 else "⌃", manager.get("canGoUp"), "up", "На уровень выше")
         ):
             self.label(glyph, x + offset, bar + 4, 14, fg if available else "#939393")
-        if win10:
+            if available:
+                hit((x + offset - 2, bar + 3, 18, 23), command, caption)
+        if recent:
+            location = leaf
+        elif win10:
             location = (window.get("windowsPath") or folder).replace("\\", "   ›   ")
         elif folder == home or folder.startswith(home + "/"):
             location = "Домашняя папка" + folder[len(home):].replace("/", "   ›   ")
         else:
             location = "Файловая система" + (("   ›   " + folder.strip("/").replace("/", "   ›   ")) if folder != "/" else "")
         address_x = x + 62
-        address_right = x + w - (max(167, min(208, int(w * .27))) if inline_search else 9)
+        address_right = x + w - (max(167, min(208, int(w * .27))) if inline_search else 37 if not recent else 9)
         self.fill(edge, address_x, bar + 3, address_right - address_x, 23, 0 if win10 else 4)
         self.fill("#ffffff", address_x + 1, bar + 4, address_right - address_x - 2, 21, 0 if win10 else 3)
         self.files_glyph("folder" if win10 else "home", address_x + 6, bar + 9, win10)
@@ -852,25 +1060,25 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                            focused=focus == "file-search", mono=False, selection_color="#9bc8fa", caret_color="#151515")
             else:
                 self.label("Поиск: " + leaf, fx + 8, fy + 4, 10, muted, width=field_w - 16)
+            if focus != "file-search":
+                hit((fx, fy, field_w, 24), "search", "Поиск по имени")
+        if not inline_search and not recent:
+            sx = x + w - 33
+            self.fill(edge, sx, bar + 3, 25, 23, 4)
+            self.fill("#ffffff", sx+1, bar + 4, 23, 21, 3)
+            self.chrome_mark("search", sx + 6, bar + 7, 13, muted, "#ffffff")
+            hit((sx, bar + 3, 25, 23), "search", "Поиск по имени")
 
         self.fill("#fafafa" if win10 else "#f5f3f1", x, list_top, side, status_y - list_top)
         self.fill(edge, x + side, list_top, 1, status_y - list_top)
         self.fill(edge, x, list_top, w, 1)
-        names = ([("Быстрый доступ", "", "star"), ("Рабочий стол", "/Desktop", "desktop"),
-                  ("Загрузки", "/Downloads", "download"), ("Документы", "/Documents", "file"),
-                  ("Изображения", "/Pictures", "picture"), ("Этот компьютер", "/", "desktop"),
-                  ("Student", home, "home"), ("project", "/project", "folder")] if win10 else
-                 [("Недавние", "", "clock"), ("Домашняя папка", home, "home"),
-                  ("Рабочий стол", "/Desktop", "desktop"), ("Документы", "/Documents", "file"),
-                  ("Загрузки", "/Downloads", "download"), ("Изображения", "/Pictures", "picture"),
-                  ("Проект", "/project", "folder"), ("Корзина", "/.Trash", "bin")])
-        for i, (name, alias, icon) in enumerate(names):
+        for i, place in enumerate(manager.get("places", ())):
             ty = list_top + 5 + i * 22 + (6 if win10 and i >= 5 else 0)
             if ty + 21 > status_y:
                 break
             if win10 and i == 5:
                 self.fill(edge, x + 8, ty - 3, side - 16, 1)
-            path = alias if alias in ("", "/", home) else home + alias
+            path, name, icon = place["path"], place["title"], place["kind"]
             # A pinned parent is not the current folder. Highlighting project while
             # showing project/logs misleads the "Выберите project" exercise.
             current = path and (folder == path or (not win10 and path not in ("/", home) and folder.startswith(path + "/")))
@@ -878,13 +1086,14 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 self.fill("#e7e7e7" if win10 else selected_bg, x + 5, ty - 1, side - 10, 20, 0 if win10 else 4)
             self.files_glyph(icon, x + 11, ty + 3, win10)
             self.label(name, x + 30, ty + 1, 11, fg, width=side - 35)
+            hit((x + 5, ty - 1, side - 10, 21), "place", "Открыть " + name, path)
 
         entries = window.get("entries", [])
         selected = window.get("item", -1)
         start = list_top + 25
-        kind_x = x + side + (w - side) * (.59 if search else .72)
+        kind_x = x + side + (w - side) * (.59 if search or recent else .72)
         self.label("Имя", x + side + 11, list_top + 5, 10, muted, width=kind_x - x - side - 21)
-        self.label("Папка" if search else "Тип", kind_x + 7, list_top + 5, 10, muted, width=x + w - kind_x - 13)
+        self.label("Папка" if search or recent else "Тип", kind_x + 7, list_top + 5, 10, muted, width=x + w - kind_x - 13)
         self.fill(edge, kind_x, list_top + 3, 1, 17)
         self.fill(edge, x + side + 1, start - 3, w - side - 1, 1)
         row = 22 if win10 else 25
@@ -920,9 +1129,15 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             if search:
                 relative = entry.get("path", "").removeprefix(folder.rstrip("/") + "/")
                 kind = relative.rpartition("/")[0] or "Здесь"
+            elif recent:
+                kind = entry.get("detail") or kind
             self.label(kind, kind_x + 7, ty + (row - 14) / 2, 10, muted, width=x + w - kind_x - 13)
+            row_box = (x + side + 4, ty, w - side - 8, row - 1)
+            hit(row_box, "select", "Выбрать " + name, entry["path"])
+            hit(row_box, "open", "Открыть " + name + " · двойной щелчок", entry["path"], clicks=2)
         if not entries and status_y - start >= 23:
-            empty = "Папка пуста" if not search else "Нет совпадений" if query.strip() else "Введите часть имени файла"
+            empty = ("Открытые в этом занятии файлы появятся здесь" if recent else "Папка пуста" if not search
+                     else "Нет совпадений" if query.strip() else "Введите часть имени файла")
             self.label(empty, x + side + 11, start + 7, 11, muted, width=w - side - 21)
 
         self.fill("#f8f8f8" if win10 else "#f7f5f3", x, status_y, w, status_h)
@@ -960,6 +1175,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
     def caption_mark(self, kind, x, y, size, color):
         # Square joints, independent of glyph metrics and the caption background.
         # For Restore, draw only the visible edges of the rear window.
+        color = self.foreground(color)
         s = size/16
         def bar(u,v,w,h): self.fill(color,x+u*s,y+v*s,w*s,h*s)
         if kind=="close":
@@ -976,6 +1192,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
 
     def chrome_mark(self, kind, x, y, size, color, background="#3d3d3d"):
         """Small vector browser marks; no missing-glyph squares on either theme."""
+        color = self.foreground(color)
         s, pen = size / 16, size * 1.5 / 16
         paths = {
             "back": (((8, 3), (3, 8), (8, 13)), ((3, 8), (13, 8))),
@@ -1059,16 +1276,18 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.chrome_surface_command(action.split(":", 1)[1], owner, slot)
         return True
 
+    def chrome_surface_hit(self, window, box, action, label, slot=-1):
+        if (self.chrome_surface_command and window.get("active") and window.get("id")
+                and window.get("focus") != "tab-search"):
+            self._nb_hit(box, "browser-surface:" + action, label, cell=slot, path=window["id"])
+
     def chrome_top(self, window, x, y, w):
         label = partial(self.label, family=self.chrome_font)
         field = partial(self.field, family=self.chrome_font, mono=False)
         unit = .81 if w < 710 else self.chrome_density(w)
         tabs_h, nav_h, books_h = 40*unit, 42*unit, 38*unit
         strap = "#3d3d3d"
-        def hit(box, action, label, slot=-1):
-            if (self.chrome_surface_command and window.get("active") and window.get("id")
-                    and window.get("focus") != "tab-search"):
-                self._nb_hit(box, "browser-surface:"+action, label, cell=slot, path=window["id"])
+        hit = partial(self.chrome_surface_hit, window)
         self.fill("#272727", x, y, w, tabs_h)
         if w >= 240:
             self.fill("#646464", x+6*unit, y+7*unit, 28*unit, 28*unit, 10*unit)
@@ -1175,28 +1394,29 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             self.fill("#32332f", x+w-104*unit, nav_y+5*unit, 70*unit, 34*unit, 17*unit)
             label("Учебный", x+w-96*unit, nav_y+13*unit, 12*unit, "#e2e2e2", width=58*unit)
         self.chrome_mark("more", x+w-24*unit, nav_y+12*unit, 16*unit, "#c4c7c5",strap)
+        hit((x+w-28*unit,nav_y+4*unit,27*unit,34*unit), "menu", "Меню браузера · Alt+F")
         top = nav_y+nav_h
         if window.get("bookmarks"):
             self.fill(strap, x, top, w, books_h)
-            self.chrome_mark("apps", x+12*unit, top+11*unit, 15*unit, "#b8babc",strap)
-            self.fill("#686868", x+42*unit, top+10*unit, 1, 16*unit)
             entry_titles = {item["path"]:item["title"] for item in window.get("entries",[]) if item.get("path")}
             titles = {tab.get("url"):tab.get("title") for tab in tabs}
             titles.update(entry_titles)
-            px = x+58*unit
-            for bookmark in window.get("savedBookmarks",[]):
-                if px>=x+w-152*unit:
+            px = x+12*unit
+            for index, bookmark in enumerate(window.get("savedBookmarks", [])):
+                if px >= x+w-164*unit:
                     break
                 caption = titles.get(bookmark) or self.browser_short_address(bookmark)
                 bw = min(212*unit, self.text_layout(caption, 13*unit, family=self.chrome_font).get_pixel_size()[0]+28*unit,
                          x+w-148*unit-px)
                 self.chrome_site_mark(bookmark,px,top+11*unit,15*unit,"#c4c7c5",strap)
                 label(caption,px+21*unit,top+10*unit,13*unit,"#eeeeee",width=max(1,bw-21*unit))
+                hit((px-3,top+4*unit,bw+5*unit,books_h-8*unit), "saved-bookmark", "Открыть закладку: " + caption, index)
                 px += bw+8*unit
             if w>=345:
                 self.fill("#686868",x+w-151*unit,top+10*unit,1,16*unit)
                 self.chrome_mark("folder",x+w-135*unit,top+10*unit,17*unit,"#c4c7c5",strap)
                 label("Все закладки",x+w-112*unit,top+9*unit,13*unit,"#eeeeee",width=108*unit)
+                hit((x+w-148*unit,top+4*unit,147*unit,books_h-8*unit), "bookmark-manager", "Все закладки")
             top += books_h
         self.fill("#222326",x,top-1,w,1)
         return top-y
@@ -1213,7 +1433,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         url = window.get("url", "")
         top = y + body_top
         status = window.get("status", "")
-        show_status = bool(status) and status != "Готово"
+        show_status = not self.scene.get("examMode") and bool(status) and status != "Готово"
         bottom = y + h - (24 if show_status else 0 if url == "chrome://history" else 8)
         entries = window.get("entries", [])
         search_home = url in ("https://www.google.com/","about:blank")
@@ -1238,7 +1458,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             self.fill("#303134", left, find_y, box_width, 38, 6)
             self.chrome_mark("search", left+8, find_y+11, 14, "#c4c7c5", "#303134")
             field(window.get("input", ""), window, left+29, find_y+10, box_width-42,
-                  13, "#ffffff", scroll_key=("find", window.get("id")))
+                  13, "#f3f3f3", scroll_key=("find", window.get("id")))
         elif url not in ("chrome://bookmarks", "chrome://history", "chrome://downloads") and window.get("focus") in ("downloads", "history", "bookmarks"):
             self.fill("#303134", x + max(10, w - 300), y + 64, min(290, w - 20), 38, 5)
             label({"find": "Поиск", "downloads": "Загрузки", "history": "История", "bookmarks": "Закладки"}.get(window["focus"], "")
@@ -1248,6 +1468,51 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             label(status, x + 9, y + h - 19, 11, "#e2e2e2", width=w - 18)
         if window.get("tabSearch"):
             self.chrome_tab_search(window, x, y + min(body_top, 42), w, y + h)
+        if window.get("chromeMenu") and window.get("active"):
+            self.draw_chrome_menu(window, x, y, w, h, y + body_top)
+
+    def draw_chrome_menu(self, window, x, y, width, height, top):
+        label = partial(self.label, family=self.chrome_font)
+        menu = window["chromeMenu"]
+        rows, selected = menu["rows"], menu["selected"]
+        hit = partial(self.chrome_surface_hit, window)
+        hit((x, y, width, height), "menu", "Закрыть меню браузера")
+        left = x + width - min(334, width - 12) - 6
+        panel = x + width - 6 - left
+        top = max(y + 5, min(top, y + height - 170))
+        header, controls = 35, 30
+        span = y + height - top - 6
+        pitch = max(24, min(28, (span-header-10)//len(rows)))
+        paged = len(rows) * pitch + header + 10 > span
+        visible = min(len(rows), max(1, int((span-header-10-(controls if paged else 0))/pitch)))
+        start = min(max(0, selected-visible+1), len(rows)-visible)
+        pane_height = header + visible * pitch + 10 + (controls if paged else 0)
+        self.fill("#515357", left, top, panel, pane_height, 9)
+        self.fill("#303134", left+1, top+1, panel-2, pane_height-2, 8)
+        label("Команды браузера",left+13,top+11,14,"#f2f2f2",width=panel-105,bold=True)
+        label(str(window.get("zoom",100))+"%",left+panel-64,top+11,12,"#c4c7c5",width=55)
+        self.fill("#515357",left+9,top+header-3,panel-18,1)
+        for i, entry in enumerate(rows[start:start+visible], start):
+            row_y = top + header + (i-start)*pitch
+            if i == selected:
+                self.fill("#384962",left+6,row_y,panel-12,pitch-2,5)
+            color = "#f2f2f2" if entry["enabled"] else "#757773"
+            show_keys = not self.scene.get("examMode")
+            key_width = min(109, panel*.39) if show_keys else 0
+            label(entry["title"],left+14,row_y+6,13,color,width=panel-key_width-21)
+            if show_keys:
+                label(entry["keys"],left+panel-key_width,row_y+7,11,
+                      "#c4c7c5" if entry["enabled"] else color,width=key_width-7)
+            hit((left+5,row_y,panel-10,pitch-1),"menu-option",
+                entry["title"] if entry["enabled"] else None, i)
+        if paged:
+            row_y = top + header + visible*pitch
+            for index, (glyph, action, caption) in enumerate((("↑", "menu-prev", "Предыдущий пункт"),
+                                                            ("↓", "menu-next", "Следующий пункт"))):
+                offset = left + panel / 2 + (index-1)*44
+                self.fill("#384962", offset+3,row_y+3,38,controls-7,5)
+                label(glyph,offset+17,row_y+4,15,"#f2f2f2")
+                hit((offset+3,row_y+3,38,controls-7), action, caption)
 
     def chrome_tab_search(self, window, x, top, width, bottom):
         label = partial(self.label, family=self.chrome_font)
@@ -1266,7 +1531,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.chrome_mark("search", left+19, top+20, 15, "#bdc1c6", "#27282b")
         if not window.get("input"):
             label("Поиск открытых вкладок", left+44, top+18, 13, "#bdc1c6", width=pane-65)
-        field(window["input"], window, left+44, top+18, pane-65, 13, "#ffffff",
+        field(window["input"], window, left+44, top+18, pane-65, 13, "#f3f4f6",
               focused=window.get("active"), scroll_key=("tabs-search",window["id"]), selection_color="#415c84")
         label("Открытые вкладки · " + str(len(rows)) if rows else "Нет совпадений",
               left+13, top+55, 12, "#bdc1c6", width=pane-26)
@@ -1282,8 +1547,9 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             if window.get("active") and self.browser_tab_command:
                 self._nb_hit((left+6,y,pane-12,pitch-2), "browser-tabs:select",
                              "Перейти: " + item["title"], path=str(i))
-        label("↑ ↓ выбрать  ·  Enter открыть  ·  Esc закрыть", left+13, top+80+visible*pitch,
-              11, "#bdc1c6", width=pane-26)
+        if not self.scene.get("examMode"):
+            label("↑ ↓ выбрать  ·  Enter открыть  ·  Esc закрыть", left+13, top+80+visible*pitch,
+                  11, "#bdc1c6", width=pane-26)
 
     def chrome_source_review(self, window, x, top, width, bottom):
         label = partial(self.label, family=self.chrome_font)
@@ -1383,7 +1649,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             if window.get("active") and self.chrome_surface_command:
                 self._nb_hit((x+(width-bar_w)/2,bar_y,bar_w,44),"browser-surface:page-search","Введите поисковый запрос",path=window["id"])
             self.browser_search_bar(x + (width - bar_w) / 2, bar_y, bar_w, "Поиск в Google", False)
-            self.browser_centered("Начните поиск в адресной строке: Ctrl+L", x + width / 2, bar_y + 54,
+            self.browser_centered("Поиск в адресной строке" if self.scene.get("examMode") else "Начните поиск в адресной строке: Ctrl+L", x + width / 2, bar_y + 54,
                                   12, "#5f6368", bar_w)
             if bottom - bar_y > 106:
                 self.fill("#f1f3f4", x, bottom - 32, width, 32)
@@ -1472,7 +1738,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         roomy = width >= 725 and bottom-top >= 140
         rail = min(254, width*.24) if roomy else 0
         if roomy:
-            self.chrome_mark("chrome",x+18,top+13,27,"#ffffff",bg)
+            self.chrome_mark("chrome",x+18,top+13,27,fg,bg)
             label("История",x+65,top+13,22,fg,bold=True,width=rail-70)
             self.fill("#89b3f8",x,top+64,rail,40,22)
             self.fill("#89b3f8",x,top+64,rail/2,40)
@@ -1480,7 +1746,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             label("История Chrome",x+64,top+74,14,"#17212a",bold=True,width=rail-72)
             label("Посещения в тренажёре",x+64,top+118,12,muted,width=rail-72)
         else:
-            self.chrome_mark("chrome",x+16,top+6,20,"#ffffff",bg)
+            self.chrome_mark("chrome",x+16,top+6,20,fg,bg)
             label("История",x+43,top+6,16,fg,bold=True,width=width-60)
         left = x+rail+max(14,(width-rail-960)/2)
         pane = min(960,x+width-left-14)
@@ -1541,7 +1807,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             label(title,left+48,ty,13,fg,bold=True,width=title_w)
             if host and pane-title_w >= 168:
                 label(host,left+58+title_w,ty+1,12,muted,width=pane-84-title_w)
-            if chosen and pane >= 260:
+            if chosen and pane >= 260 and not self.scene.get("examMode"):
                 label("Enter",left+pane-57,ty+1,11,blue,width=44)
             if interactive and path:
                 hit(left+8,row_y+2,pane-16,pitch-4,"entry","Выбрать: "+title+" · Enter — открыть",path=path)
@@ -1554,11 +1820,12 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
 
     def browser_manager(self, window, x, top, width, bottom, url, entries, scale):
         label = partial(self.label, family=self.chrome_font)
+        hit = partial(self.chrome_surface_hit, window)
         title, icon = {"chrome://bookmarks": ("Закладки", "☆"),
                        "chrome://downloads": ("Загрузки", "↓")}[url]
         self.fill("#f3f6fc", x, top, width, bottom - top)
         self.fill("#dce7fc", x, top, width, 46)
-        label("☰", x + 18, top + 13, 16, "#29466b", width=23)
+        label(icon, x + 18, top + 12, 18, "#29466b", width=23)
         label(title, x + 54, top + 12, 18, "#202124", width=170)
         panel_w = min(650, width - 38)
         panel_x = x + (width - panel_w) / 2
@@ -1569,11 +1836,13 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             return
         visible = max(1, int((bottom - row_y) / pitch))
         selected = window.get("item", -1)
-        if url == "chrome://downloads" and any(entry.get("kind") == "reveal" for entry in entries):
+        if url == "chrome://downloads":
             # The filename and its Show in folder control share one download card.
             # They remain distinct keyboard targets in the original entries list.
             files = [(i, row) for i, row in enumerate(entries) if row.get("kind") == "file"]
-            current = next((n for n, (i, _) in enumerate(files) if selected in (i, i+1)), -1)
+            can_reveal = 0 <= selected < len(entries) and entries[selected].get("kind") == "reveal"
+            current = next((n for n, (i, _) in enumerate(files)
+                            if selected == i or can_reveal and selected == i+1), -1)
             first = max(0, current-visible+1)
             for idx, entry in files[first:first+visible]:
                 bw = min(148, panel_w * .43)
@@ -1584,11 +1853,13 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 label("↓", panel_x+12, row_y+10, 17, "#365e98")
                 label(entry["title"], panel_x+36, row_y+4, 14, "#1a427e", width=bx-panel_x-45)
                 label("Загрузки", panel_x+36, row_y+22, 11, "#5f6368", width=bx-panel_x-45)
-                focused = selected == idx+1
+                hit((panel_x, row_y, bx-panel_x-3, pitch-3), "page-entry", "Открыть " + entry["title"], idx)
+                focused = can_reveal and selected == idx+1
                 self.fill("#1a5ea9" if focused else "#e6edf8", bx, row_y+6, bw, pitch-16, 12)
                 if focused: self.fill("#dbe9fc", bx+2, row_y+8, bw-4, pitch-20, 10)
                 self.browser_centered("Показать в папке" if bw>113 else "В папку",
                                       bx+bw/2, row_y+11, 12, "#174682", bw-8)
+                hit((bx,row_y+6,bw,pitch-16), "reveal-download", "Показать в папке: " + entry["title"], idx)
                 row_y += pitch
             return
         start = max(0, selected - visible + 1)
@@ -1600,6 +1871,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             label(entry["title"], panel_x + 42, row_y + 5, 14, "#202124", width=panel_w - 58)
             label(self.browser_short_address(entry.get("path", "")), panel_x + 42, row_y + 23, 11,
                   "#526274", width=panel_w - 58)
+            hit((panel_x,row_y,panel_w,pitch-2), "page-entry", "Открыть " + entry["title"], i)
             row_y += pitch
 
     def browser_document(self, window, x, top, width, bottom, url, title, body, entries, scale):
@@ -1674,9 +1946,11 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                     self.fill("#d8e8ff", left - 4, row_y, pane + 5, row_h - 2, 5)
                 label("↓" if entry.get("kind") == "download" else "↗", left + 4, row_y + 2, 13, "#365d88")
                 label(entry["title"], left + 23, row_y + 2, 13 * scale, "#205496", width=pane - 25)
+                self.chrome_surface_hit(window, (left,row_y,pane,row_h-2), "page-entry", entry["title"], i)
 
     def workbench_mark(self, name, x, y, size, color):
         """Draw common editor icons without relying on optional font glyphs."""
+        color = self.foreground(color)
         paths = (((2, 11), (2, 2), (10, 2), (10, 4)),
                  ((2, 11), (4, 11)), ((5, 5), (14, 5), (14, 14), (5, 14), (5, 5))) if name == "copy" else (
                  ((4, 5.5), (4, 10.5)), ((11.5, 6), (11.5, 7.5), (9.5, 9.5), (4, 9.5)))
@@ -1727,7 +2001,7 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             start = max(0, caret - max(4, int((width-32)/7)))
             displayed = message[start:caret] + "│" + message[caret:]
         else:
-            displayed = message or "Message (Ctrl+Enter)"
+            displayed = message or ("Message" if self.scene.get("examMode") else "Message (Ctrl+Enter)")
         self.label(displayed, x+14, y+63, 11, CODE_FG if message or focus=="scm-message" else CODE_MUTED, width=width-29)
         self._nb_hit((x+8,y+57,width-16,27), "explorer:scm-message", "Сообщение локального коммита")
         enabled = source.get("canCommit", False) and bool(message.strip())
@@ -1820,6 +2094,76 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.fill(CODE_BG, x + 6, y + 3, 1, 1)
         self.fill(CODE_BG, x + 9, y + 11, 1, 1)
 
+    def code_welcome(self, window, x, y, w, h):
+        width = min(760, w - 42)
+        left = x + (w - width) / 2
+        compact = h < 250
+        columns = width >= 415 or compact and width >= 350
+        top = y + max(10, min(61, (h - 258) / 2))
+        section_y = top + (47 if compact else 75)
+        start_width = min(294, width * .53) if columns else width
+        row_height = 28 if compact else 42
+        gap = 6
+        self.fill(CODE_INSET, x, y + h - 19, w, 19)
+        self.fill(CODE_BORDER, x, y + h - 19, w, 1)
+        self.app_icon("code", left, top + 2, 32 if compact else 40)
+        heading = left + (45 if compact else 54)
+        self.label("Visual Studio Code", heading, top - 1, 22 if compact else 24, CODE_FG,
+                   width=left + width - heading, bold=True)
+        self.label("Папка проекта не открыта", heading + 1, top + (26 if compact else 31), 13, CODE_MUTED,
+                   width=left + width - heading - 1)
+        self.label("Начало", left, section_y, 14, CODE_FG, bold=True)
+        first_row = section_y + 23
+        for index, (glyph, title, keys) in enumerate((("folder", "Открыть папку", "Ctrl+K → Ctrl+O"),
+                                                      ("history", "Открыть недавнее", "Ctrl+R"))):
+            row = first_row + index * (row_height + gap)
+            self.fill(CODE_BORDER, left, row, start_width, row_height, 7)
+            self.fill(CODE_ROW, left + 1, row + 1, start_width - 2, row_height - 2, 6)
+            self.chrome_mark(glyph, left + 9, row + (row_height - 15) / 2, 15, "#58a6ff", CODE_ROW)
+            keys_size = 10 if start_width < 235 else 11
+            show_keys = not self.scene.get("examMode")
+            keys_width = self.text_width(keys, keys_size) + 12 if show_keys else 0
+            self.label(title, left + 31, row + (row_height - 17) / 2, 11 if start_width < 235 else 13,
+                       CODE_FG, width=start_width - keys_width - 41, bold=True)
+            if show_keys:
+                self.label(keys, left + start_width - keys_width + 3, row + (row_height - 15) / 2, keys_size,
+                           CODE_MUTED, width=keys_width - 9)
+        recent_x = left + start_width + 25 if columns else left
+        recent_y = section_y if columns else first_row + 2 * (row_height + gap) + 9
+        recent_width = left + width - recent_x
+        recent = (self.scene.get("circleProject") or {}).get("recentProjects", ())
+        self.label("Недавние проекты", recent_x, recent_y, 14, CODE_FG, width=recent_width, bold=True)
+        row_top = recent_y + 23
+        item_height = 29 if compact else 37
+        capacity = max(0, int((y + h - 23 - row_top) / item_height))
+        for index, item in enumerate(recent[:min(5, capacity)]):
+            row = row_top + index * item_height
+            self.fill(CODE_BORDER, recent_x, row + item_height - 1, recent_width, 1)
+            self.chrome_mark("folder", recent_x + 2, row + (item_height - 14) / 2, 14, CODE_MUTED, CODE_BG)
+            self.label(item["title"], recent_x + 23, row + (1 if compact else 4), 12, "#58a6ff",
+                       width=recent_width - 25, bold=True)
+            path = item["path"]
+            if path.startswith("/home/student/"):
+                path = "~" + path[len("/home/student"):]
+            self.label(path, recent_x + 23, row + (14 if compact else 19), 9 if compact else 11,
+                       CODE_MUTED, width=recent_width - 25)
+        if not recent and capacity:
+            self.label("Список пока пуст", recent_x, row_top + 5, 12, CODE_MUTED, width=recent_width)
+        focus = window.get("focus")
+        if focus in ("quick-open", "palette"):
+            self.editor_picker(window, x, y, w, h, "Палитра команд" if focus == "palette" else "Открыть файл")
+
+    def code_pane_tab(self, tab, x, y, w, h, focused):
+        background = CODE_ROW if focused else CODE_INSET
+        self.fill(background, x, y, w - 1, h)
+        self.fill(CODE_BORDER, x, y + h - 1, w - 1, 1)
+        if focused:
+            self.fill("#58a6ff", x, y, w - 1, 2)
+        title = tab.get("title", "")
+        self.code_file_icon(title, x + 11, y + (h - 16) / 2)
+        self.label(title, x + 33, y + (h - 17) / 2, 12, CODE_FG if focused else CODE_MUTED,
+                   width=w - 46, bold=focused)
+
     def code(self, window, x, y, w, h):
         # Only an immersive, comfortably wide editor gets the desktop-style
         # title bar. The editor embedded in lessons keeps its compact chrome.
@@ -1832,15 +2176,24 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             box_w = min(380, w * .34)
             box_x = x + (w - box_w) / 2 + 65
             self.fill(CODE_ROW, box_x, y + 4, box_w, 21, 5)
-            self.label("⌕   " + (window.get("projectName") or "Visual Studio Code"),
+            title = "Visual Studio Code" if window.get("url") == "welcome" else window.get("projectName") or "Visual Studio Code"
+            self.label("⌕   " + title,
                        box_x + 11, y + 6, 11, CODE_MUTED, width=box_w - 22)
+            if window.get("url") != "welcome":
+                self.editor_hit(window, (box_x, y + 4, box_w, 21), "file-search", "Быстрый поиск файла · Ctrl+P")
             self.label("−      □      ×", x + w - 92, y + 5, 12, CODE_MUTED)
             self.fill(CODE_BORDER, x, y + 28, w, 1)
             y, h = y + 29, h - 29
+        if window.get("url") == "welcome":
+            self.code_welcome(window, x, y, w, h)
+            return
+        split = window.get("split", False)
+        other = window.get("otherTab") or {}
+        paired_files = window.get("comparisonSplit")
         self.fill(CODE_BG, x, y, rail, max(1, h - 19))
         self.fill(CODE_BORDER, x + rail - 1, y, 1, h - 19)
         step = 44 if wide else 33
-        for i, icon in enumerate(("▤", "⌕", "", "▷", "▦")):
+        for i, icon in enumerate(("▤", "⌕", "", "›_", "▦", "☷")):
             if y + 28 + i * step >= y + h - 19:
                 break
             active_icon = {"explorer": 0, "project-search": 1, "changes": 2, "extensions": 4}.get(window.get("view"), 0)
@@ -1858,8 +2211,14 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                     self.label(badge,bx+(17-self.text_width(badge,10))/2,by+1,10,"#ffffff",width=15)
                 self._nb_hit((x,y+i*step,rail,step),"explorer:scm-open","Source Control · Git")
             else:
-                self.label(icon, x + (12 if wide else 8), y + 9 + i * step, 21 if wide else 18, color)
-        show_tree = window.get("explorerActions") and window.get("focus") in ("explorer","file-name")
+                self.label(icon, x + (12 if wide else 8), y + 9 + i * step,
+                           (16 if wide else 14) if i == 3 else (21 if wide else 18), color)
+                actions = {0: ("explorer", "Проводник файлов"), 1: ("search", "Поиск по проекту"),
+                           3: ("terminal", "Показать или скрыть терминал"), 4: ("extensions", "Расширения"),
+                           5: ("editors", "Открытые редакторы")}
+                action, title = actions[i]
+                self.editor_hit(window, (x, y + i * step, rail, step), action, title)
+        show_tree = window.get("explorerActions") and window.get("focus") in ("explorer", "file-name", "project-search", "project-results")
         sidebar = (min(225,int(w*.24)) if wide else min(155,int(w*.36))) if window.get("sidebar",True) and (w>450 or show_tree and w>275) else 0
         if sidebar:
             self.fill(CODE_INSET, x + rail, y, sidebar, h - 19)
@@ -1876,14 +2235,14 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                     shown = ["Изменений нет"]
             elif view == "extensions":
                 shown = ["Python", "Pylance"]
-            elif view == "project-search":
-                shown = window.get("searchResults", [])
             else:
                 shown = window.get("projectFiles", [])
             if view == "changes" and window.get("sourceControl") is not None:
                 self.code_source_control(window["sourceControl"], x + rail, y, sidebar, h)
             elif view == "explorer" and window.get("explorerActions"):
                 self.working_explorer(window,x+rail,y,sidebar,h)
+            elif view == "project-search":
+                self.editor_search_sidebar(window, x + rail, y, sidebar, h)
             else:
                 project = window.get("projectName", "")
                 self.label(("⌄  " + project.upper()) if view == "explorer" and project else "",
@@ -1925,7 +2284,14 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                                CODE_FG if name == window.get("projectRelative") else CODE_MUTED,
                                width=x + rail + sidebar - left - 4)
         editor_x = x + rail + sidebar
-        editor_w = w - rail - sidebar
+        secondary_width = min(200, int(w * .23)) if window.get("secondarySidebar") and (not paired_files or w >= 1050) else 0
+        editor_w = w - rail - sidebar - secondary_width
+        if secondary_width:
+            right = x + w - secondary_width
+            self.fill(CODE_INSET, right, y, secondary_width, h - 19)
+            self.fill(CODE_BORDER, right, y, 1, h - 19)
+            self.label("ДОПОЛНИТЕЛЬНАЯ ПАНЕЛЬ", right + 9, y + 10, 10, CODE_MUTED,
+                       bold=True, width=secondary_width - 18)
         if window.get("focus") in ("changes", "scm-message", "scm-menu") and self.code_working_diff(
                 window.get("sourceControl") or {}, editor_x, y, editor_w, h, tab_h):
             self.fill(CODE_INSET, x, y + h - 19, w, 19)
@@ -1935,17 +2301,27 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
         self.fill(CODE_BORDER, editor_x, y + tab_h - 1, editor_w, 1)
         tabs = window.get("tabs", [])
         active_index = min(max(0, window.get("activeTab", 0)), max(0, len(tabs) - 1))
+        pane = editor_w / 2 if split else editor_w
+        current = editor_x + (pane if split and window.get("group") == 1 else 0)
+        inactive = editor_x if current != editor_x else editor_x + pane
+        if paired_files:
+            focused = window.get("active") and window.get("focus") == "body"
+            self.code_pane_tab(tabs[active_index] if tabs else {}, current, y, pane, tab_h, focused)
+            self.code_pane_tab(other, inactive, y, pane, tab_h, False)
         requested_tabs = [
             max(88, ceil(self.text_width(tab.get("title", ""), 12)) + 34
                 + (17 if tab.get("title", "").lower().endswith((".py", ".ipynb")) else 0))
-            for tab in tabs]
+            for tab in (() if paired_files else tabs)]
         first_tab, widths = fit_code_tabs(requested_tabs, editor_w, active_index)
         visible_tabs = tabs[first_tab:first_tab + len(widths)]
         left = editor_x + (18 if first_tab else 0)
         if first_tab:
             self.label("‹", editor_x + 6, y + 5, 15, "#c6ccd4")
-        if first_tab + len(widths) < len(tabs):
+            self.editor_hit(window, (editor_x, y, 18, tab_h), "tab", "Предыдущая открытая вкладка", first_tab - 1)
+        if not paired_files and first_tab + len(widths) < len(tabs):
             self.label("›", editor_x + editor_w - 16, y + 5, 15, "#c6ccd4")
+            self.editor_hit(window, (editor_x + editor_w - 18, y, 18, tab_h), "tab",
+                            "Следующая открытая вкладка", first_tab + len(widths))
         for i, (tab, tab_width) in enumerate(zip(visible_tabs, widths)):
             active = first_tab + i == active_index
             self.fill(CODE_BG if active else CODE_INSET, left, y, tab_width - 1, tab_h)
@@ -1959,16 +2335,19 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 text_x += 17
             self.label(tab_title, text_x, y + (8 if wide else 7), 12, CODE_FG if active else CODE_MUTED,
                        width=left + tab_width - text_x - 21)
-            if active or tab.get("modified"):
+            close_area = 23 if len(tabs) > 1 and tab_width > 59 else 0
+            if close_area or tab.get("modified"):
                 self.label("●" if tab.get("modified") else "×", left + tab_width - 18,
                            y + (7 if wide else 5), 12, CODE_MUTED)
+            self.editor_hit(window, (left, y, tab_width - close_area, tab_h), "tab", tab_title, first_tab + i)
+            if close_area:
+                self.editor_hit(window, (left + tab_width - close_area, y, close_area, tab_h), "close",
+                                "Закрыть «" + tab_title + "»", first_tab + i)
             left += tab_width
         name = tabs[active_index]["title"] if tabs else ""
-        split = window.get("split", False)
-        pane = editor_w / 2 if split else editor_w
-        current = editor_x + (pane if split and window.get("group") == 1 else 0)
         body_top = tab_h + 29
-        lines_visible = max(1, int(((h * .54 if window.get("panel") else h - 20) - body_top + 1) / line_h))
+        bottom = h * .54 if window.get("panel") else h - 19
+        lines_visible = max(1, int((bottom - body_top) / line_h))
         def document(path, body, left, active, syntax, notebook):
             self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED, width=pane - 22)
             if notebook:
@@ -2001,19 +2380,22 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 offset += self.units(line) + line_break
         document(window.get("projectRelative") or name, window.get("body", ""), current, True, window.get("syntax", ()), window.get("notebook"))
         if split:
-            other = window.get("otherTab") or {}
-            document(other.get("title", ""), other.get("body", ""), editor_x if current != editor_x else editor_x + pane, False, other.get("syntax", ()), other.get("notebook"))
-            self.fill(CODE_BORDER, editor_x + pane, y + tab_h + 1, 1, max(1, (h * .54 if window.get("panel") else h - 19) - tab_h - 1))
+            filename = "/".join(other.get("url", "").rsplit("/", 2)[-2:]) if paired_files else other.get("title", "")
+            document(filename, other.get("body", ""), inactive, False, other.get("syntax", ()), other.get("notebook"))
+            rule_top = 0 if paired_files else tab_h + 1
+            self.fill(CODE_BORDER, editor_x + pane, y + rule_top, 1, max(1, bottom - rule_top))
         if window.get("panel"):
-            self.fill(CODE_INSET, editor_x, y + h * .54, editor_w, h * .46 - 19)
+            panel_top = y if window.get("panelMaximized") else y + h * .54
+            panel_height = y + h - 19 - panel_top
+            self.fill(CODE_INSET, editor_x, panel_top, editor_w, panel_height)
             if self.scene.get("diagnosticWorkspace") and window.get("focus") != "terminal":
-                self.label("ПРОБЛЕМЫ · F8", editor_x + 10, y + h * .54 + 6, 10, "#f3cc73", bold=True)
+                self.label("ПРОБЛЕМЫ" if self.scene.get("examMode") else "ПРОБЛЕМЫ · F8",
+                           editor_x + 10, panel_top + 6, 10, "#f3cc73", bold=True)
                 problems = [item["title"] for item in window.get("entries", ()) if item.get("kind") == "problem"]
                 if window.get("focus") != "code-quick-fix":
-                    self.label(problems[0] if problems else "Нет диагностик", editor_x + 10, y + h * .54 + 26, 11, "#d1dceb", width=editor_w-20)
+                    self.label(problems[0] if problems else "Нет диагностик", editor_x + 10, panel_top + 26, 11, "#d1dceb", width=editor_w-20)
             else:
-                self.label("ТЕРМИНАЛ     ВЫВОД     ПРОБЛЕМЫ", editor_x + 10, y + h * .54 + 6, 9)
-                self.terminal(window, editor_x, y + h * .54 + 27, editor_w, h * .46 - 46, embedded=True)
+                self.editor_terminal(window, editor_x, panel_top, editor_w, panel_height)
         focus = window.get("focus", "editor")
         if focus == "code-quick-fix":
             choices = [item.get("title", "") for item in window.get("entries", ())]
@@ -2026,8 +2408,9 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 if index == window.get("optionIndex"):
                     self.fill(CODE_SELECTION, px + 5, row - 2, pw - 10, 22, 4)
                 self.label(title, px + 10, row, 12, "#eef1f8", width=pw - 20)
-            self.label("↑↓ — выбрать   Enter — применить   Esc — закрыть", px + 10, py + 84, 10, "#b4bfcd", width=pw-20)
-        elif focus in ("symbol-references", "symbol-rename", "project-results"):
+            if not self.scene.get("examMode"):
+                self.label("↑↓ — выбрать   Enter — применить   Esc — закрыть", px + 10, py + 84, 10, "#b4bfcd", width=pw-20)
+        elif focus in ("symbol-references", "symbol-rename") or focus == "project-results" and not sidebar:
             search_results = focus == "project-results"
             references = focus == "symbol-references" or search_results
             choices = [item.get("title", "") for item in window.get("entries", [])] if references else []
@@ -2055,41 +2438,27 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
                 self.fill(CODE_INSET, px + 7, py + 28, pw - 14, 22, 4)
                 self.field(window.get("input", ""), window, px + 12, py + 30, pw - 24, 13, "#eef1f8")
                 tip = "Enter — переименовать   Esc — отменить"
-            self.label(tip, px + 12, py + 55 + visible * 25, 10, "#b4bfcd", width=pw - 24)
-        elif focus in ("palette", "clone-url", "quick-open", "symbols", "find", "replace-find", "replace-with", "project-search", "goto-line"):
+            if not self.scene.get("examMode"):
+                self.label(tip, px + 12, py + 55 + visible * 25, 10, "#b4bfcd", width=pw - 24)
+        elif focus in ("palette", "clone-url", "quick-open", "symbols", "find", "replace-find", "replace-with", "goto-line") or focus == "project-search" and not sidebar:
             titles = {"palette": "Палитра команд", "clone-url": "Git: Clone · HTTPS-ссылка (учебная копия)", "quick-open": "Открыть файл", "symbols": "Символы файла",
                       "find": "Найти", "replace-find": "Найти для замены", "replace-with": "Заменить на",
                       "project-search": "Поиск по проекту", "goto-line": "Перейти к строке"}
-            px, pw = x + w * .17, w * .66
-            choices = [e["title"] for e in window.get("entries", [])] if focus in ("quick-open", "symbols") else []
-            if focus == "palette":
-                entries = window.get("entries", [])
-                notebook_palette = window.get("notebook") is not None or (window.get("input","").strip() and
-                    any(entry.get("kind") in ("notebook-command","explorer-command") for entry in entries))
-                choices = [entry["title"] for entry in entries] if notebook_palette else (
-                    ["Git: Clone"] if window.get("browserPractice") else
-                    ["Форматировать документ", "Переключить боковую панель", "Разделить редактор"])
-            selected = window.get("optionIndex", 0)
-            visible = min(6, len(choices), max(1, int((h - 72) / 25)))
-            first = max(0, selected - visible + 1)
-            self.fill("#141519", px - 1, y + 6, pw + 2, 52 + visible * 25, 7)
-            self.fill(CODE_ROW, px, y + 5, pw, 51 + visible * 25, 7)
-            title = titles[focus]
-            if focus == "quick-open" and not choices:
-                title += " · Совпадений нет"
-            if focus == "find" and window.get("status", "").startswith("Совпадение "):
-                title += " · " + window["status"]
-            self.label(title, px + 12, y + 10, 10, "#b4bfcd")
-            self.field(window.get("input", ""), window, px + 12, y + 26, pw - 24, 13, "#eef1f8", mono=False)
-            for index in range(first, min(len(choices), first + visible)):
-                iy = y + 52 + (index - first) * 25
-                if index == selected:
-                    self.fill(CODE_SELECTION, px + 5, iy - 2, pw - 10, 24, 4)
-                self.label(choices[index], px + 14, iy, 13, width=pw - 28)
+            self.editor_picker(window, x, y, w, h, titles[focus])
         self.fill(CODE_BG, x, y + h - 19, w, 19)
         self.fill(CODE_BORDER, x, y + h - 19, w, 1)
         self.workbench_mark("branch", x + 9, y + h - 15, 11, CODE_MUTED)
         self.label(self.scene.get("terminal",{}).get("branch","main") + "    ⓧ " + str(self.scene.get("diagnosticProblemCount", 0)) + "   ⚠ 0", x + 23, y + h - 16, 9, CODE_MUTED)
+        notice = window.get("terminalNotice")
+        if notice and focus == "body" and not window.get("panel") and w > 280:
+            tw = min(w - 25, self.text_width(notice, 12) + 42)
+            tx, ty = x + w - tw - 11, y + h - 66
+            self.fill("#455462", tx, ty, tw, 36, 5)
+            self.fill("#27323c", tx + 1, ty + 1, tw - 2, 34, 4)
+            self.label("✓", tx + 10, ty + 7, 14, "#93d4b0")
+            self.label(notice, tx + 30, ty + 8, 12, "#e1e9ef", width=tw-38)
+        elif notice and w > 420:
+            self.label(notice, x + 100, y + h - 16, 10, "#accfae", width=w-374)
         before = window.get("body", "").encode("utf-16-le")[:window.get("bodyCursor", 0) * 2].decode("utf-16-le", "ignore")
         line, col = before.count("\n") + 1, self.units(before.rsplit("\n", 1)[-1]) + 1
         support = "Python" if name.lower().endswith(".py") else "Текст"
@@ -2100,38 +2469,118 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface):
             status = f"Ячейка {nb['selected']+1}/{len(nb['cells'])}   ·   {mode}"
         self.label(status, x + max(105, w - 265), y + h - 16, 9, CODE_MUTED, width=min(w - 110, 260))
 
+    def terminal_rows(self, output, width):
+        original, columns, cached = self._terminal_wrap
+        if output == original and width == columns:
+            return cached
+        rows = []
+        for line in output:
+            line = line.expandtabs(8)
+            layout = self.text_layout(line, 13, mono=True)
+            layout.set_width(width * Pango.SCALE)
+            layout.set_wrap(Pango.WrapMode.CHAR)
+            encoded = line.encode("utf-8")
+            rows.extend(encoded[row.start_index:row.start_index + row.length].decode("utf-8")
+                        for row in layout.get_lines_readonly())
+        self._terminal_wrap = output, width, rows
+        return rows
+
+    def scroll_terminal(self, delta):
+        key, _, limit, _, _ = self._terminal_view
+        stamp, offset = self._terminal_scroll[key]
+        self._terminal_scroll[key] = (stamp, min(limit, max(0, offset + delta)))
+        self.queue_draw()
+
+    def terminal_wheel(self, dy):
+        if not dy or not self._terminal_view or not self.notebook_interaction_clear():
+            return False
+        _, (x, y, w, h), limit, _, _ = self._terminal_view
+        if not limit or not self._notebook_pointer_pos:
+            return False
+        px, py = self._notebook_pointer_pos
+        if not (x <= px < x + w and y <= py < y + h):
+            return False
+        step = max(1, round(abs(dy) * 3))
+        self.scroll_terminal(step if dy < 0 else -step)
+        return True
+
+    def terminal_viewport_key(self, key, shift):
+        if not shift or key not in ("PageUp", "PageDown") or not self._terminal_view or not self.notebook_interaction_clear():
+            return False
+        _, _, _, page, focused = self._terminal_view
+        if not focused:
+            return False
+        self.scroll_terminal(page if key == "PageUp" else -page)
+        return True
+
     def terminal(self, window, x, y, w, h, embedded=False):
         terminal = self.scene.get("terminal", {})
         powershell = terminal.get("shell") == "powershell"
         self.fill("#181818" if embedded else "#012456" if powershell else "#291726", x, y, w, h)
-        visible = max(0, int((h - 38) / 21))
-        output = "\n".join(terminal.get("output", [])).splitlines()
-        # A checksum must be readable to the last digit. The ordinary console scrolls
-        # wrapped rows; ellipsising a SHA would make the exercise impossible.
-        if any(len(part) == 64 and all(c in "0123456789abcdefABCDEF" for c in part)
-               for line in output for part in line.split()):
-            glyph = self.text_layout("0", 13, mono=True).get_pixel_size()[0]
-            cols = max(8, int((w - 35) // max(1, glyph)))
-            output = [piece for line in output
-                      for piece in ([line[i:i + cols] for i in range(0, len(line), cols)] or [""])]
-        recent = output[-visible:] if visible else []
-        for i, line in enumerate(recent):
-            self.label(line, x + 16, y + 9 + i * 21, 13, "#E7EFFB" if powershell else "#dccfdc", width=w - 32, mono=True)
+        if w < 60 or h < 28:
+            return
+        value = self.scene.get("terminalInput", "")
+        key = (window.get("id"), window.get("activeTerminalId"))
+        active = window.get("active") and self.notebook_interaction_clear()
+        focused = active and (not embedded or window.get("focus") in ("terminal", "reverse-search"))
+        stamp = (terminal.get("lastCommand"), terminal.get("cwd"), value)
+        previous, offset = self._terminal_scroll.get(key, (stamp, 0))
+        if not active or previous != stamp:
+            offset = 0
+        completion = window.get("terminalCompletion") if focused and not offset else None
+        options = completion.get("options", []) if completion is not None else []
+        selected = completion.get("index", -1) if completion is not None else -1
+        row_height, left = 20, x + 16
+        capacity = max(0, int((h - 30) / row_height))
+        shelf = min(3, max(1, len(options)), max(0, capacity - 1)) if completion is not None else 0
+        visible = capacity - shelf
+        width = int(w - 36)
+        output = self.terminal_rows(tuple(terminal.get("output", [])), width)
+        limit = max(0, len(output) - visible)
+        offset = min(limit, offset)
+        if active:
+            self._terminal_view = (key, (x, y, w, h), limit, max(1, visible), focused)
+            if key not in self._terminal_scroll and len(self._terminal_scroll) >= 32:
+                self._terminal_scroll.pop(next(iter(self._terminal_scroll)))
+            self._terminal_scroll[key] = (stamp, offset)
+        end = len(output) - offset
+        recent = output[max(0, end - visible):end]
+        for index, line in enumerate(recent):
+            self.label(line, left, y + 8 + index * row_height, 13,
+                       "#e7effb" if powershell else "#dccfdc", width=width, mono=True)
+        if limit:
+            track = max(1, h - 18)
+            thumb = min(track, max(14, track * visible / len(output)))
+            thumb_y = y + 9 + (track - thumb) * (1 - offset / limit)
+            self.fill("#566272", x + w - 8, y + 9, 3, track, 1)
+            self.fill("#a9bacb", x + w - 8, thumb_y, 3, thumb, 1)
+        baseline = y + 8 + len(recent) * row_height
+        if offset:
+            self.label(f"История вывода · До конца: {offset}", left, baseline, 11, "#a9bacb", width=width)
+            return
         if terminal.get("followingLog"):
             status = ("Новая ошибка получена · просмотр продолжается" if terminal.get("logIncidentArrived")
                       else "Просмотр открыт · ожидаются новые записи")
-            self.label(status, x + 16, y + 10 + len(recent) * 21, 12, "#F1C77C", width=w - 32)
+            self.label(status, left, baseline, 12, "#f1c77c", width=width)
             return
-        value = self.scene.get("terminalInput", "")
         prefix = terminal.get("prompt") or ("student@ubuntu:" + terminal.get("cwd", "~").replace("/home/student", "~", 1) + "$ ")
-        searching = window.get("focus") == "reverse-search"
-        if searching:
+        if window.get("focus") == "reverse-search":
             prefix = "Поиск «"
             query = window.get("query", "")
             value = query + "»  ›  " + (value if query and value else
                                          "Нет совпадений" if query else "Введите фрагмент команды")
         shift = self.units(prefix)
         field = dict(window, cursor=shift + window.get("cursor", 0), anchor=shift + window.get("anchor", 0))
-        self.field(prefix + value, field, x + 16, y + 10 + len(recent) * 21, w - 32, 13, "#e5efe4",
-                   focused=(not embedded or window.get("focus") in ("terminal", "reverse-search")) and window.get("active", True),
-                   scroll_key=("terminal", window.get("id")))
+        self.field(prefix + value, field, left, baseline, width, 13, "#e5efe4",
+                   focused=focused, scroll_key=("terminal", *key))
+        if not shelf:
+            return
+        first = max(0, selected - shelf + 1)
+        options = options or ["Нет вариантов дополнения"]
+        panel_width = min(width, 380)
+        for row, option in enumerate(options[first:first + shelf]):
+            top = baseline + (row + 1) * row_height
+            if row + first == selected:
+                self.fill("#303c47", left - 4, top, panel_width + 4, row_height, 3)
+            suffix = f"  ·  {len(options)} вариантов" if row == shelf - 1 and len(options) > shelf else ""
+            self.label(option + suffix, left + 1, top + 1, 12, "#c8d3de", width=panel_width - 3, mono=True)

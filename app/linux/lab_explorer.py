@@ -70,28 +70,31 @@ class ExplorerSurface:
         return False
 
     @staticmethod
-    def explorer_description(window):
+    def explorer_description(window, exam_mode=False):
         suffix = window.get("status","")
         if window.get("focus")=="file-name":
-            label = "Новая папка" if (window.get("renamePath") or "").endswith("/") else "Имя файла"
+            label = "Новый файл" if window.get("creatingProjectFile") else (
+                "Новая папка" if (window.get("renamePath") or "").endswith("/") else "Имя файла")
             return f"{label}. Введено: {window.get('input','')}. {suffix}"
         rows, index = window.get("explorerEntries",()),window.get("item",-1)
         selected = ("Выбрано: "+rows[index]["title"]+". ") if 0<=index<len(rows) else ""
-        return f"Проводник {window.get('projectName','')}. {selected}{suffix} Ctrl+P — поиск файла; Shift+F10 — действия."
+        keys = "" if exam_mode else " Ctrl+P — поиск файла; Shift+F10 — действия."
+        return f"Проводник {window.get('projectName','')}. {selected}{suffix}{keys}"
 
     def working_explorer(self, window,x,y,w,h):
         focus = window.get("focus")
         name_field = focus=="file-name"
-        folder_name = name_field and (window.get("renamePath") or "").endswith("/")
+        new_file = name_field and window.get("creatingProjectFile")
+        folder_name = name_field and not new_file and (window.get("renamePath") or "").endswith("/")
         tree = focus=="explorer" or name_field
-        can_act = bool(self.explorer_command and window.get("active") and self.notebook_interaction_clear() and
+        can_act = bool(not self.scene.get("examMode") and self.explorer_command and window.get("active") and self.notebook_interaction_clear() and
                        (focus=="body" or tree))
         self._explorer_focused = tree and window.get("active")
         self.snapshot.push_clip(self.rect(x+1,y+31,max(1,w-2),max(1,h-50)))
         try:
             self.label("⌄  "+window.get("projectName","ПРОЕКТ").upper(),x+8,y+35,10,NB_FG,
                        bold=True,width=w-(69 if can_act else 13))
-            if can_act:
+            if can_act and not new_file:
                 if name_field:
                     self._explorer_button(x+w-31,y+29,24,"×","cancel","Отменить ввод имени (Esc)")
                 else:
@@ -118,7 +121,7 @@ class ExplorerSurface:
                 self._explorer_selected_path = chosen_path
             expanded = set(window.get("expandedFolders",()))
             root = window.get("projectRootDepth",3)
-            count = max(1,int((limit-row)/22))
+            count = max(1,int((limit-row)/22) - bool(new_file))
             first = max(0, selected-count+1)
             for i, entry in enumerate(entries[first:first+count],first):
                 if row>=limit:
@@ -139,7 +142,7 @@ class ExplorerSurface:
                     self.label("▪",left+2,row,13,NB_MUTED,width=14)
                 left += 16
                 width = max(1,x+w-left-6)
-                if i==selected and name_field and not folder_name:
+                if i==selected and name_field and not folder_name and not new_file:
                     self.fill(NB_BLUE,left-2,row+1,width+2,20,2)
                     self.fill(NB_CANVAS,left-1,row+2,width,18,2)
                     self.field(window.get("input",""),window,left+1,row+3,width-3,12,NB_FG,mono=False,caret_color=NB_BLUE)
@@ -154,6 +157,17 @@ class ExplorerSurface:
                         if folder:
                             self._nb_hit((left-27,row,25,22),EXPLORER_PREFIX+"open","Раскрыть или свернуть "+caption,path=path)
                 row += 22
+                if i == selected and new_file:
+                    self.code_file_icon(window.get("input") or "new.py", left - 4, row + 3)
+                    name_x = left + 14
+                    name_width = max(1, x + w - name_x - 6)
+                    self.fill(NB_BLUE, name_x - 2, row + 1, name_width+2, 20, 2)
+                    self.fill(NB_CANVAS, name_x - 1, row + 2, name_width, 18, 2)
+                    if not window.get("input"):
+                        self.label("Имя нового файла", name_x + 4, row + 2, 11, NB_MUTED, width=name_width - 7)
+                    self.field(window.get("input", ""), window, name_x + 1, row + 3, name_width - 3, 12,
+                               NB_FG, mono=False, caret_color=NB_BLUE)
+                    row += 22
             if painted_status:
                 self.fill(NB_EDITOR,x+1,limit+1,w-2,41)
                 self.label(status,x+8,limit+6,11,NB_ERROR if any(t in status.lower() for t in ("существует", "занято")) else NB_FG,width=w-16)

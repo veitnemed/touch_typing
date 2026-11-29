@@ -193,7 +193,7 @@ internal static partial class LiveUiSmoke
             TypingProofClient.Fit(app, trainer);
             Invoke("LabDesktopProfile-ubuntu");
             OpenLiveConfiguration("code");
-            Select("LabMode", 1);
+            Select("LabMode", 0);
             Select("LabLevel", 2);
             Select("LabDuration", 0);
             Select("LabTimer", 0);

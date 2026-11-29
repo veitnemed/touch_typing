@@ -68,7 +68,7 @@ internal static partial class LiveUiSmoke
             Focus(); TypingProofClient.Fit(app, trainer);
             Invoke("LabDesktopProfile-windows");
             OpenLiveConfiguration("windows");
-            Select("LabLevel", 0); Select("LabMode", 1); Select("LabDuration", 0); Select("LabTimer", 0);
+            Select("LabLevel", 0); Select("LabMode", 0); Select("LabDuration", 0); Select("LabTimer", 0);
             SelectMissionByName("Windows 10: вернуться к папке проекта");
             Key("F5");
             Until(delegate { return Visible("LabDesktop") && Name("LabPause").StartsWith("Пауза") &&

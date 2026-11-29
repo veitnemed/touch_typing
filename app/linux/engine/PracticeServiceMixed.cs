@@ -14,7 +14,8 @@ internal sealed partial class PracticeService
         if (!MixedTypingRun.Modes.ContainsKey(mode)) return false;
         mixedTyping = MixedTypingRun.Create(mode, Text(m, "layout") is "RU" or "EN" ? Text(m, "layout") : layout,
             Number(m, "level"), Number(m, "seconds"), Number(m, "cycles", 1), Flag(m, "infinite"),
-            verifyInputs && m.TryGetProperty("seed", out _) ? new Random(Number(m, "seed")) : Random.Shared, rightAltMode, windows);
+            verifyInputs && m.TryGetProperty("seed", out _) ? new Random(Number(m, "seed")) : Random.Shared, rightAltMode, windows,
+            Flag(m, "examMode"));
         mixedTyping.PhysicalHands = Flag(m, "physicalHands");
         mixedTyping.SetLayoutBindings(forward, backward);
         mixedTyping.SetGuide(profile.RightHandChord, rightAltMode, windows);
@@ -42,7 +43,7 @@ internal sealed partial class PracticeService
         if (t == null) return;
         t.Pause();
         if (t.Finished) { FinishMixedTyping(); return; }
-        if (t.CanSave) SaveTypingCheckpoint(t.Draft());
+        if (t.Exam == null && t.CanSave) SaveTypingCheckpoint(t.Draft());
     }
 
     private void FinishMixedTyping()
@@ -55,10 +56,15 @@ internal sealed partial class PracticeService
         {
             var item = t.MakeResult(DateTime.Now);
             TypingModeRecords.PreserveHistory(p);
+            if (!item.IsExam)
+            {
+                TypingModeRecords.Record(p, item, t.Level, t.Cycles, t.TimeLimit, -1, t.StartLayout, completed: item.Completed);
+                JourneyRecords.RecordTyping(p, item);
+            }
+            else item.PracticeAttemptId = t.AttemptId;
             p.Results.Add(item);
-            TypingModeRecords.Record(p, item, t.Level, t.Cycles, t.TimeLimit, -1, t.StartLayout, completed: item.Completed);
             if (p.Results.Count > 500) p.Results.RemoveRange(0, p.Results.Count - 500);
-            if (item.Completed) TypingReviewLedger.Register(p, item, t.AttemptId, t.Title, ReviewMisses(t.Mistakes));
+            if (item.Completed && !item.IsExam) TypingReviewLedger.Register(p, item, t.AttemptId, t.Title, ReviewMisses(t.Mistakes));
         })) t.Saved();
     }
 

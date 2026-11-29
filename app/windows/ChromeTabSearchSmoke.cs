@@ -24,7 +24,7 @@ internal static partial class LiveUiSmoke
             Focus();
             TypingProofClient.Fit(app, trainer);
             OpenLiveConfiguration("chrome");
-            Select("LabMode", 1);
+            Select("LabMode", 0);
             Select("LabLevel", 1);
             Select("LabDuration", 0);
             Select("LabTimer", 0);

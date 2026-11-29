@@ -143,7 +143,7 @@ namespace TouchTypingStudio
                 "После # смените раскладку для букв комментария. Перед следующей строкой вернитесь на EN.",
                 "Python и русский текст в одном фрагменте.", "Alt+Shift / Win+Space · EN ↔ RU", Layout.Neutral, Rounds(i =>
                 "value = " + i + "\n# " + Pick(new[] { "лава", "вода", "дом", "овал", "алло", "том", "два", "мама", "вал", "мимо" }, 0, i)
-                + "\nprint(value)")),
+                + "\nprint(value)")) { PracticeRound = BilingualWorkMaterial.Code },
             new Lesson("work-note-bilingual", "Заметка коллеге · RU / EN",
                 "Наберите сообщение целиком: даты, суммы и коды должны совпасть. Для имён файлов и пометки на английском смените раскладку обычным способом.",
                 "Вымышленные рабочие заметки. Ничего не отправляется.", "Путь · время · № / # · RU ↔ EN", Layout.Neutral,
@@ -171,7 +171,7 @@ namespace TouchTypingStudio
                 + "В таблице stock/jan_93.csv проверь строку ITEM-930: по списку 16 комплектов, в заявке 18. До 17:40 пришли на store@example.test количество, подтверждённое кладовщиком.\n"
                 + "В поле заметки укажи дату 22.12 и разницу в 2 комплекта. Старый остаток не удаляй: он нужен для сравнения с новой записью.\n"
                 + "Stock note #93: confirm the quantity before you close the request.")
-                { WholeRounds = true, CheckRounds = 2 }
+                { WholeRounds = true, CheckRounds = 2, PracticeRound = BilingualWorkMaterial.Note }
         };
 
         public static readonly Lesson[] All = Python.Concat(Russian).Concat(Extra).ToArray();
@@ -180,6 +180,7 @@ namespace TouchTypingStudio
         private static Lesson En(string id, string title, string focus, string skill, string origin, Func<int, string> exercise)
         {
             var course = new Lesson(id, title, skill, origin, focus, Layout.English, Rounds(exercise));
+            course.PracticeRound = (r, variant) => PracticeCode(id, exercise, r);
             switch (id)
             {
                 case "assign": return course;
@@ -198,10 +199,40 @@ namespace TouchTypingStudio
             }
         }
 
+        private static string PracticeCode(string id, Func<int, string> exercise, Random random)
+        {
+            string[] keys, values;
+            switch (id)
+            {
+                case "assign":
+                    keys = new[] { "f", "j", "a", "s", "d", "k", "l", "g", "h", "add" };
+                    values = Digits;
+                    break;
+                case "reach":
+                    keys = Names;
+                    values = AnyDigits;
+                    break;
+                case "apostrophe":
+                    keys = Fields;
+                    values = ShortTexts.Select(value => "'" + value + "'").ToArray();
+                    break;
+                case "pairs":
+                    keys = new[] { "x", "value", "item", "count", "size" };
+                    return Lines(10, n => keys[random.Next(keys.Length)] + " = (" +
+                        (n % 4 == 0 ? "" : Digits[random.Next(Digits.Length)]) + ")");
+                default:
+                    return string.Join("\n\n", Enumerable.Range(0, 3).Select(_ => exercise(random.Next(1, 80))));
+            }
+            return Lines(10, n => keys[random.Next(keys.Length)] + " = " + values[random.Next(values.Length)]);
+        }
+
         private static Lesson Ru(string id, string title, string focus, string skill, string words)
         {
             var course = new Lesson(id, title, skill, "Порядок групп клавиш из русского курса Stamina. Строки составлены для тренажёра.",
                 focus, Layout.Russian, WordRounds(words, true));
+            var vocabulary = words.Split('|');
+            course.PracticeRound = (r, variant) => string.Join(" ", Enumerable.Range(0, 28)
+                .Select(index => vocabulary[r.Next(index < 4 ? 0 : 4, vocabulary.Length)]));
             string groups;
             string previous;
             switch (id)
@@ -222,6 +253,9 @@ namespace TouchTypingStudio
         private static Lesson Drill(string id, string title, string focus, string origin, string words)
         {
             var baseLesson = new Lesson(id, title, "Равномерный набор с возвратом к F/J.", origin, focus, Layout.English, WordRounds(words, false));
+            var patterns = words.Split('|');
+            baseLesson.PracticeRound = (r, variant) => string.Join(" ", Enumerable.Range(0, 30)
+                .Select(index => patterns[r.Next(patterns.Length)]));
             return MotionPractice.Prepare(baseLesson, id == "qwop" ? "qw|o|p" : "xc|,|.", "dfjk");
         }
 

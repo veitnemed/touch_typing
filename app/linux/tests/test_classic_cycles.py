@@ -1,4 +1,5 @@
 """Drive the same line protocol that GTK and WPF use, with an isolated profile per test."""
+import json
 import os
 import tempfile
 import unittest
@@ -198,6 +199,68 @@ class ClassicCycles(unittest.TestCase):
                     self.assertTrue(all(350 <= n <= 550 for n in s["cycleLengths"]))
                     self.assertEqual(s["progressTotal"], sum(s["cycleLengths"]))
                     self.assertTrue(s["running"])
+
+    def test_whole_number_round_resumes_verbatim_and_earns_its_own_record(self):
+        mode = "lesson:stamina-en-36"
+        started = self.e.call("typing-start", mode=mode, round=1)
+        tape = started["after"]
+        self.assertEqual((started["cycleLengths"], len(tape)), ([296], 296))
+        state = self.through(started, 123)
+        self.e.call("typing-suspend")
+        self.e.close()
+        self.start_engine()
+        header = self.e.call("library")["typing"]["draft"]
+        self.assertEqual((header["id"], header["done"], header["total"]), (started["id"], 123, 296))
+        resumed = self.e.call("typing-continue", id=header["id"])
+        self.assertEqual((resumed["before"], resumed["after"], resumed["round"]),
+                         (tape[:123], tape[123:], 2))
+        self.assertTrue(self.through(resumed, 296)["finished"])
+        self.assertEqual(self.e.call("typing-records", round=1, layout="EN")[mode]["accuracy"], 100)
+        self.assertEqual(self.e.call("typing-start", mode=mode, round=1, seed=932)["after"], tape)
+
+    def test_endless_course_repeats_whole_rounds_in_order_with_no_inserted_exercises(self):
+        mode = "lesson:stamina-en-36"
+        last = self.e.call("typing-start", mode=mode, round=4)["after"]
+        first = self.e.call("typing-start", mode=mode, round=0)["after"]
+        s = self.e.call("typing-start", mode=mode, round=4, infinite=True, seed=42)
+        self.assertEqual((s["round"], s["after"]), (5, last))
+        self.key("x")
+        s = self.through(s, len(last))
+        self.assertEqual((s["round"], s["before"], s["after"], s["errors"]), (1, "", first, 1))
+
+    def test_long_frozen_course_material_has_scoped_bounds(self):
+        mode = "lesson:stamina-en-25"
+        s = self.e.call("typing-start", mode=mode)
+        self.key(s["after"][0])
+        self.e.call("typing-suspend")
+        self.e.close()
+        file = self.profile / "TouchTypingStudio-QA" / "progress.xml"
+        xml = ET.parse(file)
+        node = xml.find("ClassicTypingDraft")
+        draft = json.loads(node.text)
+        # Simulate a longer saved revision of the same lesson. Restore the
+        # complete frozen sequence even if the installed revision differs.
+        for candidate, length, valid in ((mode, 4000, True), (mode, 4001, False),
+                                         ("English", 551, False), ("English", 349, False),
+                                         ("lesson:stamina-en-999", 600, False)):
+            with self.subTest(candidate=candidate, length=length):
+                tape = s["after"][0] + "f" * (length - 1)
+                draft.update(mode=candidate, total=length)
+                draft["plan"]["cycles"] = [[tape]]
+                draft["plan"]["attempts"][0]["target"] = tape
+                node.text = json.dumps(draft)
+                xml.write(file, encoding="utf-8", xml_declaration=True)
+                self.start_engine()
+                header = self.e.call("library")["typing"]["draft"]
+                if valid:
+                    self.assertEqual(header["total"], length)
+                    resumed = self.e.call("typing-continue", id=s["id"])
+                    self.assertEqual(resumed["after"], tape[1:])
+                else:
+                    self.assertIsNone(header)
+                    with self.assertRaises(EngineError):
+                        self.e.call("typing-continue", id=s["id"])
+                self.e.close()
 
     def test_corrupt_draft_is_not_treated_as_a_fresh_successful_continuation(self):
         s = self.e.call("typing-start", mode="English")

@@ -16,7 +16,7 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private bool legacyLive, labActive;
+        private bool labActive;
         private static readonly int[] LabActionLimits = { 0, 20, 40, 60, 100 };
         private static readonly int[] LabTimeLimits = { 0, 180, 600 };
         private int lastLabLimit, lastLabTimer;
@@ -25,10 +25,10 @@ namespace TouchTypingStudio
         private int lastLabRuntimeActions, lastLabRuntimeSeconds;
         private bool lastLabAdaptiveGuide;
         private Button labHint;
-        private Button labLimitContinue, labLimitFinish, labLimitArmedButton;
-        private Key labLimitArmedKey;
-        private TextBlock labLimitError;
-        private FrameworkElement labLimitOverlay;
+        private Button labDecisionContinue, labDecisionFinish, labDecisionArmedButton;
+        private Key labDecisionArmedKey;
+        private TextBlock labDecisionError;
+        private FrameworkElement labDecisionOverlay;
         private string labApp = "ubuntu", labMode = "sandbox";
         private int labLevel;
         private string labDesktopProfile = "ubuntu";
@@ -121,21 +121,29 @@ namespace TouchTypingStudio
         {
             if (active || !EnsureMenuEngine()) return;
             labApp = app;
-            labLevel = 0;
-            labMode = "sandbox";
-            StartLabAttempt("", "course", true, adaptiveGuide: true);
+            var options = Request("mode-options", "scope", "live", "mode", LiveOptionId);
+            if (!options.Exists) return;
+            labLevel = options.I("level");
+            int guide = options.I("variant", 2);
+            labMode = guide == 1 ? "drill" : "sandbox";
+            string mission = options.S("mission");
+            StartLabAttempt(mission, mission.Length == 0 ? "course" : "mission", !options.B("configured"),
+                actionOverride: LabActionLimits[options.I("length", 2)], timeOverride: LabTimeLimits[options.I("timer")],
+                adaptiveGuide: guide == 2);
         }
 
         private void ReturnToLiveCatalog()
         {
-            legacyLive = false;
-            ShowPage(LivePage);
+            ShowPage(journeyStep.Exists ? JourneyPage : LivePage);
         }
 
         private bool labSavePending, labExplicitFinishPending;
+        private bool lastLabExam;
+        private bool InLiveExam { get { return lastLabExam; } }
 
         private void StartLabAttempt(string mission, string routeKind = "",
-            bool defaultBudget = false, int? actionOverride = null, int? timeOverride = null, bool adaptiveGuide = false)
+            bool defaultBudget = false, int? actionOverride = null, int? timeOverride = null, bool adaptiveGuide = false,
+            bool examMode = false)
         {
             if (active || !EnsureMenuEngine()) return;
             if (Keyboard.Modifiers != ModifierKeys.None)
@@ -143,7 +151,6 @@ namespace TouchTypingStudio
                 SetNotice("Отпустите модификаторы, затем запустите упражнение.");
                 return;
             }
-            page = LivePage;
             int actions = actionOverride ?? LabActionLimits[lastLabLimit];
             int seconds = timeOverride ?? LabTimeLimits[lastLabTimer];
             int testSeconds;
@@ -151,11 +158,12 @@ namespace TouchTypingStudio
                 seconds = Math.Max(1, Math.Min(seconds, testSeconds));
             string guidance = labMode == "drill" ? "independent" : "guided";
             var fields = new List<object> {
-                "desktopProfile", labDesktopProfile, "app", labApp, "mode", labMode, "level", labLevel,
+                "desktopProfile", routeKind == "circle" ? "windows" : labDesktopProfile, "app", labApp, "mode", labMode, "level", labLevel,
                 "guidance", guidance, "mission", mission, "singleSession", true,
-                "softFinish", true, "combinedLimits", true, "nativeEnglishInput", true
+                "softFinish", true, "combinedLimits", true, "nativeEnglishInput", true, "explicitTransitions", true
             };
             if (routeKind.Length > 0) fields.AddRange(new object[] { "routeKind", routeKind });
+            if (examMode) fields.AddRange(new object[] { "examMode", true });
             if (adaptiveGuide) fields.AddRange(new object[] { "adaptiveGuide", true });
             if (!defaultBudget) fields.AddRange(new object[] { "seconds", seconds, "actionLimit", actions });
             int seed;
@@ -168,9 +176,11 @@ namespace TouchTypingStudio
                     SetNotice(initial.S("saveError", "Не удалось открыть занятие. Повторите запуск."));
                 return;
             }
+            page = LivePage;
             labSavePending = labExplicitFinishPending = false;
             lastLabMission = initial.S("mission");
             lastLabRouteKind = initial.S("routeKind");
+            lastLabExam = examMode || initial.B("examMode") || lastLabRouteKind == "exam";
             lastLabRuntimeActions = initial.I("actionLimit");
             lastLabRuntimeSeconds = initial.I("timeLimit");
             lastLabAdaptiveGuide = initial.B("adaptiveGuide");
@@ -178,7 +188,7 @@ namespace TouchTypingStudio
             paused = true;
             pressed.Clear();
             UpdateHeader();
-            center.Content = MakeReferenceLesson();
+            center.Content = lastLabRouteKind == "exam" ? BuildLiveExamSession(initial) : MakeReferenceLesson();
             ((FrameworkElement)center.Content).Focus();
             labNativeLayoutGeneration++;
             labNativeLayout = KnownNativeLessonLayout(KeyboardLayout(0));
@@ -206,6 +216,8 @@ namespace TouchTypingStudio
         }
 
         private string LabPauseKey()
+        { return state.B("sceneUsesEscape") || state.D("task").S("keys").Split('+').Contains("Esc") ? LabPauseAlternate() : "Esc"; }
+        private string LabPauseAlternate()
         { return state.D("scene").B("diagnosticWorkspace") || state.D("task").S("keys").Split('+').Contains("F8") ? "F6" : "F8"; }
         private string LabEndKey()
         { return state.D("task").S("keys").Split('+').Contains("F10") ? "F9" : "F10"; }
@@ -252,7 +264,7 @@ namespace TouchTypingStudio
 
         private void ResumeLab()
         {
-            if (labSavePending || state.B("limitDecisionPending")) return;
+            if (labSavePending || state.B("limitDecisionPending") || state.B("transitionPending")) return;
             if (!labActive || !IsActive || (!paused && labCapture != null)) return;
             ObserveLabNativeLayout(KnownNativeLessonLayout(KeyboardLayout(0)));
             if (Keyboard.Modifiers != ModifierKeys.None)
@@ -270,7 +282,7 @@ namespace TouchTypingStudio
                 var next = Request("lab-resume");
                 if (!next.Exists)
                 {
-                    if (labLimitOverlay != null) labLimitError.Text = notice.Text;
+                    if (labDecisionOverlay != null) labDecisionError.Text = notice.Text;
                     return;
                 }
                 if (next.B("paused") || next.B("finished"))
@@ -291,7 +303,12 @@ namespace TouchTypingStudio
                 StopLabCapture();
                 paused = true;
                 const string problem = "Захват клавиш недоступен. Нажмите «Продолжить», чтобы повторить.";
-                if (labLimitOverlay != null) labLimitError.Text = problem;
+                if (labDecisionOverlay != null) labDecisionError.Text = problem;
+                else if (labPauseNotice != null)
+                {
+                    labPauseNotice.Text = problem;
+                    labPauseNotice.Visibility = Visibility.Visible;
+                }
                 else
                 {
                     labStatus.Text = problem;
@@ -315,13 +332,11 @@ namespace TouchTypingStudio
             pressed.Clear();
             var next = Request("lab-pause");
             if (next.Exists) RenderLab(next);
-            if (!labActive || labSavePending || state.B("limitDecisionPending")) return;
-            if (state.B("finishingMission")) { ShowLabLimitOverlay(true); return; }
-            var result = Request("lab-result");
-            if (!result.Exists) return;
+            if (!labActive || labSavePending || state.B("limitDecisionPending") || state.B("transitionPending")) return;
+            if (state.B("finishingMission")) { ShowLabDecisionOverlay(true); return; }
             pausedLabView = center.Content as FrameworkElement;
             center.Content = null;
-            center.Content = BuildLabResult(result, pausedLabView, true);
+            center.Content = BuildLabPause(pausedLabView);
         }
 
         private void RestorePausedLabView()
@@ -334,8 +349,9 @@ namespace TouchTypingStudio
             pausedLabView.IsEnabled = true;
             center.Content = pausedLabView;
             pausedLabView = null;
-            labLimitOverlay = null;
-            labLimitArmedButton = null;
+            labPauseNotice = null;
+            labDecisionOverlay = null;
+            labDecisionArmedButton = null;
             ((FrameworkElement)center.Content).Focus();
         }
 
@@ -392,6 +408,14 @@ namespace TouchTypingStudio
         {
             if (!labActive || paused || !IsActive) return;
             string key = ScanKey(scan, extended, vk);
+            if (state.S("routeKind") == "exam")
+            {
+                if (key.Length == 0 || nativeRepeat || (down ? !pressed.Add(key) : !pressed.Remove(key))) return;
+                if (down && key == "Esc" && !state.B("sceneUsesEscape") && !pressed.Any(IsModifier)) { PauseLab(); return; }
+                var exam = Request("lab-key", "key", key, "pressed", down);
+                if (exam.Exists) RenderLab(exam);
+                return;
+            }
             // Only targeted QA runs expose these physical navigation keys, never typed text.
             if (verifyMode && down &&
                 (labQaNavigationTrace == "workspace" && (vk == 0x21 || vk == 0x22) ||
@@ -408,22 +432,23 @@ namespace TouchTypingStudio
             bool repeat = down && (nativeRepeat || pressed.Contains(key));
             if (repeat)
             {
-                if (!pressed.Contains(key) || (!LabEditingRepeat(key) && (string.IsNullOrEmpty(value) || value.Any(char.IsControl)))) return;
+                if (InLiveExam || !pressed.Contains(key) || (!LabEditingRepeat(key) && (string.IsNullOrEmpty(value) || value.Any(char.IsControl)))) return;
             }
             else if (down ? !pressed.Add(key) : !pressed.Remove(key)) return;
             if (down && !repeat && !pressed.Any(IsModifier))
             {
-                if (key == "F2" && state.D("commandTheory").Exists && !state.D("task").S("keys").Split('+').Contains("F2"))
+                if (InLiveExam && key == "Esc" && !state.B("sceneUsesEscape")) { PauseLab(); return; }
+                if (!InLiveExam && key == "F2" && state.D("commandTheory").Exists && !state.D("task").S("keys").Split('+').Contains("F2"))
                 { ToggleReferenceTerminalTheory(); return; }
-                if (key == "F1" && !state.D("task").S("keys").Split('+').Contains("F1"))
+                if (!InLiveExam && key == "F1" && !state.D("task").S("keys").Split('+').Contains("F1"))
                 { OpenReferenceLessonHelp(); return; }
-                if (key == "Esc" && referenceHelpOpen) { CloseReferenceLessonHelp(); return; }
-                if (key == LabPauseKey()) { PauseLab(); return; }
-                if (key == LabEndKey()) { FinishLab(); return; }
-                if (key == "F4" && !state.D("task").S("keys").Split('+').Contains("F4")) { ToggleLabAid(true); return; }
-                if (key == "F7" && !state.D("task").S("keys").Split('+').Contains("F7")) { ToggleLabAid(false); return; }
+                if (!InLiveExam && key == "Esc" && referenceHelpOpen) { CloseReferenceLessonHelp(); return; }
+                if (!InLiveExam && (key == LabPauseKey() || key == LabPauseAlternate())) { PauseLab(); return; }
+                if (!InLiveExam && key == LabEndKey()) { FinishLab(); return; }
+                if (!InLiveExam && key == "F4" && !state.D("task").S("keys").Split('+').Contains("F4")) { ToggleLabAid(true); return; }
+                if (!InLiveExam && key == "F7" && !state.D("task").S("keys").Split('+').Contains("F7")) { ToggleLabAid(false); return; }
             }
-            if (down && !pressed.Any(k => IsModifier(k) && k != "LShift" && k != "RShift") &&
+            if (!InLiveExam && down && !state.B("editorClosePending") && !pressed.Any(k => IsModifier(k) && k != "LShift" && k != "RShift") &&
                 labDesktop.NotebookViewportKey(key, pressed.Contains("LShift") || pressed.Contains("RShift"))) return;
             var next = Request("lab-key", "key", key, "pressed", down, "nativeLayout", KnownNativeLessonLayout(inputLayout) ?? "",
                 "text", key == "Print" && down
@@ -437,12 +462,14 @@ namespace TouchTypingStudio
             // help surface expose the answer to a later recall exercise.
             bool completedPrevious = referenceHelpOpen && state != null && state.Exists && next.I("solved") > state.I("solved");
             state = next;
-            if (state.B("finished")) { FinishLab(); return; }
+            if (state.B("finished") || state.B("examFailed")) { FinishLab(); return; }
             if (completedPrevious) CloseReferenceLessonHelp();
             paused = state.B("paused");
-            if (state.B("limitDecisionPending"))
+            if (state.S("routeKind") == "exam") { RenderLiveExam(); return; }
+            bool sceneCompleted = state.B("transitionPending");
+            if (state.B("limitDecisionPending") || sceneCompleted)
             {
-                if (labCapture != null) labCapture.Suspend();
+                if (labCapture != null) labCapture.Suspend(suppressRepeats: sceneCompleted);
                 timer.Stop();
                 pressed.Clear();
             }
@@ -459,20 +486,26 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemType(labTask, state.S("scenario") + "    ·    " + state.S("phase") +
                     "\nВыполнено " + state.I("solved"));
             var task = state.D("task");
-            bool guided = state.B("showGuide", true);
+            bool examMode = InLiveExam;
+            bool guided = !examMode && state.B("showGuide", true);
+            var sceneEditor = state.D("scene").Items("windows").FirstOrDefault(w => w.B("active") && w.S("focus") == "palette");
+            bool findingCommand = guided && sceneEditor != null && task.S("id") == "palette-choose" && task.S("text").Length > 0 &&
+                !sceneEditor.Items("entries").Skip(Math.Max(0, sceneEditor.I("optionIndex"))).Take(1).Any(item => item.S("title") == task.S("text"));
             string coachPrompt = state.S("coachPrompt"), coachReason = state.S("coachReason");
-            labTask.Text = guided ? task.S("title") : coachPrompt.Length > 0 ? coachPrompt : state.S("phase");
+            labTask.Text = guided || examMode ? task.S("title") : coachPrompt.Length > 0 ? coachPrompt : state.S("phase");
+            if (findingCommand) labTask.Text = "Найдите команду «" + task.S("text") + "»";
+            if (guided && PickingProjectFolder(task)) labTask.Text = "Выберите папку «" + task.S("text") + "»";
             string objectives = coachPrompt.Length > 0 ? coachReason :
                 string.Join("\n", state.Items("objectives").Select(item => item.Value())) +
                 (coachReason.Length > 0 ? "\n" + coachReason : "");
-            labTask.ToolTip = (state.S("desktopProfile", LessonDesktopProfile) == "windows" ? "Windows 10" : "Ubuntu") + " · " + state.S("scenario") +
+            labTask.ToolTip = examMode ? null : (state.S("desktopProfile", LessonDesktopProfile) == "windows" ? "Windows 10" : "Ubuntu") + " · " + state.S("scenario") +
                 "\n" + objectives;
             labKeys.ToolTip = guided ? task.S("hint") : "";
             AutomationProperties.SetHelpText(labKeys, guided ? task.S("physicalKeys", task.S("keys")) : "");
             AutomationProperties.SetHelpText(labTask, guided ? task.S("text") : "");
             // A WPF TextBlock with empty HelpText falls back to its tooltip.
             // Keep QA input metadata separate from visible/accessibility hints.
-            if (verifyMode)
+            if (verifyMode && !examMode)
             {
                 string keys = task.S("keys"), text = task.S("text");
                 // Many navigation tasks carry the target row's title in Text;
@@ -488,42 +521,47 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemType(labDesktop, NotebookHandoffWitness(state));
             string status = state.S("status").Replace("LSuper", "⊞").Replace("RSuper", "⊞ прав.").Replace("Super", "⊞");
             string held = string.Join(" + ", state.Items("held").Select(key => LiveKeyboard.Title(key.Value())));
-            labStatus.Text = paused ? "Пауза · пробел — продолжить" :
+            labStatus.Text = sceneCompleted ? "Все действия сценария выполнены" : paused ? "Пауза · пробел — продолжить" :
+                examMode ? LiveExamNotice(state) :
+                state.B("waitingForInput") ? WaitingForInputHint :
                 (status.Length > 0 ? status : "Нажмите сочетание из задания") + (held.Length > 0 ? "   ·   Нажато " + held : "");
             labStatus.Foreground = state.S("feedback") == "error" ? Error : state.S("feedback") == "good" ? Ui.Brush("#A6D8B0") : Dim;
             UpdateReferenceLesson(task);
-            SetReferenceLessonAction(labPause, paused ? "Продолжить · пробел" : "Пауза · " + DisplayLabGesture(LabPauseKey()));
+            if (findingCommand) referenceKeysFrame.Visibility = Visibility.Hidden;
+            else if (guided && sceneEditor != null && task.S("id") == "palette-choose") referenceKeysFrame.Visibility = Visibility.Visible;
+            SetReferenceLessonAction(labPause, paused ? "Продолжить · пробел" : "Пауза · " + (examMode ? "Esc" : DisplayLabGesture(LabPauseKey())));
             var pauseGlyph = labPause.Content as TextBlock;
             if (pauseGlyph != null)
             {
-                bool showAlternate = !paused && state.D("scene").B("diagnosticWorkspace");
-                pauseGlyph.Text = paused ? "▶" : showAlternate ? "Ⅱ F6" : "Ⅱ";
+                bool showAlternate = !examMode && !paused && LabPauseKey() != "Esc";
+                pauseGlyph.Text = paused ? "▶" : showAlternate ? "Ⅱ " + LabPauseKey() : "Ⅱ";
                 pauseGlyph.FontSize = showAlternate ? 15 : 25;
             }
             SetReferenceLessonAction(labFinish, "Результат · " + DisplayLabGesture(LabEndKey()));
             labKeyAid.ToolTip = "Показать или скрыть клавиатуру · " + DisplayLabGesture("F4");
             labHandAid.ToolTip = "Показать или скрыть руки · " + DisplayLabGesture("F7");
-            var guide = state.D("guide").Items("steps").FirstOrDefault();
+            var guide = examMode ? null : state.D("guide").Items("steps").FirstOrDefault();
             var exerciseLayout = state.D("scene").S("layout") == "RU" ? "RU" : "EN";
-            var guideTargets = guide == null ? Enumerable.Empty<Data>() : guide.Items();
+            var guideTargets = guide == null || findingCommand ? Enumerable.Empty<Data>() : guide.Items();
             keyboard.Update(library.Items("keyboard"), exerciseLayout,
-                guideTargets, state.Items("held").Select(key => key.Value()),
-                library.B("showMistakeKey", true) && state.S("feedback") == "error" ? state.S("lastKey") : "",
-                library.B("liveShowKeys"), library.B("liveShowHands"), true,
+                guideTargets, examMode ? Enumerable.Empty<string>() : state.Items("held").Select(key => key.Value()),
+                !examMode && library.B("showMistakeKey", true) && state.S("feedback") == "error" ? state.S("lastKey") : "",
+                !examMode && library.B("liveShowKeys"), !examMode && library.B("liveShowHands"), true,
                 library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"));
             AutomationProperties.SetItemType(labGuide, "Раскладка клавиатуры: " + exerciseLayout);
             labKeyAid.Opacity = library.B("liveShowKeys") ? 1 : .5;
             labHandAid.Opacity = library.B("liveShowHands") ? 1 : .5;
             labMistakeAid.Opacity = library.B("showMistakeKey", true) ? 1 : .5;
             UpdateReferenceGuideVisibility();
-            if (state.B("limitDecisionPending")) ShowLabLimitOverlay(false);
+            if (sceneCompleted || state.B("limitDecisionPending")) ShowLabDecisionOverlay(false);
         }
 
-        private void ShowLabLimitOverlay(bool extensionPause)
+        private void ShowLabDecisionOverlay(bool extensionPause)
         {
-            if (labLimitOverlay != null && ReferenceEquals(center.Content, labLimitOverlay))
+            bool sceneCompleted = state.B("transitionPending");
+            if (labDecisionOverlay != null && ReferenceEquals(center.Content, labDecisionOverlay))
             {
-                labLimitError.Text = state.S("saveError");
+                labDecisionError.Text = state.S("saveError");
                 return;
             }
             RestorePausedLabView();
@@ -535,38 +573,53 @@ namespace TouchTypingStudio
                 pausedLabView.IsHitTestVisible = false;
                 pausedLabView.IsEnabled = false;
                 overlay.Children.Add(pausedLabView);
-                overlay.Children.Add(new Border { Background = Ui.Brush("#C30C1218") });
+                overlay.Children.Add(new Border { Background = sceneCompleted ? Ui.Brush("#380C1218") :
+                    extensionPause ? PauseWash : Ui.Brush("#C30C1218") });
             }
             var card = Stack();
             // The engine latches which limit actually won (a late UI timer
             // repaint must not turn an actions-first outcome into a timeout).
             string cause = state.S("limitReached");
             bool timerReached = cause == "timer" || cause.Length == 0 && state.I("timeLimit") > 0 && state.I("remaining") == 0;
-            var title = Label(extensionPause ? "Миссия на паузе" :
+            var title = Label(sceneCompleted ? "Сценарий завершён" : extensionPause ? "Миссия на паузе" :
                 timerReached ? "Время вышло" : "Лимит действий достигнут", 19, Ink, true);
             title.Focusable = true;
-            AutomationProperties.SetAutomationId(title, extensionPause ? "LabExtensionPause" : "LabLimitChoice");
+            AutomationProperties.SetAutomationId(title, sceneCompleted ? "LabSceneComplete" : extensionPause ? "LabExtensionPause" : "LabLimitChoice");
             card.Children.Add(title);
-            var detail = Label(extensionPause ? "Продолжите с текущего шага или завершите занятие." :
+            string nextTitle = state.S("transitionNextTitle");
+            var detail = Label(sceneCompleted ? state.S("scenario") + (nextTitle.Length == 0 ? "" : "\nДалее — " + nextTitle) :
+                extensionPause ? "Продолжите с текущего шага или завершите занятие." :
                 "Можно завершить занятие сейчас или доделать текущую миссию. Введённый текст останется на месте.", 13, Dim);
             detail.TextWrapping = TextWrapping.Wrap;
             detail.Margin = new Thickness(0, 8, 0, 12);
             card.Children.Add(detail);
-            labLimitError = Label(state.S("saveError"), 13, Error);
-            labLimitError.TextWrapping = TextWrapping.Wrap;
-            card.Children.Add(labLimitError);
+            labDecisionError = Label(state.S("saveError"), 13, Error);
+            labDecisionError.TextWrapping = TextWrapping.Wrap;
+            card.Children.Add(labDecisionError);
             var actions = new WrapPanel();
-            labLimitFinish = ActionButton("Завершить", FinishLab);
-            AutomationProperties.SetAutomationId(labLimitFinish, "LabLimitFinish");
-            labLimitContinue = ActionButton(extensionPause ? "Продолжить" : "Доработать миссию", delegate
+            labDecisionFinish = ActionButton("Завершить", FinishLab);
+            AutomationProperties.SetAutomationId(labDecisionFinish, sceneCompleted ? "LabSceneFinish" : "LabLimitFinish");
+            labDecisionContinue = ActionButton(sceneCompleted ? "Следующий сценарий" : extensionPause ? "Продолжить" : "Доработать миссию", delegate
             {
                 if (Keyboard.Modifiers != ModifierKeys.None) return;
-                if (!extensionPause)
+                if (sceneCompleted)
+                {
+                    var reply = Request("lab-advance-scene");
+                    if (!reply.Exists || reply.B("transitionPending"))
+                    {
+                        labDecisionError.Text = notice.Text;
+                        return;
+                    }
+                    RestorePausedLabView();
+                    RenderLab(reply);
+                    if (!labActive || state.B("limitDecisionPending")) return;
+                }
+                else if (!extensionPause)
                 {
                     var reply = Request("lab-limit-choice", "choice", "continue");
                     if (!reply.Exists)
                     {
-                        labLimitError.Text = notice.Text;
+                        labDecisionError.Text = notice.Text;
                         return;
                     }
                     RenderLab(reply);
@@ -574,20 +627,23 @@ namespace TouchTypingStudio
                 }
                 ResumeLab();
             }, true);
-            AutomationProperties.SetAutomationId(labLimitContinue, "LabLimitContinue");
-            actions.Children.Add(labLimitFinish);
-            actions.Children.Add(labLimitContinue);
+            AutomationProperties.SetAutomationId(labDecisionContinue, sceneCompleted ? "LabSceneContinue" : "LabLimitContinue");
+            actions.Children.Add(labDecisionFinish);
+            actions.Children.Add(labDecisionContinue);
             card.Children.Add(actions);
             var panel = ReferenceLessonPanel(card, new Thickness(24), 14);
             panel.MaxWidth = 470;
             panel.Margin = new Thickness(16);
             panel.HorizontalAlignment = HorizontalAlignment.Center;
-            panel.VerticalAlignment = VerticalAlignment.Center;
+            panel.VerticalAlignment = sceneCompleted ? VerticalAlignment.Bottom : VerticalAlignment.Center;
             overlay.Children.Add(panel);
-            labLimitOverlay = overlay;
+            labDecisionOverlay = overlay;
             center.Content = overlay;
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
-            { if (ReferenceEquals(center.Content, overlay)) title.Focus(); }));
+            {
+                if (!ReferenceEquals(center.Content, overlay)) return;
+                if (sceneCompleted) labDecisionContinue.Focus(); else title.Focus();
+            }));
         }
 
         private string DisplayLabGesture(string raw)
@@ -645,7 +701,7 @@ namespace TouchTypingStudio
             card.Children.Add(detail);
             var retry = ActionButton("Повторить сохранение", FinishLab, true);
             AutomationProperties.SetAutomationId(retry, "LabRetrySave");
-            card.Children.Add(ActionButton("В каталог", BackFromLab, false));
+            card.Children.Add(ActionButton(journeyStep.Exists ? "К плану" : "В каталог", BackFromLab, false));
             card.Children.Add(retry);
             var panel = ReferenceLessonPanel(card, new Thickness(24), 14);
             panel.MaxWidth = 470;
@@ -661,7 +717,8 @@ namespace TouchTypingStudio
         private void FinishLab()
         {
             if (!labActive) return;
-            if (!state.B("finished") || labExplicitFinishPending)
+            string route = state.S("routeKind");
+            if (!InLiveExam && route != "recorded-loop" && (!state.B("finished") || labExplicitFinishPending))
             {
                 // Let the server freeze its clock and decide whether the cap was
                 // reached. The previous UI snapshot can be stale by one tick.
@@ -691,14 +748,20 @@ namespace TouchTypingStudio
             RestorePausedLabView();
             var backdrop = center.Content as FrameworkElement;
             center.Content = null;
-            if (result.Exists) center.Content = BuildLabResult(result, backdrop);
+            if (result.Exists) center.Content = MakeReferenceLabResult(result, backdrop);
             else ReturnToLiveCatalog();
         }
 
         private void BackFromLab()
         {
             LeaveLab();
-            ReturnToLiveCatalog();
+            ReturnToLabSelection();
+        }
+
+        private void ReturnToLabSelection()
+        {
+            if (lastLabRouteKind == "exam") ShowPage(LiveExamPage);
+            else ReturnToLiveCatalog();
         }
 
         private void LeaveLab()
@@ -715,13 +778,10 @@ namespace TouchTypingStudio
         private void RestartLab()
         {
             if (labActive) LeaveLab();
-            StartLabAttempt(lastLabRouteKind == "course" ? "" : lastLabMission, lastLabRouteKind,
-                actionOverride: lastLabRuntimeActions, timeOverride: lastLabRuntimeSeconds, adaptiveGuide: lastLabAdaptiveGuide);
+            StartLabAttempt(lastLabRouteKind == "course" || lastLabRouteKind == "exam" ? "" : lastLabMission, lastLabRouteKind,
+                actionOverride: lastLabRuntimeActions, timeOverride: lastLabRuntimeSeconds, adaptiveGuide: lastLabAdaptiveGuide,
+                examMode: lastLabExam);
         }
 
-        private FrameworkElement BuildLabResult(Data result, FrameworkElement backdrop, bool preview = false)
-        {
-            return MakeReferenceLabResult(result, backdrop, preview);
-        }
     }
 }

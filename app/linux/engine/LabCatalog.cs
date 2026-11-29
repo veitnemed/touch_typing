@@ -151,14 +151,22 @@ internal static partial class LabCatalog
         Apps.Where(app => app != (environment == "windows" ? "ubuntu" : "windows"));
 
     internal static object Catalog(IEnumerable<LiveDraft> drafts, IEnumerable<ShortcutAttempt> history, string layout,
-        bool neutralProject = false, string environment = "ubuntu")
+        bool neutralProject = false, string environment = "ubuntu", IEnumerable<LabSessionRecord> sessions = null)
     {
         var draftRows = (drafts ?? []).Select(d => d.App is "ubuntu" or "windows" or "workday" or "terminal"
             ? (object)new { d.App, d.Level, d.Mission, d.Guidance, d.AdaptiveGuide, desktopProfile = LabScene.DesktopEnvironment(d.DesktopEnvironment) }
             : new { d.App, d.Level, d.Mission, d.Guidance, d.AdaptiveGuide });
+        var examBests = (sessions ?? []).Where(s => s.Mode == "exam" && s.Completed &&
+            LabScene.DesktopEnvironment(s.DesktopEnvironment) == environment)
+            .GroupBy(s => (s.App, s.Level)).ToDictionary(g => g.Key, g => (int?)g.Max(s => s.Solved));
         var profiles = new[] { new { id = "ubuntu", title = "Ubuntu" }, new { id = "windows", title = "Windows 10" } };
         return new {
             desktopProfile = environment, desktopProfiles = profiles,
+            recordedMissions = LiveCourse.Missions.Where(m => m.Id == LiveCourse.RecordedNavigation &&
+                LabScene.MissionEnvironment(m) == environment).Select(m => new { m.Id, m.App, Title = LiveCourse.RecordedNavigationTitle, m.Level }),
+            exams = VisibleApps(environment).SelectMany(app => Enumerable.Range(0, 3).Select(level =>
+                new { app, level, total = LiveExam.Total, required = LiveExam.Required,
+                    bestCorrect = examBests.GetValueOrDefault((app, level)), passed = examBests.GetValueOrDefault((app, level)) >= LiveExam.Required })),
             recommendations = LiveStartingLevel.Recommend(history, layout, environment), drafts = draftRows,
             classes = VisibleApps(environment).Select(app => new {
                 id = app, title = app == "terminal" && environment == "windows" ? "PowerShell" : Title(app), description = app switch {
@@ -171,6 +179,14 @@ internal static partial class LabCatalog
                         "Ubuntu Bash: обновить копию, сверить загрузку, проверить место"
                 },
                 desktopProfile = app is "windows" or "ubuntu" ? app : null,
+                exampleShortcutId = app switch {
+                    "ubuntu" => "tile-left",
+                    "windows" => "win-explorer",
+                    "chrome" => "new-tab",
+                    "code" => "quick-open",
+                    "terminal" => "terminal-search",
+                    _ => environment == "windows" ? "win-switch" : "switch-next"
+                },
                 shortcuts = app == "windows" || app == "workday" && environment == "windows"
                     ? WindowsTasks.Concat(Shortcuts.Where(task => FilesIds.Contains(task.Id)))
                         .Select(task => (task.Id == "file-search-open" ? task with { Keys = "Ctrl+E" } : task).Snapshot())

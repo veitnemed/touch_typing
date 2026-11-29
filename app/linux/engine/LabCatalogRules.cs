@@ -8,6 +8,7 @@ internal static partial class LabCatalog
 {
     internal static bool Available(LabTask task, LabScene scene)
     {
+        if (task.Id.StartsWith("circle-", StringComparison.Ordinal)) return scene.CircleProjectAvailable(task.Action);
         if (task.Id.StartsWith("scm-", StringComparison.Ordinal)) return scene.GitActionAvailable(task.Action);
         if (task.Id.StartsWith("win-", StringComparison.Ordinal)) return scene.WindowsActionAvailable(task.Action);
         if (scene.ChromeTabActionAvailable(task.Action) is bool tabAvailable) return tabAvailable;
@@ -29,7 +30,7 @@ internal static partial class LabCatalog
             "file-next" or "file-prev" => fileList || LabScene.IsFileSearch(window),
             "file-paste" => fileList,
             "file-undo" => window?.App == "code" && window.Focus == "explorer" && scene.CanUndoProjectFile && !scene.ReplayLegacyNotebookActions,
-            "code-clone-command" => scene.BrowserPracticeActive && window?.Focus == "palette" && window.Input.Trim().Equals("Git: Clone", StringComparison.OrdinalIgnoreCase),
+            "code-clone-command" => scene.BrowserPracticeActive && window?.Focus == "palette" && scene.Entries(window).ElementAtOrDefault(window.OptionIndex)?.Path == "code-clone-command",
             "code-clone-confirm" => scene.BrowserPracticeActive && window?.Focus == "clone-url",
             "code-problem-next" or "code-fix-open" or "code-fix-next" or "code-fix-prev" or
             "code-fix-apply" or "code-fix-cancel" => scene.DiagnosticActionAvailable(task.Action),
@@ -63,10 +64,10 @@ internal static partial class LabCatalog
             "move-next" when scene.GnomePractice == "workspaces" => window != null && scene.Workspace + 1 < scene.WorkspaceCount,
             "move-prev" when scene.GnomePractice == "workspaces" => window != null && scene.Workspace > 0,
             "close-window" => window != null,
-            "open-chrome" => window?.App != "chrome",
-            "open-code" => window?.App != "code",
-            "open-terminal" => window?.App != "terminal",
-            "open-files" => window?.App != "files",
+            "open-chrome" => window?.App != "chrome" || scene.GnomeDockUsed,
+            "open-code" => window?.App != "code" || scene.GnomeDockUsed,
+            "open-terminal" => window?.App != "terminal" || scene.GnomeDockUsed,
+            "open-files" => window?.App != "files" || scene.GnomeDockUsed,
             "maximize" => window != null && window.State != "maximized",
             "restore" => window != null && window.State != "normal",
             "tile-left" => window != null && (scene.GnomeWindows || window.State != "left"),
@@ -121,6 +122,12 @@ internal static partial class LabCatalog
 
     internal static LabTask Resolve(string key, IEnumerable<string> held, LabScene scene)
     {
+        if (scene.RecordedNavigation && scene.Active?.App == "code" &&
+            KeyChord.TryParse(LiveCourse.RecordedSidebar.Keys, out var rightPane) && rightPane.Trigger == key && rightPane.FitsModifiers(held))
+            return LiveCourse.RecordedSidebar;
+        foreach (var task in LiveCourse.CircleProjectActions)
+            if (scene.CircleProjectAvailable(task.Action) && KeyChord.TryParse(task.Keys, out var binding) &&
+                binding.Trigger == key && binding.FitsModifiers(held)) return task;
         if (scene.WindowsDesktop)
         {
             var windowsTask = WindowsTasks.Skip(1).Where(task => Available(task, scene)).FirstOrDefault(task =>
@@ -175,7 +182,8 @@ internal static partial class LabCatalog
             if (UbuntuIds.Contains(task.Id) || task.Id is "switch-group-next" or "switch-group-prev") return !scene.WindowsDesktop;
             if (app == "code" && !terminal && task.Id == "restore-tab" && scene.GuideNoteActive && scene.Active.Focus == "body")
                 return true;
-            return context.Contains(task.Id) || terminal && app == "code" && task.Id is "terminal-toggle" or "panel" or "escape";
+            return context.Contains(task.Id) || terminal && app == "code" &&
+                (task.Id is "terminal-toggle" or "panel" or "escape" || scene.RecordedNavigation && task.Id == "palette");
         });
     }
 }

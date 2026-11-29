@@ -1,0 +1,190 @@
+using System;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace TouchTypingStudio
+{
+    internal sealed partial class LiveStudio
+    {
+        // Keep the disabled lesson in place so the exact same tape, position and
+        // hint controls are restored after a pause.
+        private static readonly Brush PauseWash = LivePalette.Paint("#E830353A", "#ECDFE7E4");
+        private Grid practiceSurface, practicePause;
+        private Grid focusPauseSession;
+        private TextBlock labPauseNotice;
+        private IntPtr layoutBeforeDeactivation;
+        private bool sawLayoutPicker;
+        private readonly System.Diagnostics.Stopwatch focusLossTime = new System.Diagnostics.Stopwatch();
+
+        private static bool WindowsKeyHeld()
+        {
+            return ((Native.GetAsyncKeyState(0x5b) | Native.GetAsyncKeyState(0x5c)) & 0x8000) != 0;
+        }
+
+        private static bool NativeLayoutPickerVisible()
+        {
+            return Native.ClassName(Native.GetForegroundWindow()) == "Shell_InputSwitchTopLevelWindow";
+        }
+
+        private bool WindowsOwnsGesture(string key)
+        {
+            if (labActive || systemTypingCapture != null) return false;
+            if (page == HotkeysPage && !LayoutStep && state.B("ownsSuper")) return false;
+            if (page == TypingPage && (TypingWantsPhysical("LSuper") || TypingWantsPhysical("RSuper"))) return false;
+            // Ordinary practice does not own Win. Its release can go to the input
+            // picker, so forwarding its prefix could leave the lesson holding Win.
+            return key == "LSuper" || key == "RSuper" || WindowsKeyHeld() ||
+                (Keyboard.Modifiers & ModifierKeys.Windows) != 0;
+        }
+
+        private void PauseOnDeactivation()
+        {
+            if (labActive) { labDecisionArmedButton = null; PauseLab(); return; }
+            if (!active || paused || (page == HotkeysPage && LayoutStep)) return;
+            if (systemTypingCapture != null) { PauseSession(); return; }
+            // The Windows input picker may temporarily take the foreground. Stop the
+            // clock and reset physical keys immediately, then classify the focus change.
+            layoutBeforeDeactivation = KeyboardLayout(0);
+            sawLayoutPicker = NativeLayoutPickerVisible() ||
+                (WindowsKeyHeld() && (Native.GetAsyncKeyState(0x20) & 0x8000) != 0);
+            focusLossTime.Restart();
+            if (!Request("practice-hold", "scope", page == TypingPage ? "typing" : "shortcuts").Exists)
+            {
+                PauseSession();
+                return;
+            }
+            focusPauseSession = practiceSurface;
+            paused = true;
+            pressed.Clear();
+            typingSuppressText = false;
+        }
+
+        private void ResolveFocusPause(bool returning)
+        {
+            if (focusPauseSession == null) return;
+            if (active && paused && focusPauseSession == practiceSurface)
+            {
+                bool pickerVisible = NativeLayoutPickerVisible();
+                sawLayoutPicker |= pickerVisible;
+                if (!returning && (pickerVisible || WindowsKeyHeld() ||
+                    focusLossTime.ElapsedMilliseconds < 450)) return;
+                bool switched = returning && (sawLayoutPicker || KeyboardLayout(0) != layoutBeforeDeactivation);
+                if (switched) TogglePause();
+                if (paused) PauseSession();
+            }
+            focusPauseSession = null;
+        }
+        private FrameworkElement practiceBody;
+        private Button practiceResume, practiceFinish, armedPauseAction;
+        private Key armedPauseKey;
+
+        private static Button PauseAction(string title, Action action, string id, bool primary = false)
+        {
+            var button = ReferenceButton(action, 8);
+            button.Content = ReferenceLabel(title, 14, primary ? PrimaryInk : ReferenceText, primary);
+            button.Padding = new Thickness(10, 3, 10, 3);
+            button.MinHeight = primary ? 39 : 29;
+            button.Background = primary ? PrimaryFill : Brushes.Transparent;
+            button.BorderBrush = primary ? PrimaryFill : Brushes.Transparent;
+            if (primary) button.ToolTip = "Продолжить · Пробел";
+            AutomationProperties.SetAutomationId(button, id);
+            AutomationProperties.SetName(button, title);
+            return button;
+        }
+
+        private static Border BuildPausePanel(string titleId, string destination, Button resume, TextBlock notice,
+                                              params Button[] secondary)
+        {
+            var content = Stack();
+            KeyboardNavigation.SetTabNavigation(content, KeyboardNavigationMode.Cycle);
+            var title = ReferenceLabel("Пауза", 25, ReferenceText, true);
+            title.TextAlignment = TextAlignment.Center;
+            AutomationProperties.SetAutomationId(title, titleId);
+            content.Children.Add(title);
+            var hint = ReferenceLabel("Пробел — продолжить  ·  Esc — " + destination, 13, ReferenceMuted, false);
+            hint.TextAlignment = TextAlignment.Center;
+            hint.Margin = new Thickness(0, 3, 0, 13);
+            content.Children.Add(hint);
+            if (notice != null) content.Children.Add(notice);
+            content.Children.Add(resume);
+            var actions = Stack(true);
+            actions.Margin = new Thickness(0, 10, 0, 0);
+            actions.HorizontalAlignment = HorizontalAlignment.Center;
+            foreach (var button in secondary) actions.Children.Add(button);
+            content.Children.Add(actions);
+            var panel = ReferenceLessonPanel(content, new Thickness(20), 15);
+            panel.Width = 360;
+            panel.HorizontalAlignment = HorizontalAlignment.Center;
+            panel.VerticalAlignment = VerticalAlignment.Center;
+            return panel;
+        }
+
+        private FrameworkElement BuildLabPause(FrameworkElement backdrop)
+        {
+            var overlay = new Grid { Background = Night };
+            if (backdrop != null)
+            {
+                backdrop.IsHitTestVisible = false;
+                backdrop.IsEnabled = false;
+                overlay.Children.Add(backdrop);
+            }
+            overlay.Children.Add(new Border { Background = PauseWash });
+            labPauseNotice = ReferenceLabel("", 13, ReferenceMuted, false);
+            labPauseNotice.Visibility = Visibility.Collapsed;
+            labPauseNotice.Margin = new Thickness(0, 0, 0, 10);
+            bool inPlan = journeyStep.Exists;
+            bool isExam = state.S("routeKind") == "exam";
+            var resume = PauseAction("Продолжить", ResumeLab, "LabPauseContinue", true);
+            var back = PauseAction(inPlan ? "К плану" : isExam ? "К экзаменам" : "В каталог", BackFromLab, "LabPauseBack");
+            var restart = PauseAction("Начать сначала", RestartLab, "LabPauseRestart");
+            var finish = PauseAction("Завершить", FinishLab, "LabPauseFinish");
+            overlay.Children.Add(BuildPausePanel("LabPauseResult", inPlan ? "к плану" : isExam ? "к экзаменам" : "в каталог",
+                resume, labPauseNotice, back, restart, finish));
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
+            { if (ReferenceEquals(center.Content, overlay)) resume.Focus(); }));
+            return overlay;
+        }
+
+        private void ShowPracticePause()
+        {
+            if (practicePause != null || practiceSurface == null) return;
+            practiceBody.IsEnabled = false;
+            practicePause = new Grid { Background = PauseWash };
+            AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
+            practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
+            practiceFinish = PauseAction("Завершить", FinishSession, "PracticePauseFinish");
+            practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", journeyStep.Exists ? "к плану" : "в каталог",
+                practiceResume, null, practiceFinish));
+            practiceSurface.Children.Add(practicePause);
+            practiceResume.Focus();
+        }
+
+        private void DismissPracticePause()
+        {
+            if (practicePause == null) return;
+            practiceSurface.Children.Remove(practicePause);
+            practicePause = null;
+            armedPauseAction = practiceResume = practiceFinish = null;
+            practiceBody.IsEnabled = true;
+            practiceBody.Focus();
+        }
+
+        private void HandlePracticePauseKey(KeyEventArgs e, Key input, string key)
+        {
+            var mods = Keyboard.Modifiers;
+            if (input == Key.Tab && (mods == ModifierKeys.None || mods == ModifierKeys.Shift)) return;
+            e.Handled = true;
+            if (mods != ModifierKeys.None || e.IsRepeat) return;
+            if (input == Key.Escape) { EndPracticeSession(false); return; }
+            if (key == EndKey()) { FinishSession(); return; }
+            if (key == PracticePauseAlternate()) { TogglePause(); return; }
+            if (input != Key.Enter && input != Key.Space) return;
+            armedPauseAction = Keyboard.FocusedElement == practiceFinish ? practiceFinish : practiceResume;
+            armedPauseKey = input;
+        }
+    }
+}

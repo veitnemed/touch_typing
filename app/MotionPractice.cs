@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace TouchTypingStudio
@@ -41,7 +42,9 @@ namespace TouchTypingStudio
                 intro.Text, Sequence(active, previous, 41, MixLength),
                 Sequence(active, previous, 61, MixLength), Sequence(active, previous, 73, MixLength)
             };
-            return Make(id, title, KeysLabel(active), skill, rounds, intro);
+            var lesson = Make(id, title, KeysLabel(active), skill, rounds, intro);
+            lesson.PracticeRound = (r, variant) => DrillKeys(groups, previous, r, variant == 0);
+            return lesson;
         }
 
         private static Lesson Plus()
@@ -103,7 +106,28 @@ namespace TouchTypingStudio
         private static Lesson Make(string id, string title, string focus, string skill, string[] rounds, OpeningSequence intro)
         {
             return new Lesson(id, title, skill, "Упражнения на движение пальцев и клавиши Python.", focus,
-                Layout.English, rounds) { Opening = intro.Stages, CheckRounds = 2 };
+                Layout.English, rounds) { Opening = intro.Stages, CheckRounds = 2,
+                PracticeRound = (r, variant) => id == "plus-motion" ? Sequence("6+", "dfjk", r.Next(), MixLength) :
+                    string.Join("\n", Enumerable.Range(0, 12).Select(n => {
+                        var left = "dfjk"[r.Next(4)];
+                        string value = new string('6', r.Next(1, 4));
+                        if (r.Next(2) == 0) value += " + " + new string('6', r.Next(1, 3));
+                        if (id == "backspace-motion") value = value.Insert(r.Next(value.Length + 1), "6" + CodeText.Erase);
+                        return left + " = " + value;
+                    })) };
+        }
+
+        private static string DrillKeys(string groups, string previous, Random random, bool opening)
+        {
+            var active = "";
+            var parts = new List<string>();
+            foreach (var group in groups.Split('|'))
+            {
+                if (opening) parts.Add(Sequence(group, active, random.Next(), IntroLength, true));
+                active += group;
+            }
+            parts.Add(Sequence(active, previous, random.Next(), MixLength));
+            return string.Join(" ", parts);
         }
 
         public static Lesson Prepare(Lesson course, string newGroups, string previous)
@@ -118,6 +142,11 @@ namespace TouchTypingStudio
             course.Rounds[0] = intro.Text;
             course.Opening = intro.Stages;
             course.PreviousIntroRounds = LegacyIntroCount(newGroups, previous);
+            var exercise = course.PracticeRound;
+            if (exercise != null)
+                course.PracticeRound = (r, variant) => variant == 0 ?
+                    DrillKeys(newGroups, previous, r, true) + (course.Language == Layout.Russian ? " " : "\n\n") + exercise(r, variant) :
+                    exercise(r, variant);
             return course;
         }
 

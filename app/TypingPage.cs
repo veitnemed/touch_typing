@@ -16,9 +16,12 @@ namespace TouchTypingStudio
     {
         private readonly StudioWindow owner;
         private readonly ProfileStore store;
+        private readonly Random lessonRandom = new Random();
         private StudioProfile profile;
         private Lesson lesson;
         private TypingAttempt attempt;
+        private bool awaitingFirstInput;
+        private bool AcceptsInput { get { return awaitingFirstInput || attempt.Running; } }
         private int variant;
         private string name, source, skill;
         private bool reviewMode;
@@ -234,9 +237,8 @@ namespace TouchTypingStudio
         {
             int index = fromCampaign ? TrainingProgress.Variant(chosen, profile) : chosen.NextRound(profile);
             var saved = profile.FindDraft(chosen.Id);
-            if (saved != null && saved.Variant < chosen.Rounds.Length && saved.Variant >= 0 && chosen.Rounds[saved.Variant] == saved.Target)
-                index = saved.Variant;
-            Set(chosen, index, chosen.Rounds[index], null, saved, fromCampaign: fromCampaign);
+            string text = chosen.PracticeText(lessonRandom, ref index, saved);
+            Set(chosen, index, text, null, saved, fromCampaign: fromCampaign);
         }
 
         public void ChooseExercise(Exercise selected)
@@ -260,6 +262,7 @@ namespace TouchTypingStudio
             campaign = fromCampaign;
             exercise = activity;
             failed = false;
+            awaitingFirstInput = false;
             attempt = Adaptive == null ? new TypingAttempt(text, draft) : Adaptive.Attempt;
             last = wrong = down = Key.None;
             status.Text = "";
@@ -310,7 +313,7 @@ namespace TouchTypingStudio
 
         private void Start()
         {
-            if (attempt.Running)
+            if (AcceptsInput)
             {
                 if (Adaptive != null) StopContinuous();
                 else { PauseForFocusLoss(); FocusPractice(); }
@@ -318,10 +321,12 @@ namespace TouchTypingStudio
             }
             profile = store.Read();
             if (Done) Repeat();
-            attempt.Start();
+            awaitingFirstInput = attempt.Position == 0 && attempt.Errors == 0 && attempt.Seconds == 0 &&
+                (Adaptive == null || Adaptive.Inputs == 0);
+            if (!awaitingFirstInput) attempt.Start();
             if (!IsIndependent) attempt.ShowGuidance();
             lastSave = DateTime.UtcNow;
-            status.Text = "";
+            status.Text = awaitingFirstInput ? "Отсчёт начнётся с первой клавиши задания" : "";
             ScrollToTop();
             tape.Focus();
             Render(false);
@@ -329,7 +334,8 @@ namespace TouchTypingStudio
 
         public void PauseForFocusLoss()
         {
-            if (attempt == null || !attempt.Running) return;
+            if (attempt == null || !AcceptsInput) return;
+            awaitingFirstInput = false;
             attempt.Pause();
             down = Key.None;
             status.Text = "";
@@ -356,7 +362,9 @@ namespace TouchTypingStudio
             }
             if (exercise != null && exercise.Kind == ExerciseKind.Ghost)
                 exercise.Ghost = TrainingProgress.Best(profile, exercise.Task, true, true);
-            Set(lesson, variant, attempt.Target, name, null, reviewMode, campaign, exercise);
+            string text = attempt.Finished && lesson != null && lesson.PracticeRound != null
+                ? lesson.PracticeRound(lessonRandom, variant) : attempt.Target;
+            Set(lesson, variant, text, name, null, reviewMode, campaign, exercise);
             SaveDraft(true);
             FocusPractice();
         }
@@ -484,7 +492,7 @@ namespace TouchTypingStudio
             {
                 RenderKeyboard();
             }
-            if (attempt.Running)
+            if (AcceptsInput)
             {
                 UpdateStats();
                 if (DateTime.UtcNow - lastSave > TimeSpan.FromSeconds(8) &&
@@ -502,7 +510,7 @@ namespace TouchTypingStudio
             if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.R)
             {
                 // Ctrl+R is available in pauses. It cannot erase an active round.
-                if (!attempt.Running) Repeat();
+                if (!AcceptsInput) Repeat();
                 e.Handled = true;
                 return;
             }
@@ -557,7 +565,7 @@ namespace TouchTypingStudio
                 return;
             }
             if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) != 0) return;
-            if (!attempt.Running)
+            if (!AcceptsInput)
             {
                 if (key == Key.Space && !e.IsRepeat)
                 {
@@ -597,12 +605,18 @@ namespace TouchTypingStudio
         private void ReceiveComposition(object sender, TextCompositionEventArgs e)
         {
             e.Handled = true;
-            if (!attempt.Running || heldRepeat || string.IsNullOrEmpty(e.Text)) return;
+            if (!AcceptsInput || heldRepeat || string.IsNullOrEmpty(e.Text)) return;
             if (e.Text.Length == 1) Receive(e.Text[0], down);
         }
 
         private void Receive(char input, Key physical)
         {
+            if (awaitingFirstInput)
+            {
+                if (input == CodeText.Erase) return;
+                awaitingFirstInput = false;
+                attempt.Start();
+            }
             char expected = attempt.Expected;
             var desired = TypingKeyboard.Hint(expected, PreferredLayout());
             var fragment = attempt;
@@ -664,6 +678,7 @@ namespace TouchTypingStudio
                 int oldXp = TrainingProgress.Xp(p);
                 if (!reviewMode && exercise == null) p.SaveDraft(lesson == null ? "custom" : lesson.Id, null);
                 if (region != null && region.Id == "python") p.PythonLesson = lesson.Id;
+                JourneyRecords.RecordTyping(p, item);
                 p.Results.Add(item);
                 if (p.Results.Count > 500) p.Results.RemoveRange(0, p.Results.Count - 500);
                 TrainingProgress.SaveMotor(p, attempt, item.Independent, item.Date, item.Task);
@@ -718,10 +733,10 @@ namespace TouchTypingStudio
             progress.Maximum = attempt.Target.Length;
             progress.Value = attempt.Position;
             clock.Visibility = progress.Visibility = Adaptive == null ? Visibility.Visible : Visibility.Collapsed;
-            start.Content = attempt.Running ? (Adaptive == null ? "Пауза · Esc" : "Результат · Esc") :
+            start.Content = AcceptsInput ? (Adaptive == null ? "Пауза · Esc" : "Результат · Esc") :
                 Done ? "Повторить" : attempt.Position > 0 ? "Продолжить" : "Начать";
-            start.Focusable = Adaptive == null || !attempt.Running;
-            keyboardToggle.Focusable = Adaptive == null || !attempt.Running;
+            start.Focusable = Adaptive == null || !AcceptsInput;
+            keyboardToggle.Focusable = Adaptive == null || !AcceptsInput;
             next.IsEnabled = reviewMode || (Done && (exercise != null || lesson != null && TrainingProgress.Pass(profile, attempt.Accuracy)));
             next.Content = reviewMode ? "К упражнению · Enter" : exercise == null ? "Дальше · Enter" :
                 exercise.DrillLevel != null ? "Новый раунд · Enter" :
@@ -732,12 +747,12 @@ namespace TouchTypingStudio
             review.Visibility = Done && attempt.Errors > 0 && (exercise == null || exercise.Kind != ExerciseKind.Memory) ? Visibility.Visible : Visibility.Collapsed;
             transfer.Visibility = attempt.Finished && exercise != null && exercise.Kind == ExerciseKind.Python ? Visibility.Visible : Visibility.Collapsed;
             chooseDrill.Visibility = Done && exercise != null && exercise.DrillLevel != null ? Visibility.Visible : Visibility.Collapsed;
-            actions.Visibility = Done || reviewMode && !attempt.Running ? Visibility.Visible : Visibility.Collapsed;
+            actions.Visibility = Done || reviewMode && !AcceptsInput ? Visibility.Visible : Visibility.Collapsed;
             if (Adaptive != null) UpdateAdaptiveNote();
             else
             {
                 modeNote.Text = exercise == null ? "" : exercise.Instruction;
-                modeNote.Visibility = !string.IsNullOrEmpty(modeNote.Text) && !attempt.Running && !Done ? Visibility.Visible : Visibility.Collapsed;
+                modeNote.Visibility = !string.IsNullOrEmpty(modeNote.Text) && !AcceptsInput && !Done ? Visibility.Visible : Visibility.Collapsed;
             }
             ghostProgress.Maximum = attempt.Target.Length;
             ghostProgress.Visibility = ghostNote.Visibility = exercise != null && exercise.Ghost != null ? Visibility.Visible : Visibility.Collapsed;
@@ -812,7 +827,7 @@ namespace TouchTypingStudio
         private void UpdateAdaptiveNote()
         {
             modeNote.Text = Adaptive.AutoAdvance ? "Сложность подстраивается во время набора." : "";
-            modeNote.Visibility = !attempt.Running && modeNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            modeNote.Visibility = !AcceptsInput && modeNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private static string Spoken(char c)
@@ -871,7 +886,7 @@ namespace TouchTypingStudio
             keyboard.Height = showKeys ? Math.Max(145, Math.Min(242, available - (attempt.HasRepairs ? 348 : 316))) : 111;
             keyboard.Visibility = showKeys || showHands ? Visibility.Visible : Visibility.Collapsed;
             Layout drawn = lastLayout;
-            if (expected != null && (!attempt.Running || lastLayout == Layout.Other)) drawn = expected.Layout;
+            if (expected != null && (!AcceptsInput || lastLayout == Layout.Other)) drawn = expected.Layout;
             keyboard.Update(drawn, faded ? null : expected, last, wrong, !faded && tab, caps, showKeys, showHands);
         }
 

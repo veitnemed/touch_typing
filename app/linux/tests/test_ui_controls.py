@@ -41,7 +41,7 @@ class ControlsTest(LabWindowTest):
     def click(self, label):
         controls = [widget for widget in self.widgets(self.window)
                     if isinstance(widget, Gtk.Button) and widget.get_visible()
-                    and widget.get_sensitive() and widget.get_label() == label]
+                    and widget.is_sensitive() and widget.get_label() == label]
         assert len(controls) == 1, (label, len(controls), self.trace)
         self.mark("activate " + label)
         controls[0].grab_focus()
@@ -131,7 +131,7 @@ class ControlsTest(LabWindowTest):
                 for _ in range(60):yield
                 assert self.lab.state["paused"] and self.lab.state["seconds"] == 0
                 assert not self.lab.waiting_capture and self.lab.surface is None
-                assert "отклонён" in self.lab.status.get_label()
+                assert "отклонён" in self.lab.pause_notice
                 yield from self.finish_live()
                 assert self.lab.result
                 self.mark("PASS denial leaves task unscored and capture released")
@@ -176,8 +176,8 @@ class ControlsTest(LabWindowTest):
             assert self.lab.state["paused"]
             self.mark("resume rejects a modifier held before capture")
             key(29, True);yield
-            yield from self.click(self.lab.pause.get_label())
-            assert self.lab.state["paused"] and "Отпустите" in self.lab.status.get_label()
+            yield from self.click("Продолжить")
+            assert self.lab.state["paused"] and "Отпустите" in self.lab.pause_notice
             key(29, False);yield
             key(28, True);yield
             key(28, False);yield
@@ -196,7 +196,7 @@ class ControlsTest(LabWindowTest):
             probe.destroy()
             self.window.present()
             for _ in range(30):yield
-            yield from self.click(self.lab.pause.get_label())
+            yield from self.click("Продолжить")
             for _ in range(50):
                 if not self.lab.state["paused"]:break
                 yield

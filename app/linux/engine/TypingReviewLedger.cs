@@ -32,13 +32,18 @@ internal static class TypingReviewLedger
             Find(p, sourceId) != null) return;
         var m = misses.Where(item => item.Count > 0).ToArray();
         if (m.Length == 0) return; // Do not invent per-key data for an old/aggregate-only result.
-        p.TypingReviews.Add(new TypingReviewTicket { SourceId = sourceId, Title = title, Weights = TypingReviewPlan.Save(m),
+        p.TypingReviews.Add(new TypingReviewTicket { SourceId = sourceId, SourceMode = result.Task, Title = title, Weights = TypingReviewPlan.Save(m),
             SystemCapture = m.Any(x => x.Kind == "command" && Gesture.TryParse(x.Value, out var g) && g.Chords.Any(c => c.UsesSystem)) });
     }
+
+    internal static string SourceMode(StudioProfile p, TypingReviewTicket t) =>
+        t?.SourceMode ?? (t == null ? null : p.Results.LastOrDefault(r => r.PracticeAttemptId == t.SourceId)?.Task ??
+            MixedTypingRun.Modes.FirstOrDefault(mode => mode.Value == t.Title).Key);
 
     internal static TypingReviewTicket Open(StudioProfile p, string id)
     {
         var t = Find(p, id) ?? throw new ArgumentException("Для этой попытки нет работы над ошибками.");
+        t.SourceMode ??= SourceMode(p, t);
         if (t.Completed) throw new ArgumentException("Работа над ошибками этой попытки уже завершена.");
         if (string.IsNullOrEmpty(t.Plan))
         {
@@ -66,9 +71,11 @@ internal static class TypingReviewLedger
         t.Plan = null;
         t.Mistakes = TypingReviewPlan.Save(reviewMisses); // final report, not a resumable deck
         TypingModeRecords.PreserveHistory(p);
-        p.Results.Add(new TypingResult { Lesson = "Работа над ошибками · " + t.Title,
+        var result = new TypingResult { Lesson = "Работа над ошибками · " + t.Title,
             Activity = "TypingMistakeReview", Task = "mistake-review", ReviewOf = id,
-            Date = DateTime.Now, Count = position, Errors = errors, Seconds = seconds, Completed = true });
+            Date = DateTime.Now, Count = position, Errors = errors, Seconds = seconds, Completed = true };
+        JourneyRecords.RecordTyping(p, result);
+        p.Results.Add(result);
         if (p.Results.Count > 500) p.Results.RemoveRange(0, p.Results.Count - 500);
         return true;
     }
@@ -81,10 +88,15 @@ internal static class TypingReviewLedger
         var ticket = Find(p, isReview ? row.ReviewOf : id);
         string evidence = isReview ? ticket?.Mistakes : ticket?.Weights;
         var counts = string.IsNullOrEmpty(evidence) ? Array.Empty<ReviewMiss>() : TypingReviewPlan.Load<ReviewMiss[]>(evidence);
-        return new { state = new { title = row.Lesson, count = row.Count, errors = row.Errors, seconds = (int)row.Seconds,
+        var exam = TypingExams.Find(row.Task);
+        bool isExam = row.IsExam || exam != null;
+        return new { state = new { title = row.Lesson, mode = row.Task, sourceMode = isReview ? SourceMode(p, ticket) : row.Task,
+            count = row.Count, errors = row.Errors, seconds = (int)row.Seconds,
+            isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed, requiredAccuracy = exam?.RequiredAccuracy ?? 0,
+            progressDone = row.Count, progressTotal = isExam && row.Completed ? (int?)row.Count : null,
             cpm = row.Speed, accuracy = row.Accuracy, accuracyLabel = TypingPrecision.Label(row.Count, row.Errors), attemptId = id, isReview, isHistory = true,
             reviewRequiresCapture = !isReview && ticket is { Completed: false, SystemCapture: true },
-            reviewAvailable = !isReview && ticket is { Completed: false }, finished = row.Completed,
+            reviewAvailable = !isReview && !isExam && ticket is { Completed: false }, finished = row.Completed || row.ExamFailed,
             topMistakes = counts.GroupBy(m => new TypingAtom(m.Kind, m.Value, m.Layout).LabelFor(windows)).Select(g => new { key = g.Key, count = g.Sum(m => m.Count) })
                 .OrderByDescending(m => m.count).ThenBy(m => m.key, StringComparer.Ordinal).ToArray() }, series = Array.Empty<object>() };
     }
@@ -99,7 +111,7 @@ internal static class TypingReviewLedger
                 // A corrupt corrective draft must not break startup or the rest of the catalog.
                 var deck = TypingReviewPlan.ReadDeck(t.Plan);
                 if (t.Position < 0 || t.Position >= deck.Units.Length) continue;
-                drafts.Add(new { sourceId = t.SourceId, title = t.Title, reviewRequiresCapture = t.SystemCapture, position = t.Position, total = deck.Units.Length });
+                drafts.Add(new { sourceId = t.SourceId, sourceMode = SourceMode(p, t), title = t.Title, reviewRequiresCapture = t.SystemCapture, position = t.Position, total = deck.Units.Length });
             }
             catch (Exception ex) when (ex is ArgumentException or System.Text.Json.JsonException) { }
         }

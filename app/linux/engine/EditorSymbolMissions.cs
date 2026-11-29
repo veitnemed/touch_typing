@@ -32,6 +32,21 @@ internal sealed partial class LabScene
             Terminal.StoreFile(file.Item1, file.Item2);
             originalFiles[file.Item1] = file.Item2;
         }
+        Terminal.CreateFolder(SymbolProject + "/tests");
+        foreach (var (name, body) in new[] {
+            ("README.md", "# symbol-lab\nНормализация сигналов и контрольные примеры.\n"),
+            ("pyproject.toml", "[project]\nname = \"symbol-lab\"\nversion = \"0.1.0\"\n"),
+            ("tests/test_signal_ops.py", "from signal_ops import fallback\n\ndef test_default_sample():\n    assert fallback() == 0\n")
+        })
+        {
+            string path = SymbolProject + "/" + name;
+            Terminal.StoreFile(path, body); originalFiles[path] = body;
+        }
+        if (!RecordedNavigation)
+        {
+            foreach (string path in new[] { SymbolModule, SymbolDecoy, SymbolProject + "/tests/test_signal_ops.py", SymbolProject + "/README.md" })
+                OpenDocument(path);
+        }
         OpenDocument(SymbolMain);
         Active.Cursor = main.IndexOf("normalize(12)", StringComparison.Ordinal) + 2;
     }
