@@ -34,6 +34,12 @@ internal static partial class LiveUiSmoke
             total = TypingNumbers()[1];
             Check(first >= 350 && first <= 550 && total-first >= 350 && total-first <= 550, "both cycle lengths set at start");
             Key("1"); Check(TypingNumbers()[0] == 0, "wrong character did not advance accepted progress");
+            Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong character shows its own pause surface");
+            Key("Space");
+            Check(Visible("TypingRecoveryCountdown") && TypingNumbers()[0] == 0, "early Space cannot continue or type");
+            CaptureReferenceFrame("typing-error-pause");
+            ResumeAfterTypingError();
+            Check(TypingNumbers()[0] == 0, "Space acknowledges and leaves the expected character in place");
             ReachTyping(first); Check(TypingNumbers()[1] == total, "whole-session denominator at cycle boundary");
             CaptureReferenceFrame("02-cycle-boundary");
             ReachTyping(first + 1); CaptureReferenceFrame("03-next-character");

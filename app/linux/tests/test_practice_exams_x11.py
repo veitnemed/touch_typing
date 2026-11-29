@@ -13,6 +13,8 @@ class ExamWindow(NativeMixed):
             yield from self.chord(key)
             assert self.state["examStepErrors"] == errors, self.state
             assert self.state["examHintsUsed"] == hints_used + (errors == 3), self.state
+            if self.workout == "typing":
+                yield from self.resume_after_error()
 
     def exercise(self):
         self.focus_window()

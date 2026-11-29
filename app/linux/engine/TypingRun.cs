@@ -18,6 +18,7 @@ internal sealed partial class TypingRun
     private readonly Lesson lesson;
     private readonly TypingExam exam;
     private readonly ExamHintBudget examBudget;
+    private readonly TypingErrorPause errorPause;
     internal bool IsExam => examBudget != null;
     private readonly bool curriculumLesson;
     private readonly int variant;
@@ -42,7 +43,7 @@ internal sealed partial class TypingRun
     internal bool Finished => CompletedPlan || examBudget?.Failed == true || (timeLimit > 0 && Snapshot.Seconds >= timeLimit);
     private ContinuousTypingSnapshot Snapshot => classic?.Snapshot() ?? continuous.Snapshot();
     internal bool CanSave => !saved && (!IsExam || Finished) && (Snapshot.Count > 0 || Snapshot.Errors > 0);
-    internal bool IsRunning => !saved && !paused && !Finished;
+    internal bool IsRunning => !saved && !paused && !Finished && errorPause?.Pending != true;
     internal bool HasFiniteDraft => !IsExam && classic != null && !Finished && !saved && (classic.Count != 0 || classic.MistakeCounts.Count > 0);
     internal bool IsSaved => saved;
     private static readonly (string Id, string Title)[] PrimaryModes =
@@ -79,8 +80,9 @@ internal sealed partial class TypingRun
     };
 
     internal TypingRun(string mode, int level, int requestedRound, int seconds, StudioProfile profile, Random random,
-        int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false)
+        int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, bool pauseOnError = false)
     {
+        if (pauseOnError) errorPause = new TypingErrorPause();
         tag = mode;
         exam = TypingExams.Find(mode);
         if (examMode || exam != null)
@@ -238,15 +240,25 @@ internal sealed partial class TypingRun
             if (LastCorrect) examBudget.Advance();
             else examBudget.Reject();
         }
+        if (!LastCorrect && errorPause != null)
+        {
+            Attempt.Pause();
+            if (!Finished) errorPause.Start();
+        }
         if (Finished) Attempt.Pause();
     }
 
-    internal void Pause() { paused = true; Attempt.Pause(); }
+    internal void Pause() { paused = true; errorPause?.Disarm(); Attempt.Pause(); }
     internal void Resume()
     {
         if (saved || Finished) return;
         paused = false;
-        if (!waitingForInput) Attempt.Start();
+        if (!waitingForInput && errorPause?.Pending != true) Attempt.Start();
+    }
+
+    internal void RecoverySpace(bool pressed, bool unmodified)
+    {
+        if (!paused && !saved && !Finished && errorPause?.Space(pressed, unmodified) == true) Resume();
     }
 
     internal void Save(StudioProfile profile)
@@ -323,10 +335,11 @@ internal sealed partial class TypingRun
     {
         if (!HasFiniteDraft) return null;
         return JsonSerializer.Serialize(new ClassicRunCheckpoint("classic-v1", AttemptId, tag, title, source, level, variant,
-            timeLimit, kind.ToString(), classic.Cycle, CycleCount, classic.Count, classic.Total, classic.Checkpoint(), recordMaterial, generatedRoundLength), DraftJson);
+            timeLimit, kind.ToString(), classic.Cycle, CycleCount, classic.Count, classic.Total, classic.Checkpoint(),
+            recordMaterial, generatedRoundLength, errorPause?.SavedDeadline ?? 0), DraftJson);
     }
 
-    internal static TypingRun Continue(string saved)
+    internal static TypingRun Continue(string saved, bool pauseOnError = false)
     {
         if (string.IsNullOrEmpty(saved) || saved.Length > MaxLessonDraftLength) throw ClassicTypingPlan.InvalidDraft();
         try
@@ -336,13 +349,14 @@ internal sealed partial class TypingRun
                 string.IsNullOrEmpty(d.Title) || d.TimeLimit is < 0 or > 3600 || d.Level is < 0 or > 2 ||
                 (saved.Length > MaxClassicDraftLength && !HasAuthoredCycleBounds(d.Mode)))
                 throw ClassicTypingPlan.InvalidDraft();
-            return new TypingRun(d);
+            return new TypingRun(d, pauseOnError);
         }
         catch (JsonException) { throw ClassicTypingPlan.InvalidDraft(); }
     }
 
-    private TypingRun(ClassicRunCheckpoint d)
+    private TypingRun(ClassicRunCheckpoint d, bool pauseOnError)
     {
+        if (pauseOnError) errorPause = new TypingErrorPause(d.ErrorPauseUntil);
         if (!Enum.TryParse<ContinuousKind>(d.Kind, out kind) || !Enum.IsDefined(kind)) throw ClassicTypingPlan.InvalidDraft();
         tag = d.Mode; title = d.Title; source = d.Source; level = d.Level; AttemptId = d.Id;
         recordMaterial = d.RecordMaterial;
@@ -446,6 +460,7 @@ internal sealed partial class TypingRun
             cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5), seconds = (int)score.Seconds, timeLimit,
             topMistakes = score.TopMistakes.Select(item => new { key = CodeText.Display(item.Key), count = item.Value }),
             running = IsRunning, waitingForInput, finished = Finished, correct = LastCorrect, weak = continuous?.Focus,
+            errorPause = saved || Finished ? null : errorPause?.Snapshot(),
             lesson = lesson?.Id, round = continuous?.OrderedRound >= 0 ? continuous.OrderedRound + 1 : variant + 1,
             rounds = lesson?.Rounds.Length ?? 0
         };

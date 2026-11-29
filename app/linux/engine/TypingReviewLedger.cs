@@ -55,13 +55,15 @@ internal static class TypingReviewLedger
     }
 
     internal static bool Update(StudioProfile p, string id, int revision,
-        int position, int errors, double seconds, IEnumerable<ReviewMiss> reviewMisses, bool complete, int total)
+        int position, int errors, double seconds, IEnumerable<ReviewMiss> reviewMisses, bool complete, int total,
+        long errorPauseUntil = 0)
     {
         var t = Find(p, id);
         if (t == null || t.Completed || t.Revision != revision) return false;
         if (position < t.Position || position > total || errors < t.Errors || !double.IsFinite(seconds) ||
               seconds < t.Seconds || complete != (position == total)) return false;
         t.Position = position; t.Errors = errors; t.Seconds = seconds; t.Revision++;
+        t.ErrorPauseUntil = errorPauseUntil;
         if (!complete)
         {
             t.Mistakes = TypingReviewPlan.Save(reviewMisses);

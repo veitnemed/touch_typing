@@ -770,6 +770,23 @@ window.reference-light .pause-notice { background: #e7efea; }
 window.reference-light .practice-pause-panel .pause-actions button { color: #34574b; }
 window.reference-light .practice-pause-panel .pause-actions button:hover { background: #e2eee7; color: #1b3e32; }
 window.reference-light .practice-pause-panel .pause-actions button:focus-visible { outline-color: #285e4b; }
+.typing-recovery-layer { background: alpha(#0d171e, .80); }
+.typing-recovery-panel { padding: 20px 28px; }
+.typing-recovery-panel .pause-title { font-size: 22px; }
+.recovery-status { color: #d1dedc; font-size: 16px; font-weight: 700; }
+.recovery-keycap {
+  background: #2a3945; border: 1px solid #4a5e66; border-radius: 6px;
+  padding: 4px 9px; color: #ecf5f4; font-size: 13px; font-weight: 700;
+}
+.recovery-escape { color: #a6b8bf; font-size: 12px; }
+.recovery-ready .recovery-status { color: #95e3ce; }
+.recovery-ready .recovery-keycap { background: #9ce6d2; border-color: #b3ecdc; color: #133f33; }
+window.reference-light .typing-recovery-layer { background: alpha(#b5c5c1, .81); }
+window.reference-light .typing-recovery-panel .recovery-status { color: #33544b; }
+window.reference-light .recovery-keycap { background: #e9eeeb; border-color: #a3b9af; color: #24493d; }
+window.reference-light .recovery-escape { color: #54736b; }
+window.reference-light .recovery-ready .recovery-status { color: #225f4e; }
+window.reference-light .recovery-ready .recovery-keycap { background: #c0eadb; border-color: #7db7a6; color: #174737; }
 .reference-window .lesson-page button.bilingual-card {
   background: linear-gradient(115deg, #223d39, #1d2c34);
   border: 1px solid #42655d; border-radius: 15px; padding: 25px 27px;

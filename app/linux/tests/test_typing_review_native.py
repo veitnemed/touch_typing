@@ -94,6 +94,7 @@ class ReviewWindow(TypingCycles):
                 misses = [4, 3, 1][len(rank)]
                 for _ in range(misses):
                     yield from self.chord("1")
+                    yield from self.resume_after_error()
                 rank.append(c)
                 mistakes[c] = misses
             yield from self.chord("Space" if c == " " else c.upper())
@@ -131,6 +132,7 @@ class ReviewWindow(TypingCycles):
         yield from self.landmark("review-02-generated-drill")
         counts = Counter()
         yield from self.chord("1")
+        yield from self.resume_after_error()
         for i in range(12):
             c = self.state["after"][0]
             assert c in rank

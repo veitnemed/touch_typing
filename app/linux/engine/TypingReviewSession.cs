@@ -18,8 +18,9 @@ internal sealed class TypingReviewSession
     internal int Revision;
     internal int WrittenAt;
     internal double SavedSeconds;
+    internal long SavedErrorPause;
     internal bool FinishedOnDisk, Conflict;
-    internal TypingReviewSession(TypingReviewTicket ticket)
+    internal TypingReviewSession(TypingReviewTicket ticket, bool pauseOnError = false)
     {
         SourceId = ticket.SourceId;
         SourceMode = ticket.SourceMode;
@@ -32,9 +33,11 @@ internal sealed class TypingReviewSession
             TypingReviewPlan.Load<ReviewMiss[]>(ticket.Mistakes).ToDictionary(
                 x => new TypingAtom(x.Kind, x.Value, x.Layout), x => checked((int)x.Count));
         Run = MixedTypingRun.FromPlan("mistake-review", "Работа над ошибками · " + ticket.Title, Deck.Units,
-            ticket.Position, ticket.Errors, ticket.Seconds, errors);
+            ticket.Position, ticket.Errors, ticket.Seconds, errors,
+            errorPause: pauseOnError ? new TypingErrorPause(ticket.ErrorPauseUntil) : null);
         Revision = ticket.Revision; WrittenAt = ticket.Position + ticket.Errors;
         SavedSeconds = ticket.Seconds;
+        SavedErrorPause = ticket.ErrorPauseUntil;
     }
 
     internal static object AttachOffer(object result, string attemptId, StudioProfile profile)

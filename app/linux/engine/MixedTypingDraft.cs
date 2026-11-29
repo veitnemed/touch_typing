@@ -10,11 +10,11 @@ internal sealed partial class MixedTypingRun
     private sealed record SavedMiss(TypingAtom Atom, int Count);
     private sealed record Stored(string Format, string Id, string Mode, string Title, string Layout, int Level,
         int TimeLimit, int Cycle, int Cycles, int Done, int? Total, int Offset, string Carry,
-        int Errors, double Seconds, int[] Lengths, TypingAtom[] Units, SavedMiss[] Mistakes);
+        int Errors, double Seconds, int[] Lengths, TypingAtom[] Units, SavedMiss[] Mistakes, long ErrorPauseUntil = 0);
     internal string Draft() => JsonSerializer.Serialize(new Stored("mixed-v1", AttemptId, Mode, Title, StartLayout,
         Level, TimeLimit, cycleIndex + 1, Cycles, Position, PlannedUnits, absoluteOffset, carry,
         Errors, Seconds, IsInfinite ? [plan.Count] : lengths, plan.ToArray(),
-        mistakes.Select(kv => new SavedMiss(kv.Key, kv.Value)).ToArray()), Program.Json);
+        mistakes.Select(kv => new SavedMiss(kv.Key, kv.Value)).ToArray(), ErrorPauseUntil), Program.Json);
 
     private static Stored ReadDraft(string json)
     {
@@ -54,7 +54,7 @@ internal sealed partial class MixedTypingRun
             d.Cycles, d.Done, d.Total, layout = d.Layout, progressDone = d.Done, progressTotal = d.Total };
     }
 
-    internal static MixedTypingRun Restore(string json)
+    internal static MixedTypingRun Restore(string json, bool pauseOnError = false)
     {
         var d = ReadDraft(json);
         if (d == null) return null;
@@ -63,7 +63,8 @@ internal sealed partial class MixedTypingRun
         foreach (int len in d.Lengths) { cycles.Add(d.Units[offset..(offset + len)]); offset += len; }
         var run = new MixedTypingRun(d.Mode, Modes[d.Mode], d.Layout, d.Level, d.TimeLimit,
             d.Cycles == 0, cycles, Random.Shared, d.Done - d.Offset, d.Errors, d.Seconds,
-            d.Mistakes.ToDictionary(m => m.Atom, m => m.Count), d.Id);
+            d.Mistakes.ToDictionary(m => m.Atom, m => m.Count), d.Id,
+            pauseOnError ? new TypingErrorPause(d.ErrorPauseUntil) : null);
         if (run.IsInfinite)
         {
             run.cycleIndex = d.Cycle - 1; run.absoluteOffset = d.Offset; run.Position = d.Done;

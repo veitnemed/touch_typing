@@ -140,6 +140,8 @@ namespace TouchTypingStudio
         public int Position, Errors, Revision;
         public double Seconds;
         public bool Completed;
+        public long ErrorPauseUntil;
+        public bool ShouldSerializeErrorPauseUntil() { return ErrorPauseUntil != 0; }
     }
 
     public class TypingExamProgress

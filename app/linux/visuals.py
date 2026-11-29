@@ -17,6 +17,65 @@ def texture(surface):
     return Gdk.Texture.new_from_bytes(GLib.Bytes.new(content.getvalue()))
 
 
+class TypingRecoveryGauge(Gtk.Widget):
+    def __init__(self):
+        super().__init__()
+        self.set_halign(Gtk.Align.CENTER)
+        self.progress, self.lift, self.light = 0, 0, False
+
+    def do_measure(self, _orientation, _for_size):
+        return 104, 104, -1, -1
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        if width <= 0 or height <= 0:
+            return
+        scale = self.get_scale_factor()
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width * scale, height * scale)
+        ctx = cairo.Context(surface)
+        ctx.scale(scale, scale)
+        self.paint(ctx, width, height)
+        surface.flush()
+        pixels = Gdk.MemoryTexture.new(surface.get_width(), surface.get_height(), Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED,
+                                       GLib.Bytes.new(bytes(surface.get_data())), surface.get_stride())
+        snapshot.append_texture(pixels, Graphene.Rect().init(0, 0, width, height))
+
+    def paint(self, ctx, width, height):
+        x, y = width / 2, height / 2
+        ready = self.progress >= 1
+        track, plate, accent = (("#dbe5e0", "#d5e5de", "#2b6e5b") if self.light else
+                                ("#35434b", "#293e40", "#89e3ca"))
+        color(ctx, track)
+        ctx.set_line_width(3)
+        ctx.arc(x, y, 47, 0, math.tau)
+        ctx.stroke()
+        color(ctx, accent)
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        ctx.arc(x, y, 47, -math.pi / 2, -math.pi / 2 + math.tau * self.progress)
+        ctx.stroke()
+
+        ctx.translate(x, y - self.lift)
+        color(ctx, accent)
+        ctx.set_line_width(6)
+        ctx.move_to(-20, 0)
+        ctx.line_to(20, 0)
+        ctx.stroke()
+        for direction in (-1, 1):
+            ctx.save()
+            ctx.scale(direction, 1)
+            color(ctx, plate)
+            ctx.set_line_width(6)
+            ctx.move_to(26, -6)
+            ctx.line_to(26, 6)
+            ctx.stroke()
+            color(ctx, accent if ready else ("#376557" if self.light else "#73bda9"))
+            ctx.set_line_width(9)
+            ctx.move_to(18, -10)
+            ctx.line_to(18, 10)
+            ctx.stroke()
+            ctx.restore()
+
+
 # Each tint matches the corresponding key zone in style.css.
 FINGER_COLORS = ("#ffb5cd", "#ffd195", "#c8e995", "#9ce6dd", "#adccff",
                  "#c8e995", "#ffd195", "#ffb5cd", "#dcc3ff", "#dcc3ff")

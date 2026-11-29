@@ -164,6 +164,7 @@ namespace TouchTypingStudio
             {
                 StopLabCapture();
                 StopSystemTypingCapture();
+                DismissTypingRecovery();
                 timer.Stop();
                 ComponentDispatcher.ThreadFilterMessage -= FilterTypingPhysical;
                 if (nativeWindow != null && !nativeWindow.IsDisposed) nativeWindow.RemoveHook(NativeInput);
@@ -296,12 +297,12 @@ namespace TouchTypingStudio
         {
             try
             {
-                if (command == "inspect" || command == "shortcut-start" || command == "lab-start" || command == "typing-start" ||
-                    command == "typing-continue" || command == "typing-review-start")
+                bool typingStart = command == "typing-start" || command == "typing-continue" || command == "typing-review-start";
+                if (typingStart) fields = fields.Concat(new object[] { "pauseOnError", true }).ToArray();
+                if (command == "inspect" || command == "shortcut-start" || command == "lab-start" || typingStart)
                     fields = fields.Concat(new object[] { "physicalHands", true }).ToArray();
                 if (command == "configure" || command == "inspect" || command == "shortcut-start" || command == "lab-start" ||
-                    command == "lab-native-layout" || command == "typing-start" || command == "typing-continue" ||
-                    command == "typing-review-start" || ((command == "typing-physical" || command == "lab-key") &&
+                    command == "lab-native-layout" || typingStart || ((command == "typing-physical" || command == "lab-key") &&
                         Array.IndexOf(fields, "RAlt") >= 0))
                 {
                     // Old/custom HKLs may use AltGr or an IME. Don't recommend
@@ -822,8 +823,18 @@ namespace TouchTypingStudio
             if (key.Length == 0) return;
             if (page == HotkeysPage) { HandleLiveKey(key, down, repeat, value); return; }
             if (page != TypingPage || !state.B("requiresSystemCapture")) return;
+            if (InTypingRecovery && IsModifier(key))
+            {
+                if (down) pressed.Add(key); else pressed.Remove(key);
+            }
+            if (HandleTypingRecoveryKey(key, down, repeat, !pressed.Any(IsModifier))) return;
             if (down && HandleControls(key, repeat)) return;
-            SendTypingPhysical(key, down);
+            if (!SendTypingPhysical(key, down) && down && active && !paused)
+            {
+                string control = key == "Enter" || key == "NumEnter" ? "\n" : key == "Tab" ? "\t" : key == "Backspace" ? "\b" : null;
+                if (control != null) Type(control);
+                else if (value.Length == 1 && !char.IsControl(value[0])) Type(value);
+            }
         }
 
         private void StartTyping()
@@ -880,6 +891,8 @@ namespace TouchTypingStudio
             paused = false;
             typingSuppressText = false;
             pressed.Clear();
+            typingRecoveryKeys.Clear();
+            lastTypedKey = "";
             UpdateHeader();
             var root = Stack();
             root.Margin = new Thickness(24, ActualHeight < 680 ? 14 : 31, 24, 10);
@@ -1047,6 +1060,7 @@ namespace TouchTypingStudio
                 FinishSession();
                 return;
             }
+            UpdateTypingRecovery();
             typingLayoutCue.Visibility = page == TypingPage && (state.S("mode") == "Bilingual" || state.B("isExam"))
                 ? Visibility.Visible : Visibility.Collapsed;
             if (page == HotkeysPage) PaintLive();
@@ -1322,6 +1336,7 @@ namespace TouchTypingStudio
             active = false;
             paused = false;
             DismissPracticePause();
+            DismissTypingRecovery();
             practiceBody = null;
             practiceSurface = null;
             pressed.Clear();
@@ -1566,6 +1581,8 @@ namespace TouchTypingStudio
             if (practicePause != null) { HandlePracticePauseKey(e, input, key); return; }
             if (key.Length == 0) return;
             if (WindowsOwnsGesture(key)) { e.Handled = input == Key.Space; return; }
+            if (!labActive && page == TypingPage && HandleTypingRecoveryKey(key, true, e.IsRepeat, Keyboard.Modifiers == ModifierKeys.None))
+            { e.Handled = true; return; }
             if (labActive)
             {
                 e.Handled = true;
@@ -1661,6 +1678,8 @@ namespace TouchTypingStudio
             }
             if (page == TypingPage)
             {
+                if (HandleTypingRecoveryKey(PhysicalKey(input), false, false, Keyboard.Modifiers == ModifierKeys.None && !WindowsKeyHeld()))
+                { e.Handled = true; return; }
                 if (nativeWindow == null && !paused && state.B("typedActions"))
                     SendTypingPhysical(PhysicalKey(input), false);
                 return;
@@ -1696,6 +1715,7 @@ namespace TouchTypingStudio
 
         private void Type(string value)
         {
+            if (InTypingRecovery) return;
             if ((state.S("mode") == "Bilingual" || state.B("isExam")) && KnownNativeLessonLayout(KeyboardLayout(0)) == null) return;
             var answer = Request("typing-key", "text", value, "layout", CurrentLayout());
             if (answer.Exists) RenderState(answer);
@@ -1760,7 +1780,7 @@ namespace TouchTypingStudio
         private void FilterTypingPhysical(ref MSG msg, ref bool handled)
         {
             if (handled || nativeWindow == null || nativeWindow.IsDisposed || msg.hwnd != nativeWindow.Handle ||
-                !IsActive || !active || labActive || page != TypingPage || paused || !state.B("typedActions"))
+                !IsActive || !active || labActive || page != TypingPage || paused || InTypingRecovery || !state.B("typedActions"))
                 return;
             int message = msg.message;
             if (message != 0x100 && message != 0x101 && message != 0x104 && message != 0x105) return;
@@ -1770,6 +1790,7 @@ namespace TouchTypingStudio
             string key = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, (code & (1L << 24)) != 0, vk);
             if (key.Length == 0) return;
             if ((down || !pressed.Contains(key)) && WindowsOwnsGesture(key)) return;
+            if (down && SuppressTypingRecoveryRepeat(key, (code & (1L << 30)) != 0)) { handled = true; return; }
             if (down && IsStandaloneTypingControl(key)) { typingSuppressText = false; return; }
 
             // WPF preprocesses keys before the HwndSource window procedure.

@@ -381,7 +381,8 @@ internal sealed partial class PracticeService
                 typing = new TypingRun(typingMode.Length == 0 ? "Russian" : typingMode, Number(message, "level"), Number(message, "round", -1),
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
-                    Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"));
+                    Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),
+                    Flag(message, "pauseOnError"));
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":
@@ -394,13 +395,18 @@ internal sealed partial class PracticeService
                     throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
                 if (ContinueMixedTyping(message)) return TypingState(message);
                 mixedTyping = null;
-                typing = TypingRun.Continue(profile.ClassicTypingDraft);
+                typing = TypingRun.Continue(profile.ClassicTypingDraft, Flag(message, "pauseOnError"));
                 BeginTypingOwnership(profile.ClassicTypingDraft, true);
                 return TypingState(message);
             case "typing-physical": return MixedInputState(message);
             case "typing-key":
                 if (mixedTyping != null) mixedTyping.Enter(Text(message, "text")); else typing?.Enter(Text(message, "text"), TypingInputLayout(message));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
+                break;
+            case "typing-recovery-space":
+                bool pressed = Flag(message, "pressed"), unmodified = Flag(message, "unmodified");
+                if (mixedTyping != null) mixedTyping.RecoverySpace(pressed, unmodified);
+                else typing?.RecoverySpace(pressed, unmodified);
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
             case "typing-pause": SuspendTyping(close: false); break;

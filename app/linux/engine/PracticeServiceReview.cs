@@ -18,12 +18,14 @@ internal sealed partial class PracticeService
         int position = r.Run.Position, errors = r.Run.Errors;
         double seconds = r.Run.Seconds;
         int units = position + errors;
-        if (!r.Run.Completed && !force && units - r.WrittenAt < 12 &&
+        long errorPauseUntil = r.Run.ErrorPauseUntil;
+        bool recoveryChanged = errorPauseUntil != r.SavedErrorPause;
+        if (!r.Run.Completed && !force && !recoveryChanged && units - r.WrittenAt < 12 &&
             (units == r.WrittenAt || seconds - r.SavedSeconds < 3.0)) return;
-        if (units == r.WrittenAt && seconds == r.SavedSeconds && !r.Run.Completed) return;
+        if (units == r.WrittenAt && seconds == r.SavedSeconds && !r.Run.Completed && !recoveryChanged) return;
         bool applied = false;
         Save(p => applied = TypingReviewLedger.Update(p, r.SourceId, r.Revision, position,
-            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length));
+            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil));
         // ProfileStore may return the mutated in-memory object after an I/O failure.
         // Never mark a finished result or advance the local revision until disk succeeded.
         if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -36,6 +38,7 @@ internal sealed partial class PracticeService
         r.Revision++;
         r.WrittenAt = units;
         r.SavedSeconds = seconds;
+        r.SavedErrorPause = errorPauseUntil;
         r.FinishedOnDisk = r.Run.Completed;
     }
 
@@ -86,7 +89,7 @@ internal sealed partial class PracticeService
             TypingReviewSession opened = null;
             Save(p =>
             {
-                opened = new TypingReviewSession(TypingReviewLedger.Open(p, id));
+                opened = new TypingReviewSession(TypingReviewLedger.Open(p, id), Flag(m, "pauseOnError"));
                 RequireReviewCapture(opened.RequiresCapture, m);
             });
             if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -120,6 +123,8 @@ internal sealed partial class PracticeService
             case "typing-physical":
                 review.Run.Physical(Text(m, "key"), Flag(m, "pressed")); PersistReview(); break;
             case "typing-key": review.Run.Enter(Text(m, "text")); PersistReview(); break;
+            case "typing-recovery-space":
+                review.Run.RecoverySpace(Flag(m, "pressed"), Flag(m, "unmodified")); PersistReview(); break;
             case "typing-result":
                 PersistReview(pause: true, force: true);
                 response = review.Result(lang);

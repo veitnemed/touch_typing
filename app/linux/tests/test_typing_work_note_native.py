@@ -78,6 +78,7 @@ class Notes(NativeMixed):
         assert self.state["progressTotal"] == len(note)
         yield from self.chord("T")
         assert (self.state["progressDone"], self.state["errors"], self.last_event["text"]) == (0, 1, "t")
+        yield from self.resume_after_error()
         pos, group, witnessed = 0, xkb_group(), set()
         cyrillic = re.search("[А-Яа-яЁё]", note[filename.end():])
         assert cyrillic

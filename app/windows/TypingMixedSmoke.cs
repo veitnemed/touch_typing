@@ -197,6 +197,7 @@ internal static partial class LiveUiSmoke
                     MixedGlyph(atom[0], true);
                     Check(MixedCount()==before && MixedAtom()==atom,
                         "wrong-layout glyph after chord does not advance the Russian exercise");
+                    ResumeAfterTypingError();
                     MixedStep(thread, atom, layout);
                     Check(MixedCount()==before+1, "first composed Russian character after chord is accepted once");
                     MixedLandmark("wpf-11-mixed-russian");
@@ -286,7 +287,7 @@ internal static partial class LiveUiSmoke
                 }
                 finally { Send(new[] {shift.Up()}); }
                 Check(MixedCount()==before && MixedAtom()==expected, "wrong layout's same Shift+3 scan is not the requested character");
-                MixedLayout(thread,ru); MixedStep(thread,expected,layout);
+                MixedLayout(thread,ru); ResumeAfterTypingError(); MixedStep(thread,expected,layout);
                 MixedLandmark("wpf-13-shift3-"+layout);
             }
             MixedLayout(thread,false);

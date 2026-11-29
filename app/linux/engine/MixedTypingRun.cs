@@ -75,11 +75,13 @@ internal sealed partial class MixedTypingRun
     internal string AttemptId { get; } = Guid.NewGuid().ToString("N");
     internal int Position { get; private set; }
     internal int Errors { get; private set; }
+    private readonly TypingErrorPause errorPause;
+    internal long ErrorPauseUntil => errorPause?.SavedDeadline ?? 0;
     internal bool IsInfinite => Cycles == 0;
     internal int? PlannedUnits => IsInfinite ? null : plan.Count;
     internal bool Completed => !IsInfinite && Position >= plan.Count;
     internal bool Finished => Completed || Exam?.Failed == true || (TimeLimit > 0 && Seconds >= TimeLimit);
-    internal bool Running => !paused && !saved && !Finished;
+    internal bool Running => !paused && !saved && !Finished && errorPause?.Pending != true;
     private bool WaitingForInput => Position == 0 && Errors == 0 && priorSeconds == 0;
     internal bool CanSave => !saved && (Exam == null || Finished) && (Position > 0 || Errors > 0);
     internal bool LastCorrect { get; private set; } = true;
@@ -92,7 +94,8 @@ internal sealed partial class MixedTypingRun
 
     private MixedTypingRun(string mode, string title, string layout, int level, int seconds, bool infinite,
         IReadOnlyList<IReadOnlyList<TypingAtom>> cycles, Random random, int position = 0, int errors = 0,
-        double activeSeconds = 0, IReadOnlyDictionary<TypingAtom,int> previousMistakes = null, string attemptId = null)
+        double activeSeconds = 0, IReadOnlyDictionary<TypingAtom,int> previousMistakes = null, string attemptId = null,
+        TypingErrorPause errorPause = null)
     {
         if (cycles.Count is < 1 or > 5 || cycles.Any(c => c == null || c.Count is < 1 or > 550))
             throw new ArgumentException("Некорректная длина тренировки.");
@@ -104,6 +107,7 @@ internal sealed partial class MixedTypingRun
         if (plan.Distinct().Any(a => a == null || !a.IsValid()) || position < 0 || position > plan.Count || errors < 0 ||
             !double.IsFinite(activeSeconds) || activeSeconds < 0) throw new ArgumentException("Некорректные данные тренировки.");
         Position = position; Errors = errors; priorSeconds = activeSeconds;
+        this.errorPause = errorPause;
         if (Guid.TryParseExact(attemptId, "N", out _)) AttemptId = attemptId;
         mistakes = previousMistakes == null ? [] : new(previousMistakes);
         while (cycleIndex < lengths.Length - 1 && Position >= cycleStart + lengths[cycleIndex]) cycleStart += lengths[cycleIndex++];
@@ -111,7 +115,7 @@ internal sealed partial class MixedTypingRun
     }
 
     internal static MixedTypingRun Create(string mode, string layout, int level, int seconds, int cycles, bool infinite, Random random,
-        string rightAltMode = "alt", bool windows = false, bool examMode = false)
+        string rightAltMode = "alt", bool windows = false, bool examMode = false, bool pauseOnError = false)
     {
         if (!Modes.TryGetValue(mode, out string title)) throw new ArgumentException("Выберите режим практики.");
         layout = layout == "RU" ? "RU" : "EN"; level = Math.Clamp(level, 0, 2);
@@ -125,12 +129,15 @@ internal sealed partial class MixedTypingRun
         if (examMode) infinite = false;
         var plans = Enumerable.Range(0, infinite ? 1 : Math.Clamp(cycles, 1, 5))
             .Select(_ => (IReadOnlyList<TypingAtom>)Generate(mode, layout, level, random, rightAltMode)).ToArray();
-        return new(mode, title, layout, level, seconds, infinite, plans, random) { Exam = examMode ? new ExamHintBudget() : null };
+        return new(mode, title, layout, level, seconds, infinite, plans, random,
+            errorPause: pauseOnError ? new TypingErrorPause() : null) { Exam = examMode ? new ExamHintBudget() : null };
     }
 
     internal static MixedTypingRun FromPlan(string mode, string title, IReadOnlyList<TypingAtom> units,
-        int position = 0, int errors = 0, double activeSeconds = 0, IReadOnlyDictionary<TypingAtom,int> mistakes = null, string attemptId = null)
-        => new(mode, title, units.FirstOrDefault()?.Layout, 0, 0, false, [units], null, position, errors, activeSeconds, mistakes, attemptId);
+        int position = 0, int errors = 0, double activeSeconds = 0, IReadOnlyDictionary<TypingAtom,int> mistakes = null,
+        string attemptId = null, TypingErrorPause errorPause = null)
+        => new(mode, title, units.FirstOrDefault()?.Layout, 0, 0, false, [units], null, position, errors, activeSeconds,
+            mistakes, attemptId, errorPause);
 
     private static List<TypingAtom> Generate(string mode, string firstLayout, int level, Random random, string actualRightAltMode)
     {
@@ -195,14 +202,27 @@ internal sealed partial class MixedTypingRun
     internal void SetLayoutBindings(params string[] bindings) => layoutBindings = bindings
         .Where(b => Gesture.TryParse(b, out var g) && g.Chords.Length == 1)
         .Select(b => Gesture.Parse(b).Chords[0]).ToArray();
-    internal void Pause() { paused = true; watch.Stop(); held.Clear(); consumedTriggers.Clear(); ConsumePhysical = false; }
+    internal void Pause()
+    {
+        paused = true;
+        errorPause?.Disarm();
+        watch.Stop();
+        held.Clear();
+        consumedTriggers.Clear();
+        ConsumePhysical = false;
+    }
     internal void Resume()
     {
         if (saved || Finished) return;
         paused = false;
-        if (!WaitingForInput) watch.Start();
+        if (!WaitingForInput && errorPause?.Pending != true) watch.Start();
     }
     internal void Saved() => saved = true;
+
+    internal void RecoverySpace(bool pressed, bool unmodified)
+    {
+        if (!paused && !saved && !Finished && errorPause?.Space(pressed, unmodified) == true) Resume();
+    }
 
     internal void Enter(string text)
     {
@@ -280,6 +300,13 @@ internal sealed partial class MixedTypingRun
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
         Errors++; LastCorrect = false;
         Exam?.Reject();
+        if (errorPause != null && !atom.Command)
+        {
+            watch.Stop();
+            held.Clear();
+            consumedTriggers.Clear();
+            if (!Finished) errorPause.Start();
+        }
         if (Finished) watch.Stop();
     }
     private void Advance()
@@ -358,6 +385,7 @@ internal sealed partial class MixedTypingRun
             cycleLengths = IsInfinite ? Array.Empty<int>() : lengths, level = Level,
             errors = Errors, accuracy = Accuracy, accuracyLabel = TypingPrecision.Label(Position, Errors), cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5),
             seconds = (int)elapsed, timeLimit = TimeLimit, topMistakes = errors, running = Running, waitingForInput = WaitingForInput, finished = Finished,
+            errorPause = saved || Finished ? null : errorPause?.Snapshot(),
             correct = LastCorrect, round = 0, rounds = 0, lesson = (string)null
         };
     }
