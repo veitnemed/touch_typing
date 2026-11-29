@@ -132,6 +132,7 @@ internal static partial class LiveUiSmoke
             Check(index >= 0, "a Russian letter follows the switch prompt");
             Send(Character(english[index]));
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
+            Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing error pause");
             var fieldBeforeSwitch = Find("TypingTape").Current.BoundingRectangle;
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
             SetNativeLessonLayout(thread, "00000419", 0x0419);
@@ -139,6 +140,7 @@ internal static partial class LiveUiSmoke
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
+            ResumeAfterTypingError();
             Send(Character(english[index]));
             Until(delegate { return Name("TypingCount") != count; }, "Russian physical input accepted after the switch");
             Key("F8");
@@ -192,19 +194,23 @@ internal static partial class LiveUiSmoke
             "each Live class offers three exam levels");
         Invoke("LiveExamLevel-0");
         Until(delegate { return Visible("LiveExamPosition") && Name("LiveExamPosition") == "Задание 1 из 5"; }, "fresh Live exam");
-        Wait(1200);
-        Check(Name("LabStatus").Contains("первой клавиши"), "reading the first action leaves the Live clock armed");
+        Check(Name("LabStatus").Contains("Ошибки в задании: 0 из 3"), "fresh Live exam starts without errors");
         Check(!Exists("LabKeys") && !Exists("LabDesktop") && !Exists("LiveAidPanel") && !Exists("LabHint"),
             "exam exposes only an action, without keycaps, interactive scene or hint controls");
         Key("Esc");
         Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses an exam");
-        Check(Name("ResultMetric-time").Contains("00:00"), "pausing before an answer gives zero active time");
+        Check(!Find("LabTask").Current.IsEnabled, "pause disables the active question");
         Key("Space");
         Until(delegate { return !Visible("LabPauseResult") && OrdinaryCourseValue() == 0; }, "return to same question");
-        Key("F1");
-        Until(delegate { return OrdinaryCourseValue() == 1; }, "F1 submits one answer and opens no help");
-        Check(!Name("LabStatus").Contains("первой клавиши"), "first exam response starts the clock");
-        for (int i = 1; i < 5; i++)
+        for (int miss = 1; miss <= 3; miss++)
+        {
+            Key("F1");
+            string errors = "Ошибки в задании: " + miss + " из 3";
+            Until(delegate { return Name("LabStatus").Contains(errors); }, "wrong answer is counted on the current question");
+            Check(OrdinaryCourseValue() == 0 && Name("LabStatus").StartsWith("Подсказка:") == (miss == 3),
+                "F1 keeps the question and the third wrong answer opens its hint");
+        }
+        for (int i = 0; i < 5; i++)
         {
             string prompt = Name("LabTask");
             Check(Find("LabTask").Current.HelpText == "" && Find("LabTask").Current.ItemStatus == "", "no answer in the accessible prompt");
@@ -219,7 +225,7 @@ internal static partial class LiveUiSmoke
             }
             if (i < 4) Until(delegate { return OrdinaryCourseValue() == i + 1; }, "one chord advances one question");
         }
-        Until(delegate { return Visible("LabResult") && Name("LabResult") == "Экзамен сдан"; }, "4/5 passes on the last release");
+        Until(delegate { return Visible("LabResult") && Name("LabResult") == "Экзамен сдан"; }, "all five actions pass on the last release");
         Invoke("LabRepeat");
         Until(delegate { return Visible("LabTask") && !Visible("LabResult") && OrdinaryCourseValue() == 0; }, "Live exam repeat");
         Invoke("LabFinish");
@@ -260,7 +266,9 @@ internal static partial class LiveUiSmoke
             Invoke("TypingRepeat");
             Until(delegate { return !Visible("PracticeResult") && Visible("TypingCount") &&
                 Name("TypingCount").StartsWith("0/") && Name("TypingLayoutLabel").Contains("Экзамен"); }, "retry starts same exam");
-            Key("F10");
+            Key("Esc");
+            Until(delegate { return Visible("PracticePauseFinish"); }, "an ordinary pause can end the typing exam");
+            Invoke("PracticePauseFinish");
             Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен прерван"; }, "incomplete attempt cannot pass");
             Invoke("TypingChoose");
             Check(Name("TypingExam-exam:en-letters").Contains("Сдан"), "earned letter exam persists");
