@@ -4,24 +4,33 @@ on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing desktop release tag to verify and publish
+        required: true
+        type: string
+
+env:
+  DESKTOP_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ github.ref }}
+  group: desktop-release-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   linux:
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.DESKTOP_RELEASE_TAG }}
       - name: Check the tag and launch the offline GTK package
         run: |
-          test "v$(python3 run.py --version)" = "$GITHUB_REF_NAME"
+          test "v$(python3 run.py --version)" = "$DESKTOP_RELEASE_TAG"
           sudo apt-get update -qq
           sudo apt-get install -y python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb
           export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
@@ -29,20 +38,34 @@ jobs:
           xvfb-run -a dbus-run-session -- /usr/bin/python3 run.py --smoke -
 
   windows:
-    if: github.ref_type == 'tag'
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.DESKTOP_RELEASE_TAG }}
+          path: release
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          ref: ${{ github.sha }}
+          path: verifier
+          sparse-checkout: app/windows
+          persist-credentials: false
       - name: Open the packaged WPF catalog and test fresh practice and typing
         shell: pwsh
+        working-directory: release
         run: |
           $version = (python run.py --version).Trim()
-          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw 'Version mismatch' }
+          if ("v$version" -ne $env:DESKTOP_RELEASE_TAG) { throw 'Version mismatch' }
           $app = python -c "from pathlib import Path; import os, run; print(run.unpack(run.package_for_host(), Path(os.environ['RUNNER_TEMP']) / 'release'))"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
           if ((Get-Item -LiteralPath $app).VersionInfo.FileVersion -ne "$version.0") { throw 'Incorrect Windows build version' }
-          & (Join-Path (Split-Path $app) 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"
+          # A manual retry can use a corrected test driver against the same tagged executable.
+          $driverRoot = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            Join-Path $env:GITHUB_WORKSPACE 'verifier/app/windows'
+          } else { Split-Path $app }
+          & (Join-Path $driverRoot 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,11 +81,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.DESKTOP_RELEASE_TAG }}
       - name: Publish the verified archives and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$GITHUB_REF_NAME"
+          tag="$DESKTOP_RELEASE_TAG"
+          test "v$(python3 run.py --version)" = "$tag"
           notes="app/docs/releases/$tag.md"
           test -s "$notes"
           cd app/packages

@@ -453,7 +453,7 @@ internal static partial class LiveUiSmoke
                 var scene = Find("LabDesktop").Current;
                 string prompt = Name("LabTask");
                 string text = Find("LabTask").Current.HelpText;
-                string physical = Find("LabKeys").Current.HelpText;
+                string physical = Visible("LabKeys") ? Find("LabKeys").Current.HelpText : "";
                 if (scene.ItemStatus.Contains("Левый проводник скрыт")) sawHiddenExplorer = true;
                 if (sawHiddenExplorer && scene.ItemStatus.StartsWith("editor:explorer:") &&
                     scene.ItemStatus.Contains("Левый проводник открыт")) sawReopenedExplorer = true;
@@ -476,8 +476,9 @@ internal static partial class LiveUiSmoke
                 {
                     Check(scene.HelpText.Contains(text), "requested command is visible in the palette, including over the maximized terminal");
                     foreach (char c in text) Send(Character(c));
-                    Until(delegate { return Find("LabDesktop").Current.HelpText.Contains("Выбрано: " + text + "."); },
-                        "filter the displayed palette");
+                    Until(delegate { return Find("LabDesktop").Current.HelpText.Contains("Выбрано: " + text + ".") &&
+                        Visible("LabKeys"); }, "filter the displayed palette and reveal its confirmation key");
+                    physical = Find("LabKeys").Current.HelpText;
                     if (text == "Terminal: Kill All Terminals") killed = true;
                 }
                 if (scene.ItemStatus.StartsWith("editor:file-name:"))
@@ -487,16 +488,19 @@ internal static partial class LiveUiSmoke
                     physical = "Enter";
                     namedNewFile = true;
                 }
-                Check(physical.Length > 0, "recorded practice provides the current physical action");
                 double before = OrdinaryCourseValue();
+                string taskBeforeAction = Name("LabTask");
                 if (prompt.StartsWith("Выберите подпапку"))
                 {
                     for (int row = 0; row < 24 && OrdinaryCourseValue() == before && Name("LabTask") == prompt; row++)
                         Chord("Down");
                 }
                 else
+                {
+                    Check(physical.Length > 0, "recorded practice provides the current physical action: " + taskBeforeAction);
                     foreach (string key in physical.Split(new[] { " → " }, StringSplitOptions.None)) Chord(key);
-                Until(delegate { return OrdinaryCourseValue() != before || Name("LabTask") != prompt ||
+                }
+                Until(delegate { return OrdinaryCourseValue() != before || Name("LabTask") != taskBeforeAction ||
                     Name("RecordedLoopContext").Contains("Круг 2"); }, "the current workflow action advanced");
             }
             Check(sawFolderPicker && sawHiddenExplorer && sawReopenedExplorer && sawSidebar && sawTerminal &&
