@@ -426,6 +426,22 @@ internal static partial class LiveUiSmoke
         Invoke("ShortcutChoose");
     }
 
+    private static void CheckOrdinaryHotkeyClose()
+    {
+        const string title = "Закрыть тренажёр?";
+        const string cancel = "StudioCancel";
+        AutomationElement dialog = null;
+        RequestClose();
+        Until(delegate { return (dialog = FindOwnedDialog(title, cancel)) != null; }, "close confirmation in Hotkeys");
+        InvokeDialog(dialog, cancel);
+        Until(delegate { return FindOwnedDialog(title, cancel) == null && Visible("ShortcutGroup"); },
+            "cancel keeps the Hotkeys catalog open");
+        RequestClose();
+        Until(delegate { return (dialog = FindOwnedDialog(title, cancel)) != null; }, "close confirmation opens again");
+        InvokeDialog(dialog, "StudioSave");
+        UntilExit();
+    }
+
     private static void CheckRecordedLoop()
     {
         Chord("Alt+1");
@@ -662,7 +678,7 @@ internal static partial class LiveUiSmoke
             CheckRecordedLoop();
             CheckShortcutPresets();
             CheckHotkeyCatalog();
-            RequestClose(); UntilExit();
+            CheckOrdinaryHotkeyClose();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");
             return 0;
         }

@@ -2640,16 +2640,20 @@ internal static partial class LiveUiSmoke
     }
     private static AutomationElement ExitDialog()
     {
+        return FindOwnedDialog("Завершить занятие?", "LabExitCancel");
+    }
+    private static AutomationElement FindOwnedDialog(string title, string expectedButton)
+    {
         // Owned modal windows aren't consistently exposed as children of the UIA desktop.
         foreach (var handle in ProcessWindows())
         {
-            if (handle == trainer || !IsWindowVisible(handle) || WindowTitle(handle) != "Завершить занятие?") continue;
+            if (handle == trainer || !IsWindowVisible(handle) || WindowTitle(handle) != title) continue;
             try
             {
                 var dialog = AutomationElement.FromHandle(handle);
                 if (dialog != null && dialog.Current.ProcessId == app.Id &&
                     dialog.FindFirst(TreeScope.Descendants,
-                        new PropertyCondition(AutomationElement.AutomationIdProperty, "LabExitCancel")) != null)
+                        new PropertyCondition(AutomationElement.AutomationIdProperty, expectedButton)) != null)
                     return dialog;
             }
             catch (ElementNotAvailableException) { /* closing between enumeration and query */ }
@@ -2673,8 +2677,11 @@ internal static partial class LiveUiSmoke
     }
     private static void InvokeDialog(string id)
     {
-        var dialog = ExitDialog();
-        if (dialog == null) throw new InvalidOperationException("Missing save-and-close dialog");
+        InvokeDialog(ExitDialog(), id);
+    }
+    private static void InvokeDialog(AutomationElement dialog, string id)
+    {
+        if (dialog == null) throw new InvalidOperationException("Missing dialog for action " + id);
         var button = dialog.FindFirst(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.AutomationIdProperty, id));
         if (button == null) throw new InvalidOperationException("Missing dialog action " + id);
