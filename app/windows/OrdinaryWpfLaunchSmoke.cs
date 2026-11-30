@@ -501,7 +501,7 @@ internal static partial class LiveUiSmoke
                     foreach (string key in physical.Split(new[] { " → " }, StringSplitOptions.None)) Chord(key);
                 }
                 Until(delegate { return OrdinaryCourseValue() != before || Name("LabTask") != taskBeforeAction ||
-                    Name("RecordedLoopContext").Contains("Круг 2"); }, "the current workflow action advanced");
+                    Name("RecordedLoopContext").Contains("Круг 2"); }, "advance after " + taskBeforeAction);
             }
             Check(sawFolderPicker && sawHiddenExplorer && sawReopenedExplorer && sawSidebar && sawTerminal &&
                 sawMaximized && killed && namedNewFile && sawRightFile && sawLeftSource &&

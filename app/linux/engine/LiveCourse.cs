@@ -450,6 +450,7 @@ internal static partial class LiveCourse
             "history" when LabScene.OnChromeHistory(w) => new { focus = w.Focus is "body" or "history" ? "history" : w.Focus, w.Url },
             "history" or "downloads" or "bookmark-manager" => new { w?.Focus, w?.Url },
             "panel" or "terminal-toggle" => new { w?.Panel, w?.Focus }, "sidebar" => w?.Sidebar, "split" or "focus-editor" or "focus-second" => new { w?.Split, w?.Group, w?.Url, w?.Focus },
+            "explorer" when scene.RecordedNavigation => new { w?.Sidebar, w?.Focus, w?.View },
             "secondary-sidebar" => w?.SecondarySidebar,
             "save" => new { w?.Url, w?.Tab?.SavedBody },
             _ => new { app, w?.Focus, w?.OptionIndex, w?.Url, w?.Cursor, w?.View, w?.Find, scene.Overview, scene.ScreenshotReady }

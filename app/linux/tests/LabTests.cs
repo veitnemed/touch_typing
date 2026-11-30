@@ -641,7 +641,7 @@ internal static class LabTests
                 Chord(run, chord.Label);
         }
         static LabEntry Selected(LabRun run) => run.Scene.Entries(run.Scene.Active).ElementAtOrDefault(run.Scene.Active.OptionIndex);
-        (string Output, string Order) CompleteLap(LabRun run, bool resumeChord = false)
+        (string Output, string Order) CompleteLap(LabRun run, bool resumeChord = false, bool filterFolder = false)
         {
             int lap = run.RecordedLaps;
             Check(run.ScenarioStep == 1 && run.Scene.Active.Url == "welcome", "A new lap begins at the editor Welcome screen");
@@ -690,7 +690,8 @@ internal static class LabTests
                         GestureFor(run, task.Keys);
                         Check(run.Solved == solved && run.Task.Id == id && window.Url == "welcome", "A different folder cannot pass or leave the chooser");
                     }
-                    for (int i = 0; i < count && Selected(run)?.Title != task.Text; i++) GestureFor(run, "Down");
+                    if (filterFolder) Type(run, task.Text);
+                    else for (int i = 0; i < count && Selected(run)?.Title != task.Text; i++) GestureFor(run, "Down");
                     Check(Selected(run)?.Title == task.Text, "The requested folder is selectable from the displayed list");
                 }
                 if (id == "circle-project-open")
@@ -794,6 +795,8 @@ internal static class LabTests
         var reference = CompleteLap(first, resumeChord: true);
         Check(CompleteLap(Start(4)) == reference, "An explicit seed reproduces the same program and route");
         Check(CompleteLap(Start(4, examMode: true)) == reference, "The recorded exam performs the exact same scene transitions as practice");
+        Check(CompleteLap(Start(3), filterFolder: true) == CompleteLap(Start(3)),
+            "Filtering for the project and selecting it with arrows both support the same recorded lap");
         var starts = Enumerable.Range(0, 6).Select(seed => CompleteLap(Start(seed))).ToArray();
         Check(starts.Select(lap => lap.Output).Distinct().Count() > 1 && starts.Select(lap => lap.Order).Distinct().Count() > 1,
             "Different seeds vary both runnable input and order");

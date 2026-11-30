@@ -921,7 +921,7 @@ class Studio(Gtk.Application):
         brand = button("", lambda: self.navigate("home"), "reference-brand")
         brand.set_child(add(row(10), text("</>", "reference-mark"), text("КОД ВСЛЕПУЮ", "reference-wordmark")))
         bind_name(brand, "Код вслепую, главная")
-        brand.set_tooltip_text("Код вслепую 1.9.21 · В каталог")
+        brand.set_tooltip_text("Код вслепую 1.9.22 · В каталог")
         brand.set_valign(Gtk.Align.CENTER)
         bar.append(brand)
         self.tabs = row(6, "reference-navigation")
