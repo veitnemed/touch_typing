@@ -14,13 +14,13 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private static readonly Brush ReferenceText = LivePalette.Paint("#F5F1FA", "#2B2038");
-        private static readonly Brush ReferenceMuted = LivePalette.Paint("#C3B9CF", "#584A69");
-        private static readonly Brush ReferenceEdge = LivePalette.Paint("#473B59", "#C5B6D6");
-        private static readonly Brush ReferencePrimary = LivePalette.Paint("#4A326F", "#E7D7FC");
-        private static readonly Brush ReferenceAccent = LivePalette.Paint("#CC9BFF", "#6534A2");
-        private static readonly Brush ReferencePanel = LivePalette.Paint("#241D30", "#FCFAFE");
-        private static readonly Brush ReferenceField = LivePalette.Paint("#2D243D", "#F1ECF8");
+        private static readonly Brush ReferenceText = LiveArcadeStyle.Ink;
+        private static readonly Brush ReferenceMuted = LiveArcadeStyle.Muted;
+        private static readonly Brush ReferenceEdge = LiveArcadeStyle.Outline;
+        private static readonly Brush ReferencePrimary = LiveArcadeStyle.Select;
+        private static readonly Brush ReferenceAccent = LiveArcadeStyle.Violet;
+        private static readonly Brush ReferencePanel = LiveArcadeStyle.Surface;
+        private static readonly Brush ReferenceField = LiveArcadeStyle.Field;
         private readonly bool customLiveChrome;
         private Border referenceHeader;
         private TextBlock referenceLayoutEn, referenceLayoutRu;
@@ -50,9 +50,10 @@ namespace TouchTypingStudio
             var brand = Stack(true);
             brand.VerticalAlignment = VerticalAlignment.Center;
             var emblem = new Border { Width = 40, Height = 40, Background = ReferenceGradient("#563B7F", "#4A326F", 85, "#EBDCFC", "#DECCF7"),
-                CornerRadius = new CornerRadius(12), Child = ReferenceIcon("brand", 28) };
+                CornerRadius = new CornerRadius(2), Child = ReferenceIcon("brand", 28) };
             brand.Children.Add(emblem);
             var brandText = ReferenceLabel("КОД ВСЛЕПУЮ", 22, ReferenceText, true);
+            brandText.FontFamily = LiveArcadeStyle.Mono;
             brandText.VerticalAlignment = VerticalAlignment.Center;
             brandText.Margin = new Thickness(13, 0, 0, 0);
             brand.Children.Add(brandText);
@@ -219,7 +220,7 @@ namespace TouchTypingStudio
             label = ReferenceLabel(code, 13, ReferenceText, false);
             label.HorizontalAlignment = HorizontalAlignment.Center;
             label.VerticalAlignment = VerticalAlignment.Center;
-            return new Border { Child = label, Width = 35, Height = 27, CornerRadius = new CornerRadius(8),
+            return new Border { Child = label, Width = 35, Height = 27, CornerRadius = new CornerRadius(2),
                 Margin = new Thickness(1, 0, 1, 0) };
         }
 
@@ -415,7 +416,7 @@ namespace TouchTypingStudio
             var body = Stack();
             var emblem = new Border
             {
-                Width = 44, Height = 44, CornerRadius = new CornerRadius(17), HorizontalAlignment = HorizontalAlignment.Left,
+                Width = 44, Height = 44, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left,
                 Background = app == "windows" ? ReferenceGradient("#21557D", "#183855", 70, "#DCEFFD", "#CDE2F5") :
                     app == "ubuntu" ? ReferenceGradient("#823E50", "#632831", 70, "#F7E6E2", "#F2D9D4") :
                     app == "workday" ? LivePalette.Paint("#23423D", "#DDEDE3") : app == "terminal" ? LivePalette.Paint("#3C375E", "#E6E1F4") : LivePalette.Paint("#303057", "#E0E5F6"),
@@ -429,8 +430,8 @@ namespace TouchTypingStudio
             identity.Children.Add(primary);
             body.Children.Add(identity);
             var preview = new DockPanel();
-            var sample = new Border { Child = preview, Background = LivePalette.Paint("#26353F", "#EAF3F0"),
-                CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 3, 9, 3) };
+            var sample = new Border { Child = preview, Background = ReferenceField,
+                CornerRadius = new CornerRadius(2), Padding = new Thickness(9, 3, 9, 3) };
             if (example != null)
             {
                 var keys = Stack(true);
@@ -443,7 +444,7 @@ namespace TouchTypingStudio
                     var cap = new Border { Child = ReferenceLabel(name, 12, ReferenceText, true),
                         Padding = new Thickness(5, 3, 5, 3), Margin = new Thickness(0, 0, 3, 0),
                         Background = ReferenceField, BorderBrush = LivePalette.Paint("#586D78", "#ABC5BB"), BorderThickness = new Thickness(1, 1, 1, 2),
-                        CornerRadius = new CornerRadius(5) };
+                        CornerRadius = new CornerRadius(2) };
                     keys.Children.Add(cap);
                 }
                 preview.Children.Add(keys);
@@ -468,7 +469,6 @@ namespace TouchTypingStudio
                 DockPanel.SetDock(emblem, Dock.Left);
                 emblem.Margin = new Thickness(0, 0, compact ? 9 : 12, 0);
                 emblem.Width = emblem.Height = compact ? 34 : 44;
-                emblem.CornerRadius = new CornerRadius(9);
                 var drawing = emblem.Child as FrameworkElement;
                 if (drawing != null) drawing.Width = drawing.Height = compact ? 22 : 28;
                 primary.FontSize = compact ? 17 : 21;
@@ -503,10 +503,10 @@ namespace TouchTypingStudio
             var meter = new Grid { Height = 12 };
             meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(percent, GridUnitType.Star) });
             meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - percent, GridUnitType.Star) });
-            var track = new Border { Background = LivePalette.Paint("#413450", "#DBD0E8"), CornerRadius = new CornerRadius(6) };
+            var track = new Border { Background = ReferenceField };
             Grid.SetColumnSpan(track, 2);
             meter.Children.Add(track);
-            if (percent > 0) meter.Children.Add(new Border { Background = ReferenceAccent, CornerRadius = new CornerRadius(6) });
+            if (percent > 0) meter.Children.Add(new Border { Background = LiveArcadeStyle.Accent(percent / 100.0) });
             return meter;
         }
 
@@ -528,12 +528,12 @@ namespace TouchTypingStudio
 
         private static Brush ReferenceHomeSurface()
         {
-            return SystemParameters.HighContrast ? LivePalette.Paint("#171320", "#F3EFF8")
-                : ReferenceGradient("#171320", "#1A1426", 60, "#F8F4FC", "#F0E8F7");
+            return LiveArcadeStyle.Backdrop();
         }
 
         private static Button ReferenceButton(Action action, double radius)
         {
+            radius = Math.Min(2, radius);
             var b = new Button { HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
             if (action != null) b.Click += delegate { action(); };

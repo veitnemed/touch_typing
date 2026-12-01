@@ -1,4 +1,5 @@
 """Sample independent launches through the same shared catalog both clients use."""
+import ast
 import os
 import re
 import tempfile
@@ -6,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from platform_linux import Engine
+from test_live_route_policy import advance as advance_live
 
 
 class TypingVariety(unittest.TestCase):
@@ -67,12 +69,73 @@ class TypingVariety(unittest.TestCase):
         custom = "Встреча в 08:15 on Friday."
         study = self.engine.call("typing-save-set", title="Личная строка", content=custom)["typing"]["sets"][-1]["id"]
         self.assertEqual(set(self.draw(study)), {custom})
-        for project in self.catalog["projects"]:
-            with self.subTest(project=project["id"]):
-                self.assertEqual(len(set(self.draw(project["id"]))), 1)
         for course in ("lesson:stamina-en-25", "lesson:work-note-bilingual", "lesson:home-motion"):
             with self.subTest(course=course):
                 self.assertEqual(len(set(self.draw(course, round=0))), 1)
+
+    def test_python_exercises_rotate_real_code_structures_without_relaunch_collision(self):
+        types = [("Project", level) for level in range(3)]
+        types.extend((project["id"], level) for project in self.catalog["projects"] for level in range(3))
+
+        class StripValues(ast.NodeTransformer):
+            def visit_Constant(self, node):
+                return ast.Constant(type(node.value).__name__)
+
+        for mode, level in types:
+            with self.subTest(mode=mode, level=level):
+                shapes = []
+                for _ in range(9):
+                    target = self.engine.call("typing-start", mode=mode, level=level)["after"]
+                    compile(target, f"{mode}.py", "exec")
+                    shape = ast.dump(StripValues().visit(ast.parse(target)))
+                    self.assertNotIn(shape, shapes[-2:])
+                    shapes.append(shape)
+                self.assertGreaterEqual(len(set(shapes)), 3)
+
+    def test_hotkey_groups_vary_the_first_task_and_single_commands_vary_context(self):
+        presets = [entry for entry in self.engine.call("shortcut-presets")["presets"] if entry["builtin"]]
+        self.assertTrue(presets)
+        for entry in presets:
+            with self.subTest(preset=entry["id"]):
+                self.assertGreaterEqual(entry["count"], 3)
+                first = [self.engine.call("shortcut-start", preset=entry["id"])["skill"]["id"] for _ in range(3)]
+                self.assertEqual(len(set(first)), 3)
+        paste = [self.engine.call("shortcut-start", ids=["terminal-paste"])["scene"]["clipboard"] for _ in range(6)]
+        for index in range(0, 6, 3):
+            self.assertEqual(len(set(paste[index:index + 3])), 3)
+        self.assertTrue(all(left != right for left, right in zip(paste, paste[1:])))
+
+    def test_live_courses_rotate_three_actual_missions_per_desktop_class_and_level(self):
+        for desktop in ("ubuntu", "windows"):
+            catalog = self.engine.call("lab-catalog", desktopProfile=desktop)
+            for entry in catalog["classes"]:
+                for level in range(3):
+                    with self.subTest(desktop=desktop, app=entry["id"], level=level):
+                        starts = [self.engine.call("lab-start", app=entry["id"], mode="sandbox", routeKind="course",
+                                                   desktopProfile=desktop, level=level) for _ in range(3)]
+                        self.assertEqual(len({state["mission"] for state in starts}), 3)
+                        self.assertTrue(all(state["solved"] == 0 and state["scenarioLength"] > 0 for state in starts))
+
+    def test_new_workday_and_windows_scenarios_finish_with_verified_actions(self):
+        scenarios = (
+            ("ubuntu", "workday", 0, "workday-recover-notes"),
+            ("ubuntu", "workday", 2, "workday-review-stations"),
+            ("windows", "workday", 0, "workday-windows-review-windows"),
+            ("windows", "windows", 2, "windows-desktop-audit-project"),
+        )
+        for desktop, app, level, mission in scenarios:
+            for seed in range(3):
+                with self.subTest(mission=mission, seed=seed):
+                    self.engine.call("configure", platform="linux", layout="EN")
+                    state = self.engine.call("lab-start", app=app, desktopProfile=desktop, level=level,
+                                             routeKind="mission", mode="sandbox", mission=mission,
+                                             nativeEnglishInput=True, seed=seed)
+                    length = state["scenarioLength"]
+                    state = self.engine.call("lab-resume")
+                    for _ in range(length):
+                        state = advance_live(self.engine, state)
+                    self.assertTrue(state["finished"])
+                    self.assertEqual((state["solved"], state["errors"]), (length, 0))
 
 
 if __name__ == "__main__":

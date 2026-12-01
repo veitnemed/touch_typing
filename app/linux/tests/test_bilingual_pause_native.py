@@ -30,11 +30,11 @@ class BilingualPause(NativeMixed):
         subprocess.run(["setxkbmap", "-layout", "us,ru,fr", "-option", "", "-option", "grp:alt_shift_toggle"], check=True)
         yield from self.os_layout("EN")
         yield from self.chord("Alt+2")
-        self.typing_catalog_tabs["mixed"].grab_focus()
+        self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Enter")
-        assert self.typing_choice == "Bilingual"
         letters, words, phrases = self.bilingual_levels
         self.typing_rows["Bilingual"].grab_focus()
+        assert self.typing_choice == "Bilingual"
         yield from self.chord("Tab")
         assert self.window.get_focus() is letters and letters.has_css_class("selected")
         yield from self.chord("Tab")
@@ -115,7 +115,7 @@ class BilingualPause(NativeMixed):
         yield from self.landmark("bilingual-active-light")
         yield from self.chord("Esc")
         yield from self.chord("Esc")
-        assert self.typing_section == "mixed"
+        assert self.typing_section == "free"
         yield from self.landmark("bilingual-catalog-light")
 
         subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", "", "-option", "grp:alt_shift_toggle"], check=True)

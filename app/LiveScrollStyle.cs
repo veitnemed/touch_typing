@@ -17,11 +17,11 @@ namespace TouchTypingStudio
             var template = new ControlTemplate(typeof(ScrollBar));
             var root = new FrameworkElementFactory(typeof(Border));
             root.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-            root.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            root.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             root.SetValue(Border.PaddingProperty, new Thickness(2, 1, 2, 1));
             var thumbTemplate = new ControlTemplate(typeof(Thumb));
             var capsule = new FrameworkElementFactory(typeof(Border), "LiveScrollCapsule");
-            capsule.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            capsule.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             capsule.SetValue(Border.BackgroundProperty, LivePalette.Paint("#615073", "#A48ABF"));
             thumbTemplate.VisualTree = capsule;
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };

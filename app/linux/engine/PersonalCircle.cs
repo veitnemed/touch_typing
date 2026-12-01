@@ -66,6 +66,7 @@ internal sealed class PersonalCircle
     internal int EpisodeCount => lessons.Count;
     private readonly List<LiveMission> remaining = [];
     private string previousId, previousTrack;
+    private readonly string openingScope;
 
     internal PersonalCircle(StudioProfile profile)
     {
@@ -78,6 +79,7 @@ internal sealed class PersonalCircle
             lessons.Add(new(track, level, "circle-" + track + "-" + id, title, [new(title, route)], Curated: true, Prepare: prepare));
         }
         int windows = profile.CircleWindowsLevel, chrome = profile.CircleChromeLevel, code = profile.CircleCodeLevel;
+        openingScope = $"circle/{windows}/{chrome}/{code}";
         Add("windows", windows, "start", "Откройте приложение через Пуск",
             "win-start win-overlay-open", "win-start circle-start-search win-overlay-open win-maximize",
             "win-start circle-start-search win-overlay-open win-maximize win-down win-close");
@@ -94,6 +96,10 @@ internal sealed class PersonalCircle
         Add("chrome", chrome, "tabs", "Переключайтесь между вкладками Chrome",
             "new-tab prev-tab next-tab", "new-tab prev-tab next-tab first-tab last-tab close-tab",
             "new-tab prev-tab first-tab last-tab close-tab restore-tab prev-tab next-tab");
+        Add("chrome", chrome, "history", "Вернитесь к странице в Chrome",
+            "new-tab close-tab restore-tab", "new-tab url browser-search back forward",
+            "new-tab url browser-search pick:" + LabScene.RepositoryPage + " link-open back forward close-tab restore-tab",
+            s => s.PrepareBrowserPractice());
         Add("code", code, "project", "Откройте проект, создайте файл в подпапке и запустите Python",
             "circle-folder-picker circle-folder-open circle-run terminal-toggle " + LiveCourse.CircleFileBlock + " circle-folder-close",
             "circle-folder-picker circle-folder-open " + LiveCourse.CircleFileBlock + " circle-run terminal-toggle circle-folder-close circle-recent circle-project-open circle-folder-close",
@@ -122,7 +128,10 @@ internal sealed class PersonalCircle
         var candidates = remaining.Where(m => m.App != previousTrack).ToArray();
         if (candidates.Length == 0) candidates = remaining.Where(m => m.Id != previousId).ToArray();
         if (candidates.Length == 0) candidates = remaining.ToArray();
+        bool opening = previousId == null && ReferenceEquals(random, Random.Shared);
+        if (opening) candidates = PracticeSetRotation.PreferFresh(openingScope, candidates, lesson => lesson.Id);
         var next = candidates[random.Next(candidates.Length)];
+        if (opening) PracticeSetRotation.Remember(openingScope, next.Id);
         remaining.Remove(next);
         previousTrack = next.App; previousId = next.Id;
         return next;

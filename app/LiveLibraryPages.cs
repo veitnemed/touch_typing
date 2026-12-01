@@ -478,7 +478,7 @@ namespace TouchTypingStudio
                         var result = Request("typing-history-result", "sourceId", sourceId);
                         if (!result.Exists) return;
                         ShowPage(TypingPage);
-                        practiceCatalog = IsShortcutReview(result.D("state")) ? HotkeysPage : TypingPage;
+                        practiceCatalog = TypingPage;
                         UpdateHeader();
                         var backdrop = center.Content as FrameworkElement;
                         center.Content = null;
@@ -531,11 +531,13 @@ namespace TouchTypingStudio
 
         private FrameworkElement LibraryViewport(FrameworkElement child)
         {
-            return new ScrollViewer
+            var viewer = new ScrollViewer
             {
                 Content = child, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false
             };
+            ApplyLiveScrollStyle(viewer);
+            return viewer;
         }
 
         private Border LibraryCard(UIElement child)
@@ -543,7 +545,7 @@ namespace TouchTypingStudio
             return new Border
             {
                 Child = child, Background = Card, BorderBrush = Edge, BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10), Padding = new Thickness(15), Margin = new Thickness(0, 0, 0, 10)
+                CornerRadius = new CornerRadius(2), Padding = new Thickness(15), Margin = new Thickness(0, 0, 0, 10)
             };
         }
 

@@ -155,8 +155,9 @@ namespace TouchTypingStudio
             AutomationProperties.SetLiveSetting(labTask, AutomationLiveSetting.Polite);
             AutomationProperties.SetAutomationId(labTask, "LabTask");
             box.Children.Add(labTask);
-            referenceScenarioProgress = new ProgressBar { Height = 5, Minimum = 0, Maximum = 1,
-                Margin = new Thickness(0, 24, 0, 7), Foreground = ReferenceAccent, Background = ReferenceField };
+            referenceScenarioProgress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 1,
+                Margin = new Thickness(0, 24, 0, 7), Foreground = ReferenceAccent, Background = ReferenceField,
+                Template = ReferenceProgressTemplate() };
             AutomationProperties.SetAutomationId(referenceScenarioProgress, "LabScenarioProgress");
             box.Children.Add(referenceScenarioProgress);
             labStatus = Label("", 14, ReferenceMuted);
@@ -170,7 +171,11 @@ namespace TouchTypingStudio
             actions.Children.Add(back);
             actions.Children.Add(finish);
             box.Children.Add(actions);
-            var card = ReferenceLessonPanel(box, new Thickness(28), 16);
+            var effects = new Grid();
+            effects.Children.Add(box);
+            referenceLabPulse = new LiveArcadePulse();
+            effects.Children.Add(referenceLabPulse);
+            var card = ReferenceLessonPanel(effects, new Thickness(28), 16);
             card.Margin = new Thickness(22);
             card.MaxWidth = 840;
             card.VerticalAlignment = VerticalAlignment.Center;
@@ -186,6 +191,7 @@ namespace TouchTypingStudio
             labTask.Text = state.D("task").S("title");
             referenceScenarioProgress.Maximum = Math.Max(1, total);
             referenceScenarioProgress.Value = Math.Max(0, current - 1);
+            UpdateLiveArcade(Math.Max(0, current - 1), total);
             string hint = state.S("examHintKeys", state.S("examHintText"));
             if (hint.Length == 0) hint = state.S("examHintText");
             labStatus.Text = paused ? "Пауза" : (hint.Length > 0 ? "Подсказка: " + hint + "   ·   " : "") + LiveExamNotice(state);

@@ -30,14 +30,14 @@ namespace TouchTypingStudio
         private const string ProgressPage = "Прогресс";
         private const string SettingsPage = "Настройки";
 
-        private static readonly Brush Ink = LivePalette.Paint("#F5F1FA", "#2B2038");
-        private static readonly Brush Dim = LivePalette.Paint("#C3B9CF", "#584A69");
-        private static readonly Brush Accent = LivePalette.Paint("#CC9BFF", "#6534A2");
-        private static readonly Brush Card = LivePalette.Paint("#241D30", "#FCFAFE");
-        private static readonly Brush Edge = LivePalette.Paint("#473B59", "#C5B6D6");
-        private static readonly Brush Night = LivePalette.Paint("#171320", "#F3EFF8");
-        private static readonly Brush Error = LivePalette.Paint("#F18991", "#A92A47");
-        private static readonly Brush PrimaryFill = LivePalette.Paint("#CC9BFF", "#DBC4FA");
+        private static readonly Brush Ink = LiveArcadeStyle.Ink;
+        private static readonly Brush Dim = LiveArcadeStyle.Muted;
+        private static readonly Brush Accent = LiveArcadeStyle.Violet;
+        private static readonly Brush Card = LiveArcadeStyle.Surface;
+        private static readonly Brush Edge = LiveArcadeStyle.Outline;
+        private static readonly Brush Night = LiveArcadeStyle.Void;
+        private static readonly Brush Error = LiveArcadeStyle.Rose;
+        private static readonly Brush PrimaryFill = LivePalette.Paint("#A884FF", "#D9C6F8");
         private static readonly Brush PrimaryInk = Ui.Brush("#211233");
 
         private PracticeEngineClient engine;
@@ -62,6 +62,7 @@ namespace TouchTypingStudio
         private int selectedLiveKind, selectedLiveLevel, selectedMeasure, selectedTypingLevel, selectedTime, selectedCycleChoice;
 
         private FocusTape tape;
+        private LiveArcadePulse practicePulse;
         private ProgressBar lessonProgress;
         private LiveKeyboard keyboard;
         private Viewbox sessionKeyboardAid;
@@ -75,6 +76,7 @@ namespace TouchTypingStudio
         private bool lastShortcutExam, lastTypingExam;
         private bool IsPracticeExam { get { return state.B("examMode") || state.B("isExam"); } }
         private string typingCatalogSection;
+        private string typingCourseLanguage;
         private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady;
         private bool typingSuppressText;
         private sealed class TypingRow
@@ -82,7 +84,7 @@ namespace TouchTypingStudio
             internal string Mode, Name, RoundProgress;
             internal Button Button;
             internal Border Mark, CourseHeader, CourseFooter;
-            internal TextBlock Accuracy, Seconds, Separator, RibbonStart;
+            internal TextBlock Accuracy, Seconds, Separator;
         }
         private readonly List<TypingRow> typingRows = new List<TypingRow>();
         private Button beginControl;
@@ -146,9 +148,9 @@ namespace TouchTypingStudio
                     if (!saved.Exists || !string.IsNullOrWhiteSpace(engine.Notice))
                     {
                         e.Cancel = true;
-                        string problem = notice.Text.Length > 0 ? notice.Text : "Не удалось сохранить прогресс. Занятие осталось на паузе.";
+                        string problem = notice.Text.Length > 0 ? notice.Text : "Не удалось завершить занятие. Оно осталось на паузе.";
                         SetNotice(problem);
-                        ShowStudioDialog("Ошибка сохранения", problem, "Хорошо", false);
+                        ShowStudioDialog("Ошибка завершения", problem, "Хорошо", false);
                         return;
                     }
                     StopLabCapture();
@@ -175,7 +177,7 @@ namespace TouchTypingStudio
             PreviewTextInput += OnText;
             timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
             timer.Tick += delegate { Tick(); };
-            var initialLibrary = Request("configure", "platform", "windows", "layout", CurrentLayout());
+            var initialLibrary = Request("configure", "platform", "windows", "layout", CurrentLayout(), "freshAttempts", true);
             if (!initialLibrary.Exists)
             {
                 engine.Dispose();
@@ -190,10 +192,8 @@ namespace TouchTypingStudio
 
         private bool ConfirmActiveClose()
         {
-            string detail = page == TypingPage && !state.B("infinite") ?
-                "Позиция и пройденные знаки сохранятся. Продолжите из раздела «Печать»." :
-                "Тренажёр сохранит результат и закроет окно.";
-            return ShowStudioDialog("Сохранить занятие?", detail, "Сохранить и закрыть", true, "LabExit");
+            const string detail = "Текущая попытка завершится. В следующий раз задание начнётся с первого шага.";
+            return ShowStudioDialog("Завершить занятие?", detail, "Завершить и закрыть", true, "LabExit");
         }
 
         private bool ShowStudioDialog(string title, string detail, string action, bool canCancel, string id = "Studio")
@@ -278,7 +278,7 @@ namespace TouchTypingStudio
                 var previous = engine;
                 engine = replacement;
                 previous.Dispose();
-                var fresh = Request("configure", "platform", "windows", "layout", CurrentLayout());
+                var fresh = Request("configure", "platform", "windows", "layout", CurrentLayout(), "freshAttempts", true);
                 if (!fresh.Exists || !string.IsNullOrWhiteSpace(engine.Notice)) return false;
                 library = fresh;
                 HydrateDesktopProfile(fresh);
@@ -338,7 +338,7 @@ namespace TouchTypingStudio
         {
             string layout = CurrentLayout();
             if (library.S("layout") == layout) return;
-            var next = Request("configure", "platform", "windows", "layout", layout);
+            var next = Request("configure", "platform", "windows", "layout", layout, "freshAttempts", true);
             if (!next.Exists) return;
             library = next;
             HydrateDesktopProfile(next);
@@ -357,7 +357,7 @@ namespace TouchTypingStudio
             page = next == HomePage ? LivePage : next;
             practiceCatalog = page;
             if (page != EditorPage) shortcutEditorSource = false;
-            var updated = Request("configure", "platform", "windows", "layout", CurrentLayout());
+            var updated = Request("configure", "platform", "windows", "layout", CurrentLayout(), "freshAttempts", true);
             if (updated.Exists) { library = updated; HydrateDesktopProfile(updated); }
             UpdateHeader();
             switch (page)
@@ -457,28 +457,18 @@ namespace TouchTypingStudio
 
         private FrameworkElement BuildTyping()
         {
-            bool ribbon = page == HotkeysPage;
-            var root = ribbon ? Stack() : PagePanel("Печать", "Уроки по раскладкам и свободная практика");
+            var root = PagePanel("Печать", "Выберите урок, практику или проверку навыка.");
             var practiceOptions = Stack();
-            root.Children.Add(practiceOptions);
             var catalog = library.D("typing");
-            var items = catalog.Items("modes").Concat(ribbon ? catalog.Items("actionModes") : Enumerable.Empty<Data>())
-                .Where(item => IsShortcutTypingMode(item.S("id")) == ribbon).GroupBy(item => item.S("id")).Select(g => g.First()).Select(item => new Option(item.S("id"), item.S("title"))).ToList();
-            int mainCount = items.Count;
-            var lessons = ribbon ? new Data[0] : catalog.Items("lessons").ToArray();
+            var items = catalog.Items("modes").Concat(catalog.Items("actionModes"))
+                .GroupBy(item => item.S("id")).Select(g => g.First())
+                .Select(item => new Option(item.S("id"), item.S("title"))).ToList();
+            var lessons = catalog.Items("lessons").ToArray();
             var course = lessons.Where(item => item.S("group").Length > 0).ToArray();
             if (typingCatalogSection == null)
-                typingCatalogSection = course.Length == 0 ? "free" : CurrentLayout();
-            foreach (var pending in catalog.Items("reviewDrafts").Reverse().Where(d => IsShortcutReview(d) == ribbon))
-            {
-                string sourceId = pending.S("sourceId");
-                var action = ActionButton("Продолжить исправление · " + pending.S("title") + " · " +
-                    pending.I("position") + "/" + pending.I("total"), delegate { StartMistakeReview(sourceId, pending.B("reviewRequiresCapture")); });
-                AutomationProperties.SetAutomationId(action, "TypingContinueReview_" + sourceId);
-                practiceOptions.Children.Add(action);
-            }
-            if (!ribbon) items.AddRange(catalog.Items("projects").Select(item => new Option(item.S("id"), "Python · " + item.S("title"))));
-            if (!ribbon) items.AddRange(catalog.Items("sets").Select(item => new Option(item.S("id"), "Свой текст · " + item.S("title"))));
+                typingCatalogSection = course.Length == 0 ? "free" : "lessons";
+            items.AddRange(catalog.Items("projects").Select(item => new Option(item.S("id"), item.S("title"))));
+            items.AddRange(catalog.Items("sets").Select(item => new Option(item.S("id"), item.S("title"))));
             items.AddRange(lessons.Where(item => item.S("group").Length == 0)
                 .Select(item => new Option(item.S("id"), "Урок · " + item.S("title"))));
             int freeCount = items.Count;
@@ -495,35 +485,10 @@ namespace TouchTypingStudio
             var choices = new WrapPanel();
             typingExamToggle = PracticeExamOption("TypingExamMode");
             choices.Children.Add(typingExamToggle);
-            if (!ribbon)
-            {
-                beginControl = ActionButton("Начать · F5", StartTyping, true);
-                AutomationProperties.SetAutomationId(beginControl, "TypingStart");
-                choices.Children.Add(beginControl);
-            }
+            beginControl = ActionButton("Начать · F5", StartTyping, true);
+            AutomationProperties.SetAutomationId(beginControl, "TypingStart");
+            choices.Children.Add(beginControl);
             practiceOptions.Children.Add(choices);
-            var draft = catalog.D("draft");
-            if (draft.Exists && IsShortcutTypingMode(draft.S("mode")) == ribbon)
-            {
-                var continuation = ActionButton("Продолжить · " + draft.S("title") + " · " +
-                    draft.I("done") + "/" + draft.I("total"), delegate {
-                        if (active || !EnsureMenuEngine()) return;
-                        bool system = draft.S("mode") == SystemTypingMode;
-                        if (system && !AcquireSystemTypingCapture()) return;
-                        var restored = Request("typing-continue", "id", draft.S("id"), "layout", CurrentLayout(), "systemCapture", system);
-                        if (!restored.Exists) { StopSystemTypingCapture(); return; }
-                        selectedTyping = draft.S("mode", "Russian");
-                        page = TypingPage; practiceCatalog = ribbon ? HotkeysPage : TypingPage;
-                        if (!ribbon) RememberTypingSection();
-                        selectedTypingLevel = Math.Max(0, Math.Min(2, draft.I("level")));
-                        selectedCycleChoice = Math.Max(0, Math.Min(4, draft.I("cycles", 1) - 1));
-                        selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600 }, draft.I("timeLimit")));
-                        lastTypingExam = false;
-                        StartSession(restored);
-                    });
-                AutomationProperties.SetAutomationId(continuation, "TypingContinue");
-                practiceOptions.Children.Add(continuation);
-            }
             var settingsTitle = Label("Параметры занятия", 14, ReferenceText, true);
             var summary = Label("", 13, ReferenceMuted);
             summary.Margin = new Thickness(10, 0, 0, 0);
@@ -545,7 +510,8 @@ namespace TouchTypingStudio
                     new[] { "без таймера", "1 мин", "3 мин", "5 мин", "10 мин" }[Math.Max(0, typingTime.SelectedIndex)] +
                     (index == 5 ? "" :
                         hasCommands ? "  ·  350–550 действий в цикле" : "  ·  350–550 знаков в цикле") +
-                    (hasCommands ? "  ·  сочетание = 1 действие" : "");
+                    (hasCommands ? "  ·  сочетание = 1 действие" : "") +
+                    (mode == "Bilingual" ? "  ·  " + new[] { "буквы", "слова", "фразы" }[Math.Max(0, typingLevel.SelectedIndex)] : "");
             };
             typingSelect.SelectionChanged += delegate { describe(); };
             typingLevel.SelectionChanged += delegate { describe(); };
@@ -568,66 +534,47 @@ namespace TouchTypingStudio
                 { "level", typingLevel }, { "length", typingCycles }, { "timer", typingTime } });
             var freeOptions = items.Take(freeCount).ToArray();
             var allOptions = items.ToDictionary(item => item.Value);
-            if (ribbon)
-            {
-                typingRows.Clear();
-                root.Children.Add(BuildTypingGrid(freeOptions, true));
-                Action highlight = delegate
-                {
-                    beginControl = null;
-                    foreach (var row in typingRows)
-                    {
-                        bool selected = row.Mode == Get(typingSelect);
-                        row.Button.Background = selected ? ReferencePrimary : ReferencePanel;
-                        row.Button.BorderBrush = selected ? ReferenceAccent : ReferenceEdge;
-                        row.RibbonStart.Text = selected ? "Начать · F5   →" : "Начать   →";
-                        if (selected) beginControl = row.Button;
-                        AutomationProperties.SetItemStatus(row.Button, selected ? "Выбрано для запуска · F5" : "");
-                    }
-                };
-                typingSelect.SelectionChanged += delegate { highlight(); };
-                highlight();
-            }
-            else root.Children.Add(BuildTypingCatalog(course, allOptions, freeOptions, mainCount, practiceOptions));
+            root.Children.Add(BuildTypingCatalog(course, allOptions, freeOptions, practiceOptions));
             typingLevel.SelectionChanged += delegate { RefreshTypingRecords(); };
             typingTime.SelectionChanged += delegate { RefreshTypingRecords(); };
             typingCycles.SelectionChanged += delegate { RefreshTypingRecords(); };
             RefreshTypingRecords();
-            return ribbon ? (FrameworkElement)root : Scroll(root);
+            return Scroll(root);
         }
 
-        private Grid BuildTypingGrid(IEnumerable<Option> options, bool ribbon = false)
+        private Grid BuildTypingGrid(IEnumerable<Option> options)
         {
             var grid = new Grid();
             foreach (var item in options)
             {
                 var option = item;
                 var entry = new TypingRow { Mode = option.Value, Name = option.Caption };
-                var control = ReferenceButton(delegate { typingSelect.SelectedItem = option; StartTyping(); }, 12);
+                var control = ReferenceButton(delegate { typingSelect.SelectedItem = option; StartTyping(); }, 2);
                 entry.Button = control;
                 AutomationProperties.SetAutomationId(control, "TypingRow-" + entry.Mode);
                 control.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                control.Padding = new Thickness(12, 8, 12, 8);
-                control.MinHeight = 62;
+                control.Padding = new Thickness(14, 12, 14, 12);
+                control.MinHeight = 100;
                 control.Background = ReferencePanel;
                 control.BorderThickness = new Thickness(1);
                 control.BorderBrush = ReferenceEdge;
                 var body = new DockPanel();
-                entry.Mark = new Border { Width = 3, Height = 27, CornerRadius = new CornerRadius(2),
+                entry.Mark = new Border { Width = 4, Height = 42,
                     VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
                 DockPanel.SetDock(entry.Mark, Dock.Left);
                 body.Children.Add(entry.Mark);
                 var sampleText = ReferenceLabel(TypingSample(entry.Mode), 15, ReferenceAccent, true);
+                sampleText.FontFamily = LiveArcadeStyle.Mono;
                 sampleText.VerticalAlignment = VerticalAlignment.Center;
                 sampleText.HorizontalAlignment = HorizontalAlignment.Center;
-                var sample = new Border { Child = sampleText, Width = 44, Height = 36,
-                    CornerRadius = new CornerRadius(7), Background = ReferenceField,
+                var sample = new Border { Child = sampleText, Width = 49, Height = 42,
+                    CornerRadius = new CornerRadius(2), Background = ReferenceField,
                     VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
                 DockPanel.SetDock(sample, Dock.Left);
                 body.Children.Add(sample);
                 var copy = Stack();
                 copy.VerticalAlignment = VerticalAlignment.Center;
-                copy.Children.Add(Label(entry.Name, 14, ReferenceText, true));
+                copy.Children.Add(Label(entry.Name, 16, ReferenceText, true));
                 var metrics = Stack(true);
                 metrics.Margin = new Thickness(0, 2, 0, 0);
                 entry.Accuracy = Label("", 12, ReferenceMuted);
@@ -638,23 +585,9 @@ namespace TouchTypingStudio
                 metrics.Children.Add(entry.Seconds);
                 copy.Children.Add(metrics);
                 body.Children.Add(copy);
-                if (ribbon)
-                {
-                    control.MinHeight = 154;
-                    control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
-                    var series = Stack();
-                    series.Children.Add(body);
-                    string explanation = option.Value == SystemTypingMode ? "Управляйте учебными окнами сочетаниями Win и Alt." :
-                        option.Value == "Hotkeys" ? "Копируйте текст, находите совпадения и переключайте вкладки." :
-                        "Чередуйте набор слов и чисел с командами в той же строке.";
-                    var detail = Label(explanation, 13, ReferenceMuted);
-                    detail.Margin = new Thickness(1, 11, 1, 10);
-                    series.Children.Add(detail);
-                    entry.RibbonStart = Label("", 13, ReferenceAccent, true);
-                    series.Children.Add(entry.RibbonStart);
-                    control.Content = series;
-                }
-                else control.Content = body;
+                control.Content = body;
+                control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
+                AutomationProperties.SetItemStatus(control, "Запуск · Enter");
                 grid.Children.Add(control);
                 typingRows.Add(entry);
             }
@@ -667,7 +600,7 @@ namespace TouchTypingStudio
             if (course) grid.Margin = new Thickness(0, 0, -12, 0);
             Action<double> arrange = delegate(double width)
             {
-                int columns = course ? 4
+                int columns = course ? (width >= 630 ? 4 : width >= 480 ? 3 : width >= 320 ? 2 : 1)
                     : (width >= 850 ? 3 : width >= 560 ? 2 : 1);
                 if (grid.ColumnDefinitions.Count == columns) return;
                 grid.ColumnDefinitions.Clear();
@@ -737,8 +670,8 @@ namespace TouchTypingStudio
             {
                 var record = records.D(row.Mode);
                 bool known = record.D("accuracy").Exists;
-                var color = Ui.Brush(record.S("band") == "green" ? "#A7D4B4" : record.S("band") == "orange" ? "#ECC38F" :
-                    record.S("band") == "red" ? "#EAA2AD" : "#AAA4AE");
+                var color = record.S("band") == "green" ? LiveArcadeStyle.Aqua : record.S("band") == "orange" ? LiveArcadeStyle.Amber :
+                    record.S("band") == "red" ? LiveArcadeStyle.Rose : ReferenceMuted;
                 if (row.CourseHeader != null) PaintCourseRecord(row, record.S("band"));
                 else { row.Mark.Background = color; row.Accuracy.Foreground = color; }
                 row.Accuracy.Text = known ? record.S("accuracyLabel") : row.RoundProgress != null ? "—" : TypingPreview(row.Mode);
@@ -862,7 +795,7 @@ namespace TouchTypingStudio
                 selectedCycleChoice = volume;
                 lastTypingExam = answer.B("isExam");
                 selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600 }, seconds));
-                practiceCatalog = IsShortcutTypingMode(mode) ? HotkeysPage : TypingPage;
+                practiceCatalog = TypingPage;
                 page = TypingPage;
                 if (mode.StartsWith("exam:", StringComparison.Ordinal)) typingCatalogSection = "exams";
                 else if (!journeyStep.Exists && practiceCatalog == TypingPage) RememberTypingSection();
@@ -879,7 +812,7 @@ namespace TouchTypingStudio
             if (!response.Exists) { StopSystemTypingCapture(); return; }
             var sourceStep = journeyStep;
             ShowPage(TypingPage);
-            practiceCatalog = IsShortcutReview(response) ? HotkeysPage : TypingPage;
+            practiceCatalog = TypingPage;
             journeyStep = sourceStep;
             StartSession(response);
         }
@@ -943,10 +876,14 @@ namespace TouchTypingStudio
             tape = new FocusTape { Margin = new Thickness(0, 4, 0, 0) };
             AutomationProperties.SetAutomationId(tape, page == TypingPage ? "TypingTape" : "ShortcutTape");
             tape.Keycaps = page == HotkeysPage;
-            root.Children.Add(tape);
-            lessonProgress = new ProgressBar { Height = 5, Minimum = 0, Maximum = 1, Background = ReferenceField,
-                Foreground = ReferenceAccent, BorderThickness = new Thickness(0),
-                Margin = new Thickness(ActualWidth * .09, 13, ActualWidth * .09, 0) };
+            var band = new Grid();
+            band.Children.Add(tape);
+            practicePulse = new LiveArcadePulse();
+            band.Children.Add(practicePulse);
+            root.Children.Add(band);
+            lessonProgress = new ProgressBar { Height = 8, Minimum = 0, Maximum = 1, Background = ReferenceField,
+                Foreground = ReferenceAccent, BorderThickness = new Thickness(0), Template = ReferenceProgressTemplate(),
+                Margin = new Thickness(24, 13, 24, 0) };
             if (page == TypingPage) AutomationProperties.SetAutomationId(lessonProgress, "TypingSessionBar");
             root.Children.Add(lessonProgress);
             typingRecoveryReady = ReferenceLabel("Введите нужный знак", 13, ReferenceAccent, true);
@@ -995,7 +932,7 @@ namespace TouchTypingStudio
             keyHints.Margin = new Thickness(0, 4, 0, 0);
             root.Children.Add(keyHints);
             practiceBody = root;
-            practiceSurface = new Grid();
+            practiceSurface = new Grid { Background = LiveArcadeStyle.Backdrop() };
             practiceSurface.Children.Add(root);
             center.Content = practiceSurface;
             root.Focusable = true;
@@ -1045,6 +982,7 @@ namespace TouchTypingStudio
 
         private void RenderState(Data incoming)
         {
+            bool command = page == HotkeysPage || state.S("expectedKind") == "command";
             state = incoming;
             if (!paused && page == HotkeysPage && state.B("needsSystem") && state.S("inputMode") == "waiting")
             {
@@ -1069,6 +1007,14 @@ namespace TouchTypingStudio
                 return;
             }
             UpdateTypingRecovery();
+            bool hotkeys = page == HotkeysPage;
+            bool finite = hotkeys || state.B("progressVisible");
+            int done = state.I(hotkeys ? "solved" : "progressDone");
+            int total = state.I(hotkeys ? "limit" : "progressTotal");
+            double fraction = finite ? Math.Min(1, (double)done / Math.Max(1, total)) : (done % 40) / 40.0;
+            int mistakes = hotkeys ? state.D("score").I("count") - state.D("score").I("correct") : state.I("errors");
+            practicePulse.Refresh(done, mistakes, fraction, command, paused);
+            tape.Accent = LiveArcadeStyle.Accent(fraction);
             typingLayoutCue.Visibility = page == TypingPage && (state.S("mode") == "Bilingual" || state.B("isExam"))
                 ? Visibility.Visible : Visibility.Collapsed;
             if (page == HotkeysPage) PaintLive();
@@ -1102,7 +1048,6 @@ namespace TouchTypingStudio
             }
             else
             {
-                bool finite = state.B("progressVisible");
                 lessonProgress.Visibility = finite ? Visibility.Visible : Visibility.Collapsed;
                 if (finite) lessonProgress.Value = state.N("progressFraction");
                 typingCounter.Text = finite ? state.I("progressDone") + "/" + state.I("progressTotal") :
@@ -1115,11 +1060,12 @@ namespace TouchTypingStudio
                 typingCounter.ToolTip = scope;
                 AutomationProperties.SetHelpText(typingCounter, scope);
             }
+            LiveArcadeStyle.ApplyProgress(lessonProgress);
         }
 
         private void PaintTyping()
         {
-            titleLabel.Text = (practiceCatalog == HotkeysPage ? HotkeysPage : "Уроки") + "  ›  " +
+            titleLabel.Text = TypingPage + "  ›  " +
                 (state.S("wantedLayout") == "RU" ? "Русская" : "Английская") + " раскладка  ›  " + state.S("title", TypingPage);
             if (state.B("isReview") && state.S("source").Length > 0) titleLabel.Text += "  ·  " + state.S("source");
             bool bilingual = state.S("mode") == "Bilingual";
@@ -1348,18 +1294,20 @@ namespace TouchTypingStudio
             paused = false;
             DismissPracticePause();
             DismissTypingRecovery();
+            practicePulse = null;
             practiceBody = null;
             practiceSurface = null;
             pressed.Clear();
             timer.Stop();
             UpdateHeader();
-            Data results;
+            Data results = Data.Empty;
             if (page == HotkeysPage) results = Request("shortcut-result");
-            else
+            else if (showResult)
             {
                 Request("typing-stop", "layout", CurrentLayout());
                 results = Request("typing-result", "layout", CurrentLayout());
             }
+            else Request("typing-suspend", "layout", CurrentLayout());
             var backdrop = center.Content as FrameworkElement;
             center.Content = null;
             if (showResult && results.Exists) center.Content = BuildResult(results, backdrop);
@@ -1549,7 +1497,7 @@ namespace TouchTypingStudio
             list.Children.Add(new Border
             {
                 Child = card, MinWidth = 138, Padding = new Thickness(11, 6, 11, 7), Margin = new Thickness(0, 0, 8, 0),
-                Background = Card, BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8)
+                Background = Card, BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2)
             });
         }
 
@@ -2000,6 +1948,7 @@ namespace TouchTypingStudio
             root.Margin = new Thickness(24, 22, 24, 20);
             root.MaxWidth = 1130;
             var heading = Label(title, 32, Ink, true);
+            heading.FontFamily = LiveArcadeStyle.Mono;
             var sub = Label(summary, 14, Dim);
             sub.Margin = new Thickness(0, 3, 0, 16);
             root.Children.Add(heading);

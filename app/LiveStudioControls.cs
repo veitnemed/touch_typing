@@ -10,13 +10,12 @@ namespace TouchTypingStudio
 {
     internal sealed class FocusTape : FrameworkElement
     {
-        private static readonly Brush Fill = LivePalette.Paint("#241D30", "#FCFAFE");
-        private static readonly Brush Edge = LivePalette.Paint("#493A5B", "#C9B9D9");
-        private static readonly Brush Ink = LivePalette.Paint("#E4ECEF", "#18343D");
-        private static readonly Brush CursorFill = LivePalette.Paint("#CC9BFF", "#DFC5FB");
-        private static readonly Brush CursorInk = Ui.Brush("#211233");
-        private static readonly Brush Previous = LivePalette.Paint("#96A6B0", "#547174");
-        private static readonly Brush Error = LivePalette.Paint("#FF98A3", "#AA304A");
+        private static readonly Brush Fill = LiveArcadeStyle.Surface;
+        private static readonly Brush Edge = LiveArcadeStyle.Outline;
+        private static readonly Brush Ink = LiveArcadeStyle.Ink;
+        private static readonly Brush CursorInk = LivePalette.Paint("#211233", "#FFFFFF");
+        private static readonly Brush Previous = LiveArcadeStyle.Muted;
+        private static readonly Brush Error = LiveArcadeStyle.Rose;
         private static readonly Typeface Typeface = new Typeface("Consolas");
 
         public void Update(string before, string current, string after, bool error = false, bool command = false)
@@ -33,7 +32,7 @@ namespace TouchTypingStudio
         private string Left = "", Current = "", Right = "";
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
-        private static readonly Brush Command = LivePalette.Paint("#CBBBF5", "#5A4B85");
+        internal Brush Accent { get; set; }
         private void AutomationPropertiesText()
         { System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right); }
 
@@ -49,7 +48,13 @@ namespace TouchTypingStudio
         {
             if (ActualWidth < 48 || ActualHeight < 24) return;
             var bounds = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
-            dc.DrawRoundedRectangle(Fill, new Pen(Edge, 1), bounds, 14, 14);
+            var color = Accent ?? LiveArcadeStyle.Violet;
+            dc.DrawRectangle(Fill, new Pen(Edge, 1), bounds);
+            for (int i = 0; i < 3; i++)
+            {
+                dc.DrawRectangle(color, null, new Rect(7 + i * 7, 7, 4, 4));
+                dc.DrawRectangle(color, null, new Rect(ActualWidth - 11 - i * 7, ActualHeight - 11, 4, 4));
+            }
             if (Keycaps) { DrawKeycaps(dc); return; }
             double center = ActualWidth / 2;
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
@@ -63,12 +68,12 @@ namespace TouchTypingStudio
             var next = Make(Right, size, Ink);
             // Place all three segments on one baseline even when their glyphs have different bounds.
             double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
-            dc.PushClip(new RectangleGeometry(new Rect(6, 6, ActualWidth - 12, ActualHeight - 12), 6, 6));
+            dc.PushClip(new RectangleGeometry(new Rect(6, 6, ActualWidth - 12, ActualHeight - 12)));
             double activeWidth = Math.Max(2, active.WidthIncludingTrailingWhitespace);
             double top = baseline - active.Baseline;
             if (Current.Length > 0)
-                dc.DrawRoundedRectangle(Incorrect ? Error : IsCommand ? Command : CursorFill, null,
-                    new Rect(center, top, activeWidth, active.Height), 4, 4);
+                dc.DrawRectangle(Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : color, null,
+                    new Rect(center, top, activeWidth, active.Height));
             dc.DrawText(previous, new Point(center - previous.WidthIncludingTrailingWhitespace, baseline - previous.Baseline));
             dc.DrawText(active, new Point(center, baseline - active.Baseline));
             dc.DrawText(next, new Point(center + active.WidthIncludingTrailingWhitespace, baseline - next.Baseline));
@@ -91,8 +96,8 @@ namespace TouchTypingStudio
             foreach (var cap in caps)
             {
                 double cell = cap.WidthIncludingTrailingWhitespace + 26;
-                dc.DrawRoundedRectangle(Incorrect ? Fill : LivePalette.Paint("#293E41", "#E0F0EA"), new Pen(Incorrect ? Error : CursorFill, 1),
-                    new Rect(x, 0, cell, 48), 7, 7);
+                dc.DrawRectangle(Incorrect ? Fill : LiveArcadeStyle.Field, new Pen(Incorrect ? Error : Accent ?? LiveArcadeStyle.Violet, 1),
+                    new Rect(x, 0, cell, 48));
                 dc.DrawText(cap, new Point(x + 13, (47 - cap.Height) / 2));
                 x += cell;
                 if (x < width) dc.DrawText(Make("+", 16, Previous), new Point(x + 7, 13));

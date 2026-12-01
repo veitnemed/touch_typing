@@ -42,7 +42,7 @@ class LayoutSwitchWindow(NativeMixed):
 
     def typing(self):
         yield from self.chord("Alt+2")
-        self.typing_catalog_tabs["mixed"].grab_focus()
+        self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Enter")
         self.typing_rows["Bilingual"].grab_focus()
         yield from self.chord("Enter")

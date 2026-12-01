@@ -82,24 +82,26 @@ internal static class TypingRecordUiChecks
             // This seed is deliberately shared with GTK. The 4s English attempt lost
             // on accuracy; the 60s tied attempt lost on *active duration*.
             string[,] checks = {
-                {"Russian","89,99%","01:11","#EAA2AD"}, {"English","98%","00:25","#A7D4B4"},
-                {"WordsRU","98%","—","#A7D4B4"}, {"WordsEN","97,49%","00:32","#ECC38F"},
-                {"Digits","97,5%","00:20","#A7D4B4"}, {"TopRow","90%","00:40","#ECC38F"} };
-            Assert(Find("TypingRow-Hotkeys") == null, "command ribbons belong to the Hotkeys catalog");
+                {"Russian","89,99%","01:11","#FF789D"}, {"English","98%","00:25","#50E7CA"},
+                {"WordsRU","98%","—","#50E7CA"}, {"WordsEN","97,49%","00:32","#FFCE7D"},
+                {"Digits","97,5%","00:20","#50E7CA"}, {"TopRow","90%","00:40","#FFCE7D"} };
+            Assert(Find("TypingRow-Hotkeys") != null, "command ribbons belong to the unified Typing catalog");
             Until(delegate { var b = Find("TypingRow-English"); return b != null && b.Current.Name.Contains("00:25"); }, "paired record load");
             Thread.Sleep(300);
             Own();
             var frame = TypingProofClient.Visible(trainer, window);
             using (var image = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppRgb))
             {
-                using (var graphics = Graphics.FromImage(image))
-                    graphics.CopyFromScreen(frame.X, frame.Y, 0, 0, image.Size, CopyPixelOperation.SourceCopy);
-                Own();
                 for (int i = 0; i < checks.GetLength(0); i++)
                 {
                     var mode = checks[i,0];
                     var b = Find("TypingRow-" + mode);
-                    Assert(b != null && !b.Current.IsOffscreen, "Missing visible row " + mode);
+                    Assert(b != null, "Missing row " + mode);
+                    b.SetFocus();
+                    Until(delegate { return !b.Current.IsOffscreen && b.Current.HasKeyboardFocus; }, "scroll to " + mode);
+                    Own();
+                    using (var graphics = Graphics.FromImage(image))
+                        graphics.CopyFromScreen(frame.X, frame.Y, 0, 0, image.Size, CopyPixelOperation.SourceCopy);
                     var box = b.Current.BoundingRectangle;
                     Assert(GetAncestor(WindowFromPoint(new Pt { X=(int)(box.Left + box.Width/2), Y=(int)(box.Top+box.Height/2) }),2) == window,
                         "Overlapped row " + mode);

@@ -42,10 +42,23 @@ internal static class LiveExam
 
     internal static LiveExamQuestion[] Create(string app, string environment, int level, Random random)
     {
+        bool rotating = ReferenceEquals(random, Random.Shared);
+        int set = rotating
+            ? PracticeSetRotation.Next($"live-exam/{app}/{environment}/{level}", 3, random)
+            : 0;
         LiveExamQuestion[] For(string subject)
         {
             string topic = subject == "terminal" && environment == "windows" ? "powershell" : subject;
-            return topics[topic][level].Select(id => new LiveExamQuestion(subject, id)).ToArray();
+            var levels = topics[topic];
+            var selected = levels[level].ToArray();
+            if (set > 0)
+            {
+                var additions = levels[level == 0 ? 1 : level - 1].Except(selected).Take(2).ToArray();
+                // Retain three objectives of the current level. The two
+                // alternate sets replace different pairs of questions.
+                Array.Copy(additions, 0, selected, (set - 1) * 2, additions.Length);
+            }
+            return selected.Select(id => new LiveExamQuestion(subject, id)).ToArray();
         }
 
         if (app != "workday")
@@ -55,8 +68,8 @@ internal static class LiveExam
             return deck;
         }
         var desktop = For(environment);
-        random.Shuffle(desktop);
-        var mixed = new[] { desktop[0], desktop[1], For("chrome")[random.Next(Total)],
+        if (!rotating) random.Shuffle(desktop);
+        var mixed = new[] { desktop[set == 2 ? 2 : 0], desktop[set == 2 ? 4 : 1], For("chrome")[random.Next(Total)],
             For("code")[random.Next(Total)], For("terminal")[random.Next(Total)] };
         random.Shuffle(mixed);
         return mixed;

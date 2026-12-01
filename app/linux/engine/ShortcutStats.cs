@@ -83,6 +83,13 @@ internal sealed class SkillPicker(Random random, Skill[] skills, int initialTier
                 return random.NextDouble() - .8 * (1 - ShortcutScore.AccuracyOf(old) / 100) * (old.Length > 0 ? 1 : .35);
             }));
         int index = route.Count > 1 && route[0].Id == previous?.Id ? 1 : 0;
+        if (previous == null && ReferenceEquals(random, Random.Shared))
+        {
+            string exercise = "shortcut-series/" + Tier + "/" + string.Join(",", skills.Select(skill => skill.Id).Order(StringComparer.Ordinal));
+            var candidates = PracticeSetRotation.PreferFresh(exercise, route.ToArray(), skill => skill.Id);
+            index = route.IndexOf(candidates[0]);
+            PracticeSetRotation.Remember(exercise, route[index].Id);
+        }
         previous = route[index];
         route.RemoveAt(index);
         sinceRepeat++;

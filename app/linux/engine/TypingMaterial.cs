@@ -114,20 +114,6 @@ internal static class TypingMaterial
         };
     }
 
-    internal static string Project(Random r, int level)
-    {
-        var scene = TypingPassageTheme.Any(r);
-        string title = TypingPassageTheme.Capital(scene.Instructions(r)[1]);
-        string other = TypingPassageTheme.Capital(TypingPassageTheme.Any(r).Instructions(r)[1]) + " tomorrow";
-        return level switch {
-            0 => $"from tasks import add_task, mark_done\n\n{scene.Folder} = []\nfirst = add_task({scene.Folder}, \"{title}\")\nadd_task({scene.Folder}, \"{other}\")\nmark_done(first)",
-            1 => Pick(r,
-                $"def pending_{scene.Folder}(tasks):\n    return [task[\"title\"] for task in tasks if not task[\"done\"]]\n\nsample = [{{\"title\": \"{title}\", \"done\": False}}]\nprint(pending_{scene.Folder}(sample))",
-                $"from pathlib import Path\n\nnotes = [\"{title}\", \"{other}\"]\npath = Path(\"{scene.Folder}_{r.Next(1, 99)}.txt\")\npath.write_text(\"\\n\".join(notes), encoding=\"utf-8\")"),
-            _ => $"from tasks import add_task, find_task, mark_done\n\ndef test_{scene.Folder}():\n    tasks = []\n    item = add_task(tasks, \"{title}\")\n    mark_done(item)\n    assert find_task(tasks, \"{title}\")[\"done\"]\n    assert find_task(tasks, \"{other}\") is None"
-        };
-    }
-
     internal static Func<Random, string> WeakWord(string sequence, string[] words, bool ru)
     {
         var matches = words.Where(w => w.Contains(sequence, StringComparison.OrdinalIgnoreCase)).ToArray();

@@ -48,14 +48,12 @@ internal static partial class LiveUiSmoke
             Key("F8"); Key("1");
             Check(TypingNumbers()[0] == first + 1, "pausing does not advance or reset cursor");
             Key("Space");
-            string next = Name("TypingTape");
             CloseTypingNormally(); OpenTypingNormally(application);
-            Until(delegate { return Visible("TypingContinue"); }, "saved draft on real restart");
-            Invoke("TypingContinue");
-            Until(delegate { return Exists("TypingTape"); }, "reopened lesson");
-            Check(TypingNumbers()[0] == first+1 && TypingNumbers()[1] == total && Name("TypingTape") == next,
-                  "restarted ordinary profile retained the exact ribbon and overall progress");
-            ReachTyping(first + 2); CaptureReferenceFrame("04-restored-and-continued");
+            Check(!Exists("TypingContinue"), "no unfinished typing attempt in the catalog after restarting");
+            VolumeAndWords(1); Key("F5");
+            Until(delegate { return Exists("TypingTape"); }, "fresh practice after restarting the application");
+            Check(TypingNumbers()[0] == 0, "reopening the same training starts from the first keystroke");
+            ReachTyping(1); CaptureReferenceFrame("04-fresh-practice");
             ReturnToTypingCards(); VolumeAndWords(5); Key("F5");
             Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "Набрано: 0"; }, "explicit infinite mode");
             char upcoming = Name("TypingTape")[0];
@@ -97,9 +95,9 @@ internal static partial class LiveUiSmoke
     }
     private static void CloseTypingNormally()
     {
-        RequestClose(); Until(delegate { return ExitDialog() != null; }, "save-and-close dialog");
+        RequestClose(); Until(delegate { return ExitDialog() != null; }, "finish-and-close dialog");
         InvokeDialog("LabExitSave");
-        if (!app.WaitForExit(10000) || app.ExitCode != 0) throw new InvalidOperationException("Application did not save and exit normally.");
+        if (!app.WaitForExit(10000) || app.ExitCode != 0) throw new InvalidOperationException("Application did not exit normally.");
         app.Dispose(); app = null;
     }
     private static int[] TypingNumbers()
@@ -128,7 +126,6 @@ internal static partial class LiveUiSmoke
     {
         var settings = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
         if (settings.Current.ExpandCollapseState != ExpandCollapseState.Expanded) settings.Expand();
-        Select("TypingCycles", index);
         var combo = Find("TypingMode");
         var dropdown = (ExpandCollapsePattern)combo.GetCurrentPattern(ExpandCollapsePattern.Pattern);
         dropdown.Expand();
@@ -140,6 +137,7 @@ internal static partial class LiveUiSmoke
             return pick != null;
         }, "Английские слова option");
         ((SelectionItemPattern)pick.GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); dropdown.Collapse();
+        Select("TypingCycles", index);
     }
 }
 internal static class TypingMain

@@ -49,7 +49,7 @@ namespace TouchTypingStudio
 
             var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 17) };
             var badge = new Border { Width = 56, Height = 56,
-                CornerRadius = new CornerRadius(15), Background = LivePalette.Paint("#21403B", "#E1F0E9"),
+                CornerRadius = new CornerRadius(2), Background = LivePalette.Paint("#21403B", "#E1F0E9"),
                 Child = new TextBlock { Text = exam && !result.B("examPassed") ? "—" : "✓", FontSize = 30, Foreground = LivePalette.Paint("#A9D9AE", "#2B6547"),
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             badge.Margin = new Thickness(0, 0, 17, 0);

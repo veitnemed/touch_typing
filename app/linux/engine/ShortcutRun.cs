@@ -9,6 +9,7 @@ internal sealed class ShortcutRun
 {
     private static int nextStepToken;
     private readonly Func<double> clock;
+    private readonly Random random;
     private readonly SkillPicker picker;
     private readonly Skill[] presetRoute;
     private readonly Func<IEnumerable<ShortcutAttempt>> history;
@@ -79,6 +80,7 @@ internal sealed class ShortcutRun
         string preset = "", string presetTitle = "", bool examMode = false)
     {
         if (skills.Length == 0) throw new ArgumentException("Выберите хотя бы одно упражнение.");
+        this.random = random ?? Random.Shared;
         this.clock = clock ?? (() => Environment.TickCount64);
         this.history = history;
         Preset = preset;
@@ -86,7 +88,7 @@ internal sealed class ShortcutRun
         Exam = examMode ? new ExamHintBudget() : null;
         if (Preset.Length == 0)
         {
-            picker = new SkillPicker(random ?? Random.Shared, skills, tier, auto, studyOnly);
+            picker = new SkillPicker(this.random, skills, tier, auto, studyOnly);
             Limit = Math.Clamp(limit, 3, 60);
         }
         else
@@ -100,7 +102,10 @@ internal sealed class ShortcutRun
     private void Next(bool keepFeedback)
     {
         Skill = presetRoute == null ? picker.Next(history()) : presetRoute[Solved];
-        scene = new PracticeScene(Skill.Action);
+        int sceneVariant = ReferenceEquals(random, Random.Shared) && !ExamMode
+            ? PracticeSetRotation.Next("shortcut-scene/" + Skill.Action, PracticeScene.VariantCount, random)
+            : 0;
+        scene = new PracticeScene(Skill.Action, sceneVariant);
         gesture = Skill.Gesture;
         step = elapsed = 0;
         entry = beforeLayout = "";
@@ -347,10 +352,22 @@ internal sealed class ShortcutRun
 
 internal sealed class PracticeScene
 {
+    private sealed record Scenario(string Sample, string Capture, string[] Tabs, string ArchivedTab, string[] Windows);
+
+    private static readonly Scenario[] Scenarios =
+    [
+        new("build: 17 tests passed", "Отчёт · 17 проверок",
+            ["Журнал", "Черновик", "Справка"], "Архив", ["Проводник", "Браузер"]),
+        new("route: pier 4 at 08:15", "Расписание · причал 4",
+            ["Карта", "Маршрут", "Билеты"], "История рейсов", ["Карты", "Расписание"]),
+        new("studio: 3 tracks ready", "Студия · 3 дорожки",
+            ["Микшер", "Запись", "Заметки"], "Демо", ["Список дорожек", "Проигрыватель"])
+    ];
+
+    internal static int VariantCount => Scenarios.Length;
     private readonly WorkbenchScene panel = new();
     private readonly string action;
-    private const string Sample = "build: 17 tests passed";
-    private const string Capture = "Отчёт · 17 проверок";
+    private readonly Scenario scenario;
     private string clipboard = "";
     private string captureId, clipboardCaptureId;
     private bool window = true, maximized, fullscreen, rebooted;
@@ -358,19 +375,20 @@ internal sealed class PracticeScene
     internal string Outcome { get; private set; } = "";
     internal bool HasResult => action is not ("keys" or "digit" or "digits" or "symbol");
 
-    internal PracticeScene(string action)
+    internal PracticeScene(string action, int variant)
     {
         this.action = action;
+        scenario = Scenarios[variant];
         if (action.StartsWith("tab-"))
         {
-            panel.ReplaceItems("Журнал", "Черновик", "Справка");
+            panel.ReplaceItems(scenario.Tabs);
             panel.Selection = 1;
         }
-        if (action == "paste") clipboard = Sample;
-        if (action is "copy" or "cut" or "transfer") panel.Body = Sample;
-        if (action == "undo") panel.Body = Sample + "!";
+        if (action == "paste") clipboard = scenario.Sample;
+        if (action is "copy" or "cut" or "transfer") panel.Body = scenario.Sample;
+        if (action == "undo") panel.Body = scenario.Sample + "!";
         if (action == "terminal-open") panel.Terminal = false;
-        if (action == "window-switch") panel.ReplaceItems("Проводник", "Браузер");
+        if (action == "window-switch") panel.ReplaceItems(scenario.Windows);
     }
 
     internal void Apply(int step)
@@ -402,18 +420,18 @@ internal sealed class PracticeScene
 
     internal bool Verify(int step) => action switch
     {
-        "copy" => clipboard == Sample && panel.Body == Sample,
-        "cut" => clipboard == Sample && panel.Body.Length == 0,
-        "paste" => clipboard == Sample && panel.Body == Sample,
-        "transfer" => clipboard == Sample && panel.Body == (step == 0 ? "" : Sample),
-        "undo" => panel.Body == Sample,
+        "copy" => clipboard == scenario.Sample && panel.Body == scenario.Sample,
+        "cut" => clipboard == scenario.Sample && panel.Body.Length == 0,
+        "paste" => clipboard == scenario.Sample && panel.Body == scenario.Sample,
+        "transfer" => clipboard == scenario.Sample && panel.Body == (step == 0 ? "" : scenario.Sample),
+        "undo" => panel.Body == scenario.Sample,
         "tab-new" => panel.Items.Count == 4 && panel.Selected == "Новая вкладка",
-        "tab-cycle" => panel.Items.Count == 4 && panel.Selected == (step == 0 ? "Новая вкладка" : "Справка"),
-        "tab-close" => panel.Items.Count == 2 && !panel.Items.Contains("Черновик"),
-        "tab-prev" => panel.Selected == "Журнал",
-        "tab-next" => panel.Selected == "Справка",
-        "tab-restore" => panel.Items.Count == 4 && panel.Selected == "Архив",
-        "window-switch" => panel.Selected == "Браузер",
+        "tab-cycle" => panel.Items.Count == 4 && panel.Selected == (step == 0 ? "Новая вкладка" : scenario.Tabs[2]),
+        "tab-close" => panel.Items.Count == 2 && !panel.Items.Contains(scenario.Tabs[1]),
+        "tab-prev" => panel.Selected == scenario.Tabs[0],
+        "tab-next" => panel.Selected == scenario.Tabs[2],
+        "tab-restore" => panel.Items.Count == 4 && panel.Selected == scenario.ArchivedTab,
+        "window-switch" => panel.Selected == scenario.Windows[1],
         "window-close" => !window,
         "window-full" => fullscreen,
         "window-max" => maximized,
@@ -431,12 +449,12 @@ internal sealed class PracticeScene
     };
 
     private string Copy() { clipboard = panel.Body; return "Учебная строка в буфере обмена."; }
-    private string Undo() { panel.Body = Sample; return "Последний введённый знак удалён."; }
+    private string Undo() { panel.Body = scenario.Sample; return "Последний введённый знак удалён."; }
     private string Cut() { clipboard = panel.Body; panel.Body = ""; return "Строка вырезана в учебный буфер."; }
     private string Paste() { panel.Body = clipboard; return "Вставленная строка совпала с содержимым буфера."; }
     private string NewTab() { panel.AddItem("Новая вкладка"); return "Новая вкладка открыта."; }
-    private string CloseTab() { panel.RemoveSelected(); return "Закрыта выбранная вкладка «Черновик»."; }
-    private string RestoreTab() { panel.AddItem("Архив"); return "Вкладка «Архив» восстановлена."; }
+    private string CloseTab() { panel.RemoveSelected(); return $"Закрыта выбранная вкладка «{scenario.Tabs[1]}»."; }
+    private string RestoreTab() { panel.AddItem(scenario.ArchivedTab); return $"Вкладка «{scenario.ArchivedTab}» восстановлена."; }
     private string ChangeTab(int offset, string label = "Активна вкладка")
     {
         panel.Selection = (panel.Selection + offset + panel.Items.Count) % panel.Items.Count;
@@ -453,7 +471,7 @@ internal sealed class PracticeScene
     {
         if (captureId == null) return "Сначала сделайте снимок.";
         clipboardCaptureId = captureId;
-        clipboard = Capture;
+        clipboard = scenario.Capture;
         return "Свежий учебный снимок найден в буфере обмена.";
     }
 }

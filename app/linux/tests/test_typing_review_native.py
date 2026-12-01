@@ -25,29 +25,31 @@ class ReviewWindow(TypingCycles):
     def exercise(self):
         self.focus_window()
         assert self.mode == "home"
-        if os.environ["TT_REVIEW_PHASE"] != "continue":
+        if os.environ["TT_REVIEW_PHASE"] != "reopen":
             # Author only exercise text. Result and mistakes come exclusively from XTest events.
             catalog = self.call("typing-save-set", title="Порог исправления · 391", content=("save notes " * 40)[:391])
             selected = catalog["typing"]["sets"][-1]["id"]
         yield from self.chord("Alt+2")
         assert self.mode == "typing"
         checkpoint = out / "review-native-state.json"
-        if os.environ["TT_REVIEW_PHASE"] == "continue":
+        if os.environ["TT_REVIEW_PHASE"] == "reopen":
             memo = json.loads(checkpoint.read_text(encoding="utf-8"))
-            assert len(self.review_continuations) == 1
-            continuation = self.review_continuations[0]
-            assert continuation.get_mapped() and f'12/{memo["total"]}' in continuation.get_label()
+            assert not self.library["typing"].get("reviewDrafts")
             yield from self.landmark("review-04-reopened-catalog")
-            continuation.grab_focus()
+            yield from self.chord("Alt+4")
+            self.typing_history_results[memo["id"]].grab_focus()
+            yield from self.chord("Enter")
+            assert self.correction_button and self.correction_button.get_mapped()
+            self.correction_button.grab_focus()
             yield from self.chord("Enter")
             for _ in range(40):
                 if self.workout == "typing":
                     break
                 yield
             assert self.workout == "typing" and self.state["isReview"]
-            assert self.state["attemptId"] == memo["id"] and self.state["progressDone"] == 12
-            assert self.state["after"] == memo["after"] and self.state["errors"] == 1
-            counts = Counter(memo["counts"])
+            assert self.state["attemptId"] == memo["id"] and self.state["progressDone"] == 0
+            assert self.state["before"] == "" and self.state["errors"] == 0
+            counts = Counter()
             while self.workout == "typing":
                 char = self.state["after"][0]  # first unit is always an actual target, not a visual separator
                 counts[char] += 1
@@ -69,7 +71,7 @@ class ReviewWindow(TypingCycles):
             yield from self.landmark("review-06-archived-result")
             self.result_default.grab_focus()
             yield from self.chord("Space")
-            assert self.mode == "typing" and not self.review_continuations
+            assert self.mode == "typing" and not self.library["typing"].get("reviewDrafts")
             # Repeat opening the SOURCE result now shows no new exercise.
             historic = self.call("typing-history-result", sourceId=memo["id"])
             assert not historic["state"]["reviewAvailable"]
@@ -131,17 +133,14 @@ class ReviewWindow(TypingCycles):
         assert self.workout == "typing" and self.state["isReview"]
         assert 150 <= self.state["progressTotal"] <= 200 and "Группа" in self.typing_tag.get_label()
         yield from self.landmark("review-02-generated-drill")
-        counts = Counter()
         yield from self.chord("1")
         yield from self.wait_for_error_recovery()
         for i in range(12):
             c = self.state["after"][0]
             assert c in rank
-            counts[c] += 1
             yield from self.chord(c.upper())
         assert self.state["progressDone"] == 12 and self.state["errors"] == 1
-        memo = dict(id=self.state["attemptId"], total=self.state["progressTotal"], after=self.state["after"],
-                    counts=counts, rank=rank, mistakes=mistakes)
+        memo = dict(id=self.state["attemptId"], total=self.state["progressTotal"], rank=rank, mistakes=mistakes)
         checkpoint.write_text(json.dumps(memo, ensure_ascii=False), encoding="utf-8")
         yield from self.landmark("review-03-before-restart")
         self.window.close()  # same window-manager close signal as the title-bar button (Xvfb has no WM)
@@ -169,7 +168,7 @@ if __name__ == "__main__":
     if "TT_REVIEW_PHASE" not in os.environ:
         root = Path(os.environ["TOUCH_TYPING_QA_DATA_ROOT"]) / "gtk-review"
         root.mkdir(parents=True, exist_ok=False)
-        for phase in ("start", "continue"):
+        for phase in ("start", "reopen"):
             subprocess.run([sys.executable, __file__], env=dict(os.environ, TT_REVIEW_PHASE=phase,
                            XDG_DATA_HOME=str(root)), check=True)
     else:

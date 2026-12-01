@@ -187,9 +187,10 @@ internal sealed partial class PracticeService
                 throw new ArgumentException("Выберите 4, 6 или 10 повторов каждой команды.");
             quota = selection.Select(item => RepetitionCount(repetitions, item.Weight)).ToArray();
         }
-        var route = InterleavePreset(selection, quota, random);
+        string rotationScope = ReferenceEquals(random, Random.Shared) ? "shortcut-preset/" + preset.Id : null;
+        var route = InterleavePreset(selection, quota, random, rotationScope);
         run = new ShortcutRun(route, 0, false, false, route.Length, () => profile.ShortcutHistory,
-            preset: preset.Id, presetTitle: preset.Title, examMode: Flag(message, "examMode"));
+            random: random, preset: preset.Id, presetTitle: preset.Title, examMode: Flag(message, "examMode"));
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();
     }
@@ -214,7 +215,7 @@ internal sealed partial class PracticeService
         return quota;
     }
 
-    private static Skill[] InterleavePreset((Skill Skill, int Weight)[] selection, int[] quota, Random random)
+    private static Skill[] InterleavePreset((Skill Skill, int Weight)[] selection, int[] quota, Random random, string rotationScope)
     {
         int length = quota.Sum();
         var order = Enumerable.Range(0, selection.Length).ToArray();
@@ -224,9 +225,14 @@ internal sealed partial class PracticeService
         for (int step = 0; step < length; step++)
         {
             random.Shuffle(order);
-            int next = order.Where(index => used[index] < quota[index])
+            var candidates = order.Where(index => used[index] < quota[index]);
+            if (step == 0 && rotationScope != null)
+                candidates = PracticeSetRotation.PreferFresh(rotationScope, candidates.ToArray(), index => selection[index].Skill.Id);
+            int next = candidates
                 .MaxBy(index => ((step + 1) * quota[index] - used[index] * length, index != previous));
             route[step] = selection[next].Skill;
+            if (step == 0 && rotationScope != null)
+                PracticeSetRotation.Remember(rotationScope, route[step].Id);
             used[next]++;
             previous = next;
         }

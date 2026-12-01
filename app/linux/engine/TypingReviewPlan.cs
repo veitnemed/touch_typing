@@ -41,6 +41,7 @@ internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds)
 internal static class TypingReviewPlan
 {
     internal const int Minimum = 150, Maximum = 200;
+    internal const int VariantCount = 3;
     // Compare the exact source ratio, NOT the rounded presentation. For example
     // 49/50 is exactly 98%; 39/40 is green (97.5%) but still eligible.
     internal static bool Eligible(long correct, long errors, bool completed, bool isReview = false) =>
@@ -68,15 +69,18 @@ internal static class TypingReviewPlan
         return counts;
     }
 
-    internal static ReviewDeck Build(string sourceId, IEnumerable<ReviewMiss> observations)
+    internal static ReviewDeck Build(string sourceId, IEnumerable<ReviewMiss> observations, int? variant = null)
     {
         var ranks = RankMisses(observations);
         if (ranks.Length == 0) throw new ArgumentException("В этой попытке нет записанных промахов.");
-        // Seed is distinct per primary attempt, not per click. Store the generated
-        // sequence on first open; a later generator change cannot alter a draft.
-        var seed = SHA256.HashData(Encoding.UTF8.GetBytes("typing-review-v1/" + sourceId));
+        // Keep the original seed for earlier clients that persist review decks.
+        string identity = variant is int index ? sourceId + "/" + index : sourceId;
+        var seed = SHA256.HashData(Encoding.UTF8.GetBytes("typing-review-v1/" + identity));
         var rng = new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(seed));
-        int length = rng.Next(Minimum, Maximum + 1);
+        int width = (Maximum - Minimum + 1) / VariantCount;
+        int length = variant is int band
+            ? rng.Next(Minimum + band * width, Minimum + (band + 1) * width)
+            : rng.Next(Minimum, Maximum + 1);
 
         // If all observed error ranks physically cannot fit with strict precedence
         // in 200 slots, take the largest ranked prefix that can. The full ledger stays intact.

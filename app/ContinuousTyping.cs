@@ -55,6 +55,7 @@ namespace TouchTypingStudio
         private double completedSeconds;
         private int goodBlocks;
         private string lastStandard;
+        private int firstBlock;
 
         public ContinuousKind Kind { get; private set; }
         public bool AutoAdvance { get; private set; }
@@ -105,12 +106,13 @@ namespace TouchTypingStudio
 
         public ContinuousTyping(Random random, ContinuousKind kind, int level, int goal, IEnumerable<string> custom = null,
             bool autoAdvance = false, bool authored = false, int orderedRound = -1, Func<Random, string>[] generatedBlocks = null,
-            Func<Random, int, string> generatedRound = null)
+            Func<Random, int, string> generatedRound = null, int firstBlock = -1)
         {
             if (random == null) throw new ArgumentNullException("random");
             this.random = random;
             this.generatedBlocks = generatedBlocks;
             this.generatedRound = generatedRound;
+            this.firstBlock = firstBlock;
             Kind = kind;
             AutoAdvance = autoAdvance && kind == ContinuousKind.Python;
             Level = Math.Max(0, Math.Min(level, LevelNames(kind).Length - 1));
@@ -274,7 +276,9 @@ namespace TouchTypingStudio
         {
             if (remainingBlocks.Count == 0)
                 remainingBlocks.AddRange(Enumerable.Range(0, blocks.Length));
-            int choice = random.Next(remainingBlocks.Count);
+            int choice = firstBlock >= 0 ? remainingBlocks.IndexOf(firstBlock) : -1;
+            firstBlock = -1;
+            if (choice < 0) choice = random.Next(remainingBlocks.Count);
             string result = FinishLine(blocks[remainingBlocks[choice]](random));
             for (int attempt = 0; result == lastStandard && attempt < 3; attempt++)
             {

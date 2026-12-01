@@ -1086,17 +1086,13 @@ window.reference-light .command-list row:hover { background: #eaf3ef; }
   color: #dcf9ec; padding: 6px 13px; border: 1px solid #557669; border-bottom-width: 3px; border-radius: 7px; }
 .command-practice .plus { font: 500 18px Roboto, sans-serif; color: @graph_muted; }
 .lesson-page .command-practice .scene { border-radius: 7px; }
-.reference-window .lesson-page button.command-series-card { min-height: 188px; padding: 17px; border-radius: 12px; border: 1px solid @graph_edge; }
-.reference-window .lesson-page button.command-series-card.selected { background: #203630; border-color: #669b82; }
-.series-sample { background: #273d39; color: #a6dfc4; border-radius: 6px; padding: 8px 10px; font: 600 21px monospace; }
 .bilingual-preview .bilingual-sample { margin: 8px 0; }
 .bilingual-preview .bilingual-word { font-size: 22px; padding: 6px 10px; }
 .progress-welcome { background: @graph_card; border: 1px solid @graph_edge; border-radius: 13px; padding: 20px; }
 button.progress-start { padding: 14px; border-radius: 9px; }
 window.reference-light .command-practice .command-strip, window.reference-light .progress-welcome { background: #fff; border-color: #bccdc8; }
-window.reference-light .command-practice .keytile, window.reference-light .series-sample { background: #e2f1e9; color: #214d3e; border-color: #98b8a8; }
+window.reference-light .command-practice .keytile { background: #e2f1e9; color: #214d3e; border-color: #98b8a8; }
 window.reference-light .practice-instruction { color: #20392e; }
-window.reference-light .lesson-page button.command-series-card.selected { background: #e2efe6; border-color: #5b896f; }
 
 window.reference-light { background: #f1f5f5; }
 window.reference-light headerbar { background: #e6eeee; border-color: #b6c9c9; }
@@ -1389,3 +1385,312 @@ window.reference-light .typing-course-card.typing-record-orange .typing-course-c
 window.reference-light .typing-course-card.typing-record-orange .typing-record-value { color: #805018; }
 window.reference-light .typing-course-card.typing-record-red .typing-course-count,
 window.reference-light .typing-course-card.typing-record-red .typing-record-value { color: #8b334b; }
+
+/* Pixel arcade. Work areas keep their own simulated application palettes. */
+@define-color arcade_base #111018;
+@define-color arcade_panel #1c1829;
+@define-color arcade_panel_high #241d34;
+@define-color arcade_edge #4c4066;
+@define-color arcade_violet #a884ff;
+@define-color arcade_aqua #50e7ca;
+@define-color arcade_amber #ffce7d;
+@define-color arcade_rose #ff789d;
+@define-color arcade_text #f4edff;
+@define-color arcade_dim #c5b7d9;
+@define-color arcade_day #f4effb;
+@define-color arcade_day_panel #fcf8ff;
+@define-color arcade_day_edge #b4a2ca;
+@define-color arcade_day_violet #5734a0;
+@define-color arcade_day_aqua #006e60;
+@define-color arcade_day_amber #8f5600;
+
+window.arcade-window:not(.reference-light) .shell,
+window.arcade-window:not(.reference-light) .page,
+window.arcade-window:not(.reference-light) .lesson-page,
+window.arcade-window:not(.reference-light) .reference-home,
+window.arcade-window:not(.reference-light) .reference-settings-page,
+window.arcade-window:not(.reference-light) .lab-page.reference-live {
+  background: linear-gradient(135deg, #1d1730, @arcade_base 65%); color: @arcade_text;
+}
+window.arcade-window:not(.reference-light) .reference-header {
+  background: @arcade_base; border-bottom: 2px solid #342a4b;
+}
+window.arcade-window.reference-light .shell,
+window.arcade-window.reference-light .page,
+window.arcade-window.reference-light .lesson-page,
+window.arcade-window.reference-light .reference-home,
+window.arcade-window.reference-light .reference-settings-page,
+window.arcade-window.reference-light .lab-page.reference-live {
+  background: linear-gradient(135deg, #eee5fa, @arcade_day 75%); color: @light_ink;
+}
+window.arcade-window.reference-light .reference-header {
+  background: @arcade_day_panel; border-bottom: 2px solid @arcade_day_edge;
+}
+.arcade-window .reference-mark {
+  background: #7247d5; border: 1px solid @arcade_violet; border-radius: 2px;
+}
+.arcade-window .reference-wordmark {
+  font: bold 17px "DejaVu Sans Mono", monospace; letter-spacing: .035em;
+}
+.arcade-window .reference-header button.reference-nav,
+.arcade-window .reference-icon-control,
+.arcade-window .reference-layout,
+.arcade-window .reference-header button,
+.arcade-window button.reference-primary,
+.arcade-window button.reference-quiet,
+.arcade-window button.primary,
+.arcade-window button.segment,
+.arcade-window button.reference-round-control,
+.arcade-window button.reference-hint,
+.arcade-window .reference-catalog-actions .reference-config-button > button,
+.arcade-window .reference-environment-choices button:first-child,
+.arcade-window .reference-environment-choices button:last-child,
+.arcade-window .live-example,
+.arcade-window .live-example-key,
+.arcade-window .reference-footer-settings > button,
+.arcade-window .reference-config-button > button,
+.arcade-window dropdown > button,
+.arcade-window entry,
+.arcade-window textview { border-radius: 3px; }
+.arcade-window:not(.reference-light) .reference-header button.reference-nav.active {
+  color: @arcade_text; background: #302447; border-color: #664ca0;
+  box-shadow: inset 0 -2px @arcade_violet;
+}
+.arcade-window.reference-light .reference-header button.reference-nav.active {
+  color: @arcade_day_violet; background: #e8defc; border-color: @arcade_day_edge;
+  box-shadow: inset 0 -2px @arcade_day_violet;
+}
+.arcade-window:not(.reference-light) button.reference-primary:not(:disabled),
+.arcade-window:not(.reference-light) .lesson-page button.primary:not(:disabled) {
+  color: #fff; background: #6034bd; border-color: #976bee;
+  box-shadow: inset 0 -2px #4e249f;
+}
+.arcade-window:not(.reference-light) button.reference-primary:hover:not(:disabled),
+.arcade-window:not(.reference-light) .lesson-page button.primary:hover:not(:disabled) { background: #7448d2; }
+.arcade-window .reference-hero-title,
+.arcade-window .typing-section-title,
+.arcade-window .reference-settings-title,
+.arcade-window .journey-section-title {
+  font-family: "DejaVu Sans Mono", monospace; font-weight: 700;
+}
+
+.arcade-window .reference-home button.reference-card,
+.arcade-window .reference-home.compact-catalog button.reference-card,
+.arcade-window .reference-app-icon,
+.arcade-window .reference-settings-panel,
+.arcade-window .studio-settings-card,
+.arcade-window .studio-segments,
+.arcade-window .page .card,
+.arcade-window .preset-card,
+.arcade-window .journey-page button.journey-goal,
+.arcade-window .journey-page .journey-step,
+.arcade-window .journey-page .journey-form,
+.arcade-window .journey-feature,
+.arcade-window .journey-goal-icon,
+.arcade-window .circle-track,
+.arcade-window .journey-level,
+.arcade-window .reference-modal-panel,
+.arcade-window .stamina-modal,
+.arcade-window .reference-result-details,
+.arcade-window .reference-stat,
+.arcade-window .editor-form,
+.arcade-window .typing-options,
+.arcade-window .reference-live .reference-goal,
+.arcade-window .reference-live .reference-workspace,
+.arcade-window .reference-live .reference-lesson-footer,
+.arcade-window .command-theory-rail,
+.arcade-window .reference-live .reference-keycap,
+.arcade-window .reference-live .reference-practice-icon,
+.arcade-window .reference-live-feedback { border-radius: 3px; }
+.arcade-window:not(.reference-light) .reference-home button.reference-card,
+.arcade-window:not(.reference-light) .reference-home.compact-catalog button.reference-card,
+.arcade-window:not(.reference-light) .studio-settings-card,
+.arcade-window:not(.reference-light) .reference-settings-panel,
+.arcade-window:not(.reference-light) .preset-card,
+.arcade-window:not(.reference-light) .reference-modal-panel,
+.arcade-window:not(.reference-light) .stamina-modal,
+.arcade-window:not(.reference-light) .reference-live .reference-goal,
+.arcade-window:not(.reference-light) .reference-live .reference-lesson-footer {
+  background: @arcade_panel; border: 1px solid @arcade_edge;
+  box-shadow: inset 0 2px alpha(@arcade_violet,.29);
+}
+.arcade-window:not(.reference-light) .reference-home button.reference-card:hover {
+  background: @arcade_panel_high; border-color: @arcade_violet;
+}
+.arcade-window .reference-home button.reference-card:focus-visible { outline-offset: -3px; }
+.arcade-window .reference-card-description { color: @arcade_dim; }
+.arcade-window.reference-light .reference-card-description { color: @light_muted; }
+.arcade-window:not(.reference-light) .journey-feature {
+  background: linear-gradient(140deg, #332645, @arcade_panel); border-color: @arcade_edge;
+}
+.arcade-window:not(.reference-light) .journey-level,
+.arcade-window:not(.reference-light) .journey-page button.journey-goal.chosen,
+.arcade-window:not(.reference-light) .journey-step.current {
+  background: @arcade_panel_high; border-color: #7856a1;
+}
+.arcade-window:not(.reference-light) .journey-goal-icon,
+.arcade-window:not(.reference-light) .circle-icon { background: #3a2a57; color: #dec8ff; }
+.arcade-window.reference-light .journey-feature { background: #ede3f8; border-color: @arcade_day_edge; }
+.arcade-window.reference-light .journey-level { background: @arcade_day_panel; border-color: @arcade_day_edge; }
+.arcade-window.reference-light .journey-page button.journey-goal.chosen,
+.arcade-window.reference-light .journey-step.current { background: #eee1fa; border-color: @arcade_day_violet; }
+
+.arcade-window .typing-catalog { padding: 14px 20px 24px; }
+.arcade-window .typing-catalog .reference-hero-title { font-size: 34px; }
+.arcade-window .typing-section-tabs {
+  background: @arcade_panel; border-color: @arcade_edge; border-radius: 3px; padding: 3px;
+}
+.arcade-window .typing-section-tabs button.typing-section-tab {
+  color: @arcade_dim; min-height: 30px; border-radius: 2px; padding: 4px 11px;
+}
+.arcade-window .typing-section-tabs button.typing-section-tab.selected {
+  color: #1d1037; background: @arcade_violet;
+}
+.arcade-window .typing-languages button { font-size: 12px; min-height: 25px; padding: 3px 9px; }
+.arcade-window.reference-light .typing-section-tabs {
+  background: #eee5fa; border-color: @arcade_day_edge;
+}
+.arcade-window.reference-light .typing-section-tabs button.typing-section-tab { color: @light_ink; }
+.arcade-window.reference-light .typing-section-tabs button.typing-section-tab.selected {
+  color: white; background: @arcade_day_violet;
+}
+.arcade-window .lesson-page button.typing-course-card,
+.arcade-window .lesson-page button.typing-mode-row,
+.arcade-window .lesson-page button.bilingual-card,
+.arcade-window .lesson-page button.exam-tile {
+  background: @arcade_panel_high; border: 1px solid @arcade_edge; border-radius: 3px;
+  box-shadow: inset 0 3px #7f61c2, 0 3px 0 alpha(black,.24);
+}
+.arcade-window .lesson-page button.typing-mode-row { min-height: 81px; padding: 12px; }
+.arcade-window .lesson-page button.typing-course-card:hover,
+.arcade-window .lesson-page button.typing-mode-row:hover,
+.arcade-window .lesson-page button.bilingual-card:hover,
+.arcade-window .lesson-page button.exam-tile:hover {
+  background: #302344; border-color: @arcade_violet;
+}
+.arcade-window .lesson-page button.typing-course-card:focus-visible,
+.arcade-window .lesson-page button.typing-mode-row:focus-visible,
+.arcade-window .lesson-page button.bilingual-card:focus-visible,
+.arcade-window .lesson-page button.exam-tile:focus-visible { outline: 2px solid @arcade_aqua; outline-offset: -3px; }
+.arcade-window .typing-mode-title { color: @arcade_text; }
+.arcade-window .typing-example { color: @arcade_dim; }
+.arcade-window .typing-specimen {
+  color: #ebdcff; background: #3a2a57; border: 1px solid #65518d; border-radius: 2px;
+  min-width: 39px; min-height: 28px;
+}
+.arcade-window .typing-practice-stats { color: @arcade_dim; }
+.arcade-window .typing-course-count { color: #a38ad3; }
+.arcade-window .typing-course-footer { border-top: 1px solid alpha(@arcade_violet,.28); }
+.arcade-window .lesson-page button.typing-mode-row.typing-record-green,
+.arcade-window .lesson-page button.typing-course-card.typing-record-green,
+.arcade-window .lesson-page button.bilingual-card.typing-record-green { box-shadow: inset 0 3px @arcade_aqua; }
+.arcade-window .lesson-page button.typing-mode-row.typing-record-orange,
+.arcade-window .lesson-page button.typing-course-card.typing-record-orange,
+.arcade-window .lesson-page button.bilingual-card.typing-record-orange { box-shadow: inset 0 3px @arcade_amber; }
+.arcade-window .lesson-page button.typing-mode-row.typing-record-red,
+.arcade-window .lesson-page button.typing-course-card.typing-record-red,
+.arcade-window .lesson-page button.bilingual-card.typing-record-red { box-shadow: inset 0 3px @arcade_rose; }
+.arcade-window .typing-course-card.typing-record-green .typing-course-count { color: @arcade_aqua; }
+.arcade-window .typing-course-card.typing-record-orange .typing-course-count { color: @arcade_amber; }
+.arcade-window .typing-course-card.typing-record-red .typing-course-count { color: @arcade_rose; }
+.arcade-window .bilingual-title { font-size: 22px; color: @arcade_text; }
+.arcade-window .bilingual-description { font-size: 14px; color: @arcade_dim; }
+.arcade-window .bilingual-word { color: @arcade_text; background: #3a2a57; border-radius: 2px; }
+.arcade-window .bilingual-levels { border-radius: 3px; border-color: @arcade_edge; background: @arcade_panel; }
+.arcade-window .bilingual-level { border-radius: 2px; }
+.arcade-window .exam-kicker, .arcade-window .exam-status { color: @arcade_aqua; }
+
+.arcade-window.reference-light .lesson-page button.typing-course-card,
+.arcade-window.reference-light .lesson-page button.typing-mode-row,
+.arcade-window.reference-light .lesson-page button.bilingual-card,
+.arcade-window.reference-light .lesson-page button.exam-tile {
+  background: @arcade_day_panel; border: 1px solid @arcade_day_edge;
+  box-shadow: inset 0 3px #8f6ac0, 0 2px 0 alpha(#3c2659,.14);
+}
+.arcade-window.reference-light .lesson-page button.typing-course-card:hover,
+.arcade-window.reference-light .lesson-page button.typing-mode-row:hover,
+.arcade-window.reference-light .lesson-page button.bilingual-card:hover,
+.arcade-window.reference-light .lesson-page button.exam-tile:hover { background: #eee4fb; }
+.arcade-window.reference-light .lesson-page button.typing-mode-row:focus-visible,
+.arcade-window.reference-light .lesson-page button.typing-course-card:focus-visible,
+.arcade-window.reference-light .lesson-page button.bilingual-card:focus-visible,
+.arcade-window.reference-light .lesson-page button.exam-tile:focus-visible { outline-color: @arcade_day_violet; }
+.arcade-window.reference-light .typing-mode-title,
+.arcade-window.reference-light .bilingual-title { color: @light_ink; }
+.arcade-window.reference-light .typing-example,
+.arcade-window.reference-light .bilingual-description,
+.arcade-window.reference-light .typing-practice-stats { color: @light_muted; }
+.arcade-window.reference-light .typing-specimen,
+.arcade-window.reference-light .bilingual-word {
+  color: @arcade_day_violet; background: #eae0f8; border-color: @arcade_day_edge;
+}
+.arcade-window.reference-light .bilingual-levels { background: @arcade_day_panel; border-color: @arcade_day_edge; }
+.arcade-window.reference-light .exam-kicker, .arcade-window.reference-light .exam-status { color: @arcade_day_aqua; }
+.arcade-window.reference-light .lesson-page button.typing-record-green { box-shadow: inset 0 3px @arcade_day_aqua; }
+.arcade-window.reference-light .lesson-page button.typing-record-orange { box-shadow: inset 0 3px @arcade_day_amber; }
+.arcade-window.reference-light .lesson-page button.typing-record-red { box-shadow: inset 0 3px #a93665; }
+
+.arcade-window .lesson-page .tape-frame,
+.arcade-window .lesson-page .command-strip {
+  background: #1d172c; border: 2px solid #685187; border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #151120, 0 4px 0 alpha(black,.27);
+}
+.arcade-window.reference-light .lesson-page .tape-frame,
+.arcade-window.reference-light .lesson-page .command-strip {
+  background: @arcade_day_panel; border-color: @arcade_day_edge;
+  box-shadow: inset 0 0 0 2px #eee6f7, 0 4px 0 alpha(#3c2659,.14);
+}
+window.arcade-window:not(.reference-light) .lesson-page.engaged {
+  background: repeating-linear-gradient(to right, transparent 0, transparent 23px, alpha(#a883ea,.075) 23px, alpha(#a883ea,.075) 24px),
+              repeating-linear-gradient(to bottom, transparent 0, transparent 23px, alpha(#a883ea,.075) 23px, alpha(#a883ea,.075) 24px),
+              linear-gradient(130deg, #221832, @arcade_base 75%);
+}
+window.arcade-window.reference-light .lesson-page.engaged {
+  background: repeating-linear-gradient(to right, transparent 0, transparent 23px, alpha(#683f98,.095) 23px, alpha(#683f98,.095) 24px),
+              repeating-linear-gradient(to bottom, transparent 0, transparent 23px, alpha(#683f98,.095) 23px, alpha(#683f98,.095) 24px),
+              @arcade_day;
+}
+.arcade-window .lesson-timer,
+.arcade-window .typing-counter { border-radius: 2px; font-family: "DejaVu Sans Mono", monospace; }
+.arcade-window:not(.reference-light) .lesson-page .lesson-timer {
+  background: #221933; color: @arcade_text; border-color: #594471;
+}
+.arcade-window.reference-light .lesson-page .lesson-timer {
+  background: #ece2f8; color: @light_ink; border-color: @arcade_day_edge;
+}
+.arcade-window .lesson-page .command-practice .keytile {
+  background: #3a2a57; color: @arcade_text; border-color: #65518d; border-radius: 2px;
+}
+.arcade-window.reference-light .lesson-page .command-practice .keytile {
+  background: #eae0f8; color: @arcade_day_violet; border-color: @arcade_day_edge;
+}
+.arcade-window .lesson-page .key-deck .cap { border-radius: 2px; }
+.arcade-window .arcade-meter trough,
+.arcade-window .arcade-meter progress,
+.arcade-window .reference-live .arcade-meter trough,
+.arcade-window .reference-live .arcade-meter progress { min-height: 8px; border: 0; border-radius: 1px; }
+.arcade-window .arcade-meter trough,
+.arcade-window .reference-live .arcade-meter trough { background: #372b50; }
+.arcade-window.reference-light .arcade-meter trough,
+.arcade-window.reference-light .reference-live .arcade-meter trough { background: #d7c8e8; }
+.arcade-window .arcade-meter.arcade-tone-0 progress,
+.arcade-window .reference-live .arcade-meter.arcade-tone-0 progress { background: @arcade_violet; }
+.arcade-window .arcade-meter.arcade-tone-1 progress,
+.arcade-window .reference-live .arcade-meter.arcade-tone-1 progress { background: @arcade_aqua; }
+.arcade-window .arcade-meter.arcade-tone-2 progress,
+.arcade-window .reference-live .arcade-meter.arcade-tone-2 progress { background: @arcade_amber; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-0 progress,
+.arcade-window.reference-light .reference-live .arcade-meter.arcade-tone-0 progress { background: @arcade_day_violet; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-1 progress,
+.arcade-window.reference-light .reference-live .arcade-meter.arcade-tone-1 progress { background: @arcade_day_aqua; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-2 progress,
+.arcade-window.reference-light .reference-live .arcade-meter.arcade-tone-2 progress { background: @arcade_day_amber; }
+.arcade-window .arcade-meter.arcade-tone-0 progress,
+.arcade-window .arcade-meter.arcade-tone-1 progress,
+.arcade-window .arcade-meter.arcade-tone-2 progress,
+.arcade-window .reference-live .arcade-meter.arcade-tone-0 progress,
+.arcade-window .reference-live .arcade-meter.arcade-tone-1 progress,
+.arcade-window .reference-live .arcade-meter.arcade-tone-2 progress {
+  background-image: repeating-linear-gradient(to right, transparent 0, transparent 10px, alpha(black,.28) 10px, alpha(black,.28) 12px);
+}
+.studio-dialog button, .studio-dialog .dialog-action-area { border-radius: 3px; }

@@ -72,7 +72,8 @@ class CircleTest(unittest.TestCase):
                 s = self.start(self.e, platform, layout, native=native)
                 routes, executed, project_states = [], set(), set()
                 comparison = {}
-                while s["circleCompleted"] < 18:
+                episodes = 10
+                while s["circleCompleted"] < 2 * episodes:
                     if not routes or s["mission"] != routes[-1]: routes.append(s["mission"])
                     self.assertEqual((s["circleLevel"], s["routeKind"], s["actionLimit"], s["timeLimit"]),
                                      (level, "circle", 0, 0))
@@ -81,8 +82,8 @@ class CircleTest(unittest.TestCase):
                     s = self.step(self.e, s)
                     self.assertEqual(s["solved"], before["solved"] + 1, (before["task"], s["status"]))
                     self.check_project_action(before, s, project_states, comparison)
-                self.assertEqual(len(set(routes[:9])), 9)
-                self.assertEqual(set(routes[:9]), set(routes[9:18]))
+                self.assertEqual(len(set(routes[:episodes])), episodes)
+                self.assertEqual(set(routes[:episodes]), set(routes[episodes:2 * episodes]))
                 self.assertTrue({"win-start", "win-switch", "win-desktop", "win-maximize", "win-close", "new-tab",
                                  "navigate-pasted", "prev-tab", "circle-folder-picker", "circle-folder-open", "circle-run",
                                  "code-rename", "file-name-commit"}.issubset(executed))
@@ -91,7 +92,7 @@ class CircleTest(unittest.TestCase):
                     self.assertIn("circle-start-search", executed)
                 self.e.call("lab-stop")
                 saved = self.e.call("circle-settings")
-                self.assertEqual(sum(saved[k + "Completed"] for k in ("code","windows","chrome")), prior + 18)
+                self.assertEqual(sum(saved[k + "Completed"] for k in ("code","windows","chrome")), prior + 2 * episodes)
                 doc = ET.parse(self.path)
                 self.assertFalse(doc.findall("./LiveDrafts/LiveDraft"))
                 self.assertFalse(doc.findall("./LabSessions/LabSessionRecord"))

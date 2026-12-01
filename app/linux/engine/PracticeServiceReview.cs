@@ -13,8 +13,10 @@ internal sealed partial class PracticeService
     {
         var r = review;
         if (r == null || r.FinishedOnDisk) return;
-        if (r.Conflict) throw new InvalidOperationException("Эту работу уже продолжили в другом окне. Вернитесь к занятиям и откройте сохранённую попытку.");
+        if (r.Conflict) throw new InvalidOperationException(freshAttempts ? "Эту работу над ошибками уже завершили в другом окне." :
+            "Эту работу уже продолжили в другом окне. Вернитесь к занятиям и откройте сохранённую попытку.");
         if (pause) r.Run.Pause(); // clears pressed modifiers; time closed/on pause is not practice time
+        if (freshAttempts && !r.Run.Completed) return;
         int position = r.Run.Position, errors = r.Run.Errors;
         double seconds = r.Run.Seconds;
         int units = position + errors;
@@ -25,7 +27,7 @@ internal sealed partial class PracticeService
         if (units == r.WrittenAt && seconds == r.SavedSeconds && !r.Run.Completed && !recoveryChanged) return;
         bool applied = false;
         Save(p => applied = TypingReviewLedger.Update(p, r.SourceId, r.Revision, position,
-            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil));
+            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, freshAttempts));
         // ProfileStore may return the mutated in-memory object after an I/O failure.
         // Never mark a finished result or advance the local revision until disk succeeded.
         if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -33,7 +35,8 @@ internal sealed partial class PracticeService
         {
             r.Run.Pause();
             r.Conflict = true;
-            throw new InvalidOperationException("Сохранение уже обновлено другим окном. Откройте «Печать» и продолжите актуальную попытку.");
+            throw new InvalidOperationException(freshAttempts ? "Эту работу над ошибками уже завершили в другом окне." :
+                "Сохранение уже обновлено другим окном. Откройте «Печать» и продолжите актуальную попытку.");
         }
         r.Revision++;
         r.WrittenAt = units;
@@ -65,7 +68,7 @@ internal sealed partial class PracticeService
         if (command == "typing-review-start")
         {
             string id = Text(m, "sourceId");
-            if (review?.SourceId == id && !review.Conflict && !review.FinishedOnDisk)
+            if (!freshAttempts && review?.SourceId == id && !review.Conflict && !review.FinishedOnDisk)
             {
                 RequireReviewCapture(review.RequiresCapture, m);
                 review.Run.PhysicalHands = Flag(m, "physicalHands");
@@ -77,7 +80,7 @@ internal sealed partial class PracticeService
             var current = store.Read();
             if (store.Error != null) throw new InvalidOperationException(store.Error);
             var available = TypingReviewLedger.Find(current, id);
-            if (available == null || available.Completed) throw new ArgumentException("Для этой попытки нет незавершённой работы над ошибками.");
+            if (available == null || available.Completed) throw new ArgumentException("Для этой попытки работа над ошибками недоступна.");
             RequireReviewCapture(available.SystemCapture, m);
             if (review != null && !review.Conflict) PersistReview(pause: true, force: true);
             if (review == null && (typing != null || mixedTyping != null))
@@ -87,7 +90,12 @@ internal sealed partial class PracticeService
             }
             if (store.Error != null) throw new InvalidOperationException(store.Error);
             TypingReviewSession opened = null;
-            Save(p =>
+            if (freshAttempts)
+            {
+                opened = new TypingReviewSession(TypingReviewLedger.ForFreshAttempt(current, available), ErrorPauseSetting(m));
+                RequireReviewCapture(opened.RequiresCapture, m);
+            }
+            else Save(p =>
             {
                 opened = new TypingReviewSession(TypingReviewLedger.Open(p, id), ErrorPauseSetting(m));
                 RequireReviewCapture(opened.RequiresCapture, m);
@@ -134,6 +142,7 @@ internal sealed partial class PracticeService
             default: return false;
         }
         response = review.State(lang);
+        if (freshAttempts && command == "typing-suspend") review = null;
         return true;
     }
 }

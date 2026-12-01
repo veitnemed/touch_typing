@@ -54,14 +54,27 @@ internal static class TypingReviewLedger
         return t;
     }
 
+    internal static TypingReviewTicket ForFreshAttempt(StudioProfile profile, TypingReviewTicket source)
+    {
+        var observations = TypingReviewPlan.Load<ReviewMiss[]>(source.Weights);
+        int variant = PracticeSetRotation.Next("review/" + source.SourceId, TypingReviewPlan.VariantCount, Random.Shared);
+        return new()
+        {
+            SourceId = source.SourceId, SourceMode = SourceMode(profile, source), Title = source.Title,
+            SystemCapture = source.SystemCapture, Revision = source.Revision,
+            Plan = TypingReviewPlan.Save(TypingReviewPlan.Build(source.SourceId, observations, variant))
+        };
+    }
+
     internal static bool Update(StudioProfile p, string id, int revision,
         int position, int errors, double seconds, IEnumerable<ReviewMiss> reviewMisses, bool complete, int total,
-        long errorPauseUntil = 0)
+        long errorPauseUntil = 0, bool freshAttempt = false)
     {
         var t = Find(p, id);
         if (t == null || t.Completed || t.Revision != revision) return false;
-        if (position < t.Position || position > total || errors < t.Errors || !double.IsFinite(seconds) ||
-              seconds < t.Seconds || complete != (position == total)) return false;
+        if (position < 0 || position > total || errors < 0 || !double.IsFinite(seconds) || seconds < 0 ||
+            complete != (position == total)) return false;
+        if (freshAttempt ? !complete : position < t.Position || errors < t.Errors || seconds < t.Seconds) return false;
         t.Position = position; t.Errors = errors; t.Seconds = seconds; t.Revision++;
         t.ErrorPauseUntil = errorPauseUntil;
         if (!complete)

@@ -57,6 +57,7 @@ internal sealed partial class PracticeService
     private const long TerminalDraftIntervalMs = 650;
     private long? terminalDraftDue;
     private string[] dock, desktopProfile;
+    private bool freshAttempts;
     internal string StorageError => typingConflictNotice ?? store.Error;
 
     private readonly bool neutralProject, verifyInputs;
@@ -64,6 +65,7 @@ internal sealed partial class PracticeService
     internal PracticeService(bool verify)
     {
         verifyInputs = verify;
+        freshAttempts = !verify;
         neutralProject = !verify || Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_LEGACY_PROJECT") != "1";
         string data = null;
         if (!windows)
@@ -81,6 +83,9 @@ internal sealed partial class PracticeService
     internal object Handle(JsonElement message)
     {
         typingConflictNotice = null;
+        string command = Text(message, "command");
+        if (freshAttempts && command == "typing-continue")
+            throw new InvalidOperationException("Откройте упражнение в разделе «Печать». Новая попытка начинается с первого задания.");
         string alt = Text(message, "rightAltMode");
         if (alt is "alt" or "altgr" or "unknown")
         {
@@ -91,7 +96,7 @@ internal sealed partial class PracticeService
         }
         if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
-        switch (Text(message, "command"))
+        switch (command)
         {
             case "practice-hold":
                 // The desktop input-source picker owns focus until Win is released.
@@ -119,6 +124,7 @@ internal sealed partial class PracticeService
                 if (store.Error != null) throw new InvalidOperationException(store.Error);
                 return LearningJourney.State(profile, journeyEnvironment, layout);
             case "configure":
+                if (Flag(message, "freshAttempts")) freshAttempts = true;
                 layout = Text(message, "layout") == "RU" ? "RU" : "EN";
                 string platform = Text(message, "platform");
                 if (platform is "windows" or "linux") windows = platform == "windows";
@@ -141,7 +147,7 @@ internal sealed partial class PracticeService
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
                 return Library();
             case "circle-settings": return CircleSettings(message);
-            case "lab-catalog": return LabCatalog.Catalog(profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords));
+            case "lab-catalog": return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords));
             case "lab-next-mission":
                 string suggestApp = Text(message, "app");
                 string suggestEnvironment = RequestedDesktop(message, suggestApp);
@@ -179,7 +185,7 @@ internal sealed partial class PracticeService
                 bool examMode = exam || Flag(message, "examMode");
                 if (exam && (!string.IsNullOrEmpty(Text(message, "mission")) || Number(message, "level") is < 0 or > 2))
                     throw new ArgumentException("Выберите класс и уровень экзамена.");
-                bool singleSession = recordedLoop || examMode || circle || Flag(message, "singleSession");
+                bool singleSession = freshAttempts || recordedLoop || examMode || circle || Flag(message, "singleSession");
                 bool continuing = !singleSession && Flag(message, "continue");
                 bool explicitEnvironment = message.TryGetProperty("desktopProfile", out _);
                 LiveDraft MatchingDraft() => profile.LiveDrafts.LastOrDefault(item =>
@@ -370,8 +376,12 @@ internal sealed partial class PracticeService
             case "typing-start":
                 if (Text(message, "mode") == MixedTypingRun.SystemMode && !Flag(message, "systemCapture"))
                     throw new InvalidOperationException("Для упражнения Win/Super требуется захват системных клавиш.");
-                FinishTyping();
-                if ((typing?.CanSave == true || mixedTyping?.CanSave == true) && store.Error != null) throw new InvalidOperationException(store.Error);
+                if (!freshAttempts || typing?.Finished == true || mixedTyping?.Finished == true)
+                {
+                    FinishTyping();
+                    if ((typing?.CanSave == true || mixedTyping?.CanSave == true) && store.Error != null)
+                        throw new InvalidOperationException(store.Error);
+                }
                 profile = store.Read();
                 if (store.Error != null) throw new InvalidOperationException(store.Error);
                 TrainingProgress.Migrate(profile, DateTime.Now);
@@ -405,7 +415,13 @@ internal sealed partial class PracticeService
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
             case "typing-pause": SuspendTyping(close: false); break;
-            case "typing-suspend": SuspendTyping(); break;
+            case "typing-suspend":
+                SuspendTyping();
+                if (!freshAttempts || StorageError != null) break;
+                var abandoned = TypingState(message);
+                typing = null;
+                mixedTyping = null;
+                return abandoned;
             case "typing-resume":
                 if (mixedTyping?.Mode == MixedTypingRun.SystemMode && !Flag(message, "systemCapture"))
                     throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
@@ -579,7 +595,7 @@ internal sealed partial class PracticeService
                     confirmed = samples.Length == 10 && successes.Length >= 9 && successes.Select(a => a.Mission).Distinct().Count() >= 3
                         && successes.Select(a => a.Session).Distinct().Count() >= 2 };
             }),
-            typing = TypingRun.Catalog(profile),
+            typing = TypingRun.Catalog(profile, allowContinuation: !freshAttempts),
             typingHistory = profile.Results.Where(item => item.Activity is "LinuxTyping" or "TypingPractice" or "TypingMistakeReview")
                 .TakeLast(60).Reverse().Select(item => new
             {
@@ -844,6 +860,13 @@ internal sealed partial class PracticeService
             // checkpoint has already preserved the previous complete XML on disk.
             try { PersistReview(pause: true, force: true); }
             catch (InvalidOperationException) when (close) { }
+            return;
+        }
+        if (freshAttempts)
+        {
+            if (typing?.Finished == true || mixedTyping?.Finished == true) FinishTyping();
+            else if (mixedTyping != null) mixedTyping.Pause();
+            else typing?.Pause();
             return;
         }
         if (mixedTyping != null) { SuspendMixedTyping(); return; }

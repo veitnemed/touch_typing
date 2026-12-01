@@ -2,7 +2,7 @@ name: Verify and publish desktop release
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -36,6 +36,13 @@ jobs:
           export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
           export XDG_DATA_HOME="$RUNNER_TEMP/profile" XDG_CACHE_HOME="$RUNNER_TEMP/cache"
           xvfb-run -a dbus-run-session -- /usr/bin/python3 run.py --smoke -
+      - name: Verify beta task rotation and fresh attempts against the packaged engine
+        if: contains(env.DESKTOP_RELEASE_TAG, '-beta.')
+        run: |
+          export XDG_CACHE_HOME="$RUNNER_TEMP/cache"
+          entry=$(python3 -c 'from pathlib import Path; import os, run; print(run.unpack(run.package_for_host(), Path(os.environ["XDG_CACHE_HOME"]) / "TouchTypingStudio" / run.VERSION))')
+          export TOUCH_TYPING_ENGINE="$(dirname "$entry")/engine/TouchTyping.Engine"
+          PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q test_fresh_attempts test_typing_variety test_live_exams
 
   windows:
     runs-on: windows-latest
@@ -60,7 +67,8 @@ jobs:
           if ("v$version" -ne $env:DESKTOP_RELEASE_TAG) { throw 'Version mismatch' }
           $app = python -c "from pathlib import Path; import os, run; print(run.unpack(run.package_for_host(), Path(os.environ['RUNNER_TEMP']) / 'release'))"
           if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
-          if ((Get-Item -LiteralPath $app).VersionInfo.FileVersion -ne "$version.0") { throw 'Incorrect Windows build version' }
+          $fileVersion = ($version -split '-', 2)[0] + '.0'
+          if ((Get-Item -LiteralPath $app).VersionInfo.FileVersion -ne $fileVersion) { throw 'Incorrect Windows build version' }
           # A manual retry can use a corrected test driver against the same tagged executable.
           $driverRoot = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
             Join-Path $env:GITHUB_WORKSPACE 'verifier/app/windows'
@@ -91,12 +99,18 @@ jobs:
           test "v$(python3 run.py --version)" = "$tag"
           notes="app/docs/releases/$tag.md"
           test -s "$notes"
+          prerelease=()
+          latest=(--latest)
+          if [[ "$tag" == *-beta.* ]]; then
+            prerelease=(--prerelease)
+            latest=(--latest=false)
+          fi
           cd app/packages
           files=("touch-typing-$tag-linux-x64.tar.gz" "touch-typing-$tag-windows-x64.zip")
           sha256sum "${files[@]}" > SHA256SUMS.txt
           # A retried run may be resuming an interrupted upload to our draft.
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft --title "Код вслепую ${tag#v}" --notes-file "../../$notes"
+            gh release create "$tag" --verify-tag --draft "${prerelease[@]}" --title "Код вслепую ${tag#v}" --notes-file "../../$notes"
           fi
           if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
             gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --clobber
@@ -105,5 +119,5 @@ jobs:
           cmp SHA256SUMS.txt "$RUNNER_TEMP/download/SHA256SUMS.txt"
           (cd "$RUNNER_TEMP/download" && sha256sum -c SHA256SUMS.txt)
           if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
-            gh release edit "$tag" --draft=false --latest
+            gh release edit "$tag" --draft=false "${latest[@]}"
           fi

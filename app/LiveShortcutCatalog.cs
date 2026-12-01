@@ -11,7 +11,7 @@ namespace TouchTypingStudio
     internal sealed partial class LiveStudio
     {
         private bool shortcutEditorSource, showHiddenShortcuts;
-        private enum ShortcutTab { Presets, Commands, Ribbon }
+        private enum ShortcutTab { Presets, Commands }
         private ShortcutTab shortcutTab;
         private const string AllShortcutGroups = "*";
         private string practiceCatalog = TypingPage;
@@ -26,12 +26,6 @@ namespace TouchTypingStudio
         {
             string text = value.ToLowerInvariant().Replace("windows", "super").Replace("win", "super").Replace("⊞", "super");
             return string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
-        }
-
-        private bool IsShortcutReview(Data item)
-        {
-            if (IsShortcutTypingMode(item.S("sourceMode")) || IsShortcutTypingMode(item.S("mode"))) return true;
-            return library.Items("typingHistory").Any(row => row.S("sourceId") == item.S("sourceId") && IsShortcutTypingMode(row.S("mode")));
         }
 
         private void OpenShortcutEditor(string id)
@@ -59,19 +53,20 @@ namespace TouchTypingStudio
             tools.Children.Add(tabs);
             tabs.Children.Add(ShortcutTabButton("Наборы", ShortcutTab.Presets, "ShortcutPresets"));
             tabs.Children.Add(ShortcutTabButton("Команды", ShortcutTab.Commands, "ShortcutGroups"));
-            tabs.Children.Add(ShortcutTabButton("Серии на ленте", ShortcutTab.Ribbon, "ShortcutRibbon"));
+            var typing = ActionButton("Серии в разделе «Печать» →", delegate
+            {
+                selectedTyping = "Hotkeys";
+                typingCatalogSection = "free";
+                ShowPage(TypingPage);
+            });
+            AutomationProperties.SetAutomationId(typing, "ShortcutRibbon");
+            tabs.Children.Add(typing);
             root.Children.Add(tools);
             if (shortcutTab == ShortcutTab.Presets)
             {
                 root.Children.Add(shortcutPresetDraft == null ? BuildShortcutPresets() : BuildShortcutPresetEditor());
                 return Scroll(root);
             }
-            if (shortcutTab == ShortcutTab.Ribbon)
-            {
-                root.Children.Add(BuildTyping());
-                return Scroll(root);
-            }
-
             var catalog = library.Items("skills").ToArray();
             var entries = catalog.Select(row => row.D("skill")).ToArray();
             var searchable = entries.ToDictionary(skill => skill.S("id"), skill => string.Join("\n",

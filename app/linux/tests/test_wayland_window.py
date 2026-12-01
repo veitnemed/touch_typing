@@ -9,6 +9,7 @@ import sys
 import traceback
 
 from gi.repository import Gio, GLib
+from platform_linux import PHYSICAL
 from touch_typing import Studio
 
 
@@ -120,9 +121,12 @@ class WindowTest(Studio):
             self.typing_pick.grab_focus()
             yield from keys(63, -63)  # F5 also works from the exercise selector
             yield
-            assert self.workout == "typing" and self.state["key"] == "F", self.state
-            yield from keys(33, -33)
-            assert self.state["count"] == 1 and self.state["before"].endswith("f")
+            assert self.workout == "typing" and self.state["mode"] == "Project", self.state
+            expected = self.state["after"][0]
+            assert self.state["key"] == expected.upper(), self.state
+            code = next(keycode - 8 for keycode, key in PHYSICAL.items() if key == self.state["key"])
+            yield from keys(code, -code)
+            assert self.state["count"] == 1 and self.state["before"].endswith(expected)
         finally:
             call(session, interface + ".Session", "Stop")
 

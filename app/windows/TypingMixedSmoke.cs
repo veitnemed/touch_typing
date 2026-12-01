@@ -42,9 +42,8 @@ internal static partial class LiveUiSmoke
             Key("F10"); Until(delegate { return Visible("TypingChoose"); }, "result window after F10");
             Invoke("TypingChoose");
         }
-        bool commands = mode == "Hotkeys" || mode == "WordsDigitsHotkeys" || mode == "SystemHotkeys";
-        Chord(commands ? "Alt+6" : "Alt+2");
-        string section = commands ? "ShortcutRibbon" : "TypingCatalog-free";
+        Chord("Alt+2");
+        const string section = "TypingCatalog-free";
         Until(delegate { return Visible(section); }, "catalog for " + mode);
         Invoke(section);
         string card = "TypingRow-" + mode;
@@ -172,8 +171,8 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingStart"); }, "catalog through Alt+2");
             foreach (string mode in new[] {"Digits","TopRow","WordsDigits"})
                 Check(Exists("TypingRow-"+mode), "visible catalog route: " + mode);
-            Check(!Exists("TypingRow-Hotkeys") && !Exists("TypingRow-WordsDigitsHotkeys") && !Exists("TypingRow-SystemHotkeys"),
-                "touch typing catalog contains only text entry");
+            Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-WordsDigitsHotkeys") && Exists("TypingRow-SystemHotkeys"),
+                "the Practice catalog contains text and command ribbons");
             MixedLandmark("wpf-09-mode-list");
 
             MixedChoose("WordsDigitsHotkeys");

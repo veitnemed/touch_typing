@@ -14,7 +14,7 @@ class LiveExamProtocol(unittest.TestCase):
             try:
                 def begin():
                     state = engine.call("lab-start", app="chrome", desktopProfile="ubuntu", level=0,
-                                        mode="drill", routeKind="exam", guidance="guided", adaptiveGuide=True)
+                                        mode="drill", routeKind="exam", guidance="guided", adaptiveGuide=True, seed=41)
                     self.assertTrue(state["paused"])
                     return engine.call("lab-resume")
 

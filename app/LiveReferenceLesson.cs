@@ -18,6 +18,7 @@ namespace TouchTypingStudio
         private TextBlock referenceHelpText;
         private string referenceKeySignature;
         private ProgressBar referenceScenarioProgress;
+        private LiveArcadePulse referenceLabPulse;
         private Border referenceHintPanel, referenceKeysFrame;
         private Expander referenceErrorReview;
         private bool referenceHelpOpen;
@@ -118,9 +119,11 @@ namespace TouchTypingStudio
             prompt.Children.Add(referenceKeysFrame);
 
             var taskBox = ReferenceLessonPanel(prompt, new Thickness(14, 5, 14, 5), 11);
-            taskBox.BorderBrush = LivePalette.Paint("#425C58", "#A8C4BA");
-            taskBox.Margin = new Thickness(16, 6, 16, 0);
-            root.Children.Add(taskBox);
+            var taskLayer = new Grid { Margin = new Thickness(16, 6, 16, 0) };
+            taskLayer.Children.Add(taskBox);
+            referenceLabPulse = new LiveArcadePulse();
+            taskLayer.Children.Add(referenceLabPulse);
+            root.Children.Add(taskLayer);
 
             referenceHelpText = ReferenceLabel("", 13, ReferenceMuted, false);
             var hintScroll = new ScrollViewer { Content = referenceHelpText, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -209,8 +212,8 @@ namespace TouchTypingStudio
             DockPanel.SetDock(timerLabel, Dock.Left);
             progress.Children.Add(timerLabel);
             referenceScenarioProgress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 12,
-                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = LivePalette.Paint("#CC9BFF", "#6534A2"),
-                Background = LivePalette.Paint("#33404C", "#CEDFD9"), Template = ReferenceProgressTemplate() };
+                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = ReferenceAccent,
+                Background = ReferenceField, Template = ReferenceProgressTemplate() };
             AutomationProperties.SetAutomationId(referenceScenarioProgress, "LabScenarioProgress");
             progress.Children.Add(referenceScenarioProgress);
             footer.Children.Add(progress);
@@ -310,7 +313,7 @@ namespace TouchTypingStudio
 
         private static Border ReferenceLessonPanel(UIElement child, Thickness inset, double radius)
         {
-            return new Border { Child = child, Padding = inset, CornerRadius = new CornerRadius(radius),
+            return new Border { Child = child, Padding = inset, CornerRadius = new CornerRadius(Math.Min(2, radius)),
                 BorderThickness = new Thickness(1), BorderBrush = ReferenceEdge,
                 Background = ReferencePanel };
         }
@@ -339,12 +342,10 @@ namespace TouchTypingStudio
             var template = new ControlTemplate(typeof(ProgressBar));
             var grid = new FrameworkElementFactory(typeof(Grid));
             var track = new FrameworkElementFactory(typeof(Border), "PART_Track");
-            track.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
             track.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
             grid.AppendChild(track);
             var fill = new FrameworkElementFactory(typeof(Border), "PART_Indicator");
-            fill.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-            fill.SetValue(Border.BackgroundProperty, LivePalette.Paint("#A198B7", "#4D8775"));
+            fill.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.ForegroundProperty));
             fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
             grid.AppendChild(fill);
             template.VisualTree = grid;

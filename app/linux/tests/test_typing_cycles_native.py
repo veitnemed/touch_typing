@@ -66,11 +66,13 @@ class TypingCycles(QA):
         checkpoint = out / "typing-native-checkpoint.json"
         if os.environ["TT_CYCLES_PHASE"] == "reopen":
             prior = json.loads(checkpoint.read_text())
-            assert self.typing_continue.get_mapped()
-            self.typing_continue.grab_focus()
-            yield from self.chord("Space")
-            assert self.workout == "typing" and self.state["progressDone"] == prior["done"]
-            assert self.state["after"] == prior["after"] and self.state["progressTotal"] == prior["total"]
+            assert prior["done"] > 0 and not self.library["typing"].get("draft")
+            self.typing_catalog_tabs["free"].grab_focus()
+            yield from self.chord("Enter")
+            self.typing_rows["WordsEN"].grab_focus()
+            yield from self.chord("Enter")
+            assert self.workout == "typing" and self.state["progressDone"] == self.state["errors"] == 0
+            assert self.state["before"] == "" and self.state["cycles"] == 2
             yield from self.type_words(1)
             yield from self.landmark("07-restarted-one-more")
             yield from self.chord("F10")
@@ -87,7 +89,7 @@ class TypingCycles(QA):
             yield from self.landmark("08-infinite-no-bar")
             yield from self.chord("F10")
             assert self.result_kind == "typing"
-            print("PASS GTK: real restart preserves exact position/plan; infinite removes progress widget.", flush=True)
+            print("PASS GTK: reopening starts at zero while keeping exercise settings; infinite hides the meter.", flush=True)
             return
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Space")
@@ -129,7 +131,7 @@ class TypingCycles(QA):
         assert self.state["progressDone"] == first + 1
         yield from self.chord("Space")
         assert not self.paused and self.state["progressDone"] == first + 1
-        checkpoint.write_text(json.dumps(dict(done=first+1, total=total, after=self.state["after"])))
+        checkpoint.write_text(json.dumps(dict(done=first+1)))
         yield from self.landmark("06-before-closing")
         self.window.close()
         assert self.close_dialog is not None

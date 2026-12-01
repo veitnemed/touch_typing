@@ -79,7 +79,7 @@ namespace TouchTypingStudio
             focusPauseSession = null;
         }
         private FrameworkElement practiceBody;
-        private Button practiceResume, practiceFinish, armedPauseAction;
+        private Button practiceResume, practiceBack, practiceFinish, armedPauseAction;
         private Key armedPauseKey;
 
         private static Button PauseAction(string title, Action action, string id, bool primary = false)
@@ -156,9 +156,10 @@ namespace TouchTypingStudio
             practicePause = new Grid { Background = PauseWash };
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
+            practiceBack = PauseAction(journeyStep.Exists ? "К плану" : "В каталог", delegate { EndPracticeSession(false); }, "PracticePauseBack");
             practiceFinish = PauseAction("Завершить", FinishSession, "PracticePauseFinish");
             practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", journeyStep.Exists ? "к плану" : "в каталог",
-                practiceResume, null, practiceFinish));
+                practiceResume, null, practiceBack, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();
         }
@@ -168,7 +169,7 @@ namespace TouchTypingStudio
             if (practicePause == null) return;
             practiceSurface.Children.Remove(practicePause);
             practicePause = null;
-            armedPauseAction = practiceResume = practiceFinish = null;
+            armedPauseAction = practiceResume = practiceBack = practiceFinish = null;
             practiceBody.IsEnabled = true;
             practiceBody.Focus();
         }
@@ -183,7 +184,8 @@ namespace TouchTypingStudio
             if (key == EndKey()) { FinishSession(); return; }
             if (key == PracticePauseAlternate()) { TogglePause(); return; }
             if (input != Key.Enter && input != Key.Space) return;
-            armedPauseAction = Keyboard.FocusedElement == practiceFinish ? practiceFinish : practiceResume;
+            var focused = Keyboard.FocusedElement;
+            armedPauseAction = focused == practiceFinish ? practiceFinish : focused == practiceBack ? practiceBack : practiceResume;
             armedPauseKey = input;
         }
     }

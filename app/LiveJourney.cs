@@ -162,7 +162,7 @@ namespace TouchTypingStudio
             xpNote.TextAlignment = TextAlignment.Center;
             content.Children.Add(xpNote);
             return new Border { Background = ReferenceGradient("#21463D", "#202E37", 70, "#E1F2E8", "#F0F7F5"), BorderBrush = LivePalette.Paint("#466B60", "#A9C4B8"),
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(20), Child = content };
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2), Padding = new Thickness(20), Child = content };
         }
 
         private void StartPersonalCircle() { StartPersonalCircle(false); }
@@ -339,7 +339,7 @@ namespace TouchTypingStudio
                 BorderThickness = new Thickness(1, 0, 0, 0), Padding = new Thickness(20, 0, 0, 0) };
             Grid.SetColumn(rewardPanel, 1);
             hero.Children.Add(rewardPanel);
-            root.Children.Add(new Border { Child = hero, CornerRadius = new CornerRadius(15),
+            root.Children.Add(new Border { Child = hero, CornerRadius = new CornerRadius(2),
                 Background = ReferenceGradient("#23463E", "#23343C", 12, "#E3F2E9", "#EFF7F4"), BorderBrush = LivePalette.Paint("#3F6359", "#A6C4B8"),
                 BorderThickness = new Thickness(1), Margin = new Thickness(0, 14, 0, 0), Padding = new Thickness(20) });
 
@@ -358,7 +358,7 @@ namespace TouchTypingStudio
                 var number = Label(done ? "✓" : index.ToString(), 19, current || done ? PrimaryInk : ReferenceText, true);
                 number.HorizontalAlignment = HorizontalAlignment.Center;
                 number.VerticalAlignment = VerticalAlignment.Center;
-                row.Children.Add(new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(18),
+                row.Children.Add(new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(2),
                     Background = done || current ? PrimaryFill : ReferenceField, Child = number,
                     VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) });
                 var text = Stack();
@@ -381,7 +381,7 @@ namespace TouchTypingStudio
                 row.Children.Add(start);
                 var panel = new Border { Child = row, Background = current ? LivePalette.Paint("#203831", "#E1F0E9") : ReferencePanel,
                     BorderBrush = current ? LivePalette.Paint("#588978", "#6DA68F") : ReferenceEdge, BorderThickness = new Thickness(1),
-                    Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 0, 7) };
+                    Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 7) };
                 root.Children.Add(panel);
             }
             var rules = Label(journey.S("xpHint"), 14, ReferenceMuted);

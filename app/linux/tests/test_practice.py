@@ -52,7 +52,7 @@ class PracticeTest(unittest.TestCase):
         self.assertTrue(state["after"])
 
     def test_exact_key_order_and_modifiers(self):
-        self.start("terminal-right-paste")
+        initial = self.start("terminal-right-paste")
         self.assertEqual(self.press("LCtrl", "LShift", "V")["score"]["count"], 1)
         self.assertEqual(self.press("RCtrl", "LShift", "RAlt", "V")["score"]["correct"], 0)
         self.assertEqual(self.press("V", "RCtrl", "LShift")["score"]["correct"], 0)
@@ -73,7 +73,7 @@ class PracticeTest(unittest.TestCase):
         self.event("LShift", False)
         done = self.event("RCtrl", False)
         self.assertEqual((done["solved"], done["score"]["correct"], done["score"]["count"]), (1, 1, 5))
-        self.assertIn("17 tests passed", done["verifiedScene"]["body"])
+        self.assertEqual(done["verifiedScene"]["body"], initial["scene"]["clipboard"])
 
     def test_paste_repeats_with_held_modifiers_in_both_layouts(self):
         for layout, text in (("EN", "V"), ("RU", "М")):
@@ -580,11 +580,11 @@ class PracticeTest(unittest.TestCase):
         capture = step["scene"]["captureId"]
         self.assertTrue(capture)
         self.assertIsNone(step["scene"]["clipboardCaptureId"])
-        self.assertNotEqual(step["scene"]["clipboard"], "Отчёт · 17 проверок")
+        self.assertEqual(step["scene"]["clipboard"], "")
         self.assertEqual(self.press("LCtrl", "V")["scene"]["captureId"], capture)
         done = self.press("LCtrl", "C")
         self.assertEqual(done["solved"], 1)
-        self.assertEqual(done["verifiedScene"]["clipboard"], "Отчёт · 17 проверок")
+        self.assertIn(" · ", done["verifiedScene"]["clipboard"])
         self.assertEqual(done["verifiedScene"]["clipboardCaptureId"], capture)
         self.assertIsNone(done["scene"]["captureId"])
 
@@ -757,7 +757,7 @@ class PracticeTest(unittest.TestCase):
     def test_project_typing_and_custom_text(self):
         for level in range(3):
             state = self.engine.call("typing-start", mode="Project", level=level, layout="EN")
-            self.assertEqual(state["title"], "Python · task-list")
+            self.assertEqual(state["title"], "Python · примеры кода")
             first = state["after"][0]
             self.assertEqual(state["key"], first.upper())
             self.assertEqual(self.engine.call("typing-key", text=first, layout="EN")["count"], 1)

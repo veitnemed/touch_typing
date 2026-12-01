@@ -36,12 +36,20 @@ namespace TouchTypingStudio
             int completed = Math.Max(0, Math.Min(total, state.I(boundedCourse ? "solved" : "scenarioCompletedGoals")));
             referenceScenarioProgress.Maximum = Math.Max(1, total);
             referenceScenarioProgress.Value = completed;
+            UpdateLiveArcade(completed, total);
             referenceScenarioProgress.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(referenceScenarioProgress,
                 (boundedCourse ? "Прогресс занятия: " : "Прогресс задания: ") + completed + " из " + total);
             UpdateReferenceKeycaps(task, count, step);
             DrawReferenceTerminalTheory();
             if (referenceHelpOpen) DrawReferenceLessonHelp(task);
+        }
+
+        private void UpdateLiveArcade(int completed, int total)
+        {
+            LiveArcadeStyle.ApplyProgress(referenceScenarioProgress);
+            referenceLabPulse.Refresh(state.I("solved", completed), state.I("errors"),
+                (double)completed / Math.Max(1, total), true, paused || state.B("limitDecisionPending") || state.B("transitionPending"));
         }
 
         private bool PickingProjectFolder(Data task)
@@ -90,7 +98,7 @@ namespace TouchTypingStudio
                     if (i > 0) labKeys.Inlines.Add(new Run(" + "));
                     var chip = new Border { Child = ReferenceLabel(folderSelection ? shown : LessonCap(keys[i]), 17, ReferenceText, true),
                         ToolTip = InLiveExam ? null : folderSelection ? "Стрелки вверх и вниз" : ArrowName(keys[i]) ?? EditorPhysicalLabel(keys[i]),
-                        Padding = new Thickness(9, 2, 9, 2), CornerRadius = new CornerRadius(6),
+                        Padding = new Thickness(9, 2, 9, 2), CornerRadius = new CornerRadius(2),
                         BorderThickness = new Thickness(1), BorderBrush = LivePalette.Paint("#678C82", "#83AB9C"),
                         Background = ReferencePrimary };
                     labKeys.Inlines.Add(new InlineUIContainer(chip) { BaselineAlignment = BaselineAlignment.Center });

@@ -232,6 +232,19 @@ internal static partial class LiveCourse
                 "Windows 10: проверить папку и сохранить рабочий контекст", secondary,
                 FinishAfterRoute: true, Curated: true, Prepare: scene => scene.PrepareWindowsDesktop()));
         }
+        list.Add(new("workday", 0, "workday-windows-review-windows", "Windows 10: открыть проект и сверить окна",
+        [
+            appChoice,
+            explorer,
+            new("Сверьте открытые окна и верните Проводник", "win-task-view win-overlay-open win-switch win-desktop win-desktop")
+        ], FinishAfterRoute: true, Curated: true, Prepare: scene => scene.PrepareWindowsDesktop()));
+        list.Add(new("windows", 2, "windows-desktop-audit-project", "Windows 10: проверить проект на отдельном рабочем столе",
+        [
+            open,
+            new("Откройте редактор и Проводник отдельно от исходного стола",
+                "win-new-desktop win-start win-overlay-next win-overlay-open win-explorer win-switch win-prev-desktop win-next-desktop"),
+            new("Верните окна после проверки", "win-close win-close-desktop win-task-view win-overlay-open win-desktop win-desktop")
+        ], FinishAfterRoute: true, Curated: true, Prepare: scene => scene.PrepareWindowsDesktop()));
         BrowserFileHandoff(list, windows: true);
     }
 }

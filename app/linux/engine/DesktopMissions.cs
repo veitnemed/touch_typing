@@ -87,9 +87,14 @@ internal static partial class LiveCourse
         Add("workday",0,"report","Доставить отчёт и проверить правку","fetch","deliver","edit-report","capture");
         list.Add(new("workday", 0, "workday-source-note", "Перенести методику из браузера в заметку",
             new[] { "note-source", "note-editor", "note-reopen", "note-check" }.Select(p => DesktopParts[p]).ToArray(), FinishAfterRoute: true));
+        list.Add(new("workday", 0, "workday-recover-notes", "Восстановить заметки перед встречей",
+            new[] { "recover", "note-check", "desk" }.Select(p => DesktopParts[p]).ToArray(), FinishAfterRoute: true, Curated: true));
         Add("workday",1,"analysis","Сопоставить отчёт с кодом проекта","desk","fetch","source","deliver","edit-report","present");
         BrowserFileHandoff(list, windows: false);
         Add("workday",2,"handover","Подготовить передачу рабочего проекта","workspaces","fetch","deliver","edit-report","file","capture","present");
+        list.Add(new("workday", 2, "workday-review-stations", "Подготовить рабочие столы для проверки исходников",
+            new[] { "workspaces", "source", "switch", "file", "present" }.Select(p => DesktopParts[p]).ToArray(),
+            FinishAfterRoute: true, Curated: true));
     }
     private static void BrowserFileHandoff(List<LiveMission> list, bool windows)
     {

@@ -98,12 +98,9 @@ class NativeMixed(TypingCycles):
         if self.workout:
             yield from self.chord("F10")
             assert self.result_kind == "typing"
-        if mode in self.COMMAND_MODES and (self.result_kind or self.mode != "typing" or not self.command_series):
-            yield from self.chord("Alt+6")
-            self.command_series_tab.grab_focus()
-            yield from self.chord("Enter")
-        elif mode not in self.COMMAND_MODES and (self.result_kind or self.mode != "typing" or self.command_series):
+        if self.result_kind or self.mode != "typing":
             yield from self.chord("Alt+2")
+        if self.typing_section != "free":
             self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")
         b = self.typing_rows[mode]
@@ -202,7 +199,7 @@ class NativeMixed(TypingCycles):
         yield from self.chord("Space")
         required = ("Digits", "TopRow", "WordsDigits")
         assert all(key in self.typing_rows and self.typing_rows[key].get_visible() for key in required)
-        assert not self.COMMAND_MODES.intersection(self.typing_rows)
+        assert self.COMMAND_MODES <= self.typing_rows.keys()
         yield from self.landmark("09-compact-mode-list")
         yield from self.russian_shared_keys()
         if os.environ.get("TOUCH_TYPING_QA_MIXED_BASE") == "1":

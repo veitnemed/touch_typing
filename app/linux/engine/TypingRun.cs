@@ -51,20 +51,20 @@ internal sealed partial class TypingRun
         ("Russian", "Русские фразы"), ("English", "Английские фразы"),
         ("WordsRU", "Русские слова"), ("WordsEN", "Английские слова"), (BilingualPractice.Mode, BilingualPractice.Title),
         .. MixedTypingRun.Modes.Select(item => (item.Key, item.Value)),
-        ("Project", "Python · task-list"), ("Symbols", "Спецсимволы"),
+        ("Project", "Python · примеры кода"), ("Symbols", "Спецсимволы"),
         ("WeakRU", "Работа над промахами · RU"), ("WeakEN", "Работа над промахами · EN"),
     ];
 
-    internal static object Catalog(StudioProfile profile) => new
+    internal static object Catalog(StudioProfile profile, bool allowContinuation) => new
     {
-        reviewDrafts = TypingReviewLedger.Drafts(profile),
-        draft = DraftHeader(profile.ClassicTypingDraft) ?? MixedTypingRun.DraftSummary(profile.ClassicTypingDraft),
+        reviewDrafts = allowContinuation ? TypingReviewLedger.Drafts(profile) : [],
+        draft = allowContinuation ? DraftHeader(profile.ClassicTypingDraft) ?? MixedTypingRun.DraftSummary(profile.ClassicTypingDraft) : null,
         modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
         actionModes = MixedTypingRun.Modes.Select(p => new { id = p.Key, title = p.Value }).ToArray(),
         exams = TypingExams.Catalog(profile),
         lessons = Lessons.All.Select(item => LessonCard(profile, item)).Concat(
             TypingCurriculum.Entries.Select(entry => LessonCard(profile, entry.Lesson, entry))),
-        projects = NeutralProject.Exercises.Select(item => new { id = "project:" + item.Name, title = item.Name, source = item.Path }),
+        projects = PythonTypingMaterial.Files.Values.Select(item => new { id = "project:" + item.Id, title = item.Title, source = item.Source }),
         sets = profile.PracticeSets.Where(item => item.Kind != PracticeSetKind.Shortcuts)
             .Select(item => new { id = "set:" + item.Id, title = item.Name, content = item.Content, kind = item.Kind.ToString() }),
         oldShortcuts = profile.PracticeSets.Where(item => item.Kind == PracticeSetKind.Shortcuts)
@@ -105,6 +105,7 @@ internal sealed partial class TypingRun
         string[] snippets = null;
         Func<Random, string>[] material = null;
         Func<Random, int, string> lessonMaterial = null;
+        bool pythonMaterial = false;
         if (mode.StartsWith("lesson:"))
         {
             var course = TypingCurriculum.Find(mode[7..]);
@@ -141,9 +142,10 @@ internal sealed partial class TypingRun
                 material = [r => string.Join(" ", words.OrderBy(_ => r.Next()).Take(8 + level * 2))];
                 break;
             case "Project":
-                title = "Python · task-list";
-                source = "Добавление, поиск и сохранение списка задач";
-                material = [r => TypingMaterial.Project(r, level)];
+                title = "Python · примеры кода";
+                source = "Разные программы на Python по уровню сложности";
+                material = PythonTypingMaterial.General(level);
+                pythonMaterial = true;
                 break;
             case "WeakRU":
             case "WeakEN":
@@ -157,7 +159,15 @@ internal sealed partial class TypingRun
                 material = weak.Select(item => TypingMaterial.WeakWord(item.Sequence, practiceWords, ru)).ToArray();
                 break;
             default:
-                if (mode.StartsWith("project:"))
+                if (mode.StartsWith("project:", StringComparison.Ordinal) &&
+                    PythonTypingMaterial.Files.TryGetValue(mode[8..], out var file))
+                {
+                    title = file.Title;
+                    source = file.Source;
+                    material = file.Blocks;
+                    pythonMaterial = true;
+                }
+                else if (mode.StartsWith("project:", StringComparison.Ordinal))
                 {
                     var item = NeutralProject.Exercises.Concat(Project).FirstOrDefault(block => block.Name == mode[8..])
                         ?? throw new ArgumentException("Фрагмент проекта не найден.");
@@ -188,9 +198,12 @@ internal sealed partial class TypingRun
         }
         else
         {
+            int firstBlock = pythonMaterial && ReferenceEquals(random, Random.Shared)
+                ? PracticeSetRotation.Next("typing/" + mode + "/" + level, material.Length, random)
+                : -1;
             var generator = new ContinuousTyping(random, kind, level, profile.Training.Goal, snippets,
                 authored: lesson != null, orderedRound: fixedRounds && infinite ? variant : -1,
-                generatedBlocks: material, generatedRound: lessonMaterial);
+                generatedBlocks: material, generatedRound: lessonMaterial, firstBlock: firstBlock);
             if (infinite) continuous = generator;
             else
             {

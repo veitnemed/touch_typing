@@ -84,21 +84,14 @@ internal static partial class LiveUiSmoke
         try
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
-            Invoke("TypingCatalog-mixed");
-            Check(Visible("BilingualLevel-0") && Visible("BilingualLevel-1") && Visible("BilingualLevel-2"),
-                "letters, words and phrases are visible while settings are collapsed");
-            Invoke("BilingualLevel-2");
-            Until(delegate { return Name("TypingRow-Bilingual").Contains("Open the file"); }, "phrase example selected");
+            Invoke("TypingCatalog-free");
+            Check(Exists("TypingRow-Bilingual") && Exists("TypingRow-English") && Exists("TypingRow-Project"),
+                "bilingual typing, text and Python share the Practice catalog");
+            Find("TypingRow-Bilingual").SetFocus();
             var parameters = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
             parameters.Expand();
-            var level = (SelectionPattern)Find("TypingLevel").GetCurrentPattern(SelectionPattern.Pattern);
-            Check(level.Current.GetSelection()[0].Current.Name == "Продвинутый", "visible control updates the settings level");
-            Select("TypingLevel", 0);
+            Select("TypingLevel", 1);
             parameters.Collapse();
-            Until(delegate { return Find("BilingualLevel-0").Current.ItemStatus == "Выбрано" &&
-                Name("TypingRow-Bilingual").Contains("фы"); }, "settings update the visible control and example");
-            Invoke("BilingualLevel-1");
-            Until(delegate { return Name("TypingRow-Bilingual").Contains("river"); }, "word example selected");
             Find("TypingRow-Bilingual").SetFocus();
             Key("Enter");
             Until(delegate { return Visible("TypingLayoutCue") && Name("TypingLayoutCue").EndsWith("EN"); },
@@ -224,6 +217,8 @@ internal static partial class LiveUiSmoke
                 case "Откройте поиск в документе": Chord("RCtrl+F"); break;
                 case "Перейдите на следующую вкладку": Chord("RCtrl+Tab"); break;
                 case "Закройте текущую вкладку": Chord("RCtrl+W"); break;
+                case "Восстановите закрытую вкладку": Chord("RCtrl+RShift+T"); break;
+                case "Найдите страницу в истории": Chord("LCtrl+H"); break;
                 default: throw new InvalidOperationException("Unexpected Chrome objective " + prompt);
             }
             if (i < 4) Until(delegate { return OrdinaryCourseValue() == i + 1; }, "one chord advances one question");
@@ -283,8 +278,8 @@ internal static partial class LiveUiSmoke
     {
         Chord("Alt+2");
         Invoke("TypingCatalog-free");
-        Check(!Exists("TypingRow-Hotkeys") && !Exists("TypingRow-SystemHotkeys") && !Exists("TypingRow-WordsDigitsHotkeys"),
-            "command ribbons are kept in Hotkeys");
+        Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-SystemHotkeys") && Exists("TypingRow-WordsDigitsHotkeys"),
+            "all ribbons share the Typing catalog");
         Chord("Alt+6");
         Until(delegate { return Visible("ShortcutGroups"); }, "top-level Hotkeys via Alt+6");
         Invoke("ShortcutGroups");
@@ -327,15 +322,17 @@ internal static partial class LiveUiSmoke
         Select("ShortcutSelectionMode", 0);
         Invoke("ShortcutRibbon");
         Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-SystemHotkeys") && Exists("TypingRow-WordsDigitsHotkeys") &&
-            !Exists("TypingRow-Russian"), "three existing exercises moved with their entry points");
+            Exists("TypingRow-Russian") && !Exists("ShortcutGroups"), "the Hotkeys link opens the unified Typing catalog");
         Find("TypingRow-WordsDigitsHotkeys").SetFocus();
-        Until(delegate { return Find("TypingRow-WordsDigitsHotkeys").Current.ItemStatus.Contains("F5") &&
-            !Find("TypingRow-Hotkeys").Current.ItemStatus.Contains("F5"); }, "F5 belongs to the focused ribbon");
+        Until(delegate { return Find("TypingRow-WordsDigitsHotkeys").Current.HasKeyboardFocus; }, "the mixed ribbon card receives focus");
         Key("F5");
         Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("Слова"); }, "F5 opens the selected series");
         Key("F10");
         Until(delegate { return Visible("TypingChoose"); }, "ribbon result offers a return to the catalog");
         Invoke("TypingChoose");
+        Check(!Exists("TypingContinue"), "an ended ribbon leaves no catalog continuation");
+        Check(Exists("TypingCatalog-free") && !Exists("ShortcutGroup"), "ribbon result returns to Typing");
+        Chord("Alt+6");
         Invoke("ShortcutGroups");
         Invoke("ShortcutAdd");
         Until(delegate { return Visible("ShortcutEditorTitle"); }, "new command editor");
@@ -632,6 +629,7 @@ internal static partial class LiveUiSmoke
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
             CheckBilingualSession();
+            Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();
             Invoke("TypingRow-lesson:stamina-en-25");

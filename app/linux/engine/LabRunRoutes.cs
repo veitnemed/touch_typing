@@ -55,6 +55,15 @@ internal sealed partial class LabRun
         if (mission == null || pending.Count == 0)
         {
             var last = mission?.Id;
+            bool newLaunch = last == null && !restoring && ReferenceEquals(random, Random.Shared);
+            string rotationScope = $"live/{App}/{EnvironmentProfile}/{Level}/{RouteKind}/{Mode}/{requestedMission ?? ""}";
+            int Variant(bool journal = false)
+            {
+                int previous = journal ? PreviousJournalVariant() : -1;
+                if (newLaunch) return PracticeSetRotation.Next(rotationScope + "/data", 3, random, previous);
+                int drawn = random.Next(3);
+                return drawn == previous ? (drawn + 1) % 3 : drawn;
+            }
             // Keep standalone projects out of other modes. Chrome research cases are part
             // of the same rotation as the older browser routes.
             bool essentials = IsEssentials(last);
@@ -69,12 +78,14 @@ internal sealed partial class LabRun
             var recent = past.Concat(Attempts).Where(a => a.Mission != null).Select(a => a.Mission).Reverse().Distinct().Take(2).ToHashSet();
             var fresh = available.Where(m => !recent.Contains(m.Id)).ToArray();
             if (!IsCourse && fresh.Length > 0) available = fresh;
+            if (newLaunch && circle == null && string.IsNullOrEmpty(requestedMission))
+                available = PracticeSetRotation.PreferFresh(rotationScope, available, item => item.Id);
             initialLayout = Scene.Layout;
             initialVirtual = Scene.LayoutIsVirtual;
             if (circle != null)
             {
                 mission = circle.Pick(random);
-                variant = random.Next(3);
+                variant = Variant();
                 Scene = PrepareMissionScene();
                 mission.Prepare?.Invoke(Scene);
                 pending = LiveCourse.Compile(mission, Scene, prepared: true, nativeEnglishInput: nativeEnglishInput);
@@ -87,8 +98,7 @@ internal sealed partial class LabRun
                 var target = AdaptiveGuide && used.Count % 2 == 1
                     ? LiveCoach.Outstanding(App, initialLayout, history) : null;
                 mission = LiveRoutePolicy.Pick(available, mission, EnvironmentProfile, history, target);
-                variant = random.Next(3);
-                RotateJournalVariant();
+                variant = Variant(journal: true);
                 Scene = PrepareMissionScene();
                 mission.Prepare?.Invoke(Scene);
                 pending = LiveCourse.Compile(mission, Scene, prepared: true, nativeEnglishInput: nativeEnglishInput);
@@ -97,7 +107,7 @@ internal sealed partial class LabRun
             {
                 // Keep the original seeded order: one draw per eligible mission, then the case variant.
                 var draws = available.Select(m => (Mission: m, Draw: random.NextDouble())).ToArray();
-                if (!restoring) variant = random.Next(3);
+                if (!restoring) variant = Variant();
                 var startingScene = PrepareMissionScene();
                 string skillPrefix = "lab/" + App + "/";
                 // Old unlabeled mistakes remain in the journal but cannot target an input layout.
@@ -133,12 +143,14 @@ internal sealed partial class LabRun
                     mission = NeutralProject.LegacyMission(LiveCourse.Missions.Single(m => m.Id == "code-guide"));
                 if (restoring && restoreLegacyEditorReorder)
                     mission = LiveCourse.LegacyEditorReorder(mission);
-                if (!restoring) { variant = random.Next(3); RotateJournalVariant(); }
+                if (!restoring) variant = Variant(journal: true);
                 if (IsRecordedLoop) mission = LiveCourse.RecordedNavigationLoop(random);
                 Scene = PrepareMissionScene();
                 mission.Prepare?.Invoke(Scene);
                 pending = LiveCourse.Compile(mission, Scene, prepared: true, nativeEnglishInput: nativeEnglishInput);
             }
+            if (newLaunch && circle == null && string.IsNullOrEmpty(requestedMission))
+                PracticeSetRotation.Remember(rotationScope, mission.Id);
             requestedMission = null; if (circle == null) used.Add(mission.Id); trace.Clear();
             verifiedReport = null;
             if (!restoring && circle == null)
@@ -173,15 +185,15 @@ internal sealed partial class LabRun
         if (!restoring) UpdateCoaching();
     }
 
-    private void RotateJournalVariant()
+    private int PreviousJournalVariant()
     {
-        if (!LiveCourse.PracticalTerminalMission(mission.Id)) return;
+        if (!LiveCourse.PracticalTerminalMission(mission.Id)) return -1;
         var finalSkill = mission.Id == LiveCourse.PracticalPowerShellId ?
             "lab/terminal/command/powershell-incident" : "lab/terminal/command/filter-incident";
         int previousCase = past.Concat(Attempts).Where(attempt => attempt.Correct && attempt.TerminalCase > 0 &&
             attempt.Mission == mission.Id && attempt.Skill == finalSkill)
             .OrderByDescending(attempt => attempt.Date).FirstOrDefault()?.TerminalCase ?? 0;
-        if (variant == previousCase - 1) variant = (variant + 1) % 3;
+        return previousCase - 1;
     }
 
     private string CoachContext() =>

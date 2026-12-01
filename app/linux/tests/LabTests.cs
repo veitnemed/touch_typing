@@ -911,23 +911,31 @@ internal static class LabTests
         foreach (string app in LabCatalog.VisibleApps(environment))
         for (int level = 0; level <= 2; level++)
         {
-            var run = new LabRun(app, "drill", level, 30, "RU", [], new Random(41), environment: environment,
-                routeKind: "exam", actionLimit: 1, softFinish: true, adaptiveGuide: true, neutralProject: true, explicitTransitions: true)
-                { PhysicalHands = true, RightAltAvailable = true };
-            Check(run.Paused && run.IsExam && !run.ShowGuide && !run.HasDraft && !run.CanSimulateWindowSwitch, "Exam admission");
-            run.Hint();
-            Check(!run.ShowGuide && !run.HintVisible && !run.AdaptiveGuide && run.ActionLimit == 0 && run.TimeLimit == 0, "Exam rules");
-            run.Resume();
-            for (int i = 0; i < LiveExam.Total; i++)
+            var liveSets = new HashSet<string>();
+            for (int variant = -1; variant < 3; variant++)
             {
-                string id = run.Task.Id;
-                Check(!run.Finished && run.ScenarioStep == i + 1 && run.ScenarioLength == LiveExam.Total, "Exam progress " + id);
-                Chord(run, run.PracticeGesture(Gesture.Parse(run.Task.Keys)).Label);
-                Check(run.Solved == i + 1 && run.Errors == 0, $"Exam answer {environment}/{app}/{level}/{id}");
+                var run = new LabRun(app, "drill", level, 30, "RU", [], variant < 0 ? new Random(41) : Random.Shared,
+                    environment: environment, routeKind: "exam", actionLimit: 1, softFinish: true, adaptiveGuide: true,
+                    neutralProject: true, explicitTransitions: true) { PhysicalHands = true, RightAltAvailable = true };
+                Check(run.Paused && run.IsExam && !run.ShowGuide && !run.HasDraft && !run.CanSimulateWindowSwitch, "Exam admission");
+                run.Hint();
+                Check(!run.ShowGuide && !run.HintVisible && !run.AdaptiveGuide && run.ActionLimit == 0 && run.TimeLimit == 0, "Exam rules");
+                run.Resume();
+                var questions = new HashSet<string>();
+                for (int i = 0; i < LiveExam.Total; i++)
+                {
+                    string id = run.Task.Id;
+                    Check(questions.Add(run.ExamContext + "/" + id), "No matching objectives inside an exam");
+                    Check(!run.Finished && run.ScenarioStep == i + 1 && run.ScenarioLength == LiveExam.Total, "Exam progress " + id);
+                    Chord(run, run.PracticeGesture(Gesture.Parse(run.Task.Keys)).Label);
+                    Check(run.Solved == i + 1 && run.Errors == 0, $"Exam answer {environment}/{app}/{level}/{id}");
+                }
+                Check(run.Finished && run.SessionRecord().Completed && run.SessionRecord().Mode == "exam", "Final exam record");
+                var result = JsonSerializer.SerializeToElement(run.Result([]));
+                Check(result.GetProperty("examPassed").GetBoolean(), "Perfect exam passes");
+                if (variant >= 0)
+                    Check(liveSets.Add(string.Join(",", questions.Order())), $"Distinct exam sets for {environment}/{app}/{level}");
             }
-            Check(run.Finished && run.SessionRecord().Completed && run.SessionRecord().Mode == "exam", "Final exam record");
-            var result = JsonSerializer.SerializeToElement(run.Result([]));
-            Check(result.GetProperty("examPassed").GetBoolean(), "Perfect exam passes");
         }
         var failed = new LabRun("chrome", "drill", 0, 0, "EN", [], routeKind: "exam");
         failed.Resume();

@@ -214,7 +214,7 @@ namespace TouchTypingStudio
             tint.SetValue(Border.BackgroundProperty, LivePalette.Paint("#2D243D", "#F1ECF8"));
             tint.SetValue(Border.BorderBrushProperty, LivePalette.Paint("#536772", "#9BB8AC"));
             tint.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            tint.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            tint.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             var arrow = new FrameworkElementFactory(typeof(TextBlock));
             arrow.SetValue(TextBlock.TextProperty, "⌄");
             arrow.SetValue(TextBlock.FontSizeProperty, 17.0);
@@ -240,7 +240,7 @@ namespace TouchTypingStudio
             label.SetValue(FrameworkElement.MarginProperty, new Thickness(10, 0, 33, 0));
             grid.AppendChild(label);
             var frame = new FrameworkElementFactory(typeof(Border), "LivePickerKeyboardFocus");
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             frame.SetValue(Border.BorderThicknessProperty, new Thickness(2));
             frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
@@ -257,7 +257,7 @@ namespace TouchTypingStudio
             panel.SetValue(Border.BackgroundProperty, LivePalette.Paint("#241D30", "#FCFAFE"));
             panel.SetValue(Border.BorderBrushProperty, LivePalette.Paint("#526872", "#9FB8AF"));
             panel.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            panel.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            panel.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             panel.SetValue(Border.PaddingProperty, new Thickness(3));
             var scroll = new FrameworkElementFactory(typeof(ScrollViewer));
             scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
@@ -285,7 +285,7 @@ namespace TouchTypingStudio
             box.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             box.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             box.SetValue(Border.BorderThicknessProperty, new Thickness(2));
-            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             box.SetValue(Border.PaddingProperty, new Thickness(8, 4, 8, 4));
             var item = new FrameworkElementFactory(typeof(ContentPresenter));
             item.SetValue(ContentPresenter.ContentSourceProperty, "Content");

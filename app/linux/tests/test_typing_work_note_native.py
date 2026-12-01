@@ -38,18 +38,7 @@ class Notes(NativeMixed):
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Space")
         card = self.typing_rows[MODE]
-        node = self.typing_free_practice.get_first_child()
-        while node and (not hasattr(node, "get_expanded") or not node.get_label().startswith("Дополнительные")):
-            node = node.get_next_sibling()
-        assert node and not node.get_expanded() and not card.get_mapped()
-        for _ in range(100):
-            focus = self.window.get_focus()
-            if focus and (focus == node or focus.is_ancestor(node)):
-                break
-            yield from self.chord("Tab")
-        assert focus and (focus == node or focus.is_ancestor(node)), focus
-        yield from self.chord("Space")
-        assert node.get_expanded() and card.get_mapped()
+        assert card.get_mapped()
         for _ in range(100):
             if self.window.get_focus() is card:
                 break

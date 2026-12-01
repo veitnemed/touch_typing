@@ -1,4 +1,5 @@
 """Shared finger colors and diagrams for the GTK views."""
+from collections import deque
 from functools import lru_cache
 import io
 import math
@@ -15,6 +16,178 @@ def texture(surface):
     content = io.BytesIO()
     surface.write_to_png(content)
     return Gdk.Texture.new_from_bytes(GLib.Bytes.new(content.getvalue()))
+
+
+def arcade_phase(fraction):
+    return 2 if fraction >= .70 else 1 if fraction >= .30 else 0
+
+
+def pixel_rect(snapshot, ink, x, y, width, height):
+    snapshot.append_color(ink, Graphene.Rect().init(round(x), round(y), width, height))
+
+
+class PixelMark(Gtk.Widget):
+    PIXELS = (
+        "...x..x.x...",
+        "..x...x..x..",
+        ".x...x....x.",
+        "x....x.....x",
+        ".x..x.....x.",
+        "..x.x....x..",
+        "...xx...x...",
+    )
+
+    def __init__(self):
+        super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        self.add_css_class("reference-mark")
+        self.set_size_request(42, 36)
+
+    def do_snapshot(self, snapshot):
+        cell = 2
+        width, height = self.get_width(), self.get_height()
+        x = (width - len(self.PIXELS[0]) * cell) // 2
+        y = (height - len(self.PIXELS) * cell) // 2
+        ink = rgba("#fff0ff")
+        for row, pattern in enumerate(self.PIXELS):
+            for col, value in enumerate(pattern):
+                if value == "x":
+                    pixel_rect(snapshot, ink, x + col * cell, y + row * cell, cell, cell)
+
+
+class ArcadeMeter(Gtk.ProgressBar):
+    """Keep the native progress value while changing the stage's palette."""
+
+    def __init__(self):
+        super().__init__()
+        self.add_css_class("arcade-meter")
+        self.tone = None
+
+    def update(self, fraction, level=0):
+        fraction = min(1.0, max(0.0, fraction))
+        self.set_fraction(fraction)
+        tone = f"arcade-tone-{(arcade_phase(fraction) + min(2, max(0, level))) % 3}"
+        if tone != self.tone:
+            if self.tone:
+                self.remove_css_class(self.tone)
+            self.add_css_class(tone)
+            self.tone = tone
+
+
+class ArcadeFeedback(Gtk.Widget):
+    """Draw original pixel effects from accepted actions, never from input capture."""
+
+    TONES = (("#a884ff", "#50e7ca", "#ffce7d", "#ff789d"),
+             ("#6840bd", "#006e60", "#8f5600", "#a93665"))
+
+    def __init__(self, *, bezel=False):
+        super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        self.set_can_target(False)
+        self.set_focusable(False)
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+        self.set_halign(Gtk.Align.FILL)
+        self.set_valign(Gtk.Align.FILL)
+        self.connect("unmap", lambda *_: self.reset())
+        self.bezel = bezel
+        self.events = deque(maxlen=7)
+        self.sample = None
+        self.tick_id = 0
+        self.tone = 0
+        self.light = False
+
+    def reset(self):
+        if self.tick_id:
+            self.remove_tick_callback(self.tick_id)
+            self.tick_id = 0
+        self.events.clear()
+        self.sample = None
+        self.queue_draw()
+
+    def observe(self, done, errors, fraction=0, level=0, *, enabled=True, light=False, command=False):
+        phase = arcade_phase(fraction)
+        tone = (phase + min(2, max(0, level))) % 3
+        if (tone, light) != (self.tone, self.light):
+            self.tone, self.light = tone, light
+            self.queue_draw()
+        previous = self.sample
+        self.sample = (done, errors, phase)
+        if not enabled or previous and (done < previous[0] or errors < previous[1]):
+            self.events.clear()
+            self.queue_draw()
+            return
+        if not previous or (done, errors) == previous[:2]:
+            return
+        if errors > previous[1]:
+            kind = "miss"
+        elif done > previous[0]:
+            if phase != previous[2] or done // 12 != previous[0] // 12:
+                kind = "milestone"
+            else:
+                kind = "command" if command else "hit"
+        else:
+            return
+        now = GLib.get_monotonic_time()
+        moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        duration = (470 if kind == "milestone" else 280) if moving else 150
+        self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
+        if not self.tick_id:
+            self.tick_id = self.add_tick_callback(self.animate)
+        self.queue_draw()
+
+    def animate(self, _widget, _clock):
+        now = GLib.get_monotonic_time()
+        self.events = deque((event for event in self.events if event[3] + event[4] > now), maxlen=7)
+        self.queue_draw()
+        if not self.events:
+            self.tick_id = 0
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        if width < 24 or height < 14:
+            return
+        tones = self.TONES[int(self.light)]
+
+        if self.bezel:
+            ink = rgba(tones[self.tone])
+            ink.alpha = .55
+            for x in (4, width - 17):
+                for y in (4, height - 7):
+                    pixel_rect(snapshot, ink, x, y, 13, 3)
+        now = GLib.get_monotonic_time()
+        motion_allowed = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        for kind, tone, serial, start, duration, moving in self.events:
+            progress = min(1.0, (now - start) / duration) if moving and motion_allowed else 0.0
+            ink = rgba(tones[3 if kind == "miss" else tone])
+            ink.alpha = .84 * (1 - progress)
+            baseline = max(3, height - (9 if self.bezel else 5))
+            if kind == "miss":
+                for index in range(3):
+                    inset = 5 + index * 6 + progress * 9
+                    pixel_rect(snapshot, ink, inset, baseline - index * 2, 4, 4)
+                    pixel_rect(snapshot, ink, width - 4 - inset, baseline - index * 2, 4, 4)
+            elif kind == "command":
+                centre = width * (.27 + (serial % 7) * .075)
+                y = max(3, baseline - 3)
+                pixel_rect(snapshot, ink, centre - 8, y, 17, 3)
+                pixel_rect(snapshot, ink, centre - 1, max(1, y - 5), 3, min(13, height - y + 3))
+                distance = 15 + progress * 25
+                pixel_rect(snapshot, ink, centre - distance, y, 3, 3)
+                pixel_rect(snapshot, ink, centre + distance, y, 3, 3)
+            else:
+                centre = width * (.27 + (serial % 7) * .075)
+                for index in range(9 if kind == "milestone" else 4):
+                    spread = (index - (4 if kind == "milestone" else 1.5)) * (6 + progress * 18)
+                    rise = (index % 3) * min(6, max(0, height - 10)) * progress
+                    size = 4 if kind == "milestone" else 3
+                    pixel_rect(snapshot, ink, centre + spread, baseline - rise, size, size)
+
+
+def arcade_stage(content, *, bezel=False):
+    stage = Gtk.Overlay(child=content)
+    effects = ArcadeFeedback(bezel=bezel)
+    stage.add_overlay(effects)
+    return stage, effects
 
 
 class TypingRecoveryGauge(Gtk.Widget):
@@ -233,12 +406,13 @@ class PracticeLine(Gtk.Widget):
         self.after = ""
         self.correct = True
         self.command = ""
+        self.tone = 0
         self.placeholder = "Пробел или Enter — начать набор"
 
-    def update(self, before, after, correct, command=""):
-        values = (before[-160:], after[:160], correct, command)
-        if values != (self.before, self.after, self.correct, self.command):
-            self.before, self.after, self.correct, self.command = values
+    def update(self, before, after, correct, command="", *, tone=0):
+        values = (before[-160:], after[:160], correct, command, tone)
+        if values != (self.before, self.after, self.correct, self.command, self.tone):
+            self.before, self.after, self.correct, self.command, self.tone = values
             self.update_property([Gtk.AccessibleProperty.LABEL], [
                 ("Сочетание: " + command.strip("⟦⟧")) if command else
                 "Следующий символ — " + self.printable(self.after[:1], current=True)])
@@ -278,8 +452,8 @@ class PracticeLine(Gtk.Widget):
         snapshot.push_clip(rect(0, 0, width, height))
         root = self.get_root()
         light = root is not None and root.has_css_class("reference-light")
-        snapshot.append_color(rgba("#e8efec" if light else "#18232b"), rect(0, 0, pivot, height))
-        snapshot.append_color(rgba("#fbfdfb" if light else "#202e38"), rect(pivot, 0, width - pivot, height))
+        snapshot.append_color(rgba("#eae1f3" if light else "#1a1428"), rect(0, 0, pivot, height))
+        snapshot.append_color(rgba("#faf5ff" if light else "#241b37"), rect(pivot, 0, width - pivot, height))
         if not self.before and not self.after:
             if self.placeholder:
                 font.set_absolute_size(15 * Pango.SCALE)
@@ -299,12 +473,14 @@ class PracticeLine(Gtk.Widget):
             before_end = len(before.encode("utf-8"))
             caret, _ = layout.get_cursor_pos(before_end)
             attrs = Pango.AttrList()
-            previous_ink = (0x5555, 0x6969, 0x6969) if light else (0xa0a0, 0xb1b1, 0xbaba)
+            previous_ink = (0x6666, 0x5757, 0x7d7d) if light else (0xadad, 0x9d9d, 0xc3c3)
             ranges = [(0, before_end, previous_ink)]
             if after:
                 count = len((self.command or after[0]).encode("utf-8"))
-                tone = (0x1111, 0x2828, 0x2222)
-                fill = (0x7575, 0xdada, 0xbdbd) if self.correct else (0xffff, 0xa1a1, 0xabab)
+                tone = (0x1919, 0x1010, 0x2a2a)
+                shades = ("#c5adfa", "#82deca", "#ffd391", "#ffa9be") if light else ArcadeFeedback.TONES[0]
+                shade = shades[self.tone if self.correct else 3]
+                fill = tuple(int(shade[index:index + 2], 16) * 257 for index in (1, 3, 5))
                 highlight = Pango.attr_background_new(*fill)
                 highlight.start_index, highlight.end_index = before_end, before_end + count
                 attrs.insert(highlight)
@@ -315,7 +491,7 @@ class PracticeLine(Gtk.Widget):
                 attrs.insert(attr)
             layout.set_attributes(attrs)
             _, line_height = layout.get_pixel_size()
-            draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#1b333a" if light else "#ecf2f6")
+            draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#2c2042" if light else "#f4edff")
         snapshot.pop()
 
 

@@ -51,6 +51,17 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static void FollowCorrectionRibbon(int startingAt, int endingAt, int total)
+    {
+        for (int position = startingAt; position < endingAt;)
+        {
+            Send(Character(Name("TypingTape")[0]));
+            position++;
+            if (position != total)
+                Until(delegate { return Name("TypingCount") == position + "/" + total; }, "accepted correction keystroke");
+        }
+    }
+
     internal static int VerifyCorrectionWindow(string[] args)
     {
         try
@@ -71,7 +82,8 @@ internal static partial class LiveUiSmoke
             Check(text.Length == 391 && text[0] == 's', "Known 391-character source exercise authored by the engine");
             string set = fixture.SelectSingleNode("Id").InnerText;
             OpenReviewApp(path);
-            ((ExpandCollapsePattern)Find("TypingMore").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+            var custom = Find("TypingRow-set:" + set);
+            custom.SetFocus();
             Invoke("TypingRow-set:" + set);
             Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "0/391"; }, "known 391-character primary attempt");
             // Eight errors: 391/399 is 97.9949...%, below the 98% cutoff.
@@ -93,23 +105,25 @@ internal static partial class LiveUiSmoke
             Check(total >= 150 && total <= 200, "Correction requests 150–200 actual actions");
             string id = ReviewProfile().SelectSingleNode("/StudioProfile/TypingReviews/TypingReviewTicket/SourceId").InnerText;
             CaptureReferenceFrame("review-wpf-02-started");
-            string corrective = new string('s', total);
             Key("X");
             WaitForTypingRecovery();
-            EnterReviewedText(corrective, 0, 12, total);
+            FollowCorrectionRibbon(0, 12, total);
             RequestClose();
-            Until(delegate { return ExitDialog() != null; }, "save-and-close dialog");
+            Until(delegate { return ExitDialog() != null; }, "finish-and-close dialog");
             InvokeDialog("LabExitSave");
             UntilExit(); app.Dispose();
-            Check(ReviewProfile().SelectSingleNode("/StudioProfile/TypingReviews/TypingReviewTicket/Position").InnerText == "12",
-                "Clean WPF process exit persisted twelve review units");
             OpenReviewApp(path);
-            var continuation = Find("TypingContinueReview_" + id);
-            Check(continuation.Current.Name.Contains("12/" + total), "Catalog names the exact prior review position");
-            CaptureReferenceFrame("review-wpf-03-continue");
-            continuation.SetFocus(); Key("Space");
-            Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "12/" + total; }, "same session reopened");
-            EnterReviewedText(corrective, 12, total, total);
+            Check(!Exists("TypingContinueReview_" + id), "Catalog exposes no unfinished review after restarting");
+            Chord("Alt+4");
+            Invoke("TypingHistoryResult_" + id);
+            Until(delegate { return Visible("TypingStartReview"); }, "completed source history can open a fresh review");
+            Invoke("TypingStartReview");
+            Until(delegate { return Exists("TypingCount") && Name("TypingCount").StartsWith("0/"); }, "the correction starts at zero");
+            total = int.Parse(Name("TypingCount").Split('/')[1]);
+            CaptureReferenceFrame("review-wpf-03-fresh-practice");
+            Key("X");
+            WaitForTypingRecovery();
+            FollowCorrectionRibbon(0, total, total);
             Until(delegate { return Visible("PracticeResult"); }, "normal final result", 15000);
             Check(!Visible("TypingStartReview") && !Visible("TypingRepeat"), "No duplicate or chained review on its result");
             CaptureReferenceFrame("review-wpf-04-done");

@@ -57,7 +57,7 @@ def run_window():
                 assert control.get_mapped() and control.has_css_class("typing-record-" + band), mode
             assert "прежней версии" in self.typing_rows["WordsRU"].get_tooltip_text()
             assert "прежней версии" not in self.typing_rows["Digits"].get_tooltip_text()
-            assert "Hotkeys" not in self.typing_rows
+            assert "Hotkeys" in self.typing_rows
             self.capture_widget_png(out / "typing-course-records.png")
             yield from self.video_hold("typing-menu-accuracy-and-time")
             self.typing_settings.set_expanded(True)
@@ -79,7 +79,7 @@ def run_window():
             assert self.typing_rows["Hotkeys"].get_mapped()
             assert "Нет завершённых" in self.typing_rows["Hotkeys"].get_tooltip_text()
             assert tuple(label.get_label() for label in self.typing_record_labels["Hotkeys"]) == ("—", "—")
-            print("PASS GTK course records, 1024×600: separate catalogs, seven rendered bands/pairs, "
+            print("PASS GTK course records, 1024×600: unified catalog, seven rendered bands/pairs, "
                   "config change to gray, Enter starts row, exit preserves winner.", flush=True)
 
     app = RecordWindow()

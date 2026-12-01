@@ -71,15 +71,15 @@ class ShortcutCatalogWindow(JourneyWindow):
             yield from self.activate_button(button_named(self.page, "← К командам"))
             assert self.mode == "shortcuts" and self.preparation.get_mapped()
 
-            yield from self.activate_button(button_named(self.preparation, "Серии на ленте"))
-            assert set(self.typing_rows) == self.COMMAND_MODES
+            yield from self.activate_button(self.command_series_tab)
+            assert self.typing_section == "free" and self.COMMAND_MODES <= self.typing_rows.keys()
             yield from self.activate_button(self.typing_rows["Hotkeys"])
             assert self.workout == "typing" and self.state["mode"] == "Hotkeys"
             yield from self.chord("F10")
             yield from self.chord("Esc")
-            assert self.command_series and self.navigation["shortcuts"].has_css_class("active")
+            assert self.mode == "typing" and self.navigation["typing"].has_css_class("active")
             yield from self.chord("Alt+2")
-            assert self.mode == "typing" and not self.COMMAND_MODES.intersection(self.typing_rows)
+            assert self.mode == "typing" and self.COMMAND_MODES <= self.typing_rows.keys()
             print(f"PASS catalog, search, physical copy, pause, create/delete, command series, typing {index+1}/{repeats}", flush=True)
         yield from self.chord("Alt+6")
         yield from self.activate_button(self.command_library_tab)

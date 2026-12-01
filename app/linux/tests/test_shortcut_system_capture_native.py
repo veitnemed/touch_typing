@@ -33,7 +33,7 @@ class SystemChords(JourneyWindow):
             assert self.typing_x11_grab and not self.paused
             yield from self.chord("Esc")
             yield from self.chord("Esc")
-            assert not self.typing_x11_grab and self.command_series
+            assert not self.typing_x11_grab and self.mode == "typing"
             print(f"PASS {len(targets)} physical system chords and capture release {attempt + 1}/10", flush=True)
 
 

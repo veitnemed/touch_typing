@@ -40,7 +40,7 @@ namespace TouchTypingStudio
             frame.SetValue(Border.BackgroundProperty, ReferencePanel);
             frame.SetValue(Border.BorderBrushProperty, ReferenceEdge);
             frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             frame.SetValue(Border.PaddingProperty, new Thickness(4));
             var items = new FrameworkElementFactory(typeof(ItemsPresenter));
             items.SetValue(KeyboardNavigation.DirectionalNavigationProperty, KeyboardNavigationMode.Cycle);
@@ -57,7 +57,7 @@ namespace TouchTypingStudio
             style.Setters.Add(new Setter(Control.ForegroundProperty, ReferenceText));
             var template = new ControlTemplate(typeof(MenuItem));
             var frame = new FrameworkElementFactory(typeof(Border), "MenuActionFrame");
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             frame.SetValue(Border.PaddingProperty, new Thickness(11, 7, 11, 7));
             frame.SetValue(Border.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
             var row = new FrameworkElementFactory(typeof(DockPanel));
