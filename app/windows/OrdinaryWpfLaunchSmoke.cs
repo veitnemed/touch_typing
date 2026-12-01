@@ -76,6 +76,28 @@ internal static partial class LiveUiSmoke
         panel.Collapse();
     }
 
+    private static void RevealTypingCatalogItem(string id)
+    {
+        if (Visible(id)) return;
+        var viewport = window.FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.IsScrollPatternAvailableProperty, true))
+            .Cast<AutomationElement>().Select(element => (ScrollPattern)element.GetCurrentPattern(ScrollPattern.Pattern))
+            .FirstOrDefault(pattern => pattern.Current.VerticallyScrollable);
+        if (viewport == null)
+        {
+            Until(delegate { return Visible(id); }, "visible typing catalog item " + id);
+            return;
+        }
+        viewport.SetScrollPercent(ScrollPattern.NoScroll, 0);
+        Wait(150);
+        for (int page = 0; page < 12 && !Visible(id) && viewport.Current.VerticalScrollPercent < 100; page++)
+        {
+            viewport.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
+            Wait(150);
+        }
+        Until(delegate { return Visible(id); }, "typing catalog viewport reaches " + id);
+    }
+
     private static void CheckBilingualSession()
     {
         uint pid;
@@ -85,8 +107,11 @@ internal static partial class LiveUiSmoke
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
             Invoke("TypingCatalog-free");
-            Check(Exists("TypingRow-Bilingual") && Exists("TypingRow-English") && Exists("TypingRow-Project"),
-                "bilingual typing, text and Python share the Practice catalog");
+            Until(delegate { return Visible("TypingRow-Bilingual") && Visible("TypingRow-English"); },
+                "the Practice catalog opens to bilingual typing and text");
+            RevealTypingCatalogItem("TypingRow-Project");
+            Check(Name("TypingRow-Project").Contains("Python"), "the same Practice catalog has a Python card");
+            RevealTypingCatalogItem("TypingRow-Bilingual");
             Find("TypingRow-Bilingual").SetFocus();
             var parameters = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
             parameters.Expand();
@@ -237,8 +262,9 @@ internal static partial class LiveUiSmoke
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
         Invoke("TypingCatalog-exams");
-        Check(Exists("TypingExam-exam:ru-symbols") && Exists("TypingExam-exam:en-note") &&
-            Exists("TypingExam-exam:mixed-note"), "language and mixed typing exams can be launched");
+        foreach (string exam in new[] { "ru-symbols", "en-note", "mixed-note" })
+            RevealTypingCatalogItem("TypingExam-exam:" + exam);
+        RevealTypingCatalogItem("TypingExam-exam:en-letters");
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
         IntPtr previous = GetKeyboardLayout(thread);
@@ -269,6 +295,7 @@ internal static partial class LiveUiSmoke
             Invoke("PracticePauseFinish");
             Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен прерван"; }, "incomplete attempt cannot pass");
             Invoke("TypingChoose");
+            RevealTypingCatalogItem("TypingExam-exam:en-letters");
             Check(Name("TypingExam-exam:en-letters").Contains("Сдан"), "earned letter exam persists");
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
@@ -278,8 +305,8 @@ internal static partial class LiveUiSmoke
     {
         Chord("Alt+2");
         Invoke("TypingCatalog-free");
-        Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-SystemHotkeys") && Exists("TypingRow-WordsDigitsHotkeys"),
-            "all ribbons share the Typing catalog");
+        foreach (string ribbon in new[] { "Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys" })
+            RevealTypingCatalogItem("TypingRow-" + ribbon);
         Chord("Alt+6");
         Until(delegate { return Visible("ShortcutGroups"); }, "top-level Hotkeys via Alt+6");
         Invoke("ShortcutGroups");
@@ -321,8 +348,9 @@ internal static partial class LiveUiSmoke
         Check(mode.Current.GetSelection()[0].Current.Name == "Вся группа", "explicit training settings survive reentry");
         Select("ShortcutSelectionMode", 0);
         Invoke("ShortcutRibbon");
-        Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-SystemHotkeys") && Exists("TypingRow-WordsDigitsHotkeys") &&
-            Exists("TypingRow-Russian") && !Exists("ShortcutGroups"), "the Hotkeys link opens the unified Typing catalog");
+        Until(delegate { return Visible("TypingRow-Russian") && !Exists("ShortcutGroups"); },
+            "the Hotkeys link opens the unified Typing catalog");
+        RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
         Find("TypingRow-WordsDigitsHotkeys").SetFocus();
         Until(delegate { return Find("TypingRow-WordsDigitsHotkeys").Current.HasKeyboardFocus; }, "the mixed ribbon card receives focus");
         Key("F5");
