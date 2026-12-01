@@ -707,7 +707,7 @@ window.reference-light .reference-environment-choices button:not(.selected):hove
 .typing-section-tabs button.typing-section-tab.selected:focus-visible { outline-color: @graph_ink; }
 .typing-section-title { color: @graph_ink; font-size: 20px; font-weight: 700; }
 .reference-window .lesson-page button.typing-course-card {
-  padding: 0; border: 0; border-radius: 13px; background: linear-gradient(125deg, #364b59, #263b47);
+  padding: 0; border: 0; border-radius: 13px; background: #282033;
   box-shadow: 0 2px 5px alpha(black, .16);
 }
 .typing-course-card .typing-mode-title {
@@ -720,11 +720,11 @@ window.reference-light .reference-environment-choices button:not(.selected):hove
 .typing-course-footer .typing-record-value, .typing-course-footer .typing-record-time {
   color: #f4faf8; font: 500 15px Roboto, sans-serif; font-feature-settings: "tnum"; min-width: 0;
 }
-.reference-window .lesson-page .typing-course-card.typing-record-green { background: linear-gradient(125deg, #316a4d, #20543d); }
-.reference-window .lesson-page .typing-course-card.typing-record-orange { background: linear-gradient(125deg, #805b36, #654427); }
-.reference-window .lesson-page .typing-course-card.typing-record-red { background: linear-gradient(125deg, #814855, #67323e); }
+.reference-window .lesson-page .typing-course-card.typing-record-green { background: #432b66; }
+.reference-window .lesson-page .typing-course-card.typing-record-orange { background: #554022; }
+.reference-window .lesson-page .typing-course-card.typing-record-red { background: #513338; }
 .reference-window .lesson-page button.typing-course-card:hover .typing-mode-title { background: alpha(white, .17); }
-.reference-window .lesson-page button.typing-course-card:focus-visible { outline: 3px solid #a5e8d3; outline-offset: -3px; }
+.reference-window .lesson-page button.typing-course-card:focus-visible { outline: 3px solid @graph_accent; outline-offset: -3px; }
 .reference-window .lesson-page button.typing-source-link {
   background: transparent; border: 0; box-shadow: none; padding: 4px 8px; min-height: 24px;
   color: #aed6ce; font: 500 13px Roboto, sans-serif;
@@ -1356,34 +1356,34 @@ window.reference-light .editor-form button:not(.reference-primary):not(.cap):hov
 }
 window.reference-light .warning { color: #865523; }
 window.reference-light .lavender { color: #604385; }
-.typing-course-count { color: #dceae7; }
+.typing-course-count { color: #eee2f9; }
 window.reference-light .typing-course-count, window.reference-light .typing-course-footer,
 window.reference-light .lesson-page .typing-course-card .typing-mode-title,
 window.reference-light .typing-course-footer .typing-record-value,
-window.reference-light .typing-course-footer .typing-record-time { color: #284d54; }
+window.reference-light .typing-course-footer .typing-record-time { color: #49365d; }
 window.reference-light .lesson-page button.typing-course-card {
-  background: linear-gradient(125deg, #f2f8fa, #dcedf1);
-  box-shadow: 0 1px 3px alpha(#375b59, .14), inset 0 0 0 1px #b6cbd2;
+  background: #f8f3fd;
+  box-shadow: 0 1px 3px alpha(#544160, .14), inset 0 0 0 1px #cebddc;
 }
 window.reference-light .lesson-page button.typing-course-card .typing-mode-title,
-window.reference-light .typing-course-footer { background: alpha(#274958, .065); }
+window.reference-light .typing-course-footer { background: alpha(#533773, .065); }
 window.reference-light .lesson-page button.typing-course-card:hover .typing-mode-title {
-  background: alpha(#274958, .13);
+  background: alpha(#533773, .13);
 }
 window.reference-light .lesson-page button.typing-course-card:focus-visible {
   outline-color: @light_accent;
 }
 window.reference-light .lesson-page .typing-course-card.typing-record-green {
-  background: linear-gradient(125deg, #eff8f2, #ceeadd);
+  background: #f3e9fd;
 }
 window.reference-light .lesson-page .typing-course-card.typing-record-orange {
-  background: linear-gradient(125deg, #fff8eb, #f7e1bb);
+  background: #fcf5e7;
 }
 window.reference-light .lesson-page .typing-course-card.typing-record-red {
-  background: linear-gradient(125deg, #fff2f4, #f0d4db);
+  background: #faedf0;
 }
 window.reference-light .typing-course-card.typing-record-green .typing-course-count,
-window.reference-light .typing-course-card.typing-record-green .typing-record-value { color: #236049; }
+window.reference-light .typing-course-card.typing-record-green .typing-record-value { color: #6534a2; }
 window.reference-light .typing-course-card.typing-record-orange .typing-course-count,
 window.reference-light .typing-course-card.typing-record-orange .typing-record-value { color: #805018; }
 window.reference-light .typing-course-card.typing-record-red .typing-course-count,

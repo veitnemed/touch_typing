@@ -13,7 +13,7 @@ namespace TouchTypingStudio
         {
             var style = new Style(typeof(ScrollBar));
             style.Setters.Add(new Setter(FrameworkElement.WidthProperty, 12.0));
-            style.Setters.Add(new Setter(Control.BackgroundProperty, LivePalette.Paint("#182129", "#E9F1EE")));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, LivePalette.Paint("#1D1628", "#F1ECF8")));
             var template = new ControlTemplate(typeof(ScrollBar));
             var root = new FrameworkElementFactory(typeof(Border));
             root.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
@@ -22,13 +22,13 @@ namespace TouchTypingStudio
             var thumbTemplate = new ControlTemplate(typeof(Thumb));
             var capsule = new FrameworkElementFactory(typeof(Border), "LiveScrollCapsule");
             capsule.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
-            capsule.SetValue(Border.BackgroundProperty, LivePalette.Paint("#506572", "#79968D"));
+            capsule.SetValue(Border.BackgroundProperty, LivePalette.Paint("#615073", "#A48ABF"));
             thumbTemplate.VisualTree = capsule;
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#7FB3A8", "#5C8578"), "LiveScrollCapsule"));
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#9874BD", "#845FAD"), "LiveScrollCapsule"));
             thumbTemplate.Triggers.Add(hover);
             var drag = new Trigger { Property = Thumb.IsDraggingProperty, Value = true };
-            drag.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#9ADFCB", "#386B5A"), "LiveScrollCapsule"));
+            drag.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#CC9BFF", "#6534A2"), "LiveScrollCapsule"));
             thumbTemplate.Triggers.Add(drag);
             // Concrete controls keep the native ScrollBar track contract.
             var realTrack = new FrameworkElementFactory(typeof(LiveVerticalTrack), "PART_Track");

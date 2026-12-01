@@ -314,8 +314,8 @@ namespace TouchTypingStudio
 
         private static void PaintCourseRecord(TypingRow row, string band)
         {
-            string body = "#253B49", top = "#304B59", bottom = "#304957";
-            string lightBody = "#F4F9FB", lightTop = "#E4EDF2", lightBottom = "#D7E7ED";
+            string body = "#282033", top = "#362B44", bottom = "#30263E";
+            string lightBody = "#F8F3FD", lightTop = "#EFE5F8", lightBottom = "#E9DDF4";
             if (band == "green")
             {
                 body = "#432B66"; top = "#51367B"; bottom = "#5C3C88";
@@ -331,7 +331,7 @@ namespace TouchTypingStudio
                 body = "#513338"; top = "#6F4149"; bottom = "#78464F";
                 lightBody = "#FAEDF0"; lightTop = "#F7E2E7"; lightBottom = "#F2D8DE";
             }
-            row.Button.Background = ReferenceGradient(top, body, 80, lightTop, lightBody);
+            row.Button.Background = LivePalette.Paint(body, lightBody);
             row.CourseHeader.Background = LivePalette.Paint(top, lightTop);
             row.CourseFooter.Background = LivePalette.Paint(bottom, lightBottom);
         }
