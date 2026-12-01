@@ -25,7 +25,7 @@ namespace TouchTypingStudio
 
         private FrameworkElement MakeReferenceLabResult(Data result, FrameworkElement backdrop)
         {
-            var outer = new Grid { Background = LivePalette.Paint("#141B23", "#EEF5F3") };
+            var outer = new Grid { Background = LivePalette.Paint("#171320", "#F3EFF8") };
             if (backdrop != null)
             {
                 backdrop.IsHitTestVisible = false;
@@ -196,8 +196,8 @@ namespace TouchTypingStudio
             button.Padding = new Thickness(6, 6, 6, 6);
             button.MinHeight = 51;
             button.Background = role == 2 ? PrimaryFill :
-                role == 1 ? LivePalette.Paint("#202B36", "#FBFDFD") : LivePalette.Paint("#293741", "#E5F0EC");
-            button.BorderBrush = role == 1 ? LivePalette.Paint("#75DABD", "#286752") : ReferenceEdge;
+                role == 1 ? LivePalette.Paint("#241D30", "#FCFAFE") : LivePalette.Paint("#293741", "#E5F0EC");
+            button.BorderBrush = role == 1 ? LivePalette.Paint("#CC9BFF", "#6534A2") : ReferenceEdge;
             button.BorderThickness = new Thickness(role == 1 ? 1.5 : 1);
             AutomationProperties.SetAutomationId(button, id);
             AutomationProperties.SetName(button, title);

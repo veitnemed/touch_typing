@@ -4,48 +4,44 @@ namespace TouchTypingStudio;
 
 internal sealed class TypingErrorPause
 {
-    internal const int DurationMs = 3000;
+    private readonly Func<int> readSeconds;
     private long deadline;
-    private bool spaceDown, armed;
+    private int durationMs;
 
     internal long SavedDeadline { get; private set; }
     internal bool Pending => SavedDeadline != 0;
+    internal bool Ready => Pending && RemainingMs == 0;
     private int RemainingMs => (int)Math.Max(0, deadline - Environment.TickCount64);
 
-    internal TypingErrorPause(long savedDeadline = 0)
+    internal TypingErrorPause(Func<int> readSeconds, long savedDeadline = 0)
     {
-        if (savedDeadline <= 0) return;
+        this.readSeconds = readSeconds;
+        durationMs = Duration();
+        if (savedDeadline <= 0 || durationMs == 0) return;
         // The monotonic deadline is authoritative while the app is open. The
         // saved wall-clock deadline carries the pause across an app restart.
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        SavedDeadline = Math.Min(savedDeadline, now + DurationMs);
+        SavedDeadline = Math.Min(savedDeadline, now + durationMs);
         deadline = Environment.TickCount64 + Math.Max(0, SavedDeadline - now);
     }
 
-    internal void Start()
+    private int Duration() => Math.Clamp(readSeconds(), 0, StudioProfile.MaxTypingErrorPauseSeconds) * 1000;
+
+    internal bool TryStart()
     {
-        deadline = Environment.TickCount64 + DurationMs;
-        SavedDeadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + DurationMs;
-        Disarm();
+        durationMs = Duration();
+        if (durationMs == 0) return false;
+        deadline = Environment.TickCount64 + durationMs;
+        SavedDeadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + durationMs;
+        return true;
     }
 
-    internal void Disarm() => spaceDown = armed = false;
-
-    internal bool Space(bool pressed, bool unmodified)
+    internal bool Accept(bool matches)
     {
-        if (!Pending) return false;
-        if (pressed)
-        {
-            if (spaceDown) return false;
-            spaceDown = true;
-            armed = unmodified && RemainingMs == 0;
-            return false;
-        }
-        bool accepted = armed && unmodified;
-        Disarm();
-        if (accepted) SavedDeadline = 0;
-        return accepted;
+        if (!matches || !Ready) return false;
+        SavedDeadline = 0;
+        return true;
     }
 
-    internal object Snapshot() => Pending ? new { remainingMs = RemainingMs, durationMs = DurationMs } : null;
+    internal object Snapshot() => Pending ? new { remainingMs = RemainingMs, durationMs } : null;
 }

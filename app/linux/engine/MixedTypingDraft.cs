@@ -54,7 +54,7 @@ internal sealed partial class MixedTypingRun
             d.Cycles, d.Done, d.Total, layout = d.Layout, progressDone = d.Done, progressTotal = d.Total };
     }
 
-    internal static MixedTypingRun Restore(string json, bool pauseOnError = false)
+    internal static MixedTypingRun Restore(string json, Func<int> errorPauseSeconds = null)
     {
         var d = ReadDraft(json);
         if (d == null) return null;
@@ -64,7 +64,7 @@ internal sealed partial class MixedTypingRun
         var run = new MixedTypingRun(d.Mode, Modes[d.Mode], d.Layout, d.Level, d.TimeLimit,
             d.Cycles == 0, cycles, Random.Shared, d.Done - d.Offset, d.Errors, d.Seconds,
             d.Mistakes.ToDictionary(m => m.Atom, m => m.Count), d.Id,
-            pauseOnError ? new TypingErrorPause(d.ErrorPauseUntil) : null);
+            errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil));
         if (run.IsInfinite)
         {
             run.cycleIndex = d.Cycle - 1; run.absoluteOffset = d.Offset; run.Position = d.Done;

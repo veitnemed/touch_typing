@@ -209,7 +209,7 @@ namespace TouchTypingStudio
             DockPanel.SetDock(timerLabel, Dock.Left);
             progress.Children.Add(timerLabel);
             referenceScenarioProgress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 12,
-                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = LivePalette.Paint("#75DABD", "#286752"),
+                VerticalAlignment = VerticalAlignment.Center, Focusable = false, Foreground = LivePalette.Paint("#CC9BFF", "#6534A2"),
                 Background = LivePalette.Paint("#33404C", "#CEDFD9"), Template = ReferenceProgressTemplate() };
             AutomationProperties.SetAutomationId(referenceScenarioProgress, "LabScenarioProgress");
             progress.Children.Add(referenceScenarioProgress);
@@ -322,7 +322,7 @@ namespace TouchTypingStudio
             b.Width = width; b.Height = width > 40 ? 32 : 29;
             b.Margin = new Thickness(6, 0, 0, 0); b.VerticalAlignment = VerticalAlignment.Center;
             b.Background = ReferenceField;
-            b.BorderBrush = LivePalette.Paint("#40515E", "#ADC4BF"); b.BorderThickness = new Thickness(1);
+            b.BorderBrush = LivePalette.Paint("#473B59", "#C5B6D6"); b.BorderThickness = new Thickness(1);
             AutomationProperties.SetAutomationId(b, id);
             SetReferenceLessonAction(b, name);
             return b;

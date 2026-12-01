@@ -12,6 +12,9 @@ namespace TouchTypingStudio
 {
     public class StudioProfile
     {
+        internal const int DefaultTypingErrorPauseSeconds = 3;
+        internal const int MaxTypingErrorPauseSeconds = 10;
+
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;
@@ -23,6 +26,7 @@ namespace TouchTypingStudio
         public bool LiveShowKeys;
         public bool LiveShowHands;
         public bool ShowMistakeKey = true;
+        public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
         public string KeyboardProfile = "matebook-d16";
         public string FnMode = "hotkeys";
         public bool RightHandChord = true;
@@ -429,10 +433,8 @@ namespace TouchTypingStudio
         public bool Enter(char value, string locale = null)
         {
             if (!Running || Finished) return false;
-            // The visible ⌫ in a lesson is an action, not a character the user can type.
             if (value == CodeText.Erase) return false;
-            if (value == '\b' && Expected == CodeText.Erase) value = CodeText.Erase;
-            int count = value == Expected ? 1 : value == '\t' && CanIndent() ? 4 : 0;
+            int count = MatchingUnits(value);
             int elapsed = (int)(Seconds * 1000);
             if (count > 0)
             {
@@ -459,6 +461,15 @@ namespace TouchTypingStudio
         {
             Stroke stroke;
             return strokes.TryGetValue(position, out stroke) ? stroke : null;
+        }
+
+        internal bool Accepts(char value) { return MatchingUnits(value) != 0; }
+
+        private int MatchingUnits(char value)
+        {
+            if (value == CodeText.Erase) return 0;
+            if (value == '\b' && Expected == CodeText.Erase) return 1;
+            return value == Expected ? 1 : value == '\t' && CanIndent() ? 4 : 0;
         }
 
         public int ErrorsAt(int position)

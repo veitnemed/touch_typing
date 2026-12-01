@@ -20,7 +20,7 @@ internal sealed class TypingReviewSession
     internal double SavedSeconds;
     internal long SavedErrorPause;
     internal bool FinishedOnDisk, Conflict;
-    internal TypingReviewSession(TypingReviewTicket ticket, bool pauseOnError = false)
+    internal TypingReviewSession(TypingReviewTicket ticket, Func<int> errorPauseSeconds = null)
     {
         SourceId = ticket.SourceId;
         SourceMode = ticket.SourceMode;
@@ -34,7 +34,7 @@ internal sealed class TypingReviewSession
                 x => new TypingAtom(x.Kind, x.Value, x.Layout), x => checked((int)x.Count));
         Run = MixedTypingRun.FromPlan("mistake-review", "Работа над ошибками · " + ticket.Title, Deck.Units,
             ticket.Position, ticket.Errors, ticket.Seconds, errors,
-            errorPause: pauseOnError ? new TypingErrorPause(ticket.ErrorPauseUntil) : null);
+            errorPause: errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds, ticket.ErrorPauseUntil));
         Revision = ticket.Revision; WrittenAt = ticket.Position + ticket.Errors;
         SavedSeconds = ticket.Seconds;
         SavedErrorPause = ticket.ErrorPauseUntil;

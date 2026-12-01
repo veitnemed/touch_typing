@@ -68,7 +68,7 @@ class BilingualPause(NativeMixed):
         warning_geometry = self.geometry(*surfaces)
         yield from self.chord("A")
         assert self.state["progressDone"] == done and self.state["errors"] == 1
-        yield from self.resume_after_error()
+        yield from self.wait_for_error_recovery()
         self.update_layout(None, self.state["after"][0])
         assert self.bilingual_input_layout == "EN", "A Cyrillic glyph alone must not change the observed layout"
         assert x.XkbLockGroup(ptr, DEV, 2)

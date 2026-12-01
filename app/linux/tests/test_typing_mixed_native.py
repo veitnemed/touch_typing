@@ -322,7 +322,7 @@ class NativeMixed(TypingCycles):
             event_wrong = self.last_event.copy()
             assert self.state["progressDone"] == s["progressDone"] and event_wrong["text"] == wrong, (s, event_wrong)
             yield from self.os_layout(layout)
-            yield from self.resume_after_error()
+            yield from self.wait_for_error_recovery()
             yield from self.type_unit()
             assert self.last_event["text"] == sign
             self.evidence.append(dict(case="shift-3", layout=layout, wrong=event_wrong, right=self.last_event.copy()))

@@ -87,6 +87,7 @@ class ReviewWindow(TypingCycles):
                 break
             yield
         assert self.state["mode"] == selected and self.state["progressDone"] == 0
+        self.save_typing_error_pause(0)
         rank, mistakes = [], {}
         while self.workout == "typing" and len(rank) < 3:
             c = self.state["after"][0]
@@ -94,7 +95,6 @@ class ReviewWindow(TypingCycles):
                 misses = [4, 3, 1][len(rank)]
                 for _ in range(misses):
                     yield from self.chord("1")
-                    yield from self.resume_after_error()
                 rank.append(c)
                 mistakes[c] = misses
             yield from self.chord("Space" if c == " " else c.upper())
@@ -121,6 +121,7 @@ class ReviewWindow(TypingCycles):
         assert "97,99%" in set(visible_labels(self.window)), list(visible_labels(self.window))
         print("PASS GTK: 391 correct + 8 errors shows 97,99% plus correction, not 98%.", flush=True)
         yield from self.landmark("review-01-source-result")
+        self.save_typing_error_pause(1)
         self.correction_button.grab_focus()
         yield from self.chord("Enter")
         for _ in range(60):
@@ -132,7 +133,7 @@ class ReviewWindow(TypingCycles):
         yield from self.landmark("review-02-generated-drill")
         counts = Counter()
         yield from self.chord("1")
-        yield from self.resume_after_error()
+        yield from self.wait_for_error_recovery()
         for i in range(12):
             c = self.state["after"][0]
             assert c in rank

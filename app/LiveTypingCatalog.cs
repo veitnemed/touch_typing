@@ -157,8 +157,8 @@ namespace TouchTypingStudio
             var card = ReferenceButton(delegate { typingSelect.SelectedItem = mode; StartTyping(); }, 16);
             card.Margin = new Thickness(0, 16, 0, 0);
             card.Padding = new Thickness(24);
-            card.Background = ReferenceGradient("#253D41", "#1D2B36", 22, "#EAF6F0", "#F4F8F9");
-            card.BorderBrush = LivePalette.Paint("#426469", "#A0BDB4");
+            card.Background = ReferenceGradient("#322448", "#221A30", 22, "#F3E9FD", "#F4F8F9");
+            card.BorderBrush = LivePalette.Paint("#573E71", "#C6B1DE");
             card.BorderThickness = new Thickness(1);
             card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             AutomationProperties.SetAutomationId(card, "TypingRow-Bilingual");
@@ -318,8 +318,8 @@ namespace TouchTypingStudio
             string lightBody = "#F4F9FB", lightTop = "#E4EDF2", lightBottom = "#D7E7ED";
             if (band == "green")
             {
-                body = "#204D3F"; top = "#286451"; bottom = "#30745E";
-                lightBody = "#EAF6F0"; lightTop = "#D8EFE4"; lightBottom = "#CAE8D9";
+                body = "#432B66"; top = "#51367B"; bottom = "#5C3C88";
+                lightBody = "#F3E9FD"; lightTop = "#ECDDFB"; lightBottom = "#E5D2F8";
             }
             if (band == "orange")
             {

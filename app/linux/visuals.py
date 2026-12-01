@@ -43,8 +43,8 @@ class TypingRecoveryGauge(Gtk.Widget):
     def paint(self, ctx, width, height):
         x, y = width / 2, height / 2
         ready = self.progress >= 1
-        track, plate, accent = (("#dbe5e0", "#d5e5de", "#2b6e5b") if self.light else
-                                ("#35434b", "#293e40", "#89e3ca"))
+        track, plate, accent = (("#e2d9ef", "#d8c6f0", "#6233a0") if self.light else
+                                ("#413451", "#584273", "#d1a5ff"))
         color(ctx, track)
         ctx.set_line_width(3)
         ctx.arc(x, y, 47, 0, math.tau)
@@ -68,7 +68,7 @@ class TypingRecoveryGauge(Gtk.Widget):
             ctx.move_to(26, -6)
             ctx.line_to(26, 6)
             ctx.stroke()
-            color(ctx, accent if ready else ("#376557" if self.light else "#73bda9"))
+            color(ctx, accent if ready else ("#7448a6" if self.light else "#a87fe1"))
             ctx.set_line_width(9)
             ctx.move_to(18, -10)
             ctx.line_to(18, 10)

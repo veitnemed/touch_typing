@@ -400,15 +400,15 @@ button.reference-quiet:focus-visible, .reference-config-button > button:focus-vi
 
 /* Shared application surfaces. This intentionally leaves simulated Chrome,
    VS Code, desktops and the finger-coded caps on their original palettes. */
-@define-color graph_base #141b23;
-@define-color graph_card #1c2530;
-@define-color graph_panel #202b36;
-@define-color graph_field #2b3845;
-@define-color graph_edge #445261;
-@define-color graph_accent #75dabd;
-@define-color graph_cta #296456;
-@define-color graph_ink #f3f7fa;
-@define-color graph_muted #b5c3cc;
+@define-color graph_base #171320;
+@define-color graph_card #201a2a;
+@define-color graph_panel #241d30;
+@define-color graph_field #2d243d;
+@define-color graph_edge #473b59;
+@define-color graph_accent #cc9bff;
+@define-color graph_cta #61369a;
+@define-color graph_ink #f5f1fa;
+@define-color graph_muted #c3b9cf;
 
 window.reference-window, window.reference-window .shell,
 window.reference-window > .titlebar, .reference-header,
@@ -430,9 +430,9 @@ window.reference-window > .titlebar, .reference-header,
 button.reference-card {
   background: @graph_card; border-color: @graph_edge; color: @graph_ink; box-shadow: none;
 }
-button.reference-card:focus-visible { background: #253831; border-color: @graph_accent; box-shadow: none; }
+button.reference-card:focus-visible { background: #312444; border-color: @graph_accent; box-shadow: none; }
 button.reference-card:hover { background: @graph_panel; }
-.reference-meter trough, .reference-lesson-footer .reference-meter trough { background: #374550; }
+.reference-meter trough, .reference-lesson-footer .reference-meter trough { background: #413450; }
 .reference-meter progress, .reference-lesson-footer .reference-meter progress { background: @graph_accent; }
 button.reference-quiet, .reference-config-button > button, .reference-resume > button,
 button.reference-round-control, .reference-modal-actions button {
@@ -446,7 +446,7 @@ button.reference-round-control:focus-visible, .reference-modal-actions button:ho
 button.reference-primary, .reference-modal-actions button.reference-primary {
   background: @graph_cta; border-color: @graph_cta; color: #fff; box-shadow: none;
 }
-button.reference-primary:hover, .reference-modal-actions button.reference-primary:hover { background: #357867; }
+button.reference-primary:hover, .reference-modal-actions button.reference-primary:hover { background: #7446af; }
 button.reference-primary:disabled { background: @graph_field; color: #ada6b1; border-color: @graph_edge; }
 .reference-config-popover > contents, .reference-config-popover > arrow,
 .reference-config-dropdown popover > contents, .reference-config-dropdown popover > arrow,
@@ -484,7 +484,7 @@ button.reference-primary:disabled { background: @graph_field; color: #ada6b1; bo
   color: @graph_ink; font-size: 17px;
 }
 .lab-page.reference-live .reference-keycap, .lab-page.compact-height .reference-keycap {
-  background: @graph_cta; border-color: #80bbaa; min-height: 22px; padding: 0 7px;
+  background: @graph_cta; border-color: #ac84df; min-height: 22px; padding: 0 7px;
   color: #fff; font-size: 15px;
 }
 .reference-key-join { color: @graph_muted; }
@@ -513,7 +513,7 @@ button.reference-footer-control:hover, button.reference-footer-control:focus-vis
   font-family: "Roboto", "Noto Sans", sans-serif;
 }
 .reference-window .lesson-page button.primary { background: @graph_cta; border-color: @graph_cta; }
-.reference-window .lesson-page button.primary:hover { background: #357867; }
+.reference-window .lesson-page button.primary:hover { background: #7446af; }
 .reference-window .lesson-page dropdown > button,
 .reference-window .lesson-page dropdown popover > contents { background: @graph_field; border-color: @graph_edge; }
 .reference-window .lesson-page .tape-frame { background: @graph_card; border-color: @graph_field; }
@@ -553,12 +553,12 @@ window.reference-light button.reference-card:hover { background: #e7dcea; }
 .reference-settings-page button.reference-quiet { font-size: 14px; font-weight: 500; }
 
 /* Keep the task and gesture visible together on short displays. */
-.lab-page.reference-live .reference-goal { border-color: #445261; padding: 6px 11px; }
+.lab-page.reference-live .reference-goal { border-color: #473b59; padding: 6px 11px; }
 .lab-page.reference-live .reference-goal-title { font-size: 21px; }
 .lab-page.reference-live.compact-height .reference-goal-title { font-size: 20px; }
 .lab-page.reference-live .reference-keycap { font-size: 17px; }
 .reference-environment-choices button.selected {
-  background: @graph_cta; color: @graph_ink; border-color: #6abbad;
+  background: @graph_cta; color: @graph_ink; border-color: #9d74d1;
 }
 
 .typing-counter { color: #bdcbd3; font-family: Roboto, sans-serif; font-size: 15px; font-weight: 500; }
@@ -770,30 +770,23 @@ window.reference-light .pause-notice { background: #e7efea; }
 window.reference-light .practice-pause-panel .pause-actions button { color: #34574b; }
 window.reference-light .practice-pause-panel .pause-actions button:hover { background: #e2eee7; color: #1b3e32; }
 window.reference-light .practice-pause-panel .pause-actions button:focus-visible { outline-color: #285e4b; }
-.typing-recovery-layer { background: alpha(#0d171e, .80); }
+.typing-recovery-layer { background: alpha(#100c19, .80); }
 .typing-recovery-panel { padding: 20px 28px; }
 .typing-recovery-panel .pause-title { font-size: 22px; }
-.recovery-status { color: #d1dedc; font-size: 16px; font-weight: 700; }
-.recovery-keycap {
-  background: #2a3945; border: 1px solid #4a5e66; border-radius: 6px;
-  padding: 4px 9px; color: #ecf5f4; font-size: 13px; font-weight: 700;
-}
-.recovery-escape { color: #a6b8bf; font-size: 12px; }
-.recovery-ready .recovery-status { color: #95e3ce; }
-.recovery-ready .recovery-keycap { background: #9ce6d2; border-color: #b3ecdc; color: #133f33; }
-window.reference-light .typing-recovery-layer { background: alpha(#b5c5c1, .81); }
-window.reference-light .typing-recovery-panel .recovery-status { color: #33544b; }
-window.reference-light .recovery-keycap { background: #e9eeeb; border-color: #a3b9af; color: #24493d; }
-window.reference-light .recovery-escape { color: #54736b; }
-window.reference-light .recovery-ready .recovery-status { color: #225f4e; }
-window.reference-light .recovery-ready .recovery-keycap { background: #c0eadb; border-color: #7db7a6; color: #174737; }
+.recovery-status { color: @graph_ink; font-size: 16px; font-weight: 700; }
+.recovery-escape { color: @graph_muted; font-size: 12px; }
+.typing-recovery-prompt { color: @graph_accent; font-weight: 600; }
+window.reference-light .typing-recovery-layer { background: alpha(#d6cce7, .81); }
+window.reference-light .typing-recovery-panel .recovery-status { color: #3e285c; }
+window.reference-light .recovery-escape { color: #625472; }
+window.reference-light .typing-recovery-prompt { color: #6534a2; }
 .reference-window .lesson-page button.bilingual-card {
   background: linear-gradient(115deg, #223d39, #1d2c34);
   border: 1px solid #42655d; border-radius: 15px; padding: 25px 27px;
   color: #eff9f5; box-shadow: none;
 }
 .reference-window .lesson-page button.bilingual-card:hover { border-color: #8cc8b7; }
-.reference-window .lesson-page button.bilingual-card:focus-visible { outline: 2px solid #a1e5cf; outline-offset: -3px; }
+.reference-window .lesson-page button.bilingual-card:focus-visible { outline: 2px solid #cc9bff; outline-offset: -3px; }
 .bilingual-title { font: bold 29px Roboto, sans-serif; }
 .bilingual-description { color: #bed3cf; font: 16px Roboto, sans-serif; }
 .bilingual-sample { margin-top: 9px; }
@@ -811,10 +804,10 @@ window.reference-light .recovery-ready .recovery-keycap { background: #c0eadb; b
 .bilingual-difficulty { font: 13px Roboto, sans-serif; color: #b1c0c6; }
 .reference-window .lesson-page button.bilingual-level:hover { background: #30424c; }
 .reference-window .lesson-page button.bilingual-level.selected {
-  background: #29483f; border-color: #668e7f; color: #e7fff1;
+  background: #4a326f; border-color: #8766a8; color: #f6ebff;
 }
-.bilingual-level.selected .bilingual-difficulty { color: #b7dacb; }
-.reference-window .lesson-page button.bilingual-level:focus-visible { outline: 2px solid #a1e5cf; outline-offset: -2px; }
+.bilingual-level.selected .bilingual-difficulty { color: #ddcaff; }
+.reference-window .lesson-page button.bilingual-level:focus-visible { outline: 2px solid #cc9bff; outline-offset: -2px; }
 window.reference-light .bilingual-levels { background: #fcfdfc; border-color: #b1c5bd; }
 window.reference-light .bilingual-level-heading, window.reference-light .bilingual-difficulty { color: #516260; }
 window.reference-light .lesson-page button.bilingual-level { background: #edf2ef; color: #2a4038; }
@@ -822,7 +815,7 @@ window.reference-light .lesson-page button.bilingual-level:hover { background: #
 window.reference-light .lesson-page button.bilingual-level.selected { background: #d6eadf; border-color: #749d88; color: #204b36; }
 window.reference-light .bilingual-level.selected .bilingual-difficulty { color: #375c47; }
 window.reference-light .lesson-page button.bilingual-level:focus-visible { outline-color: #237052; }
-.typing-layout-hint { color: #b6ead8; background: #233c38; font: 600 15px Roboto, sans-serif;
+.typing-layout-hint { color: #e2cbff; background: #35274b; font: 600 15px Roboto, sans-serif;
   min-width: 260px; min-height: 1.65em; padding: 5px 11px; border-radius: 7px; margin: 2px 0 6px; }
 .typing-layout-hint.switch-needed { color: #ffe1a5; background: #443724; }
 .typing-detail { min-height: 1.55em; }
@@ -837,14 +830,16 @@ window.reference-light .lesson-page button.bilingual-level:focus-visible { outli
 .reference-window .workout-controls button.mini, .reference-window .workout-controls button.stop {
   font: 500 13px Roboto, sans-serif; padding: 3px 10px; border-color: #475760; color: #d2dee0;
 }
-.reference-window .workout-controls button.hint-toggle:checked { color: #a3d8c7; background: #29403c; }
-.reference-window .workout-controls button:hover { background: #32434b; }
+.reference-window .workout-controls button.hint-toggle:checked { color: #dcc4ff; background: #3d2c57; }
+.reference-window .workout-controls button:hover { background: #40334e; }
 window.reference-light .workout-controls .crumb, window.reference-light .workout-controls button.hint-toggle { color: #516367; }
 window.reference-light .workout-controls button.mini, window.reference-light .workout-controls button.stop {
   color: #2c444a; border-color: #a7b9b8; background: transparent;
 }
-window.reference-light .workout-controls button.hint-toggle:checked { color: #295748; background: #dbeae3; }
-window.reference-light .workout-controls button:hover { background: #dce8e4; }
+window.reference-light .workout-controls button.hint-toggle:checked { color: #6534a2; background: #eadcfa; }
+window.reference-light .workout-controls button:hover { background: #e9ddf5; }
+.reference-window .workout-controls button.hint-toggle:disabled { opacity: .44; }
+.reference-window .lesson-page .lesson-progress progress { background: @graph_accent; }
 window.reference-light .lesson-page button.bilingual-card { background: linear-gradient(115deg,#dfefe7,#eff5f2); color: #193c32; border-color: #a8c5b8; }
 window.reference-light .lesson-page button.bilingual-card:focus-visible { outline-color: #237052; }
 window.reference-light .bilingual-description, window.reference-light .bilingual-arrow { color: #405e52; }
@@ -961,7 +956,7 @@ window.reference-light .live-course-count { color: #27483e; }
 .editor-form entry { padding: 5px 10px; min-height: 28px; border-color: #41535e; }
 .editor-form button, .editor-form dropdown > button { min-height: 29px; padding: 3px 10px; }
 .editor-form button.reference-primary, .journey-feature button.reference-primary {
-  background: @graph_accent; color: #142d25; border-color: @graph_accent; padding: 7px 15px;
+  background: @graph_accent; color: #211233; border-color: @graph_accent; padding: 7px 15px;
 }
 .editor-heading, .feature-title { font: bold 29px Roboto, sans-serif; color: #edf5f5; }
 .editor-item-name { font: 500 14px Roboto, sans-serif; }
@@ -1128,8 +1123,8 @@ window.reference-light .lesson-page dropdown:focus-visible > button, window.refe
 window.reference-light .hotkey-catalog button:focus-visible, window.reference-light .command-list row:focus-visible,
 window.reference-light entry.search:focus-within { outline: 2px solid #2c624b; outline-offset: -2px; }
 window.reference-light .command-session separator { background: #c5d5ce; }
-window.reference-light .lesson-page .lesson-progress trough { background: #cedcd5; }
-window.reference-light .lesson-page .lesson-progress progress { background: #36795f; }
+window.reference-light .lesson-page .lesson-progress trough { background: #ddd1ea; }
+window.reference-light .lesson-page .lesson-progress progress { background: #7545b5; }
 window.reference-light .lesson-page .lesson-timer { background: #e2eee7; border-color: #a9bfb3; color: #28483a; }
 window.reference-light .command-practice .plus { color: #536d60; }
 
@@ -1194,13 +1189,13 @@ window.reference-light .page button.reference-quiet:focus-visible,
 window.reference-light .reference-settings-page button.reference-quiet:focus-visible { outline-color: #2c624b; }
 
 /* Light surfaces shared by menus, feedback, results and the Live workspace. */
-@define-color light_panel #fcfefd;
-@define-color light_field #edf4f1;
-@define-color light_edge #adbfba;
-@define-color light_ink #1c3630;
-@define-color light_muted #48625a;
-@define-color light_accent #246651;
-@define-color light_hover #dcece5;
+@define-color light_panel #fcfafe;
+@define-color light_field #f1ecf8;
+@define-color light_edge #c5b6d6;
+@define-color light_ink #2b2038;
+@define-color light_muted #584a69;
+@define-color light_accent #6534a2;
+@define-color light_hover #e7d7fc;
 
 window.reference-light.reference-window > .titlebar { background: #e6eeee; }
 window.reference-light.reference-window.csd,

@@ -382,7 +382,7 @@ internal sealed partial class PracticeService
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
                     Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),
-                    Flag(message, "pauseOnError"));
+                    ErrorPauseSetting(message));
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":
@@ -395,18 +395,13 @@ internal sealed partial class PracticeService
                     throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
                 if (ContinueMixedTyping(message)) return TypingState(message);
                 mixedTyping = null;
-                typing = TypingRun.Continue(profile.ClassicTypingDraft, Flag(message, "pauseOnError"));
+                typing = TypingRun.Continue(profile.ClassicTypingDraft, ErrorPauseSetting(message));
                 BeginTypingOwnership(profile.ClassicTypingDraft, true);
                 return TypingState(message);
             case "typing-physical": return MixedInputState(message);
             case "typing-key":
                 if (mixedTyping != null) mixedTyping.Enter(Text(message, "text")); else typing?.Enter(Text(message, "text"), TypingInputLayout(message));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
-                break;
-            case "typing-recovery-space":
-                bool pressed = Flag(message, "pressed"), unmodified = Flag(message, "unmodified");
-                if (mixedTyping != null) mixedTyping.RecoverySpace(pressed, unmodified);
-                else typing?.RecoverySpace(pressed, unmodified);
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
             case "typing-pause": SuspendTyping(close: false); break;
@@ -596,7 +591,8 @@ internal sealed partial class PracticeService
                 sourceMode = item.Activity == "TypingMistakeReview" ? TypingReviewLedger.SourceMode(profile, TypingReviewLedger.Find(profile, item.ReviewOf)) : item.Task
             }),
             profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
-            profile.ShowMistakeKey, profile.RightHandChord,
+            profile.ShowMistakeKey, profile.RightHandChord, typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
+            maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
         };
     }
@@ -651,6 +647,14 @@ internal sealed partial class PracticeService
 
     private object Settings(JsonElement message)
     {
+        int? errorPauseSeconds = null;
+        if (message.TryGetProperty("typingErrorPauseSeconds", out var pause))
+        {
+            if (pause.ValueKind != JsonValueKind.Number || !pause.TryGetInt32(out int seconds) ||
+                seconds is < 0 or > StudioProfile.MaxTypingErrorPauseSeconds)
+                throw new ArgumentException("Выберите допустимую длительность паузы после ошибки.");
+            errorPauseSeconds = seconds;
+        }
         string savedEnvironment = message.TryGetProperty("desktopProfile", out _) ? RequestedDesktop(message) : null;
         string savedForward = windows && message.TryGetProperty("forward", out _)
             ? WindowsLayoutBinding(Text(message, "forward")) : null;
@@ -664,6 +668,7 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("liveKeys", out var liveKeys)) current.LiveShowKeys = liveKeys.GetBoolean();
             if (message.TryGetProperty("liveHands", out var liveHands)) current.LiveShowHands = liveHands.GetBoolean();
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();
+            if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("keyboardProfile", out var keyboardProfile))
             {
                 string value = keyboardProfile.GetString();
@@ -857,6 +862,12 @@ internal sealed partial class PracticeService
         return active is "RU" or "EN" ? active : layout;
     }
     private object TypingState(JsonElement message) => mixedTyping?.State(Text(message, "layout")) ?? typing?.State(TypingInputLayout(message));
+
+    private int CurrentTypingErrorPauseSeconds =>
+        Math.Clamp(profile.TypingErrorPauseSeconds, 0, StudioProfile.MaxTypingErrorPauseSeconds);
+
+    private Func<int> ErrorPauseSetting(JsonElement message) =>
+        Flag(message, "pauseOnError") ? () => CurrentTypingErrorPauseSeconds : null;
 
     private void Save(Action<StudioProfile> change)
     {

@@ -81,7 +81,8 @@ internal sealed partial class MixedTypingRun
     internal int? PlannedUnits => IsInfinite ? null : plan.Count;
     internal bool Completed => !IsInfinite && Position >= plan.Count;
     internal bool Finished => Completed || Exam?.Failed == true || (TimeLimit > 0 && Seconds >= TimeLimit);
-    internal bool Running => !paused && !saved && !Finished && errorPause?.Pending != true;
+    private bool Active => !paused && !saved && !Finished;
+    internal bool Running => Active && errorPause?.Pending != true;
     private bool WaitingForInput => Position == 0 && Errors == 0 && priorSeconds == 0;
     internal bool CanSave => !saved && (Exam == null || Finished) && (Position > 0 || Errors > 0);
     internal bool LastCorrect { get; private set; } = true;
@@ -115,7 +116,7 @@ internal sealed partial class MixedTypingRun
     }
 
     internal static MixedTypingRun Create(string mode, string layout, int level, int seconds, int cycles, bool infinite, Random random,
-        string rightAltMode = "alt", bool windows = false, bool examMode = false, bool pauseOnError = false)
+        string rightAltMode = "alt", bool windows = false, bool examMode = false, Func<int> errorPauseSeconds = null)
     {
         if (!Modes.TryGetValue(mode, out string title)) throw new ArgumentException("Выберите режим практики.");
         layout = layout == "RU" ? "RU" : "EN"; level = Math.Clamp(level, 0, 2);
@@ -130,7 +131,8 @@ internal sealed partial class MixedTypingRun
         var plans = Enumerable.Range(0, infinite ? 1 : Math.Clamp(cycles, 1, 5))
             .Select(_ => (IReadOnlyList<TypingAtom>)Generate(mode, layout, level, random, rightAltMode)).ToArray();
         return new(mode, title, layout, level, seconds, infinite, plans, random,
-            errorPause: pauseOnError ? new TypingErrorPause() : null) { Exam = examMode ? new ExamHintBudget() : null };
+            errorPause: examMode || errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds))
+            { Exam = examMode ? new ExamHintBudget() : null };
     }
 
     internal static MixedTypingRun FromPlan(string mode, string title, IReadOnlyList<TypingAtom> units,
@@ -205,7 +207,6 @@ internal sealed partial class MixedTypingRun
     internal void Pause()
     {
         paused = true;
-        errorPause?.Disarm();
         watch.Stop();
         held.Clear();
         consumedTriggers.Clear();
@@ -219,14 +220,9 @@ internal sealed partial class MixedTypingRun
     }
     internal void Saved() => saved = true;
 
-    internal void RecoverySpace(bool pressed, bool unmodified)
-    {
-        if (!paused && !saved && !Finished && errorPause?.Space(pressed, unmodified) == true) Resume();
-    }
-
     internal void Enter(string text)
     {
-        if (!Running || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
+        if (!Active || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
         if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return;
         if (Exam != null && text[0] == '\b') return;
         if (consumedTriggers.Count > 0 || held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super")) return;
@@ -234,6 +230,11 @@ internal sealed partial class MixedTypingRun
         // Physical events are the only way to enter or miss a command. Its
         // accompanying text notification must never count the same strike twice.
         if (target.Command) return;
+        if (errorPause?.Pending == true)
+        {
+            if (!errorPause.Accept(text == target.Value)) return;
+            watch.Start();
+        }
         if (text == target.Value) Advance(); else Miss();
     }
 
@@ -242,7 +243,7 @@ internal sealed partial class MixedTypingRun
         ConsumePhysical = false;
         if (string.IsNullOrEmpty(key)) return false;
         if (!pressed) { held.Remove(key); consumedTriggers.Remove(key); return false; }
-        if (!Running) return false;
+        if (!Active || errorPause?.Pending == true && !errorPause.Ready) return false;
         var chord = Expected.Command ? Expected.Chord : null;
         bool modifier = KeyChord.IsModifier(key);
         bool blockedText = held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super");
@@ -294,18 +295,18 @@ internal sealed partial class MixedTypingRun
 
     private void Miss()
     {
+        if (errorPause?.Pending == true) return;
         if (WaitingForInput) watch.Start();
         handHint = "";
         var atom = Expected;
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
         Errors++; LastCorrect = false;
         Exam?.Reject();
-        if (errorPause != null && !atom.Command)
+        if (!Finished && !atom.Command && errorPause?.TryStart() == true)
         {
             watch.Stop();
             held.Clear();
             consumedTriggers.Clear();
-            if (!Finished) errorPause.Start();
         }
         if (Finished) watch.Stop();
     }

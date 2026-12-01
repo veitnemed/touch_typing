@@ -30,15 +30,15 @@ namespace TouchTypingStudio
         private const string ProgressPage = "Прогресс";
         private const string SettingsPage = "Настройки";
 
-        private static readonly Brush Ink = LivePalette.Paint("#F3F7F9", "#193039");
-        private static readonly Brush Dim = LivePalette.Paint("#B9C7D0", "#405C61");
-        private static readonly Brush Accent = LivePalette.Paint("#75DABD", "#286752");
-        private static readonly Brush Card = LivePalette.Paint("#202B36", "#FBFDFD");
-        private static readonly Brush Edge = LivePalette.Paint("#40515E", "#ADC4BF");
-        private static readonly Brush Night = LivePalette.Paint("#141B23", "#EEF5F3");
+        private static readonly Brush Ink = LivePalette.Paint("#F5F1FA", "#2B2038");
+        private static readonly Brush Dim = LivePalette.Paint("#C3B9CF", "#584A69");
+        private static readonly Brush Accent = LivePalette.Paint("#CC9BFF", "#6534A2");
+        private static readonly Brush Card = LivePalette.Paint("#241D30", "#FCFAFE");
+        private static readonly Brush Edge = LivePalette.Paint("#473B59", "#C5B6D6");
+        private static readonly Brush Night = LivePalette.Paint("#171320", "#F3EFF8");
         private static readonly Brush Error = LivePalette.Paint("#F18991", "#A92A47");
-        private static readonly Brush PrimaryFill = LivePalette.Paint("#75DABD", "#A9E3CD");
-        private static readonly Brush PrimaryInk = Ui.Brush("#172E26");
+        private static readonly Brush PrimaryFill = LivePalette.Paint("#CC9BFF", "#DBC4FA");
+        private static readonly Brush PrimaryInk = Ui.Brush("#211233");
 
         private PracticeEngineClient engine;
         private readonly bool verifyMode;
@@ -75,7 +75,7 @@ namespace TouchTypingStudio
         private bool lastShortcutExam, lastTypingExam;
         private bool IsPracticeExam { get { return state.B("examMode") || state.B("isExam"); } }
         private string typingCatalogSection;
-        private TextBlock typingCounter, typingLayoutCue;
+        private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady;
         private bool typingSuppressText;
         private sealed class TypingRow
         {
@@ -823,7 +823,7 @@ namespace TouchTypingStudio
             if (key.Length == 0) return;
             if (page == HotkeysPage) { HandleLiveKey(key, down, repeat, value); return; }
             if (page != TypingPage || !state.B("requiresSystemCapture")) return;
-            if (InTypingRecovery && IsModifier(key))
+            if (TypingRecoveryCounting && IsModifier(key))
             {
                 if (down) pressed.Add(key); else pressed.Remove(key);
             }
@@ -949,6 +949,13 @@ namespace TouchTypingStudio
                 Margin = new Thickness(ActualWidth * .09, 13, ActualWidth * .09, 0) };
             if (page == TypingPage) AutomationProperties.SetAutomationId(lessonProgress, "TypingSessionBar");
             root.Children.Add(lessonProgress);
+            typingRecoveryReady = ReferenceLabel("Введите нужный знак", 13, ReferenceAccent, true);
+            typingRecoveryReady.Margin = new Thickness(0, 7, 0, 0);
+            typingRecoveryReady.HorizontalAlignment = HorizontalAlignment.Center;
+            typingRecoveryReady.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetAutomationId(typingRecoveryReady, "TypingRecoveryReady");
+            AutomationProperties.SetLiveSetting(typingRecoveryReady, AutomationLiveSetting.Polite);
+            if (page == TypingPage) root.Children.Add(typingRecoveryReady);
             feedback = Label("", 13, Dim);
             feedback.TextWrapping = TextWrapping.NoWrap;
             feedback.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -981,6 +988,7 @@ namespace TouchTypingStudio
             mistakeControl = ActionButton("Ошибки", ToggleMistakeHint);
             foreach (var button in new[] { keyboardControl, handsControl, mistakeControl })
                 aids.Children.Add(button);
+            if (page == TypingPage) aids.Children.Add(BuildTypingErrorPauseControl());
             if (!data.B("isExam")) root.Children.Add(aids);
             keyHints = Label("", 12, Dim);
             keyHints.TextAlignment = TextAlignment.Center;
@@ -1069,9 +1077,11 @@ namespace TouchTypingStudio
             keyboardControl.ToolTip = "Клавиатура · " + DisplayLabGesture(HintKey());
             handsControl.ToolTip = "Руки · " + DisplayLabGesture(HandKey());
             mistakeControl.ToolTip = "Подсвечивать ошибочную клавишу красным";
-            keyboardControl.Opacity = library.B("showKeys", true) ? 1 : .55;
-            handsControl.Opacity = library.B("showHands", true) ? 1 : .55;
-            mistakeControl.Opacity = library.B("showMistakeKey", true) ? 1 : .55;
+            bool keys = library.B("showKeys", true), keyAids = page != TypingPage || keys;
+            keyboardControl.Opacity = keys ? 1 : .55;
+            handsControl.IsEnabled = mistakeControl.IsEnabled = keyAids;
+            handsControl.Opacity = keyAids && library.B("showHands", true) ? 1 : .55;
+            mistakeControl.Opacity = keyAids && library.B("showMistakeKey", true) ? 1 : .55;
             pauseControl.Content = paused ? "Продолжить" : "Пауза";
             pauseControl.ToolTip = (paused ? "Продолжить" : "Пауза") + " · " + DisplayLabGesture(PauseKey());
             stopControl.ToolTip = "Завершить · " + DisplayLabGesture(EndKey());
@@ -1083,7 +1093,7 @@ namespace TouchTypingStudio
             feedback.Visibility = feedback.Text.Length > 0 ? Visibility.Visible :
                 page == TypingPage ? Visibility.Hidden : Visibility.Collapsed;
             if (sessionKeyboardAid != null)
-                sessionKeyboardAid.Visibility = !IsPracticeExam && (library.B("showKeys") || library.B("showHands"))
+                sessionKeyboardAid.Visibility = !IsPracticeExam && (keys || keyAids && library.B("showHands"))
                     ? Visibility.Visible : Visibility.Collapsed;
             if (page == HotkeysPage)
             {
@@ -1140,7 +1150,8 @@ namespace TouchTypingStudio
                 keyHints.Text = state.I("requiredAccuracy") > 0 ? "Для зачёта нужна точность " + state.I("requiredAccuracy") + "%" : "";
                 return;
             }
-            feedback.Text = state.S("handHint");
+            bool showKeys = library.B("showKeys", true);
+            feedback.Text = showKeys ? state.S("handHint") : "";
             if (feedback.Text.Length == 0 && !bilingual && !command && state.S("wantedLayout") != CurrentLayout())
             {
                 feedback.Text = "Переключите раскладку: " + state.S("wantedLayout");
@@ -1160,8 +1171,8 @@ namespace TouchTypingStudio
                 if (modifier.Length > 0) targets.Add(Target(modifier, modifier == "LShift" ? 0 : 7));
             }
             keyboard.Update(library.Items("keyboard"), state.S("wantedLayout", CurrentLayout()), targets,
-                state.Items("held").Select(item => item.Value()), library.B("showMistakeKey", true) && !state.B("correct", true) ? lastTypedKey : "",
-                library.B("showKeys", true), library.B("showHands", true), state.B("typedActions"),
+                state.Items("held").Select(item => item.Value()), showKeys && library.B("showMistakeKey", true) && !state.B("correct", true) ? lastTypedKey : "",
+                showKeys, showKeys && library.B("showHands", true), state.B("typedActions"),
                 library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"));
         }
 
@@ -1253,7 +1264,7 @@ namespace TouchTypingStudio
 
         private void ToggleHint(bool keys)
         {
-            if (IsPracticeExam) return;
+            if (IsPracticeExam || !keys && page == TypingPage && !library.B("showKeys", true)) return;
             var reply = Request("settings", keys ? "keys" : "hands", !library.B(keys ? "showKeys" : "showHands", true));
             if (reply.Exists)
             {
@@ -1265,7 +1276,7 @@ namespace TouchTypingStudio
 
         private void ToggleMistakeHint()
         {
-            if (IsPracticeExam) return;
+            if (IsPracticeExam || page == TypingPage && !library.B("showKeys", true)) return;
             var reply = Request("settings", "mistakeKeys", !library.B("showMistakeKey", true));
             if (reply.Exists)
             {
@@ -1715,7 +1726,7 @@ namespace TouchTypingStudio
 
         private void Type(string value)
         {
-            if (InTypingRecovery) return;
+            if (TypingRecoveryCounting) return;
             if ((state.S("mode") == "Bilingual" || state.B("isExam")) && KnownNativeLessonLayout(KeyboardLayout(0)) == null) return;
             var answer = Request("typing-key", "text", value, "layout", CurrentLayout());
             if (answer.Exists) RenderState(answer);
@@ -1780,7 +1791,7 @@ namespace TouchTypingStudio
         private void FilterTypingPhysical(ref MSG msg, ref bool handled)
         {
             if (handled || nativeWindow == null || nativeWindow.IsDisposed || msg.hwnd != nativeWindow.Handle ||
-                !IsActive || !active || labActive || page != TypingPage || paused || InTypingRecovery || !state.B("typedActions"))
+                !IsActive || !active || labActive || page != TypingPage || paused || TypingRecoveryCounting || !state.B("typedActions"))
                 return;
             int message = msg.message;
             if (message != 0x100 && message != 0x101 && message != 0x104 && message != 0x105) return;

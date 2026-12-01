@@ -39,12 +39,6 @@ class TypingCycles(QA):
             assert time.monotonic() < deadline, self.state["errorPause"]
             yield
 
-    def resume_after_error(self):
-        yield from self.wait_for_error_recovery()
-        position = self.state["progressDone"]
-        yield from self.chord("Space")
-        assert self.state["errorPause"] is None and self.state["progressDone"] == position
-
     def type_words(self, count):
         """Unmodified Latin/space events; read only what the application shows."""
         left = count
@@ -117,8 +111,11 @@ class TypingCycles(QA):
         assert 350 <= first <= 550 and 350 <= second <= 550
         yield from self.chord("1")
         assert self.state["progressDone"] == 0 and self.typing_counter.get_label() == f"0/{total}"
-        yield from self.resume_after_error()
+        yield from self.wait_for_error_recovery()
+        yield from self.chord("Space")
+        assert self.state["progressDone"] == 0 and self.typing_recovery_prompt.get_mapped()
         yield from self.type_words(first - 1)
+        assert self.state["errorPause"] is None
         yield from self.landmark("03-before-boundary")
         yield from self.type_words(1)
         assert self.typing_counter.get_label() == f"{first}/{total}"

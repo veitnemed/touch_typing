@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -94,6 +95,16 @@ namespace TouchTypingStudio
             };
             AutomationProperties.SetAutomationId(studioThemeCheck, "StudioLightTheme");
             fields.Children.Add(studioThemeCheck);
+            var pauseSeconds = LiveSelect("Гантель после ошибки", "StudioTypingErrorPause",
+                Enumerable.Range(0, TypingErrorPauseMax + 1).Select(seconds => seconds == 0 ? "Выключена" : seconds + " с").ToArray(),
+                TypingErrorPauseSeconds);
+            ConfigureField(fields, "Гантель после ошибки", pauseSeconds);
+            pauseSeconds.SelectionChanged += delegate
+            {
+                if (pauseSeconds.SelectedIndex < 0 || pauseSeconds.SelectedIndex == TypingErrorPauseSeconds) return;
+                SaveTypingErrorPause(pauseSeconds.SelectedIndex);
+                pauseSeconds.SelectedIndex = TypingErrorPauseSeconds;
+            };
             var keyboardProfile = LiveSelect("Профиль клавиатуры", "LiveHardwareKeyboard", new[] { "MateBook D16", "Стандартная" },
                 library.S("keyboardProfile") == "standard" ? 1 : 0);
             var fn = LiveSelect("Режим Fn", "LiveHardwareFn", new[] { "Мультимедиа без Fn", "F1–F12 без Fn" },

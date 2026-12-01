@@ -75,9 +75,14 @@ internal static partial class LiveUiSmoke
             Invoke("TypingRow-set:" + set);
             Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "0/391"; }, "known 391-character primary attempt");
             // Eight errors: 391/399 is 97.9949...%, below the 98% cutoff.
-            for (int n = 0; n < 8; n++) { Key("X"); ResumeAfterTypingError(); }
-            Check(Name("TypingCount") == "0/391", "errors do not advance the primary position");
-            EnterReviewedText(text, 0, 391, 391);
+            for (int n = 0; n < 8; n++)
+            {
+                Key("X");
+                WaitForTypingRecovery();
+                Check(Name("TypingCount") == n + "/391", "errors do not advance the primary position");
+                EnterReviewedText(text, n, n + 1, 391);
+            }
+            EnterReviewedText(text, 8, 391, 391);
             Until(delegate { return Visible("PracticeResult") && Visible("TypingStartReview"); }, "below 98 percent review offer", 20000);
             Check(Name("ResultMetric-accuracy").Contains("97,99%"), "actual visible accuracy stays below 98 percent");
             CaptureReferenceFrame("review-wpf-01-source-result");
@@ -90,7 +95,7 @@ internal static partial class LiveUiSmoke
             CaptureReferenceFrame("review-wpf-02-started");
             string corrective = new string('s', total);
             Key("X");
-            ResumeAfterTypingError();
+            WaitForTypingRecovery();
             EnterReviewedText(corrective, 0, 12, total);
             RequestClose();
             Until(delegate { return ExitDialog() != null; }, "save-and-close dialog");

@@ -14,13 +14,13 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private static readonly Brush ReferenceText = LivePalette.Paint("#F3F7F9", "#193039");
-        private static readonly Brush ReferenceMuted = LivePalette.Paint("#B9C7D0", "#405C61");
-        private static readonly Brush ReferenceEdge = LivePalette.Paint("#40515E", "#ADC4BF");
-        private static readonly Brush ReferencePrimary = LivePalette.Paint("#33574E", "#CDE8DE");
-        private static readonly Brush ReferenceAccent = LivePalette.Paint("#75DABD", "#286752");
-        private static readonly Brush ReferencePanel = LivePalette.Paint("#202B36", "#FBFDFD");
-        private static readonly Brush ReferenceField = LivePalette.Paint("#283540", "#EDF5F2");
+        private static readonly Brush ReferenceText = LivePalette.Paint("#F5F1FA", "#2B2038");
+        private static readonly Brush ReferenceMuted = LivePalette.Paint("#C3B9CF", "#584A69");
+        private static readonly Brush ReferenceEdge = LivePalette.Paint("#473B59", "#C5B6D6");
+        private static readonly Brush ReferencePrimary = LivePalette.Paint("#4A326F", "#E7D7FC");
+        private static readonly Brush ReferenceAccent = LivePalette.Paint("#CC9BFF", "#6534A2");
+        private static readonly Brush ReferencePanel = LivePalette.Paint("#241D30", "#FCFAFE");
+        private static readonly Brush ReferenceField = LivePalette.Paint("#2D243D", "#F1ECF8");
         private readonly bool customLiveChrome;
         private Border referenceHeader;
         private TextBlock referenceLayoutEn, referenceLayoutRu;
@@ -49,7 +49,7 @@ namespace TouchTypingStudio
 
             var brand = Stack(true);
             brand.VerticalAlignment = VerticalAlignment.Center;
-            var emblem = new Border { Width = 40, Height = 40, Background = ReferenceGradient("#386357", "#33574E", 85, "#DBEEE6", "#C8E6D8"),
+            var emblem = new Border { Width = 40, Height = 40, Background = ReferenceGradient("#563B7F", "#4A326F", 85, "#EBDCFC", "#DECCF7"),
                 CornerRadius = new CornerRadius(12), Child = ReferenceIcon("brand", 28) };
             brand.Children.Add(emblem);
             var brandText = ReferenceLabel("КОД ВСЛЕПУЮ", 22, ReferenceText, true);
@@ -102,7 +102,7 @@ namespace TouchTypingStudio
                 }
             }
             grid.Children.Add(trailing);
-            referenceHeader = new Border { Height = 65, BorderBrush = LivePalette.Paint("#34434F", "#BCCFCB"), BorderThickness = new Thickness(0, 0, 0, 1),
+            referenceHeader = new Border { Height = 65, BorderBrush = LivePalette.Paint("#3B304C", "#D7CBE3"), BorderThickness = new Thickness(0, 0, 0, 1),
                 Padding = new Thickness(27, 0, 14, 0), Child = grid };
             referenceHeader.SizeChanged += delegate
             {
@@ -188,8 +188,8 @@ namespace TouchTypingStudio
         {
             if (referenceHeader != null)
                 referenceHeader.Background = SystemParameters.HighContrast
-                    ? LivePalette.Paint("#192129", "#E6EFEB")
-                    : ReferenceGradient("#1B262E", "#141B23", 90, "#F3F8F7", "#E5EFEB");
+                    ? LivePalette.Paint("#1C1727", "#EEE8F6")
+                    : ReferenceGradient("#221B30", "#171320", 90, "#F6F1FB", "#EEE8F6");
             if (referenceHome != null)
                 referenceHome.Background = ReferenceHomeSurface();
             if (referenceTheme != null)
@@ -317,7 +317,7 @@ namespace TouchTypingStudio
                 configure.Padding = new Thickness(12, 7, 12, 7);
                 configure.Margin = new Thickness(0, 0, 7, 0);
                 configure.Foreground = ReferenceText;
-                configure.Background = LivePalette.Paint("#283540", "#EDF5F2");
+                configure.Background = LivePalette.Paint("#2D243D", "#F1ECF8");
                 AutomationProperties.SetName(configure, "Настроить: " + item.S("title"));
                 AutomationProperties.SetAutomationId(configure, "LiveConfigure-" + app);
                 actions.Children.Add(configure);
@@ -488,8 +488,8 @@ namespace TouchTypingStudio
             button.VerticalContentAlignment = VerticalAlignment.Top;
             button.Padding = new Thickness(18, 16, 18, 16);
             button.BorderThickness = new Thickness(selected ? 2 : 1);
-            button.BorderBrush = selected ? LivePalette.Paint("#75DABD", "#286752") : LivePalette.Paint("#40515E", "#ADC4BF");
-            button.Background = selected ? LivePalette.Paint("#203530", "#E1F1E8") :
+            button.BorderBrush = selected ? LivePalette.Paint("#CC9BFF", "#6534A2") : LivePalette.Paint("#473B59", "#C5B6D6");
+            button.Background = selected ? LivePalette.Paint("#312444", "#F0E4FC") :
                 ReferencePanel;
             AutomationProperties.SetName(button, title + ". " + summary + " Прогресс: " + percent + "%.");
             AutomationProperties.SetAutomationId(button, "HomeClass-" + app);
@@ -503,7 +503,7 @@ namespace TouchTypingStudio
             var meter = new Grid { Height = 12 };
             meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(percent, GridUnitType.Star) });
             meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - percent, GridUnitType.Star) });
-            var track = new Border { Background = LivePalette.Paint("#35434D", "#CCDCD8"), CornerRadius = new CornerRadius(6) };
+            var track = new Border { Background = LivePalette.Paint("#413450", "#DBD0E8"), CornerRadius = new CornerRadius(6) };
             Grid.SetColumnSpan(track, 2);
             meter.Children.Add(track);
             if (percent > 0) meter.Children.Add(new Border { Background = ReferenceAccent, CornerRadius = new CornerRadius(6) });
@@ -528,8 +528,8 @@ namespace TouchTypingStudio
 
         private static Brush ReferenceHomeSurface()
         {
-            return SystemParameters.HighContrast ? LivePalette.Paint("#141B23", "#EEF5F3")
-                : ReferenceGradient("#141B23", "#16242B", 60, "#F4F9F7", "#EAF3EF");
+            return SystemParameters.HighContrast ? LivePalette.Paint("#171320", "#F3EFF8")
+                : ReferenceGradient("#171320", "#1A1426", 60, "#F8F4FC", "#F0E8F7");
         }
 
         private static Button ReferenceButton(Action action, double radius)
@@ -558,7 +558,7 @@ namespace TouchTypingStudio
             layers.AppendChild(ring);
             template.VisualTree = layers;
             var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            over.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#68887F", "#5F8B7C"), "FocusOutline"));
+            over.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#8766A8", "#845FAD"), "FocusOutline"));
             template.Triggers.Add(over);
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
             focus.Setters.Add(new Setter(Border.BorderBrushProperty, ReferenceAccent, "FocusOutline"));

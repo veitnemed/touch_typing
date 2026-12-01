@@ -80,9 +80,9 @@ internal sealed partial class TypingRun
     };
 
     internal TypingRun(string mode, int level, int requestedRound, int seconds, StudioProfile profile, Random random,
-        int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, bool pauseOnError = false)
+        int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, Func<int> errorPauseSeconds = null)
     {
-        if (pauseOnError) errorPause = new TypingErrorPause();
+        if (!examMode && errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds);
         tag = mode;
         exam = TypingExams.Find(mode);
         if (examMode || exam != null)
@@ -217,10 +217,15 @@ internal sealed partial class TypingRun
 
     internal void Enter(string text, string layout)
     {
-        if (!IsRunning || text.Length != 1) return;
+        if (saved || paused || Finished || text.Length != 1) return;
         var character = text[0];
         if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return;
         if (IsExam && character == '\b') return;
+        if (errorPause?.Pending == true)
+        {
+            if (!errorPause.Accept(Attempt.Accepts(character) && !NeedsLayoutSwitch(layout))) return;
+            Attempt.Start();
+        }
         // A composed glyph can match the target even on the other layout.
         // Require a native switch for this exercise. Spaces work on either layout.
         if (character == Attempt.Expected && NeedsLayoutSwitch(layout))
@@ -240,25 +245,15 @@ internal sealed partial class TypingRun
             if (LastCorrect) examBudget.Advance();
             else examBudget.Reject();
         }
-        if (!LastCorrect && errorPause != null)
-        {
-            Attempt.Pause();
-            if (!Finished) errorPause.Start();
-        }
-        if (Finished) Attempt.Pause();
+        if (Finished || !LastCorrect && errorPause?.TryStart() == true) Attempt.Pause();
     }
 
-    internal void Pause() { paused = true; errorPause?.Disarm(); Attempt.Pause(); }
+    internal void Pause() { paused = true; Attempt.Pause(); }
     internal void Resume()
     {
         if (saved || Finished) return;
         paused = false;
         if (!waitingForInput && errorPause?.Pending != true) Attempt.Start();
-    }
-
-    internal void RecoverySpace(bool pressed, bool unmodified)
-    {
-        if (!paused && !saved && !Finished && errorPause?.Space(pressed, unmodified) == true) Resume();
     }
 
     internal void Save(StudioProfile profile)
@@ -339,7 +334,7 @@ internal sealed partial class TypingRun
             recordMaterial, generatedRoundLength, errorPause?.SavedDeadline ?? 0), DraftJson);
     }
 
-    internal static TypingRun Continue(string saved, bool pauseOnError = false)
+    internal static TypingRun Continue(string saved, Func<int> errorPauseSeconds = null)
     {
         if (string.IsNullOrEmpty(saved) || saved.Length > MaxLessonDraftLength) throw ClassicTypingPlan.InvalidDraft();
         try
@@ -349,14 +344,14 @@ internal sealed partial class TypingRun
                 string.IsNullOrEmpty(d.Title) || d.TimeLimit is < 0 or > 3600 || d.Level is < 0 or > 2 ||
                 (saved.Length > MaxClassicDraftLength && !HasAuthoredCycleBounds(d.Mode)))
                 throw ClassicTypingPlan.InvalidDraft();
-            return new TypingRun(d, pauseOnError);
+            return new TypingRun(d, errorPauseSeconds);
         }
         catch (JsonException) { throw ClassicTypingPlan.InvalidDraft(); }
     }
 
-    private TypingRun(ClassicRunCheckpoint d, bool pauseOnError)
+    private TypingRun(ClassicRunCheckpoint d, Func<int> errorPauseSeconds)
     {
-        if (pauseOnError) errorPause = new TypingErrorPause(d.ErrorPauseUntil);
+        if (errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil);
         if (!Enum.TryParse<ContinuousKind>(d.Kind, out kind) || !Enum.IsDefined(kind)) throw ClassicTypingPlan.InvalidDraft();
         tag = d.Mode; title = d.Title; source = d.Source; level = d.Level; AttemptId = d.Id;
         recordMaterial = d.RecordMaterial;

@@ -55,23 +55,21 @@ class ErrorPauseWindow(NativeMixed):
         yield from self.os_layout("RU")
         yield from self.os_layout("EN")
         yield from self.chord("1")
+        assert self.bounds(recovery.panel) == opening
         yield from self.wait_for_error_recovery()
         yield from self.wait(.1)
-        assert self.bounds(recovery.panel) == opening
-        assert recovery.status.get_label() == "Можно продолжать"
+        assert self.typing_recovery_prompt.get_mapped()
         yield from self.send_key_transition("Space", False)
-        assert recovery.get_mapped(), "Space held before the deadline must not acknowledge the pause"
+        assert self.typing_recovery_prompt.get_mapped(), "releasing a key held before the deadline cannot advance"
         yield from self.chord("Ctrl+Space")
-        assert recovery.get_mapped(), "an operating-system or editor chord is not the Space acknowledgement"
+        assert self.typing_recovery_prompt.get_mapped(), "a modified character cannot satisfy the gate"
         yield from self.send_key_transition("1", True)
         yield from self.chord("Space")
         yield from self.wait(.7)
         assert not recovery.get_mapped() and self.practice_content.get_sensitive()
-        assert (self.state["progressDone"], self.state["errors"]) == (position, 1)
+        assert (self.state["progressDone"], self.state["errors"]) == (position + 1, 1)
         assert self.window.get_focus() is self.typing_hero
         yield from self.send_key_transition("1", False)
-        yield from self.chord("Space")
-        assert self.state["progressDone"] == position + 1
 
         self.toggle_reference_theme()
         self.window.get_settings().set_property("gtk-enable-animations", False)
@@ -90,7 +88,7 @@ class ErrorPauseWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.chord("F5")
         assert self.workout == "typing" and self.state["errorPause"] is None
-        print("PASS GTK: countdown, early/held/modified Space, stable panel, RU/EN, light theme, "
+        print("PASS GTK: countdown, early/held/modified Space, first correct key, RU/EN, light theme, "
               "reduced motion, manual pause, finishing and a clean new attempt", flush=True)
 
 

@@ -89,7 +89,7 @@ internal sealed partial class PracticeService
             TypingReviewSession opened = null;
             Save(p =>
             {
-                opened = new TypingReviewSession(TypingReviewLedger.Open(p, id), Flag(m, "pauseOnError"));
+                opened = new TypingReviewSession(TypingReviewLedger.Open(p, id), ErrorPauseSetting(m));
                 RequireReviewCapture(opened.RequiresCapture, m);
             });
             if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -123,8 +123,6 @@ internal sealed partial class PracticeService
             case "typing-physical":
                 review.Run.Physical(Text(m, "key"), Flag(m, "pressed")); PersistReview(); break;
             case "typing-key": review.Run.Enter(Text(m, "text")); PersistReview(); break;
-            case "typing-recovery-space":
-                review.Run.RecoverySpace(Flag(m, "pressed"), Flag(m, "unmodified")); PersistReview(); break;
             case "typing-result":
                 PersistReview(pause: true, force: true);
                 response = review.Result(lang);

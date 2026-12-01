@@ -10,11 +10,11 @@ namespace TouchTypingStudio
 {
     internal sealed class FocusTape : FrameworkElement
     {
-        private static readonly Brush Fill = LivePalette.Paint("#202B36", "#FBFDFD");
-        private static readonly Brush Edge = LivePalette.Paint("#364752", "#ABC3BE");
+        private static readonly Brush Fill = LivePalette.Paint("#241D30", "#FCFAFE");
+        private static readonly Brush Edge = LivePalette.Paint("#493A5B", "#C9B9D9");
         private static readonly Brush Ink = LivePalette.Paint("#E4ECEF", "#18343D");
-        private static readonly Brush CursorFill = LivePalette.Paint("#75DABD", "#AADFCB");
-        private static readonly Brush CursorInk = Ui.Brush("#142621");
+        private static readonly Brush CursorFill = LivePalette.Paint("#CC9BFF", "#DFC5FB");
+        private static readonly Brush CursorInk = Ui.Brush("#211233");
         private static readonly Brush Previous = LivePalette.Paint("#96A6B0", "#547174");
         private static readonly Brush Error = LivePalette.Paint("#FF98A3", "#AA304A");
         private static readonly Typeface Typeface = new Typeface("Consolas");
@@ -121,10 +121,10 @@ namespace TouchTypingStudio
             "#C8E995", "#FFD195", "#FFB5CD", "#DCC3FF", "#DCC3FF"
         };
         private static readonly Brush GuideHighlight = Ui.Brush("#2B2454");
-        private static readonly Brush GuidePressed = Ui.Brush("#166A58");
+        private static readonly Brush GuidePressed = Ui.Brush("#6236A0");
         private static readonly Brush GuideError = Ui.Brush("#A72A48");
         private static readonly Brush TextDark = Ui.Brush("#17171B");
-        private static readonly Brush Shell = LivePalette.Paint("#364752", "#ABC3BE");
+        private static readonly Brush Shell = LivePalette.Paint("#493A5B", "#C9B9D9");
         private static readonly Brush Muted = LivePalette.Paint("#AFB6C2", "#3C5D5D");
         private static readonly Brush Edge = LivePalette.Paint("#232832", "#A9C3BA");
         private static readonly Typeface Mono = new Typeface("Courier New");
@@ -353,8 +353,8 @@ namespace TouchTypingStudio
                 {
                     groupX += 5;
                     int columns = group.Max(cap => cap.Column + cap.Width);
-                    double rows = group.Max(cap => cap.Row + cap.Height);
-                    double unitHeight = Math.Min(height, (bounds.Height - 14) / rows);
+                    double groupRows = group.Max(cap => cap.Row + cap.Height);
+                    double unitHeight = Math.Min(height, (bounds.Height - 14) / groupRows);
                     foreach (var cap in group)
                         DrawKey(dc, cap.Key, AuxiliaryLabel(cap), -1, false,
                             new Rect(groupX + cap.Column * extraUnit, bounds.Y + 7 + cap.Row * unitHeight,

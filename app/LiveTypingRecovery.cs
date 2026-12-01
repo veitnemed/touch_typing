@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -13,17 +12,59 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private static readonly Brush RecoveryWash = LivePalette.Paint("#CC0D171E", "#CFB5C5C1");
+        private static readonly Brush RecoveryWash = LivePalette.Paint("#CC100C19", "#CFD6CCE7");
         private readonly HashSet<string> typingRecoveryKeys = new HashSet<string>();
         private Grid typingRecoveryLayer;
         private TextBlock recoveryStatus;
-        private Border recoverySpaceCap;
         private TypingRecoveryGauge recoveryGauge;
         private DispatcherTimer recoveryFrames;
         private double recoveryDeadline;
         private int recoveryDuration;
 
+        private int TypingErrorPauseSeconds { get { return library.I("typingErrorPauseSeconds", StudioProfile.DefaultTypingErrorPauseSeconds); } }
+        private int TypingErrorPauseMax { get { return library.I("maxTypingErrorPauseSeconds", StudioProfile.MaxTypingErrorPauseSeconds); } }
+
+        private Button BuildTypingErrorPauseControl()
+        {
+            var button = ActionButton("", null);
+            AutomationProperties.SetAutomationId(button, "TypingErrorPauseControl");
+            var menu = StudioMenu(button);
+            button.ContextMenu = menu;
+            Action refresh = delegate
+            {
+                int seconds = TypingErrorPauseSeconds;
+                string duration = seconds == 0 ? "выкл." : seconds + " с";
+                button.Content = "Гантель · " + duration + " ▾";
+                button.ToolTip = "Пауза после ошибки · " + duration;
+                AutomationProperties.SetName(button, "Гантель. " + button.ToolTip);
+            };
+            menu.Closed += delegate { if (active && !paused && practiceBody != null) practiceBody.Focus(); };
+            button.Click += delegate
+            {
+                menu.Items.Clear();
+                for (int seconds = 0; seconds <= TypingErrorPauseMax; seconds++)
+                {
+                    int duration = seconds;
+                    string label = duration == 0 ? "Выключить паузу" : duration + " с";
+                    var item = new MenuItem { Header = label,
+                        InputGestureText = duration == TypingErrorPauseSeconds ? "✓" : "" };
+                    item.Click += delegate { SaveTypingErrorPause(duration); refresh(); };
+                    menu.Items.Add(item);
+                }
+                menu.IsOpen = true;
+            };
+            refresh();
+            return button;
+        }
+
+        private void SaveTypingErrorPause(int seconds)
+        {
+            var updated = Request("settings", "typingErrorPauseSeconds", seconds);
+            if (updated.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = updated;
+        }
+
         private bool InTypingRecovery { get { return page == TypingPage && !paused && state.D("errorPause").Exists; } }
+        private bool TypingRecoveryCounting { get { return InTypingRecovery && MonotonicMilliseconds < recoveryDeadline; } }
         private static double MonotonicMilliseconds { get { return 1000d * Stopwatch.GetTimestamp() / Stopwatch.Frequency; } }
 
         private void UpdateTypingRecovery()
@@ -41,6 +82,8 @@ namespace TouchTypingStudio
                 recoveryDeadline = deadline;
                 typingRecoveryKeys.UnionWith(pressed);
                 if (lastTypedKey.Length != 0) typingRecoveryKeys.Add(lastTypedKey);
+                pressed.Clear();
+                typingSuppressText = false;
                 BuildTypingRecovery();
             }
             else recoveryDeadline = Math.Min(recoveryDeadline, deadline);
@@ -52,7 +95,7 @@ namespace TouchTypingStudio
         {
             typingRecoveryLayer = new Grid { Background = RecoveryWash, Focusable = true };
             AutomationProperties.SetAutomationId(typingRecoveryLayer, "TypingErrorPause");
-            AutomationProperties.SetName(typingRecoveryLayer, "Пауза после ошибки. Пробел — повторить знак. Esc — меню паузы.");
+            AutomationProperties.SetName(typingRecoveryLayer, "Пауза после ошибки. Esc — меню паузы.");
             var content = Stack();
             var title = ReferenceLabel("Пауза после ошибки", 22, ReferenceText, true);
             title.HorizontalAlignment = HorizontalAlignment.Center;
@@ -68,11 +111,7 @@ namespace TouchTypingStudio
             var resume = Stack(true);
             resume.HorizontalAlignment = HorizontalAlignment.Center;
             resume.Margin = new Thickness(0, 12, 0, 10);
-            recoverySpaceCap = new Border { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
-                Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0, 0, 8, 0),
-                Child = ReferenceLabel("Пробел", 13, ReferenceText, true) };
-            resume.Children.Add(recoverySpaceCap);
-            var repeat = ReferenceLabel("повторить знак", 13, ReferenceMuted, false);
+            var repeat = ReferenceLabel("Затем введите нужный знак", 13, ReferenceMuted, false);
             repeat.VerticalAlignment = VerticalAlignment.Center;
             resume.Children.Add(repeat);
             content.Children.Add(resume);
@@ -101,22 +140,31 @@ namespace TouchTypingStudio
             double remaining = Math.Max(0, recoveryDeadline - MonotonicMilliseconds);
             int seconds = (int)Math.Ceiling(remaining / 1000);
             bool ready = seconds == 0;
-            if (ready) recoveryFrames.Stop();
-            string label = ready ? "Можно продолжать" : "Осталось " + seconds + " с";
+            if (ready)
+            {
+                recoveryFrames.Stop();
+                if (typingRecoveryLayer.Visibility != Visibility.Collapsed)
+                {
+                    typingRecoveryLayer.Visibility = Visibility.Collapsed;
+                    typingRecoveryReady.Visibility = Visibility.Visible;
+                    practiceBody.IsEnabled = true;
+                    practiceBody.Focus();
+                    var readyPeer = UIElementAutomationPeer.FromElement(typingRecoveryReady);
+                    if (readyPeer != null) readyPeer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                }
+                return;
+            }
+            string label = "Осталось " + seconds + " с";
             if (recoveryStatus.Text != label)
             {
                 recoveryStatus.Text = label;
-                recoveryStatus.Foreground = ready ? ReferenceAccent : ReferenceMuted;
-                recoverySpaceCap.Background = ready ? LivePalette.Paint("#335A51", "#C0EADB") :
-                    LivePalette.Paint("#2A3945", "#E9EEEB");
-                recoverySpaceCap.BorderBrush = ready ? LivePalette.Paint("#609784", "#7DB7A6") : Edge;
                 var peer = UIElementAutomationPeer.FromElement(recoveryStatus);
                 if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }
             bool animate = SystemParameters.ClientAreaAnimation;
             double shown = animate ? remaining : seconds * 1000d;
             double progress = Math.Max(0, 1 - shown / recoveryDuration);
-            double lift = animate && !ready ? 10 * Math.Pow(Math.Sin(Math.PI * (recoveryDuration - remaining) / 1000), 2) : 0;
+            double lift = animate ? 10 * Math.Pow(Math.Sin(Math.PI * (recoveryDuration - remaining) / 1000), 2) : 0;
             recoveryGauge.Set(progress, lift);
         }
 
@@ -127,7 +175,7 @@ namespace TouchTypingStudio
             practiceSurface.Children.Remove(typingRecoveryLayer);
             typingRecoveryLayer = null;
             recoveryStatus = null;
-            recoverySpaceCap = null;
+            typingRecoveryReady.Visibility = Visibility.Collapsed;
             recoveryGauge = null;
             if (!paused)
             {
@@ -146,29 +194,22 @@ namespace TouchTypingStudio
         private bool HandleTypingRecoveryKey(string key, bool down, bool repeat, bool unmodified)
         {
             if (!down) typingRecoveryKeys.Remove(key);
-            if (!InTypingRecovery) return down && SuppressTypingRecoveryRepeat(key, repeat);
+            if (down && SuppressTypingRecoveryRepeat(key, repeat)) return true;
+            if (!InTypingRecovery) return false;
+            if (!repeat && down && unmodified && key == "Esc") { PauseSession(); return true; }
+            if (!repeat && down && unmodified && key == EndKey() && !IsPracticeExam) { FinishSession(); return true; }
+            if (!TypingRecoveryCounting) return false;
             if (down) typingRecoveryKeys.Add(key);
-            if (!repeat && down && unmodified && key == "Esc") PauseSession();
-            else if (!repeat && down && unmodified && key == EndKey() && !IsPracticeExam) FinishSession();
-            else if (!repeat && key == "Space")
-            {
-                var next = Request("typing-recovery-space", "pressed", down, "unmodified", unmodified, "layout", CurrentLayout());
-                if (next.Exists)
-                {
-                    if (!next.D("errorPause").Exists) { pressed.Clear(); typingSuppressText = false; }
-                    RenderState(next);
-                }
-            }
             return true;
         }
     }
 
     internal sealed class TypingRecoveryGauge : FrameworkElement
     {
-        private static readonly Brush Track = LivePalette.Paint("#35434B", "#DBE5E0");
-        private static readonly Brush Plate = LivePalette.Paint("#293E40", "#D5E5DE");
-        private static readonly Brush End = LivePalette.Paint("#73BDA9", "#376557");
-        private static readonly Brush Accent = LivePalette.Paint("#89E3CA", "#2B6E5B");
+        private static readonly Brush Track = LivePalette.Paint("#413451", "#E2D9EF");
+        private static readonly Brush Plate = LivePalette.Paint("#584273", "#D8C6F0");
+        private static readonly Brush End = LivePalette.Paint("#A87FE1", "#7448A6");
+        private static readonly Brush Accent = LivePalette.Paint("#D1A5FF", "#6233A0");
         private double progress, lift;
 
         internal TypingRecoveryGauge()

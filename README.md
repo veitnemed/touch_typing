@@ -2,9 +2,9 @@
 
 **Освойте слепую печать и доведите привычные действия за компьютером до автоматизма.** Наберите заметку на русском и английском, потренируйте сочетания для VS Code и Chrome, а затем выполните рабочее поручение целиком с клавиатуры.
 
-**[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v1.9.22/touch-typing-v1.9.22-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v1.9.22/touch-typing-v1.9.22-linux-x64.tar.gz)**
+**[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v1.9.23/touch-typing-v1.9.23-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v1.9.23/touch-typing-v1.9.23-linux-x64.tar.gz)**
 
-Версия 1.9.22 · Работает офлайн · Прогресс хранится на вашем компьютере
+Версия 1.9.23 · Работает офлайн · Прогресс хранится на вашем компьютере
 
 ![Каталог практики Live с учебными средами для Chrome, VS Code, терминала и работы с окнами](app/docs/screenshots/linux-live.webp)
 
@@ -31,4 +31,4 @@
 - **Linux.** Распакуйте архив и запустите `./install.sh`. Понадобятся Python 3, GTK 4, PyGObject и Cairo.
 - **Из папки проекта.** Выполните `python run.py` или `python3 run.py`. Запускатель выберет готовую сборку для вашей системы.
 
-[Руководство по режимам и настройкам](app/README.md) · [Что нового в 1.9.22](app/docs/releases/v1.9.22.md)
+[Руководство по режимам и настройкам](app/README.md) · [Что нового в 1.9.23](app/docs/releases/v1.9.23.md)

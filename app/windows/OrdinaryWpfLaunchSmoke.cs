@@ -140,9 +140,12 @@ internal static partial class LiveUiSmoke
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
-            ResumeAfterTypingError();
+            WaitForTypingRecovery();
+            Key("Space");
+            Check(Name("TypingCount") == count && Visible("TypingRecoveryReady"), "an incorrect Space keeps the recovery gate");
             Send(Character(english[index]));
             Until(delegate { return Name("TypingCount") != count; }, "Russian physical input accepted after the switch");
+            Check(!Visible("TypingRecoveryReady"), "the correct character clears recovery and counts immediately");
             Key("F8");
             Invoke("PracticePauseFinish");
             Until(delegate { return Visible("TypingChoose"); }, "finish from pause");

@@ -2438,12 +2438,10 @@ internal static partial class LiveUiSmoke
         Check(true, "Native terminal text '" + text + "' at caret " + cursor);
     }
 
-    private static void ResumeAfterTypingError()
+    private static void WaitForTypingRecovery()
     {
-        Until(delegate { return Visible("TypingRecoveryCountdown") && Name("TypingRecoveryCountdown") == "Можно продолжать"; },
+        Until(delegate { return Visible("TypingRecoveryReady") && Name("TypingRecoveryReady") == "Введите нужный знак"; },
             "typing error countdown reached zero");
-        Key("Space");
-        Until(delegate { return !Visible("TypingRecoveryCountdown"); }, "fresh Space acknowledged the typing error");
     }
 
     private static bool Visible(string id)
