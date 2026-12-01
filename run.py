@@ -15,8 +15,8 @@ import zipfile
 VERSION = "1.9.23"
 PACKAGES = Path(__file__).resolve().parent / "app" / "packages"
 CHECKSUMS = {
-    "linux-x64.tar.gz": "96a4d9db5bcc3f67b282f6182853634c7734a6171770cc3ba128ba398971d0ea",
-    "windows-x64.zip": "45f41519b04ca48c7be0efe6db98822ba0f4242895a9a0df1e31720955eafbd4",
+    "linux-x64.tar.gz": "b558cd59e6237e1db38b83863867d774b741c0825e2762f45fd575af68683778",
+    "windows-x64.zip": "bbe10ed2ed5cb4ea4ff211e62c1ef1e2c1afb52bfe9726296b3951e69298d3b3",
 }
 
 
