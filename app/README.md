@@ -1,8 +1,8 @@
-# Код вслепую 1.9.23
+# Код вслепую 1.9.24
 
 **От первых букв до целого рабочего маршрута с клавиатуры.** Наберите абзац, найдите отчёт в загрузках, переименуйте его и откройте в редакторе. В каждом упражнении вы видите результат своих действий прямо на экране.
 
-**[Сборка для Windows](packages/touch-typing-v1.9.23-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v1.9.23-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+**[Сборка для Windows](packages/touch-typing-v1.9.24-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v1.9.24-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 ![Карточки Live с примерами сочетаний и числом освоенных навыков](docs/screenshots/linux-live.webp)
 
@@ -116,14 +116,14 @@
 
 ## Запуск из папки проекта
 
-Из корня проекта запустите `python run.py` (в Linux также `./run.py` или `python3 run.py`). Нужен Python 3. Запускатель сам выбирает сборку 1.9.23 для Windows x64 или Linux x64 и при первом запуске распаковывает её из `app/packages` в локальный кеш пользователя. В архив входят интерфейс и учебный движок этой версии. Интернет и сборка из исходников не требуются. В Linux для окна нужны системный Python 3, GTK 4, PyGObject и Cairo.
+Из корня проекта запустите `python run.py` (в Linux также `./run.py` или `python3 run.py`). Нужен Python 3. Запускатель сам выбирает сборку 1.9.24 для Windows x64 или Linux x64 и при первом запуске распаковывает её из `app/packages` в локальный кеш пользователя. В архив входят интерфейс и учебный движок этой версии. Интернет и сборка из исходников не требуются. В Linux для окна нужны системный Python 3, GTK 4, PyGObject и Cairo.
 
 Исходники, документация и сценарии сборки лежат в `app/`. Команды из инструкций для разработчиков выполняйте из этой папки.
 
 ## Установка
 
-- **Windows x64:** распакуйте [архив для Windows](packages/touch-typing-v1.9.23-windows-x64.zip) **целиком** и откройте `TouchTyping.exe`. Одного EXE недостаточно. [Инструкция для Windows](windows/README.md).
-- **Ubuntu / Linux x64:** распакуйте [архив для Linux](packages/touch-typing-v1.9.23-linux-x64.tar.gz) и запустите из его папки `./install.sh`. В меню приложений появится **«Код вслепую — Linux»**. Без установки ярлыка можно открыть `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo; среда .NET входит в архив. [Инструкция для Linux](linux/README.md).
+- **Windows x64:** распакуйте [архив для Windows](packages/touch-typing-v1.9.24-windows-x64.zip) **целиком** и откройте `TouchTyping.exe`. Одного EXE недостаточно. [Инструкция для Windows](windows/README.md).
+- **Ubuntu / Linux x64:** распакуйте [архив для Linux](packages/touch-typing-v1.9.24-linux-x64.tar.gz) и запустите из его папки `./install.sh`. В меню приложений появится **«Код вслепую — Linux»**. Без установки ярлыка можно открыть `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo; среда .NET входит в архив. [Инструкция для Linux](linux/README.md).
 
 Устанавливайте сборку **для системы на компьютере**. Какой рабочий стол тренировать, выберете уже внутри Live. Прогресс хранится локально в профиле пользователя, отдельно от распакованной папки.
 

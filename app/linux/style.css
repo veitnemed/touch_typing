@@ -775,7 +775,8 @@ window.reference-light .practice-pause-panel .pause-actions button:focus-visible
 .typing-recovery-panel .pause-title { font-size: 22px; }
 .recovery-status { color: @graph_ink; font-size: 16px; font-weight: 700; }
 .recovery-escape { color: @graph_muted; font-size: 12px; }
-.typing-recovery-prompt { color: @graph_accent; font-weight: 600; }
+.typing-status { min-height: 1.55em; }
+.typing-recovery-prompt { color: @graph_accent; font: 600 13px Roboto, sans-serif; }
 window.reference-light .typing-recovery-layer { background: alpha(#d6cce7, .81); }
 window.reference-light .typing-recovery-panel .recovery-status { color: #3e285c; }
 window.reference-light .recovery-escape { color: #625472; }
