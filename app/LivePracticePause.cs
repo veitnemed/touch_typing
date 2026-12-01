@@ -136,13 +136,11 @@ namespace TouchTypingStudio
             labPauseNotice = ReferenceLabel("", 13, ReferenceMuted, false);
             labPauseNotice.Visibility = Visibility.Collapsed;
             labPauseNotice.Margin = new Thickness(0, 0, 0, 10);
-            bool inPlan = journeyStep.Exists;
-            bool isExam = state.S("routeKind") == "exam";
             var resume = PauseAction("Продолжить", ResumeLab, "LabPauseContinue", true);
-            var back = PauseAction(inPlan ? "К плану" : isExam ? "К экзаменам" : "В каталог", BackFromLab, "LabPauseBack");
+            var back = PauseAction(LabBackTitle, BackFromLab, "LabPauseBack");
             var restart = PauseAction("Начать сначала", RestartLab, "LabPauseRestart");
             var finish = PauseAction("Завершить", FinishLab, "LabPauseFinish");
-            overlay.Children.Add(BuildPausePanel("LabPauseResult", inPlan ? "к плану" : isExam ? "к экзаменам" : "в каталог",
+            overlay.Children.Add(BuildPausePanel("LabPauseResult", LabBackTitle.ToLowerInvariant(),
                 resume, labPauseNotice, back, restart, finish));
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, overlay)) resume.Focus(); }));
@@ -156,9 +154,10 @@ namespace TouchTypingStudio
             practicePause = new Grid { Background = PauseWash };
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
-            practiceBack = PauseAction(journeyStep.Exists ? "К плану" : "В каталог", delegate { EndPracticeSession(false); }, "PracticePauseBack");
+            string back = InHistoryReplay ? "К занятиям" : "В каталог";
+            practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
             practiceFinish = PauseAction("Завершить", FinishSession, "PracticePauseFinish");
-            practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", journeyStep.Exists ? "к плану" : "в каталог",
+            practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", back.ToLowerInvariant(),
                 practiceResume, null, practiceBack, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();

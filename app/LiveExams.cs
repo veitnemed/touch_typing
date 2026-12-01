@@ -23,35 +23,28 @@ namespace TouchTypingStudio
         }
 
         private static Button ExamCard(string name, string description, string rule, string status,
-            string id, Action start)
+            string id, Action start, string icon = "practice", double? progress = null)
         {
-            var button = ReferenceButton(start, 12);
-            button.Padding = new Thickness(16);
-            button.Background = ReferencePanel;
-            button.BorderBrush = ReferenceEdge;
-            button.BorderThickness = new Thickness(1);
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.VerticalContentAlignment = VerticalAlignment.Stretch;
-            var body = new DockPanel();
-            var footer = Label(rule, 13, ReferenceAccent, true);
-            footer.Margin = new Thickness(0, 14, 0, 0);
-            DockPanel.SetDock(footer, Dock.Bottom);
-            body.Children.Add(footer);
-            var copy = Stack();
+            var button = ArcadeCard(start);
+            var body = Stack();
+            body.Children.Add(ArcadeCardHeader(name, icon));
             if (status.Length > 0)
             {
                 var label = Label(status, 12, ReferenceMuted);
-                label.Margin = new Thickness(0, 0, 0, 4);
-                copy.Children.Add(label);
+                label.Margin = new Thickness(0, 6, 0, 0);
+                body.Children.Add(label);
             }
-            copy.Children.Add(Label(name, 19, ReferenceText, true));
             if (description.Length > 0)
             {
-                var line = Label(description, 14, ReferenceMuted);
-                line.Margin = new Thickness(0, 5, 0, 0);
-                copy.Children.Add(line);
+                var line = Label(description, 13, ReferenceMuted);
+                line.Margin = new Thickness(0, 6, 0, 0);
+                body.Children.Add(line);
             }
-            body.Children.Add(copy);
+            var details = Stack();
+            details.Children.Add(Label(rule, 13, ReferenceText));
+            if (progress.HasValue) details.Children.Add(new LiveArcadeRail { Progress = progress.Value,
+                Margin = new Thickness(0, 7, 0, 0), Tint = LiveArcadeStyle.Aqua });
+            body.Children.Add(ArcadeCardFooter(details));
             button.Content = body;
             AutomationProperties.SetAutomationId(button, id);
             AutomationProperties.SetName(button, string.Join(". ", new[] { name, description, rule, status }
@@ -82,7 +75,7 @@ namespace TouchTypingStudio
                     labLevel = level;
                     labMode = "drill";
                     StartLabAttempt("", "exam", actionOverride: 0, timeOverride: 0);
-                }));
+                }, progress: (double)exam.I("bestCorrect") / Math.Max(1, exam.I("total"))));
             }
             ArrangeTypingCards(grid, false);
             pageBody.Children.Add(grid);
@@ -110,7 +103,7 @@ namespace TouchTypingStudio
                         (exam.B("passed") ? "   ·   Сдан" : exam.I("attempts") > 0 ? "   ·   Попыток " + exam.I("attempts") : "");
                     grid.Children.Add(ExamCard(exam.S("title"), exam.S("description"),
                         "Точность от " + exam.I("requiredAccuracy") + "%", status,
-                        "TypingExam-" + mode, delegate { StartTypingExam(mode); }));
+                        "TypingExam-" + mode, delegate { StartTypingExam(mode); }, progress: exam.B("passed") ? 1 : 0));
                 }
                 ArrangeTypingCards(grid, false);
                 body.Children.Add(grid);

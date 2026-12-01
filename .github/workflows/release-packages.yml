@@ -36,13 +36,15 @@ jobs:
           export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
           export XDG_DATA_HOME="$RUNNER_TEMP/profile" XDG_CACHE_HOME="$RUNNER_TEMP/cache"
           xvfb-run -a dbus-run-session -- /usr/bin/python3 run.py --smoke -
-      - name: Verify beta task rotation and fresh attempts against the packaged engine
-        if: contains(env.DESKTOP_RELEASE_TAG, '-beta.')
+      - name: Verify task rotation, history and fresh attempts against the packaged engine
+        if: startsWith(env.DESKTOP_RELEASE_TAG, 'v2.')
         run: |
           export XDG_CACHE_HOME="$RUNNER_TEMP/cache"
           entry=$(python3 -c 'from pathlib import Path; import os, run; print(run.unpack(run.package_for_host(), Path(os.environ["XDG_CACHE_HOME"]) / "TouchTypingStudio" / run.VERSION))')
           export TOUCH_TYPING_ENGINE="$(dirname "$entry")/engine/TouchTyping.Engine"
-          PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q test_fresh_attempts test_typing_variety test_live_exams
+          suites=(test_fresh_attempts test_typing_variety test_live_exams)
+          if [[ -f app/linux/tests/test_practice_history.py ]]; then suites+=(test_practice_history); fi
+          PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q "${suites[@]}"
 
   windows:
     runs-on: windows-latest

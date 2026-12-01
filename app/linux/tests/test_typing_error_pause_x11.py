@@ -8,6 +8,12 @@ from test_typing_mixed_native import NativeMixed
 
 
 class ErrorPauseWindow(NativeMixed):
+    def do_activate(self):
+        self.window_size = (960, 600)
+        super().do_activate()
+        self.window.unmaximize()
+        self.window.set_default_size(*self.window_size)
+
     def send_key_transition(self, key, down):
         code = codes[key]
         before = self.received.get((code, down), 0)
@@ -41,21 +47,26 @@ class ErrorPauseWindow(NativeMixed):
         yield from self.type_words(len(self.state["after"].split(" ", 1)[0]))
         assert self.state["after"][0] == " "
         position = self.state["progressDone"]
+        ribbon = self.bounds(self.typing_text)
         self.window.get_settings().set_property("gtk-enable-animations", True)
         yield from self.chord("1")
         recovery = self.typing_recovery_view
-        assert recovery.get_mapped() and not self.practice_content.get_sensitive()
+        assert recovery.get_mapped() and self.practice_content.get_sensitive()
+        assert not self.typing_controls.get_sensitive() and self.typing_text.get_mapped()
         assert self.state["errors"] == 1 and self.state["progressDone"] == position
+        assert recovery.status.get_prev_sibling().get_label() == "Усложнение"
         assert recovery.status.get_label().startswith("Осталось")
-        self.capture_widget_png(out / "typing-error-pause-dark.png")
+        assert recovery.gauge.get_mapped() and recovery.meter.get_mapped()
         opening = self.bounds(recovery.panel)
+        assert self.bounds(self.typing_text) == ribbon and opening[1] >= ribbon[1] + ribbon[3]
+        self.capture_widget_png(out / "typing-challenge-dark.png")
         yield from self.send_key_transition("Space", True)
         yield from self.wait(.3)
         assert recovery.gauge.progress > 0 and recovery.gauge.lift > 0
         yield from self.os_layout("RU")
         yield from self.os_layout("EN")
         yield from self.chord("1")
-        assert self.bounds(recovery.panel) == opening
+        assert self.bounds(recovery.panel) == opening and self.bounds(self.typing_text) == ribbon
         yield from self.wait_for_error_recovery()
         yield from self.wait(.1)
         assert self.typing_recovery_prompt.get_mapped()
@@ -66,7 +77,8 @@ class ErrorPauseWindow(NativeMixed):
         yield from self.send_key_transition("1", True)
         yield from self.chord("Space")
         yield from self.wait(.7)
-        assert not recovery.get_mapped() and self.practice_content.get_sensitive()
+        assert not recovery.get_mapped() and self.typing_controls.get_sensitive()
+        assert self.bounds(self.typing_text) == ribbon
         assert (self.state["progressDone"], self.state["errors"]) == (position + 1, 1)
         assert self.window.get_focus() is self.typing_hero
         yield from self.send_key_transition("1", False)
@@ -75,21 +87,21 @@ class ErrorPauseWindow(NativeMixed):
         self.window.get_settings().set_property("gtk-enable-animations", False)
         yield from self.chord("1")
         yield from self.wait(.3)
-        assert recovery.get_mapped() and recovery.gauge.lift == 0
-        self.capture_widget_png(out / "typing-error-pause-light.png")
+        assert recovery.get_mapped() and recovery.gauge.light and recovery.gauge.lift == 0
+        self.capture_widget_png(out / "typing-challenge-light.png")
         yield from self.chord("Esc")
         assert self.paused and self.practice_pause_layer.get_mapped() and not recovery.get_mapped()
         yield from self.chord("Space")
         assert not self.paused and recovery.get_mapped()
         yield from self.wait_for_error_recovery()
-        self.capture_widget_png(out / "typing-error-pause-ready-light.png")
+        self.capture_widget_png(out / "typing-challenge-ready-light.png")
         yield from self.chord("F10")
         assert self.result_kind == "typing" and not recovery.get_mapped()
         yield from self.chord("Alt+2")
         yield from self.chord("F5")
         assert self.workout == "typing" and self.state["errorPause"] is None
-        print("PASS GTK: countdown, early/held/modified Space, first correct key, RU/EN, light theme, "
-              "reduced motion, manual pause, finishing and a clean new attempt", flush=True)
+        print("PASS GTK: inline challenge below a stable ribbon, held and modified input, RU/EN, "
+              "both themes, reduced motion, manual pause and a clean new attempt", flush=True)
 
 
 if __name__ == "__main__":

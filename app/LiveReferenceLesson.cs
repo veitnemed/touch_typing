@@ -226,7 +226,7 @@ namespace TouchTypingStudio
             var feedbackStrip = new DockPanel { Margin = new Thickness(17, 4, 17, 6), MinHeight = 32 };
             var aids = Stack(true);
             aids.VerticalAlignment = VerticalAlignment.Center;
-            var back = ReferenceLessonButton(journeyStep.Exists ? "‹ К плану" : "‹ В каталог", journeyStep.Exists ? "Вернуться к плану" : "Вернуться к каталогу", BackFromLab, "LabBack", 88);
+            var back = ReferenceLessonButton("‹ " + LabBackTitle, "Вернуться " + LabBackTitle.ToLowerInvariant(), BackFromLab, "LabBack", 88);
             back.Background = Brushes.Transparent;
             KeyboardNavigation.SetTabIndex(back, 0);
             aids.Children.Add(back);
@@ -348,6 +348,7 @@ namespace TouchTypingStudio
             fill.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.ForegroundProperty));
             fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
             grid.AppendChild(fill);
+            grid.AppendChild(new FrameworkElementFactory(typeof(LiveArcadeNotches)));
             template.VisualTree = grid;
             return template;
         }

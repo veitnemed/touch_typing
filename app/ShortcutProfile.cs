@@ -52,11 +52,25 @@ namespace TouchTypingStudio
     public class LabSessionRecord
     {
         public string Session, App, Mode, DesktopEnvironment;
+        public string ReplayRoute, ReplayMission;
+        public bool ReplayExam, ReplayAdaptive, ReplayGraded;
         public int Level, Seconds, Solved, Errors;
         public int TimeLimit = 180, ActionLimit;
         public string Guidance = "guided";
         public DateTime Date;
         public bool Completed;
+        public bool ShouldSerializeReplayExam() { return ReplayExam; }
+        public bool ShouldSerializeReplayAdaptive() { return ReplayAdaptive; }
+        public bool ShouldSerializeReplayGraded() { return ReplayGraded; }
+    }
+
+    public class ShortcutReplayRecord
+    {
+        public string Preset;
+        public string[] Ids;
+        public int Repetitions, Level, Limit;
+        public bool Auto, Studied, ExamMode;
+        public DateTime Date;
     }
 
     public class ShortcutAttempt
@@ -71,6 +85,8 @@ namespace TouchTypingStudio
         public bool Assisted, Independent, FirstTry;
         public DateTime Date;
         public bool Correct;
+        public bool ReplayTracked;
+        public bool ShouldSerializeReplayTracked() { return ReplayTracked; }
         public int Milliseconds;
 
         internal bool IsSubstitute { get { return InputMode == "substitute"; } }

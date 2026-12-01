@@ -7,6 +7,7 @@ from test_typing_cycles_native import TypingCycles, out
 
 class PersonalCircleWindow(TypingCycles):
     activate_button = JourneyWindow.activate_button
+    find_button = JourneyWindow.find_button
 
     def do_activate(self):
         width, height = map(int, os.environ.get("CIRCLE_GEOMETRY", "960x600").split("x"))
@@ -42,11 +43,11 @@ class PersonalCircleWindow(TypingCycles):
         self.edit_title.set_text("Проверка конструктора")
         self.save_shortcut()
         assert self.edit_id.startswith("own/")
-        yield from self.chord("Alt+5")
-        yield from self.frame("journey-overview")
-        yield from self.activate_button(self.journey_goals["developer"])
-        yield from self.frame("journey-goal")
-        yield from self.activate_button(self.journey_tabs["circle"])
+        yield from self.chord("Alt+1")
+        circle = self.find_button(self.reference_catalog, "Мой круг")
+        assert circle is not None
+        yield from self.activate_button(circle)
+        assert self.mode == "circle"
         settings = self.call("circle-settings")
         self.circle_levels["chrome"].set_selected(3)
         for track in ("windows", "code"):
@@ -89,7 +90,7 @@ class PersonalCircleWindow(TypingCycles):
         assert not lab.state["paused"] and pos == lab.state["solved"]
         yield from self.chord("Esc")
         yield from self.chord("Esc")
-        assert self.mode == "journey" and self.journey_section == "circle" and self.circle_start.get_mapped()
+        assert self.mode == "circle" and self.circle_start.get_mapped()
         assert self.circle_levels["chrome"].get_selected() == 3 and self.lab_desktop_profile() == desktop
         self.call("circle-settings", **{key: settings[key] for key in ("windowsLevel","codeLevel","chromeLevel")})
         print("PASS GTK editor library, keyboard composition, circle preferences, local Windows desktop, Escape pause and return", flush=True)

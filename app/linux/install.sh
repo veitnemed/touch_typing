@@ -25,7 +25,7 @@ else
     mkdir -p -- "$releases"
     destination=$(mktemp -d "$releases/linux.XXXXXXXX")
     cp -a -- "$bundle/engine" "$bundle/touch_typing.py" "$bundle/platform_linux.py" "$bundle/visuals.py" "$bundle/lab_view.py" "$bundle/lab_notebook.py" "$bundle/lab_explorer.py" "$bundle/lab_editor_lists.py" "$bundle/style.css" "$bundle/icon.png" "$bundle/hands.png" "$bundle/README.md" "$bundle/check.sh" "$bundle/qa_runner.py" "$bundle/qa" "$destination/"
-    cp -a -- "$bundle"/result-*.png "$bundle/fonts" "$destination/"
+    cp -a -- "$bundle"/result-*.png "$bundle/fonts" "$bundle/arcade" "$destination/"
     chmod u+x -- "$destination/touch_typing.py" "$destination/engine/TouchTyping.Engine"
     # Load frontend modules before replacing either shortcut. A reachable engine
     # alone does not prove that the freshly installed GTK program can import.

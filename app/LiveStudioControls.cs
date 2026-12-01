@@ -11,7 +11,6 @@ namespace TouchTypingStudio
     internal sealed class FocusTape : FrameworkElement
     {
         private static readonly Brush Fill = LiveArcadeStyle.Surface;
-        private static readonly Brush Edge = LiveArcadeStyle.Outline;
         private static readonly Brush Ink = LiveArcadeStyle.Ink;
         private static readonly Brush CursorInk = LivePalette.Paint("#211233", "#FFFFFF");
         private static readonly Brush Previous = LiveArcadeStyle.Muted;
@@ -49,7 +48,7 @@ namespace TouchTypingStudio
             if (ActualWidth < 48 || ActualHeight < 24) return;
             var bounds = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
             var color = Accent ?? LiveArcadeStyle.Violet;
-            dc.DrawRectangle(Fill, new Pen(Edge, 1), bounds);
+            dc.DrawRectangle(Fill, null, bounds);
             for (int i = 0; i < 3; i++)
             {
                 dc.DrawRectangle(color, null, new Rect(7 + i * 7, 7, 4, 4));

@@ -56,9 +56,9 @@ internal sealed partial class PracticeService
         {
             var item = t.MakeResult(DateTime.Now);
             TypingModeRecords.PreserveHistory(p);
+            TypingModeRecords.Record(p, item, t.Level, t.Cycles, t.TimeLimit, -1, t.StartLayout, completed: item.Completed);
             if (!item.IsExam)
             {
-                TypingModeRecords.Record(p, item, t.Level, t.Cycles, t.TimeLimit, -1, t.StartLayout, completed: item.Completed);
                 JourneyRecords.RecordTyping(p, item);
             }
             else item.PracticeAttemptId = t.AttemptId;

@@ -96,6 +96,11 @@ class CircleTest(unittest.TestCase):
                 doc = ET.parse(self.path)
                 self.assertFalse(doc.findall("./LiveDrafts/LiveDraft"))
                 self.assertFalse(doc.findall("./LabSessions/LabSessionRecord"))
+                item, = self.e.call("practice-history")
+                self.assertEqual((item["kind"], item["launch"]["routeKind"]), ("live", "circle"))
+                state = self.e.call("lab-start", **item["launch"], seed=17)
+                self.assertEqual((state["solved"], state["circleCompleted"]), (0, 0))
+                self.e.call("lab-leave")
 
     @staticmethod
     def source_editor(window):

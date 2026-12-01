@@ -51,7 +51,10 @@ internal static partial class LiveUiSmoke
 
     private static void CheckPersonalCircle()
     {
-        Until(delegate { return Visible("CircleStart"); }, "personal circle on first visit before choosing a goal");
+        Chord("Alt+1");
+        Until(delegate { return Visible("OpenPersonalCircle"); }, "personal circle is available through Live");
+        Invoke("OpenPersonalCircle");
+        Until(delegate { return Visible("CircleStart"); }, "personal circle settings");
         var panel = (ExpandCollapsePattern)Find("CircleSettings").GetCurrentPattern(ExpandCollapsePattern.Pattern);
         if (panel.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) panel.Expand();
         Check(Name("Circle-windowsCompleted").Contains("0") && Name("Circle-chromeCompleted").Contains("0") &&
@@ -68,12 +71,14 @@ internal static partial class LiveUiSmoke
         Key("Esc");
         Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses circle");
         Key("Esc");
-        Until(delegate { return Visible("CircleStart"); }, "Escape returns to the personal plan");
+        Until(delegate { return Visible("CircleStart"); }, "Escape returns to the Live circle");
         panel = (ExpandCollapsePattern)Find("CircleSettings").GetCurrentPattern(ExpandCollapsePattern.Pattern);
         if (panel.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) panel.Expand();
         choice = (SelectionPattern)Find("Circle-chromeLevel").GetCurrentPattern(SelectionPattern.Pattern);
         Check(choice.Current.GetSelection()[0].Current.Name == "Выключено", "circle preferences survive reopening");
         panel.Collapse();
+        Invoke("CircleCatalogBack");
+        Until(delegate { return Visible("HomeClass-chrome"); }, "return from the circle to Live");
     }
 
     private static void RevealTypingCatalogItem(string id)
@@ -148,9 +153,13 @@ internal static partial class LiveUiSmoke
             const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
             int index = russian.IndexOf(target);
             Check(index >= 0, "a Russian letter follows the switch prompt");
+            var fieldBeforeMistake = Find("TypingTape").Current.BoundingRectangle;
             Send(Character(english[index]));
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
-            Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing error pause");
+            Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing challenge");
+            Check(Name("TypingErrorPauseControl").StartsWith("Усложнение") && Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
+                  fieldBeforeMistake.Equals(Find("TypingTape").Current.BoundingRectangle),
+                "the named inline challenge announces its time without moving the ribbon");
             var fieldBeforeSwitch = Find("TypingTape").Current.BoundingRectangle;
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
             SetNativeLessonLayout(thread, "00000419", 0x0419);
@@ -191,13 +200,49 @@ internal static partial class LiveUiSmoke
         }
     }
 
-    private static string FirstJourneyStage(string kind)
+    private static void OpenTrainingHistory()
     {
-        var item = window.FindFirst(TreeScope.Descendants, new AndCondition(
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-            new PropertyCondition(AutomationElement.ItemTypeProperty, kind)));
-        if (item == null) throw new InvalidOperationException("Missing plan stage " + kind);
-        return item.Current.AutomationId;
+        Chord("Alt+5");
+        Until(delegate { return Visible("PracticeHistory"); }, "completed exercise history opens");
+    }
+
+    private static void CheckExamHistoryReplay()
+    {
+        OpenTrainingHistory();
+        const string typing = "PracticeReplay-typing/exam:en-letters/exam";
+        RevealTypingCatalogItem(typing);
+        Check(!Visible("PracticeHistoryEmpty") && Name(typing).Contains("Повторить"), "a real typing result has a replay card");
+        Invoke(typing);
+        Until(delegate { return Visible("TypingCount") && Name("TypingCount").StartsWith("0/"); },
+            "typing replay starts at the first key");
+        Key("Esc");
+        Until(delegate { return Visible("PracticePauseBack"); }, "history replay can be paused");
+        Check(Name("PracticePauseBack") == "К занятиям", "typing replay goes back to exercise history");
+        Invoke("PracticePauseBack");
+        Until(delegate { return Visible("PracticeHistory"); }, "leaving replay returns to its list");
+
+        const string live = "PracticeReplay-live/ubuntu/chrome/exam//0/exam";
+        RevealTypingCatalogItem(live);
+        Invoke(live);
+        Until(delegate { return Visible("LabTask") && OrdinaryCourseValue() == 0; },
+            "Live replay starts at the first question");
+        Invoke("LabBack");
+        Until(delegate { return Visible("PracticeHistory"); }, "Live replay returns to exercise history");
+        CaptureReferenceFrame("ordinary-wpf-05-training-history");
+    }
+
+    private static void CheckShortcutHistoryReplay()
+    {
+        OpenTrainingHistory();
+        const string preset = "PracticeReplay-shortcuts/preset/editing";
+        RevealTypingCatalogItem(preset);
+        Invoke(preset);
+        Until(delegate { return Visible("ShortcutTape") && Name("ShortcutCount") == "0/16"; },
+            "keyboard preset replay retains the volume and starts from zero");
+        Key("Esc");
+        Until(delegate { return Visible("PracticePauseBack"); }, "shortcut replay pause");
+        Invoke("PracticePauseBack");
+        Until(delegate { return Visible("PracticeHistory"); }, "shortcut replay returns to exercise history");
     }
 
     private static double OrdinaryCourseValue()
@@ -591,7 +636,8 @@ internal static partial class LiveUiSmoke
             // The same isolated runner has already launched the ordinary
             // typing test. It may have authentic typing history, but must
             // never have a prepared or old Live checkpoint for this test.
-            if (File.Exists(profile))
+            bool freshProfile = !File.Exists(profile);
+            if (!freshProfile)
             {
                 var initial = new XmlDocument { XmlResolver = null };
                 initial.Load(profile);
@@ -604,6 +650,11 @@ internal static partial class LiveUiSmoke
                 throw new InvalidOperationException("Windows desktop cannot be captured.");
             AttachOrdinaryWpf(executable);
             CaptureReferenceFrame("ordinary-wpf-01-catalog");
+            OpenTrainingHistory();
+            Check(!Exists("JourneyConfirm") && !Exists("JourneyGoal-fluency"), "no planning controls in exercise history");
+            if (freshProfile) Check(Visible("PracticeHistoryEmpty"), "a fresh profile has no invented replay cards");
+            Chord("Alt+1");
+            Until(delegate { return Visible("HomeClass-chrome"); }, "Live is still reachable from the empty history page");
             Find("HomeClass-chrome").SetFocus();
             Key("Enter");
             Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 0; }, "ordinary Chrome course");
@@ -651,8 +702,8 @@ internal static partial class LiveUiSmoke
             foreach (string suffix in new[] { "26", "27", "28" })
             {
                 var next = Find("TypingRow-lesson:stamina-en-" + suffix).Current.BoundingRectangle;
-                Check(Math.Abs(next.Top - first.Top) <= 2 && next.Left > right && next.Height > next.Width * 1.25,
-                    "four portrait lesson cards share the same row");
+                Check(Math.Abs(next.Top - first.Top) <= 2 && next.Left > right && Math.Abs(next.Height - first.Height) <= 2 && next.Height >= 100,
+                    "four matching arcade lesson cards share the same row");
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
@@ -665,53 +716,13 @@ internal static partial class LiveUiSmoke
             Key("F10");
             Until(delegate { return Visible("TypingChoose"); }, "typing result after recovered start");
             Invoke("TypingChoose");
-            Chord("Alt+5");
-            Until(delegate { return Visible("JourneyGoal-fluency"); }, "first visit asks for a goal");
             CheckPersonalCircle();
-            Check(!Find("JourneyConfirm").Current.IsEnabled, "no plan until the learner chooses a goal");
-            Invoke("JourneyGoal-fluency");
-            Invoke("JourneyLayout-EN");
-            Invoke("JourneyConfirm");
-            Until(delegate { return Visible("JourneyEdit"); }, "saved plan");
-            string xp = Name("JourneyXP");
-            CaptureReferenceFrame("ordinary-wpf-05-journey");
-            Invoke("JourneyEdit");
-            Invoke("JourneyGoal-developer");
-            Invoke("JourneyCancel");
-            Check(Name("JourneyXP") == xp, "editing without saving retains experience");
-            var plannedTyping = FirstJourneyStage("typing");
-            Invoke(plannedTyping);
-            Until(delegate { return Visible("TypingCount"); }, "typing step launches a real session");
-            Key("F10");
-            Until(delegate { return Visible("TypingChoose"); }, "planned typing result");
-            Check(Name("TypingChoose") == "К плану", "return action leads back to plan");
-            Invoke("TypingChoose");
-            Until(delegate { return Visible("JourneyEdit"); }, "back to plan");
-            Check(Name("JourneyXP") == xp, "empty typing attempt gives no points");
-            Invoke(FirstJourneyStage("live"));
-            Until(delegate { return Visible("LabBack"); }, "plan launches a real Live mission");
-            Invoke("LabBack");
-            Until(delegate { return Visible("JourneyEdit"); }, "Live goes back to plan");
-            Check(Name("JourneyXP") == xp, "abandoned Live mission gives no points");
-            Invoke("JourneyEdit");
-            Invoke("JourneyGoal-keyboard");
-            Invoke("JourneyConfirm");
-            Invoke(FirstJourneyStage("shortcuts"));
-            Until(delegate { return Visible("ShortcutTape"); }, "keyboard goal launches a shortcut stage");
-            for (int i = 0; i < 5; i++)
-            {
-                string gesture = Name("ShortcutTape").Trim().Replace("Пр. Ctrl", "RCtrl").Replace("Л. Ctrl", "LCtrl").Replace(" ", "");
-                Check(gesture == "RCtrl+W" || gesture == "RCtrl+T" || gesture == "RCtrl+Tab", "expected basic tab shortcut, got " + gesture);
-                Chord(gesture);
-            }
-            Until(delegate { return Visible("ShortcutChoose"); }, "finished shortcut series");
-            Invoke("ShortcutChoose");
-            long startingExperience = long.Parse(xp.Split(' ')[0]);
-            Check(Name("JourneyXP") == (startingExperience + 10) + " XP всего", "five correct shortcuts earn 10 XP");
             CheckOrdinaryLiveExam();
             CheckOrdinaryTypingExam();
+            CheckExamHistoryReplay();
             CheckRecordedLoop();
             CheckShortcutPresets();
+            CheckShortcutHistoryReplay();
             CheckHotkeyCatalog();
             CheckOrdinaryHotkeyClose();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");

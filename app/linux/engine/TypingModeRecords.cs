@@ -45,7 +45,7 @@ internal static class TypingModeRecords
 
     private static bool IsMainPractice(TypingResult item) =>
         !item.IsExam && item.Activity is "TypingPractice" or "LinuxTyping" && !string.IsNullOrEmpty(item.Task);
-    private static string LegacyMode(TypingResult result)
+    internal static string LegacyMode(TypingResult result)
     {
         // These records identify a completed mode/lesson but, before this version,
         // they do not record level/cycle count/timer. Never borrow another field's

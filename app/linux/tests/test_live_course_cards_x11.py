@@ -116,6 +116,10 @@ class CourseCards(QA):
                 while lab.state["solved"] < 20 or lab.state["mission"] == first:
                     s=lab.state
                     assert lab.active and not s.get("limitDecisionPending") and s["solved"] < 100, (app,s["solved"],s["mission"],length)
+                    if s["transitionPending"]:
+                        yield from self.chord("Enter")
+                        assert not lab.state["transitionPending"] and lab.state["solved"] == s["solved"]
+                        continue
                     yield from self.advance_card(lab)
                     trace.append(s["task"]["id"])
                 s=lab.state

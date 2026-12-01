@@ -31,7 +31,7 @@ namespace TouchTypingStudio
     // The older Windows typing window and the modern practice engine share this ledger.
     internal static class JourneyRecords
     {
-        private const int OpenPracticeUnits = 60;
+        internal const int OpenPracticeUnits = 60;
 
         internal static LearningJourneyProgress Progress(StudioProfile p)
         {

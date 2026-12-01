@@ -25,7 +25,7 @@ def exercise_header_focus(self):
     selected = self.navigation['home']
     other = self.navigation['typing']
     hotkeys = self.navigation['shortcuts']
-    plan = self.navigation['journey']
+    history = self.navigation['history']
     # Reach the theme control by keyboard and toggle it with Space.
     selected.grab_focus()
     yield from self.chord('Tab')
@@ -33,14 +33,14 @@ def exercise_header_focus(self):
     yield from self.chord('Tab')
     assert hotkeys.has_focus()
     yield from self.chord('Tab')
-    assert plan.has_focus()
+    assert history.has_focus()
     yield from self.chord('Tab')
     theme = self.window.get_focus()
     assert theme.has_css_class('reference-icon-control')
     yield from self.chord('Space')
     assert self.window.has_css_class('reference-light')
     frames = {}
-    order = ((plan, 'plan'), (hotkeys, 'hotkeys'), (other, 'unselected'), (selected, 'selected'))
+    order = ((history, 'history'), (hotkeys, 'hotkeys'), (other, 'unselected'), (selected, 'selected'))
     for button, name in order:
         yield from self.chord('Shift+Tab')
         assert button.has_focus() and button.has_visible_focus(), name
@@ -85,7 +85,12 @@ def exercise_header_focus(self):
         yield from self.chord('Space')
         assert self.utility_menu.get_popover().get_mapped()
         assert self.utility_actions['settings'].grab_focus()
-        yield from self.chord('Enter')
+        # A native GTK popover can handle Enter without the main window key controller.
+        yield from QA.chord(self, 'Enter')
+        for _ in range(60):
+            if self.mode == 'settings':
+                break
+            yield
         assert self.mode == 'settings'
 
     yield from open_settings()
@@ -99,7 +104,7 @@ def exercise_header_focus(self):
                 break
             yield
         assert self.call('library')['liveShowKeys'] == expected
-    yield from self.chord('Esc')
+    yield from QA.chord(self, 'Esc')
     assert self.mode == 'home'
     configure = self.home_configure['chrome'][0]
     configure.grab_focus()
@@ -114,7 +119,7 @@ def exercise_header_focus(self):
     self.theme_button.grab_focus()
     yield from open_settings()
     self.capture_widget_png(out / 'app-settings-light.png')
-    yield from self.chord('Esc')
+    yield from QA.chord(self, 'Esc')
     assert self.mode == 'shortcut-presets' and self.window.has_css_class('reference-light')
     self.toggle_reference_theme()
     print('PASS app menu, independent Live aids, theme storage and return to current catalog', flush=True)

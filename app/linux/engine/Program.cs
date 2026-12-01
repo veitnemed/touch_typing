@@ -114,6 +114,7 @@ internal sealed partial class PracticeService
                 }
                 return true;
             case "mode-options": return ModeOptions(message);
+            case "practice-history": return PracticeHistory();
             case "journey-state":
                 profile = store.Read();
                 if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -213,6 +214,7 @@ internal sealed partial class PracticeService
                 lab = new LabRun(chosenApp, Text(message, "mode"), Number(message, "level"),
                     Number(message, "seconds", combinedLimits || course || routeKind == LiveRoutePolicy.Mission ? 0 : 180), layout, profile.ShortcutHistory,
                     message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"), circle: circle ? new PersonalCircle(profile) : null, explicitTransitions: Flag(message, "explicitTransitions"), examMode: examMode);
+                selectedLabMission = draft?.Mission ?? selectedMission;
                 persistedLabAttempts = 0;
                 singleLabSession = singleSession;
                 lab.PhysicalHands = Flag(message, "physicalHands");
@@ -363,6 +365,7 @@ internal sealed partial class PracticeService
                 var recorded = run.Input(key, Flag(message, "pressed"), Text(message, "text"), rightAltMode, profile.RightHandChord, ReadFingers(run.Skill.Fingers));
                 if (recorded != null)
                 {
+                    recorded.ReplayTracked = shortcutReplay != null;
                     pendingShortcuts.Add(recorded);
                     SavePendingShortcuts();
                 }
@@ -498,7 +501,8 @@ internal sealed partial class PracticeService
         lab.Pause();
         lab.HoldForLimit();
         var record = lab.SessionRecord();
-        if (singleLabSession && !record.Completed) { lab.MarkSaved(); return; }
+        if (singleLabSession && !record.Completed && !lab.ExamFailed) { lab.MarkSaved(); return; }
+        DescribeLabReplay(record);
         bool hasOldDraft = profile.LiveDrafts.Any(item => item.App == lab.App && item.Level == lab.Level && item.Guidance == lab.Guidance && LabScene.DesktopEnvironment(item.DesktopEnvironment) == lab.EnvironmentProfile);
         // An elapsed-only timed session has no credits but its previous
         // checkpoint must still be retired if this attempt reached its limit.
@@ -615,6 +619,11 @@ internal sealed partial class PracticeService
 
     private object StartShortcut(JsonElement message)
     {
+        if (pendingShortcuts.Count > 0)
+        {
+            SavePendingShortcuts();
+            if (store.Error != null) throw new InvalidOperationException(store.Error);
+        }
         string presetId = Text(message, "preset");
         if (presetId.Length > 0) return StartShortcutPreset(message, presetId);
         var ids = message.GetProperty("ids").EnumerateArray().Select(value => value.GetString()).ToHashSet();
@@ -627,6 +636,8 @@ internal sealed partial class PracticeService
         if (selection.Length > 0) tier = Math.Max(tier, selection.Min(skill => skill.Tier));
         run = new ShortcutRun(selection, tier, Flag(message, "auto"), study, Number(message, "limit", 10), () => profile.ShortcutHistory,
             examMode: Flag(message, "examMode"));
+        shortcutReplay = new ShortcutReplayRecord { Ids = selection.Select(skill => skill.Id).Order(StringComparer.Ordinal).ToArray(),
+            Level = tier, Auto = Flag(message, "auto"), Studied = study, Limit = run.Limit, ExamMode = run.ExamMode };
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();
     }
@@ -834,6 +845,7 @@ internal sealed partial class PracticeService
                 JourneyRecords.RecordShortcut(current, attempt);
             current.ShortcutHistory.AddRange(pendingShortcuts);
             TrimShortcutHistory(current);
+            SaveShortcutReplay(current);
         });
         if (store.Error == null) pendingShortcuts.Clear();
         else profile = previousProfile;

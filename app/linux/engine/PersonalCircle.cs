@@ -48,6 +48,7 @@ internal sealed partial class PracticeService
             current.CircleWindowsCompleted += wins.Windows;
             current.CircleChromeCompleted += wins.Chrome;
             current.CircleCodeCompleted += wins.Code;
+            current.CircleLastPlayed = DateTime.Now;
             current.ShortcutHistory.AddRange(lab.Attempts.Take(actionCount));
             TrimShortcutHistory(current);
         });

@@ -146,7 +146,7 @@ namespace TouchTypingStudio
             }
 
             var actions = new UniformGrid { Columns = exam ? 2 : 3, Margin = new Thickness(0, 0, -8, 0) };
-            string backTitle = lastLabRouteKind == "exam" ? "К экзаменам" : journeyStep.Exists ? "К плану" : "В каталог";
+            string backTitle = LabBackTitle;
             var exit = ReferenceResultAction(backTitle, ReturnToLabSelection, "LabChooseClass", 0);
             var restart = ReferenceResultAction(exam ? "Сдать ещё раз" : "Начать сначала", RestartLab, "LabRepeat", 1);
             beginControl = restart;

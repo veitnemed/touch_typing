@@ -6,7 +6,7 @@
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>TouchTyping</AssemblyName>
-    <Version>2.0.0-beta.1</Version>
+    <Version>2.0.1</Version>
     <Product>TouchTyping — Код вслепую</Product>
     <RootNamespace>TouchTypingStudio</RootNamespace>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -20,6 +20,7 @@
     <EmbeddedResource Include="../linux/result-count.png" LogicalName="TouchTyping.Result.count.png" />
     <EmbeddedResource Include="../linux/result-speed.png" LogicalName="TouchTyping.Result.speed.png" />
     <EmbeddedResource Include="../linux/result-accuracy.png" LogicalName="TouchTyping.Result.accuracy.png" />
+    <EmbeddedResource Include="../assets/arcade/*.png" LogicalName="TouchTyping.Arcade.%(Filename)%(Extension)" />
     <Content Include="../assets/fonts/Roboto-Regular.ttf;../assets/fonts/Roboto-Medium.ttf;../assets/fonts/Roboto-Bold.ttf;../assets/fonts/OFL.txt;../assets/fonts/ROBOTO-SOURCE.txt">
       <Link>fonts/%(Filename)%(Extension)</Link>
       <TargetPath>fonts/%(Filename)%(Extension)</TargetPath>

@@ -228,22 +228,19 @@ namespace TouchTypingStudio
             more.Click += delegate { menu.IsOpen = true; };
             DockPanel.SetDock(more, Dock.Right);
             row.Children.Add(more);
-            var launch = ReferenceButton(delegate
+            bool selected = kindSelect.SelectedIndex == 0 && Get(taskSelect) == id;
+            var launch = ArcadeCard(delegate
             {
                 selectedSkill = id;
                 StartShortcutSeries(new[] { skill }, Math.Max(0, levelSelect.SelectedIndex - 1), levelSelect.SelectedIndex == 0,
                     false, new[] { 10, 20, 40 }[Math.Max(0, measureSelect.SelectedIndex)], shortcutExamToggle.IsChecked == true);
-            }, 7);
+            }, selected);
             AutomationProperties.SetAutomationId(launch, "ShortcutTrain-" + id);
             string gesture = DisplayLabGesture(skill.S("keys"));
             AutomationProperties.SetName(launch, title + " · " + gesture);
             launch.IsEnabled = !hidden;
             launch.ToolTip = hidden ? "Сочетание скрыто" : "Тренировать это сочетание";
-            launch.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            bool selected = kindSelect.SelectedIndex == 0 && Get(taskSelect) == id;
-            launch.Background = selected ? ReferencePrimary : ReferenceField;
-            launch.BorderThickness = new Thickness(1);
-            launch.BorderBrush = selected ? ReferenceAccent : ReferenceEdge;
+            launch.MinHeight = 38;
             AutomationProperties.SetItemStatus(launch, selected ? "Выбрано для запуска" : "");
             launch.Padding = new Thickness(12, 8, 12, 8);
             var contents = new Grid();

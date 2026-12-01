@@ -363,7 +363,7 @@ class EngineError(Exception):
 class Engine:
     # Limit only menu requests. Never retry a write whose reply was lost.
     menu_timeout = 4.0
-    menu_requests = frozenset(("configure", "lab-catalog", "journey-state", "journey-select", "mode-options", "circle-settings", "shortcut-start",
+    menu_requests = frozenset(("configure", "lab-catalog", "practice-history", "journey-state", "journey-select", "mode-options", "circle-settings", "shortcut-start",
                               "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset",
                               "lab-start", "typing-start", "typing-continue",
                               "typing-review-start"))

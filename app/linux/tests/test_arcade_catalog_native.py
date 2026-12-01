@@ -30,13 +30,15 @@ class ArcadeCatalog(TypingCycles):
         cards = [self.typing_rows[mode] for mode in self.typing_section_modes["EN"][:4]]
         bounds = [card.compute_bounds(self.window)[1] for card in cards]
         assert len({rect.get_y() for rect in bounds}) == 1
-        assert all(rect.get_height() > 1.25 * rect.get_width() for rect in bounds)
+        assert all(card.has_css_class("training-card") for card in cards)
+        assert all(90 <= rect.get_height() <= rect.get_width() for rect in bounds)
         assert all(rect.get_x() + rect.get_width() <= self.window.get_width() for rect in bounds)
         yield from self.landmark(f"arcade-course-{width}")
 
         yield from self.choose(self.typing_catalog_tabs["free"])
         assert self.COMMAND_MODES <= self.typing_rows.keys()
-        assert all(self.typing_rows[mode].get_mapped() for mode in ("Bilingual", "Project", "Hotkeys"))
+        assert all(self.typing_rows[mode].get_mapped() and self.typing_rows[mode].has_css_class("training-card")
+                   for mode in ("Bilingual", "Project", "Hotkeys"))
         assert not self.course_languages.get_mapped()
         yield from self.landmark(f"arcade-practice-{width}")
         self.save_typing_error_pause(0)

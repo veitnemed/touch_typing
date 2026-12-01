@@ -3,10 +3,11 @@ from collections import deque
 from functools import lru_cache
 import io
 import math
+from pathlib import Path
 
 import cairo
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
-from platform_linux import FINGERS
+from platform_linux import FINGERS, ROOT
 
 def color(ctx, value, alpha=1):
     ctx.set_source_rgba(*(int(value[start:start + 2], 16) / 255 for start in (1, 3, 5)), alpha)
@@ -24,6 +25,21 @@ def arcade_phase(fraction):
 
 def pixel_rect(snapshot, ink, x, y, width, height):
     snapshot.append_color(ink, Graphene.Rect().init(round(x), round(y), width, height))
+
+
+@lru_cache(maxsize=3)
+def arcade_icon(name):
+    filename = {"layout": "layout.png", "chords": "chords.png", "replay": "replay.png"}.get(name)
+    if filename is None:
+        return None
+    for folder in (ROOT / "arcade", ROOT.parent / "assets" / "arcade"):
+        path = Path(folder) / filename
+        if path.is_file():
+            try:
+                return Gdk.Texture.new_from_filename(str(path))
+            except GLib.Error:
+                continue
+    return None
 
 
 class PixelMark(Gtk.Widget):
@@ -76,8 +92,8 @@ class ArcadeMeter(Gtk.ProgressBar):
 class ArcadeFeedback(Gtk.Widget):
     """Draw original pixel effects from accepted actions, never from input capture."""
 
-    TONES = (("#a884ff", "#50e7ca", "#ffce7d", "#ff789d"),
-             ("#6840bd", "#006e60", "#8f5600", "#a93665"))
+    TONES = (("#a890ff", "#62f6c8", "#ffc86a", "#ff879f"),
+             ("#6041a7", "#006d52", "#8a5300", "#a82f56"))
 
     def __init__(self, *, bezel=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
@@ -127,7 +143,7 @@ class ArcadeFeedback(Gtk.Widget):
             return
         now = GLib.get_monotonic_time()
         moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
-        duration = (470 if kind == "milestone" else 280) if moving else 150
+        duration = (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
         self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
         if not self.tick_id:
             self.tick_id = self.add_tick_callback(self.animate)
@@ -150,10 +166,9 @@ class ArcadeFeedback(Gtk.Widget):
 
         if self.bezel:
             ink = rgba(tones[self.tone])
-            ink.alpha = .55
-            for x in (4, width - 17):
-                for y in (4, height - 7):
-                    pixel_rect(snapshot, ink, x, y, 13, 3)
+            ink.alpha = .5
+            pixel_rect(snapshot, ink, 4, height - 5, 10, 2)
+            pixel_rect(snapshot, ink, width - 14, height - 5, 10, 2)
         now = GLib.get_monotonic_time()
         motion_allowed = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         for kind, tone, serial, start, duration, moving in self.events:
@@ -162,25 +177,39 @@ class ArcadeFeedback(Gtk.Widget):
             ink.alpha = .84 * (1 - progress)
             baseline = max(3, height - (9 if self.bezel else 5))
             if kind == "miss":
-                for index in range(3):
-                    inset = 5 + index * 6 + progress * 9
-                    pixel_rect(snapshot, ink, inset, baseline - index * 2, 4, 4)
-                    pixel_rect(snapshot, ink, width - 4 - inset, baseline - index * 2, 4, 4)
+                # Break the two edges into short fault lines. The glyphs in the
+                # center retain their position and brightness.
+                for index in range(5):
+                    inset = 6 + index * 5 + progress * 22
+                    y = max(4, baseline - (index % 2) * 5 - progress * (index % 3) * 4)
+                    pixel_rect(snapshot, ink, inset, y, 7 - index, 2)
+                    pixel_rect(snapshot, ink, width - 7 - inset, y, 7 - index, 2)
             elif kind == "command":
                 centre = width * (.27 + (serial % 7) * .075)
                 y = max(3, baseline - 3)
                 pixel_rect(snapshot, ink, centre - 8, y, 17, 3)
                 pixel_rect(snapshot, ink, centre - 1, max(1, y - 5), 3, min(13, height - y + 3))
                 distance = 15 + progress * 25
-                pixel_rect(snapshot, ink, centre - distance, y, 3, 3)
-                pixel_rect(snapshot, ink, centre + distance, y, 3, 3)
+                for direction in (-1, 1):
+                    x = centre + distance * direction
+                    pixel_rect(snapshot, ink, x, y, 7, 2)
+                    pixel_rect(snapshot, ink, x + (6 if direction > 0 else 0), y - 4, 2, 5)
             else:
                 centre = width * (.27 + (serial % 7) * .075)
-                for index in range(9 if kind == "milestone" else 4):
-                    spread = (index - (4 if kind == "milestone" else 1.5)) * (6 + progress * 18)
+                milestone = kind == "milestone"
+                for index in range(9 if milestone else 4):
+                    spread = (index - (4 if milestone else 1.5)) * (6 + progress * (22 if milestone else 12))
                     rise = (index % 3) * min(6, max(0, height - 10)) * progress
-                    size = 4 if kind == "milestone" else 3
+                    size = 4 if milestone else 3
                     pixel_rect(snapshot, ink, centre + spread, baseline - rise, size, size)
+                if milestone and moving and motion_allowed:
+                    trail = rgba(tones[tone])
+                    trail.alpha = (.35 * (1 - progress))
+                    radius = 30 + progress * min(width / 3, 138)
+                    for direction in (-1, 1):
+                        edge = centre + direction * radius
+                        pixel_rect(snapshot, trail, edge - 6, height - 4, 12, 2)
+                        pixel_rect(snapshot, trail, edge - 1, height - 14, 2, 8)
 
 
 def arcade_stage(content, *, bezel=False):
@@ -191,62 +220,40 @@ def arcade_stage(content, *, bezel=False):
 
 
 class TypingRecoveryGauge(Gtk.Widget):
+    CRYSTAL = ("....x....", "...xxx...", "..xoxxx..", ".xoooxxx.", "xoooxxxxx", ".xoxxxxx.",
+               "..xxxxx..", "...xxx...", "....x....")
+
     def __init__(self):
-        super().__init__()
+        super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
         self.set_halign(Gtk.Align.CENTER)
+        self.set_valign(Gtk.Align.CENTER)
         self.progress, self.lift, self.light = 0, 0, False
 
-    def do_measure(self, _orientation, _for_size):
-        return 104, 104, -1, -1
+    def do_measure(self, orientation, _for_size):
+        size = 56 if orientation == Gtk.Orientation.HORIZONTAL else 43
+        return size, size, -1, -1
 
     def do_snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
         if width <= 0 or height <= 0:
             return
-        scale = self.get_scale_factor()
-        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width * scale, height * scale)
-        ctx = cairo.Context(surface)
-        ctx.scale(scale, scale)
-        self.paint(ctx, width, height)
-        surface.flush()
-        pixels = Gdk.MemoryTexture.new(surface.get_width(), surface.get_height(), Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED,
-                                       GLib.Bytes.new(bytes(surface.get_data())), surface.get_stride())
-        snapshot.append_texture(pixels, Graphene.Rect().init(0, 0, width, height))
-
-    def paint(self, ctx, width, height):
-        x, y = width / 2, height / 2
-        ready = self.progress >= 1
-        track, plate, accent = (("#e2d9ef", "#d8c6f0", "#6233a0") if self.light else
-                                ("#413451", "#584273", "#d1a5ff"))
-        color(ctx, track)
-        ctx.set_line_width(3)
-        ctx.arc(x, y, 47, 0, math.tau)
-        ctx.stroke()
-        color(ctx, accent)
-        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-        ctx.arc(x, y, 47, -math.pi / 2, -math.pi / 2 + math.tau * self.progress)
-        ctx.stroke()
-
-        ctx.translate(x, y - self.lift)
-        color(ctx, accent)
-        ctx.set_line_width(6)
-        ctx.move_to(-20, 0)
-        ctx.line_to(20, 0)
-        ctx.stroke()
-        for direction in (-1, 1):
-            ctx.save()
-            ctx.scale(direction, 1)
-            color(ctx, plate)
-            ctx.set_line_width(6)
-            ctx.move_to(26, -6)
-            ctx.line_to(26, 6)
-            ctx.stroke()
-            color(ctx, accent if ready else ("#7448a6" if self.light else "#a87fe1"))
-            ctx.set_line_width(9)
-            ctx.move_to(18, -10)
-            ctx.line_to(18, 10)
-            ctx.stroke()
-            ctx.restore()
+        cell = 3
+        x = (width - cell * 9) // 2
+        y = (height - cell * 9) // 2 - round(self.lift)
+        amber, light, inactive = map(rgba, ("#a46012", "#d89a42", "#d8b27e") if self.light else
+                             ("#ffb84c", "#ffe1a0", "#62472f"))
+        filled = round(9 * self.progress)
+        for line, pattern in enumerate(self.CRYSTAL):
+            for col, value in enumerate(pattern):
+                if value != ".":
+                    ink = (light if value == "o" else amber) if line >= 9 - filled or value == "o" else inactive
+                    pixel_rect(snapshot, ink, x + col * cell, y + line * cell, cell, cell)
+        spark = amber.copy()
+        spark.alpha = .66
+        for side in (-1, 1):
+            drift = side * round(17 + self.lift * 1.5)
+            pixel_rect(snapshot, spark, width / 2 + drift, height * .38, 2, 4)
+            pixel_rect(snapshot, spark, width / 2 + drift - 1, height * .38 + 1, 4, 2)
 
 
 # Each tint matches the corresponding key zone in style.css.

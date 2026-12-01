@@ -71,6 +71,25 @@ internal sealed partial class TypingRun
             .Select(item => new { id = item.Id, title = item.Name, content = item.Content })
     };
 
+    internal static string ReplayableTitle(StudioProfile profile, string mode)
+    {
+        if (TypingExams.Find(mode) is { } exam) return $"Экзамен · {exam.Title} · {exam.Language}";
+        if (mode.StartsWith("lesson:", StringComparison.Ordinal))
+            return (TypingCurriculum.Find(mode[7..]) ?? Lessons.Find(mode[7..]))?.Title;
+        if (mode.StartsWith("project:", StringComparison.Ordinal))
+            return PythonTypingMaterial.Files.GetValueOrDefault(mode[8..])?.Title ??
+                NeutralProject.Exercises.Concat(Project).FirstOrDefault(block => block.Name == mode[8..])?.Name;
+        if (mode.StartsWith("set:", StringComparison.Ordinal))
+        {
+            var set = profile.PracticeSets.Find(item => item.Id == mode[4..] && item.Kind != PracticeSetKind.Shortcuts);
+            return set != null && !string.IsNullOrWhiteSpace(set.Content) && !string.IsNullOrWhiteSpace(set.Name) &&
+                PracticeSetInput.Validate(set) == null ? set.Name : null;
+        }
+        if (mode is "WeakRU" or "WeakEN" && !TrainingProgress.Weak(profile, mode[^2..], DateTime.Now)
+            .Any(item => item.Sequence.All(TypingKeyboard.Supports))) return null;
+        return PrimaryModes.FirstOrDefault(item => item.Id == mode).Title;
+    }
+
     private static object LessonCard(StudioProfile profile, Lesson lesson, TypingCurriculum.Entry entry = null) => new
     {
         id = "lesson:" + lesson.Id, title = lesson.Title, language = CodeText.LanguageName(lesson.Language),
@@ -279,10 +298,12 @@ internal sealed partial class TypingRun
             bool passed = ExamPassed(score);
             exam?.Record(profile, passed);
             TypingModeRecords.PreserveHistory(profile);
-            profile.Results.Add(new TypingResult { Lesson = title, Task = tag, Activity = "TypingPractice", Date = now,
+            var examResult = new TypingResult { Lesson = title, Task = tag, Activity = "TypingPractice", Date = now,
                 Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds, Qualified = passed,
                 Language = CodeText.LanguageOfText(Attempt.Target), Completed = CompletedPlan,
-                PracticeAttemptId = AttemptId, IsExam = true, ExamFailed = !passed, ExamHintsUsed = examBudget.HintsUsed });
+                PracticeAttemptId = AttemptId, IsExam = true, ExamFailed = !passed, ExamHintsUsed = examBudget.HintsUsed };
+            TypingModeRecords.Record(profile, examResult, level, CycleCount, timeLimit);
+            profile.Results.Add(examResult);
             if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
             return;
         }

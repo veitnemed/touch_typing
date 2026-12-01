@@ -95,10 +95,10 @@ namespace TouchTypingStudio
             };
             AutomationProperties.SetAutomationId(studioThemeCheck, "StudioLightTheme");
             fields.Children.Add(studioThemeCheck);
-            var pauseSeconds = LiveSelect("Гантель после ошибки", "StudioTypingErrorPause",
-                Enumerable.Range(0, TypingErrorPauseMax + 1).Select(seconds => seconds == 0 ? "Выключена" : seconds + " с").ToArray(),
+            var pauseSeconds = LiveSelect("Усложнение после ошибки", "StudioTypingErrorPause",
+                Enumerable.Range(0, TypingErrorPauseMax + 1).Select(seconds => seconds == 0 ? "Выключено" : seconds + " с").ToArray(),
                 TypingErrorPauseSeconds);
-            ConfigureField(fields, "Гантель после ошибки", pauseSeconds);
+            ConfigureField(fields, "Усложнение после ошибки", pauseSeconds);
             pauseSeconds.SelectionChanged += delegate
             {
                 if (pauseSeconds.SelectedIndex < 0 || pauseSeconds.SelectedIndex == TypingErrorPauseSeconds) return;

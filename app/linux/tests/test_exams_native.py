@@ -80,9 +80,19 @@ class ExamWindow(JourneyWindow):
                 assert self.vertical_bounds(lab.exam_goal) == layout, (layout, self.vertical_bounds(lab.exam_goal))
         assert lab.result and "Экзамен сдан" in labels(lab.modal_layer), list(labels(lab.modal_layer))
         assert self.call("lab-result")["examCorrect"] == 5
-        yield from self.chord("Enter")  # The result focuses «Начать сначала».
+        yield from self.chord("Alt+5")
+        assert self.mode == "history"
+        entries = [item for item in self.call("practice-history") if item["kind"] == "live"]
+        history, = entries
+        assert history["launch"]["routeKind"] == "exam" and history["launch"]["app"] == "chrome"
+        yield from self.activate_button(self.history_cards[history["id"]])
+        for _ in range(60):
+            if self.lab and self.lab.active and not self.lab.state["paused"]:
+                break
+            yield
         lab = self.lab
-        assert lab.active and lab.exam_sheet.get_mapped() and lab.state["scenarioStep"] == 1
+        assert self.from_history and lab.active and lab.exam_sheet.get_mapped()
+        assert (lab.state["scenarioStep"], lab.state["solved"], lab.state["examHintsUsed"]) == (1, 0, 0)
         for step in range(1, 4):
             for _ in range(3):
                 yield from self.chord("F1")
@@ -93,6 +103,9 @@ class ExamWindow(JourneyWindow):
         yield from self.chord("Enter")
         assert self.lab.active and self.lab.state["scenarioStep"] == 1 and self.lab.state["examHintsUsed"] == 0
         self.return_live_catalog()
+        assert self.mode == "history" and set(self.history_cards) == {history["id"]}
+        yield from self.activate_button(self.navigation["home"])
+        yield from self.await_ui(lambda: self.mode == "home", "Live navigation returns to the catalog")
 
         # The configured difficulty and mission lead to an exam in that same scene.
         settings, mission, level, *_ = self.home_configure["chrome"]
@@ -143,20 +156,21 @@ class ExamWindow(JourneyWindow):
         self.return_live_catalog()
 
         self.focus_window()
-        yield from self.activate_button(self.navigation["journey"])
-        assert self.mode == "journey"
-        yield from self.activate_button(self.journey_tabs["circle"])
+        circle = self.find_button(self.reference_catalog, "Мой круг")
+        assert circle is not None
+        yield from self.activate_button(circle)
+        assert self.mode == "circle"
         yield from self.activate_button(self.circle_exam)
         for _ in range(60):
             if self.lab and self.lab.active and not self.lab.state["paused"]:
                 break
             yield
         lab = self.lab
-        assert self.from_plan and lab.active and lab.state["routeKind"] == "circle" and lab.state["examMode"]
+        assert not self.from_history and lab.active and lab.state["routeKind"] == "circle" and lab.state["examMode"]
         assert lab.stage.get_mapped() and not lab.exam_sheet.get_mapped()
         assert not lab.state["task"]["keys"] and not lab.guide_scroll.get_mapped()
         self.return_live_catalog()
-        assert self.mode == "journey" and self.journey_section == "circle"
+        assert self.mode == "circle"
         print("PASS Live exam retries, earned hints, third-hint failure, clean restart and three simulation paths.")
 
         self.focus_window()

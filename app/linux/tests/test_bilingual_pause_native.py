@@ -32,29 +32,22 @@ class BilingualPause(NativeMixed):
         yield from self.chord("Alt+2")
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Enter")
-        letters, words, phrases = self.bilingual_levels
-        self.typing_rows["Bilingual"].grab_focus()
+        card = self.typing_rows["Bilingual"]
+        assert card.has_css_class("training-card") and card.grab_focus()
         assert self.typing_choice == "Bilingual"
-        yield from self.chord("Tab")
-        assert self.window.get_focus() is letters and letters.has_css_class("selected")
-        yield from self.chord("Tab")
-        assert self.window.get_focus() is words
-        yield from self.chord("Space")
-        assert self.typing_level.get_selected() == 1 and words.has_css_class("selected")
-        assert "перевод" in self.typing_examples["Bilingual"].get_label()
-        yield from self.chord("Tab")
-        assert self.window.get_focus() is phrases
-        yield from self.chord("Enter")
-        assert self.typing_level.get_selected() == 2 and phrases.has_css_class("selected")
+        self.typing_settings.set_expanded(True)
+        assert self.typing_level.get_mapped()
+        for index, words in enumerate((("as", "фы"), ("river", "река"), ("Read the note", "Прочти заметку"))):
+            self.typing_level.set_selected(index)
+            example = self.typing_examples["Bilingual"].get_label()
+            assert "→" in example and all(word in example for word in words), example
         yield from self.landmark("bilingual-phrases")
         yield from self.chord("F5")
         assert self.state["level"] == 2 and self.state["after"][:1].isupper()
         yield from self.chord("Esc")
         yield from self.chord("Esc")
-        self.typing_level.set_selected(1)
-        assert self.bilingual_levels[1].has_css_class("selected")
         self.typing_level.set_selected(0)
-        assert self.bilingual_levels[0].has_css_class("selected")
+        assert self.typing_examples["Bilingual"].get_label() == "as  →  фы"
         yield from self.landmark("bilingual-catalog")
         self.typing_rows["Bilingual"].grab_focus()
         yield from self.chord("Enter")

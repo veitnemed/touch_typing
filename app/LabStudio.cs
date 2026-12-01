@@ -134,7 +134,7 @@ namespace TouchTypingStudio
 
         private void ReturnToLiveCatalog()
         {
-            ShowPage(journeyStep.Exists ? JourneyPage : LivePage);
+            ShowPage(LivePage);
         }
 
         private bool labSavePending, labExplicitFinishPending;
@@ -143,7 +143,7 @@ namespace TouchTypingStudio
 
         private void StartLabAttempt(string mission, string routeKind = "",
             bool defaultBudget = false, int? actionOverride = null, int? timeOverride = null, bool adaptiveGuide = false,
-            bool examMode = false)
+            bool examMode = false, string desktopOverride = null, string guidanceOverride = null)
         {
             if (active || !EnsureMenuEngine()) return;
             if (Keyboard.Modifiers != ModifierKeys.None)
@@ -156,9 +156,10 @@ namespace TouchTypingStudio
             int testSeconds;
             if (verifyMode && seconds > 0 && int.TryParse(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_SOFT_FINISH_SECONDS"), out testSeconds))
                 seconds = Math.Max(1, Math.Min(seconds, testSeconds));
-            string guidance = labMode == "drill" ? "independent" : "guided";
+            string guidance = string.IsNullOrEmpty(guidanceOverride) ? (labMode == "drill" ? "independent" : "guided") : guidanceOverride;
+            string desktop = routeKind == "circle" ? "windows" : string.IsNullOrEmpty(desktopOverride) ? labDesktopProfile : desktopOverride;
             var fields = new List<object> {
-                "desktopProfile", routeKind == "circle" ? "windows" : labDesktopProfile, "app", labApp, "mode", labMode, "level", labLevel,
+                "desktopProfile", desktop, "app", labApp, "mode", labMode, "level", labLevel,
                 "guidance", guidance, "mission", mission, "singleSession", true,
                 "softFinish", true, "combinedLimits", true, "nativeEnglishInput", true, "explicitTransitions", true
             };
@@ -701,7 +702,7 @@ namespace TouchTypingStudio
             card.Children.Add(detail);
             var retry = ActionButton("Повторить сохранение", FinishLab, true);
             AutomationProperties.SetAutomationId(retry, "LabRetrySave");
-            card.Children.Add(ActionButton(journeyStep.Exists ? "К плану" : "В каталог", BackFromLab, false));
+            card.Children.Add(ActionButton(LabBackTitle, BackFromLab, false));
             card.Children.Add(retry);
             var panel = ReferenceLessonPanel(card, new Thickness(24), 14);
             panel.MaxWidth = 470;
@@ -749,7 +750,7 @@ namespace TouchTypingStudio
             var backdrop = center.Content as FrameworkElement;
             center.Content = null;
             if (result.Exists) center.Content = MakeReferenceLabResult(result, backdrop);
-            else ReturnToLiveCatalog();
+            else ReturnToLabSelection();
         }
 
         private void BackFromLab()
@@ -760,8 +761,16 @@ namespace TouchTypingStudio
 
         private void ReturnToLabSelection()
         {
-            if (lastLabRouteKind == "exam") ShowPage(LiveExamPage);
+            if (InHistoryReplay) ShowPage(HistoryPage);
+            else if (lastLabRouteKind == "circle") ShowPage(CirclePage);
+            else if (lastLabRouteKind == "exam") ShowPage(LiveExamPage);
             else ReturnToLiveCatalog();
+        }
+
+        private string LabBackTitle
+        {
+            get { return InHistoryReplay ? "К занятиям" : lastLabRouteKind == "circle" ? "К кругу" :
+                lastLabRouteKind == "exam" ? "К экзаменам" : "В каталог"; }
         }
 
         private void LeaveLab()
@@ -778,6 +787,7 @@ namespace TouchTypingStudio
         private void RestartLab()
         {
             if (labActive) LeaveLab();
+            if (InHistoryReplay) { StartHistoryReplay(historyReplay); return; }
             StartLabAttempt(lastLabRouteKind == "course" || lastLabRouteKind == "exam" ? "" : lastLabMission, lastLabRouteKind,
                 actionOverride: lastLabRuntimeActions, timeOverride: lastLabRuntimeSeconds, adaptiveGuide: lastLabAdaptiveGuide,
                 examMode: lastLabExam);

@@ -12,9 +12,10 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private static readonly Brush RecoveryWash = LivePalette.Paint("#CC100C19", "#CFD6CCE7");
         private readonly HashSet<string> typingRecoveryKeys = new HashSet<string>();
-        private Grid typingRecoveryLayer;
+        private ContentControl typingRecoveryAnchor;
+        private FrameworkElement typingRecoveryLayer;
+        private LiveArcadeRail recoveryRail;
         private TextBlock recoveryStatus;
         private TypingRecoveryGauge recoveryGauge;
         private DispatcherTimer recoveryFrames;
@@ -34,9 +35,9 @@ namespace TouchTypingStudio
             {
                 int seconds = TypingErrorPauseSeconds;
                 string duration = seconds == 0 ? "выкл." : seconds + " с";
-                button.Content = "Гантель · " + duration + " ▾";
+                button.Content = "Усложнение · " + duration + " ▾";
                 button.ToolTip = "Пауза после ошибки · " + duration;
-                AutomationProperties.SetName(button, "Гантель. " + button.ToolTip);
+                AutomationProperties.SetName(button, "Усложнение. " + button.ToolTip);
             };
             menu.Closed += delegate { if (active && !paused && practiceBody != null) practiceBody.Focus(); };
             button.Click += delegate
@@ -45,7 +46,7 @@ namespace TouchTypingStudio
                 for (int seconds = 0; seconds <= TypingErrorPauseMax; seconds++)
                 {
                     int duration = seconds;
-                    string label = duration == 0 ? "Выключить паузу" : duration + " с";
+                    string label = duration == 0 ? "Выключить усложнение" : duration + " с";
                     var item = new MenuItem { Header = label,
                         InputGestureText = duration == TypingErrorPauseSeconds ? "✓" : "" };
                     item.Click += delegate { SaveTypingErrorPause(duration); refresh(); };
@@ -69,7 +70,7 @@ namespace TouchTypingStudio
 
         private void UpdateTypingRecovery()
         {
-            if (!InTypingRecovery || practiceSurface == null)
+            if (!InTypingRecovery || typingRecoveryAnchor == null)
             {
                 DismissTypingRecovery();
                 return;
@@ -93,40 +94,40 @@ namespace TouchTypingStudio
 
         private void BuildTypingRecovery()
         {
-            typingRecoveryLayer = new Grid { Background = RecoveryWash, Focusable = true };
-            AutomationProperties.SetAutomationId(typingRecoveryLayer, "TypingErrorPause");
-            AutomationProperties.SetName(typingRecoveryLayer, "Пауза после ошибки. Esc — меню паузы.");
-            var content = Stack();
-            var title = ReferenceLabel("Пауза после ошибки", 22, ReferenceText, true);
-            title.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(title);
-            recoveryGauge = new TypingRecoveryGauge { Margin = new Thickness(0, 11, 0, 11) };
-            content.Children.Add(recoveryGauge);
-            recoveryStatus = ReferenceLabel("", 16, ReferenceMuted, true);
-            recoveryStatus.HorizontalAlignment = HorizontalAlignment.Center;
+            var row = new Grid { Focusable = true };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) });
+            typingRecoveryLayer = row;
+            AutomationProperties.SetAutomationId(row, "TypingErrorPause");
+            AutomationProperties.SetName(row, "Усложнение после ошибки. Esc — меню паузы.");
+            recoveryGauge = new TypingRecoveryGauge();
+            row.Children.Add(recoveryGauge);
+
+            var copy = Stack();
+            copy.VerticalAlignment = VerticalAlignment.Center;
+            copy.Margin = new Thickness(10, 0, 10, 0);
+            copy.Children.Add(ReferenceLabel("Усложнение", 20, ReferenceText, true));
+            copy.Children.Add(ReferenceLabel("После отсчёта введите нужный знак", 13, ReferenceMuted, false));
+            Grid.SetColumn(copy, 1);
+            row.Children.Add(copy);
+
+            var countdown = Stack();
+            countdown.VerticalAlignment = VerticalAlignment.Center;
+            recoveryStatus = ReferenceLabel("", 25, LiveArcadeStyle.Amber, true);
+            recoveryStatus.FontFamily = LiveArcadeStyle.Mono;
+            recoveryStatus.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(recoveryStatus, "TypingRecoveryCountdown");
             AutomationProperties.SetLiveSetting(recoveryStatus, AutomationLiveSetting.Polite);
-            content.Children.Add(recoveryStatus);
-
-            var resume = Stack(true);
-            resume.HorizontalAlignment = HorizontalAlignment.Center;
-            resume.Margin = new Thickness(0, 12, 0, 10);
-            var repeat = ReferenceLabel("Затем введите нужный знак", 13, ReferenceMuted, false);
-            repeat.VerticalAlignment = VerticalAlignment.Center;
-            resume.Children.Add(repeat);
-            content.Children.Add(resume);
-            var escape = ReferenceLabel("Esc — меню паузы", 12, ReferenceMuted, false);
-            escape.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(escape);
-
-            var panel = ReferenceLessonPanel(content, new Thickness(26, 20, 26, 20), 15);
-            panel.Width = 306;
-            panel.HorizontalAlignment = HorizontalAlignment.Center;
-            panel.VerticalAlignment = VerticalAlignment.Center;
-            typingRecoveryLayer.Children.Add(panel);
-            practiceBody.IsEnabled = false;
-            practiceSurface.Children.Add(typingRecoveryLayer);
-            typingRecoveryLayer.Focus();
+            countdown.Children.Add(recoveryStatus);
+            recoveryRail = new LiveArcadeRail { Tint = LiveArcadeStyle.Amber, Height = 4,
+                Segments = Math.Max(1, recoveryDuration / 1000), Margin = new Thickness(9, 3, 9, 0) };
+            countdown.Children.Add(recoveryRail);
+            Grid.SetColumn(countdown, 2);
+            row.Children.Add(countdown);
+            typingRecoveryAnchor.Content = row;
+            typingRecoveryAnchor.Visibility = Visibility.Visible;
+            row.Focus();
             if (recoveryFrames == null)
             {
                 recoveryFrames = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(32) };
@@ -146,42 +147,45 @@ namespace TouchTypingStudio
                 if (typingRecoveryLayer.Visibility != Visibility.Collapsed)
                 {
                     typingRecoveryLayer.Visibility = Visibility.Collapsed;
+                    typingRecoveryAnchor.Visibility = Visibility.Collapsed;
                     typingRecoveryReady.Visibility = Visibility.Visible;
-                    practiceBody.IsEnabled = true;
                     practiceBody.Focus();
                     var readyPeer = UIElementAutomationPeer.FromElement(typingRecoveryReady);
                     if (readyPeer != null) readyPeer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
                 }
                 return;
             }
-            string label = "Осталось " + seconds + " с";
-            if (recoveryStatus.Text != label)
+            string number = seconds.ToString();
+            if (recoveryStatus.Text != number)
             {
-                recoveryStatus.Text = label;
+                recoveryStatus.Text = number;
+                AutomationProperties.SetName(recoveryStatus, "Осталось " + seconds + " с");
                 var peer = UIElementAutomationPeer.FromElement(recoveryStatus);
                 if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }
-            bool animate = SystemParameters.ClientAreaAnimation;
-            double shown = animate ? remaining : seconds * 1000d;
-            double progress = Math.Max(0, 1 - shown / recoveryDuration);
-            double lift = animate ? 10 * Math.Pow(Math.Sin(Math.PI * (recoveryDuration - remaining) / 1000), 2) : 0;
-            recoveryGauge.Set(progress, lift);
+            bool animate = LiveArcadeStyle.AnimationEnabled;
+            double remainingFraction = Math.Min(1, (animate ? remaining : seconds * 1000d) / Math.Max(1, recoveryDuration));
+            if (recoveryRail.Progress != remainingFraction)
+            {
+                recoveryRail.Progress = remainingFraction;
+                recoveryRail.InvalidateVisual();
+            }
+            double elapsed = (recoveryDuration - remaining) / 1000;
+            recoveryGauge.Set(animate ? elapsed : 0, animate);
         }
 
         private void DismissTypingRecovery()
         {
             if (typingRecoveryLayer == null) return;
             recoveryFrames.Stop();
-            practiceSurface.Children.Remove(typingRecoveryLayer);
+            typingRecoveryAnchor.Content = null;
+            typingRecoveryAnchor.Visibility = Visibility.Collapsed;
             typingRecoveryLayer = null;
             recoveryStatus = null;
             typingRecoveryReady.Visibility = Visibility.Collapsed;
             recoveryGauge = null;
-            if (!paused)
-            {
-                practiceBody.IsEnabled = true;
-                if (active) practiceBody.Focus();
-            }
+            recoveryRail = null;
+            if (!paused && active) practiceBody.Focus();
         }
 
         private bool SuppressTypingRecoveryRepeat(string key, bool repeat)
@@ -206,56 +210,58 @@ namespace TouchTypingStudio
 
     internal sealed class TypingRecoveryGauge : FrameworkElement
     {
-        private static readonly Brush Track = LivePalette.Paint("#413451", "#E2D9EF");
-        private static readonly Brush Plate = LivePalette.Paint("#584273", "#D8C6F0");
-        private static readonly Brush End = LivePalette.Paint("#A87FE1", "#7448A6");
-        private static readonly Brush Accent = LivePalette.Paint("#D1A5FF", "#6233A0");
-        private double progress, lift;
+        private static readonly Brush LightFacet = LivePalette.Paint("#FFF2BE", "#815015");
+        private static readonly Brush DarkFacet = LivePalette.Paint("#B97636", "#AE6A24");
+        private static readonly string[] Crystal =
+        {
+            ".......hh.", ".....hhhhd", "....haaadd", "...haaaadd",
+            "..haaaad..", ".haaaad...", ".haaad....", "..aad.....",
+            "..ad......"
+        };
+        private int frame;
+        private bool moving;
 
         internal TypingRecoveryGauge()
         {
-            Width = Height = 104;
+            Width = 62;
+            Height = 58;
             HorizontalAlignment = HorizontalAlignment.Center;
+            VerticalAlignment = VerticalAlignment.Center;
+            IsHitTestVisible = false;
         }
 
-        internal void Set(double value, double raised)
+        internal void Set(double elapsed, bool animated)
         {
-            if (progress == value && lift == raised) return;
-            progress = value;
-            lift = raised;
+            int next = animated ? Math.Max(0, (int)Math.Floor(elapsed * 12)) : 0;
+            if (frame == next && moving == animated) return;
+            frame = next;
+            moving = animated;
             InvalidateVisual();
         }
 
-        private static Pen RoundPen(Brush brush, double width)
-        { return new Pen(brush, width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }; }
-
         protected override void OnRender(DrawingContext dc)
         {
-            var center = new Point(RenderSize.Width / 2, RenderSize.Height / 2);
-            const double radius = 47;
-            dc.DrawEllipse(null, new Pen(Track, 3), center, radius, radius);
-            var accent = RoundPen(Accent, 3);
-            if (progress == 1) dc.DrawEllipse(null, accent, center, radius, radius);
-            else if (progress > 0)
-            {
-                double angle = Math.PI * 2 * progress;
-                var arc = new StreamGeometry();
-                using (var path = arc.Open())
+            const int pixel = 4;
+            int lift = moving ? (int)Math.Round(Math.Sin(frame * .37) * 3) : 0;
+            int left = (int)Math.Round((ActualWidth - Crystal[0].Length * pixel) / 2);
+            int top = (int)Math.Round((ActualHeight - Crystal.Length * pixel) / 2) + lift;
+            var gold = SystemParameters.HighContrast ? SystemColors.HighlightBrush : LiveArcadeStyle.Amber;
+            for (int y = 0; y < Crystal.Length; y++)
+                for (int x = 0; x < Crystal[y].Length; x++)
                 {
-                    path.BeginFigure(new Point(center.X, center.Y - radius), false, false);
-                    path.ArcTo(new Point(center.X + Math.Sin(angle) * radius, center.Y - Math.Cos(angle) * radius),
-                        new Size(radius, radius), 0, progress > .5, SweepDirection.Clockwise, true, false);
+                    char facet = Crystal[y][x];
+                    if (facet == '.') continue;
+                    Brush tint = SystemParameters.HighContrast || facet == 'a' ? gold : facet == 'h' ? LightFacet : DarkFacet;
+                    dc.DrawRectangle(tint, null, new Rect(left + x * pixel, top + y * pixel, pixel, pixel));
                 }
-                arc.Freeze();
-                dc.DrawGeometry(null, accent, arc);
+            if (!moving) return;
+            for (int i = 0; i < 4; i++)
+            {
+                int pulse = (frame + i * 3) % 10;
+                dc.PushOpacity(.65 * (1 - pulse / 10.0));
+                dc.DrawRectangle(gold, null, new Rect(3 + 15 * i, 49 - pulse * 2, 4, 4));
+                dc.Pop();
             }
-            double x = center.X, y = center.Y - lift;
-            dc.DrawLine(RoundPen(Accent, 6), new Point(x - 20, y), new Point(x + 20, y));
-            dc.DrawLine(RoundPen(Plate, 6), new Point(x - 26, y - 6), new Point(x - 26, y + 6));
-            dc.DrawLine(RoundPen(Plate, 6), new Point(x + 26, y - 6), new Point(x + 26, y + 6));
-            var end = RoundPen(progress == 1 ? Accent : End, 9);
-            dc.DrawLine(end, new Point(x - 18, y - 10), new Point(x - 18, y + 10));
-            dc.DrawLine(end, new Point(x + 18, y - 10), new Point(x + 18, y + 10));
         }
     }
 }

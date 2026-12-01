@@ -191,6 +191,8 @@ internal sealed partial class PracticeService
         var route = InterleavePreset(selection, quota, random, rotationScope);
         run = new ShortcutRun(route, 0, false, false, route.Length, () => profile.ShortcutHistory,
             random: random, preset: preset.Id, presetTitle: preset.Title, examMode: Flag(message, "examMode"));
+        shortcutReplay = new ShortcutReplayRecord { Preset = preset.Id, Limit = run.Limit,
+            Repetitions = Number(message, "repetitions", DefaultPresetRepetitions), ExamMode = run.ExamMode };
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();
     }
