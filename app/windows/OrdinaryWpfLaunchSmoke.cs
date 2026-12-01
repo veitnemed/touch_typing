@@ -483,7 +483,13 @@ internal static partial class LiveUiSmoke
                     sawRightFile = true;
                 if (scene.HelpText.StartsWith("Активна левая область.") && namedNewFile && scene.HelpText.Contains("main.py"))
                     sawLeftSource = true;
-                if (scene.ItemStatus.StartsWith("editor:quick-open:") && text.Length > 0)
+                if (scene.ItemStatus.StartsWith("editor:quick-open:") && prompt.EndsWith("из списка недавних", StringComparison.Ordinal))
+                {
+                    Check(scene.HelpText.StartsWith("Недавние проекты.", StringComparison.Ordinal) &&
+                          scene.HelpText.Contains("Выбрано: symbol-lab.") && scene.HelpText.Contains("notes-app"),
+                        "the recent-project list contains alternatives and selects the recorded project");
+                }
+                else if (scene.ItemStatus.StartsWith("editor:quick-open:") && text.Length > 0)
                 {
                     sawFolderPicker = true;
                     Check(scene.HelpText.Contains(text), "requested project is visible along with other folders");
