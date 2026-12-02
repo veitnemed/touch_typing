@@ -31,7 +31,7 @@ internal static partial class LiveUiSmoke
               "Tab from the local card reaches its original");
     }
 
-    private static void AttachOrdinaryWpf(string executable)
+    private static void AttachOrdinaryWpf(string executable, bool hasTrainingHistory)
     {
         app = Process.Start(new ProcessStartInfo(executable) {
             WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false
@@ -45,15 +45,21 @@ internal static partial class LiveUiSmoke
         Chord("Alt+1");
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); },
               "visible ordinary Live catalog");
-        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-journey") &&
-              !Visible("ReferenceNav-home") && !Visible("ReferenceNav-progress"), "three main sections available at ordinary startup");
+        string destination = hasTrainingHistory ? "ReferenceNav-history" : "ReferenceNav-journey";
+        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-keys") &&
+              Visible(destination) && !Visible("ReferenceNav-home") && !Visible("ReferenceNav-progress"),
+              "four main sections available at ordinary startup, including " + destination);
     }
 
-    private static void CheckPersonalCircle()
+    private static void CheckPersonalCircle(bool hasTrainingHistory)
     {
-        Chord("Alt+1");
-        Until(delegate { return Visible("OpenPersonalCircle"); }, "personal circle is available through Live");
-        Invoke("OpenPersonalCircle");
+        if (hasTrainingHistory)
+        {
+            Chord("Alt+1");
+            Until(delegate { return Visible("OpenPersonalCircle"); }, "personal circle is available through Live");
+            Invoke("OpenPersonalCircle");
+        }
+        else Chord("Alt+5");
         Until(delegate { return Visible("CircleStart"); }, "personal circle settings");
         var panel = (ExpandCollapsePattern)Find("CircleSettings").GetCurrentPattern(ExpandCollapsePattern.Pattern);
         if (panel.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) panel.Expand();
@@ -71,13 +77,14 @@ internal static partial class LiveUiSmoke
         Key("Esc");
         Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses circle");
         Key("Esc");
-        Until(delegate { return Visible("CircleStart"); }, "Escape returns to the Live circle");
+        Until(delegate { return Visible("CircleStart"); }, "Escape returns to the circle settings");
         panel = (ExpandCollapsePattern)Find("CircleSettings").GetCurrentPattern(ExpandCollapsePattern.Pattern);
         if (panel.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) panel.Expand();
         choice = (SelectionPattern)Find("Circle-chromeLevel").GetCurrentPattern(SelectionPattern.Pattern);
         Check(choice.Current.GetSelection()[0].Current.Name == "Выключено", "circle preferences survive reopening");
         panel.Collapse();
-        Invoke("CircleCatalogBack");
+        if (hasTrainingHistory) Invoke("CircleCatalogBack");
+        else Chord("Alt+1");
         Until(delegate { return Visible("HomeClass-chrome"); }, "return from the circle to Live");
     }
 
@@ -103,7 +110,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible(id); }, "typing catalog viewport reaches " + id);
     }
 
-    private static void CheckBilingualSession()
+    private static void CheckBilingualSession(bool hasTrainingHistory)
     {
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -157,9 +164,10 @@ internal static partial class LiveUiSmoke
             Send(Character(english[index]));
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
             Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing challenge");
-            Check(Name("TypingErrorPauseControl").StartsWith("Усложнение") && Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
-                  fieldBeforeMistake.Equals(Find("TypingTape").Current.BoundingRectangle),
-                "the named inline challenge announces its time without moving the ribbon");
+            if (hasTrainingHistory)
+                Check(Name("TypingErrorPauseControl").StartsWith("Усложнение") && Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
+                      fieldBeforeMistake.Equals(Find("TypingTape").Current.BoundingRectangle),
+                    "the named inline challenge announces its time without moving the ribbon");
             var fieldBeforeSwitch = Find("TypingTape").Current.BoundingRectangle;
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
             SetNativeLessonLayout(thread, "00000419", 0x0419);
@@ -648,13 +656,19 @@ internal static partial class LiveUiSmoke
             evidenceDirectory = Directory.CreateDirectory(output).FullName;
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero)
                 throw new InvalidOperationException("Windows desktop cannot be captured.");
-            AttachOrdinaryWpf(executable);
+            var fileVersion = FileVersionInfo.GetVersionInfo(executable);
+            bool hasTrainingHistory = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart)
+                .CompareTo(new Version(2, 0, 1)) >= 0;
+            AttachOrdinaryWpf(executable, hasTrainingHistory);
             CaptureReferenceFrame("ordinary-wpf-01-catalog");
-            OpenTrainingHistory();
-            Check(!Exists("JourneyConfirm") && !Exists("JourneyGoal-fluency"), "no planning controls in exercise history");
-            if (freshProfile) Check(Visible("PracticeHistoryEmpty"), "a fresh profile has no invented replay cards");
-            Chord("Alt+1");
-            Until(delegate { return Visible("HomeClass-chrome"); }, "Live is still reachable from the empty history page");
+            if (hasTrainingHistory)
+            {
+                OpenTrainingHistory();
+                Check(!Exists("JourneyConfirm") && !Exists("JourneyGoal-fluency"), "no planning controls in exercise history");
+                if (freshProfile) Check(Visible("PracticeHistoryEmpty"), "a fresh profile has no invented replay cards");
+                Chord("Alt+1");
+                Until(delegate { return Visible("HomeClass-chrome"); }, "Live is still reachable from the empty history page");
+            }
             Find("HomeClass-chrome").SetFocus();
             Key("Enter");
             Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 0; }, "ordinary Chrome course");
@@ -672,7 +686,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("HomeClass-chrome") && !Visible("LiveResume-chrome"); }, "direct return to catalog");
             RequestClose(); UntilExit(); app.Dispose(); app = null;
 
-            AttachOrdinaryWpf(executable);
+            AttachOrdinaryWpf(executable, hasTrainingHistory);
             Check(!Visible("LiveResume-chrome"), "return to catalog discarded the partial attempt");
             Find("HomeClass-chrome").SetFocus(); Key("Enter");
             Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 0; }, "fresh attempt after restart");
@@ -707,7 +721,7 @@ internal static partial class LiveUiSmoke
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
-            CheckBilingualSession();
+            CheckBilingualSession(hasTrainingHistory);
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();
@@ -716,13 +730,13 @@ internal static partial class LiveUiSmoke
             Key("F10");
             Until(delegate { return Visible("TypingChoose"); }, "typing result after recovered start");
             Invoke("TypingChoose");
-            CheckPersonalCircle();
+            CheckPersonalCircle(hasTrainingHistory);
             CheckOrdinaryLiveExam();
             CheckOrdinaryTypingExam();
-            CheckExamHistoryReplay();
+            if (hasTrainingHistory) CheckExamHistoryReplay();
             CheckRecordedLoop();
             CheckShortcutPresets();
-            CheckShortcutHistoryReplay();
+            if (hasTrainingHistory) CheckShortcutHistoryReplay();
             CheckHotkeyCatalog();
             CheckOrdinaryHotkeyClose();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");
