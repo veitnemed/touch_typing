@@ -1191,6 +1191,8 @@ namespace TouchTypingStudio
             var after = state.S("after");
             bool command = state.S("expectedKind") == "command";
             int count = command ? Math.Min(after.Length, state.S("expectedDisplay").Length) : Math.Min(1, after.Length);
+            var targets = state.Items("expectedTargets").ToList();
+            tape.PhysicalTargets = command ? targets.Select(item => item.S("key")).ToArray() : null;
             tape.Update(TapeText(Tail(before, 90)), TapeText(after.Substring(0, count)),
                 TapeText(after.Substring(count, Math.Min(after.Length - count, 90))), !state.B("correct", true), command);
             feedback.Foreground = Dim;
@@ -1209,7 +1211,6 @@ namespace TouchTypingStudio
             feedback.Text = command ? state.S("expectedNote") : showKeys && !showHands ? state.S("handHint") : "";
             sceneLabel.Visibility = Visibility.Collapsed;
             keyHints.Text = "";
-            var targets = state.Items("expectedTargets").ToList();
             AutomationProperties.SetAcceleratorKey(tape, command ?
                 string.Join("+", targets.Select(item => item.S("key"))) : "");
             feedback.ToolTip = feedback.Text;
@@ -1259,12 +1260,13 @@ namespace TouchTypingStudio
                 string[] steps = skill.S("keys").Split(new[] { " → " }, StringSplitOptions.RemoveEmptyEntries);
                 if (state.I("step") + 1 < steps.Length) upcoming = " → " + DisplayLabGesture(steps[state.I("step") + 1]);
             }
+            tape.PhysicalTargets = exam && !revealed ? null : shown.Split('+');
             tape.Update(state.I("solved") + "/" + state.I("limit"), target, upcoming, state.S("feedback") == "error");
             feedback.Foreground = state.S("feedback") == "error" ? Error : Dim;
             feedback.Text = exam ? PracticeExamProgress(state) : state.S("status", "").Length > 0 ? state.S("status") : skill.S("note");
             if (!paused && state.Items("held").Any())
                 feedback.Text += (feedback.Text.Length > 0 ? "   ·   " : "") + "Нажато " +
-                    string.Join(" + ", state.Items("held").Select(item => LiveKeyboard.Title(item.Value())));
+                    string.Join(" + ", state.Items("held").Select(item => ShortcutKeycap.Key(item.Value(), null).Label));
             string scene = SceneText(state.D("verifiedScene").Exists && state.S("status").Length > 0 ?
                 state.D("verifiedScene") : state.D("scene"));
             if (substitute)

@@ -31,6 +31,7 @@ namespace TouchTypingStudio
 
     internal sealed class FocusTape : FrameworkElement
     {
+        private const char WordGap = '\u2003';
         private static readonly Brush Fill = LiveArcadeStyle.Surface;
         private static readonly Brush Ink = LiveArcadeStyle.Ink;
         private static readonly Brush CursorInk = LivePalette.Paint("#211233", "#FFFFFF");
@@ -45,7 +46,6 @@ namespace TouchTypingStudio
         private static readonly Brush LcdInk = Ui.Brush("#182A23");
         private static readonly Brush LcdShade = Ui.Brush("#506547");
         private static readonly Brush LcdGlass = Ui.Brush("#D1DF9B");
-        private static readonly Brush LcdKey = Ui.Brush("#AFCA83");
 
         public void Update(string before, string current, string after, bool error = false, bool command = false)
         {
@@ -61,11 +61,25 @@ namespace TouchTypingStudio
         private string Left = "", Current = "", Right = "";
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
+        internal string[] PhysicalTargets { get; set; }
         internal bool ShortcutLcd { get; set; }
         internal bool TypingRibbon { get; set; }
         internal Brush Accent { get; set; }
         private void AutomationPropertiesText()
-        { System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right); }
+        {
+            System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right);
+            if (Keycaps || IsCommand)
+            {
+                string physical = string.Join(" ", ShortcutKeycap.Parse(Current.Trim('⟦', '⟧'), PhysicalTargets).Select(key => key.Spoken));
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, physical);
+                ToolTip = physical;
+            }
+            else if (TypingRibbon)
+            {
+                ToolTip = null;
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, Current == " " ? "Следующая клавиша — пробел" : "");
+            }
+        }
 
         // This ribbon is rendered directly; without a peer Narrator and native
         // keyboard QA see an empty window where the current target is painted.
@@ -112,14 +126,16 @@ namespace TouchTypingStudio
             if (Keycaps) { DrawKeycaps(dc); return; }
             double center = ActualWidth * (TypingRibbon ? .476 : .5);
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
-            var active = Make(Current, size, CursorInk);
+            // Widen word gaps for display without changing the target or its automation name.
+            var current = TypingRibbon && !IsCommand ? Current.Replace(' ', WordGap) : Current;
+            var active = Make(current, size, CursorInk);
             if (active.Width > center - 20)
             {
                 size *= (center - 20) / active.Width;
-                active = Make(Current, size, CursorInk);
+                active = Make(current, size, CursorInk);
             }
-            var previous = Make(Left, size, Previous);
-            var next = Make(Right, size, Ink);
+            var previous = Make(TypingRibbon ? Left.Replace(' ', WordGap) : Left, size, Previous);
+            var next = Make(TypingRibbon ? Right.Replace(' ', WordGap) : Right, size, Ink);
             // Place all three segments on one baseline even when their glyphs have different bounds.
             double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
             double gutter = ActualWidth >= 400 ? 62 : 12;
@@ -130,58 +146,65 @@ namespace TouchTypingStudio
             dc.PushClip(new RectangleGeometry(new Rect(gutter, 6, ActualWidth - gutter - 10, ActualHeight - 12)));
             double activeWidth = Math.Max(2, active.WidthIncludingTrailingWhitespace);
             double top = baseline - active.Baseline;
-            if (Current.Length > 0)
+            bool commandCaps = IsCommand && TypingRibbon && Current.StartsWith("⟦", StringComparison.Ordinal) &&
+                Current.EndsWith("⟧", StringComparison.Ordinal) && Current != "⟦Действие⟧";
+            if (Current.Length > 0 && !commandCaps)
                 PixelPlate.Fill(dc, new Rect(center - 2, top+1, activeWidth + 4, Math.Max(1,active.Height-2)),
                     Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : color, 2);
             dc.DrawText(previous, new Point(center - previous.WidthIncludingTrailingWhitespace, baseline - previous.Baseline));
-            dc.DrawText(active, new Point(center, baseline - active.Baseline));
+            if (commandCaps)
+                activeWidth = DrawShortcutLine(dc, Current.Substring(1, Current.Length - 2), PhysicalTargets,
+                    new Rect(center, top, activeWidth, active.Height), 23, 44, false, Incorrect) + 3;
+            else dc.DrawText(active, new Point(center, baseline - active.Baseline));
             if (Current == " ")
             {
-                var mark = new Pen(CursorInk, 2);
-                double l = center + activeWidth * .20, r = center + activeWidth * .80, y = baseline - 3;
-                dc.DrawLine(mark,new Point(l,y-5),new Point(l,y));
-                dc.DrawLine(mark,new Point(l,y),new Point(r,y));
-                dc.DrawLine(mark,new Point(r,y),new Point(r,y-5));
+                var mark = new Pen(CursorInk, TypingRibbon ? 3 : 2);
+                double left = center + activeWidth * .20, right = center + activeWidth * .80;
+                double bottom = TypingRibbon ? ActualHeight * .56 : baseline - 3;
+                double depth = TypingRibbon ? size * .18 : 5;
+                dc.DrawLine(mark, new Point(left, bottom - depth), new Point(left, bottom));
+                dc.DrawLine(mark, new Point(left, bottom), new Point(right, bottom));
+                dc.DrawLine(mark, new Point(right, bottom), new Point(right, bottom - depth));
             }
-            dc.DrawText(next, new Point(center + active.WidthIncludingTrailingWhitespace, baseline - next.Baseline));
+            dc.DrawText(next, new Point(center + (commandCaps ? activeWidth : active.WidthIncludingTrailingWhitespace), baseline - next.Baseline));
             dc.Pop();
         }
 
         private void DrawKeycaps(DrawingContext dc)
         {
-            var words = Current.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries).Select(word => word.Trim()).ToArray();
-            if (words.Length == 0) words = new[] { Current };
-            var capInk = ShortcutLcd ? (Incorrect ? LcdGlass : LcdInk) : (Incorrect ? Error : Ink);
-            var caps = words.Select(word => Make(word, 25, capInk)).ToArray();
-            double width = caps.Sum(cap => cap.WidthIncludingTrailingWhitespace + 26) + 24 * (caps.Length - 1);
-            double scale = Math.Min(1, (ActualWidth - 30) / Math.Max(1, width));
-            double left = (ActualWidth - width * scale) / 2;
-            double y = (ActualHeight - 49 * scale) / 2;
-            if (Right.Length > 0) y -= 7;
-            dc.PushTransform(new TranslateTransform(left, y));
+            var area = new Rect(12, 6, ActualWidth - 24, ActualHeight - 12);
+            if (Right.Length > 0) area.Height = Math.Max(1, area.Height - 23);
+            DrawShortcutLine(dc, Current, PhysicalTargets, area, 25, 50, true, Incorrect);
+            if (Right.Length > 0)
+                DrawShortcutLine(dc, Right, null, new Rect(12, area.Bottom, area.Width, 22), 13, 21, true, false);
+        }
+
+        private double DrawShortcutLine(DrawingContext dc, string display, string[] physical, Rect area,
+            double size, double height, bool centered, bool error)
+        {
+            var keys = ShortcutKeycap.Parse(display, physical);
+            if (keys.Count == 0 || area.Width <= 0 || area.Height <= 0) return 0;
+            Brush divider = ShortcutLcd ? LcdInk : SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Ink;
+            var labels = keys.Select(k => Make(k.Label, k.Separator ? size * .72 : size, k.Separator ? divider : k.TextBrush(ShortcutLcd, error))).ToArray();
+            var widths = labels.Select((label, i) => keys[i].Separator ? label.WidthIncludingTrailingWhitespace :
+                Math.Max(height * .85, label.WidthIncludingTrailingWhitespace + size * .92)).ToArray();
+            double gap = Math.Max(3, size * .33);
+            double width = widths.Sum() + gap * (keys.Count - 1);
+            double scale = Math.Min(1, Math.Min(area.Width / width, area.Height / height));
+            double x = centered ? area.X + (area.Width - width * scale) / 2 : area.X;
+            dc.PushTransform(new TranslateTransform(x, area.Y + (area.Height - height * scale) / 2));
             dc.PushTransform(new ScaleTransform(scale, scale));
-            double x = 0;
-            foreach (var cap in caps)
+            x = 0;
+            for (int i = 0; i < keys.Count; i++)
             {
-                double cell = cap.WidthIncludingTrailingWhitespace + 26;
-                if (ShortcutLcd)
-                {
-                    PixelPlate.Fill(dc, new Rect(x + 2, 3, cell, 48), LcdShade, 2);
-                    PixelPlate.Frame(dc, new Rect(x, 0, cell, 48), LcdInk, Incorrect ? LcdInk : LcdKey, 2, 2);
-                }
-                else dc.DrawRectangle(Incorrect ? Fill : LiveArcadeStyle.Field,
-                    new Pen(Incorrect ? Error : Accent ?? LiveArcadeStyle.Violet, 1), new Rect(x, 0, cell, 48));
-                dc.DrawText(cap, new Point(x + 13, (47 - cap.Height) / 2));
-                x += cell;
-                if (x < width) dc.DrawText(Make("+", 16, ShortcutLcd ? LcdInk : Previous), new Point(x + 7, 13));
-                x += 24;
+                var label = labels[i];
+                if (!keys[i].Separator) keys[i].DrawFace(dc, new Rect(x, 0, widths[i], height), ShortcutLcd, error);
+                dc.DrawText(label, new Point(x + (widths[i] - label.WidthIncludingTrailingWhitespace) / 2,
+                    (height - label.Height) / 2 - (keys[i].Separator ? 0 : 1)));
+                x += widths[i] + gap;
             }
             dc.Pop(); dc.Pop();
-            if (Right.Length > 0)
-            {
-                var next = Make(Right.Trim(), 13, ShortcutLcd ? LcdInk : Previous);
-                dc.DrawText(next, new Point(Math.Max(3, (ActualWidth - next.Width) / 2), Math.Min(ActualHeight - next.Height, y + 53 * scale)));
-            }
+            return width * scale;
         }
 
         private FormattedText Make(string value, double size, Brush brush)

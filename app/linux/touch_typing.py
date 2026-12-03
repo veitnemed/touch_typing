@@ -24,7 +24,7 @@ from platform_linux import (
 )
 from lab_view import DesktopView
 from visuals import (ArcadeFeedback, ArcadeMeter, HandView, PracticeLine, TypingRecoveryGauge,
-                     arcade_icon, arcade_stage, series_chart)
+                     arcade_icon, arcade_stage, series_chart, shortcut_cap)
 
 
 _reference_fonts_loaded = False
@@ -2339,30 +2339,38 @@ class Studio(Gtk.Application):
         self.detail.set_visible(bool(skill["note"]))
         clear(self.tiles)
         actions = guide["steps"][min(step, len(guide["steps"]) - 1)] if guide and guide["steps"] else []
+
+        def append_chord(parts):
+            keys = [item["key"] if item["key"] in MODIFIERS else item["token"] for item in parts]
+            if any(needs_fn(item["token"], self.library) for item in parts):
+                keys.insert(0, "Fn")
+            for index, key in enumerate(keys):
+                if index:
+                    self.tiles.append(text("+", "plus"))
+                self.tiles.append(shortcut_cap(key))
+
         if waiting:
             self.tiles.append(text("Ожидание разрешения…", "ready-line"))
         elif self.state.get("examMode") and not self.state.get("examHint"):
-            self.tiles.append(text("Нажмите по памяти", "keytile"))
+            self.tiles.append(text("Нажмите по памяти", "ready-line"))
         elif skill["action"] in ("layout", "layout-back") and self.state["activity"] != "layout-after":
-            self.tiles.append(text("A", "keytile"))
+            self.tiles.append(shortcut_cap("A"))
             actions = [{"token": "A", "key": "A", "finger": 0}]
         elif skill["action"] in ("layout", "layout-back") and not actions:
-            self.tiles.append(text("Системная раскладка", "keytile"))
+            self.tiles.append(text("Системная раскладка", "ready-line"))
         elif skill["action"] == "reboot":
-            self.tiles.append(text("reboot", "keytile"))
-            self.tiles.append(text("Enter", "keytile"))
+            self.tiles.append(shortcut_cap("reboot"))
+            self.tiles.append(text("→", "plus"))
+            self.tiles.append(shortcut_cap("Enter"))
         elif blind:
-            self.tiles.append(text("Нажмите по памяти", "keytile"))
+            self.tiles.append(text("Нажмите по памяти", "ready-line"))
         elif skill["character"]:
-            self.tiles.append(text(skill["character"], "keytile"))
+            self.tiles.append(shortcut_cap(skill["character"]))
         else:
-            if any(needs_fn(item["token"], self.library) for item in actions):
-                self.tiles.append(text("Fn", "keytile"))
-                self.tiles.append(text("+", "plus"))
-            for index, item in enumerate(actions):
-                if index:
-                    self.tiles.append(text("+", "plus"))
-                self.tiles.append(text(key_label(item["key"] if item["key"] in MODIFIERS else item["token"]), "keytile"))
+            append_chord(actions)
+            if guide and step + 1 < len(guide["steps"]):
+                self.tiles.append(text("→", "plus"))
+                append_chord(guide["steps"][step + 1])
         targets = {} if blind or waiting else {item["key"]: item["finger"] for item in actions}
         hints = "   ·   ".join(f'{key_label(item["key"])} — {FINGERS[item["finger"]]}' for item in actions
                              if item["key"] in targets and 0 <= item["finger"] < len(FINGERS))
@@ -3928,8 +3936,10 @@ class Studio(Gtk.Application):
         self.typing_counter.set_label(f'{done}/{state["progressTotal"]}' if finite else f"Набрано: {done}")
         self.typing_counter.set_visible(True)
         command = state.get("expectedKind") == "command"
+        token = state.get("expectedDisplay", "") if command else ""
+        command_keys = [item["key"] for item in state.get("expectedTargets", ())] if token else ()
         self.typing_text.update(state["before"], state["after"], state["correct"],
-                                state.get("expectedDisplay", "") if command else "", tone=self.typing_arcade.tone)
+                                token, tone=self.typing_arcade.tone, command_keys=command_keys)
         timer = self.clock_text(state["seconds"])
         if state["timeLimit"]:
             timer += " / " + self.clock_text(state["timeLimit"])
@@ -4625,6 +4635,15 @@ class Studio(Gtk.Application):
         try:
             assert self.mode == "shortcuts" and "Вставить в терминал" in self.prompt.get_label()
             self.toggle_shortcut()
+            keycaps = {}
+            tile = self.tiles.get_first_child()
+            while tile:
+                label = tile.get_child() if isinstance(tile, Gtk.Overlay) else tile
+                if label.has_css_class("keytile"):
+                    keycaps[label.get_label()] = label
+                tile = tile.get_next_sibling()
+            assert set(keycaps) == {"Ctrl", "Shift", "V"}
+            assert keycaps["Ctrl"].has_css_class("cap-right") and keycaps["Shift"].has_css_class("cap-left")
             for key, pressed in (("RCtrl", True), ("LShift", True), ("V", True),
                                  ("V", False), ("LShift", False), ("RCtrl", False)):
                 self.send_shortcut_key(key, pressed, "v" if key == "V" else "")

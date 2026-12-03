@@ -1659,11 +1659,20 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
 .arcade-window.reference-light .lesson-page .lesson-timer {
   background: #ece2f8; color: @light_ink; border-color: @arcade_day_edge;
 }
-.arcade-window .lesson-page .command-practice .keytile {
-  background: #3a2a57; color: @arcade_text; border-color: #65518d; border-radius: 2px;
-}
+.arcade-window .lesson-page .command-practice .keytile,
 .arcade-window.reference-light .lesson-page .command-practice .keytile {
-  background: #eae0f8; color: @arcade_day_violet; border-color: @arcade_day_edge;
+  min-width: 24px; min-height: 28px; padding: 3px 9px;
+  background: #ded5f5; color: #191728; border: 2px solid #463b59; border-bottom-width: 5px;
+  border-radius: 5px; box-shadow: inset 0 2px rgba(255,255,255,.55);
+}
+.arcade-window .lesson-page .command-practice .keytile.cap-left { background: #8ed4ff; }
+.arcade-window .lesson-page .command-practice .keytile.cap-right { background: #ffc580; }
+.shortcut-side-notch { background: #191728; }
+.arcade-window .lesson-page .command-practice .plus {
+  color: #e0d1ee;
+}
+.arcade-window.reference-light .lesson-page .command-practice .plus {
+  color: #584768;
 }
 .arcade-window .lesson-page .key-deck .cap { border-radius: 2px; }
 .arcade-window .arcade-meter trough,
@@ -1789,11 +1798,16 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
   box-shadow: inset 0 0 0 2px #182a23; padding: 5px 8px;
 }
 .arcade-window .lesson-page .command-practice.shortcut-lcd .keytile {
-  background: #afca83; color: #182a23; border: 2px solid #182a23; border-radius: 2px;
-  box-shadow: 2px 3px #506547; font-family: "Pixelify Sans", monospace;
+  background: #afca83; color: #182a23; border-color: #243629; border-radius: 3px;
+  box-shadow: inset 0 2px rgba(243,244,197,.45); font-family: "Pixelify Sans", monospace;
 }
+.arcade-window .lesson-page .command-practice.shortcut-lcd .keytile.cap-left { background: #d1df9b; }
+.arcade-window .lesson-page .command-practice.shortcut-lcd .keytile.cap-right {
+  background: #38533e; color: #f3f4c5;
+}
+.shortcut-lcd .shortcut-side-notch.cap-right { background: #f3f4c5; }
 .arcade-window .lesson-page .command-practice.shortcut-lcd .lcd-miss .keytile {
-  background: #182a23; color: #d1df9b;
+  border-color: #182a23;
 }
 .arcade-window .lesson-page .command-practice.shortcut-lcd .plus,
 .arcade-window .lesson-page .command-practice.shortcut-lcd .ready-line {

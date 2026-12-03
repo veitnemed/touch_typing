@@ -96,11 +96,8 @@ namespace TouchTypingStudio
                 for (int i = 0; i < keys.Length; i++)
                 {
                     if (i > 0) labKeys.Inlines.Add(new Run(" + "));
-                    var chip = new Border { Child = ReferenceLabel(folderSelection ? shown : LessonCap(keys[i]), 17, ReferenceText, true),
-                        ToolTip = InLiveExam ? null : folderSelection ? "Стрелки вверх и вниз" : ArrowName(keys[i]) ?? EditorPhysicalLabel(keys[i]),
-                        Padding = new Thickness(9, 2, 9, 2), CornerRadius = new CornerRadius(2),
-                        BorderThickness = new Thickness(1), BorderBrush = LivePalette.Paint("#678C82", "#83AB9C"),
-                        Background = ReferencePrimary };
+                    var chip = new ShortcutLessonKey(ShortcutKeycap.Key(folderSelection ? shown : LessonCap(keys[i]), null));
+                    chip.ToolTip = InLiveExam ? null : folderSelection ? "Стрелки вверх и вниз" : ArrowName(keys[i]) ?? EditorPhysicalLabel(keys[i]);
                     labKeys.Inlines.Add(new InlineUIContainer(chip) { BaselineAlignment = BaselineAlignment.Center });
                 }
             }

@@ -1,6 +1,7 @@
 """Check actual GTK controls, physical answers, and failure/restart in non-Live exams."""
 
 from test_typing_mixed_native import NativeMixed, out
+from gi.repository import Gtk
 
 
 class ExamWindow(NativeMixed):
@@ -32,7 +33,9 @@ class ExamWindow(NativeMixed):
             assert self.state["guide"] is None
             yield from self.miss_step("Q", hints_used)
             if hints_used < 2:
-                assert self.tiles.get_first_child().get_label() != "Нажмите по памяти"
+                prompt = self.tiles.get_first_child()
+                label = prompt.get_child() if isinstance(prompt, Gtk.Overlay) else prompt
+                assert label.get_label() != "Нажмите по памяти"
                 chord = "+".join(key["key"] for key in self.state["guide"]["steps"][0])
                 yield from self.chord(chord)
                 assert self.state["solved"] == hints_used + 1

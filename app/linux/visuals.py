@@ -7,7 +7,7 @@ from pathlib import Path
 
 import cairo
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
-from platform_linux import FINGERS, ROOT
+from platform_linux import FINGERS, MODIFIERS, ROOT, key_label
 
 def color(ctx, value, alpha=1):
     ctx.set_source_rgba(*(int(value[start:start + 2], 16) / 255 for start in (1, 3, 5)), alpha)
@@ -25,6 +25,40 @@ def arcade_phase(fraction):
 
 def pixel_rect(snapshot, ink, x, y, width, height):
     snapshot.append_color(ink, Graphene.Rect().init(round(x), round(y), width, height))
+
+
+def shortcut_cap_labels(key):
+    if key in MODIFIERS:
+        family = key[1:]
+        side = "left" if key[0] == "L" else "right"
+        return key_label(family), ("Левый " if side == "left" else "Правый ") + family, side
+    label = key_label(key)
+    return label, label, "neutral"
+
+
+def shortcut_cap(key):
+    label, spoken, side = shortcut_cap_labels(key)
+    cap = Gtk.Label(label=label)
+    cap.add_css_class("keytile")
+    cap.add_css_class("cap-" + side)
+    cap.update_property([Gtk.AccessibleProperty.LABEL], [spoken])
+    if side == "neutral":
+        return cap
+
+    cap.set_tooltip_text(spoken)
+    notch = Gtk.Box(accessible_role=Gtk.AccessibleRole.PRESENTATION)
+    notch.add_css_class("shortcut-side-notch")
+    notch.add_css_class("cap-" + side)
+    notch.set_can_target(False)
+    notch.set_size_request(7, 2)
+    notch.set_valign(Gtk.Align.START)
+    notch.set_halign(Gtk.Align.START if side == "left" else Gtk.Align.END)
+    notch.set_margin_top(5)
+    notch.set_margin_start(6)
+    notch.set_margin_end(6)
+    marked_cap = Gtk.Overlay(child=cap)
+    marked_cap.add_overlay(notch)
+    return marked_cap
 
 
 @lru_cache(maxsize=4)
@@ -430,6 +464,7 @@ def rgba(value):
 class PracticeLine(Gtk.Widget):
     """A clipped text stream with a fixed insertion point."""
     __gtype_name__ = "TouchTypingPracticeLine"
+    WORD_GAP = "\u2003"
 
     def __init__(self):
         super().__init__()
@@ -439,21 +474,66 @@ class PracticeLine(Gtk.Widget):
         self.after = ""
         self.correct = True
         self.command = ""
+        self.command_keys = ()
         self.tone = 0
         self.placeholder = "Пробел или Enter — начать набор"
 
-    def update(self, before, after, correct, command="", *, tone=0):
-        values = (before[-160:], after[:160], correct, command, tone)
-        if values != (self.before, self.after, self.correct, self.command, self.tone):
-            self.before, self.after, self.correct, self.command, self.tone = values
-            self.update_property([Gtk.AccessibleProperty.LABEL], [
-                ("Сочетание: " + command.strip("⟦⟧")) if command else
-                "Следующий символ — " + self.printable(self.after[:1], current=True)])
+    def update(self, before, after, correct, command="", *, tone=0, command_keys=()):
+        values = (before[-160:], after[:160], correct, command, tone, tuple(command_keys))
+        if values != (self.before, self.after, self.correct, self.command, self.tone, self.command_keys):
+            self.before, self.after, self.correct, self.command, self.tone, self.command_keys = values
+            current = self.after[:1]
+            if command:
+                spoken = " + ".join(shortcut_cap_labels(key)[1] for key in self.command_keys)
+                label = "Сочетание: " + (spoken or command.strip("⟦⟧"))
+            elif current == " ":
+                label = "Следующая клавиша — пробел"
+            else:
+                label = "Следующий символ — " + self.printable(current)
+            self.update_property([Gtk.AccessibleProperty.LABEL], [label])
             self.queue_draw()
 
     @staticmethod
-    def printable(value, current=False):
+    def printable(value):
         return value.replace("\n", "↵").replace("\t", "⇥")
+
+    def snapshot_command(self, snapshot, pivot, width, height, font, draw, light):
+        before = self.layout(self.printable(self.before).replace(" ", self.WORD_GAP), font)
+        w, h = before.get_pixel_size()
+        draw(before, pivot - w - 4, (height - h) / 2, "#66577d" if light else "#ad9dc3")
+        command_font = font.copy()
+        command_font.set_absolute_size(22 * Pango.SCALE)
+        tokens = [shortcut_cap_labels(key) for key in self.command_keys]
+        labels = [self.layout(token[0], command_font) for token in tokens]
+        plus = self.layout("+", command_font)
+        separator = plus.get_pixel_size()[0] + 8
+        sizes = [max(35, label.get_pixel_size()[0] + 18) for label in labels]
+        total = sum(sizes) + separator * (len(sizes) - 1)
+        scale = min(1., (width - pivot - 6) / max(total, 1))
+        ink = "#191728"
+        border = rgba("#e84d76" if not self.correct else "#463b59")
+        colors = {"left": "#8ed4ff", "right": "#ffc580", "neutral": "#ded5f5"}
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(pivot, (height - 43 * scale) / 2))
+        snapshot.scale(scale, scale)
+        x = 0
+        for i, ((_, _, side), label, cap_width) in enumerate(zip(tokens, labels, sizes)):
+            if i:
+                w, h = plus.get_pixel_size()
+                draw(plus, x + (separator - w) / 2, (38 - h) / 2, "#584768" if light else "#d2c2e0")
+                x += separator
+            pixel_rect(snapshot, border, x, 0, cap_width, 42)
+            pixel_rect(snapshot, rgba(colors[side]), x + 2, 2, cap_width - 4, 35)
+            if side != "neutral":
+                pixel_rect(snapshot, rgba(ink), x + (4 if side == "left" else cap_width - 11), 4, 7, 3)
+            w, h = label.get_pixel_size()
+            draw(label, x + (cap_width - w) / 2, (38 - h) / 2, ink)
+            x += cap_width
+        snapshot.restore()
+        tail = self.printable(self.after[len(self.command):]).replace(" ", self.WORD_GAP)
+        following = self.layout(tail, font)
+        draw(following, pivot + total * scale + 7, (height - following.get_pixel_size()[1]) / 2,
+             "#2c2042" if light else "#f4edff")
 
     def layout(self, value, font):
         layout = self.create_pango_layout(value)
@@ -493,10 +573,16 @@ class PracticeLine(Gtk.Widget):
                 hint = self.layout(self.placeholder, font)
                 hint_width, hint_height = hint.get_pixel_size()
                 draw(hint, (width - hint_width) / 2, (height - hint_height) / 2, "#435b61" if light else "#cad4db")
+        elif self.command and self.command_keys and self.after.startswith(self.command):
+            self.snapshot_command(snapshot, pivot, width, height, font, draw, light)
         else:
             # Shape one layout so the caret, surrounding glyphs and baseline
             # all use the same kerning and fallback font metrics.
-            before, after = self.printable(self.before), self.printable(self.after)
+            # Only the rendered gaps are wider. The target stays one Space.
+            before = self.printable(self.before).replace(" ", self.WORD_GAP)
+            command_end = len(self.command)
+            after = (self.printable(self.after[:command_end]) +
+                     self.printable(self.after[command_end:]).replace(" ", self.WORD_GAP))
             if self.command:
                 token_width = self.layout(self.command, font).get_pixel_size()[0]
                 room = max(80, width - pivot - 16)
@@ -525,6 +611,16 @@ class PracticeLine(Gtk.Widget):
             layout.set_attributes(attrs)
             _, line_height = layout.get_pixel_size()
             draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#2c2042" if light else "#f4edff")
+            if not self.command and self.after.startswith(" "):
+                cell = layout.index_to_pos(before_end).width / Pango.SCALE
+                left, right = pivot + cell * .20, pivot + cell * .80
+                bottom = height * .56
+                depth = font.get_size() / Pango.SCALE * .18
+                stroke = 3
+                ink = rgba("#19102a")
+                snapshot.append_color(ink, rect(left, bottom - depth, stroke, depth))
+                snapshot.append_color(ink, rect(left, bottom - stroke, right - left, stroke))
+                snapshot.append_color(ink, rect(right - stroke, bottom - depth, stroke, depth))
         snapshot.pop()
 
 
