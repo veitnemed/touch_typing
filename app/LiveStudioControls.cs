@@ -42,6 +42,10 @@ namespace TouchTypingStudio
         private static readonly Brush RibbonInk = LivePalette.Paint("#F8F3FF", "#352552");
         private static readonly Brush RibbonFill = LivePalette.Paint("#0B0B18", "#FAF7FF");
         private static readonly Brush RibbonGlow = LivePalette.Paint("#B497F3", "#C5A7EC");
+        private static readonly Brush LcdInk = Ui.Brush("#182A23");
+        private static readonly Brush LcdShade = Ui.Brush("#506547");
+        private static readonly Brush LcdGlass = Ui.Brush("#D1DF9B");
+        private static readonly Brush LcdKey = Ui.Brush("#AFCA83");
 
         public void Update(string before, string current, string after, bool error = false, bool command = false)
         {
@@ -57,6 +61,7 @@ namespace TouchTypingStudio
         private string Left = "", Current = "", Right = "";
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
+        internal bool ShortcutLcd { get; set; }
         internal bool TypingRibbon { get; set; }
         internal Brush Accent { get; set; }
         private void AutomationPropertiesText()
@@ -76,7 +81,20 @@ namespace TouchTypingStudio
             var bounds = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
             var color = Accent ?? LiveArcadeStyle.Violet;
             bool neon = TypingRibbon && !SystemParameters.HighContrast;
-            if (neon)
+            if (Keycaps && ShortcutLcd)
+            {
+                PixelPlate.Frame(dc, bounds, LcdInk, LcdShade, 3, 2);
+                var screen = bounds;
+                screen.Inflate(-5, -5);
+                PixelPlate.Frame(dc, screen, LcdInk, LcdGlass, 2, 2);
+                if (ActualWidth > 420)
+                    for (int i = 0; i < 3; i++)
+                    {
+                        dc.DrawRectangle(LcdShade, null, new Rect(11 + 4 * i, 12, 2, 4));
+                        dc.DrawRectangle(LcdShade, null, new Rect(ActualWidth - 13 - 4 * i, ActualHeight - 16, 2, 4));
+                    }
+            }
+            else if (neon)
             {
                 var outer = bounds;
                 outer.Inflate(-1,-1);
@@ -133,7 +151,8 @@ namespace TouchTypingStudio
         {
             var words = Current.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries).Select(word => word.Trim()).ToArray();
             if (words.Length == 0) words = new[] { Current };
-            var caps = words.Select(word => Make(word, 25, Incorrect ? Error : Ink)).ToArray();
+            var capInk = ShortcutLcd ? (Incorrect ? LcdGlass : LcdInk) : (Incorrect ? Error : Ink);
+            var caps = words.Select(word => Make(word, 25, capInk)).ToArray();
             double width = caps.Sum(cap => cap.WidthIncludingTrailingWhitespace + 26) + 24 * (caps.Length - 1);
             double scale = Math.Min(1, (ActualWidth - 30) / Math.Max(1, width));
             double left = (ActualWidth - width * scale) / 2;
@@ -145,24 +164,29 @@ namespace TouchTypingStudio
             foreach (var cap in caps)
             {
                 double cell = cap.WidthIncludingTrailingWhitespace + 26;
-                dc.DrawRectangle(Incorrect ? Fill : LiveArcadeStyle.Field, new Pen(Incorrect ? Error : Accent ?? LiveArcadeStyle.Violet, 1),
-                    new Rect(x, 0, cell, 48));
+                if (ShortcutLcd)
+                {
+                    PixelPlate.Fill(dc, new Rect(x + 2, 3, cell, 48), LcdShade, 2);
+                    PixelPlate.Frame(dc, new Rect(x, 0, cell, 48), LcdInk, Incorrect ? LcdInk : LcdKey, 2, 2);
+                }
+                else dc.DrawRectangle(Incorrect ? Fill : LiveArcadeStyle.Field,
+                    new Pen(Incorrect ? Error : Accent ?? LiveArcadeStyle.Violet, 1), new Rect(x, 0, cell, 48));
                 dc.DrawText(cap, new Point(x + 13, (47 - cap.Height) / 2));
                 x += cell;
-                if (x < width) dc.DrawText(Make("+", 16, Previous), new Point(x + 7, 13));
+                if (x < width) dc.DrawText(Make("+", 16, ShortcutLcd ? LcdInk : Previous), new Point(x + 7, 13));
                 x += 24;
             }
             dc.Pop(); dc.Pop();
             if (Right.Length > 0)
             {
-                var next = Make(Right.Trim(), 13, Previous);
+                var next = Make(Right.Trim(), 13, ShortcutLcd ? LcdInk : Previous);
                 dc.DrawText(next, new Point(Math.Max(3, (ActualWidth - next.Width) / 2), Math.Min(ActualHeight - next.Height, y + 53 * scale)));
             }
         }
 
         private FormattedText Make(string value, double size, Brush brush)
         {
-            bool pixelText = TypingRibbon && !SystemParameters.HighContrast;
+            bool pixelText = (TypingRibbon || ShortcutLcd) && !SystemParameters.HighContrast;
             var text = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                 pixelText ? Arcade : Typeface,
                 size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);

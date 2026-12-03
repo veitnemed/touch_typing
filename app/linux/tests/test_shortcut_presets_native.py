@@ -70,11 +70,23 @@ class PresetsWindow(ShortcutCatalogWindow):
                 yield
             yield from self.activate_button(self.preset_choices.get_first_child().get_last_child())
             assert wanted in self.preset_items
+        yield from self.activate_button(button_named(self.page, "Создать сочетание"))
+        assert self.mode == "editor"
+        yield from self.activate_button(button_named(self.page, "← В набор"))
+        assert self.preset_title.get_text() == "Навигация и правки"
+        assert set(self.preset_items) == {"edit-undo", "code-sidebar"}
+        yield from self.activate_button(button_named(self.page, "Создать сочетание"))
+        self.edit_title.set_text("Новое действие")
+        self.edit_keys.set_text("RCtrl+J")
+        yield from self.activate_button(button_named(self.page, "Создать и добавить"))
+        assert self.mode == "shortcut-preset-editor"
+        assert self.preset_title.get_text() == "Навигация и правки"
+        new_id = next(item for item in self.preset_items if item.startswith("own/"))
         yield from self.activate_button(self.preset_save)
         own = next(key for key in self.preset_cards if key not in (
             "editing", "vscode", "browser", "desktop", "terminal", "taskbar", "navigation", "digits"))
         yield from self.activate_button(self.preset_cards[own][1])
-        assert set(self.preset_items) == {"edit-undo", "code-sidebar"}
+        assert set(self.preset_items) == {"edit-undo", "code-sidebar", new_id}
         yield from self.activate_button(button_named(self.page, "Удалить набор"))
         self.confirm()
         assert self.mode == "shortcut-presets" and own not in self.preset_cards

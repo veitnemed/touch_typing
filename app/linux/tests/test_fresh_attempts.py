@@ -100,11 +100,11 @@ class FreshAttempts(unittest.TestCase):
         self.assertEqual(len({start["progressTotal"], second["progressTotal"], state["progressTotal"]}), 3)
         parallel = other_window.call("typing-review-start", sourceId=source_id, layout="EN")
         for _ in range(state["progressTotal"]):
-            state = engine.call("typing-key", text="a", layout="EN")
+            state = engine.call("typing-key", text=state["after"][0], layout="EN")
         self.assertTrue(state["finished"])
         with self.assertRaises(EngineError):
             for _ in range(parallel["progressTotal"]):
-                other_window.call("typing-key", text="a", layout="EN")
+                parallel = other_window.call("typing-key", text=parallel["after"][0], layout="EN")
         source = engine.call("typing-history-result", sourceId=source_id, layout="EN")["state"]
         result = engine.call("typing-history-result", sourceId="review/" + source_id, layout="EN")["state"]
         self.assertFalse(source["reviewAvailable"])

@@ -1783,3 +1783,22 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
 .arcade-window.reference-light .challenge-counter { color: #915212; }
 .arcade-window.reference-light .challenge-meter trough { background: #dfc7a2; }
 .arcade-window.reference-light progressbar.arcade-meter.challenge-meter progress { background-color: #a26420; }
+
+.arcade-window .lesson-page .command-practice.shortcut-lcd .command-strip {
+  background: #d1df9b; border: 5px solid #506547; border-radius: 2px;
+  box-shadow: inset 0 0 0 2px #182a23; padding: 5px 8px;
+}
+.arcade-window .lesson-page .command-practice.shortcut-lcd .keytile {
+  background: #afca83; color: #182a23; border: 2px solid #182a23; border-radius: 2px;
+  box-shadow: 2px 3px #506547; font-family: "Pixelify Sans", monospace;
+}
+.arcade-window .lesson-page .command-practice.shortcut-lcd .lcd-miss .keytile {
+  background: #182a23; color: #d1df9b;
+}
+.arcade-window .lesson-page .command-practice.shortcut-lcd .plus,
+.arcade-window .lesson-page .command-practice.shortcut-lcd .ready-line {
+  color: #182a23; font-family: "Pixelify Sans", monospace;
+}
+.arcade-window .lesson-page .command-practice.shortcut-lcd .practice-instruction {
+  font-family: "Pixelify Sans", monospace;
+}

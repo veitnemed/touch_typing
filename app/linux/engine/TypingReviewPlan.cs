@@ -10,24 +10,25 @@ namespace TouchTypingStudio;
 // Serialized source observations and generated plans are deliberately separate from
 // historical aggregate key statistics. A symbol and a command have different identities.
 internal sealed record ReviewMiss(string Kind, string Value, string Layout, long Count);
-internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds)
+internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasTypedSeparators = false)
 {
     internal bool Valid() => Units is { Length: >= TypingReviewPlan.Minimum and <= TypingReviewPlan.Maximum }
         && GroupEnds is { Length: > 0 } && GroupEnds.Length <= Units.Length && GroupEnds[^1] == Units.Length
         && GroupEnds.Select((end, i) => end > (i == 0 ? 0 : GroupEnds[i - 1]) && end <= Units.Length).All(ok => ok)
         && Units.All(unit => unit != null && unit.IsValid());
 
-    // Groups are visual only. A separator is never an extra action, never the
-    // next expected unit, and never changes the physical command identity.
+    // Older saved drafts have display-only spacing. Keep their saved cursor
+    // and exercises intact when they are opened through the continuation API.
     internal string Ribbon(int start, int end, bool windows, bool separatorAfterEnd = false)
     {
         var buffer = new StringBuilder();
         for (int i = start; i < end; i++)
         {
-            if (i > start && Array.BinarySearch(GroupEnds, i) >= 0) buffer.Append("   ");
+            if (!HasTypedSeparators && i > start && Array.BinarySearch(GroupEnds, i) >= 0) buffer.Append("   ");
             buffer.Append(Units[i].DisplayFor(windows));
         }
-        if (separatorAfterEnd && end > 0 && end < Units.Length && Array.BinarySearch(GroupEnds, end) >= 0) buffer.Append("   ");
+        if (!HasTypedSeparators && separatorAfterEnd && end > 0 && end < Units.Length && Array.BinarySearch(GroupEnds, end) >= 0)
+            buffer.Append("   ");
         return buffer.ToString();
     }
 
@@ -49,7 +50,7 @@ internal static class TypingReviewPlan
 
     private sealed record Rank(string Kind, string Value, decimal Weight, ReviewMiss[] Layouts);
     private static bool Valid(ReviewMiss m) => m != null && m.Count > 0 && (m.Layout is "EN" or "RU") &&
-        ((m.Kind == "text" && m.Value?.Length == 1) || (m.Kind == "command" && !string.IsNullOrEmpty(m.Value)));
+        new TypingAtom(m.Kind, m.Value, m.Layout).IsValid();
     private static Rank[] RankMisses(IEnumerable<ReviewMiss> input) =>
         input.Where(Valid).GroupBy(x => (x.Kind, x.Value))
             .Select(g => new Rank(g.Key.Kind, g.Key.Value, g.Sum(m => (decimal)m.Count),
@@ -71,7 +72,14 @@ internal static class TypingReviewPlan
 
     internal static ReviewDeck Build(string sourceId, IEnumerable<ReviewMiss> observations, int? variant = null)
     {
-        var ranks = RankMisses(observations);
+        var observed = observations.Where(Valid).ToArray();
+        var content = observed.Where(m => m.Kind != "text" || m.Value != " ").ToList();
+        // Every separator rehearses Space. When it was the only miss in a
+        // layout, give the learner a key from that layout on either side.
+        foreach (var layout in observed.Where(m => m.Kind == "text" && m.Value == " ").Select(m => m.Layout).Distinct())
+            if (!content.Any(m => m.Layout == layout))
+                content.Add(new ReviewMiss("text", layout == "RU" ? "а" : "a", layout, 1));
+        var ranks = RankMisses(content);
         if (ranks.Length == 0) throw new ArgumentException("В этой попытке нет записанных промахов.");
         // Keep the original seed for earlier clients that persist review decks.
         string identity = variant is int index ? sourceId + "/" + index : sourceId;
@@ -82,21 +90,23 @@ internal static class TypingReviewPlan
             ? rng.Next(Minimum + band * width, Minimum + (band + 1) * width)
             : rng.Next(Minimum, Maximum + 1);
 
-        // If all observed error ranks physically cannot fit with strict precedence
-        // in 200 slots, take the largest ranked prefix that can. The full ledger stays intact.
-        if (ranks.Length > Maximum) ranks = ranks[..Maximum];
+        // Reserve room for actual separators in the same 150–200 action budget.
+        // The full ledger still contains every observed mistake.
+        int maxContent = ContentBudget(Maximum);
+        if (ranks.Length > maxContent) ranks = ranks[..maxContent];
         int[] counts = MinimumCounts(ranks);
-        while (counts.Sum() > Maximum) { ranks = ranks[..^1]; counts = MinimumCounts(ranks); }
-        length = Math.Max(length, counts.Sum());
-        int free = length - counts.Sum();
+        while (counts.Sum() > maxContent) { ranks = ranks[..^1]; counts = MinimumCounts(ranks); }
+        int minimum = counts.Sum();
+        while (ContentBudget(length) < minimum) length++;
+        int budget = ContentBudget(length), free = budget - minimum;
         decimal total = ranks.Sum(x => x.Weight);
         for (int i = 0; i < counts.Length; i++) counts[i] += (int)decimal.Floor(free * ranks[i].Weight / total);
         // Hand out integer remainders in rank order, never letting a lower
         // frequency tie/overtake a strictly higher one in the finished deck.
-        int leftover = length - counts.Sum();
+        int leftover = budget - counts.Sum();
         for (int i = 0; i < leftover; i++) counts[i]++;
 
-        var tokens = new List<TypingAtom>(length);
+        var tokens = new List<TypingAtom>(budget);
         for (int i = 0; i < ranks.Length; i++)
         {
             var rank = ranks[i];
@@ -109,19 +119,52 @@ internal static class TypingReviewPlan
                 tokens.Add(new TypingAtom(rank.Kind, rank.Value, pick.Layout));
             }
         }
-        for (int i = tokens.Count - 1; i > 0; --i)
-        {
-            int j = rng.Next(i + 1);
-            (tokens[i], tokens[j]) = (tokens[j], tokens[i]);
-        }
+        var english = tokens.Where(token => token.Layout == "EN").ToArray();
+        var russian = tokens.Where(token => token.Layout == "RU").ToArray();
+        rng.Shuffle(english);
+        rng.Shuffle(russian);
+        int groupCount = GroupsForLength(length);
+        int englishGroups = english.Length == 0 ? 0 : russian.Length == 0 ? groupCount :
+            Math.Clamp((int)Math.Round(groupCount * (double)english.Length / budget),
+                Math.Max(1, groupCount - russian.Length), Math.Min(groupCount - 1, english.Length));
+
+        var units = new List<TypingAtom>(length);
         var groupEnds = new List<int>();
-        for (int end = 0; end < length;)
+        AddLayout(english, englishGroups);
+        AddLayout(russian, groupCount - englishGroups);
+        return new(units.ToArray(), groupEnds.ToArray(), HasTypedSeparators: true);
+
+        void AddLayout(TypingAtom[] block, int groups)
         {
-            end = Math.Min(length, end + rng.Next(4, 10));
-            groupEnds.Add(end);
+            if (groups == 0) return;
+            int minimumSize = Math.Min(4, block.Length / groups);
+            int maximumSize = Math.Max(9, (block.Length + groups - 1) / groups);
+            int start = 0;
+            for (int remainingGroups = groups - 1; remainingGroups >= 0; remainingGroups--)
+            {
+                int remainingUnits = block.Length - start;
+                int first = Math.Max(minimumSize, remainingUnits - remainingGroups * maximumSize);
+                int last = Math.Min(maximumSize, remainingUnits - remainingGroups * minimumSize);
+                int size = rng.Next(first, last + 1);
+                int uppercase = Array.FindIndex(block, start, size, IsUpperText);
+                if (uppercase > start) (block[start], block[uppercase]) = (block[uppercase], block[start]);
+                for (int i = start; i < start + size; i++)
+                {
+                    var token = block[i];
+                    units.Add(i != start && IsUpperText(token)
+                        ? token with { Value = token.Value.ToLowerInvariant() }
+                        : token);
+                }
+                if (groupEnds.Count < groupCount - 1) units.Add(new TypingAtom("text", " ", block[start].Layout));
+                groupEnds.Add(units.Count);
+                start += size;
+            }
         }
-        return new(tokens.ToArray(), groupEnds.ToArray());
     }
+
+    private static int GroupsForLength(int length) => (length + 6) / 7;
+    private static int ContentBudget(int length) => length - GroupsForLength(length) + 1;
+    private static bool IsUpperText(TypingAtom token) => !token.Command && char.IsUpper(token.Value[0]);
 
     internal static ReviewDeck ReadDeck(string raw)
     {

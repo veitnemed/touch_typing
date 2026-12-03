@@ -39,6 +39,8 @@ def load_reference_fonts():
     candidates = (ROOT / "fonts", ROOT.parent / "assets" / "fonts")
     directory = next((path for path in candidates if path.is_dir()), None)
     files = [directory / f"Roboto-{weight}.ttf" for weight in ("Regular", "Medium", "Bold")] if directory else []
+    if directory and (directory / "PixelifySans.ttf").is_file():
+        files.append(directory / "PixelifySans.ttf")
     if not files:
         return
     try:
@@ -1191,6 +1193,9 @@ class Studio(Gtk.Application):
         hardware = box(gap=9)
         hardware.add_css_class("studio-settings-card")
         hardware.append(text("Клавиатура и Fn", "journey-name"))
+        lcd_label = "Пиксельный LCD в горячих клавишах"
+        hardware.append(add(row(10), expand(text(lcd_label, "studio-field", wrap=True)),
+                            self.aid_setting(lcd_label, "shortcutLcdStyle", "shortcutLcdStyle")))
         for key, label, labels, values in (
                 ("keyboardProfile", "Модель клавиатуры", ("Huawei MateBook D16", "Обычная"), ("matebook-d16", "standard")),
                 ("fnMode", "Клавиши F1–F12", ("С Fn", "Без Fn"), ("hotkeys", "functions"))):
@@ -1630,7 +1635,7 @@ class Studio(Gtk.Application):
         return kind
 
     def navigate(self, page, manual=True, *, keep_typing_capture=False, from_history=False, circle=False, lab_profile=None,
-                 command_editor=None, preset_edit="", editor_section="shortcut"):
+                 command_editor=None, preset_edit="", editor_section="shortcut", preset_draft=None):
         series = page == "command-series"
         if series:
             page = "typing"
@@ -1661,6 +1666,7 @@ class Studio(Gtk.Application):
         self.command_editor = command_editor
         self.editor_section = editor_section
         self.preset_edit = preset_edit
+        self.preset_draft = preset_draft
         self.tabs.set_visible(True)
         self.guide = None
         if manual:
@@ -1945,12 +1951,13 @@ class Studio(Gtk.Application):
             self.page.append(text("Этот набор был удалён.", "muted"))
             return
         original = {item["id"]: item for item in preset["items"]} if preset else {}
-        self.preset_items = {item_id: item["weight"] for item_id, item in original.items()}
+        title, self.preset_items = self.preset_draft or (
+            preset["title"] if preset else "", {item_id: item["weight"] for item_id, item in original.items()})
         skills = {entry["skill"]["id"]: entry["skill"] for entry in self.visible_skills()}
         self.preset_title = bind_name(Gtk.Entry(), "Название набора")
         self.preset_title.set_max_length(80)
         self.preset_title.set_placeholder_text("Например, Навигация по коду")
-        self.preset_title.set_text(preset["title"] if preset else "")
+        self.preset_title.set_text(title)
         builtin = bool(preset and preset["builtin"])
         self.preset_title.set_editable(not builtin)
         actions = row(8)
@@ -1990,7 +1997,10 @@ class Studio(Gtk.Application):
         for scroller in (member_scroll, choice_scroll):
             scroller.set_overlay_scrolling(False)
         selected_heading = text("", "journey-name")
-        sidebar = add(box(gap=8), text("Добавить команды", "journey-name"), self.preset_search, choice_scroll)
+        create = button("Создать сочетание", lambda: self.navigate(
+            "editor", command_editor="", preset_edit=self.preset_edit,
+            preset_draft=(self.preset_title.get_text(), self.preset_items)), "reference-quiet")
+        sidebar = add(box(gap=8), text("Добавить команды", "journey-name"), self.preset_search, choice_scroll, create)
         members = add(box(gap=8), add(row(8), expand(selected_heading), text("Частота", "journey-caption")),
                       text("1 — базовое число повторов, 2–5 — от одного до четырёх дополнительных повторов.",
                            "journey-caption", wrap=True), member_scroll)
@@ -2003,6 +2013,7 @@ class Studio(Gtk.Application):
         def fill_choices(*_):
             clear(self.preset_choices)
             query = self.normalize_shortcut_query(self.preset_search.get_text())
+            create.set_sensitive(len(self.preset_items) < 60)
             for item_id, skill in skills.items():
                 if query not in self.normalize_shortcut_query(" ".join((skill["title"], skill["keys"], skill["group"]))):
                     continue
@@ -2045,7 +2056,7 @@ class Studio(Gtk.Application):
             if not self.preset_items:
                 self.preset_members.append(text("Добавьте команды из списка справа.", "journey-caption"))
             for item_id, weight in self.preset_items.items():
-                skill = skills.get(item_id) or original[item_id]
+                skill = skills.get(item_id) or original.get(item_id) or {"title": item_id, "available": False}
                 spin = Gtk.SpinButton.new_with_range(1, 5, 1)
                 spin.set_numeric(True)
                 spin.set_value(weight)
@@ -2139,7 +2150,7 @@ class Studio(Gtk.Application):
         self.command_strip = Gtk.CenterBox()
         self.command_strip.add_css_class("command-strip")
         self.command_strip.set_center_widget(self.tiles)
-        arcade_command, self.shortcut_arcade = arcade_stage(self.command_strip, bezel=True)
+        arcade_command, self.shortcut_arcade = arcade_stage(self.command_strip, bezel=True, comic_chords=True)
         self.start_on_click(self.command_strip, self.toggle_shortcut)
         self.detail = text("", "muted", wrap=True)
         self.detail.set_xalign(.5)
@@ -2153,6 +2164,13 @@ class Studio(Gtk.Application):
         self.live_status = self.live_timer
         self.hero_line.set_visible(False)
         self.live_controls = self.lesson_controls(self.pause_live, self.stop, self.prompt)
+        lcd = bind_name(Gtk.ToggleButton(label="LCD"), "Пиксельный LCD в горячих клавишах")
+        lcd.set_tooltip_text("Пиксельный LCD в горячих клавишах")
+        lcd.set_active(bool(self.library.get("shortcutLcdStyle")))
+        if lcd.get_active():
+            self.hero.add_css_class("shortcut-lcd")
+        lcd.connect("toggled", self.toggle_shortcut_lcd)
+        self.live_controls.append(lcd)
         self.live_controls.append(self.exit_hint)
         self.live_controls.prepend(self.live_timer)
         self.live_progress = self.lesson_progress()
@@ -2175,6 +2193,21 @@ class Studio(Gtk.Application):
         self.command_list.connect("row-activated", lambda *_: self.toggle_shortcut() if self.skill_id else None)
         self.command_search.connect("changed", lambda *_: self.filter_commands())
         self.change_group()
+
+    def toggle_shortcut_lcd(self, toggle):
+        enabled = toggle.get_active()
+        if enabled == bool(self.library.get("shortcutLcdStyle")):
+            return
+        updated = self.call("settings", shortcutLcdStyle=enabled)
+        if not updated or self.engine.storage_error:
+            toggle.set_active(not enabled)
+            return
+        self.library = updated
+        if enabled:
+            self.hero.add_css_class("shortcut-lcd")
+        else:
+            self.hero.remove_css_class("shortcut-lcd")
+        self.hero.grab_focus()
 
     def command_section_tabs(self, page):
         tabs = row(3, "studio-segments")
@@ -2419,9 +2452,15 @@ class Studio(Gtk.Application):
             self.scene_box.append(text(subtitle, "muted", wrap=True))
 
     def render_shortcut_state(self, state):
+        previous_solved = self.state.get("solved", 0) if self.state else 0
         self.state = state
         if state["finished"]:
             self.stop(completed=True)
+            if (state["solved"] > previous_solved and self.result_kind == "shortcuts" and
+                    self.library.get("typingVisualEffects", True)):
+                pulse = ArcadeFeedback()
+                self.result_overlay.add_overlay(pulse)
+                pulse.begin_comic_burst(state["solved"])
             return
         exam = state.get("examMode", False)
         if state["inputMode"] == "waiting" and not self.request_exact and not exam:
@@ -2467,6 +2506,10 @@ class Studio(Gtk.Application):
         self.pause_button.set_visible(True)
         self.finish_button.set_visible(True)
         feedback = "" if self.paused else state["status"]
+        if not self.paused and state["feedback"] == "error":
+            self.command_strip.add_css_class("lcd-miss")
+        else:
+            self.command_strip.remove_css_class("lcd-miss")
         if not feedback and not self.paused and not waiting and state.get("waitingForInput"):
             feedback = "Отсчёт начнётся с первого нажатия"
         self.feedback.set_label(feedback.replace("LSuper", "⊞").replace("RSuper", "⊞ прав.").replace("Super", "⊞"))
@@ -3894,9 +3937,10 @@ class Studio(Gtk.Application):
         self.typing_timer.set_tooltip_text("Отсчёт начнётся с первого нажатия" if state.get("waitingForInput")
                                            else "Активное время")
         wanted = state["wantedLayout"]
-        self.typing_layout_hint.set_visible(bilingual)
-        if bilingual:
-            current = self.bilingual_input_layout
+        show_layout_hint = bilingual or state.get("isReview", False)
+        self.typing_layout_hint.set_visible(show_layout_hint)
+        if show_layout_hint:
+            current = self.bilingual_input_layout if bilingual else self.layout
             switch = wanted != current
             if switch:
                 self.typing_layout_hint.add_css_class("switch-needed")
@@ -4001,8 +4045,9 @@ class Studio(Gtk.Application):
             tabs.append(control)
         tabs.set_valign(Gtk.Align.CENTER)
         if self.command_editor is not None:
-            back = button("← К командам", self.close_command_editor, "reference-quiet")
-            self.page.append(add(row(12), back, expand(text("Редактор команд", "h1"))))
+            from_preset = self.preset_draft is not None
+            back = button("← В набор" if from_preset else "← К командам", self.close_command_editor, "reference-quiet")
+            self.page.append(add(row(12), back, expand(text("Новое сочетание" if from_preset else "Редактор команд", "h1"))))
         else:
             self.editor_back = button("← К командам", lambda: self.close_command_editor() if self.editor_kind == "shortcut"
                                       else self.navigate("typing"), "reference-quiet")
@@ -4015,6 +4060,9 @@ class Studio(Gtk.Application):
             self.edit_shortcuts(self.command_editor or "")
 
     def close_command_editor(self):
+        if self.preset_draft is not None:
+            self.navigate("shortcut-preset-editor", preset_edit=self.preset_edit, preset_draft=self.preset_draft)
+            return
         skill = next((row["skill"] for row in self.visible_skills() if row["skill"]["id"] == self.edit_id), None)
         if skill:
             self.group, self.skill_id = skill["group"], skill["id"]
@@ -4040,6 +4088,7 @@ class Studio(Gtk.Application):
                     tab.remove_css_class("active")
         library = EditorLibrary("Сочетания" if shortcut else "Тексты и символы",
                                 "＋ Новое сочетание" if shortcut else "＋ Новый набор", records, load)
+        library.set_visible(self.preset_draft is None)
         self.editor_host.append(library)
         form = expand(box(gap=13))
         form.add_css_class("editor-form")
@@ -4050,7 +4099,7 @@ class Studio(Gtk.Application):
         return library, form
 
     def edit_shortcuts(self, selected_id=""):
-        self.edit_data = [None, *self.library["skills"]]
+        self.edit_data = [None, *self.library["skills"]] if self.preset_draft is None else [None]
         records = [(item["skill"]["title"], item["skill"]["group"] +
                     ("  ·  " + chord_label(item["skill"]["keys"]) if item["skill"]["keys"] else "") +
                     ("  ·  скрыто" if item["skill"]["hidden"] else "")) for item in self.edit_data[1:]]
@@ -4087,7 +4136,7 @@ class Studio(Gtk.Application):
             gesture.connect("released", lambda _g, _n, _x, _y, token=key: self.add_editor_key(token))
             cell.add_controller(gesture)
             cell.set_tooltip_text(key_label(key))
-        if self.library["typing"]["oldShortcuts"]:
+        if self.preset_draft is None and self.library["typing"]["oldShortcuts"]:
             for item in self.library["typing"]["oldShortcuts"]:
                 form.append(button("Импортировать набор «" + item["title"] + "»",
                                                lambda id=item["id"]: self.apply_editor("shortcut-import", id=id)))
@@ -4140,7 +4189,8 @@ class Studio(Gtk.Application):
                                   if editable else "На схеме выделены клавиши последнего шага.")
         clear(self.editor_actions)
         if editable:
-            self.editor_actions.append(button("Сохранить сочетание", self.save_shortcut, "reference-primary"))
+            label = "Создать и добавить" if self.preset_draft is not None else "Сохранить сочетание"
+            self.editor_actions.append(button(label, self.save_shortcut, "reference-primary"))
         if self.edit_id:
             self.editor_actions.append(button("Показать" if skill["hidden"] else "Скрыть",
                 lambda: self.apply_editor("shortcut-hide", id=self.edit_id, hide=not skill["hidden"])))
@@ -4288,9 +4338,13 @@ class Studio(Gtk.Application):
         self.library = result
         selection = payload.get("id", "") if not operation.endswith("-delete") and operation != "typing-delete-set" else ""
         if self.editor_kind == "shortcut":
-            if operation == "shortcut-save" and not selection:
-                prior = {item["skill"]["id"] for item in old["skills"]}
-                selection = next((item["skill"]["id"] for item in result["skills"] if item["skill"]["id"] not in prior), "")
+            if operation == "shortcut-save":
+                selection = result.get("selectedId") or selection
+                if self.preset_draft is not None:
+                    if selection and not self.engine.storage_error:
+                        self.preset_draft[1][selection] = 1
+                        self.close_command_editor()
+                    return
             self.edit_shortcuts(selection)
         else:
             if operation == "typing-save-set":

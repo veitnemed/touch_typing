@@ -25,14 +25,22 @@ namespace TouchTypingStudio
 
         private FrameworkElement BuildEditor()
         {
-            var page = LibraryPage("Редактор", "Соберите свою коллекцию упражнений для клавиатуры.");
+            bool forPreset = CreatingShortcutForPreset;
+            var page = LibraryPage(forPreset ? "Новое сочетание" : "Редактор",
+                forPreset ? "Запишите сочетание или введите клавиши вручную." : "Соберите свою коллекцию упражнений для клавиатуры.");
             page.MaxWidth = 1360;
             var tabs = new WrapPanel { Margin = new Thickness(0, 0, 0, 13) };
             if (shortcutEditorSource)
             {
-                var back = ActionButton("← К сочетаниям", delegate { ShowPage(HotkeysPage); });
+                var back = ActionButton(forPreset ? "← В набор" : "← К сочетаниям", delegate { ShowPage(HotkeysPage); });
                 AutomationProperties.SetAutomationId(back, "ShortcutEditorBack");
                 tabs.Children.Add(back);
+            }
+            if (forPreset)
+            {
+                page.Children.Add(tabs);
+                page.Children.Add(BuildShortcutEditor(forPreset: true));
+                return LibraryViewport(page);
             }
             foreach (string section in new[] { "Сочетания", "Тексты и символы", "Раскладка Windows" })
             {
@@ -111,7 +119,7 @@ namespace TouchTypingStudio
             return workspace;
         }
 
-        private FrameworkElement BuildShortcutEditor()
+        private FrameworkElement BuildShortcutEditor(bool forPreset = false)
         {
             var panel = Stack();
             var items = library.Items("skills").ToArray();
@@ -242,7 +250,7 @@ namespace TouchTypingStudio
                 string id = skill.S("id");
                 editorShortcutId = id;
                 title.Text = skill.S("title");
-                group.Text = !skill.Exists && shortcutEditorSource && selectedGroup.Length > 0 && selectedGroup != AllShortcutGroups ? selectedGroup :
+                group.Text = !skill.Exists && !forPreset && shortcutEditorSource && selectedGroup.Length > 0 && selectedGroup != AllShortcutGroups ? selectedGroup :
                     !skill.Exists || copy ? "Мои сочетания" : skill.S("group");
                 keys.Text = skill.S("keys");
                 bool editable = !skill.Exists || copy || item.B("editable");
@@ -256,14 +264,19 @@ namespace TouchTypingStudio
                     notice.Text = "Встроенные сочетания можно скрыть или сохранить как личную копию.";
                 if (editable)
                 {
-                    var save = ActionButton("Сохранить сочетание", delegate
+                    var save = ActionButton(forPreset ? "Создать и добавить" : "Сохранить сочетание", delegate
                     {
                         var changed = Request("shortcut-save", "id", copy ? "" : id, "title", title.Text, "group", group.Text,
                             "keys", keys.Text, "fingers", inspectedKeys == keys.Text ? assignmentsText() : "");
-                        if (!changed.Exists) return;
-                        editorShortcutId = copy || id.Length == 0 ? NewLibraryId(changed.Items("skills").Select(i => i.D("skill")),
-                            items.Select(i => i.D("skill"))) : id;
-                        if (shortcutEditorSource)
+                        if (!changed.Exists || !String.IsNullOrEmpty(engine.Notice)) return;
+                        editorShortcutId = changed.S("selectedId", id);
+                        if (forPreset)
+                        {
+                            if (editorShortcutId.Length == 0) return;
+                            shortcutPresetDraft.Items.Add(new ShortcutPresetItem(editorShortcutId, 1));
+                            UpdateShortcutCatalog(changed);
+                        }
+                        else if (shortcutEditorSource)
                         {
                             selectedGroup = group.Text.Trim();
                             selectedSkill = editorShortcutId;
@@ -301,6 +314,11 @@ namespace TouchTypingStudio
             selector.SelectedIndex = 1 + Array.FindIndex(items, item => item.D("skill").S("id") == editorShortcutId);
             selector.SelectionChanged += delegate { editorNotice = ""; load(selector.SelectedIndex, false); };
             load(selector.SelectedIndex, false);
+            if (forPreset)
+            {
+                title.Loaded += delegate { title.Focus(); };
+                return LibraryCard(panel);
+            }
             var wrapper = Stack();
             wrapper.Children.Add(LibraryCard(panel));
             var previous = library.D("typing").Items("oldShortcuts").ToArray();

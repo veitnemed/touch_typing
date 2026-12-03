@@ -69,6 +69,11 @@ class TypingReviewProtocol(unittest.TestCase):
             state = self.eng.call("typing-physical", key=key, pressed=False)
         return state
 
+    def review_step(self, state, engine=None):
+        if state["expectedKind"] == "command":
+            return self.physical(state["expectedKeys"])
+        return (engine or self.eng).call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
+
     def test_weighted_scope_all_cycles_exact_counts_restart_and_single_result(self):
         # 1st cycle: ж 20 misses. 2nd: 7 ten and % six misses (full mistakes, not only last fragment).
         original = self.eng.call("typing-save-set", title="ж, 7, %: два цикла",
@@ -99,13 +104,21 @@ class TypingReviewProtocol(unittest.TestCase):
         frozen = self.ticket(id).findtext("Plan")
         units = json.loads(frozen)["units"]
         frequencies = Counter(a["value"] for a in units)
-        self.assertEqual(set(frequencies), {"ж", "7", "%"})
+        self.assertEqual(set(frequencies), {"ж", "7", "%", " "})
         self.assertGreater(frequencies["ж"], frequencies["7"])
         self.assertGreater(frequencies["7"], frequencies["%"])
         self.assertEqual(self.start_review(id)["progressDone"], 0)  # double activation
-        for atom in units[:23]:
+        boundary = next(i for i, unit in enumerate(units) if unit["value"] == " ")
+        state = start
+        for _ in range(boundary):
+            state = self.review_step(state)
+        self.assertEqual(state["after"][0], " ")
+        rejected = self.eng.call("typing-key", text=units[boundary + 1]["value"])
+        self.assertEqual((rejected["progressDone"], rejected["errors"]), (boundary, 1))
+        accepted = self.review_step(rejected)
+        self.assertEqual((accepted["progressDone"], accepted["after"][0]), (boundary + 1, units[boundary + 1]["value"]))
+        for atom in units[boundary + 1:23]:
             state = self.eng.call("typing-key", text=atom["value"])
-        self.eng.call("typing-key", text="!")
         self.assertEqual(self.eng.call("typing-pause")["progressDone"], 23)
         library = self.reopen()
         self.assertEqual(library["typing"]["reviewDrafts"][0]["sourceId"], id)
@@ -153,7 +166,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertNotEqual(other["attemptId"], id)
         self.start_review(other["attemptId"])
         other_plan = json.loads(self.ticket(other["attemptId"]).findtext("Plan"))["units"]
-        self.assertEqual({a["value"] for a in other_plan}, {"a"})
+        self.assertEqual({a["value"] for a in other_plan}, {"a", " "})
 
     def test_true_threshold_97_5_but_not_exact_98_or_abandoned(self):
         # 390/(390+10)=97.5; 392/(392+8)=98 with finite, pre-planned lengths.
@@ -184,9 +197,36 @@ class TypingReviewProtocol(unittest.TestCase):
         state = self.start_review(source["attemptId"])
         units = json.loads(self.ticket(source["attemptId"]).findtext("Plan"))["units"]
         counts = Counter(u["value"] for u in units)
-        self.assertEqual(set(counts), {"a", "b"})
+        self.assertEqual(set(counts), {"a", "b", " "})
         self.assertEqual(sum(counts.values()), state["progressTotal"])
         self.assertLessEqual(abs(counts["a"] - counts["b"]), 1)
+
+    def test_bilingual_review_space_switch_and_word_initial_case(self):
+        source = self.main("A", "Б", errors={0: 20, 400: 20})
+        state = self.start_review(source["attemptId"])
+        plan = json.loads(self.ticket(source["attemptId"]).findtext("Plan"))
+        ends = plan["groupEnds"]
+        units = plan["units"]
+        starts = {0, *ends[:-1]}
+        switches = 0
+        previous_layout = None
+        for at, atom in enumerate(units):
+            char = state["after"][0]
+            self.assertEqual((char, state["wantedLayout"]), (atom["value"], atom["layout"]))
+            if previous_layout and previous_layout != atom["layout"]:
+                switches += 1
+                self.assertEqual(units[at - 1]["value"], " ")
+                self.assertIn(at, starts)
+            if char.isupper():
+                self.assertIn(at, starts)
+            if char == " ":
+                self.assertEqual(state["key"], "Space")
+                self.assertIn(at + 1, starts)
+            previous_layout = atom["layout"]
+            state = self.review_step(state)
+        self.assertEqual(switches, 1)
+        self.assertTrue(state["finished"])
+        self.assertEqual(state["errors"], 0)
 
     def test_save_failure_is_retryable_without_a_second_completion(self):
         source = self.main("a", errors={0:20})
@@ -194,7 +234,7 @@ class TypingReviewProtocol(unittest.TestCase):
         state = self.start_review(id)
         total = state["progressTotal"]
         for _ in range(total - 1):
-            self.eng.call("typing-key", text="a")
+            state = self.review_step(state)
         # A local directory cannot be overwritten as the profile's temporary XML.
         # This transient I/O fault is scoped exclusively to the disposable test profile.
         barrier = self.root / "TouchTypingStudio-QA" / "progress.xml.writing"
@@ -246,7 +286,7 @@ class TypingReviewProtocol(unittest.TestCase):
             reloaded = second.call("typing-review-start", sourceId=id)
             self.assertEqual(reloaded["progressDone"], 3)
             while not reloaded["finished"]:
-                reloaded = second.call("typing-key", text="a")
+                reloaded = self.review_step(reloaded, second)
             self.eng.call("typing-resume")
             self.eng.call("typing-key", text="a")
             with self.assertRaises(EngineError):
@@ -402,7 +442,7 @@ class TypingReviewProtocol(unittest.TestCase):
         s = open_captured()
         self.assertEqual(s["progressDone"], 1)
         while not s["finished"]:
-            s = self.physical(s["expectedKeys"])
+            s = self.review_step(s)
         self.assertFalse(self.result()["reviewAvailable"])
         archive = self.eng.call("typing-history-result", sourceId="review/" + source)["state"]
         self.assertEqual(archive["sourceMode"], "SystemHotkeys")

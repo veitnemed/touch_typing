@@ -342,7 +342,7 @@ internal sealed partial class PracticeService
                 return lab?.Result(profile.LabSessions, profile.LabRecords);
             case "library": return Library();
             case "inspect": return Describe(Gesture.Parse(Text(message, "keys")), Text(message, "fingers"), Flag(message, "physicalHands"));
-            case "shortcut-save": SaveShortcut(message); return Library();
+            case "shortcut-save": return Library(SaveShortcut(message));
             case "shortcut-delete": DeleteShortcut(Text(message, "id")); return Library();
             case "shortcut-hide": HideShortcut(Text(message, "id"), Flag(message, "hide")); return Library();
             case "shortcut-presets": return ShortcutPresets();
@@ -572,12 +572,12 @@ internal sealed partial class PracticeService
 
     private Skill[] Skills() => ShortcutCatalog.All(profile, layout, forward, backward);
 
-    private object Library()
+    private object Library(string selectedId = "")
     {
         var history = profile.ShortcutHistory.ToLookup(item => item.Skill);
         return new
         {
-            layout, forward, backward, rightAltMode,
+            layout, forward, backward, rightAltMode, selectedId,
             skills = Skills().Select(skill => new { skill, editable = !skill.BuiltIn, score = ShortcutScore.From(history[skill.Id]) }),
             keyboard = TypingKeyboard.Rows.Select(row => row.Select(cap => new
             {
@@ -611,7 +611,7 @@ internal sealed partial class PracticeService
                 sourceMode = item.Activity == "TypingMistakeReview" ? TypingReviewLedger.SourceMode(profile, TypingReviewLedger.Find(profile, item.ReviewOf)) : item.Task
             }),
             profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
-            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds,
+            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds, profile.ShortcutLcdStyle,
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
@@ -693,6 +693,7 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
             if (message.TryGetProperty("hands", out var hands)) current.ShowHands = hands.GetBoolean();
             if (message.TryGetProperty("lightTheme", out var light)) current.LightTheme = light.GetBoolean();
+            if (message.TryGetProperty("shortcutLcdStyle", out var lcd)) current.ShortcutLcdStyle = lcd.GetBoolean();
             if (message.TryGetProperty("liveKeys", out var liveKeys)) current.LiveShowKeys = liveKeys.GetBoolean();
             if (message.TryGetProperty("liveHands", out var liveHands)) current.LiveShowHands = liveHands.GetBoolean();
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();
@@ -752,7 +753,7 @@ internal sealed partial class PracticeService
         };
     }
 
-    private void SaveShortcut(JsonElement message)
+    private string SaveShortcut(JsonElement message)
     {
         string id = Text(message, "id");
         var existing = profile.Shortcuts.Find(item => item.Id == id && id.StartsWith("own/"));
@@ -772,6 +773,7 @@ internal sealed partial class PracticeService
             current.Shortcuts.RemoveAll(item => item.Id == updated.Id);
             current.Shortcuts.Add(updated);
         });
+        return updated.Id;
     }
 
     private void DeleteShortcut(string id)

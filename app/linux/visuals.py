@@ -27,9 +27,10 @@ def pixel_rect(snapshot, ink, x, y, width, height):
     snapshot.append_color(ink, Graphene.Rect().init(round(x), round(y), width, height))
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def arcade_icon(name):
-    filename = {"layout": "layout.png", "chords": "chords.png", "replay": "replay.png"}.get(name)
+    filename = {"layout": "layout.png", "chords": "chords.png", "replay": "replay.png",
+                "comic-burst": "comic-burst.png"}.get(name)
     if filename is None:
         return None
     for folder in (ROOT / "arcade", ROOT.parent / "assets" / "arcade"):
@@ -95,7 +96,7 @@ class ArcadeFeedback(Gtk.Widget):
     TONES = (("#a890ff", "#62f6c8", "#ffc86a", "#ff879f"),
              ("#6041a7", "#006d52", "#8a5300", "#a82f56"))
 
-    def __init__(self, *, bezel=False):
+    def __init__(self, *, bezel=False, comic_chords=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
         self.set_can_target(False)
         self.set_focusable(False)
@@ -104,6 +105,7 @@ class ArcadeFeedback(Gtk.Widget):
         self.set_valign(Gtk.Align.FILL)
         self.connect("unmap", lambda *_: self.reset())
         self.bezel = bezel
+        self.comic_chords = comic_chords
         self.events = deque(maxlen=7)
         self.sample = None
         self.tick_id = 0
@@ -135,6 +137,9 @@ class ArcadeFeedback(Gtk.Widget):
         if errors > previous[1]:
             kind = "miss"
         elif done > previous[0]:
+            if self.comic_chords:
+                self.begin_comic_burst(done)
+                return
             if phase != previous[2] or done // 12 != previous[0] // 12:
                 kind = "milestone"
             else:
@@ -145,6 +150,15 @@ class ArcadeFeedback(Gtk.Widget):
         moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         duration = (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
         self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
+        if not self.tick_id:
+            self.tick_id = self.add_tick_callback(self.animate)
+        self.queue_draw()
+
+    def begin_comic_burst(self, serial):
+        if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
+            return
+        self.events = deque((e for e in self.events if e[0] != "comic"), maxlen=7)
+        self.events.append(("comic", self.tone, serial, GLib.get_monotonic_time(), 7 * 1000000 / 24, True))
         if not self.tick_id:
             self.tick_id = self.add_tick_callback(self.animate)
         self.queue_draw()
@@ -173,6 +187,18 @@ class ArcadeFeedback(Gtk.Widget):
         motion_allowed = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         for kind, tone, serial, start, duration, moving in self.events:
             progress = min(1.0, (now - start) / duration) if moving and motion_allowed else 0.0
+            if kind == "comic":
+                sheet = arcade_icon("comic-burst")
+                if sheet and motion_allowed and progress < 1:
+                    frame = min(6, int(progress * 7))
+                    size = math.floor(min(120, width * .115, height - 4))
+                    x = 4 if serial % 2 == 0 else width - size - 4
+                    y = max(2, round(height * .42 - size / 2))
+                    snapshot.push_clip(Graphene.Rect().init(x, y, size, size))
+                    snapshot.append_texture(sheet, Graphene.Rect().init(
+                        x - frame % 6 * size, y - frame // 6 * size, size * 6, size * 2))
+                    snapshot.pop()
+                continue
             ink = rgba(tones[3 if kind == "miss" else tone])
             ink.alpha = .84 * (1 - progress)
             baseline = max(3, height - (9 if self.bezel else 5))
@@ -212,9 +238,9 @@ class ArcadeFeedback(Gtk.Widget):
                         pixel_rect(snapshot, trail, edge - 1, height - 14, 2, 8)
 
 
-def arcade_stage(content, *, bezel=False):
+def arcade_stage(content, *, bezel=False, comic_chords=False):
     stage = Gtk.Overlay(child=content)
-    effects = ArcadeFeedback(bezel=bezel)
+    effects = ArcadeFeedback(bezel=bezel, comic_chords=comic_chords)
     stage.add_overlay(effects)
     return stage, effects
 

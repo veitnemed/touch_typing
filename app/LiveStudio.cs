@@ -962,6 +962,7 @@ namespace TouchTypingStudio
             }
             foreach (var button in new[] { keyboardControl, handsControl, mistakeControl })
                 aids.Children.Add(button);
+            if (!typing) aids.Children.Add(ShortcutLcdOption(true));
             if (typing) aids.Children.Add(BuildTypingErrorPauseControl());
             if (!data.B("isExam")) bottomRows.Children.Add(aids);
             if (typing) bottomRows.Children.Add(operations);
@@ -972,11 +973,12 @@ namespace TouchTypingStudio
             practiceBody = root;
             practiceSurface = new Grid { Background = Brushes.Transparent };
             var frame = new Grid { MaxWidth = 1670, Margin = new Thickness(10, 4, 10, 4) };
-            practicePulse = new LiveArcadePulse { EdgeField = true };
+            practicePulse = new LiveArcadePulse { EdgeField = true, ComicChords = page == HotkeysPage };
             frame.Children.Add(practicePulse);
             frame.Children.Add(root);
             practiceSurface.Children.Add(frame);
             center.Content = practiceSurface;
+            if (!typing) ApplyShortcutLcdStyle();
             root.Focusable = true;
             root.Focus();
             RenderState(data);
@@ -1077,6 +1079,7 @@ namespace TouchTypingStudio
         private void RenderState(Data incoming)
         {
             bool command = page == HotkeysPage || state.S("expectedKind") == "command";
+            int previousSolved = state.I("solved");
             string previousKey = state.S("key");
             int previousFinger = state.I("finger", -1);
             state = incoming;
@@ -1103,7 +1106,8 @@ namespace TouchTypingStudio
                     state.I("progressTotal") > 0 && state.I("progressDone") >= state.I("progressTotal") ||
                     state.I("timeLimit") > 0 && state.I("seconds") >= state.I("timeLimit")))
                     CompleteTypingEffectAudio();
-                FinishSession();
+                bool completedChord = page == HotkeysPage && state.I("solved") > previousSolved;
+                EndPracticeSession(true, completedChord);
                 return;
             }
             UpdateTypingRecovery();
@@ -1114,7 +1118,7 @@ namespace TouchTypingStudio
             double fraction = finite ? Math.Min(1, (double)done / Math.Max(1, total)) : (done % 40) / 40.0;
             int mistakes = hotkeys ? state.D("score").I("count") - state.D("score").I("correct") : state.I("errors");
             if (!hotkeys) UpdateTypingEffectAudio(done, mistakes, paused);
-            bool suppressEffects = paused || !hotkeys && !TypingVisualEffectsEnabled;
+            bool suppressEffects = paused || !TypingVisualEffectsEnabled;
             bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects, LiveKeyboard.EdgeSignal(previousFinger));
             if (hit && page == TypingPage) keyboard.Spark(previousKey);
             else if (suppressEffects) keyboard.Spark(null);
@@ -1141,7 +1145,8 @@ namespace TouchTypingStudio
                 IsPracticeExam ? Visibility.Collapsed : Visibility.Visible;
             AutomationProperties.SetName(keyboardControl, (string)keyboardControl.ToolTip);
             AutomationProperties.SetName(handsControl, (string)handsControl.ToolTip);
-            feedback.Visibility = feedback.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            feedback.Visibility = feedback.Text.Length > 0 ? Visibility.Visible :
+                hotkeys && !IsPracticeExam ? Visibility.Hidden : Visibility.Collapsed;
             keyHints.Visibility = keyHints.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (sessionKeyboardAid != null)
                 sessionKeyboardAid.Visibility = !IsPracticeExam && (keys || keyAids && library.B("showHands"))
@@ -1165,7 +1170,7 @@ namespace TouchTypingStudio
                 typingCounter.ToolTip = scope;
                 AutomationProperties.SetHelpText(typingCounter, scope);
             }
-            if (hotkeys) LiveArcadeStyle.ApplyProgress(lessonProgress);
+            if (hotkeys && !tape.ShortcutLcd) LiveArcadeStyle.ApplyProgress(lessonProgress);
         }
 
         private void PaintTyping()
@@ -1265,7 +1270,9 @@ namespace TouchTypingStudio
             if (substitute)
                 scene = "Учебная замена: " + DisplayLabGesture(original) + " → " + DisplayLabGesture(effective) + (scene.Length == 0 ? "" : "   ·   " + scene);
             sceneLabel.Text = scene;
-            sceneLabel.Visibility = scene.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            // These fixed-height status lines may change with every accepted or held key.
+            // Keep their space in a guided lesson so the keyboard beneath stays in place.
+            sceneLabel.Visibility = scene.Length > 0 ? Visibility.Visible : exam ? Visibility.Collapsed : Visibility.Hidden;
 
             var keys = LayoutStep && state.S("activity") != "layout-after" ? new[] { Target("A", 0) } :
                 targets == null ? new Data[0] : targets.Items().ToArray();
@@ -1382,7 +1389,7 @@ namespace TouchTypingStudio
 
         private void FinishSession() { EndPracticeSession(true); }
 
-        private void EndPracticeSession(bool showResult)
+        private void EndPracticeSession(bool showResult, bool completedChord = false)
         {
             if (labActive) { FinishLab(); return; }
             if (!active) return;
@@ -1411,12 +1418,19 @@ namespace TouchTypingStudio
             center.Content = null;
             if (showResult && results.Exists)
             {
-                center.Content = BuildResult(results, backdrop);
+                var resultView = BuildResult(results, backdrop);
+                center.Content = resultView;
+                if (completedChord && TypingVisualEffectsEnabled && LiveArcadeStyle.AnimationEnabled)
+                {
+                    var pulse = new LiveArcadePulse();
+                    resultView.Children.Add(pulse);
+                    pulse.BeginComicBurst(results.I("solved"));
+                }
             }
             else ShowPage(practiceCatalog);
         }
 
-        private FrameworkElement BuildResult(Data result, FrameworkElement backdrop)
+        private Grid BuildResult(Data result, FrameworkElement backdrop)
         {
             bool live = page == HotkeysPage;
             var score = result.D(live ? "score" : "state");
@@ -1464,7 +1478,7 @@ namespace TouchTypingStudio
             else StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice, new[] { 0, 60, 180, 300, 600 }[selectedTime], lastTypingExam);
         }
 
-        private FrameworkElement BuildPracticeResult(FrameworkElement backdrop, Data score, int seconds, int count,
+        private Grid BuildPracticeResult(FrameworkElement backdrop, Data score, int seconds, int count,
             double speed, double?[] tempo, double[] errors, bool shortcuts, string presetTitle, Data examState)
         {
             var root = new Grid { Background = Brushes.Transparent };

@@ -44,6 +44,8 @@ jobs:
           export TOUCH_TYPING_ENGINE="$(dirname "$entry")/engine/TouchTyping.Engine"
           suites=(test_fresh_attempts test_typing_variety test_live_exams)
           if [[ -f app/linux/tests/test_practice_history.py ]]; then suites+=(test_practice_history); fi
+          if [[ -f app/linux/tests/test_typing_review.py ]]; then suites+=(test_typing_review); fi
+          if [[ -f app/linux/tests/test_shortcut_presets.py ]]; then suites+=(test_shortcut_presets); fi
           PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q "${suites[@]}"
 
   windows:

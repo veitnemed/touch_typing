@@ -17,6 +17,10 @@ namespace TouchTypingStudio
         private int lastShortcutPresetRepetitions;
         private string lastShortcutPreset = "";
         private string shortcutPresetFocus = "";
+        private bool CreatingShortcutForPreset
+        {
+            get { return shortcutEditorSource && shortcutTab == ShortcutTab.Presets && shortcutPresetDraft != null; }
+        }
 
         private sealed class ShortcutPresetItem
         {
@@ -198,6 +202,8 @@ namespace TouchTypingStudio
             tools.Children.Add(LibraryField("Подходящие сочетания", available));
             var add = ActionButton("Добавить в набор", delegate { });
             AutomationProperties.SetAutomationId(add, "ShortcutPresetAddItem");
+            var create = ActionButton("Создать сочетание", delegate { OpenShortcutEditor(""); });
+            AutomationProperties.SetAutomationId(create, "ShortcutPresetCreateCommand");
             var save = ActionButton("Сохранить набор", delegate
             {
                 var items = draft.Items.Select(item => new { id = item.Id, weight = item.Weight }).ToArray();
@@ -206,6 +212,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(save, "ShortcutPresetSave");
             var addActions = new WrapPanel { Margin = new Thickness(0, 8, 0, 10) };
             addActions.Children.Add(add);
+            addActions.Children.Add(create);
             tools.Children.Add(addActions);
             var actions = new WrapPanel();
             actions.Children.Add(save);
@@ -246,8 +253,9 @@ namespace TouchTypingStudio
                     available.SelectedIndex = 0;
                 }
                 available.IsEnabled = matches.Length > 0;
-                add.IsEnabled = matches.Length > 0 && draft.Items.Count < ShortcutPresetCapacity;
-                add.ToolTip = draft.Items.Count >= ShortcutPresetCapacity ? "В наборе помещается до 60 сочетаний" : null;
+                create.IsEnabled = draft.Items.Count < ShortcutPresetCapacity;
+                add.IsEnabled = matches.Length > 0 && create.IsEnabled;
+                add.ToolTip = create.ToolTip = create.IsEnabled ? null : "В наборе помещается до 60 сочетаний";
             };
             Action redraw = null;
             redraw = delegate

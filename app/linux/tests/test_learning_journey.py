@@ -102,7 +102,7 @@ class LearningJourneyTest(unittest.TestCase):
         self.assertIn("Последняя точность", plan["next"]["description"])
         state = self.engine.call("typing-review-start", sourceId=saved["attemptId"])
         while not state["finished"]:
-            state = self.engine.call("typing-key", text=state["expected"])
+            state = self.engine.call("typing-key", text=state["after"][0])
         self.assertEqual((self.state()["done"], self.state()["xp"]), (0, 40))
 
         state = start()

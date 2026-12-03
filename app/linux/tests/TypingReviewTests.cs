@@ -34,7 +34,8 @@ internal static class TypingReviewTests
             Check(deck.Units.Length is >= 150 and <= 200, "deck size bounds");
             Check(deck.GroupEnds[^1] == deck.Units.Length && deck.GroupEnds[0] > 0 &&
                 deck.GroupEnds.Zip(deck.GroupEnds.Skip(1)).All(p => p.Second > p.First), "group partition");
-            var counts = deck.Units.GroupBy(t => t.Value).ToDictionary(g => g.Key, g => g.Count());
+            CheckTypedGroups(deck);
+            var counts = deck.Units.Where(t => t.Value != " ").GroupBy(t => t.Value).ToDictionary(g => g.Key, g => g.Count());
             Check(counts.Count == 4 && counts["ж"] > counts["7"] && counts["7"] > counts["Ctrl+V"] &&
                 counts["Ctrl+V"] > counts["%"], "strict frequencies in final shuffled deck");
             Check(deck.Units.Any(t => t.Value == "Ctrl+V" && t.Command && t.Layout == "RU"), "canonical physical command");
@@ -42,10 +43,28 @@ internal static class TypingReviewTests
             Check(TypingReviewPlan.Save(deck) == TypingReviewPlan.Save(TypingReviewPlan.Build("source/" + seed, weights.Reverse())),
                 "source identity reproduces the same material independently of enumeration order");
             var one = TypingReviewPlan.Build("source/" + seed, [new("text","ж","RU",90)]);
-            Check(one.Units.All(t => t.Value == "ж"), "group separators are not stray scored characters");
+            Check(one.Units.All(t => t.Value is "ж" or " ") && one.Units.Count(t => t.Value == " ") == one.GroupEnds.Length - 1,
+                "single-mistake rounds still require one separator per boundary");
             singleLengths.Add(one.Units.Length); singleGroups.Add(string.Join(",", one.GroupEnds));
         }
         Check(singleLengths.Count > 40 && singleGroups.Count > 250, "single-symbol attempts vary in length and grouping");
+        var casing = TypingReviewPlan.Build("case", [new("text", "G", "EN", 15), new("text", "Д", "RU", 8)]);
+        CheckTypedGroups(casing);
+        Check(casing.Units.Any(t => t.Value == "G") && casing.Units.Any(t => t.Value == "g") &&
+            casing.Units.Any(t => t.Value == "Д") && casing.Units.Any(t => t.Value == "д"), "practice uppercase only at the start of a group");
+        var onlySpace = TypingReviewPlan.Build("space", [new("text", " ", "RU", 25)]);
+        CheckTypedGroups(onlySpace);
+        Check(onlySpace.Units.All(t => t.Layout == "RU" && (t.Value is "а" or " ")), "space-only errors get one local alphabet's context");
+        var weak = TypingMaterial.WeakWord("АК", ["абак", "макао", "форма"], true)(new Random(8));
+        Check(weak.Split(' ').All(word => word.Length > 0 && word.Skip(1).All(c => !char.IsUpper(c))),
+            "weak-key words do not inherit capitals in the middle of a word");
+        var old = TypingReviewPlan.ReadDeck(TypingReviewPlan.Save(new
+        {
+            Units = Enumerable.Repeat(new TypingAtom("text", "a", "EN"), 150).ToArray(),
+            GroupEnds = new[] { 6, 150 }
+        }));
+        Check(!old.HasTypedSeparators && old.Ribbon(4, 8, false) == "aa   aa" && old.Units[6].Value == "a",
+            "read a pre-separator draft without moving progress or changing its required keys");
 
         var p = new StudioProfile();
         var source = new TypingResult { Completed = true, Count = 39, Errors = 1, Lesson = "mixed" };
@@ -68,5 +87,25 @@ internal static class TypingReviewTests
         try { TypingReviewLedger.Open(p,"s"); } catch (ArgumentException) { rejected = true; }
         Check(rejected && TypingReviewLedger.Drafts(p).Length == 0, "completed review cannot restart");
         Console.WriteLine("PASS typing review: " + passed + " planner, threshold, source and ledger checks.");
+    }
+
+    private static void CheckTypedGroups(ReviewDeck deck)
+    {
+        int start = 0;
+        foreach (int end in deck.GroupEnds)
+        {
+            var units = deck.Units[start..end];
+            bool followedByAnotherGroup = end < deck.Units.Length;
+            Check(units.Length > 0 && units[0].Value != " " &&
+                units.Count(t => t.Value == " ") == (followedByAnotherGroup ? 1 : 0) &&
+                (!followedByAnotherGroup || units[^1].Value == " "), "exactly one required Space between two groups");
+            Check(units.Select(t => t.Layout).Distinct().Count() == 1, "each shorter group uses one layout");
+            Check(units.Skip(1).All(t => t.Command || !char.IsUpper(t.Value[0])), "no uppercase letters inside a group");
+            start = end;
+        }
+        Check(deck.HasTypedSeparators && deck.Units.Zip(deck.Units.Skip(1)).Count(pair => pair.First.Layout != pair.Second.Layout) <= 1,
+            "all short groups are contained in at most one block for each layout");
+        Check(deck.Ribbon(0, deck.Units.Length, false) == string.Concat(deck.Units.Select(t => t.DisplayFor(false))),
+            "only actual sequential input appears in the exercise ribbon");
     }
 }

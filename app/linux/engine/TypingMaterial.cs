@@ -124,6 +124,6 @@ internal static class TypingMaterial
             if (matches.Length > 0 || i % 2 == 0) return sequence;
             string anchors = ru ? "аволдж" : "asdfjkl";
             return anchors[r.Next(anchors.Length)] + sequence + anchors[r.Next(anchors.Length)];
-        }));
+        }).Select(word => word[..1] + word[1..].ToLowerInvariant()));
     }
 }

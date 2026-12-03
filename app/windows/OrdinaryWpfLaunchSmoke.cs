@@ -507,6 +507,33 @@ internal static partial class LiveUiSmoke
         Check(Name("ShortcutCount").EndsWith("/6"), "custom lesson total matches the advertised weighted length");
         Key("F10");
         Invoke("ShortcutChoose");
+        Invoke(personalId);
+        Invoke("ShortcutPresetCreateCommand");
+        Until(delegate { return Visible("ShortcutEditorTitle"); }, "a preset can open a dedicated new command form");
+        Invoke("ShortcutEditorBack");
+        Until(delegate { return Visible("ShortcutPresetWeight-edit-copy"); }, "cancelling command creation preserves the preset draft");
+        Invoke("ShortcutPresetCreateCommand");
+        ((ValuePattern)Find("ShortcutEditorTitle").GetCurrentPattern(ValuePattern.Pattern)).SetValue("Действие из набора QA");
+        ((ValuePattern)Find("ShortcutEditorKeys").GetCurrentPattern(ValuePattern.Pattern)).SetValue("RCtrl+J");
+        Invoke("ShortcutEditorSave");
+        Until(delegate { return Exists("ShortcutPresetWeight-edit-copy") && Visible("ShortcutPresetSave"); },
+            "new command returns to the same draft");
+        CaptureReferenceFrame("ordinary-wpf-shortcut-preset-added-command");
+        Invoke("ShortcutPresetSave");
+        Until(delegate { return Name("ShortcutPresetTotal-" + presetId).Contains("10 заданий"); }, "new command is saved with the original member");
+        Invoke("ShortcutPresetStart-" + presetId);
+        for (int completed = 0; completed < 10 && Name("ShortcutInstruction") != "Действие из набора QA"; completed++)
+        {
+            Chord("RCtrl+C");
+            int current = completed + 1;
+            Until(delegate { return Name("ShortcutCount").StartsWith(current + "/"); }, "advance to new command in saved preset");
+        }
+        Check(Name("ShortcutInstruction") == "Действие из набора QA", "the saved preset teaches the new command");
+        string position = Name("ShortcutCount");
+        Chord("RCtrl+J");
+        Until(delegate { return Visible("ShortcutChoose") || Name("ShortcutCount") != position; }, "physical input solves the new command");
+        if (!Visible("ShortcutChoose")) Key("F10");
+        Invoke("ShortcutChoose");
     }
 
     private static void CheckOrdinaryHotkeyClose()
