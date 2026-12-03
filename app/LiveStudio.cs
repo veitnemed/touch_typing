@@ -906,9 +906,11 @@ namespace TouchTypingStudio
                 typingRecoveryReady.Margin = new Thickness(0);
                 Grid.SetColumn(typingRecoveryAnchor, 1);
                 Grid.SetColumn(typingRecoveryReady, 1);
-                var layoutHint = Stack(true);
-                layoutHint.VerticalAlignment = VerticalAlignment.Center;
+                var layoutHint = new Grid { VerticalAlignment = VerticalAlignment.Center };
+                layoutHint.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                layoutHint.ColumnDefinitions.Add(new ColumnDefinition());
                 layoutHint.Children.Add(ReferenceIcon("keyboard-aid", 23, new Thickness(0, 0, 10, 0), PracticeWhite));
+                Grid.SetColumn(typingLayoutCue, 1);
                 layoutHint.Children.Add(typingLayoutCue);
                 cueRow.Children.Add(layoutHint);
                 cueRow.Children.Add(typingRecoveryAnchor);

@@ -2,9 +2,9 @@
 
 **Освойте слепую печать и доведите привычные действия за компьютером до автоматизма.** Наберите заметку на русском и английском, потренируйте сочетания для VS Code и Chrome, а затем выполните рабочее поручение целиком с клавиатуры.
 
-**[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.1.0/touch-typing-v2.1.0-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.1.0/touch-typing-v2.1.0-linux-x64.tar.gz)**
+**[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.1.1/touch-typing-v2.1.1-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.1.1/touch-typing-v2.1.1-linux-x64.tar.gz)**
 
-Версия 2.1.0 · Работает офлайн · Результаты хранятся на вашем компьютере
+Версия 2.1.1 · Работает офлайн · Результаты хранятся на вашем компьютере
 
 ![Урок слепой печати с цветными клавишами и руками на Windows 10](app/docs/screenshots/nabirashka-windows-typing.png)
 
@@ -27,4 +27,4 @@
 - **Linux.** Распакуйте архив и запустите `./install.sh`. Понадобятся Python 3, GTK 4, PyGObject и Cairo.
 - **Из папки проекта.** Выполните `python run.py` или `python3 run.py`. Запускатель выберет готовую сборку для вашей системы.
 
-[Руководство по режимам и настройкам](app/README.md) · [Что нового в 2.1.0](app/docs/releases/v2.1.0.md)
+[Руководство по режимам и настройкам](app/README.md) · [Что нового в 2.1.1](app/docs/releases/v2.1.1.md)
