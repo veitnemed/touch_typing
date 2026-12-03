@@ -1,8 +1,8 @@
-# Nabirashka 2.2.1
+# Nabirashka 2.2.2
 
 **От первых букв до целого рабочего маршрута с клавиатуры.** Наберите абзац, найдите отчёт в загрузках, переименуйте его и откройте в редакторе. В каждом упражнении вы видите результат своих действий прямо на экране.
 
-**[Сборка для Windows](packages/touch-typing-v2.2.1-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v2.2.1-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+**[Сборка для Windows](packages/touch-typing-v2.2.2-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v2.2.2-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 ![Раздел «Печать» с карточками практики](docs/screenshots/linux-2.0.1-typing-practice.png)
 

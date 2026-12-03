@@ -43,7 +43,6 @@ namespace TouchTypingStudio
             tape.InvalidateVisual();
             AutomationProperties.SetItemStatus(tape, lcd ? "LCD" : "Стандартный");
             practiceSurface.Background = lcd ? LivePalette.Paint("#181F1B", "#EEF0DF") : Brushes.Transparent;
-            titleLabel.FontFamily = lcd ? LiveUiFont.Display : LiveUiFont.ForWeight(FontWeights.Medium);
             lessonProgress.Background = lcd ? LivePalette.Paint("#344637", "#C6D0AD") : ReferenceField;
             if (lcd) lessonProgress.Foreground = LivePalette.Paint("#D1DF9B", "#3B533A");
             else LiveArcadeStyle.ApplyProgress(lessonProgress);

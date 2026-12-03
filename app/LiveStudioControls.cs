@@ -37,9 +37,8 @@ namespace TouchTypingStudio
         private static readonly Brush CursorInk = LivePalette.Paint("#211233", "#FFFFFF");
         private static readonly Brush Previous = LiveArcadeStyle.Muted;
         private static readonly Brush Error = LiveArcadeStyle.Rose;
-        private static readonly Typeface Typeface = new Typeface("Consolas");
-        private static readonly Typeface Arcade = new Typeface(LiveUiFont.Display, FontStyles.Normal,
-            FontWeights.Normal, FontStretches.Normal);
+        private static readonly Typeface TapeFont = new Typeface("Consolas");
+        private static readonly Typeface KeyFont = LiveUiFont.Typeface(FontWeights.Medium);
         private static readonly Brush RibbonInk = LivePalette.Paint("#F8F3FF", "#352552");
         private static readonly Brush RibbonFill = LivePalette.Paint("#0B0B18", "#FAF7FF");
         private static readonly Brush RibbonGlow = LivePalette.Paint("#B497F3", "#C5A7EC");
@@ -185,7 +184,8 @@ namespace TouchTypingStudio
             var keys = ShortcutKeycap.Parse(display, physical);
             if (keys.Count == 0 || area.Width <= 0 || area.Height <= 0) return 0;
             Brush divider = ShortcutLcd ? LcdInk : SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Ink;
-            var labels = keys.Select(k => Make(k.Label, k.Separator ? size * .72 : size, k.Separator ? divider : k.TextBrush(ShortcutLcd, error))).ToArray();
+            var labels = keys.Select(k => Make(k.Label, k.Separator ? size * .72 : size,
+                k.Separator ? divider : k.TextBrush(ShortcutLcd, error), KeyFont)).ToArray();
             var widths = labels.Select((label, i) => keys[i].Separator ? label.WidthIncludingTrailingWhitespace :
                 Math.Max(height * .85, label.WidthIncludingTrailingWhitespace + size * .92)).ToArray();
             double gap = Math.Max(3, size * .33);
@@ -207,17 +207,10 @@ namespace TouchTypingStudio
             return width * scale;
         }
 
-        private FormattedText Make(string value, double size, Brush brush)
+        private FormattedText Make(string value, double size, Brush brush, Typeface face = null)
         {
-            bool pixelText = (TypingRibbon || ShortcutLcd) && !SystemParameters.HighContrast;
-            var text = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                pixelText ? Arcade : Typeface,
+            return new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face ?? TapeFont,
                 size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            // Pixelify Sans draws the lowercase j without a dot.
-            if (pixelText)
-                for (int index = value.IndexOf('j'); index >= 0; index = value.IndexOf('j', index + 1))
-                    text.SetFontFamily(Typeface.FontFamily, index, 1);
-            return text;
         }
     }
 

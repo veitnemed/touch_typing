@@ -4643,7 +4643,12 @@ class Studio(Gtk.Application):
                     keycaps[label.get_label()] = label
                 tile = tile.get_next_sibling()
             assert set(keycaps) == {"Ctrl", "Shift", "V"}
-            assert keycaps["Ctrl"].has_css_class("cap-right") and keycaps["Shift"].has_css_class("cap-left")
+            modifiers = [item["key"] for item in self.state["guide"]["steps"][0] if item["key"] in MODIFIERS]
+            assert {key[1:] for key in modifiers} == {"Ctrl", "Shift"}
+            for key in modifiers:
+                side = "cap-left" if key.startswith("L") else "cap-right"
+                assert keycaps[key[1:]].has_css_class(side), (key, keycaps[key[1:]].get_css_classes())
+            assert keycaps["V"].has_css_class("cap-neutral")
             for key, pressed in (("RCtrl", True), ("LShift", True), ("V", True),
                                  ("V", False), ("LShift", False), ("RCtrl", False)):
                 self.send_shortcut_key(key, pressed, "v" if key == "V" else "")

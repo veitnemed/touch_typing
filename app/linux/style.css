@@ -1799,7 +1799,7 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
 }
 .arcade-window .lesson-page .command-practice.shortcut-lcd .keytile {
   background: #afca83; color: #182a23; border-color: #243629; border-radius: 3px;
-  box-shadow: inset 0 2px rgba(243,244,197,.45); font-family: "Pixelify Sans", monospace;
+  box-shadow: inset 0 2px rgba(243,244,197,.45); font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
 }
 .arcade-window .lesson-page .command-practice.shortcut-lcd .keytile.cap-left { background: #d1df9b; }
 .arcade-window .lesson-page .command-practice.shortcut-lcd .keytile.cap-right {
@@ -1809,10 +1809,11 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
 .arcade-window .lesson-page .command-practice.shortcut-lcd .lcd-miss .keytile {
   border-color: #182a23;
 }
-.arcade-window .lesson-page .command-practice.shortcut-lcd .plus,
-.arcade-window .lesson-page .command-practice.shortcut-lcd .ready-line {
-  color: #182a23; font-family: "Pixelify Sans", monospace;
+.arcade-window .lesson-page .command-practice.shortcut-lcd .plus {
+  color: #182a23; font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
 }
+.arcade-window .lesson-page .command-practice.shortcut-lcd .ready-line { color: #182a23; }
+.arcade-window .lesson-page .command-practice.shortcut-lcd .ready-line,
 .arcade-window .lesson-page .command-practice.shortcut-lcd .practice-instruction {
-  font-family: "Pixelify Sans", monospace;
+  font-family: Roboto, "Noto Sans", sans-serif;
 }

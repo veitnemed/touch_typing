@@ -819,19 +819,17 @@ namespace TouchTypingStudio
             root.Children.Add(topRows);
             root.Children.Add(bottomRows);
             timerLabel = Label("00:00", 17, Ink, true);
-            timerLabel.FontFamily = typing ? LiveUiFont.Display : LiveArcadeStyle.Mono;
+            if (!typing) timerLabel.FontFamily = LiveArcadeStyle.Mono;
             AutomationProperties.SetAutomationId(timerLabel, "PracticeClock");
             var clockRow = Stack(true);
             clockRow.VerticalAlignment = VerticalAlignment.Center;
             timerWaitingHint = Label(WaitingForInputHint, 13, ReferenceMuted);
-            if (typing) timerWaitingHint.FontFamily = LiveUiFont.Display;
             timerWaitingHint.Margin = new Thickness(0, 0, 10, 0);
             timerWaitingHint.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAutomationId(timerWaitingHint, "PracticeWaitingForInput");
             clockRow.Children.Add(timerWaitingHint);
             clockRow.Children.Add(timerLabel);
             typingCounter = Label("", 15, ReferenceText, true);
-            if (typing) typingCounter.FontFamily = LiveUiFont.Display;
             typingCounter.Margin = new Thickness(10, 0, 0, 0);
             AutomationProperties.SetAutomationId(typingCounter, page == TypingPage ? "TypingCount" : "ShortcutCount");
             clockRow.Children.Add(typingCounter);
@@ -861,8 +859,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(stopControl, "PracticeStop");
             operations.Children.Add(pauseControl);
             operations.Children.Add(stopControl);
-            titleLabel = Label("", typing ? 18 : 20, Ink, !typing);
-            if (typing) titleLabel.FontFamily = LiveUiFont.Display;
+            titleLabel = Label("", typing ? 18 : 20, Ink, true);
             titleLabel.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAutomationId(titleLabel, page == TypingPage ? "TypingLayoutLabel" : "ShortcutInstruction");
             titleLabel.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -876,8 +873,7 @@ namespace TouchTypingStudio
             var details = new DockPanel { Margin = new Thickness(0, typing ? 6 : 5, 4, typing ? 8 : 5) };
             DockPanel.SetDock(clockRow, Dock.Right);
             details.Children.Add(clockRow);
-            typingLayoutCue = Label("", 15, ReferenceAccent, !typing);
-            if (typing) typingLayoutCue.FontFamily = LiveUiFont.Display;
+            typingLayoutCue = Label("", 15, ReferenceAccent, true);
             typingLayoutCue.TextWrapping = TextWrapping.NoWrap;
             typingLayoutCue.TextTrimming = TextTrimming.CharacterEllipsis;
             typingLayoutCue.Height = 22;
@@ -1029,8 +1025,7 @@ namespace TouchTypingStudio
                 symbol.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(symbol);
             }
-            var title = Label(caption, 13, Ink);
-            title.FontFamily = LiveUiFont.Display;
+            var title = Label(caption, 13, Ink, true);
             title.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(title);
             button.Content = row;
