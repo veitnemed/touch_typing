@@ -728,6 +728,13 @@ class ReferenceGlyph(ReferenceCanvas):
             line((24,26),(24,17))
             line((22,7),(26,7))
             line((24,8),(24,12))
+        elif name == "dumbbell":
+            line((3,24),(8,24))
+            line((16,24),(32,24))
+            line((40,24),(45,24))
+            for left in (8, 32):
+                rounded(left,13,8,22,2)
+                cr.stroke()
         elif name == "count":
             rounded(4,10,40,28,4); cr.stroke()
             for y in (17,24,31):
@@ -971,20 +978,22 @@ class Studio(Gtk.Application):
         menu = Gtk.MenuButton(icon_name="open-menu-symbolic")
         menu.add_css_class("reference-more")
         menu.set_valign(Gtk.Align.CENTER)
-        menu.set_tooltip_text("Прогресс, редактор и настройки")
+        menu.set_tooltip_text("Меню приложения")
         bind_name(menu, "Меню приложения")
         popup = Gtk.Popover()
         popup.add_css_class("studio-utility-popover")
         items = box(gap=4)
         self.utility_actions = {}
-        for title, target, shortcut in (("Прогресс", "progress", "Alt+4"), ("Редактор упражнений", "editor", "Alt+3"),
-                                        ("Настройки", "settings", "")):
+        for title, target, shortcut in (("Настройки", "settings", ""), ("Прогресс", "progress", "Alt+4"),
+                                        ("Редактор упражнений", "editor", "Alt+3")):
             def open_page(page=target):
                 popup.popdown()
                 self.navigate(page)
             action = button("", open_page, "studio-utility-item")
             bind_name(action, title + (" " + shortcut if shortcut else ""))
-            action.set_child(add(row(20), expand(text(title)), text(shortcut, "journey-caption")))
+            action.set_child(text(title))
+            if shortcut:
+                action.set_tooltip_text(shortcut)
             items.append(action)
             self.utility_actions[target] = action
         popup.set_child(items)
@@ -2854,16 +2863,20 @@ class Studio(Gtk.Application):
         bar.add_css_class("lesson-progress")
         return bar
 
-    def lesson_controls(self, pause, finish, crumb):
+    def lesson_controls(self, pause, finish, crumb=None):
         self.pause_button = button("Пауза", pause, "mini")
         self.pause_button.set_tooltip_text("Пауза · Esc")
         self.finish_button = button("Завершить", finish, "stop")
         self.finish_button.set_tooltip_text("Завершить · F10")
-        controls = add(row(5, "workout-controls"), expand(crumb))
+        controls = row(5, "workout-controls")
+        if crumb is not None:
+            controls.append(expand(crumb))
         self.hint_buttons = {}
-        for key, icon in (("keys", "count"), ("hands", "hand"), ("mistakes", "mistake")):
+        for key, icon, label in (("keys", "count", "Клавиатура"), ("hands", "hand", "Руки"),
+                                 ("mistakes", "mistake", "Ошибки")):
             toggle = Gtk.ToggleButton()
-            toggle.set_child(ReferenceGlyph(icon, 19))
+            glyph = ReferenceGlyph(icon, 19)
+            toggle.set_child(add(row(5), glyph, text(label)) if crumb is None else glyph)
             toggle.add_css_class("hint-toggle")
             if key == "mistakes":
                 toggle.add_css_class("mistake-toggle")
@@ -2875,8 +2888,14 @@ class Studio(Gtk.Application):
         self.hint_titles("F4", "F7")
         bind_name(self.hint_buttons["mistakes"], "Подсветка ошибочной клавиши")
         self.hint_buttons["mistakes"].set_tooltip_text("Подсветка ошибочной клавиши")
-        add(controls, self.pause_button, self.finish_button)
-        return controls
+        if crumb is not None:
+            return add(controls, self.pause_button, self.finish_button)
+        controls.set_halign(Gtk.Align.CENTER)
+        self.typing_hints = controls
+        actions = add(row(8, "workout-controls"), self.pause_button, self.finish_button)
+        actions.set_halign(Gtk.Align.CENTER)
+        actions.add_css_class("typing-actions")
+        return add(box(gap=0), controls, actions)
 
     def hint_titles(self, keys, hands):
         for key, label, binding in (("keys", "Клавиатура", keys), ("hands", "Руки", hands)):
@@ -2920,6 +2939,8 @@ class Studio(Gtk.Application):
     def build_typing_pause_menu(self):
         menu = Gtk.MenuButton()
         menu.add_css_class("mini")
+        readout = text("")
+        menu.set_child(add(row(6), ReferenceGlyph("dumbbell", 19), readout))
         popup = Gtk.Popover()
         menu.set_popover(popup)
         choices = box(gap=2)
@@ -2928,7 +2949,7 @@ class Studio(Gtk.Application):
         def show_current():
             seconds = self.typing_error_pause_seconds()
             label = f"{seconds} с" if seconds else "выкл."
-            menu.set_label("Усложнение · " + label)
+            readout.set_label(f"{seconds} с")
             menu.set_tooltip_text("Пауза после ошибки · " + label)
             bind_name(menu, "Усложнение. " + menu.get_tooltip_text())
 
@@ -3434,7 +3455,7 @@ class Studio(Gtk.Application):
         self.refresh_typing_records()
         self.typing_prep.append(self.typing_catalog_stack)
         self.page.append(self.typing_prep)
-        self.typing_hero = box(gap=3)
+        self.typing_hero = box(Gtk.Orientation.VERTICAL, 3, "typing-session")
         self.typing_hero.set_vexpand(True)
         self.page.set_vexpand(True)
         self.typing_hero.set_focusable(True)
@@ -3444,11 +3465,10 @@ class Studio(Gtk.Application):
         self.typing_counter = text("", "typing-counter")
         self.typing_counter.set_visible(False)
         clock_row = add(row(10, "typing-clock"), self.typing_timer, self.typing_counter)
-        clock_row.set_halign(Gtk.Align.CENTER)
+        clock_row.set_halign(Gtk.Align.END)
         self.typing_text = PracticeLine()
         self.typing_layout_hint = text("", "typing-layout-hint")
-        self.typing_layout_hint.set_halign(Gtk.Align.CENTER)
-        self.typing_layout_hint.set_xalign(.5)
+        self.typing_layout_hint.set_xalign(0)
         self.typing_layout_hint.set_single_line_mode(True)
         self.typing_layout_hint.set_visible(False)
         self.start_on_click(self.typing_text, self.start_typing)
@@ -3459,9 +3479,9 @@ class Studio(Gtk.Application):
         self.typing_timer.set_halign(Gtk.Align.CENTER)
         self.typing_text.placeholder = ""
         bind_name(self.typing_text, "Поле набора. Пробел или F5 — начать.")
-        self.typing_controls = self.lesson_controls(self.toggle_typing_pause, self.stop, self.typing_tag)
+        self.typing_controls = self.lesson_controls(self.toggle_typing_pause, self.stop)
         self.typing_pause_menu = self.build_typing_pause_menu()
-        self.typing_controls.insert_child_after(self.typing_pause_menu, self.hint_buttons["mistakes"])
+        self.typing_hints.append(self.typing_pause_menu)
         self.typing_progress = self.lesson_progress()
         self.typing_recovery_prompt = text("Введите нужный знак", "typing-recovery-prompt")
         self.typing_recovery_prompt.set_visible(False)
@@ -3474,13 +3494,15 @@ class Studio(Gtk.Application):
         tape_frame.set_overflow(Gtk.Overflow.HIDDEN)
         stage, self.typing_arcade = arcade_stage(tape_frame, bezel=True)
         self.typing_progress.set_visible(False)
-        add(self.typing_hero, clock_row, self.typing_controls, self.typing_layout_hint, stage,
-            self.typing_progress, status_area)
         self.guide = LessonGuide(self.library["keyboard"], function_row=False)
         self.guide.reflow(self.window.get_width() or self.window_size[0])
         self.pause_button.set_visible(False)
         self.finish_button.set_visible(False)
-        add(self.page, self.typing_hero, self.guide)
+        progress_space = add(box(gap=0), self.typing_progress)
+        timing = add(row(10), expand(progress_space), clock_row)
+        add(self.typing_hero, self.typing_tag, stage, timing, self.typing_layout_hint, status_area,
+            self.guide, self.typing_controls)
+        self.page.append(self.typing_hero)
         self.guide.paint(self.library, self.layout)
         self.typing_hero.set_visible(False)
         self.guide.set_visible(False)

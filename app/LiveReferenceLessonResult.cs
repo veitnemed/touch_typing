@@ -25,7 +25,6 @@ namespace TouchTypingStudio
 
         private FrameworkElement MakeReferenceLabResult(Data result, FrameworkElement backdrop)
         {
-            wallpaper.ShowScene(CultureScene.Result);
             var outer = new Grid { Background = Brushes.Transparent };
             if (backdrop != null && LivePalette.IsLight)
             {

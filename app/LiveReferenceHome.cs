@@ -14,6 +14,7 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
+        private const double ReferenceCaptionHeight = 53;
         private static readonly Brush ReferenceText = LiveArcadeStyle.Ink;
         private static readonly Brush ReferenceMuted = LiveArcadeStyle.Muted;
         private static readonly Brush ReferenceEdge = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#473A54", "#C9C1D5");
@@ -23,9 +24,8 @@ namespace TouchTypingStudio
         private static readonly Brush ReferenceField = SystemParameters.HighContrast ? SystemColors.ControlBrush : LivePalette.Paint("#25202E", "#EEE9F4");
         private readonly bool customLiveChrome;
         private Border referenceHeader;
-        private TextBlock referenceLayoutEn, referenceLayoutRu;
-        private Border referenceEnChip, referenceRuChip;
-        private Button referenceTheme;
+        private TextBlock referenceLayout;
+        private MenuItem referenceTheme;
         private Grid referenceHome;
 
         private void ConfigureLiveChrome()
@@ -34,7 +34,7 @@ namespace TouchTypingStudio
             ResizeMode = ResizeMode.CanResize;
             WindowChrome.SetWindowChrome(this, new WindowChrome
             {
-                CaptionHeight = 63, CornerRadius = new CornerRadius(0),
+                CaptionHeight = ReferenceCaptionHeight, CornerRadius = new CornerRadius(0),
                 ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0),
                 UseAeroCaptionButtons = false
             });
@@ -64,25 +64,24 @@ namespace TouchTypingStudio
 
             top.VerticalAlignment = VerticalAlignment.Center;
             top.HorizontalAlignment = HorizontalAlignment.Left;
-            top.Margin = new Thickness(37, 0, 3, 0);
+            top.Margin = new Thickness(22, 0, 3, 0);
             Grid.SetColumn(top, 1);
             grid.Children.Add(top);
 
             var trailing = Stack(true);
             trailing.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(trailing, 2);
-            var language = Stack(true);
-            language.VerticalAlignment = VerticalAlignment.Center;
-            language.ToolTip = "Системная раскладка Windows. Переключение: Win + пробел.";
-            referenceEnChip = ReferenceLanguage("EN", out referenceLayoutEn);
-            referenceRuChip = ReferenceLanguage("RU", out referenceLayoutRu);
-            language.Children.Add(referenceEnChip);
-            language.Children.Add(referenceRuChip);
+            referenceLayout = ReferenceLabel("", 12, ReferenceText, true);
+            referenceLayout.HorizontalAlignment = HorizontalAlignment.Center;
+            referenceLayout.VerticalAlignment = VerticalAlignment.Center;
+            var language = new Border { Child = referenceLayout, MinWidth = 34, Height = 24,
+                Padding = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(1), BorderBrush = ReferenceEdge,
+                Margin = new Thickness(2, 0, 7, 0),
+                ToolTip = "Раскладка Windows. Для переключения нажмите Win + пробел." };
+            AutomationProperties.SetAutomationId(referenceLayout, "HeaderKeyboardLayout");
             trailing.Children.Add(language);
             trailing.Children.Add(BuildStudioMenu());
-            referenceTheme = ReferenceHeaderButton("Сменить тему", "moon", ToggleStudioTheme);
-            AutomationProperties.SetAutomationId(referenceTheme, "HomeAppearance");
-            trailing.Children.Add(referenceTheme);
 
             if (customLiveChrome)
             {
@@ -100,16 +99,16 @@ namespace TouchTypingStudio
                 }
             }
             grid.Children.Add(trailing);
-            referenceHeader = new Border { Height = 62, BorderBrush = ReferenceEdge, BorderThickness = new Thickness(0, 0, 0, 1),
+            referenceHeader = new Border { Height = ReferenceCaptionHeight + 1, BorderBrush = ReferenceEdge, BorderThickness = new Thickness(0, 0, 0, 1),
                 Padding = new Thickness(27, 0, 14, 0), Child = grid };
             referenceHeader.SizeChanged += delegate
             {
-                bool compact = referenceHeader.ActualWidth < 970;
-                bool narrowBrand = referenceHeader.ActualWidth < 850;
+                bool compact = referenceHeader.ActualWidth < 900;
+                bool narrowBrand = referenceHeader.ActualWidth < 795;
                 wordmark.Visibility = narrowBrand ? Visibility.Collapsed : Visibility.Visible;
                 monogram.Visibility = narrowBrand ? Visibility.Visible : Visibility.Collapsed;
                 referenceHeader.Padding = new Thickness(compact ? 12 : 27, 0, compact ? 9 : 14, 0);
-                top.Margin = new Thickness(compact ? 10 : 37, 0, 3, 0);
+                top.Margin = new Thickness(compact ? 8 : 22, 0, 3, 0);
                 foreach (Button child in top.Children)
                 {
                     var row = child.Content as StackPanel;
@@ -150,7 +149,7 @@ namespace TouchTypingStudio
                 label.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(label);
                 button.Content = row;
-                button.Height = 36;
+                button.Height = 33;
                 button.Padding = new Thickness(11, 0, 11, 0);
                 button.Margin = new Thickness(0, 0, 2, 0);
                 button.BorderBrush = Brushes.Transparent;
@@ -166,13 +165,14 @@ namespace TouchTypingStudio
                     button.BorderBrush = ReferenceAccent;
                     label.Foreground = ReferenceAccent;
                 }
-                if (referenceHeader != null && referenceHeader.ActualWidth > 0 && referenceHeader.ActualWidth < 970)
+                if (referenceHeader != null && referenceHeader.ActualWidth > 0 && referenceHeader.ActualWidth < 900)
                 {
                     row.Children[0].Visibility = Visibility.Collapsed;
                     button.Padding = new Thickness(7, 0, 7, 0);
                 }
                 AutomationProperties.SetName(button, titles[index]);
                 AutomationProperties.SetAutomationId(button, "ReferenceNav-" + icons[index]);
+                AutomationProperties.SetItemStatus(button, selected ? "Текущий раздел" : "");
                 top.Children.Add(button);
             }
             UpdateHeaderLayout();
@@ -181,15 +181,8 @@ namespace TouchTypingStudio
         private void UpdateHeaderLayout()
         {
             string layout = KnownNativeLessonLayout(KeyboardLayout(0));
-            bool russian = layout == "RU", english = layout == "EN";
-            referenceEnChip.Background = english ? ReferencePrimary : Brushes.Transparent;
-            referenceRuChip.Background = russian ? ReferencePrimary : Brushes.Transparent;
-            referenceLayoutEn.FontWeight = english ? FontWeights.Medium : FontWeights.Normal;
-            referenceLayoutEn.FontFamily = LiveUiFont.ForWeight(referenceLayoutEn.FontWeight);
-            referenceLayoutRu.FontWeight = russian ? FontWeights.Medium : FontWeights.Normal;
-            referenceLayoutRu.FontFamily = LiveUiFont.ForWeight(referenceLayoutRu.FontWeight);
-            AutomationProperties.SetName(referenceEnChip, english ? "Текущая раскладка: EN" : "EN");
-            AutomationProperties.SetName(referenceRuChip, russian ? "Текущая раскладка: RU" : "RU");
+            referenceLayout.Text = string.IsNullOrEmpty(layout) ? "—" : layout;
+            AutomationProperties.SetName(referenceLayout, "Текущая раскладка Windows: " + referenceLayout.Text);
         }
 
         private void ApplyReferenceAppearance()
@@ -201,7 +194,7 @@ namespace TouchTypingStudio
             if (referenceTheme != null)
             {
                 string name = LivePalette.IsLight ? "Включить тёмную тему" : "Включить светлую тему";
-                referenceTheme.ToolTip = name;
+                referenceTheme.Header = name;
                 AutomationProperties.SetName(referenceTheme, name);
             }
             if (studioThemeCheck != null) studioThemeCheck.IsChecked = LivePalette.IsLight;
@@ -218,15 +211,6 @@ namespace TouchTypingStudio
             if (keyboard != null) keyboard.InvalidateVisual();
             if (tape != null) tape.InvalidateVisual();
             if (labDesktop != null) labDesktop.InvalidateVisual();
-        }
-
-        private static Border ReferenceLanguage(string code, out TextBlock label)
-        {
-            label = ReferenceLabel(code, 13, ReferenceText, false);
-            label.HorizontalAlignment = HorizontalAlignment.Center;
-            label.VerticalAlignment = VerticalAlignment.Center;
-            return new Border { Child = label, Width = 32, Height = 25, CornerRadius = new CornerRadius(5),
-                Margin = new Thickness(1, 0, 1, 0) };
         }
 
         private static Button ReferenceHeaderButton(string name, string glyph, Action action)
@@ -254,23 +238,33 @@ namespace TouchTypingStudio
             pageContent.MaxWidth = 1120;
             var hero = Stack();
             hero.Margin = new Thickness(0, 0, 0, 12);
+            var titleRow = new DockPanel();
+            var prompt = ReferenceLabel(">_", 23, ReferenceAccent, true);
+            prompt.FontFamily = new FontFamily("Consolas");
+            prompt.Margin = new Thickness(0, 0, 11, 0);
+            prompt.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(prompt, Dock.Left);
+            titleRow.Children.Add(prompt);
             var headline = ReferenceLabel("Практика без мыши", 34, ReferenceText, true);
-            hero.Children.Add(headline);
-            var lead = ReferenceLabel("Выберите среду для тренировки горячих клавиш.", 16, ReferenceMuted, false);
+            titleRow.Children.Add(headline);
+            AutomationProperties.SetAutomationId(headline, "HomeTitle");
+            hero.Children.Add(titleRow);
+            var lead = ReferenceLabel("Выберите среду, чтобы начать тренировку горячих клавиш.", 16, ReferenceMuted, false);
             lead.Margin = new Thickness(0, 8, 0, 0);
             lead.MaxWidth = 600;
             lead.HorizontalAlignment = HorizontalAlignment.Left;
             hero.Children.Add(lead);
             pageContent.Children.Add(hero);
+            var setup = new WrapPanel { Margin = new Thickness(0, 2, 0, 12) };
             var profile = BuildDesktopProfileChoice(delegate { center.Content = BuildReferenceHome(); });
-            profile.Margin = new Thickness(0, 0, 0, 16);
-            pageContent.Children.Add(profile);
-
+            profile.Margin = new Thickness(0, 0, 18, 3);
+            setup.Children.Add(profile);
             var circle = ActionButton(CirclePage, delegate { ShowPage(CirclePage); });
-            circle.HorizontalAlignment = HorizontalAlignment.Left;
-            circle.Margin = new Thickness(0, 0, 0, 10);
+            circle.VerticalAlignment = VerticalAlignment.Center;
+            circle.Margin = new Thickness(0, 0, 0, 3);
             AutomationProperties.SetAutomationId(circle, "OpenPersonalCircle");
-            pageContent.Children.Add(circle);
+            setup.Children.Add(circle);
+            pageContent.Children.Add(setup);
 
             var recorded = catalog.Items("recordedMissions").ToArray();
             if (recorded.Length > 0)
@@ -311,6 +305,7 @@ namespace TouchTypingStudio
             pageContent.Children.Add(grid);
             var cards = new List<FrameworkElement>();
             var density = new List<Action<bool>>();
+            Action closePrevious = null;
             foreach (var item in classes)
             {
                 string app = item.S("id");
@@ -321,17 +316,45 @@ namespace TouchTypingStudio
                 var example = item.Items("shortcuts").FirstOrDefault(task => task.S("id") == item.S("exampleShortcutId"));
                 var card = BuildReferenceCard(item, example, percent, completed, shortcuts.Length, app == labApp, out applyDensity);
                 density.Add(applyDensity);
-                var tile = Stack();
+                var tile = new Grid();
+                tile.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                tile.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 tile.Children.Add(card);
-                var actions = new WrapPanel { Margin = new Thickness(0, 7, 0, 0) };
-                var configure = ReferenceButton(delegate { OpenLiveConfigure(app); }, 7);
-                configure.Content = "Настроить";
-                configure.Padding = new Thickness(12, 7, 12, 7);
-                configure.Margin = new Thickness(0, 0, 7, 0);
-                configure.Foreground = ReferenceText;
-                configure.Background = ReferenceField;
-                configure.BorderBrush = ReferenceEdge;
-                configure.BorderThickness = new Thickness(1);
+                string name = "Действия · " + item.S("title");
+                var actions = new WrapPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 5, 0, 0) };
+                var more = ReferenceButton(null, 5);
+                more.Content = "⋯";
+                more.FontFamily = new FontFamily("Segoe UI Symbol");
+                more.FontSize = 17;
+                more.Foreground = ReferenceMuted;
+                more.Background = Brushes.Transparent;
+                more.BorderThickness = new Thickness(0);
+                more.HorizontalAlignment = HorizontalAlignment.Right;
+                more.VerticalAlignment = VerticalAlignment.Top;
+                more.Width = 32;
+                more.Height = 30;
+                more.Margin = new Thickness(0, 8, 8, 0);
+                more.ToolTip = name;
+                AutomationProperties.SetName(more, name);
+                AutomationProperties.SetAutomationId(more, "LiveClassActions-" + app);
+                Action close = delegate
+                {
+                    actions.Visibility = Visibility.Collapsed;
+                    AutomationProperties.SetItemStatus(more, "Свёрнуто");
+                };
+                close();
+                more.Click += delegate
+                {
+                    bool expand = actions.Visibility != Visibility.Visible;
+                    if (closePrevious != null) closePrevious();
+                    closePrevious = null;
+                    if (!expand) return;
+                    actions.Visibility = Visibility.Visible;
+                    AutomationProperties.SetItemStatus(more, "Развёрнуто");
+                    closePrevious = close;
+                };
+                tile.Children.Add(more);
+                var configure = ActionButton("Настроить", delegate { OpenLiveConfigure(app); });
                 AutomationProperties.SetName(configure, "Настроить: " + item.S("title"));
                 AutomationProperties.SetAutomationId(configure, "LiveConfigure-" + app);
                 actions.Children.Add(configure);
@@ -342,13 +365,16 @@ namespace TouchTypingStudio
                     AutomationProperties.SetAutomationId(exams, "LiveExams-" + app);
                     actions.Children.Add(exams);
                 }
+                Grid.SetRow(actions, 1);
                 tile.Children.Add(actions);
-                density.Add(delegate(bool compact)
+                tile.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
                 {
-                    actions.Margin = new Thickness(0, compact ? 4 : 7, 0, 0);
-                    foreach (Button action in actions.Children)
-                        action.Padding = new Thickness(11, compact ? 4 : 7, 11, compact ? 4 : 7);
-                });
+                    if (e.Key != Key.Escape || actions.Visibility != Visibility.Visible) return;
+                    e.Handled = true;
+                    close();
+                    closePrevious = null;
+                    more.Focus();
+                };
                 cards.Add(tile);
             }
 
@@ -398,7 +424,7 @@ namespace TouchTypingStudio
                     lead.LineHeight = lead.FontSize * 1.26;
                     lead.Margin = new Thickness(0, compact ? 3 : 8, 0, 0);
                     lead.MaxWidth = compact ? 820 : 600;
-                    profile.Margin = compact ? new Thickness(2, 0, 0, 7) : new Thickness(0, 0, 0, 16);
+                    setup.Margin = new Thickness(0, 2, 0, compact ? 6 : 12);
                     foreach (var set in density) set(compact);
                     arrange(requested, compact);
                     if (cardHadFocus) focused.Focus();
@@ -418,7 +444,6 @@ namespace TouchTypingStudio
             main.Children.Add(scroll);
             AutomationProperties.SetAutomationId(scroll, "HomeDashboard");
             AutomationProperties.SetName(scroll, "Практика без мыши");
-            AutomationProperties.SetAutomationId(hero.Children[0], "HomeTitle");
             ApplyReferenceAppearance();
             return main;
         }
@@ -427,9 +452,22 @@ namespace TouchTypingStudio
         {
             string app = course.S("id"), title = course.S("title"), summary = course.S("description");
             var body = Stack();
-            body.Children.Add(ArcadeCardHeader(title, app));
-            var description = Label(example == null ? summary : DisplayLabGesture(example.S("keys")) + " · " + example.S("title"),
-                13, ReferenceMuted);
+            var heading = ArcadeCardHeader(title, app);
+            heading.Margin = new Thickness(0, 0, 30, 0);
+            body.Children.Add(heading);
+            var description = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            if (example != null)
+            {
+                var gesture = ReferenceLabel(DisplayLabGesture(example.S("keys")), 12, ReferenceText, false);
+                gesture.FontFamily = new FontFamily("Consolas");
+                var key = new Border { Child = gesture, CornerRadius = new CornerRadius(3), Background = ReferenceField,
+                    BorderBrush = ReferenceEdge, BorderThickness = new Thickness(1), Padding = new Thickness(5, 2, 5, 2),
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
+                description.Children.Add(key);
+            }
+            var action = Label(example == null ? summary : example.S("title"), 13, ReferenceMuted);
+            action.VerticalAlignment = VerticalAlignment.Center;
+            description.Children.Add(action);
             description.Margin = new Thickness(0, 7, 0, 0);
             body.Children.Add(description);
 

@@ -55,12 +55,17 @@ namespace TouchTypingStudio
             sections.Children.Add(ShortcutTabButton("Наборы", ShortcutTab.Presets, "ShortcutPresets"));
             sections.Children.Add(ShortcutTabButton("Команды", ShortcutTab.Commands, "ShortcutGroups"));
             tabs.Children.Add(FilterGroup(sections));
-            var typing = ActionButton("Серии в разделе «Печать» →", delegate
+            var typing = ReferenceButton(delegate
             {
                 selectedTyping = "Hotkeys";
                 typingCatalogSection = "free";
                 ShowPage(TypingPage);
-            });
+            }, 5);
+            typing.Content = "Серии в разделе «Печать» →";
+            typing.Foreground = ReferenceAccent;
+            typing.Background = System.Windows.Media.Brushes.Transparent;
+            typing.BorderThickness = new Thickness(0);
+            typing.Padding = new Thickness(7, 5, 7, 5);
             AutomationProperties.SetAutomationId(typing, "ShortcutRibbon");
             typing.VerticalAlignment = VerticalAlignment.Center;
             typing.Margin = new Thickness(9, 0, 0, 0);
@@ -88,7 +93,6 @@ namespace TouchTypingStudio
             var controls = new WrapPanel();
             controls.Children.Add(groupSelect);
             shortcutExamToggle = PracticeExamOption("ShortcutExamMode");
-            controls.Children.Add(shortcutExamToggle);
             beginControl = ActionButton("Начать серию · F5", StartLive, true);
             AutomationProperties.SetAutomationId(beginControl, "ShortcutStart");
             controls.Children.Add(beginControl);
@@ -115,6 +119,8 @@ namespace TouchTypingStudio
             });
             technique.VerticalAlignment = VerticalAlignment.Bottom;
             fields.Children.Add(technique);
+            shortcutExamToggle.VerticalAlignment = VerticalAlignment.Bottom;
+            fields.Children.Add(shortcutExamToggle);
             root.Children.Add(settings);
 
             var head = new DockPanel();

@@ -694,6 +694,8 @@ window.light-dialog button:not(.destructive-action) { background: #e2ede8; color
 window.reference-light .reference-environment-choices button:not(.selected) { background: white; border-color: #acbec1; }
 window.reference-light .reference-environment-choices button:not(.selected):hover { background: #dcebe6; }
 .typing-clock { margin-bottom: 12px; }
+.typing-session .typing-clock { margin-bottom: 0; }
+.reference-window .typing-session .typing-actions { margin-top: 0; }
 .reference-window .lesson-page .typing-clock .lesson-timer { margin-bottom: 0; }
 
 .typing-section-tabs { background: #1c2832; border: 1px solid @graph_edge; border-radius: 11px; padding: 4px; }

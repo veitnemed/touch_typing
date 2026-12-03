@@ -262,7 +262,9 @@ internal static partial class LiveUiSmoke
     private static void CheckOrdinaryLiveExam()
     {
         Chord("Alt+1");
-        Until(delegate { return Exists("LiveExams-chrome"); }, "Chrome exam entry");
+        Until(delegate { return Visible("LiveClassActions-chrome"); }, "Chrome actions entry");
+        Invoke("LiveClassActions-chrome");
+        Until(delegate { return Visible("LiveExams-chrome"); }, "Chrome exam entry");
         Invoke("LiveExams-chrome");
         Check(Exists("LiveExamLevel-0") && Exists("LiveExamLevel-1") && Exists("LiveExamLevel-2"),
             "each Live class offers three exam levels");

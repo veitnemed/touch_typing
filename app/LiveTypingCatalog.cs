@@ -37,7 +37,6 @@ namespace TouchTypingStudio
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
             var launch = Stack(true);
             DockPanel.SetDock(launch, Dock.Right);
-            launch.Children.Add(typingExamToggle);
             launch.Children.Add(begin);
             header.Children.Add(launch);
             var title = ReferenceLabel(TypingPage, 32, ReferenceText, true);

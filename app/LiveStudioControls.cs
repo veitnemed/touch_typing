@@ -162,9 +162,15 @@ namespace TouchTypingStudio
 
         private FormattedText Make(string value, double size, Brush brush)
         {
-            return new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                TypingRibbon && !SystemParameters.HighContrast ? Arcade : Typeface,
+            bool pixelText = TypingRibbon && !SystemParameters.HighContrast;
+            var text = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                pixelText ? Arcade : Typeface,
                 size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            // Pixelify Sans draws the lowercase j without a dot.
+            if (pixelText)
+                for (int index = value.IndexOf('j'); index >= 0; index = value.IndexOf('j', index + 1))
+                    text.SetFontFamily(Typeface.FontFamily, index, 1);
+            return text;
         }
     }
 

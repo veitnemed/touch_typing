@@ -21,9 +21,8 @@ namespace TouchTypingStudio
             MenuAction(menu, "Прогресс", "Alt+4", delegate { NavigateReference(ProgressPage); });
             MenuAction(menu, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
             MenuAction(menu, "Настройки", "", delegate { NavigateReference(SettingsPage); });
-            var gallery = MenuAction(menu, "Рассмотреть обои", "", ShowWallpaperGallery);
-            AutomationProperties.SetAutomationId(gallery, "OpenWallpaperGallery");
-            menu.Opened += delegate { gallery.Visibility = active ? Visibility.Collapsed : Visibility.Visible; };
+            referenceTheme = MenuAction(menu, "Сменить тему", "", ToggleStudioTheme);
+            AutomationProperties.SetAutomationId(referenceTheme, "HomeAppearance");
             button.ContextMenu = menu;
             button.Click += delegate { menu.IsOpen = true; };
             return button;
@@ -35,61 +34,6 @@ namespace TouchTypingStudio
             item.Click += delegate { click(); };
             menu.Items.Add(item);
             return item;
-        }
-
-        private void ShowWallpaperGallery()
-        {
-            if (active) return;
-            var scenes = new[] { CultureScene.Network, CultureScene.Press, CultureScene.Keys,
-                CultureScene.Lesson, CultureScene.Result, CultureScene.Archive };
-            string[] names = { "Live", "Каталог печати", "Горячие клавиши", "Урок печати", "Результат", "Мои занятия" };
-            int index = Math.Max(0, Array.IndexOf(scenes, wallpaper.Current ?? CultureScene.Network));
-            var dialog = new Window { Owner = this, Title = "Рассмотреть обои", WindowStyle = WindowStyle.None,
-                WindowState = WindowState.Maximized, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                ShowInTaskbar = false, UseLayoutRounding = true, Background = Brushes.Black, Foreground = Ink,
-                FontFamily = LiveUiFont.Sans };
-            AutomationProperties.SetAutomationId(dialog, "WallpaperGallery");
-            var root = new DockPanel();
-            var header = new DockPanel { Background = ReferencePanel, LastChildFill = true };
-            var controls = Stack(true);
-            controls.Margin = new Thickness(6, 8, 10, 8);
-            DockPanel.SetDock(controls, Dock.Right);
-            header.Children.Add(controls);
-            var title = ReferenceLabel("", 20, ReferenceText, true);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            title.Margin = new Thickness(18, 0, 0, 0);
-            header.Children.Add(title);
-            DockPanel.SetDock(header, Dock.Top);
-            root.Children.Add(header);
-            var picture = new Image { Stretch = Stretch.Uniform };
-            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.NearestNeighbor);
-            root.Children.Add(picture);
-            Action<int> move = delegate(int delta)
-            {
-                index = (index + delta + scenes.Length) % scenes.Length;
-                picture.Source = SceneWallpaper.Picture(scenes[index]);
-                title.Text = names[index] + "   " + (index + 1) + " / " + scenes.Length;
-                AutomationProperties.SetName(picture, "Обои · " + names[index]);
-            };
-            var previous = ActionButton("← Назад", delegate { move(-1); });
-            var next = ActionButton("Дальше →", delegate { move(1); });
-            var close = ActionButton("Закрыть · Esc", delegate { dialog.Close(); });
-            AutomationProperties.SetAutomationId(previous, "WallpaperPrevious");
-            AutomationProperties.SetAutomationId(next, "WallpaperNext");
-            AutomationProperties.SetAutomationId(close, "WallpaperClose");
-            controls.Children.Add(previous);
-            controls.Children.Add(next);
-            controls.Children.Add(close);
-            dialog.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
-            {
-                if (e.Key == Key.Escape) { e.Handled = true; dialog.Close(); }
-                else if (e.Key == Key.Left || e.Key == Key.Right)
-                { e.Handled = true; move(e.Key == Key.Left ? -1 : 1); }
-            };
-            dialog.Content = root;
-            move(0);
-            dialog.Loaded += delegate { next.Focus(); };
-            dialog.ShowDialog();
         }
 
         private static ContextMenu StudioMenu(FrameworkElement anchor)

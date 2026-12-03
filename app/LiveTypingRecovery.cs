@@ -27,7 +27,7 @@ namespace TouchTypingStudio
 
         private Button BuildTypingErrorPauseControl()
         {
-            var button = TypingControl("", "⇆", null, PracticeWhite);
+            var button = TypingControl("", "dumbbell", null, PracticeWhite);
             AutomationProperties.SetAutomationId(button, "TypingErrorPauseControl");
             var menu = StudioMenu(button);
             button.ContextMenu = menu;
@@ -35,7 +35,7 @@ namespace TouchTypingStudio
             {
                 int seconds = TypingErrorPauseSeconds;
                 string duration = seconds == 0 ? "выкл." : seconds + " с";
-                SetTypingControlCaption(button, "Гантель · " + duration + " ▾", "⇆");
+                SetTypingControlCaption(button, seconds + " с", "dumbbell");
                 button.ToolTip = "Пауза после ошибки · " + duration;
                 AutomationProperties.SetName(button, "Усложнение. " + button.ToolTip);
             };

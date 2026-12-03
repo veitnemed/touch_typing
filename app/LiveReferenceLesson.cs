@@ -282,7 +282,7 @@ namespace TouchTypingStudio
         {
             if (!customLiveChrome) return;
             var chrome = WindowChrome.GetWindowChrome(this);
-            if (chrome != null) chrome.CaptionHeight = compact ? 25 : 63;
+            if (chrome != null) chrome.CaptionHeight = compact ? 25 : ReferenceCaptionHeight;
         }
 
         private void AddReferenceLessonWindowActions(Panel controls)

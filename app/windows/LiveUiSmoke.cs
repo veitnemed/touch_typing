@@ -363,8 +363,8 @@ internal static partial class LiveUiSmoke
     private static void CheckLiveUx(string executable, bool small)
     {
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); }, "single Live catalog opens on startup");
-        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-journey") &&
-            !Exists("ReferenceNav-home") && !Exists("ReferenceNav-progress"), "Live, typing and learning plan are available in the header");
+        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-keys") &&
+            Visible("ReferenceNav-history"), "Live, typing, shortcuts and training history are available in the header");
         Check(!Exists("LabStart") && !Exists("LabMission"), "No duplicate chooser or permanent Start controls");
         CaptureLiveUxFrame("live-ux-01-catalog");
         if (small)
@@ -379,6 +379,7 @@ internal static partial class LiveUiSmoke
             Invoke("LabDesktopProfile-ubuntu");
             Until(delegate { return Exists("HomeClass-ubuntu"); }, "restore the first catalog for the Chrome resume probe");
         }
+        Invoke("LiveClassActions-chrome");
         Invoke("LiveConfigure-chrome");
         Until(delegate { return Visible("LiveConfigurePanel") && Visible("LabMission") && Exists("LabStart"); }, "separate Chrome Configure opens");
         Check(!Exists("HomeClass-chrome") && Name("LiveConfigureHeading").Contains("Chrome"), "Configure has no embedded second catalog");
@@ -499,7 +500,7 @@ internal static partial class LiveUiSmoke
 
     private static void CheckSharedSettings(string appId, string profile)
     {
-        Find("LiveConfigure-" + appId).SetFocus();
+        Find("LiveClassActions-" + appId).SetFocus();
         OpenLiveConfiguration(appId);
         Check(IsWithinLiveClient("LabStart") && IsWithinLiveClient("LabMode") &&
             !Exists("HomeClass-" + appId), "Same full-width Configure shell for " + appId + " under " + profile);
@@ -600,6 +601,7 @@ internal static partial class LiveUiSmoke
             Invoke("LiveConfigureBack");
             Until(delegate { return Visible("HomeDashboard"); }, "return from previous configuration");
         }
+        Invoke("LiveClassActions-" + appId);
         Invoke("LiveConfigure-" + appId);
         Until(delegate { return Visible("LiveConfigurePanel") && Exists("LabStart") && Exists("LabMission"); },
             "configured lesson form for " + appId);
