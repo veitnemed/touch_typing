@@ -27,7 +27,7 @@ namespace TouchTypingStudio
 
         private Button BuildTypingErrorPauseControl()
         {
-            var button = ActionButton("", null);
+            var button = TypingControl("", "⇆", null, PracticeWhite);
             AutomationProperties.SetAutomationId(button, "TypingErrorPauseControl");
             var menu = StudioMenu(button);
             button.ContextMenu = menu;
@@ -35,7 +35,7 @@ namespace TouchTypingStudio
             {
                 int seconds = TypingErrorPauseSeconds;
                 string duration = seconds == 0 ? "выкл." : seconds + " с";
-                button.Content = "Усложнение · " + duration + " ▾";
+                SetTypingControlCaption(button, "Гантель · " + duration + " ▾", "⇆");
                 button.ToolTip = "Пауза после ошибки · " + duration;
                 AutomationProperties.SetName(button, "Усложнение. " + button.ToolTip);
             };
@@ -94,27 +94,26 @@ namespace TouchTypingStudio
 
         private void BuildTypingRecovery()
         {
-            var row = new Grid { Focusable = true };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) });
+            var row = new Grid { Focusable = true, Height = 28, Background = LiveArcadeStyle.Backdrop() };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
             typingRecoveryLayer = row;
             AutomationProperties.SetAutomationId(row, "TypingErrorPause");
             AutomationProperties.SetName(row, "Усложнение после ошибки. Esc — меню паузы.");
             recoveryGauge = new TypingRecoveryGauge();
-            row.Children.Add(recoveryGauge);
+            row.Children.Add(new Viewbox { Child = recoveryGauge, Stretch = Stretch.Uniform });
 
             var copy = Stack();
             copy.VerticalAlignment = VerticalAlignment.Center;
             copy.Margin = new Thickness(10, 0, 10, 0);
-            copy.Children.Add(ReferenceLabel("Усложнение", 20, ReferenceText, true));
-            copy.Children.Add(ReferenceLabel("После отсчёта введите нужный знак", 13, ReferenceMuted, false));
+            copy.Children.Add(ReferenceLabel("Усложнение · повторите через", 13, ReferenceMuted, false));
             Grid.SetColumn(copy, 1);
             row.Children.Add(copy);
 
             var countdown = Stack();
             countdown.VerticalAlignment = VerticalAlignment.Center;
-            recoveryStatus = ReferenceLabel("", 25, LiveArcadeStyle.Amber, true);
+            recoveryStatus = ReferenceLabel("", 15, LiveArcadeStyle.Amber, true);
             recoveryStatus.FontFamily = LiveArcadeStyle.Mono;
             recoveryStatus.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(recoveryStatus, "TypingRecoveryCountdown");

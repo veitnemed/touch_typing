@@ -1,9 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace TouchTypingStudio
 {
@@ -11,8 +9,8 @@ namespace TouchTypingStudio
     {
         private static Button ArcadeCard(Action action, bool selected = false)
         {
-            var card = ReferenceButton(action, 0, arcade: true);
-            card.Padding = new Thickness(14, 12, 14, 12);
+            var card = ReferenceButton(action, 8);
+            card.Padding = new Thickness(16, 14, 16, 14);
             card.MinHeight = 108;
             card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             card.VerticalContentAlignment = VerticalAlignment.Stretch;
@@ -24,75 +22,37 @@ namespace TouchTypingStudio
 
         private static Border ArcadeCardPanel(UIElement body)
         {
-            return new LiveArcadeCardBorder { Child = body, Background = ReferencePanel, BorderBrush = ReferenceEdge,
+            return new Border { Child = body, CornerRadius = new CornerRadius(8), Background = ReferencePanel, BorderBrush = ReferenceEdge,
                 BorderThickness = new Thickness(1), Padding = new Thickness(14, 12, 14, 12), MinHeight = 108 };
+        }
+
+        private static Border FilterGroup(UIElement choices)
+        {
+            return new Border { Child = choices, Background = ReferencePanel, BorderBrush = ReferenceEdge,
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(3),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         }
 
         private static DockPanel ArcadeCardHeader(string title, string icon, Brush color = null)
         {
             var row = new DockPanel();
-            bool illustrated = ArcadeGlyphName(icon) != null && !SystemParameters.HighContrast;
             var badge = new Border
             {
-                Width = 38, Height = 38, Background = illustrated ? LivePalette.Paint("#18243B", "#293955") : ReferenceField,
+                Width = 32, Height = 32, CornerRadius = new CornerRadius(7), Background = ReferenceField,
                 Margin = new Thickness(0, 0, 10, 0),
-                Child = ArcadeGlyph(icon, color ?? LiveArcadeStyle.Aqua)
+                Child = ReferenceIcon(icon, 19, color: color ?? ReferenceMuted)
             };
             DockPanel.SetDock(badge, Dock.Left);
             row.Children.Add(badge);
-            var pixel = new Border { Width = 3, Height = 3, Background = color ?? LiveArcadeStyle.Aqua,
-                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(7, 0, 0, 0) };
-            DockPanel.SetDock(pixel, Dock.Right);
-            row.Children.Add(pixel);
             var label = ReferenceLabel(title, 17, ReferenceText, true);
             label.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(label);
             return row;
         }
 
-        private static readonly Dictionary<string, BitmapSource> ArcadeGlyphs = new Dictionary<string, BitmapSource>(StringComparer.Ordinal);
-
-        private static string ArcadeGlyphName(string icon)
-        { return icon == "language" ? "layout" : icon == "keys" ? "chords" : icon == "history" ? "replay" : null; }
-
-        private static FrameworkElement ArcadeGlyph(string icon, Brush color)
-        {
-            string resource = ArcadeGlyphName(icon);
-            if (SystemParameters.HighContrast) return ReferenceIcon(icon, 22, color: SystemColors.WindowTextBrush);
-            if (resource == null) return ReferenceIcon(icon, 22, color: color);
-            BitmapSource source;
-            if (!ArcadeGlyphs.TryGetValue(resource, out source))
-            {
-                using (var stream = typeof(LiveStudio).Assembly.GetManifestResourceStream("TouchTyping.Arcade." + resource + ".png"))
-                {
-                    if (stream != null)
-                    {
-                        var bitmap = new BitmapImage();
-                        bitmap.BeginInit();
-                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                        bitmap.StreamSource = stream;
-                        bitmap.EndInit();
-                        bitmap.Freeze();
-                        source = bitmap;
-                    }
-                }
-                ArcadeGlyphs.Add(resource, source);
-            }
-            if (source == null) return ReferenceIcon(icon, 22, color: color);
-            var glyph = new Image { Width = 32, Height = 32, Source = source,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-            RenderOptions.SetBitmapScalingMode(glyph, BitmapScalingMode.NearestNeighbor);
-            return glyph;
-        }
-
         private static DockPanel ArcadeCardFooter(FrameworkElement data)
         {
             var footer = new DockPanel { Margin = new Thickness(0, 9, 0, 0) };
-            var arrow = ReferenceLabel("→", 17, LiveArcadeStyle.Aqua, true);
-            arrow.Margin = new Thickness(8, 0, 0, 0);
-            arrow.VerticalAlignment = VerticalAlignment.Center;
-            DockPanel.SetDock(arrow, Dock.Right);
-            footer.Children.Add(arrow);
             data.VerticalAlignment = VerticalAlignment.Center;
             footer.Children.Add(data);
             return footer;

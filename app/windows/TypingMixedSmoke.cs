@@ -177,7 +177,9 @@ internal static partial class LiveUiSmoke
 
             MixedChoose("WordsDigitsHotkeys");
             CheckWindowsLayoutChord(thread);
-            Check(!Visible("TypingKeyboard"), "Fresh typing aids leave the work area clear");
+            Check(Visible("TypingKeyboard"), "Fresh Windows typing lessons show the physical keyboard");
+            Key("F4");
+            Until(delegate { return !Visible("TypingKeyboard"); }, "keyboard aid hidden explicitly");
             Key("F4");
             Until(delegate { return Visible("TypingKeyboard"); }, "keyboard aid enabled explicitly");
             var combinations = new HashSet<string>();

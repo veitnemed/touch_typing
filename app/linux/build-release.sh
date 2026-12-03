@@ -14,10 +14,11 @@ fi
 
 runtime=${TOUCH_TYPING_RUNTIME:-linux-x64}
 dotnet_exe=${TOUCH_TYPING_DOTNET:-dotnet}
+python_exe=${TOUCH_TYPING_PYTHON:-python3}
 mkdir -p -- "$target"
 "$dotnet_exe" publish "$source_dir/engine/TouchTyping.Engine.csproj" -c Release -r "$runtime" \
     --self-contained -p:DebugType=none -p:DebugSymbols=false -o "$target/engine"
-runtime_version=$(/usr/bin/python3 - "$target/engine/TouchTyping.Engine.deps.json" "$runtime" <<'PY'
+runtime_version=$("$python_exe" - "$target/engine/TouchTyping.Engine.deps.json" "$runtime" <<'PY'
 import json
 import sys
 with open(sys.argv[1], encoding="utf-8") as file:
@@ -34,6 +35,8 @@ install -m 644 -- "$source_dir/platform_linux.py" "$source_dir/visuals.py" "$sou
 install -m 644 -- "$source_dir"/result-*.png "$target/"
 install -d -- "$target/arcade"
 install -m 644 -- "$source_dir/../assets/arcade/"{layout,chords,replay}.png "$target/arcade/"
+install -d -- "$target/sound"
+install -m 644 -- "$source_dir/../assets/sound/"{*.wav,*.txt,README.md} "$target/sound/"
 install -d -- "$target/fonts"
 font_assets="$source_dir/../assets/fonts"
 install -m 644 -- "$font_assets"/Roboto-{Regular,Medium,Bold}.ttf "$font_assets/OFL.txt" "$font_assets/ROBOTO-SOURCE.txt" "$target/fonts/"

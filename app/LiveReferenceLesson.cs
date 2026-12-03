@@ -320,7 +320,7 @@ namespace TouchTypingStudio
 
         private static Button ReferenceLessonButton(string glyph, string name, Action action, string id, double width)
         {
-            var b = ReferenceButton(action, 10);
+            var b = ReferenceButton(action, 10, arcade: true);
             b.Content = ReferenceLabel(glyph, glyph.Length > 2 ? 13 : width > 40 ? 21 : 16, ReferenceText, true);
             b.Width = width; b.Height = width > 40 ? 32 : 29;
             b.Margin = new Thickness(6, 0, 0, 0); b.VerticalAlignment = VerticalAlignment.Center;

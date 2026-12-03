@@ -20,12 +20,14 @@ namespace TouchTypingStudio
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;
         public bool Configured;
         public bool F2Seen;
-        public bool ShowKeys;
-        public bool ShowHands;
+        public bool ShowKeys = Environment.OSVersion.Platform == PlatformID.Win32NT;
+        public bool ShowHands = Environment.OSVersion.Platform == PlatformID.Win32NT;
         public bool LightTheme;
         public bool LiveShowKeys;
         public bool LiveShowHands;
         public bool ShowMistakeKey = true;
+        public bool TypingVisualEffects = true;
+        public bool TypingSounds;
         public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
         public string KeyboardProfile = "matebook-d16";
         public string FnMode = "hotkeys";

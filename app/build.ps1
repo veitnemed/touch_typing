@@ -11,6 +11,11 @@ $references = @(
     'WPF\UIAutomationClient.dll', 'WPF\UIAutomationTypes.dll', 'System.Xaml.dll'
 ) | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 $sources = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Select-Object -ExpandProperty FullName
+$arcadeResources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets\arcade') -Filter '*.png' -File |
+    ForEach-Object { "/resource:$($_.FullName),TouchTyping.Arcade.$($_.Name)" }
+$soundSource = Join-Path $PSScriptRoot 'assets\sound'
+$soundResources = Get-ChildItem -LiteralPath $soundSource -Filter '*.wav' -File |
+    ForEach-Object { "/resource:$($_.FullName),TouchTyping.Sound.$($_.Name)" }
 $appPath = Join-Path $PSScriptRoot 'TouchTyping.exe'
 if ($StageDirectory) {
     $stageFolder = Get-Item -LiteralPath $StageDirectory
@@ -28,18 +33,23 @@ $compilerOutput = & $compiler /nologo /target:winexe /optimize+ /platform:x64 /c
     "/resource:$PSScriptRoot\linux\result-time.png,TouchTyping.Result.time.png" `
     "/resource:$PSScriptRoot\linux\result-count.png,TouchTyping.Result.count.png" `
     "/resource:$PSScriptRoot\linux\result-speed.png,TouchTyping.Result.speed.png" `
-    "/resource:$PSScriptRoot\linux\result-accuracy.png,TouchTyping.Result.accuracy.png" @references @sources
+    "/resource:$PSScriptRoot\linux\result-accuracy.png,TouchTyping.Result.accuracy.png" @arcadeResources @soundResources @references @sources
 if ($LASTEXITCODE -ne 0) {
     throw ('TouchTyping compilation failed.' + [Environment]::NewLine + ($compilerOutput -join [Environment]::NewLine))
 }
 foreach ($diagnostic in $compilerOutput) { Write-Warning $diagnostic }
 $config = Join-Path $PSScriptRoot 'TouchTyping.exe.config'
 if ($appPath + '.config' -ne $config) { Copy-Item -LiteralPath $config -Destination ($appPath + '.config') }
+$soundLicenses = Join-Path (Split-Path -Parent $appPath) 'sound-licenses'
+[void][IO.Directory]::CreateDirectory($soundLicenses)
+foreach ($notice in @('LICENSE-ridiculous-coding.txt', 'LICENSE-john-watson.txt', 'README.md')) {
+    Copy-Item -LiteralPath (Join-Path $soundSource $notice) -Destination $soundLicenses
+}
 if (-not $LegacyOnly) {
     $fontSource = Join-Path $PSScriptRoot 'assets\fonts'
     $fontDirectory = Join-Path (Split-Path -Parent $appPath) 'fonts'
     [void][IO.Directory]::CreateDirectory($fontDirectory)
-    foreach ($fontFile in @('Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'OFL.txt', 'ROBOTO-SOURCE.txt')) {
+    foreach ($fontFile in @('Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'OFL.txt', 'ROBOTO-SOURCE.txt', 'PixelifySans.ttf', 'PixelifySans-OFL.txt')) {
         Copy-Item -LiteralPath (Join-Path $fontSource $fontFile) -Destination $fontDirectory
     }
     $project = Join-Path $PSScriptRoot 'linux\engine\TouchTyping.Engine.csproj'
@@ -66,11 +76,11 @@ if ($Stage) {
 
 $shell = New-Object -ComObject WScript.Shell
 $entries = @(
-    @{ Name = 'Код вслепую'; Mode = '--typing' },
+    @{ Name = 'Nabirashka'; Mode = '--typing' },
     @{ Name = 'Windows без мыши'; Mode = '--windows' }
 )
 if (-not $LegacyOnly) {
-    $entries = @(@{ Name = 'Код вслепую - Live'; Mode = '--live' }) + $entries
+    $entries = @(@{ Name = 'Nabirashka - Live'; Mode = '--live' }) + $entries
 }
 foreach ($entry in $entries) {
     $shortcut = $shell.CreateShortcut((Join-Path $PSScriptRoot ($entry.Name + '.lnk')))

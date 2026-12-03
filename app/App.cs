@@ -30,7 +30,7 @@ namespace TouchTypingStudio
                 // modal dialog after that operation unwinds, and report only the first error.
                 app.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(delegate
                 {
-                    try { MessageBox.Show("Не удалось продолжить.\n" + message, "Код вслепую", MessageBoxButton.OK, MessageBoxImage.Error); }
+                    try { MessageBox.Show("Не удалось продолжить.\n" + message, "Nabirashka", MessageBoxButton.OK, MessageBoxImage.Error); }
                     finally { app.Shutdown(1); }
                 }));
             };
@@ -73,7 +73,7 @@ namespace TouchTypingStudio
                 }
                 catch (Exception error)
                 {
-                    MessageBox.Show(error.Message, "Код вслепую", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(error.Message, "Nabirashka", MessageBoxButton.OK, MessageBoxImage.Error);
                     Environment.ExitCode = 1;
                 }
                 return;
@@ -227,7 +227,7 @@ namespace TouchTypingStudio
         {
             this.store = store;
             this.allowDesktopAutomation = allowDesktopAutomation;
-            Title = windowsFirst ? "Windows без мыши" : "Код вслепую";
+            Title = windowsFirst ? "Windows без мыши" : "Nabirashka";
             Background = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#191E28"),
                 (Color)ColorConverter.ConvertFromString("#272C37"), 14);
             Foreground = Ui.Ink;
@@ -249,9 +249,9 @@ namespace TouchTypingStudio
             foreach (string tint in new[] { "#DDACBA", "#D3B483", "#A9C8B0", "#91BBC7" })
                 mark.Children.Add(new Border { Background = Ui.Brush(tint), CornerRadius = new CornerRadius(2), Margin = new Thickness(1) });
             brand.Children.Add(mark);
-            brand.Children.Add(Ui.Text("Код вслепую", 17, Ui.Ink, true));
+            brand.Children.Add(Ui.Text("Nabirashka", 17, Ui.Ink, true));
             title.Content = brand;
-            Ui.Name(title, "Код вслепую — к выбору тренировки");
+            Ui.Name(title, "Nabirashka — к выбору тренировки");
             title.Margin = new Thickness(15, 7, 12, 7);
             title.ToolTip = "Выбрать тренировку · F2";
             DockPanel.SetDock(title, Dock.Left);
@@ -313,7 +313,7 @@ namespace TouchTypingStudio
             if (mode == 1)
             {
                 body.Content = typing;
-                Title = "Код вслепую";
+                Title = "Nabirashka";
                 typing.FocusPractice();
             }
             else if (mode == 2)
@@ -326,7 +326,7 @@ namespace TouchTypingStudio
             {
                 var plan = new ChallengePage(this, store);
                 body.Content = plan;
-                Title = "48 часов · Код вслепую";
+                Title = "48 часов · Nabirashka";
                 Dispatcher.BeginInvoke(new Action(delegate { plan.InitialFocus.Focus(); }), DispatcherPriority.Input);
             }
             if (inTask) windows.UpdateCard();
@@ -344,7 +344,7 @@ namespace TouchTypingStudio
             var page = new TrainingHome(this, store.Read());
             OpenPanel(page, page.InitialFocus);
             subPage = false;
-            Title = "Код вслепую";
+            Title = "Nabirashka";
         }
 
         public void ShowPracticeSets(PracticeSetKind kind = PracticeSetKind.Text)
@@ -352,7 +352,7 @@ namespace TouchTypingStudio
             currentMode = 0;
             var page = new PracticeSetsPage(this, store, kind);
             OpenPanel(page, page.InitialFocus);
-            Title = "Свои наборы · Код вслепую";
+            Title = "Свои наборы · Nabirashka";
         }
 
         public void ShowDesktopTraining()
@@ -368,7 +368,7 @@ namespace TouchTypingStudio
             page = new DesktopTrainingPage(this, store.Read(), selected => StartDesktopTraining(page, selected),
                 completed, rejected, elapsed, restoreFailed, track, store.Root);
             OpenPanel(page, page.InitialFocus);
-            Title = "Windows без мыши · Код вслепую";
+            Title = "Windows без мыши · Nabirashka";
         }
 
         private void StartDesktopTraining(DesktopTrainingPage page, DesktopTrack track)
@@ -435,7 +435,7 @@ namespace TouchTypingStudio
                 customOnly: set != null, saveResult: (mode, result) => SaveWorkbench(mode, result, set));
             OpenPanel(page, page.InitialFocus);
             subPage = false;
-            Title = "Работа без мыши · Код вслепую";
+            Title = "Работа без мыши · Nabirashka";
         }
 
         private WorkbenchRecords SaveWorkbench(WorkbenchArea mode, WorkbenchResults result, PracticeSet set)

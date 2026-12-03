@@ -68,7 +68,7 @@ internal sealed partial class LabScene
     {
         if (url == SearchHome) return ("Google", "Учебный поиск без интернета");
         if (IsSearchResult(url)) return ("Google · Результаты", SearchQuery(url));
-        if (url == RepositoryPage) return ("veitnemed / touch_typing", "GitHub · репозиторий\nКод вслепую · Учебный тренажёр с режимами «Печать» и Live.");
+        if (url == RepositoryPage) return ("veitnemed / touch_typing", "GitHub · репозиторий\nNabirashka · Учебный тренажёр с режимами «Печать» и Live.");
         if (url == SearchDecoy) return ("Статьи о слепой печати", "Здесь собраны советы. Исходников тренажёра здесь нет.");
         if (url == "https://github.com/other/typing-demo") return ("Учебный пример typing-demo", "Это другой репозиторий.");
         return BulletinPage(url) ?? ResearchPage(url);

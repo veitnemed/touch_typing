@@ -25,13 +25,14 @@ namespace TouchTypingStudio
 
         private FrameworkElement MakeReferenceLabResult(Data result, FrameworkElement backdrop)
         {
-            var outer = new Grid { Background = LivePalette.Paint("#171320", "#F3EFF8") };
-            if (backdrop != null)
+            wallpaper.ShowScene(CultureScene.Result);
+            var outer = new Grid { Background = Brushes.Transparent };
+            if (backdrop != null && LivePalette.IsLight)
             {
                 backdrop.IsHitTestVisible = false;
                 backdrop.IsEnabled = false;
                 outer.Children.Add(backdrop);
-                outer.Children.Add(new Border { Background = LivePalette.Paint("#C30C1218", "#C8D3E2DE") });
+                outer.Children.Add(new Border { Background = LivePalette.Paint("#D008050C", "#C8D3E2DE") });
             }
             bool examFailed = result.B("examFailed");
             bool complete = result.B("completed") || examFailed;
@@ -49,8 +50,8 @@ namespace TouchTypingStudio
 
             var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 17) };
             var badge = new Border { Width = 56, Height = 56,
-                CornerRadius = new CornerRadius(2), Background = LivePalette.Paint("#21403B", "#E1F0E9"),
-                Child = new TextBlock { Text = exam && !result.B("examPassed") ? "—" : "✓", FontSize = 30, Foreground = LivePalette.Paint("#A9D9AE", "#2B6547"),
+                CornerRadius = new CornerRadius(10), Background = ReferencePrimary,
+                Child = new TextBlock { Text = exam && !result.B("examPassed") ? "—" : "✓", FontSize = 30, Foreground = ReferenceAccent,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             badge.Margin = new Thickness(0, 0, 17, 0);
             badge.VerticalAlignment = VerticalAlignment.Center;
@@ -91,7 +92,7 @@ namespace TouchTypingStudio
             {
                 var source = result.D("sourceReview");
                 var receipt = Stack();
-                var sourceCode = ReferenceLabel("Код сверки: " + source.S("code"),15,LivePalette.Paint("#A9D9AE", "#2B6547"),true);
+                var sourceCode = ReferenceLabel("Код сверки: " + source.S("code"),15,LivePalette.Paint("#79DDFE", "#2B6547"),true);
                 AutomationProperties.SetAutomationId(sourceCode, "LabSourceReviewCode");
                 receipt.Children.Add(sourceCode);
                 var address = ReferenceLabel(source.S("url"),13,ReferenceMuted,false);
@@ -180,7 +181,8 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(valueText, title + " " + value + (unit.Length == 0 ? "" : " " + unit));
             stack.Children.Add(valueText);
             if (unit.Length > 0) stack.Children.Add(ReferenceLabel(unit, 11, ReferenceMuted, false));
-            var frame = ReferenceLessonPanel(stack, new Thickness(10), 10);
+            var frame = ArcadeCardPanel(stack);
+            frame.Padding = new Thickness(11);
             frame.MinHeight = 78;
             frame.Margin = new Thickness(0, 0, 9, 0);
             return frame;
@@ -188,17 +190,16 @@ namespace TouchTypingStudio
 
         private static Button ReferenceResultAction(string title, Action action, string id, int role)
         {
-            var button = ReferenceButton(action, 12);
+            var button = ReferenceButton(action, 7);
             var text = ReferenceLabel(title, 15, role == 2 ? PrimaryInk : ReferenceText, true);
             text.TextAlignment = TextAlignment.Center;
             button.Content = text;
             button.Margin = new Thickness(0, 0, 8, 0);
             button.Padding = new Thickness(6, 6, 6, 6);
             button.MinHeight = 51;
-            button.Background = role == 2 ? PrimaryFill :
-                role == 1 ? LivePalette.Paint("#241D30", "#FCFAFE") : LivePalette.Paint("#293741", "#E5F0EC");
-            button.BorderBrush = role == 1 ? LivePalette.Paint("#CC9BFF", "#6534A2") : ReferenceEdge;
-            button.BorderThickness = new Thickness(role == 1 ? 1.5 : 1);
+            button.Background = role == 2 ? PrimaryFill : role == 1 ? ReferencePrimary : ReferencePanel;
+            button.BorderBrush = role == 2 ? PrimaryFill : ReferenceEdge;
+            button.BorderThickness = new Thickness(1);
             AutomationProperties.SetAutomationId(button, id);
             AutomationProperties.SetName(button, title);
             return button;

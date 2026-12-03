@@ -28,26 +28,31 @@ namespace TouchTypingStudio
             if (typingCourseLanguage != "RU" && typingCourseLanguage != "EN") typingCourseLanguage = CurrentLayout();
 
             var catalog = Stack();
-            var sections = new UniformGrid { Rows = 1, HorizontalAlignment = HorizontalAlignment.Center,
+            var sections = new UniformGrid { Rows = 1, HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center };
-            var languages = new WrapPanel { Margin = new Thickness(0, 0, 0, 3) };
+            var languages = new WrapPanel();
             var content = Stack();
             var buttons = new Dictionary<string, Button>();
             var languageButtons = new Dictionary<string, Button>();
-            var header = new Grid { Margin = new Thickness(0, 0, 0, 14) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.ColumnDefinitions.Add(new ColumnDefinition());
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
+            var launch = Stack(true);
+            DockPanel.SetDock(launch, Dock.Right);
+            launch.Children.Add(typingExamToggle);
+            launch.Children.Add(begin);
+            header.Children.Add(launch);
             var title = ReferenceLabel(TypingPage, 32, ReferenceText, true);
             title.VerticalAlignment = VerticalAlignment.Center;
             header.Children.Add(title);
-            Grid.SetColumn(sections, 1);
-            header.Children.Add(sections);
-            Grid.SetColumn(begin, 2);
-            begin.VerticalAlignment = VerticalAlignment.Center;
-            header.Children.Add(begin);
             catalog.Children.Add(header);
-            catalog.Children.Add(languages);
+            var filters = new DockPanel { LastChildFill = false };
+            var sectionGroup = FilterGroup(sections);
+            var languageGroup = FilterGroup(languages);
+            DockPanel.SetDock(sectionGroup, Dock.Left);
+            DockPanel.SetDock(languageGroup, Dock.Right);
+            filters.Children.Add(sectionGroup);
+            filters.Children.Add(languageGroup);
+            catalog.Children.Add(new Border { Child = filters, BorderBrush = ReferenceEdge,
+                BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 10) });
             catalog.Children.Add(practiceOptions);
             catalog.Children.Add(content);
 
@@ -56,9 +61,9 @@ namespace TouchTypingStudio
                 typingRows.Clear();
                 content.Children.Clear();
                 string section = typingCatalogSection;
-                languages.Visibility = section == "lessons" ? Visibility.Visible : Visibility.Collapsed;
+                languageGroup.Visibility = section == "lessons" ? Visibility.Visible : Visibility.Collapsed;
                 practiceOptions.Visibility = section == "exams" ? Visibility.Collapsed : Visibility.Visible;
-                begin.Visibility = practiceOptions.Visibility;
+                launch.Visibility = practiceOptions.Visibility;
                 foreach (var pair in buttons) SetTypingTabState(pair.Value, pair.Key == section);
                 foreach (var pair in languageButtons) SetTypingTabState(pair.Value, pair.Key == typingCourseLanguage);
 
@@ -95,6 +100,7 @@ namespace TouchTypingStudio
                 }
                 if (lessons.Length > 0 && !lessons.Any(item => item.S("id") == Get(typingSelect)))
                     typingSelect.SelectedItem = options[lessons[0].S("id")];
+                RefreshSelectedCourseCard();
             };
 
             Action redraw = delegate { show(); RefreshTypingRecords(); };
@@ -105,8 +111,23 @@ namespace TouchTypingStudio
                 AddTypingTab("exams", "Экзамены", sections, buttons, delegate { typingCatalogSection = "exams"; redraw(); });
             AddTypingTab("RU", "Русская", languages, languageButtons, delegate { typingCourseLanguage = "RU"; redraw(); });
             AddTypingTab("EN", "Английская", languages, languageButtons, delegate { typingCourseLanguage = "EN"; redraw(); });
+            typingSelect.SelectionChanged += delegate { RefreshSelectedCourseCard(); };
             show();
             return catalog;
+        }
+
+        private void RefreshSelectedCourseCard()
+        {
+            string current = Get(typingSelect);
+            foreach (var row in typingRows)
+            {
+                if (row.SelectionMark == null) continue;
+                bool selected = row.Mode == current;
+                row.Button.Background = selected ? ReferencePrimary : ReferencePanel;
+                row.Button.BorderBrush = selected ? ReferenceAccent : ReferenceEdge;
+                row.SelectionMark.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
+                AutomationProperties.SetItemStatus(row.Button, selected ? "Выбран" : "");
+            }
         }
 
         private static int TypingPracticeGroup(string mode)
@@ -121,9 +142,9 @@ namespace TouchTypingStudio
         private static void AddTypingTab(string id, string label, Panel panel, Dictionary<string, Button> buttons, Action select)
         {
             var button = ActionButton(label, select);
-            button.Margin = new Thickness(0, 0, 6, 0);
-            button.MinHeight = 38;
-            button.MinWidth = 111;
+            button.Margin = new Thickness(1, 0, 1, 0);
+            button.MinHeight = 34;
+            button.MinWidth = 84;
             AutomationProperties.SetAutomationId(button, "TypingCatalog-" + id);
             AutomationProperties.SetName(button, label);
             buttons.Add(id, button);
@@ -132,9 +153,14 @@ namespace TouchTypingStudio
 
         private static void SetTypingTabState(Button button, bool selected)
         {
-            button.Background = selected ? PrimaryFill : ReferencePanel;
-            button.Foreground = selected ? PrimaryInk : ReferenceText;
-            button.BorderBrush = selected ? LiveArcadeStyle.Aqua : ReferenceEdge;
+            button.Background = selected ? ReferencePrimary : Brushes.Transparent;
+            button.Foreground = selected ? ReferenceAccent : ReferenceMuted;
+            if (selected && SystemParameters.HighContrast)
+            {
+                button.Background = SystemColors.HighlightBrush;
+                button.Foreground = SystemColors.HighlightTextBrush;
+            }
+            button.BorderBrush = Brushes.Transparent;
             AutomationProperties.SetItemStatus(button, selected ? "Открыта" : "");
         }
 
@@ -155,20 +181,31 @@ namespace TouchTypingStudio
                 typingSelect.SelectedItem = option;
                 StartTyping();
             });
-            card.MinHeight = 126;
+            card.MinHeight = 100;
             AutomationProperties.SetAutomationId(card, "TypingRow-" + option.Value);
             card.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
             var row = new TypingRow { Button = card, Mode = option.Value, Name = name,
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
             var body = Stack();
-            body.Children.Add(ArcadeCardHeader(name, "learn"));
-            var progress = Label(completed == 0 ? "Новый урок" : "Подходы " + completed + " из " + total, 13, ReferenceMuted);
-            progress.Margin = new Thickness(0, 9, 0, 5);
+            row.SelectionMark = ReferenceLabel("✓", 16, ReferenceAccent, true);
+            row.SelectionMark.VerticalAlignment = VerticalAlignment.Center;
+            row.SelectionMark.Visibility = Visibility.Hidden;
+            row.SelectionMark.Margin = new Thickness(5, 0, 0, 0);
+            var header = new DockPanel();
+            DockPanel.SetDock(row.SelectionMark, Dock.Right);
+            header.Children.Add(row.SelectionMark);
+            header.Children.Add(ReferenceLabel(name, 19, ReferenceText, true));
+            body.Children.Add(header);
+            var progress = Label(completed == 0 ? PresetCount(total, "подход", "подхода", "подходов") :
+                "Пройдено " + completed + " из " + total, 13, ReferenceMuted);
+            progress.Margin = new Thickness(0, 7, 0, 0);
             body.Children.Add(progress);
-            body.Children.Add(ArcadeCardFooter(new LiveArcadeRail { Progress = (double)completed / Math.Max(1, total), Segments = 10 }));
+            if (completed > 0) body.Children.Add(new LiveArcadeRail { Progress = (double)completed / Math.Max(1, total),
+                Tint = ReferenceAccent, Height = 3, Margin = new Thickness(0, 6, 25, 0) });
 
-            var metrics = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+            var metrics = new Grid { Margin = new Thickness(0, 7, 24, 0), Visibility = Visibility.Collapsed };
+            row.Metrics = metrics;
             metrics.ColumnDefinitions.Add(new ColumnDefinition());
             metrics.ColumnDefinitions.Add(new ColumnDefinition());
             row.Seconds = CourseMetric(metrics, 0, "clock", "Время");
@@ -187,17 +224,19 @@ namespace TouchTypingStudio
                 catch (Win32Exception) { SetNotice("Не удалось открыть урок в браузере. Адрес урока — " + url); }
                 catch (InvalidOperationException) { SetNotice("Не удалось открыть урок в браузере. Адрес урока — " + url); }
             }, 5);
-            original.Content = Label("Источник ↗", 12, ReferenceMuted);
-            original.HorizontalAlignment = HorizontalAlignment.Left;
+            original.Content = Label("↗", 15, ReferenceMuted);
+            original.HorizontalAlignment = HorizontalAlignment.Right;
+            original.VerticalAlignment = VerticalAlignment.Bottom;
             original.Background = Brushes.Transparent;
             original.BorderThickness = new Thickness(0);
-            original.Padding = new Thickness(6, 4, 6, 4);
-            original.MinHeight = 32;
+            original.Padding = new Thickness(5, 1, 5, 1);
+            original.Margin = new Thickness(0, 0, 6, 4);
+            original.MinWidth = original.MinHeight = 27;
             original.ToolTip = url;
             AutomationProperties.SetName(original, "Оригинал урока «" + name + "» в Stamina. Открыть в браузере");
             AutomationProperties.SetHelpText(original, url);
             AutomationProperties.SetAutomationId(original, "TypingOriginal-" + option.Value);
-            var tile = Stack();
+            var tile = new Grid();
             tile.Children.Add(card);
             tile.Children.Add(original);
             return tile;

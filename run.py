@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Запустить готовый «Код вслепую» из этой папки: python run.py."""
+"""Запустить готовый «Nabirashka» из этой папки: python run.py."""
 
 import hashlib
 import os
@@ -12,11 +12,11 @@ import tempfile
 import zipfile
 
 
-VERSION = "2.0.1"
+VERSION = "2.1.0"
 PACKAGES = Path(__file__).resolve().parent / "app" / "packages"
 CHECKSUMS = {
-    "linux-x64.tar.gz": "74450f3017a4a4e8ee7b23e6cda09f2a712067f33401d26d714890d9b8c678aa",
-    "windows-x64.zip": "a603b2d2893c73d7a7ecee7c6cb378ccff190081de97876634c69b6e51c00b0a",
+    "linux-x64.tar.gz": "095d44b23d35caada3bbc7f323ebcf02aa92f9f003288ace7fea51b726bf1dc8",
+    "windows-x64.zip": "fd256689e4c3bbe3d923fab5990a16d8a04380f6b841826ba0fb04e5017aa156",
 }
 
 
@@ -90,10 +90,10 @@ if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
     except (OSError, RuntimeError, tarfile.TarError, zipfile.BadZipFile) as error:
-        message = f"Не удалось запустить «Код вслепую». {error}"
+        message = f"Не удалось запустить «Nabirashka». {error}"
         if sys.stderr is None and os.name == "nt":  # Double-click via pythonw.
             import ctypes
-            ctypes.windll.user32.MessageBoxW(None, message, "Код вслепую", 0x10)
+            ctypes.windll.user32.MessageBoxW(None, message, "Nabirashka", 0x10)
         else:
             print(message, file=sys.stderr)
         sys.exit(1)

@@ -55,11 +55,20 @@ namespace TouchTypingStudio
                     LivePalette.SetLight(light);
                     guide.InvalidateVisual();
                     var pixels = DrawView(directory, light ? "guide-light" : "guide-dark", guide, new Size(800, 112), 96);
-                    if (MatchingPixels(pixels, 255, 181, 205) < 150 ||
+                    if (MatchingPixels(pixels, 248, 135, 197) < 150 ||
                         MatchingPixels(pixels, 238, 243, 248) < 150 ||
                         MatchingPixels(pixels, 43, 36, 84) < 20)
                         throw new InvalidOperationException("Compact guide must paint bright keys and hands, plus the finger and key outline.");
                 }
+
+                LivePalette.SetLight(false);
+                guide.ReferenceAidRail = false;
+                guide.PracticeBoard = true;
+                guide.Update(library.Items("keyboard"), "EN", new[] { target }, new string[0], "", true, true, false);
+                var ordinary = DrawView(directory, "typing-guide-standard", guide, new Size(1000, 209), 96);
+                if (MatchingPixels(ordinary, 175, 243, 139) < 400 || MatchingPixels(ordinary, 117, 230, 231) < 400)
+                    throw new InvalidOperationException("Standard lesson must preserve the separate middle and index finger zones.");
+                LivePalette.SetLight(true);
 
                 foreach (string app in new[] { "ubuntu", "windows", "chrome", "code", "terminal" })
                 {

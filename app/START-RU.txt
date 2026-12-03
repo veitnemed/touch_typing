@@ -1,4 +1,4 @@
-Код вслепую для Windows x64
+Nabirashka для Windows x64
 
 Извлеките весь архив и откройте TouchTyping.exe или Start-Live.cmd.
 Live содержит Ubuntu, Chrome, VS Code, терминал и общий «Рабочий день».

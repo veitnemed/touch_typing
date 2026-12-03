@@ -30,9 +30,19 @@ namespace TouchTypingStudio
             var entries = history.Items().ToArray();
             if (entries.Length == 0)
             {
+                var body = Stack();
+                body.Children.Add(ArcadeCardHeader("История пока пуста", "history", LiveArcadeStyle.Violet));
                 var empty = Label("Здесь появятся пройденные задания.", 15, ReferenceMuted);
+                empty.Margin = new Thickness(0, 10, 0, 12);
                 AutomationProperties.SetAutomationId(empty, "PracticeHistoryEmpty");
-                root.Children.Add(empty);
+                body.Children.Add(empty);
+                var choose = ActionButton("Выбрать урок печати", delegate { ShowPage(TypingPage); }, true);
+                choose.HorizontalAlignment = HorizontalAlignment.Left;
+                body.Children.Add(choose);
+                var panel = ArcadeCardPanel(body);
+                panel.HorizontalAlignment = HorizontalAlignment.Left;
+                panel.MinWidth = 315;
+                root.Children.Add(panel);
                 return viewport;
             }
 

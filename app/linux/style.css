@@ -1387,21 +1387,21 @@ window.reference-light .typing-course-card.typing-record-red .typing-course-coun
 window.reference-light .typing-course-card.typing-record-red .typing-record-value { color: #8b334b; }
 
 /* Pixel arcade. Work areas keep their own simulated application palettes. */
-@define-color arcade_base #101525;
-@define-color arcade_panel #171e2b;
-@define-color arcade_panel_high #1c2432;
-@define-color arcade_edge #354256;
-@define-color arcade_violet #a890ff;
-@define-color arcade_aqua #62f6c8;
+@define-color arcade_base #0c0a10;
+@define-color arcade_panel #19151f;
+@define-color arcade_panel_high #25202f;
+@define-color arcade_edge #42374e;
+@define-color arcade_violet #bda2f5;
+@define-color arcade_aqua #cfadff;
 @define-color arcade_amber #ffc86a;
 @define-color arcade_rose #ff879f;
-@define-color arcade_text #f0f3f9;
-@define-color arcade_dim #b2bfd1;
-@define-color arcade_day #f3f5f9;
+@define-color arcade_text #f6f1fa;
+@define-color arcade_dim #bfb3cb;
+@define-color arcade_day #f6f3f9;
 @define-color arcade_day_panel #ffffff;
 @define-color arcade_day_edge #bdc8d7;
 @define-color arcade_day_violet #5734a0;
-@define-color arcade_day_aqua #006d52;
+@define-color arcade_day_aqua #674295;
 @define-color arcade_day_amber #8f5600;
 
 window.arcade-window:not(.reference-light) .shell,
@@ -1431,6 +1431,13 @@ window.arcade-window.reference-light .reference-header {
 }
 .arcade-window .reference-wordmark {
   font: bold 17px "DejaVu Sans Mono", monospace; letter-spacing: .035em;
+}
+.arcade-window .nabirashka-mark {
+  color: @arcade_aqua; background: @arcade_panel; border: 1px solid @arcade_edge;
+  padding: 1px 5px 2px; border-radius: 4px; font: bold 16px "DejaVu Sans Mono", monospace;
+}
+.arcade-window.reference-light .nabirashka-mark {
+  color: @arcade_day_aqua; background: @arcade_day; border-color: @arcade_day_edge;
 }
 .arcade-window .reference-header button.reference-nav,
 .arcade-window .reference-icon-control,

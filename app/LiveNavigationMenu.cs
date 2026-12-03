@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace TouchTypingStudio
 {
@@ -20,16 +21,75 @@ namespace TouchTypingStudio
             MenuAction(menu, "Прогресс", "Alt+4", delegate { NavigateReference(ProgressPage); });
             MenuAction(menu, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
             MenuAction(menu, "Настройки", "", delegate { NavigateReference(SettingsPage); });
+            var gallery = MenuAction(menu, "Рассмотреть обои", "", ShowWallpaperGallery);
+            AutomationProperties.SetAutomationId(gallery, "OpenWallpaperGallery");
+            menu.Opened += delegate { gallery.Visibility = active ? Visibility.Collapsed : Visibility.Visible; };
             button.ContextMenu = menu;
             button.Click += delegate { menu.IsOpen = true; };
             return button;
         }
 
-        private static void MenuAction(ContextMenu menu, string title, string hotkey, Action click)
+        private static MenuItem MenuAction(ContextMenu menu, string title, string hotkey, Action click)
         {
             var item = new MenuItem { Header = title, InputGestureText = hotkey };
             item.Click += delegate { click(); };
             menu.Items.Add(item);
+            return item;
+        }
+
+        private void ShowWallpaperGallery()
+        {
+            if (active) return;
+            var scenes = new[] { CultureScene.Network, CultureScene.Press, CultureScene.Keys,
+                CultureScene.Lesson, CultureScene.Result, CultureScene.Archive };
+            string[] names = { "Live", "Каталог печати", "Горячие клавиши", "Урок печати", "Результат", "Мои занятия" };
+            int index = Math.Max(0, Array.IndexOf(scenes, wallpaper.Current ?? CultureScene.Network));
+            var dialog = new Window { Owner = this, Title = "Рассмотреть обои", WindowStyle = WindowStyle.None,
+                WindowState = WindowState.Maximized, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ShowInTaskbar = false, UseLayoutRounding = true, Background = Brushes.Black, Foreground = Ink,
+                FontFamily = LiveUiFont.Sans };
+            AutomationProperties.SetAutomationId(dialog, "WallpaperGallery");
+            var root = new DockPanel();
+            var header = new DockPanel { Background = ReferencePanel, LastChildFill = true };
+            var controls = Stack(true);
+            controls.Margin = new Thickness(6, 8, 10, 8);
+            DockPanel.SetDock(controls, Dock.Right);
+            header.Children.Add(controls);
+            var title = ReferenceLabel("", 20, ReferenceText, true);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            title.Margin = new Thickness(18, 0, 0, 0);
+            header.Children.Add(title);
+            DockPanel.SetDock(header, Dock.Top);
+            root.Children.Add(header);
+            var picture = new Image { Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.NearestNeighbor);
+            root.Children.Add(picture);
+            Action<int> move = delegate(int delta)
+            {
+                index = (index + delta + scenes.Length) % scenes.Length;
+                picture.Source = SceneWallpaper.Picture(scenes[index]);
+                title.Text = names[index] + "   " + (index + 1) + " / " + scenes.Length;
+                AutomationProperties.SetName(picture, "Обои · " + names[index]);
+            };
+            var previous = ActionButton("← Назад", delegate { move(-1); });
+            var next = ActionButton("Дальше →", delegate { move(1); });
+            var close = ActionButton("Закрыть · Esc", delegate { dialog.Close(); });
+            AutomationProperties.SetAutomationId(previous, "WallpaperPrevious");
+            AutomationProperties.SetAutomationId(next, "WallpaperNext");
+            AutomationProperties.SetAutomationId(close, "WallpaperClose");
+            controls.Children.Add(previous);
+            controls.Children.Add(next);
+            controls.Children.Add(close);
+            dialog.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == Key.Escape) { e.Handled = true; dialog.Close(); }
+                else if (e.Key == Key.Left || e.Key == Key.Right)
+                { e.Handled = true; move(e.Key == Key.Left ? -1 : 1); }
+            };
+            dialog.Content = root;
+            move(0);
+            dialog.Loaded += delegate { next.Focus(); };
+            dialog.ShowDialog();
         }
 
         private static ContextMenu StudioMenu(FrameworkElement anchor)
@@ -40,8 +100,8 @@ namespace TouchTypingStudio
             frame.SetValue(Border.BackgroundProperty, ReferencePanel);
             frame.SetValue(Border.BorderBrushProperty, ReferenceEdge);
             frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
-            frame.SetValue(Border.PaddingProperty, new Thickness(4));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            frame.SetValue(Border.PaddingProperty, new Thickness(5));
             var items = new FrameworkElementFactory(typeof(ItemsPresenter));
             items.SetValue(KeyboardNavigation.DirectionalNavigationProperty, KeyboardNavigationMode.Cycle);
             frame.AppendChild(items);
@@ -57,7 +117,7 @@ namespace TouchTypingStudio
             style.Setters.Add(new Setter(Control.ForegroundProperty, ReferenceText));
             var template = new ControlTemplate(typeof(MenuItem));
             var frame = new FrameworkElementFactory(typeof(Border), "MenuActionFrame");
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
             frame.SetValue(Border.PaddingProperty, new Thickness(11, 7, 11, 7));
             frame.SetValue(Border.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
             var row = new FrameworkElementFactory(typeof(DockPanel));
@@ -73,7 +133,10 @@ namespace TouchTypingStudio
             frame.AppendChild(row);
             template.VisualTree = frame;
             var highlight = new Trigger { Property = MenuItem.IsHighlightedProperty, Value = true };
-            highlight.Setters.Add(new Setter(Border.BackgroundProperty, ReferencePrimary, "MenuActionFrame"));
+            highlight.Setters.Add(new Setter(Border.BackgroundProperty,
+                SystemParameters.HighContrast ? SystemColors.HighlightBrush : ReferencePrimary, "MenuActionFrame"));
+            if (SystemParameters.HighContrast)
+                highlight.Setters.Add(new Setter(Control.ForegroundProperty, SystemColors.HighlightTextBrush));
             template.Triggers.Add(highlight);
             style.Setters.Add(new Setter(Control.TemplateProperty, template));
             return style;
@@ -113,9 +176,11 @@ namespace TouchTypingStudio
             ConfigureField(fields, "Fn", fn);
             keyboardProfile.SelectionChanged += delegate { SaveLiveOption("keyboardProfile", keyboardProfile.SelectedIndex == 1 ? "standard" : "matebook-d16"); };
             fn.SelectionChanged += delegate { SaveLiveOption("fnMode", fn.SelectedIndex == 1 ? "functions" : "hotkeys"); };
-            var card = ReferenceLessonPanel(fields, new Thickness(19, 15, 19, 17), 11);
+            var card = ArcadeCardPanel(fields);
+            card.Padding = new Thickness(19, 15, 19, 17);
             card.Margin = new Thickness(0, 13, 0, 0);
             panel.Children.Add(card);
+            panel.Children.Add(BuildTypingEffectsSettings());
             return Scroll(panel);
         }
     }

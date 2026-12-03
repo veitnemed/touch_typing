@@ -51,8 +51,10 @@ namespace TouchTypingStudio
             }
             var tabs = new WrapPanel();
             tools.Children.Add(tabs);
-            tabs.Children.Add(ShortcutTabButton("Наборы", ShortcutTab.Presets, "ShortcutPresets"));
-            tabs.Children.Add(ShortcutTabButton("Команды", ShortcutTab.Commands, "ShortcutGroups"));
+            var sections = Stack(true);
+            sections.Children.Add(ShortcutTabButton("Наборы", ShortcutTab.Presets, "ShortcutPresets"));
+            sections.Children.Add(ShortcutTabButton("Команды", ShortcutTab.Commands, "ShortcutGroups"));
+            tabs.Children.Add(FilterGroup(sections));
             var typing = ActionButton("Серии в разделе «Печать» →", delegate
             {
                 selectedTyping = "Hotkeys";
@@ -60,6 +62,8 @@ namespace TouchTypingStudio
                 ShowPage(TypingPage);
             });
             AutomationProperties.SetAutomationId(typing, "ShortcutRibbon");
+            typing.VerticalAlignment = VerticalAlignment.Center;
+            typing.Margin = new Thickness(9, 0, 0, 0);
             tabs.Children.Add(typing);
             root.Children.Add(tools);
             if (shortcutTab == ShortcutTab.Presets)
@@ -184,7 +188,9 @@ namespace TouchTypingStudio
                 shortcutTab = tab;
                 shortcutPresetDraft = null;
                 ShowPage(HotkeysPage);
-            }, shortcutTab == tab);
+            });
+            button.Margin = new Thickness(1, 0, 1, 0);
+            SetTypingTabState(button, shortcutTab == tab);
             AutomationProperties.SetAutomationId(button, automationId);
             return button;
         }

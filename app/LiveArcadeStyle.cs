@@ -11,17 +11,17 @@ namespace TouchTypingStudio
     internal static class LiveArcadeStyle
     {
         internal static readonly FontFamily Mono = new FontFamily("Consolas");
-        internal static readonly Brush Ink = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#F1F4FC", "#17253C");
-        internal static readonly Brush Muted = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#ACBAD0", "#4A5D7A");
-        internal static readonly Brush Surface = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#11192A", "#FFFFFF");
-        internal static readonly Brush Field = SystemParameters.HighContrast ? SystemColors.ControlBrush : LivePalette.Paint("#18243B", "#E9EEF8");
-        internal static readonly Brush Outline = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#31405A", "#C7D2E5");
-        internal static readonly Brush Select = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#232747", "#EEEBFE");
-        internal static readonly Brush Violet = LivePalette.Paint("#ADA1FF", "#5843A7");
-        internal static readonly Brush Aqua = LivePalette.Paint("#66E7C8", "#006A59");
+        internal static readonly Brush Ink = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#FCF8FF", "#17253C");
+        internal static readonly Brush Muted = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#C5BBD4", "#4A5D7A");
+        internal static readonly Brush Surface = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#100D17", "#FFFFFF");
+        internal static readonly Brush Field = SystemParameters.HighContrast ? SystemColors.ControlBrush : LivePalette.Paint("#21192C", "#E9EEF8");
+        internal static readonly Brush Outline = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#76568D", "#C7D2E5");
+        internal static readonly Brush Select = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#2B183F", "#EEEBFE");
+        internal static readonly Brush Violet = SystemParameters.HighContrast ? SystemColors.HighlightBrush : LivePalette.Paint("#D39AFF", "#5843A7");
+        internal static readonly Brush Aqua = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#79DDFE", "#006A59");
         internal static readonly Brush Amber = LivePalette.Paint("#FFCB79", "#8A5100");
-        internal static readonly Brush Rose = LivePalette.Paint("#FF7E9B", "#A42346");
-        internal static readonly Brush Void = LivePalette.Paint("#0B1120", "#F5F7FC");
+        internal static readonly Brush Rose = LivePalette.Paint("#FF91CE", "#A42346");
+        internal static readonly Brush Void = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#050508", "#F5F7FC");
 
         internal static bool AnimationEnabled
         { get { return SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast; } }
@@ -71,14 +71,21 @@ namespace TouchTypingStudio
             if (width <= 0 || height <= 0) return;
             double inset = BorderThickness.Left / 2;
             double right = width - inset, bottom = height - inset;
-            double corner = Math.Min(6, Math.Min(width, height) / 3);
+            double step = Math.Min(3, Math.Min(width, height) / 8);
+            double corner = 2 * step;
             var outline = new StreamGeometry();
             using (var path = outline.Open())
             {
                 path.BeginFigure(new Point(inset + corner, inset), true, true);
-                path.PolyLineTo(new[] { new Point(right - corner, inset), new Point(right, inset + corner),
-                    new Point(right, bottom - corner), new Point(right - corner, bottom), new Point(inset + corner, bottom),
-                    new Point(inset, bottom - corner), new Point(inset, inset + corner) }, true, false);
+                path.PolyLineTo(new[] {
+                    new Point(right - corner, inset), new Point(right - corner, inset + step), new Point(right - step, inset + step),
+                    new Point(right - step, inset + corner), new Point(right, inset + corner),
+                    new Point(right, bottom - corner), new Point(right - step, bottom - corner), new Point(right - step, bottom - step),
+                    new Point(right - corner, bottom - step), new Point(right - corner, bottom),
+                    new Point(inset + corner, bottom), new Point(inset + corner, bottom - step), new Point(inset + step, bottom - step),
+                    new Point(inset + step, bottom - corner), new Point(inset, bottom - corner),
+                    new Point(inset, inset + corner), new Point(inset + step, inset + corner), new Point(inset + step, inset + step),
+                    new Point(inset + corner, inset + step) }, true, false);
             }
             dc.DrawGeometry(Background, BorderBrush != null && inset > 0 ? new Pen(BorderBrush, inset * 2) : null, outline);
         }
@@ -93,12 +100,19 @@ namespace TouchTypingStudio
         public LiveArcadeRail()
         {
             Height = 6;
-            Segments = 12;
             IsHitTestVisible = false;
         }
 
         protected override void OnRender(DrawingContext dc)
         {
+            if (Segments == 0)
+            {
+                var area = new Rect(RenderSize);
+                dc.DrawRoundedRectangle(LiveArcadeStyle.Field, null, area, 2, 2);
+                area.Width *= Math.Max(0, Math.Min(1, Progress));
+                if (area.Width > 0) dc.DrawRoundedRectangle(Tint ?? LiveArcadeStyle.Violet, null, area, 2, 2);
+                return;
+            }
             LiveArcadeStyle.Rail(dc, new Rect(RenderSize), Progress,
                 Tint ?? LiveArcadeStyle.Accent(Progress), LiveArcadeStyle.Field, Segments);
         }
@@ -124,6 +138,7 @@ namespace TouchTypingStudio
         private struct Burst
         {
             internal Pattern Kind;
+            internal Brush Tint;
             internal long Start;
             internal double Lifetime, Fraction;
             internal int Phase;
@@ -131,8 +146,9 @@ namespace TouchTypingStudio
 
         private readonly DispatcherTimer timer;
         private readonly List<Burst> bursts = new List<Burst>(7);
-        private int accepted, errors, phase;
-        private bool hasSnapshot;
+        private int accepted, errors, phase, streak;
+        private bool hasSnapshot, suppressed;
+        internal bool EdgeField { get; set; }
 
         internal LiveArcadePulse()
         {
@@ -151,30 +167,39 @@ namespace TouchTypingStudio
             Unloaded += delegate { Stop(); };
         }
 
-        internal void Refresh(int successCount, int errorCount, double progress, bool isCommand, bool suppress)
+        internal bool Refresh(int successCount, int errorCount, double progress, bool isCommand, bool suppress, Brush keyTint = null)
         {
+            if (suppressed != suppress)
+            {
+                suppressed = suppress;
+                InvalidateVisual();
+            }
             int nextPhase = LiveArcadeStyle.Phase(progress);
             bool hit = hasSnapshot && successCount > accepted;
             bool miss = hasSnapshot && errorCount > errors;
-            bool checkpoint = hit && (nextPhase != phase || successCount / 12 != accepted / 12);
             bool restarted = hasSnapshot && (successCount < accepted || errorCount < errors);
+            int nextStreak = restarted || miss ? 0 : streak + (hit ? successCount - accepted : 0);
+            bool checkpoint = hit && (EdgeField ? nextStreak / 5 > streak / 5 : nextPhase != phase || successCount / 12 != accepted / 12);
+            streak = nextStreak;
             accepted = successCount;
             errors = errorCount;
             phase = nextPhase;
             hasSnapshot = true;
-            if (suppress || restarted || !LiveArcadeStyle.AnimationEnabled) { Stop(); return; }
-            if (!hit && !miss) return;
+            if (suppress || restarted || !LiveArcadeStyle.AnimationEnabled) { Stop(); return false; }
+            if (!hit && !miss) return false;
             if (bursts.Count == 7) bursts.RemoveAt(0);
             bursts.Add(new Burst
             {
                 Kind = miss ? Pattern.Miss : checkpoint ? Pattern.Milestone : isCommand ? Pattern.Chord : Pattern.Tap,
+                Tint = keyTint,
                 Start = Stopwatch.GetTimestamp(),
-                Lifetime = checkpoint ? .37 : .23,
+                Lifetime = EdgeField ? (checkpoint ? .54 : .34) : (checkpoint ? .37 : .23),
                 Fraction = progress,
                 Phase = accepted + errors
             });
             timer.Start();
             InvalidateVisual();
+            return hit && !miss;
         }
 
         private void Stop()
@@ -190,7 +215,9 @@ namespace TouchTypingStudio
 
         protected override void OnRender(DrawingContext dc)
         {
-            if (bursts.Count == 0 || !LiveArcadeStyle.AnimationEnabled || ActualWidth < 80 || ActualHeight < 25) return;
+            if (ActualWidth < 80 || ActualHeight < 25 || suppressed || !LiveArcadeStyle.AnimationEnabled) return;
+            if (EdgeField) DrawEdgeField(dc);
+            if (bursts.Count == 0) return;
             long now = Stopwatch.GetTimestamp();
             foreach (var burst in bursts)
             {
@@ -200,10 +227,39 @@ namespace TouchTypingStudio
             }
         }
 
+        private void DrawEdgeField(DrawingContext dc)
+        {
+            double top = ActualHeight * .42, bottom = ActualHeight * .82;
+            dc.PushClip(new RectangleGeometry(new Rect(0, top, ActualWidth, bottom-top)));
+            // Each scored input advances this border by one notch. Timer ticks only fade the burst.
+            for (int layer = 0; layer < 2; layer++)
+            {
+                dc.PushOpacity(layer == 0 ? .50 : .23);
+                var tint = layer == 0 ? LiveArcadeStyle.Violet : LiveArcadeStyle.Aqua;
+                int step = 18 + layer * 8;
+                double start = top - step + accepted % step * (layer+1) % step;
+                for (double y = start; y < bottom; y += step)
+                {
+                    int x = 5 + layer * 9;
+                    Pixel(dc,tint,x,y,3,7);
+                    Pixel(dc,tint,ActualWidth-x-3,y,3,7);
+                    Pixel(dc,tint,x+3,y+7,2,2);
+                    Pixel(dc,tint,ActualWidth-x-5,y+7,2,2);
+                }
+                dc.Pop();
+            }
+            dc.Pop();
+        }
+
         private void DrawBurst(DrawingContext dc, Burst burst, double time)
         {
             Brush tint = burst.Kind == Pattern.Miss ? LiveArcadeStyle.Rose :
-                burst.Kind == Pattern.Chord ? LiveArcadeStyle.Aqua : LiveArcadeStyle.Accent(burst.Fraction);
+                burst.Tint ?? (burst.Kind == Pattern.Chord ? LiveArcadeStyle.Aqua : LiveArcadeStyle.Accent(burst.Fraction));
+            if (EdgeField)
+            {
+                DrawEdgeBurst(dc, burst, tint, time);
+                return;
+            }
             dc.PushOpacity((1 - time) * .75);
             double center = Math.Round(ActualWidth * (.48 + burst.Phase % 4 * .025));
             double distance = Math.Round((18 + time * 90) / 4) * 4;
@@ -233,6 +289,51 @@ namespace TouchTypingStudio
                 }
                 else Pixel(dc, tint, x, y, 5, 4);
             }
+            dc.Pop();
+        }
+
+        private void DrawEdgeBurst(DrawingContext dc, Burst burst, Brush tint, double time)
+        {
+            bool combo = burst.Kind == Pattern.Milestone;
+            bool miss = burst.Kind == Pattern.Miss;
+            int count = miss ? 5 : combo ? 21 : 12;
+            double top = ActualHeight * .42, band = ActualHeight * .42;
+            double span = Math.Min(ActualWidth * .17, combo ? 172 : 116);
+            dc.PushClip(new RectangleGeometry(new Rect(0, top, ActualWidth, band)));
+            double origin = top + band * (.25 + .08 * (burst.Phase % 6));
+            double travel = 1 - (1-time)*(1-time);
+            dc.PushOpacity(.92 * (1-time*time));
+            for (int side = 0; side < 2; side++)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int seed = (burst.Phase * 31 + i * 47 + side * 13) % 97;
+                    double drift = (seed / 96.0 - .5) * (combo ? 160 : 96);
+                    double depth = 4 + travel * span * (.25 + ((i*11+seed)%29)/38.0);
+                    double x = side == 0 ? depth : ActualWidth-depth;
+                    double y = origin + drift * travel + time*time*23;
+                    double size = i%4 == 0 ? 5 : 3;
+                    Brush color = miss || i%3==0 ? tint : i%3==1 ? LiveArcadeStyle.Aqua : LiveArcadeStyle.Violet;
+                    Pixel(dc,color,x,y,size,size);
+                    if (i%4==0)
+                    {
+                        Pixel(dc,color,x-size,y+1,size*3,2);
+                        Pixel(dc,color,x+1,y-size,2,size*3);
+                    }
+                    else if (i%3==0)
+                        Pixel(dc,color,x+(side==0?-5:5),y-2,3,2);
+                }
+                if (combo)
+                {
+                    for (int n=0; n<9; n++)
+                    {
+                        double x = (7 + n * 5 + Math.Floor(time*9)*3);
+                        double y = top + band*time + n*3;
+                        Pixel(dc, n%3==0 ? LiveArcadeStyle.Rose : tint, side==0 ? x : ActualWidth-x-9,y,9,3);
+                    }
+                }
+            }
+            dc.Pop();
             dc.Pop();
         }
 

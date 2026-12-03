@@ -23,7 +23,7 @@ from platform_linux import (
     active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event,
 )
 from lab_view import DesktopView
-from visuals import (ArcadeFeedback, ArcadeMeter, HandView, PixelMark, PracticeLine, TypingRecoveryGauge,
+from visuals import (ArcadeFeedback, ArcadeMeter, HandView, PracticeLine, TypingRecoveryGauge,
                      arcade_icon, arcade_stage, series_chart)
 
 
@@ -781,6 +781,9 @@ class Studio(Gtk.Application):
         self.smoke_live = smoke_live
         self.smoke_failure = False
         self.engine = None
+        self.effect_audio = {}
+        self.playing_effect = None
+        self.last_blip_us = 0
         self.lab = None
         self.check_process = None
         self.window = None
@@ -840,7 +843,7 @@ class Studio(Gtk.Application):
         provider = Gtk.CssProvider()
         provider.load_from_path(str(ROOT / "style.css"))
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.window = Gtk.ApplicationWindow(application=self, title="Код вслепую — Linux")
+        self.window = Gtk.ApplicationWindow(application=self, title="Nabirashka")
         self.window.set_default_size(*self.window_size)
         self.window.add_css_class("reference-window")
         self.window.add_css_class("arcade-window")
@@ -887,9 +890,9 @@ class Studio(Gtk.Application):
         bar = row(4, "reference-header")
         handle.set_child(bar)
         brand = button("", lambda: self.navigate("home"), "reference-brand")
-        brand.set_child(add(row(10), PixelMark(), text("КОД ВСЛЕПУЮ", "reference-wordmark")))
-        bind_name(brand, "Код вслепую, главная")
-        brand.set_tooltip_text("Код вслепую · В каталог")
+        brand.set_child(add(row(8), text(">_", "nabirashka-mark"), text("Nabirashka", "reference-wordmark")))
+        bind_name(brand, "Nabirashka, главная")
+        brand.set_tooltip_text("Nabirashka · В каталог")
         brand.set_valign(Gtk.Align.CENTER)
         bar.append(brand)
         self.tabs = row(6, "reference-navigation")
@@ -1195,6 +1198,27 @@ class Studio(Gtk.Application):
             picker.connect("notify::selected", update)
             hardware.append(add(box(gap=4), text(label, "journey-caption"), picker))
         self.page.append(add(row(12), expand(aids), expand(hardware)))
+        effects = box(gap=8)
+        effects.add_css_class("studio-settings-card")
+        effects.append(text("Эффекты набора", "journey-name"))
+        for label, key, fallback in (("Искры при наборе", "typingVisualEffects", True), ("Звук", "typingSounds", False)):
+            effects.append(add(row(10), expand(text(label, "studio-field")), self.aid_setting(label, key, key, fallback)))
+        status = text("Предпросмотр", "journey-caption")
+        status.set_xalign(.5)
+        stage, preview = arcade_stage(status, bezel=True)
+        stage.set_size_request(-1, 62)
+        effects.append(stage)
+        controls = row(8)
+        def sample(label, sound, steps):
+            status.set_label(label)
+            preview.observe(0, 0)
+            preview.observe(steps, int(steps == 0), int(steps == 12),
+                            enabled=self.library.get("typingVisualEffects", True),
+                            light=self.window.has_css_class("reference-light"))
+            self.play_effect(sound)
+        for label, sound, steps in (("Нажатие", "blip", 1), ("Ошибка", "boom", 0), ("Завершение", "fireworks", 12)):
+            controls.append(button(label, lambda l=label, s=sound, n=steps: sample(l, s, n), "reference-quiet"))
+        self.page.append(add(effects, controls))
         diagnostics = Gtk.Expander(label="Диагностика")
         check_status = text("", "reference-config-caption", wrap=True)
         check = button("Запустить автопроверку", lambda: self.run_checks(check, check_status), "reference-quiet")
@@ -1203,21 +1227,54 @@ class Studio(Gtk.Application):
         self.page.append(diagnostics)
         back.grab_focus()
 
-    def aid_setting(self, label, key, prop):
-        control = bind_name(Gtk.Switch(active=bool(self.library.get(prop, False))), label)
+    def aid_setting(self, label, key, prop, default=False):
+        control = bind_name(Gtk.Switch(active=bool(self.library.get(prop, default))), label)
         control.set_halign(Gtk.Align.CENTER)
         def changed(widget, _):
             requested = widget.get_active()
-            if requested == bool(self.library.get(prop, False)):
+            if requested == bool(self.library.get(prop, default)):
                 return
             updated = self.call("settings", **{key: requested})
             if updated and not self.engine.storage_error:
                 self.library = updated
+                if key == "typingSounds" and not requested and self.playing_effect:
+                    self.playing_effect.pause()
             else:
                 widget.set_active(not requested)
         control.connect("notify::active", changed)
         self.aid_controls[key] = control
         return control
+
+    def play_effect(self, sound):
+        if not self.library.get("typingSounds", False):
+            return
+        now = GLib.get_monotonic_time()
+        if sound == "blip":
+            if now - self.last_blip_us < 60000:
+                return
+            self.last_blip_us = now
+        if sound not in self.effect_audio:
+            asset = next((p for p in (ROOT / "sound" / (sound + ".wav"), ROOT.parent / "assets" / "sound" / (sound + ".wav"))
+                          if p.is_file()), None)
+            if asset is None:
+                return
+            self.effect_audio[sound] = Gtk.MediaFile.new_for_filename(str(asset))
+        if self.playing_effect:
+            self.playing_effect.pause()
+        self.playing_effect = self.effect_audio[sound]
+        if self.playing_effect.is_seekable():
+            self.playing_effect.seek(0)
+        self.playing_effect.play()
+
+    def practice_effect(self, stage, done, errors, fraction, level, *, active, command):
+        previous = stage.sample
+        stage.observe(done, errors, fraction, level, enabled=active and self.library.get("typingVisualEffects", True),
+                      light=self.window.has_css_class("reference-light"), command=command)
+        if active and previous:
+            if errors > previous[1]:
+                self.play_effect("boom")
+            elif done > previous[0]:
+                self.play_effect("blip")
 
     def recorded_practice_menu(self, missions):
         menu = Gtk.MenuButton(label="По моей записи")
@@ -2426,9 +2483,8 @@ class Studio(Gtk.Application):
         fraction = state["solved"] / max(1, state["limit"])
         self.live_progress.update(fraction, state["tier"])
         score = state["score"]
-        self.shortcut_arcade.observe(state["solved"], score["count"] - score["correct"], fraction, state["tier"],
-                                     enabled=not self.paused and not waiting,
-                                     light=self.window.has_css_class("reference-light"), command=True)
+        self.practice_effect(self.shortcut_arcade, state["solved"], score["count"] - score["correct"], fraction,
+                             state["tier"], active=not self.paused and not waiting, command=True)
         if state["held"] and not self.paused:
             self.feedback.set_visible(True)
             self.feedback.set_label("Нажато: " + " + ".join(key_label(k) for k in state["held"]))
@@ -2761,6 +2817,8 @@ class Studio(Gtk.Application):
     def stop(self, completed=False, show_result=True):
         self.focus_loss = self.pending_super = self.layout_chord_source = None
         previous = self.workout
+        if completed and show_result and previous in ("typing", "shortcuts"):
+            self.play_effect("fireworks")
         self.workout = None
         self.paused = False
         if previous:
@@ -3800,8 +3858,8 @@ class Studio(Gtk.Application):
         level = self.typing_level.get_selected()
         if finite:
             self.typing_progress.update(fraction, level)
-        self.typing_arcade.observe(done, state["errors"], fraction, level, enabled=not self.paused,
-                                   light=self.window.has_css_class("reference-light"), command=previous_command)
+        self.practice_effect(self.typing_arcade, done, state["errors"], fraction, level,
+                             active=not self.paused, command=previous_command)
         self.typing_counter.set_label(f'{done}/{state["progressTotal"]}' if finite else f"Набрано: {done}")
         self.typing_counter.set_visible(True)
         command = state.get("expectedKind") == "command"

@@ -12,7 +12,7 @@ namespace TouchTypingStudio
     {
         // Keep the disabled lesson in place so the exact same tape, position and
         // hint controls are restored after a pause.
-        private static readonly Brush PauseWash = LivePalette.Paint("#E830353A", "#ECDFE7E4");
+        private static readonly Brush PauseWash = LivePalette.Paint("#EE120D1B", "#ECDFE7E4");
         private Grid practiceSurface, practicePause;
         private Grid focusPauseSession;
         private TextBlock labPauseNotice;
@@ -151,6 +151,7 @@ namespace TouchTypingStudio
         {
             if (practicePause != null || practiceSurface == null) return;
             practiceBody.IsEnabled = false;
+            wallpaper.Opacity = .32;
             practicePause = new Grid { Background = PauseWash };
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
@@ -168,6 +169,7 @@ namespace TouchTypingStudio
             if (practicePause == null) return;
             practiceSurface.Children.Remove(practicePause);
             practicePause = null;
+            wallpaper.Opacity = 1;
             armedPauseAction = practiceResume = practiceBack = practiceFinish = null;
             practiceBody.IsEnabled = true;
             practiceBody.Focus();

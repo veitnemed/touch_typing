@@ -15,6 +15,10 @@ namespace TouchTypingStudio
         private static readonly FontFamily SystemFallback = new FontFamily("Segoe UI");
         private static readonly FontFamily[] LocalFamilies = LoadFamilies();
         internal static readonly FontFamily Sans = LocalFamilies[0] ?? SystemFallback;
+        internal static readonly FontFamily Display = !SystemParameters.HighContrast &&
+            File.Exists(Path.Combine(FontDirectory, "PixelifySans.ttf"))
+            ? new FontFamily(new Uri(Path.GetFullPath(FontDirectory) + Path.DirectorySeparatorChar), "./#Pixelify Sans")
+            : ForWeight(FontWeights.Bold);
 
         private static FontFamily[] LoadFamilies()
         {
