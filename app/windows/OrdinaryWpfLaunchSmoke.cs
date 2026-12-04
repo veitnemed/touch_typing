@@ -1,6 +1,7 @@
 // A command-line-free launch of the verified Windows archive; CI's own blank
 // local application-data folder is used, and a pre-existing profile is rejected.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -563,6 +564,18 @@ internal static partial class LiveUiSmoke
         UntilExit();
     }
 
+    // A learner can reuse a demonstrated shortcut for a new target. The target
+    // itself still comes from the current task and the simulated editor.
+    private static string RecordedAction(string prompt, string editor)
+    {
+        if (editor.StartsWith("editor:palette:")) return "select-palette-command";
+        if (editor.StartsWith("editor:quick-open:") && !prompt.EndsWith("из списка недавних"))
+            return "select-project-folder";
+        if (prompt.StartsWith("Закройте пустую вкладку") || prompt.StartsWith("Закройте правую группу"))
+            return "close-editor-tab";
+        return prompt;
+    }
+
     private static void CheckRecordedLoop()
     {
         Chord("Alt+1");
@@ -585,12 +598,33 @@ internal static partial class LiveUiSmoke
             bool sawFolderPicker = false, sawHiddenExplorer = false, sawReopenedExplorer = false;
             bool sawSidebar = false, sawTerminal = false, sawMaximized = false, killed = false;
             bool namedNewFile = false, sawRightFile = false, sawLeftSource = false;
-            for (int step = 0; step < 70 && Name("RecordedLoopContext").Contains("Круг 1"); step++)
+            var demonstrated = new Dictionary<string, string>(StringComparer.Ordinal);
+            var practiceText = new Dictionary<string, string>(StringComparer.Ordinal);
+            bool recalledSequence = false, confirmedSequence = false, appliedToNewTarget = false;
+            for (int step = 0; step < 150 && Name("RecordedLoopContext").Contains("Круг 1"); step++)
             {
                 var scene = Find("LabDesktop").Current;
                 string prompt = Name("LabTask");
-                string text = Find("LabTask").Current.HelpText;
-                string physical = Visible("LabKeys") ? Find("LabKeys").Current.HelpText : "";
+                string context = Name("RecordedLoopContext");
+                bool guided = context.StartsWith("Разбор с подсказкой", StringComparison.Ordinal);
+                bool recall = context.StartsWith("Вспомните", StringComparison.Ordinal);
+                bool confirmation = context.StartsWith("Закрепление", StringComparison.Ordinal);
+                bool application = context.StartsWith("Самостоятельное применение", StringComparison.Ordinal);
+                string action = RecordedAction(prompt, scene.ItemStatus);
+                string text = "", physical = "";
+                if (guided)
+                {
+                    text = Find("LabTask").Current.HelpText;
+                    if (Visible("LabKeys")) physical = Find("LabKeys").Current.HelpText;
+                }
+                else
+                {
+                    Check((recall || confirmation || application) && !Visible("LabKeys"),
+                        "the independent prompt conceals its answer: " + prompt);
+                    Check(demonstrated.TryGetValue(action, out physical), "recall a demonstrated action: " + prompt);
+                    if (!practiceText.TryGetValue(prompt, out text)) text = "";
+                    if (application && prompt.StartsWith("Закройте правую группу")) appliedToNewTarget = true;
+                }
                 if (scene.ItemStatus.Contains("Левый проводник скрыт")) sawHiddenExplorer = true;
                 if (sawHiddenExplorer && scene.ItemStatus.StartsWith("editor:explorer:") &&
                     scene.ItemStatus.Contains("Левый проводник открыт")) sawReopenedExplorer = true;
@@ -607,7 +641,11 @@ internal static partial class LiveUiSmoke
                           scene.HelpText.Contains("Выбрано: symbol-lab.") && scene.HelpText.Contains("notes-app"),
                         "the recent-project list contains alternatives and selects the recorded project");
                 }
-                else if (scene.ItemStatus.StartsWith("editor:quick-open:") && text.Length > 0)
+                else if (scene.ItemStatus.StartsWith("editor:quick-open:"))
+                {
+                    if (text.Length == 0) text = QuotedRecordedTarget(prompt);
+                }
+                if (action == "select-project-folder" && text.Length > 0)
                 {
                     sawFolderPicker = true;
                     Check(scene.HelpText.Contains(text), "requested project is visible along with other folders");
@@ -615,13 +653,16 @@ internal static partial class LiveUiSmoke
                     Until(delegate { return Find("LabDesktop").Current.HelpText.Contains("Выбрано: " + text + "."); },
                         "the folder chooser selects the requested project");
                 }
-                if (scene.ItemStatus.StartsWith("editor:palette:") && text.Length > 0)
+                if (action == "select-palette-command")
                 {
+                    if (text.Length == 0)
+                        text = prompt == "Выберите команду создания файла" ? "File: New File..." : QuotedRecordedTarget(prompt);
+                    Check(text.Length > 0, "the current task identifies its palette target");
                     Check(scene.HelpText.Contains(text), "requested command is visible in the palette, including over the maximized terminal");
                     foreach (char c in text) Send(Character(c));
-                    Until(delegate { return Find("LabDesktop").Current.HelpText.Contains("Выбрано: " + text + ".") &&
-                        Visible("LabKeys"); }, "filter the displayed palette and reveal its confirmation key");
-                    physical = Find("LabKeys").Current.HelpText;
+                    Until(delegate { return Find("LabDesktop").Current.HelpText.Contains("Выбрано: " + text + "."); },
+                        "filter the displayed palette and select its current target");
+                    if (guided && Visible("LabKeys")) physical = Find("LabKeys").Current.HelpText;
                     if (text == "Terminal: Kill All Terminals") killed = true;
                 }
                 if (scene.ItemStatus.StartsWith("editor:file-name:"))
@@ -633,6 +674,11 @@ internal static partial class LiveUiSmoke
                 }
                 double before = OrdinaryCourseValue();
                 string taskBeforeAction = Name("LabTask");
+                if (guided && physical.Length > 0)
+                {
+                    demonstrated[action] = physical;
+                    practiceText[prompt] = practiceText[taskBeforeAction] = text;
+                }
                 if (prompt.StartsWith("Выберите подпапку"))
                 {
                     for (int row = 0; row < 24 && OrdinaryCourseValue() == before && Name("LabTask") == prompt; row++)
@@ -640,12 +686,15 @@ internal static partial class LiveUiSmoke
                 }
                 else
                 {
-                    Check(physical.Length > 0, "recorded practice provides the current physical action: " + taskBeforeAction);
+                    Check(physical.Length > 0, "the current action has a demonstrated physical input: " + taskBeforeAction);
+                    if (physical.Contains(" → ")) { recalledSequence |= recall; confirmedSequence |= confirmation; }
                     foreach (string key in physical.Split(new[] { " → " }, StringSplitOptions.None)) Chord(key);
                 }
                 Until(delegate { return OrdinaryCourseValue() != before || Name("LabTask") != taskBeforeAction ||
                     Name("RecordedLoopContext").Contains("Круг 2"); }, "advance after " + taskBeforeAction);
             }
+            Check(recalledSequence && confirmedSequence && appliedToNewTarget,
+                "the recording tests a two-part shortcut twice and applies a learned command to a new target");
             Check(sawFolderPicker && sawHiddenExplorer && sawReopenedExplorer && sawSidebar && sawTerminal &&
                 sawMaximized && killed && namedNewFile && sawRightFile && sawLeftSource &&
                 Name("RecordedLoopContext").Contains("Круг 2") && Find("LabDesktop").Current.ItemStatus.Contains("Нижняя панель закрыта"),
@@ -661,6 +710,12 @@ internal static partial class LiveUiSmoke
         Invoke("LabBack");
         Until(delegate { return Visible("RecordedMissions"); }, "back to catalog with recorded routines");
         if (previous == "windows") Invoke("LabDesktopProfile-windows");
+    }
+
+    private static string QuotedRecordedTarget(string prompt)
+    {
+        int start = prompt.IndexOf('«'), end = prompt.LastIndexOf('»');
+        return start >= 0 && end > start ? prompt.Substring(start + 1, end - start - 1) : "";
     }
 
     private static string OrdinaryVisibleKeys()

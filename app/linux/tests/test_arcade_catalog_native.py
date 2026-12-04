@@ -49,13 +49,18 @@ class ArcadeCatalog(TypingCycles):
         yield from self.landmark(f"arcade-practice-{width}")
         yield from self.choose(self.typing_rows["WordsEN"])
         assert self.navigation["typing"].has_css_class("active")
-        duration = self.typing_pause_menu.get_popover()
         position = self.state["progressDone"]
-        self.typing_pause_menu.popup()
-        for _ in range(4): yield
-        assert duration.get_mapped() and self.paused
-        duration.get_child().get_first_child().emit("clicked")
-        for _ in range(5): yield
+        self.typing_pause_menu.emit("clicked")
+        for _ in range(12): yield
+        assert self.typing_duration_layer.get_mapped() and self.paused, (self.workout, self.paused)
+        yield from self.chord("Esc")
+        assert not self.typing_duration_layer.get_mapped() and not self.paused
+        self.typing_pause_menu.emit("clicked")
+        assert self.typing_duration_options[0].grab_focus()
+        yield from self.chord("Space")
+        for _ in range(35):
+            if not self.paused: break
+            yield
         assert not self.paused and self.workout == "typing" and self.state["progressDone"] == position
         if not self.library["showKeys"]:
             yield from self.chord("F4")

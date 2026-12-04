@@ -1835,6 +1835,10 @@ class Studio(Gtk.Application):
             self.practice_pause_layer.set_visible(False)
             self.typing_recovery_view = TypingRecoveryView() if page == "typing" else None
             layout.add_overlay(self.practice_pause_layer)
+            if page == "typing":
+                self.typing_duration_layer = box(Gtk.Orientation.VERTICAL, 0, "practice-pause-layer")
+                self.typing_duration_layer.set_visible(False)
+                layout.add_overlay(self.typing_duration_layer)
         self.body.append(expand(layout, True))
         getattr(self, "build_" + page.replace("-", "_"))()
         if page == "shortcuts":
@@ -2943,6 +2947,8 @@ class Studio(Gtk.Application):
         return GLib.SOURCE_REMOVE
 
     def show_practice_pause(self, paused):
+        if self.workout == "typing" and self.typing_duration_layer.get_visible():
+            return
         recovery = self.state.get("errorPause") if self.workout == "typing" and not paused else None
         counting = recovery is not None and recovery["remainingMs"] > 0
         view = self.typing_recovery_view
@@ -2998,6 +3004,8 @@ class Studio(Gtk.Application):
         previous = self.workout
         if completed and show_result and previous in ("typing", "shortcuts"):
             self.play_effect("fireworks")
+        if previous == "typing":
+            self.typing_duration_layer.set_visible(False)
         self.workout = None
         self.paused = False
         if previous:
@@ -3104,54 +3112,74 @@ class Studio(Gtk.Application):
         updated = self.call("settings", typingErrorPauseSeconds=seconds)
         if updated and not self.engine.storage_error:
             self.library = updated
+            return True
+        return False
 
     def build_typing_pause_menu(self):
-        menu = Gtk.MenuButton()
+        menu = Gtk.Button()
         menu.add_css_class("mini")
         readout = text("")
         menu.set_child(add(row(6), ReferenceGlyph("dumbbell", 19), readout))
-        popup = Gtk.Popover()
-        menu.set_popover(popup)
-        choices = box(gap=2)
-        popup.set_child(choices)
-
-        held = False
-        def duration_visibility(*_):
-            nonlocal held
-            if popup.get_visible():
-                if self.workout != "typing" or self.paused:
-                    return
-                if self.call("practice-hold", scope="typing"):
-                    held = True
-                    self.paused = True
-                    self.pressed.clear()
-                    self.release_system_typing_capture()
-            elif held:
-                held = False
-                if self.workout == "typing":
-                    if self.window.is_active():
-                        self.typing_resume()
-                    else:
-                        self.typing_pause()
-        popup.connect("notify::visible", duration_visibility)
+        layer = self.typing_duration_layer
+        panel = box(Gtk.Orientation.VERTICAL, 10, "practice-pause-panel")
+        panel.set_halign(Gtk.Align.CENTER)
+        panel.set_valign(Gtk.Align.CENTER)
+        panel.set_vexpand(True)
+        layer.append(panel)
+        panel.append(text("Пауза после ошибки", "pause-title"))
+        choices = Gtk.Grid(column_spacing=5, row_spacing=5, column_homogeneous=True)
+        panel.append(choices)
+        self.typing_duration_options = []
 
         def show_current():
             seconds = self.typing_error_pause_seconds()
             label = f"{seconds} с" if seconds else "выкл."
             readout.set_label(label)
             menu.set_tooltip_text("Пауза после ошибки · " + label)
-            bind_name(menu, "Усложнение. " + menu.get_tooltip_text())
+            bind_name(menu, menu.get_tooltip_text())
+            for value, item in enumerate(self.typing_duration_options):
+                if value == seconds:
+                    item.add_css_class("selected")
+                else:
+                    item.remove_css_class("selected")
 
         def select(seconds):
-            self.save_typing_error_pause(seconds)
+            if not self.save_typing_error_pause(seconds):
+                return
             show_current()
-            popup.popdown()
+            self.close_typing_duration()
 
-        for seconds in range(self.typing_error_pause_max() + 1):
-            choice = button(f"{seconds} с" if seconds else "Выключить паузу", lambda value=seconds: select(value), "reference-quiet")
-            choices.append(choice)
+        for value in range(self.typing_error_pause_max() + 1):
+            choice = button(f"{value} с" if value else "Выключить", lambda seconds=value: select(seconds), "reference-quiet")
+            self.typing_duration_options.append(choice)
+            if value:
+                choices.attach(choice, (value-1) % 5, 1 + (value-1) // 5, 1, 1)
+            else:
+                choices.attach(choice, 0, 0, 5, 1)
+        self.typing_duration_cancel = button("Отмена", self.close_typing_duration, "reference-quiet")
+        panel.append(self.typing_duration_cancel)
+
+        def open_duration(*_):
+            if self.workout != "typing" or self.paused or not self.call("practice-hold", scope="typing"):
+                return
+            self.paused = True
+            self.pressed.clear()
+            self.release_system_typing_capture()
+            self.practice_content.set_sensitive(False)
+            layer.set_visible(True)
+            self.typing_duration_options[self.typing_error_pause_seconds()].grab_focus()
+
+        menu.connect("clicked", open_duration)
         show_current()
         return menu
+
+    def close_typing_duration(self):
+        self.typing_duration_layer.set_visible(False)
+        if self.workout == "typing":
+            if self.window.is_active():
+                self.typing_resume()
+            else:
+                self.typing_pause()
 
     def shortcut_control_keys(self):
         state = self.state
@@ -3190,7 +3218,17 @@ class Studio(Gtk.Application):
             return False
         repeat = keycode in self.physical_keyboard.down
         key = self.physical_keyboard.press(keyval, keycode)
-        if self.workout == "typing" and self.typing_pause_menu.get_popover().get_visible():
+        if self.workout == "typing" and self.typing_duration_layer.get_visible():
+            if key == "Esc":
+                self.close_typing_duration()
+                return True
+            if key == "Tab":
+                controls = [*self.typing_duration_options, self.typing_duration_cancel]
+                current = self.window.get_focus()
+                index = controls.index(current) if current in controls else -1
+                delta = -1 if modifiers & Gdk.ModifierType.SHIFT_MASK else 1
+                controls[(index + delta) % len(controls)].grab_focus()
+                return True
             return False
         if repeat and self.workout == "shortcuts":
             return True
