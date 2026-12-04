@@ -143,6 +143,7 @@ namespace TouchTypingStudio
             Focusable = false;
             Ui.Add(stack, FlightUi.Label("П А Р А М Е Т Р Ы", FlightUi.Accent(saved)), 4);
             Ui.Add(stack, Ui.Text("Настройки обучения", 30, Ui.Ink, true), 8);
+            Ui.Add(stack, owner.LegacyUpdateCard(), 15);
             Ui.Add(stack, Ui.Text("Пороги настраиваются под ваш темп. Уже открытые уровни и награды сохраняются. Даты уже назначенных повторов останутся прежними.", 14, Ui.Muted), 17);
             var goal = Field(stack, "Точность зачёта, % (90–100)", options.Goal);
             var guided = Field(stack, "Разных раундов с подсказками до самостоятельного (1–4, где хватает вариантов)", options.GuidedRounds);

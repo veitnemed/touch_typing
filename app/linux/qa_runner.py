@@ -46,7 +46,7 @@ def main():
             return 2
         with tempfile.TemporaryDirectory(prefix="typing-qa-") as temporary:
             isolated = Path(temporary)
-            environment = os.environ.copy()
+            environment = dict(os.environ, NABIRASHKA_UPDATE_OFFLINE="1")
             environment.pop("TOUCH_TYPING_QA_DATA_ROOT", None)
             for name in ("DISPLAY", "WAYLAND_DISPLAY", "SESSION_MANAGER", "DBUS_SESSION_BUS_ADDRESS"):
                 environment.pop(name, None)
@@ -79,7 +79,7 @@ def main():
 
 def run_checks(args):
     tests = ROOT / ("tests" if (ROOT / "tests" / "test_practice.py").exists() else "qa")
-    environment = os.environ.copy()
+    environment = dict(os.environ, NABIRASHKA_UPDATE_OFFLINE="1")
     environment.update(PYTHONPATH=os.pathsep.join((str(ROOT), str(tests))), WAYLAND_DISPLAY="training-qa",
                        TOUCH_TYPING_QA_OUTPUT=str(args.output), TOUCH_TYPING_QA_SEED=str(args.seed))
     report = {"status": "running", "started": datetime.now(timezone.utc).isoformat(), "seed": args.seed,

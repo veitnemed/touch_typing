@@ -16,7 +16,10 @@ namespace TouchTypingStudio
         [STAThread]
         private static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--app-update-probe") return;
             bool verify = Array.IndexOf(args, "--qa") >= 0;
+            WindowsAppUpdates.AcceptHandoff();
+            if (!WindowsAppUpdates.IsHandoff && !WindowsAppUpdates.IsolatedStartup(verify) && WindowsAppUpdates.ForwardInstalled(args)) return;
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             var store = new ProfileStore(verify);
             bool errorPending = false;
@@ -25,6 +28,7 @@ namespace TouchTypingStudio
                 e.Handled = true;
                 if (errorPending) return;
                 errorPending = true;
+                if (WindowsAppUpdates.IsHandoff) { app.Shutdown(1); return; }
                 string message = e.Exception.Message;
                 // Layout and window creation can disable dispatcher processing. Open the
                 // modal dialog after that operation unwinds, and report only the first error.
@@ -73,13 +77,14 @@ namespace TouchTypingStudio
                 }
                 catch (Exception error)
                 {
-                    MessageBox.Show(error.Message, "Nabirashka", MessageBoxButton.OK, MessageBoxImage.Error);
+                    if (!WindowsAppUpdates.IsHandoff)
+                        MessageBox.Show(error.Message, "Nabirashka", MessageBoxButton.OK, MessageBoxImage.Error);
                     Environment.ExitCode = 1;
                 }
                 return;
             }
             var window = new StudioWindow(store, workday, Array.IndexOf(args, "--resume") < 0,
-                verify && Array.IndexOf(args, "--qa-desktop-input") >= 0);
+                verify && Array.IndexOf(args, "--qa-desktop-input") >= 0, verify);
             app.Run(window);
         }
     }
@@ -216,6 +221,7 @@ namespace TouchTypingStudio
         private readonly WindowsPage windows;
         private DesktopTrainingWindow liveDesktop;
         private readonly bool allowDesktopAutomation;
+        private readonly WindowsAppUpdates updates = new WindowsAppUpdates();
         private bool closing;
         private string pickedRegion = "python";
         private readonly Random drillRandom = new Random();
@@ -223,7 +229,7 @@ namespace TouchTypingStudio
         private int currentMode;
         private bool subPage;
 
-        public StudioWindow(ProfileStore store, bool windowsFirst, bool preferPython = true, bool allowDesktopAutomation = false)
+        public StudioWindow(ProfileStore store, bool windowsFirst, bool preferPython = true, bool allowDesktopAutomation = false, bool verify = false)
         {
             this.store = store;
             this.allowDesktopAutomation = allowDesktopAutomation;
@@ -279,6 +285,8 @@ namespace TouchTypingStudio
             else if (preferPython) ShowHome();
             else ShowMode(1);
             Loaded += delegate { WarnStorage(); };
+            ContentRendered += delegate { WindowsAppUpdates.SignalWindowReady(); updates.OnStartup(verify); };
+            Closed += delegate { updates.Dispose(); };
             Deactivated += delegate { if (body.Content == typing) typing.PauseForFocusLoss(); };
             Activated += delegate
             {
@@ -565,6 +573,12 @@ namespace TouchTypingStudio
         {
             var page = new TrainingSettingsPage(this, store);
             OpenPanel(page, page.InitialFocus);
+        }
+
+        internal FrameworkElement LegacyUpdateCard()
+        {
+            return new AppUpdateCard(updates, delegate { return body.Content is TrainingSettingsPage &&
+                !windows.HasRoute && liveDesktop == null; }, Close);
         }
 
         public void OpenWaypoint(Waypoint node)

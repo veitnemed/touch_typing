@@ -1871,6 +1871,12 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .reference-light .studio-settings-card .settings-purple { color: #63449b; }
 .reference-light .studio-settings-card .settings-blue { color: #265b86; }
 .reference-light .studio-settings-card .settings-rose { color: #89456b; }
+.arcade-window .studio-update-progress trough { min-height: 7px; border-radius: 4px; background: #362d46; }
+.arcade-window .studio-update-progress progress { min-height: 7px; border-radius: 4px; background: #a986e8; }
+.arcade-window.reference-light .studio-update-progress trough { background: #e4dcef; }
+.arcade-window.reference-light .studio-update-progress progress { background: #74519f; }
+.arcade-window .reference-header .studio-update-indicator { color: #d3b6ff; }
+.arcade-window.reference-light .reference-header .studio-update-indicator { color: #63449b; }
 
 .arcade-window .reference-home .training-card-title { font-size: 21px; }
 .arcade-window .reference-home .training-card-heading { margin-right: 32px; }

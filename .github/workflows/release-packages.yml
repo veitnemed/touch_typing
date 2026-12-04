@@ -34,6 +34,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        if: hashFiles('app/linux/tests/AppUpdateTests.csproj') != ''
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify the update transaction against isolated releases
+        if: hashFiles('app/linux/tests/AppUpdateTests.csproj') != ''
+        run: dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release
       - name: Check the tag and launch the offline GTK package
         run: |
           version="v$(python3 run.py --version)"
@@ -76,6 +83,14 @@ jobs:
           export TOUCH_TYPING_QA_OUTPUT="$RUNNER_TEMP/live-proof" TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/live-profile"
           export XDG_DATA_HOME="$RUNNER_TEMP/live-data" XDG_RUNTIME_DIR="$RUNNER_TEMP/live-runtime"
           mkdir -p -m 700 "$TOUCH_TYPING_QA_OUTPUT" "$TOUCH_TYPING_QA_DATA_ROOT" "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
+          if [[ -f app/linux/tests/test_app_update_gtk.py ]]; then
+            version="$(python3 run.py --version)"
+            test "$(cat "$(dirname "$entry")/VERSION")" = "$version"
+            test "$("$TOUCH_TYPING_ENGINE" --app-update-probe)" = "$version"
+            test "$("$entry" --app-update-probe)" = "$version"
+            dotnet run --no-build --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-linux-x64.tar.gz" "$version"
+            NABIRASHKA_UPDATE_OFFLINE=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest -v test_app_update_gtk
+          fi
           timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_pause_focus_x11.py
           if [[ -f app/linux/tests/test_live_learning_cycle.py ]]; then
             TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/coach-profile" timeout 120s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_coach_x11.py
@@ -109,6 +124,10 @@ jobs:
           path: verifier
           sparse-checkout: app/windows
           persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        if: hashFiles('release/app/linux/tests/AppUpdateTests.csproj') != ''
+        with:
+          dotnet-version: '10.0.x'
       - name: Open the packaged WPF catalog and test fresh practice and typing
         shell: pwsh
         working-directory: release
@@ -123,6 +142,14 @@ jobs:
           $driverRoot = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
             Join-Path $env:GITHUB_WORKSPACE 'verifier/app/windows'
           } else { Split-Path $app }
+          if (Test-Path ./app/docs/releases/v2.6.0.md) {
+            $engine = Join-Path (Split-Path $app) 'engine/TouchTyping.Engine.exe'
+            if ((& $engine --app-update-probe) -ne $version) { throw 'Installed update engine version mismatch' }
+            $probe = Start-Process -FilePath $app -ArgumentList '--app-update-probe' -WindowStyle Hidden -PassThru
+            if (-not $probe.WaitForExit(15000) -or $probe.ExitCode -ne 0) { throw 'Packaged update entry probe failed' }
+            dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-windows-x64.zip" $version
+            if ($LASTEXITCODE -ne 0) { throw 'Offline Windows update and relaunch test failed' }
+          }
           & (Join-Path $driverRoot 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"
           if ((Get-Command ./app/windows/Test-Live-UI.ps1).Parameters.ContainsKey('StepRecovery')) {
             & ./app/windows/Test-Live-UI.ps1 -Application $app -StepRecovery -Seed 0 -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/step-recovery"
@@ -166,15 +193,21 @@ jobs:
           cd app/packages
           files=("touch-typing-$tag-linux-x64.tar.gz" "touch-typing-$tag-windows-x64.zip")
           sha256sum "${files[@]}" > SHA256SUMS.txt
+          extra=()
+          if [[ -f ../release_manifest.py && "$tag" != *-beta.* ]]; then
+            python3 ../release_manifest.py "$tag" . > update.json
+            extra=(update.json)
+          fi
           # A retried run may be resuming an interrupted upload to our draft.
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --verify-tag --draft "${prerelease[@]}" --title "Nabirashka ${tag#v}" --notes-file "../../$notes"
           fi
           if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
-            gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --clobber
+            gh release upload "$tag" "${files[@]}" SHA256SUMS.txt "${extra[@]}" --clobber
           fi
           gh release download "$tag" --dir "$RUNNER_TEMP/download"
           cmp SHA256SUMS.txt "$RUNNER_TEMP/download/SHA256SUMS.txt"
+          for asset in "${extra[@]}"; do cmp "$asset" "$RUNNER_TEMP/download/$asset"; done
           (cd "$RUNNER_TEMP/download" && sha256sum -c SHA256SUMS.txt)
           if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
             gh release edit "$tag" --draft=false "${latest[@]}"

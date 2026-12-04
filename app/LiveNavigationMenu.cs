@@ -160,6 +160,7 @@ namespace TouchTypingStudio
             top.Margin = new Thickness(0, 12, 0, 0);
             panel.Children.Add(top);
             panel.Children.Add(BuildTypingEffectsSettings());
+            panel.Children.Add(NewUpdateCard());
             return Scroll(panel);
         }
 

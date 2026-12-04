@@ -32,12 +32,19 @@ if ($StageDirectory) {
     # The running image is locked. Update the shortcuts to a sibling build for the next launch.
     $appPath = Join-Path $PSScriptRoot ($baseName + '-' + (Get-Date -Format 'yyyyMMddHHmmssfff') + '.exe')
 }
-$compilerOutput = & $compiler /nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 `
+$versionSource = Join-Path ([IO.Path]::GetTempPath()) ('Nabirashka-version-' + [Guid]::NewGuid().ToString('N') + '.cs')
+$numericVersion = ($BuildVersion -split '-', 2)[0] + '.0'
+try {
+    [IO.File]::WriteAllText($versionSource, "[assembly: System.Reflection.AssemblyVersion(`"$numericVersion`")]`n[assembly: System.Reflection.AssemblyFileVersion(`"$numericVersion`")]")
+    $compilerOutput = & $compiler /nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 `
     "/win32icon:$PSScriptRoot\assets\brand\touch-typing.ico" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$appPath" "/resource:$PSScriptRoot\linux\hands.png,TouchTyping.Hands.png" `
     "/resource:$PSScriptRoot\linux\result-time.png,TouchTyping.Result.time.png" `
     "/resource:$PSScriptRoot\linux\result-count.png,TouchTyping.Result.count.png" `
     "/resource:$PSScriptRoot\linux\result-speed.png,TouchTyping.Result.speed.png" `
-    "/resource:$PSScriptRoot\linux\result-accuracy.png,TouchTyping.Result.accuracy.png" @arcadeResources @references @sources
+    "/resource:$PSScriptRoot\linux\result-accuracy.png,TouchTyping.Result.accuracy.png" @arcadeResources @references @sources $versionSource
+} finally {
+    if (Test-Path -LiteralPath $versionSource) { Remove-Item -LiteralPath $versionSource }
+}
 if ($LASTEXITCODE -ne 0) {
     throw ('TouchTyping compilation failed.' + [Environment]::NewLine + ($compilerOutput -join [Environment]::NewLine))
 }

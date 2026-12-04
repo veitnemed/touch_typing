@@ -11,12 +11,16 @@ import os
 from pathlib import Path
 import sys
 
+sys.dont_write_bytecode = True
+
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango, PangoCairo
+
+import app_update
 
 from platform_linux import (
     APP_ID, ROOT, Engine, EngineError, FINGERS, FocusedX11Keyboard, InputSources, MODIFIERS, PhysicalKeyboard,
@@ -863,8 +867,104 @@ class PracticeFocusLoss:
     saw_switch_chord: bool
 
 
+class UpdateCard(Gtk.Box):
+    def __init__(self, client, restart):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.add_css_class("studio-settings-card")
+        self.client = client
+        self.restart = restart
+        self.title = text("", "journey-name", wrap=True)
+        self.details = Gtk.Label(xalign=0, wrap=True, accessible_role=Gtk.AccessibleRole.STATUS)
+        self.details.add_css_class("journey-caption")
+        self.action = button("", self.activate, "reference-primary")
+        self.action.set_valign(Gtk.Align.CENTER)
+        self.recheck = button("Проверить версию", lambda: self.client.start("check"), "reference-quiet")
+        self.recheck.set_valign(Gtk.Align.CENTER)
+        icon = Gtk.Image.new_from_icon_name("folder-download-symbolic")
+        icon.add_css_class("settings-purple")
+        icon.set_pixel_size(23)
+        heading = add(row(12), icon, expand(add(box(gap=3), self.title, self.details)), self.recheck, self.action)
+        self.bar = bind_name(Gtk.ProgressBar(), "Загрузка обновления")
+        self.bar.add_css_class("studio-update-progress")
+        self.ticker = 0
+        self.append(heading)
+        self.append(self.bar)
+        self.connect("unmap", self.stop_ticks)
+        self.connect("map", lambda *_: self.refresh())
+        self.refresh()
+
+    def activate(self):
+        phase = self.client.state["state"]
+        if phase == "ready":
+            self.restart()
+        elif phase == "available" or phase == "error" and self.client.target:
+            self.client.start("download")
+        elif phase in ("idle", "current", "error"):
+            self.client.start("check")
+
+    def stop_ticks(self, *_):
+        if self.ticker:
+            self.remove_tick_callback(self.ticker)
+            self.ticker = 0
+
+    def refresh(self):
+        event = self.client.state
+        state = event["state"]
+        target = self.client.target
+        title, detail, action = {
+            "idle": ("Обновления", f"Установлена версия {self.client.version}", "Проверить"),
+            "checking": ("Проверяем обновления…", f"Установлена версия {self.client.version}", ""),
+            "current": ("Установлена актуальная версия", f"Nabirashka {self.client.version}", "Проверить"),
+            "available": (f"Доступна версия {target}", f"Установлена версия {self.client.version}", "Обновить"),
+            "downloading": (f"Загружаем версию {target}", "Подключаемся…", ""),
+            "verifying": ("Проверяем загруженный файл…", f"Версия {target}", ""),
+            "installing": ("Подготавливаем новую версию…", f"Версия {target}", ""),
+            "ready": (f"Версия {target} готова", "Обновление вступит в силу после перезапуска.", "Перезапустить"),
+            "error": ("Обновление не завершено", event.get("message") or "Попробуйте ещё раз.", "Повторить"),
+        }[state]
+        received, total = event.get("received", 0), event.get("total", 0)
+        determinate = state == "downloading" and total > 0
+        self.fraction = min(1., received / total) if determinate else None
+        if determinate:
+            detail = f"{int(100 * self.fraction)}%  ·  {received / 1e6:.1f} из {total / 1e6:.1f} МБ".replace(".", ",")
+        elif state == "downloading" and received:
+            detail = f"{received / 1e6:.1f} МБ".replace(".", ",")
+        self.title.set_label(title)
+        self.details.set_label(detail)
+        self.action.set_visible(bool(action))
+        self.recheck.set_visible(state == "error" and bool(target))
+        if action:
+            self.action.set_label(action)
+        busy = state in ("checking", "downloading", "verifying", "installing")
+        self.bar.set_visible(busy)
+        moving = self.get_settings().get_property("gtk-enable-animations")
+        if not busy or not moving:
+            self.stop_ticks()
+            self.bar.set_fraction(self.fraction or 0)
+        elif self.get_mapped() and not self.ticker:
+            self.last_pulse = 0
+            self.ticker = self.add_tick_callback(self.animate)
+
+    def animate(self, _widget, clock):
+        if not self.get_settings().get_property("gtk-enable-animations"):
+            self.bar.set_fraction(self.fraction or 0)
+            self.ticker = 0
+            return False
+        if self.fraction is None:
+            if clock.get_frame_time() - self.last_pulse >= 120_000:
+                self.bar.pulse()
+                self.last_pulse = clock.get_frame_time()
+        else:
+            gap = self.fraction - self.bar.get_fraction()
+            self.bar.set_fraction(self.fraction if abs(gap) < .003 else self.bar.get_fraction() + .25 * gap)
+            if abs(gap) < .003:
+                self.ticker = 0
+                return False
+        return True
+
+
 class Studio(Gtk.Application):
-    def __init__(self, smoke=None, smoke_size=None, smoke_live=False):
+    def __init__(self, smoke=None, smoke_size=None, smoke_live=False, *, updates=False):
         load_reference_fonts()
         flags = Gio.ApplicationFlags.NON_UNIQUE if smoke else Gio.ApplicationFlags.DEFAULT_FLAGS
         super().__init__(application_id=APP_ID, flags=flags)
@@ -917,6 +1017,9 @@ class Studio(Gtk.Application):
         self.from_history = False
         self.manual_typing_selection = None
         self.restoring_mode_options = False
+        self.updater = app_update.UpdateClient(app_update.package_version(), GLib.idle_add, self.refresh_update) if updates else None
+        self.update_card = None
+        self.restart_entry = None
 
     def do_activate(self):
         if self.window:
@@ -966,6 +1069,8 @@ class Studio(Gtk.Application):
         if not self.smoke:
             self.window.maximize()
         self.window.present()
+        if self.updater:
+            GLib.idle_add(self.updater.start, "check")
         if self.smoke:
             self.start_button.grab_focus()
         GLib.timeout_add(200, self.tick)
@@ -1015,6 +1120,10 @@ class Studio(Gtk.Application):
         self.layout_tag.set_valign(Gtk.Align.CENTER)
         self.layout_tag.set_tooltip_text("Активная раскладка клавиатуры. Переключите её системным сочетанием.")
         bar.append(self.layout_tag)
+        self.update_indicator = button("", self.open_update_settings, "reference-quiet", "studio-update-indicator")
+        self.update_indicator.set_valign(Gtk.Align.CENTER)
+        self.update_indicator.set_visible(False)
+        bar.append(self.update_indicator)
         self.theme_button = button("", self.toggle_reference_theme, "reference-icon-control")
         self.apply_reference_theme()
         self.theme_button.set_valign(Gtk.Align.CENTER)
@@ -1037,6 +1146,33 @@ class Studio(Gtk.Application):
     def set_lesson_header(self, active=False):
         self.window.set_size_request(*((606, 455) if active else (960, 600)))
         self.reference_title_handle.set_visible(not active)
+
+    def update_can_navigate(self):
+        return not (self.workout or self.recording or self.lab and self.lab.active)
+
+    def open_update_settings(self):
+        if self.update_can_navigate():
+            self.navigate("settings")
+            if self.update_card:
+                self.update_card.action.grab_focus()
+
+    def refresh_update(self):
+        state = self.updater.state["state"]
+        available = state in ("available", "ready")
+        self.update_indicator.set_visible(available)
+        if available:
+            self.update_indicator.set_label("Перезапуск" if state == "ready" else "Обновление")
+            label = f"Версия {self.updater.target} готова к запуску" if state == "ready" else f"Доступна версия {self.updater.target}"
+            bind_name(self.update_indicator, label)
+            self.update_indicator.set_tooltip_text(label)
+        if self.update_card:
+            self.update_card.refresh()
+
+    def restart_updated(self):
+        if self.mode != "settings" or not self.update_can_navigate() or self.updater.state["state"] != "ready":
+            return
+        self.restart_entry = self.updater.state["entry"]
+        self.window.close()
 
     def show_layout(self):
         for name, chip in self.layout_chips.items():
@@ -1249,6 +1385,9 @@ class Studio(Gtk.Application):
         self.page.add_css_class("studio-settings")
         back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
         self.page.append(catalog_heading("Настройки", back))
+        if self.updater:
+            self.update_card = UpdateCard(self.updater, self.restart_updated)
+            self.page.append(self.update_card)
         def section(title, glyph, tone):
             group = box(Gtk.Orientation.VERTICAL, 8, "studio-settings-card")
             badge = ReferenceGlyph(glyph, 23)
@@ -1790,6 +1929,7 @@ class Studio(Gtk.Application):
         if series:
             self.typing_choice, self.typing_section = "Hotkeys", "free"
         self.mode = page
+        self.update_card = None
         self.command_editor = command_editor
         self.editor_section = editor_section
         self.preset_edit = preset_edit
@@ -4916,6 +5056,8 @@ class Studio(Gtk.Application):
         print(f"PASS: guide in {self.window.get_width()} × {self.window.get_height()} logical pixels", flush=True)
 
     def do_shutdown(self):
+        if self.updater:
+            self.updater.close()
         self.silence_effects()
         if self.lab:
             self.lab.stop(show=False)
@@ -6436,10 +6578,27 @@ class LabPage(Gtk.Box):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--app-update-probe", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--smoke", metavar="PNG", help=argparse.SUPPRESS)
     parser.add_argument("--smoke-small", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--smoke-live", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
-    studio = Studio(options.smoke, (960, 600) if options.smoke_small else None, options.smoke_live)
+    if options.app_update_probe:
+        print(app_update.package_version())
+        sys.exit(0)
+    ordinary = app_update.ordinary_launch(sys.argv[1:], os.environ)
+    if ordinary:
+        selected = app_update.managed_entry(ROOT, app_update.package_version(), os.environ)
+        if selected:
+            redirected = app_update.run_new_copy(selected, sys.argv[1:])
+            if redirected is not None:
+                sys.exit(redirected)
+    studio = Studio(options.smoke, (960, 600) if options.smoke_small else None, options.smoke_live,
+                    updates=ordinary and os.environ.get("NABIRASHKA_UPDATE_OFFLINE") != "1")
     status = studio.run([sys.argv[0]])
+    if studio.restart_entry:
+        # Recheck the committed release on restart: it may have changed since
+        # the download. The ordinary launcher already handles a failed handoff.
+        os.environ.pop(app_update.HANDOFF, None)
+        os.execv(sys.executable, [sys.executable, "-B", str(ROOT / "touch_typing.py"), *sys.argv[1:]])
     sys.exit(1 if studio.smoke_failure else status)

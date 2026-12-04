@@ -14,6 +14,16 @@ internal static class Program
     private static void Main(string[] args)
     {
         Console.InputEncoding = Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--app-update-probe"])
+        {
+            Console.WriteLine(typeof(Program).Assembly.GetName().Version.ToString(3));
+            return;
+        }
+        if (args.FirstOrDefault() == "--app-update")
+        {
+            Environment.ExitCode = AppUpdate.Run(args[1..]).GetAwaiter().GetResult();
+            return;
+        }
         var service = new PracticeService(args.Contains("--verify"));
         while (Console.ReadLine() is { } line)
         {

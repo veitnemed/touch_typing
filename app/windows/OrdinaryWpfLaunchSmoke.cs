@@ -34,9 +34,12 @@ internal static partial class LiveUiSmoke
 
     private static void AttachOrdinaryWpf(string executable, bool hasTrainingHistory)
     {
-        app = Process.Start(new ProcessStartInfo(executable) {
+        var start = new ProcessStartInfo(executable) {
             WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false
-        });
+        };
+        start.EnvironmentVariables["NABIRASHKA_UPDATE_OFFLINE"] = "1";
+        start.EnvironmentVariables["NABIRASHKA_QA_NO_HANDOFF"] = "1";
+        app = Process.Start(start);
         Until(delegate { app.Refresh(); trainer = app.MainWindowHandle; return trainer != IntPtr.Zero; },
               "normal launch from the extracted Windows archive", 45000);
         window = AutomationElement.FromHandle(trainer);

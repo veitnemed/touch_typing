@@ -112,7 +112,7 @@ def run(application, data_root, out):
         lib.XSendEvent(dpy,wid,False,0,C.byref(ev));lib.XFlush(dpy)
         assert proc.wait(timeout=12) == 0
     with tempfile.TemporaryDirectory(dir=data_root,prefix="external-gtk-") as root:
-        env=dict(os.environ,XDG_DATA_HOME=root)
+        env=dict(os.environ,XDG_DATA_HOME=root,NABIRASHKA_UPDATE_OFFLINE="1")
         for k in ("TOUCH_TYPING_ENGINE","TOUCH_TYPING_QA_DATA_ROOT","TOUCH_TYPING_QA_SEED","PYTHONPATH"): env.pop(k,None)
         with open(output/"ordinary-launch.log","w") as log:
             proc = subprocess.Popen([str(Path(application).resolve())],cwd=Path(application).resolve().parent,

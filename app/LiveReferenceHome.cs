@@ -80,6 +80,7 @@ namespace TouchTypingStudio
                 ToolTip = "Раскладка Windows. Для переключения нажмите Win + пробел." };
             AutomationProperties.SetAutomationId(referenceLayout, "HeaderKeyboardLayout");
             trailing.Children.Add(language);
+            trailing.Children.Add(BuildUpdateBadge());
             trailing.Children.Add(BuildStudioMenu());
 
             if (customLiveChrome)
@@ -138,6 +139,10 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(item, "ReferenceNav-" + icons[index]);
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
             }
+            var update = MenuAction(referenceNavigation, UpdatesPage, "", OpenUpdates);
+            AutomationProperties.SetAutomationId(update, "ReferenceNav-updates");
+            update.IsEnabled = !active;
+            RefreshUpdateBadge();
             UpdateHeaderLayout();
         }
 

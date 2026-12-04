@@ -29,6 +29,7 @@ namespace TouchTypingStudio
         private const string CirclePage = "Мой круг";
         private const string EditorPage = "Редактор";
         private const string SettingsPage = "Настройки";
+        private const string UpdatesPage = "Обновления";
 
         private static readonly Brush Ink = LiveArcadeStyle.Ink;
         private static readonly Brush Dim = LiveArcadeStyle.Muted;
@@ -107,6 +108,8 @@ namespace TouchTypingStudio
             Foreground = Ink;
             UseLayoutRounding = true;
             Content = BuildShell();
+            ContentRendered += delegate { WindowsAppUpdates.SignalWindowReady(); updates.OnStartup(verify); };
+            Closed += delegate { updates.Dispose(); };
             SourceInitialized += delegate
             {
                 nativeWindow = PresentationSource.FromVisual(this) as HwndSource;
@@ -375,6 +378,7 @@ namespace TouchTypingStudio
                 case HotkeysPage: center.Content = BuildShortcutCatalog(); break;
                 case EditorPage: center.Content = BuildEditor(); break;
                 case SettingsPage: beginControl = null; center.Content = BuildStudioSettings(); break;
+                case UpdatesPage: beginControl = null; center.Content = BuildUpdatesPage(); break;
                 case HistoryPage: beginControl = null; center.Content = BuildTrainingHistory(); break;
                 case CirclePage: beginControl = null; center.Content = BuildPersonalCircle(); break;
                 default: beginControl = null; center.Content = BuildReferenceHome(); break;
