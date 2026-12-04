@@ -70,7 +70,7 @@ namespace TouchTypingStudio
         private TextBlock timerLabel, timerWaitingHint, sceneLabel, feedback, keyHints, titleLabel;
         private const string WaitingForInputHint = "Отсчёт начнётся с первой клавиши задания";
         private Button keyboardControl, handsControl, mistakeControl, pauseControl, stopControl;
-        private string lastTypedKey = "";
+        private string lastTypedKey = "", lastMissedKey = "";
         private ComboBox groupSelect, taskSelect, kindSelect, levelSelect, measureSelect;
         private ComboBox typingSelect, typingLevel, typingTime, typingCycles;
         private CheckBox shortcutExamToggle, typingExamToggle;
@@ -84,7 +84,7 @@ namespace TouchTypingStudio
         {
             internal string Mode, Name, RoundProgress;
             internal Button Button;
-            internal TextBlock Accuracy, Seconds, Separator, SelectionMark;
+            internal TextBlock Accuracy, Seconds, Separator;
             internal FrameworkElement Metrics;
         }
         private readonly List<TypingRow> typingRows = new List<TypingRow>();
@@ -586,7 +586,7 @@ namespace TouchTypingStudio
             if (course) grid.Margin = new Thickness(0, 0, -12, 0);
             Action<double> arrange = delegate(double width)
             {
-                int columns = course ? (width >= 630 ? 4 : width >= 480 ? 3 : width >= 320 ? 2 : 1)
+                int columns = course ? (width >= 920 ? 4 : width >= 690 ? 3 : width >= 460 ? 2 : 1)
                     : (width >= 995 ? 4 : width >= 775 ? 3 : width >= 500 ? 2 : 1);
                 if (grid.ColumnDefinitions.Count == columns) return;
                 grid.ColumnDefinitions.Clear();
@@ -634,7 +634,7 @@ namespace TouchTypingStudio
             int volume = Math.Max(0, typingCycles.SelectedIndex);
             var records = Request("typing-records", "level", Math.Max(0, typingLevel.SelectedIndex),
                 "cycles", volume == 5 ? 0 : volume + 1, "infinite", volume == 5,
-                "seconds", new[] { 0, 60, 180, 300, 600 }[Math.Max(0, typingTime.SelectedIndex)], "layout", CurrentLayout());
+                "seconds", new[] { 0, 60, 180, 300, 600 }[Math.Max(0, typingTime.SelectedIndex)], "layout", CurrentLayout(), "courseOverview", true);
             foreach (var row in typingRows)
             {
                 var record = records.D(row.Mode);
@@ -643,12 +643,16 @@ namespace TouchTypingStudio
                 if (row.Metrics != null)
                 {
                     row.Metrics.Visibility = known || hasTime ? Visibility.Visible : Visibility.Collapsed;
-                    ((FrameworkElement)row.Accuracy.Parent).Visibility = known ? Visibility.Visible : Visibility.Collapsed;
                     ((FrameworkElement)row.Seconds.Parent).Visibility = hasTime ? Visibility.Visible : Visibility.Collapsed;
                 }
-                var color = record.S("band") == "green" ? LiveArcadeStyle.Aqua : record.S("band") == "orange" ? LiveArcadeStyle.Amber :
-                    record.S("band") == "red" ? LiveArcadeStyle.Rose : ReferenceMuted;
-                row.Accuracy.Foreground = color;
+                string band = record.S("band");
+                row.Button.Background = SystemParameters.HighContrast ? SystemColors.WindowBrush :
+                    band == "green" ? LivePalette.Paint("#15382F", "#DCF2E8") :
+                    band == "orange" ? LivePalette.Paint("#3C2E19", "#FFF0CE") :
+                    band == "red" ? LivePalette.Paint("#421F2D", "#FBE5EA") : ReferencePanel;
+                row.Accuracy.Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
+                    band == "green" ? LivePalette.Paint("#9CEBC6", "#175C42") :
+                    band == "orange" ? LiveArcadeStyle.Amber : band == "red" ? LiveArcadeStyle.Rose : ReferenceMuted;
                 row.Accuracy.Text = known ? record.S("accuracyLabel") : row.RoundProgress != null ? "—" : TypingPreview(row.Mode);
                 int secs = (int)record.N("seconds");
                 row.Seconds.Text = record.D("seconds").Exists ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "—";
@@ -805,7 +809,7 @@ namespace TouchTypingStudio
             typingSuppressText = false;
             pressed.Clear();
             typingRecoveryKeys.Clear();
-            lastTypedKey = "";
+            lastTypedKey = lastMissedKey = "";
             UpdateHeader();
             var root = new Grid { Margin = typing ? new Thickness(27, 16, 27, 6) : new Thickness(24, 12, 24, 6) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -958,7 +962,6 @@ namespace TouchTypingStudio
             }
             foreach (var button in new[] { keyboardControl, handsControl, mistakeControl })
                 aids.Children.Add(button);
-            if (!typing) aids.Children.Add(ShortcutLcdOption(true));
             if (typing) aids.Children.Add(BuildTypingErrorPauseControl());
             if (!data.B("isExam")) bottomRows.Children.Add(aids);
             if (typing) bottomRows.Children.Add(operations);
@@ -969,12 +972,11 @@ namespace TouchTypingStudio
             practiceBody = root;
             practiceSurface = new Grid { Background = Brushes.Transparent };
             var frame = new Grid { MaxWidth = 1670, Margin = new Thickness(10, 4, 10, 4) };
-            practicePulse = new LiveArcadePulse { EdgeField = true, ComicChords = page == HotkeysPage };
+            practicePulse = new LiveArcadePulse { BackdropField = true, ComicChords = page == HotkeysPage };
             frame.Children.Add(practicePulse);
             frame.Children.Add(root);
             practiceSurface.Children.Add(frame);
             center.Content = practiceSurface;
-            if (!typing) ApplyShortcutLcdStyle();
             root.Focusable = true;
             root.Focus();
             RenderState(data);
@@ -1076,7 +1078,11 @@ namespace TouchTypingStudio
             bool command = page == HotkeysPage || state.S("expectedKind") == "command";
             int previousSolved = state.I("solved");
             string previousKey = state.S("key");
-            int previousFinger = state.I("finger", -1);
+            if (page == TypingPage)
+            {
+                if (incoming.B("correct", true) || paused) lastMissedKey = "";
+                else if (incoming.I("errors") > state.I("errors")) lastMissedKey = lastTypedKey;
+            }
             state = incoming;
             if (!paused && page == HotkeysPage && state.B("needsSystem") && state.S("inputMode") == "waiting")
             {
@@ -1110,12 +1116,15 @@ namespace TouchTypingStudio
             bool finite = hotkeys || state.B("progressVisible");
             int done = state.I(hotkeys ? "solved" : "progressDone");
             int total = state.I(hotkeys ? "limit" : "progressTotal");
-            double fraction = finite ? Math.Min(1, (double)done / Math.Max(1, total)) : (done % 40) / 40.0;
+            int timeLimit = state.I("timeLimit");
+            double fraction = finite ? (double)done / Math.Max(1, total) :
+                timeLimit > 0 ? (double)state.I("seconds") / timeLimit : (done % 40) / 40.0;
             int mistakes = hotkeys ? state.D("score").I("count") - state.D("score").I("correct") : state.I("errors");
             if (!hotkeys) UpdateTypingEffectAudio(done, mistakes, paused);
             bool suppressEffects = paused || !TypingVisualEffectsEnabled;
-            bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects, LiveKeyboard.EdgeSignal(previousFinger));
-            if (hit && page == TypingPage) keyboard.Spark(previousKey);
+            bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects);
+            wallpaper.SetMotion(!hotkeys && !suppressEffects);
+            if (hit && page == TypingPage) keyboard.Spark(previousKey, LiveArcadeStyle.Accent(fraction));
             else if (suppressEffects) keyboard.Spark(null);
             typingLayoutCue.Visibility = page == TypingPage ? Visibility.Visible : Visibility.Collapsed;
             if (page == HotkeysPage) PaintLive();
@@ -1153,8 +1162,8 @@ namespace TouchTypingStudio
             }
             else
             {
-                lessonProgress.Visibility = finite ? Visibility.Visible : Visibility.Collapsed;
-                if (finite) lessonProgress.Value = state.N("progressFraction");
+                lessonProgress.Visibility = finite || timeLimit > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (lessonProgress.Visibility == Visibility.Visible) lessonProgress.Value = fraction;
                 typingCounter.Text = finite ? state.I("progressDone") + "/" + state.I("progressTotal") :
                     "Набрано: " + state.I("progressDone");
                 int cycle = state.I("cycle", 1);
@@ -1165,7 +1174,7 @@ namespace TouchTypingStudio
                 typingCounter.ToolTip = scope;
                 AutomationProperties.SetHelpText(typingCounter, scope);
             }
-            if (hotkeys && !tape.ShortcutLcd) LiveArcadeStyle.ApplyProgress(lessonProgress);
+            LiveArcadeStyle.ApplyProgress(lessonProgress);
         }
 
         private void PaintTyping()
@@ -1216,7 +1225,7 @@ namespace TouchTypingStudio
                 if (modifier.Length > 0) targets.Add(Target(modifier, modifier == "LShift" ? 0 : 7));
             }
             keyboard.Update(library.Items("keyboard"), state.S("wantedLayout", CurrentLayout()), targets,
-                state.Items("held").Select(item => item.Value()), showKeys && library.B("showMistakeKey", true) && !state.B("correct", true) ? lastTypedKey : "",
+                state.Items("held").Select(item => item.Value()), showKeys && library.B("showMistakeKey", true) ? lastMissedKey : "",
                 showKeys, showHands, state.B("typedActions"),
                 library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"));
         }
@@ -1420,7 +1429,7 @@ namespace TouchTypingStudio
                 if (completedChord && TypingVisualEffectsEnabled && LiveArcadeStyle.AnimationEnabled)
                 {
                     var pulse = new LiveArcadePulse();
-                    resultView.Children.Add(pulse);
+                    resultView.Children.Insert(Math.Max(0, resultView.Children.Count - 1), pulse);
                     pulse.BeginComicBurst(results.I("solved"));
                 }
             }
@@ -1841,7 +1850,7 @@ namespace TouchTypingStudio
         {
             if (key.Length == 0) return false;
             if (down) pressed.Add(key); else pressed.Remove(key);
-            if (down && !IsModifier(key)) lastTypedKey = key;
+            if (down) lastTypedKey = key;
             var answer = Request("typing-physical", "key", key, "pressed", down, "layout", CurrentLayout());
             if (!answer.Exists) return true;
             bool consume = answer.B("consumePhysical");

@@ -120,11 +120,9 @@ namespace TouchTypingStudio
             string current = Get(typingSelect);
             foreach (var row in typingRows)
             {
-                if (row.SelectionMark == null) continue;
+                if (row.RoundProgress == null) continue;
                 bool selected = row.Mode == current;
-                row.Button.Background = selected ? ReferencePrimary : ReferencePanel;
                 row.Button.BorderBrush = selected ? ReferenceAccent : ReferenceEdge;
-                row.SelectionMark.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
                 AutomationProperties.SetItemStatus(row.Button, selected ? "Выбран" : "");
             }
         }
@@ -187,28 +185,26 @@ namespace TouchTypingStudio
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
             var body = Stack();
-            row.SelectionMark = ReferenceLabel("✓", 16, ReferenceAccent, true);
-            row.SelectionMark.VerticalAlignment = VerticalAlignment.Center;
-            row.SelectionMark.Visibility = Visibility.Hidden;
-            row.SelectionMark.Margin = new Thickness(5, 0, 0, 0);
-            var header = new DockPanel();
-            DockPanel.SetDock(row.SelectionMark, Dock.Right);
-            header.Children.Add(row.SelectionMark);
-            header.Children.Add(ReferenceLabel(name, 19, ReferenceText, true));
-            body.Children.Add(header);
-            var progress = Label(completed == 0 ? PresetCount(total, "подход", "подхода", "подходов") :
-                "Пройдено " + completed + " из " + total, 13, ReferenceMuted);
-            progress.Margin = new Thickness(0, 7, 0, 0);
-            body.Children.Add(progress);
-            if (completed > 0) body.Children.Add(new LiveArcadeRail { Progress = (double)completed / Math.Max(1, total),
-                Tint = ReferenceAccent, Height = 3, Margin = new Thickness(0, 6, 25, 0) });
+            var title = ReferenceLabel(name, 19, ReferenceText, true);
+            title.Margin = new Thickness(0, 0, 20, 0);
+            body.Children.Add(title);
 
-            var metrics = new Grid { Margin = new Thickness(0, 7, 24, 0), Visibility = Visibility.Collapsed };
+            var metrics = new Grid { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
             row.Metrics = metrics;
+            metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             metrics.ColumnDefinitions.Add(new ColumnDefinition());
-            metrics.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Seconds = CourseMetric(metrics, 0, "clock", "Время");
-            row.Accuracy = CourseMetric(metrics, 1, "practice", "Точность");
+            var duration = Stack(true);
+            duration.VerticalAlignment = VerticalAlignment.Center;
+            duration.Children.Add(ReferenceIcon("clock", 14, new Thickness(0, 0, 5, 0), ReferenceMuted));
+            row.Seconds = Label("", 17, ReferenceText);
+            row.Seconds.TextWrapping = TextWrapping.NoWrap;
+            duration.Children.Add(row.Seconds);
+            metrics.Children.Add(duration);
+            row.Accuracy = Label("", 25, ReferenceText, true);
+            row.Accuracy.TextWrapping = TextWrapping.NoWrap;
+            row.Accuracy.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(row.Accuracy, 1);
+            metrics.Children.Add(row.Accuracy);
             body.Children.Add(metrics);
             card.Content = body;
             int sourceId = lesson.I("sourceLessonId");
@@ -225,11 +221,11 @@ namespace TouchTypingStudio
             }, 5);
             original.Content = Label("↗", 15, ReferenceMuted);
             original.HorizontalAlignment = HorizontalAlignment.Right;
-            original.VerticalAlignment = VerticalAlignment.Bottom;
+            original.VerticalAlignment = VerticalAlignment.Top;
             original.Background = Brushes.Transparent;
             original.BorderThickness = new Thickness(0);
             original.Padding = new Thickness(5, 1, 5, 1);
-            original.Margin = new Thickness(0, 0, 6, 4);
+            original.Margin = new Thickness(0, 6, 6, 0);
             original.MinWidth = original.MinHeight = 27;
             original.ToolTip = url;
             AutomationProperties.SetName(original, "Оригинал урока «" + name + "» в Stamina. Открыть в браузере");
@@ -239,21 +235,6 @@ namespace TouchTypingStudio
             tile.Children.Add(card);
             tile.Children.Add(original);
             return tile;
-        }
-
-        private static TextBlock CourseMetric(Grid grid, int column, string icon, string name)
-        {
-            var row = Stack(true);
-            row.HorizontalAlignment = column == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            row.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(ReferenceIcon(icon, 15, new Thickness(0, 0, 4, 0), ReferenceText));
-            var value = Label("—", 13, ReferenceMuted);
-            value.TextWrapping = TextWrapping.NoWrap;
-            AutomationProperties.SetName(value, name);
-            row.Children.Add(value);
-            Grid.SetColumn(row, column);
-            grid.Children.Add(row);
-            return value;
         }
 
     }

@@ -23,7 +23,6 @@ namespace TouchTypingStudio
         public bool ShowKeys = Environment.OSVersion.Platform == PlatformID.Win32NT;
         public bool ShowHands = Environment.OSVersion.Platform == PlatformID.Win32NT;
         public bool LightTheme;
-        public bool ShortcutLcdStyle;
         public bool LiveShowKeys;
         public bool LiveShowHands;
         public bool ShowMistakeKey = true;

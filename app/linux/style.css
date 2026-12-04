@@ -89,6 +89,8 @@ button.stop:hover { background: #da1031; }
 .cap.finger-4 { background: #adccff; }
 .cap.finger-8, .cap.finger-9 { background: #dcc3ff; }
 .cap.anchor { text-decoration-line: underline; }
+.cap.anchor.finger-3 { background: #7dcac6; }
+.cap.anchor.finger-4 { background: #91b1df; }
 .cap.target {
   border-color: #2b2454;
   box-shadow: inset 0 0 0 2px #2b2454, 0 0 0 1px #fffefa;
@@ -97,9 +99,13 @@ button.stop:hover { background: #da1031; }
   border-color: #2b2454;
   box-shadow: inset 0 0 0 1px #fffefa, inset 0 0 0 3px #2b2454;
 }
-.cap.miss {
-  background: #ff918b; color: #401519; border-color: #781e34;
+.keyboard .cap.miss {
+  background: #ff636e; color: #321519; border-color: #781e34;
   box-shadow: inset 0 0 0 2px #781e34;
+}
+.off-board-miss {
+  background: #ff636e; color: #321519; border: 1px solid #781e34;
+  padding: 2px 6px; border-radius: 4px; font-weight: 700;
 }
 .finger-caption { font-size: 12px; color: #b9c8da; margin-top: 4px; }
 .lesson-progress { margin: 12px 0 0; }
@@ -317,7 +323,7 @@ button.reference-hint { color: #f3eaff; background: #3c2f68; border-color: #674a
 .reference-stat { background: #272045; border: 1px solid #433663; border-radius: 10px; min-height: 52px; padding: 7px; }
 .reference-stat-icon { background: #382d60; border-radius: 8px; padding: 4px; }
 .reference-stat-label { color: #ddd0f7; font-size: 12px; }
-.reference-stat-value { color: #fcf8ff; font-size: 19px; font-weight: 700; }
+.reference-stat-value { color: #fcf8ff; font-size: 26px; font-weight: 700; }
 .reference-result-details { background: #30254d; border: 1px solid #574570; padding: 8px 10px; border-radius: 9px; }
 .reference-modal-actions button { color: #f7efff; background: #3d325e; border-color: #64547f; min-height: 37px; padding: 3px 11px; }
 .reference-modal-actions button:hover { background: #594580; }
@@ -1649,8 +1655,9 @@ window.arcade-window.reference-light .reference-header {
   background: @arcade_day_panel; border-color: @arcade_day_edge;
   box-shadow: none;
 }
-window.arcade-window:not(.reference-light) .lesson-page.engaged { background: @arcade_base; }
-window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_day; }
+window.arcade-window .lesson-page.engaged { background: transparent; }
+window.arcade-window scrolledwindow.practice-content,
+window.arcade-window scrolledwindow.practice-content > viewport { background: transparent; }
 .arcade-window .lesson-timer,
 .arcade-window .typing-counter { border-radius: 2px; font-family: "DejaVu Sans Mono", monospace; }
 .arcade-window:not(.reference-light) .lesson-page .lesson-timer {
@@ -1683,24 +1690,18 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
 .arcade-window .reference-live .arcade-meter trough { background: #372b50; }
 .arcade-window.reference-light .arcade-meter trough,
 .arcade-window.reference-light .reference-live .arcade-meter trough { background: #d7c8e8; }
-.arcade-window .arcade-meter.arcade-tone-0 progress,
-.arcade-window .reference-live .arcade-meter.arcade-tone-0 progress { background: @arcade_violet; }
-.arcade-window .arcade-meter.arcade-tone-1 progress,
-.arcade-window .reference-live .arcade-meter.arcade-tone-1 progress { background: @arcade_aqua; }
-.arcade-window .arcade-meter.arcade-tone-2 progress,
-.arcade-window .reference-live .arcade-meter.arcade-tone-2 progress { background: @arcade_amber; }
-.arcade-window.reference-light .arcade-meter.arcade-tone-0 progress,
-.arcade-window.reference-light .reference-live .arcade-meter.arcade-tone-0 progress { background: @arcade_day_violet; }
-.arcade-window.reference-light .arcade-meter.arcade-tone-1 progress,
-.arcade-window.reference-light .reference-live .arcade-meter.arcade-tone-1 progress { background: @arcade_day_aqua; }
-.arcade-window.reference-light .arcade-meter.arcade-tone-2 progress,
-.arcade-window.reference-light .reference-live .arcade-meter.arcade-tone-2 progress { background: @arcade_day_amber; }
-.arcade-window .arcade-meter.arcade-tone-0 progress,
-.arcade-window .arcade-meter.arcade-tone-1 progress,
-.arcade-window .arcade-meter.arcade-tone-2 progress,
-.arcade-window .reference-live .arcade-meter.arcade-tone-0 progress,
-.arcade-window .reference-live .arcade-meter.arcade-tone-1 progress,
-.arcade-window .reference-live .arcade-meter.arcade-tone-2 progress {
+.arcade-window .arcade-meter.arcade-tone-0 progress { background-color: #ff7287; }
+.arcade-window .arcade-meter.arcade-tone-1 progress { background-color: #ffae67; }
+.arcade-window .arcade-meter.arcade-tone-2 progress { background-color: #efcf6a; }
+.arcade-window .arcade-meter.arcade-tone-3 progress { background-color: #70d6dd; }
+.arcade-window .arcade-meter.arcade-tone-4 progress { background-color: #ba8cff; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-0 progress { background-color: #b62d50; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-1 progress { background-color: #a94e12; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-2 progress { background-color: #856300; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-3 progress { background-color: #16767f; }
+.arcade-window.reference-light .arcade-meter.arcade-tone-4 progress { background-color: #7046a8; }
+window.arcade-window .lesson-page progressbar.arcade-meter.lesson-progress progress,
+window.arcade-window .reference-live progressbar.arcade-meter.reference-meter progress {
   background-image: repeating-linear-gradient(to right, transparent 0, transparent 10px, alpha(black,.28) 10px, alpha(black,.28) 12px);
 }
 .studio-dialog button, .studio-dialog .dialog-action-area { border-radius: 3px; }
@@ -1773,6 +1774,20 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
 .arcade-window.reference-light .lesson-page button.training-card:focus-visible,
 .arcade-window.reference-light button.training-card:focus-visible { outline-color: @arcade_day_aqua; }
 
+/* Keep the record visible while the card has keyboard focus or the pointer. */
+.arcade-window .lesson-page button.training-card.typing-record-green { background: #15382f; }
+.arcade-window .lesson-page button.training-card.typing-record-orange { background: #3c2e19; }
+.arcade-window .lesson-page button.training-card.typing-record-red { background: #421f2d; }
+.arcade-window .lesson-page button.training-card.typing-record-green .typing-record-value { color: #9cebc6; }
+.arcade-window.reference-light .lesson-page button.training-card.typing-record-green { background: #dcf2e8; }
+.arcade-window.reference-light .lesson-page button.training-card.typing-record-orange { background: #fff0ce; }
+.arcade-window.reference-light .lesson-page button.training-card.typing-record-red { background: #fbe5ea; }
+.arcade-window.reference-light .lesson-page button.training-card.typing-record-green .typing-record-value { color: #175c42; }
+.arcade-window .typing-course-card .training-card-title { font-size: 19px; }
+.arcade-window .course-best .typing-record-value { font-size: 25px; font-weight: 700; }
+.arcade-window .course-best .typing-record-time { font-size: 17px; }
+.arcade-window .lesson-page .typing-source-link { margin: 3px; padding: 2px 6px; min-width: 20px; min-height: 20px; }
+
 /* An inline cue leaves the exercise ribbon and its current character visible. */
 .arcade-window .typing-recovery-layer { background: transparent; }
 .arcade-window .typing-recovery-panel {
@@ -1792,28 +1807,3 @@ window.arcade-window.reference-light .lesson-page.engaged { background: @arcade_
 .arcade-window.reference-light .challenge-counter { color: #915212; }
 .arcade-window.reference-light .challenge-meter trough { background: #dfc7a2; }
 .arcade-window.reference-light progressbar.arcade-meter.challenge-meter progress { background-color: #a26420; }
-
-.arcade-window .lesson-page .command-practice.shortcut-lcd .command-strip {
-  background: #d1df9b; border: 5px solid #506547; border-radius: 2px;
-  box-shadow: inset 0 0 0 2px #182a23; padding: 5px 8px;
-}
-.arcade-window .lesson-page .command-practice.shortcut-lcd .keytile {
-  background: #afca83; color: #182a23; border-color: #243629; border-radius: 3px;
-  box-shadow: inset 0 2px rgba(243,244,197,.45); font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
-}
-.arcade-window .lesson-page .command-practice.shortcut-lcd .keytile.cap-left { background: #d1df9b; }
-.arcade-window .lesson-page .command-practice.shortcut-lcd .keytile.cap-right {
-  background: #38533e; color: #f3f4c5;
-}
-.shortcut-lcd .shortcut-side-notch.cap-right { background: #f3f4c5; }
-.arcade-window .lesson-page .command-practice.shortcut-lcd .lcd-miss .keytile {
-  border-color: #182a23;
-}
-.arcade-window .lesson-page .command-practice.shortcut-lcd .plus {
-  color: #182a23; font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
-}
-.arcade-window .lesson-page .command-practice.shortcut-lcd .ready-line { color: #182a23; }
-.arcade-window .lesson-page .command-practice.shortcut-lcd .ready-line,
-.arcade-window .lesson-page .command-practice.shortcut-lcd .practice-instruction {
-  font-family: Roboto, "Noto Sans", sans-serif;
-}

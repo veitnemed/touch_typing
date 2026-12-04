@@ -1,5 +1,5 @@
-// Narrow native acceptance. Read the accessibility controls and the real leading
-// color marks from the owned WPF process; never photograph an unrelated window.
+// Narrow native acceptance. Read the accessibility controls and the real
+// card surfaces from the owned WPF process; never photograph an unrelated window.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -46,7 +46,7 @@ internal static class TypingRecordUiChecks
         ((InvokePattern)free.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         Until(delegate { return Find("TypingRow-Russian") != null; }, "ordinary course row");
     }
-    private static bool ColorInMark(Bitmap image, int sx, int sy, AutomationElement element, Color expected)
+    private static bool ColorInCard(Bitmap image, int sx, int sy, AutomationElement element, Color expected)
     {
         var box = element.Current.BoundingRectangle;
         int y = (int)(box.Top + box.Height / 2) - sy;
@@ -82,9 +82,9 @@ internal static class TypingRecordUiChecks
             // This seed is deliberately shared with GTK. The 4s English attempt lost
             // on accuracy; the 60s tied attempt lost on *active duration*.
             string[,] checks = {
-                {"Russian","89,99%","01:11","#FF789D"}, {"English","98%","00:25","#50E7CA"},
-                {"WordsRU","98%","—","#50E7CA"}, {"WordsEN","97,49%","00:32","#FFCE7D"},
-                {"Digits","97,5%","00:20","#50E7CA"}, {"TopRow","90%","00:40","#FFCE7D"} };
+                {"Russian","89,99%","01:11","#421F2D"}, {"English","98%","00:25","#15382F"},
+                {"WordsRU","98%","—","#15382F"}, {"WordsEN","97,49%","00:32","#15382F"},
+                {"Digits","97,5%","00:20","#15382F"}, {"TopRow","90%","00:40","#3C2E19"} };
             Assert(Find("TypingRow-Hotkeys") != null, "command ribbons belong to the unified Typing catalog");
             Until(delegate { var b = Find("TypingRow-English"); return b != null && b.Current.Name.Contains("00:25"); }, "paired record load");
             Thread.Sleep(300);
@@ -109,13 +109,43 @@ internal static class TypingRecordUiChecks
                     Assert(name.Contains("точность: " + checks[i,1] + ".") &&
                                 name.Contains("попытки: " + checks[i,2] + "."), name);
                     Assert(name.Contains("прежней версии") == (mode == "WordsRU"), name);
-                    Assert(ColorInMark(image, frame.X, frame.Y, b, ColorTranslator.FromHtml(checks[i,3])),
-                        "Leading mark " + checks[i,3] + " not on " + mode);
+                    Assert(ColorInCard(image, frame.X, frame.Y, b, ColorTranslator.FromHtml(checks[i,3])),
+                        "Expected card surface " + checks[i,3] + " not on " + mode);
                     Console.WriteLine("PASS WPF " + mode + " " + checks[i,1] + " " + checks[i,2] + " " + checks[i,3]);
                 }
                 Own();
                 image.Save(Path.Combine(args[1],"typing-course-records.png"),ImageFormat.Png);
             }
+            var course = Find("TypingCatalog-lessons");
+            ((InvokePattern)course.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            Until(delegate { var b = Find("TypingCatalog-EN"); return b != null && !b.Current.IsOffscreen; }, "course layouts");
+            var english = Find("TypingCatalog-EN");
+            ((InvokePattern)english.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            string prefix = "TypingRow-lesson:stamina-en-";
+            Until(delegate { var b = Find(prefix + "25"); return b != null && b.Current.Name.Contains("00:44"); },
+                  "course personal bests");
+            Find(prefix + "25").SetFocus();
+            Until(delegate { return Find(prefix + "25").Current.HasKeyboardFocus; }, "first visible record");
+            using (var image = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppRgb))
+            {
+                Own();
+                using (var graphics = Graphics.FromImage(image))
+                    graphics.CopyFromScreen(frame.X, frame.Y, 0, 0, image.Size, CopyPixelOperation.SourceCopy);
+                string[,] courseChecks = { { "25", "98%", "00:44", "#15382F" },
+                    { "26", "94%", "01:07", "#3C2E19" }, { "27", "86%", "01:32", "#421F2D" } };
+                for (int i = 0; i < courseChecks.GetLength(0); i++)
+                {
+                    var card = Find(prefix + courseChecks[i, 0]);
+                    Assert(card.Current.Name.Contains(courseChecks[i, 1]) && card.Current.Name.Contains(courseChecks[i, 2]),
+                        "Incorrect course record " + card.Current.Name);
+                    Assert(ColorInCard(image, frame.X, frame.Y, card, ColorTranslator.FromHtml(courseChecks[i, 3])),
+                        "Course result surface " + courseChecks[i, 0]);
+                }
+                Assert(Find(prefix + "28").Current.Name.Contains("Нет завершённых"), "New course lesson");
+                image.Save(Path.Combine(args[1], "course-lesson-records.png"), ImageFormat.Png);
+            }
+            ((InvokePattern)Find("TypingCatalog-free").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            Until(delegate { return Find("TypingRow-English") != null; }, "return to practice");
             Find("TypingRow-English").SetFocus();
             Key(0x0D,true); Key(0x0D,false);
             Until(delegate { return Find("TypingSessionBar") != null; }, "Enter starts the standard typing lesson");

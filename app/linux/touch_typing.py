@@ -242,6 +242,21 @@ def metric(parent, title, value="—"):
     return number
 
 
+def result_stat(name, value, tone, icon=""):
+    tile = box(Gtk.Orientation.VERTICAL, 3, "reference-stat", "tone-" + tone)
+    header = row(4)
+    header.set_halign(Gtk.Align.CENTER)
+    glyph = text(icon) if tone == "accuracy" else ReferenceGlyph(tone, 16)
+    glyph.add_css_class("reference-stat-" + tone)
+    add(header, glyph, text(name, "reference-stat-label"))
+    number = text(str(value), "reference-stat-value")
+    number.set_xalign(.5)
+    number.set_ellipsize(Pango.EllipsizeMode.END)
+    number.set_tooltip_text(str(value))
+    add(tile, number, header)
+    return tile
+
+
 def stamina_modal(title, subtitle, metrics):
     """Result surface shared by lessons."""
     panel = box(Gtk.Orientation.VERTICAL, 13, "reference-modal-panel")
@@ -255,17 +270,7 @@ def stamina_modal(title, subtitle, metrics):
         strip = Gtk.Grid(column_homogeneous=True, column_spacing=7)
         strip.add_css_class("stamina-metrics")
         for index, (icon, name, value, tone) in enumerate(metrics):
-            item = row(7, "reference-stat", tone)
-            name_icon = tone.removeprefix("tone-")
-            glyph = ReferenceGlyph(name_icon, 24) if name_icon != "accuracy" else text(icon)
-            glyph.add_css_class("reference-stat-icon")
-            glyph.add_css_class("reference-stat-" + name_icon)
-            words = box(gap=1)
-            label = text(name, "reference-stat-label")
-            number = text(str(value), "reference-stat-value")
-            add(words, label, number)
-            add(item, glyph, words)
-            strip.attach(item, index, 0, 1, 1)
+            strip.attach(result_stat(name, value, tone.removeprefix("tone-"), icon), index, 0, 1, 1)
         panel.append(strip)
     return panel
 
@@ -1193,9 +1198,6 @@ class Studio(Gtk.Application):
         hardware = box(gap=9)
         hardware.add_css_class("studio-settings-card")
         hardware.append(text("Клавиатура и Fn", "journey-name"))
-        lcd_label = "Пиксельный LCD в горячих клавишах"
-        hardware.append(add(row(10), expand(text(lcd_label, "studio-field", wrap=True)),
-                            self.aid_setting(lcd_label, "shortcutLcdStyle", "shortcutLcdStyle")))
         for key, label, labels, values in (
                 ("keyboardProfile", "Модель клавиатуры", ("Huawei MateBook D16", "Обычная"), ("matebook-d16", "standard")),
                 ("fnMode", "Клавиши F1–F12", ("С Fn", "Без Fn"), ("hotkeys", "functions"))):
@@ -1694,8 +1696,12 @@ class Studio(Gtk.Application):
         layout = scroll(self.page)
         if practice:
             self.practice_content = layout
-            layout = Gtk.Overlay()
-            layout.set_child(self.practice_content)
+            self.practice_content.add_css_class("practice-content")
+            layout, effects = arcade_stage(self.practice_content, desk=page == "typing", comic_chords=page == "shortcuts")
+            if page == "typing":
+                self.typing_arcade = effects
+            else:
+                self.shortcut_arcade = effects
             self.practice_pause_layer = box(Gtk.Orientation.VERTICAL, 0, "practice-pause-layer")
             resume = self.toggle_typing_pause if page == "typing" else self.pause_live
             self.practice_resume = button("Продолжить", resume, "reference-primary")
@@ -2150,7 +2156,6 @@ class Studio(Gtk.Application):
         self.command_strip = Gtk.CenterBox()
         self.command_strip.add_css_class("command-strip")
         self.command_strip.set_center_widget(self.tiles)
-        arcade_command, self.shortcut_arcade = arcade_stage(self.command_strip, bezel=True, comic_chords=True)
         self.start_on_click(self.command_strip, self.toggle_shortcut)
         self.detail = text("", "muted", wrap=True)
         self.detail.set_xalign(.5)
@@ -2164,13 +2169,6 @@ class Studio(Gtk.Application):
         self.live_status = self.live_timer
         self.hero_line.set_visible(False)
         self.live_controls = self.lesson_controls(self.pause_live, self.stop, self.prompt)
-        lcd = bind_name(Gtk.ToggleButton(label="LCD"), "Пиксельный LCD в горячих клавишах")
-        lcd.set_tooltip_text("Пиксельный LCD в горячих клавишах")
-        lcd.set_active(bool(self.library.get("shortcutLcdStyle")))
-        if lcd.get_active():
-            self.hero.add_css_class("shortcut-lcd")
-        lcd.connect("toggled", self.toggle_shortcut_lcd)
-        self.live_controls.append(lcd)
         self.live_controls.append(self.exit_hint)
         self.live_controls.prepend(self.live_timer)
         self.live_progress = self.lesson_progress()
@@ -2181,7 +2179,7 @@ class Studio(Gtk.Application):
         self.live_controls.append(self.substitute_button)
         self.command_instruction = text("", "practice-instruction", wrap=True)
         self.command_instruction.set_xalign(.5)
-        add(self.hero, self.live_controls, self.command_instruction, arcade_command, self.live_progress,
+        add(self.hero, self.live_controls, self.command_instruction, self.command_strip, self.live_progress,
             self.detail, self.substitute, self.scene_box, self.feedback)
         self.guide = LessonGuide(self.library["keyboard"])
         self.guide.reflow(self.window.get_width() or self.window_size[0])
@@ -2193,21 +2191,6 @@ class Studio(Gtk.Application):
         self.command_list.connect("row-activated", lambda *_: self.toggle_shortcut() if self.skill_id else None)
         self.command_search.connect("changed", lambda *_: self.filter_commands())
         self.change_group()
-
-    def toggle_shortcut_lcd(self, toggle):
-        enabled = toggle.get_active()
-        if enabled == bool(self.library.get("shortcutLcdStyle")):
-            return
-        updated = self.call("settings", shortcutLcdStyle=enabled)
-        if not updated or self.engine.storage_error:
-            toggle.set_active(not enabled)
-            return
-        self.library = updated
-        if enabled:
-            self.hero.add_css_class("shortcut-lcd")
-        else:
-            self.hero.remove_css_class("shortcut-lcd")
-        self.hero.grab_focus()
 
     def command_section_tabs(self, page):
         tabs = row(3, "studio-segments")
@@ -2468,6 +2451,7 @@ class Studio(Gtk.Application):
                     self.library.get("typingVisualEffects", True)):
                 pulse = ArcadeFeedback()
                 self.result_overlay.add_overlay(pulse)
+                pulse.insert_before(self.result_overlay, self.page)
                 pulse.begin_comic_burst(state["solved"])
             return
         exam = state.get("examMode", False)
@@ -2514,10 +2498,6 @@ class Studio(Gtk.Application):
         self.pause_button.set_visible(True)
         self.finish_button.set_visible(True)
         feedback = "" if self.paused else state["status"]
-        if not self.paused and state["feedback"] == "error":
-            self.command_strip.add_css_class("lcd-miss")
-        else:
-            self.command_strip.remove_css_class("lcd-miss")
         if not feedback and not self.paused and not waiting and state.get("waitingForInput"):
             feedback = "Отсчёт начнётся с первого нажатия"
         self.feedback.set_label(feedback.replace("LSuper", "⊞").replace("RSuper", "⊞ прав.").replace("Super", "⊞"))
@@ -3201,7 +3181,7 @@ class Studio(Gtk.Application):
                     if state is None:
                         return True
                     consumed = state["consumePhysical"]
-                    self.render_typing_state(state)
+                    self.render_typing_state(state, pressed_key=key)
                     if state["finished"]:
                         self.stop(completed=True)
                         return True
@@ -3215,7 +3195,7 @@ class Studio(Gtk.Application):
                     if typed and (typed in ("\n", "\t", "\b") or typed.isprintable()):
                         state = self.call("typing-key", text=typed, layout=self.layout)
                         if state:
-                            self.render_typing_state(state)
+                            self.render_typing_state(state, pressed_key=key)
                             if state["finished"]:
                                 self.stop(completed=True)
             return True
@@ -3536,14 +3516,20 @@ class Studio(Gtk.Application):
         self.typing_progress = self.lesson_progress()
         self.typing_recovery_prompt = text("Введите нужный знак", "typing-recovery-prompt")
         self.typing_recovery_prompt.set_visible(False)
+        self.off_board_miss = text("", "off-board-miss")
+        self.off_board_miss.set_halign(Gtk.Align.CENTER)
+        self.off_board_miss.set_valign(Gtk.Align.START)
+        self.off_board_miss.set_margin_top(27)
+        self.off_board_miss.set_can_target(False)
+        self.off_board_miss.set_visible(False)
         status_row = add(row(10, "typing-status"), expand(self.typing_detail), self.typing_recovery_prompt)
         status_row.set_valign(Gtk.Align.START)
         status_area = Gtk.Overlay(child=status_row)
         status_area.set_size_request(-1, 76)
         status_area.add_overlay(self.typing_recovery_view)
+        status_area.add_overlay(self.off_board_miss)
         tape_frame = add(box(Gtk.Orientation.VERTICAL, 0, "tape-frame"), self.typing_text)
         tape_frame.set_overflow(Gtk.Overflow.HIDDEN)
-        stage, self.typing_arcade = arcade_stage(tape_frame, bezel=True)
         self.typing_progress.set_visible(False)
         self.guide = LessonGuide(self.library["keyboard"], function_row=False)
         self.guide.reflow(self.window.get_width() or self.window_size[0])
@@ -3551,7 +3537,7 @@ class Studio(Gtk.Application):
         self.finish_button.set_visible(False)
         progress_space = add(box(gap=0), self.typing_progress)
         timing = add(row(10), expand(progress_space), clock_row)
-        add(self.typing_hero, self.typing_tag, stage, timing, self.typing_layout_hint, status_area,
+        add(self.typing_hero, self.typing_tag, tape_frame, timing, self.typing_layout_hint, status_area,
             self.guide, self.typing_controls)
         self.page.append(self.typing_hero)
         self.guide.paint(self.library, self.layout)
@@ -3663,29 +3649,32 @@ class Studio(Gtk.Application):
             control.add_css_class("typing-course-card" if group else "typing-mode-row")
             accuracy, seconds = text("—", "typing-record-value"), text("—", "typing-record-time")
             tile = control
-            meter = ArcadeMeter()
-            meter.set_valign(Gtk.Align.CENTER)
-            stats = add(row(7, "typing-practice-stats"), accuracy, seconds)
-            stats.set_visible(False)
-            footer = add(row(8), expand(meter), stats)
             if group:
                 lesson = self.typing_lessons[mode]
-                count = lesson["completedRounds"]
-                rounds = lesson["roundCount"]
-                detail = text(f"{count} из {rounds} подходов" if count else
-                              count_label(rounds, ("подход", "подхода", "подходов")))
-                badge = self.card_glyph("book")
-                meter.update(count / rounds if rounds else 0)
-                control.set_child(self.card_face(name, detail, badge, footer))
+                title = text(name, "training-card-title", wrap=True)
+                title.set_margin_end(22)
+                accuracy.set_xalign(1)
+                stats = add(row(7, "course-best"), seconds, expand(accuracy))
+                stats.set_visible(False)
+                control.set_child(add(box(gap=8), title, stats))
+                meter = None
                 if lesson.get("sourceLessonId"):
                     uri = f'https://stamina-online.com/ru/workout/lesson/{lesson["sourceLessonId"]}'
-                    link = Gtk.LinkButton.new_with_label(uri, "Оригинал в Stamina ↗")
+                    link = Gtk.LinkButton.new_with_label(uri, "↗")
                     link.add_css_class("typing-source-link")
+                    link.set_halign(Gtk.Align.END)
+                    link.set_valign(Gtk.Align.START)
                     link.set_tooltip_text("Открыть оригинал на Stamina в браузере")
                     bind_name(link, f'Оригинал на Stamina: {name} ({lesson["language"]})')
                     link.connect("activate-link", self.open_stamina_lesson)
-                    tile = add(box(gap=3), control, link)
+                    tile = Gtk.Overlay(child=control)
+                    tile.add_overlay(link)
             else:
+                meter = ArcadeMeter()
+                meter.set_valign(Gtk.Align.CENTER)
+                stats = add(row(7, "typing-practice-stats"), accuracy, seconds)
+                stats.set_visible(False)
+                footer = add(row(8), expand(meter), stats)
                 example = text(examples.get(mode, "Свой материал"))
                 example.set_ellipsize(Pango.EllipsizeMode.END)
                 self.typing_examples[mode] = example
@@ -3726,7 +3715,8 @@ class Studio(Gtk.Application):
         choice = self.typing_cycles.get_selected()
         values = self.call("typing-records", level=self.typing_level.get_selected(),
                            cycles=choice + 1 if choice < 5 else 0, infinite=choice == 5,
-                           seconds=[0, 60, 180, 300, 600][self.typing_time.get_selected()], layout=self.layout) or {}
+                           seconds=[0, 60, 180, 300, 600][self.typing_time.get_selected()], layout=self.layout,
+                           courseOverview=True) or {}
         for mode, name in self.typing_options:
             if mode in self.typing_exams:
                 continue
@@ -3748,7 +3738,9 @@ class Studio(Gtk.Application):
             labels[1].set_label(duration)
             meter, stats = self.typing_card_meters[mode]
             stats.set_visible(accuracy is not None)
-            if mode not in self.typing_lessons:
+            if meter is None:
+                labels[1].set_visible(seconds is not None)
+            else:
                 meter.update((accuracy or 0) / 100, self.typing_level.get_selected())
 
             note = (f"Лучшая точность: {acc}. Активное время этой попытки: {duration}." if accuracy is not None
@@ -3892,6 +3884,8 @@ class Studio(Gtk.Application):
         self.workout = "typing"
         self.paused = False
         self.typing_arcade.reset()
+        self.typing_miss_key = None
+        self.typing_miss_until = 0
         self.typing_prep.set_visible(False)
         self.typing_hero.set_visible(True)
         self.guide.set_visible(True)
@@ -3909,7 +3903,8 @@ class Studio(Gtk.Application):
         self.typing_hero.grab_focus()
         self.render_typing_state(state)
 
-    def render_typing_state(self, state):
+    def render_typing_state(self, state, pressed_key=None):
+        previous = self.state or {}
         previous_command = bool(self.state and self.state.get("expectedKind") == "command")
         self.state = state
         heading = state["title"]
@@ -3925,11 +3920,26 @@ class Studio(Gtk.Application):
         self.typing_tag.set_tooltip_text(heading)
         self.typing_tag.set_max_width_chars(76)
         finite = state["progressVisible"]
-        self.typing_progress.set_visible(finite)
+        timed = state["timeLimit"] > 0
+        self.typing_progress.set_visible(finite or timed)
         done = state["progressDone"]
-        fraction = state["progressFraction"] if finite else 0
-        level = self.typing_level.get_selected()
+        now = GLib.get_monotonic_time()
+        if (self.paused or self.typing_error_pause_seconds() or not self.library.get("showMistakeKey", True)
+                or not self.library["showKeys"] or exam):
+            self.typing_miss_key = None
+        elif state["errors"] > previous.get("errors", 0):
+            self.typing_miss_key = pressed_key
+            self.typing_miss_until = now + 380000
+        elif done != previous.get("progressDone") or now >= self.typing_miss_until:
+            self.typing_miss_key = None
         if finite:
+            fraction = state["progressFraction"]
+        elif timed:
+            fraction = min(1, state["seconds"] / state["timeLimit"])
+        else:
+            fraction = (done % 40) / 40
+        level = self.typing_level.get_selected()
+        if finite or timed:
             self.typing_progress.update(fraction, level)
         self.practice_effect(self.typing_arcade, done, state["errors"], fraction, level,
                              active=not self.paused, command=previous_command)
@@ -3939,7 +3949,7 @@ class Studio(Gtk.Application):
         token = state.get("expectedDisplay", "") if command else ""
         command_keys = [item["key"] for item in state.get("expectedTargets", ())] if token else ()
         self.typing_text.update(state["before"], state["after"], state["correct"],
-                                token, tone=self.typing_arcade.tone, command_keys=command_keys)
+                                token, command_keys=command_keys)
         timer = self.clock_text(state["seconds"])
         if state["timeLimit"]:
             timer += " / " + self.clock_text(state["timeLimit"])
@@ -4009,8 +4019,14 @@ class Studio(Gtk.Application):
             self.guide.set_visible(False)
         else:
             self.guide.paint({**self.library, "showHands": show_keys and self.library["showHands"]},
-                             state["wantedLayout"], targets, state.get("held", ()),
+                             state["wantedLayout"], targets, state.get("held", ()), miss=self.typing_miss_key,
                              notes="  ·  ".join(hints), chosen=targets.values())
+        # A compact deck omits the number pad and function row. Its fixed
+        # status area can show the actual key without reflowing the keyboard.
+        off_board = self.typing_miss_key and self.typing_miss_key not in self.guide.board.cells
+        self.off_board_miss.set_visible(bool(off_board))
+        if off_board:
+            self.off_board_miss.set_label("×  " + key_label(self.typing_miss_key))
         self.typing_hero.set_vexpand(not self.guide.get_visible())
         self.typing_hero.set_valign(Gtk.Align.START if self.guide.get_visible() else Gtk.Align.CENTER)
         self.show_practice_pause(self.paused)
@@ -4784,7 +4800,8 @@ class LabPage(Gtk.Box):
         self.canvas.set_vexpand(True)
         self.append(self.canvas)
         self.content = box(Gtk.Orientation.VERTICAL, 3, "lab-content")
-        self.canvas.set_child(self.content)
+        backdrop, self.arcade = arcade_stage(self.content)
+        self.canvas.set_child(backdrop)
         self.modal_layer = box(Gtk.Orientation.VERTICAL, 0, "lab-modal-layer")
         self.modal_layer.set_halign(Gtk.Align.FILL)
         self.modal_layer.set_valign(Gtk.Align.FILL)
@@ -5034,8 +5051,6 @@ class LabPage(Gtk.Box):
         progress.set_hexpand(True)
         progress.set_child(self.lesson_meter)
         progress.add_overlay(self.status)
-        self.arcade = ArcadeFeedback()
-        progress.add_overlay(self.arcade)
         back = button("‹ К занятиям" if host.from_history else "‹ В каталог", host.return_live_catalog, "reference-footer-control")
         close = button("×", host.window.close, "reference-footer-control")
         for control, name in ((back, "Вернуться к каталогу"), (close, "Закрыть тренажёр")):
@@ -5241,15 +5256,7 @@ class LabPage(Gtk.Box):
             metrics = Gtk.Grid(column_homogeneous=True, column_spacing=8)
             for i, (name, value, tone) in enumerate((("Время", f"{seconds//60:02}:{seconds%60:02}", "time"),
                      ("Действия", str(solved), "count"), ("Темп", rate, "speed"))):
-                line = row(8, "reference-stat")
-                image = ReferenceGlyph(tone, 28)
-                image.add_css_class("reference-stat-icon")
-                image.add_css_class("reference-stat-" + tone)
-                unit = text(value, "reference-stat-value")
-                unit.set_ellipsize(Pango.EllipsizeMode.END)
-                unit.set_tooltip_text(value)
-                add(line, image, expand(add(box(gap=2), text(name, "reference-stat-label"), unit)))
-                metrics.attach(line, i, 0, 1, 1)
+                metrics.attach(result_stat(name, value, tone), i, 0, 1, 1)
             panel.append(metrics)
             if demonstrations := result.get("simulatedWindowSwitches", 0):
                 panel.append(text(f"Учебные переключения без зачёта клавиш: {demonstrations}.",

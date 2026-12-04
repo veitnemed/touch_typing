@@ -72,12 +72,14 @@ class ModeRecords(unittest.TestCase):
     def test_intervals_use_integer_counts_even_when_display_rounds_up(self):
         rows = [(self.result(k, count, errors, 17), self.default()) for k, count, errors in [
             ("under90", 89999, 10001), ("at90", 90, 10),
-            ("under975", 97499, 2501), ("at975", 39, 1), ("at98", 49, 1)]]
+            ("at94", 94, 6), ("over94", 94001, 5999), ("at98", 49, 1)]]
         self.write(rows)
         pairs = self.card()
         self.assertEqual({k: p["band"] for k, p in pairs.items()}, {
-            "under90": "red", "at90": "orange", "under975": "orange", "at975": "green", "at98": "green"})
-        self.assertEqual(pairs["under975"]["accuracy"], 97.499)
+            "under90": "red", "at90": "orange", "at94": "orange", "over94": "green", "at98": "green"})
+        self.assertEqual(pairs["at94"]["accuracyLabel"], "94%")
+        self.assertEqual(pairs["over94"]["accuracy"], 94.001)
+        self.assertEqual(pairs["over94"]["accuracyLabel"], ">94%")
         self.assertEqual(pairs["at98"]["accuracy"], 98)
         self.assertNotIn("unattempted", pairs)  # The client renders this row gray.
 
@@ -97,6 +99,21 @@ class ModeRecords(unittest.TestCase):
         self.assertEqual((value["English"]["accuracy"], value["English"]["seconds"]), (98, 14.5))
         self.assertEqual(value["Russian"]["accuracy"], 97.5)
         self.assertIsNone(value["Russian"]["seconds"])
+
+    def test_course_overview_follows_lesson_id_across_settings(self):
+        ru, en = "lesson:stamina-ru-1", "lesson:stamina-en-25"
+        self.write([
+            (self.result(ru, 94, 6, 8), self.default()),
+            (self.result(ru, 95, 5, 37), self.default(Cycles=2)),
+            (self.result(ru, 95, 5, 31), None),
+            (self.result(ru, 99, 1, 3, completed=False), self.default()),
+            (self.result(ru, 1, 0, 1), self.default(Eligible="false")),
+            (self.result(en, 9, 1, 12), self.default()),
+        ])
+        cards = self.card(courseOverview=True, level=2, cycles=3, layout="EN")
+        self.assertEqual((cards[ru]["accuracy"], cards[ru]["seconds"], cards[ru]["band"]), (95, 31, "green"))
+        self.assertEqual((cards[en]["accuracy"], cards[en]["seconds"], cards[en]["band"]), (90, 12, "orange"))
+        self.assertNotIn("lesson:stamina-en-26", cards)
 
     def test_comparable_settings_not_global_best(self):
         self.write([(self.result("Hotkeys", 9, 1, 44), self.default(Layout="RU")),

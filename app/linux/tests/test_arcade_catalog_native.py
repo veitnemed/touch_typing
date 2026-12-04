@@ -4,6 +4,7 @@ import os
 
 from gi.repository import Gtk
 from test_typing_cycles_native import TypingCycles, out
+from visuals import arcade_phase
 
 
 class ArcadeCatalog(TypingCycles):
@@ -45,21 +46,36 @@ class ArcadeCatalog(TypingCycles):
         yield from self.choose(self.typing_rows["WordsEN"])
         assert self.navigation["typing"].has_css_class("active")
         assert self.typing_progress.has_css_class("arcade-tone-0")
-        yield from self.chord("1")
+        background = self.typing_arcade.get_parent()
+        assert background.get_child() is self.typing_arcade
+        assert self.typing_arcade.get_next_sibling() is self.practice_content
+        assert not self.typing_arcade.get_can_target()
+        # Under a Cyrillic layout these physical home keys have different legends.
+        # Their home marks and the error surface use physical positions.
+        for home in ("F", "J"):
+            assert self.guide.board.cells[home][0].has_css_class("anchor")
+        wrong_key = "J" if self.state["after"].startswith("f") else "F"
+        yield from self.chord(wrong_key)
         assert self.state["errors"] == 1 and self.state["progressDone"] == 0
+        assert self.guide.board.cells[wrong_key][0].has_css_class("miss")
+        assert sum(cell.has_css_class("miss") for cell, _ in self.guide.board.cells.values()) == 1
         assert self.typing_arcade.events[-1][0] == "miss"
         yield from self.type_words(1)
+        assert not self.guide.board.cells[wrong_key][0].has_css_class("miss")
         assert self.typing_arcade.events[-1][0] == "hit"
         total = self.state["progressTotal"]
-        first, second = math.ceil(total * .31), math.ceil(total * .71)
-        yield from self.type_words(first - 1)
-        assert self.typing_progress.has_css_class("arcade-tone-1")
-        yield from self.type_words(second - first)
-        assert self.typing_progress.has_css_class("arcade-tone-2")
+        for phase in range(1, 5):
+            boundary = phase / 5
+            assert arcade_phase(boundary - .00001) == phase - 1 and arcade_phase(boundary) == phase
+            stop = math.ceil(total * boundary)
+            yield from self.type_words(stop - self.state["progressDone"])
+            assert self.typing_progress.has_css_class(f"arcade-tone-{phase}")
+            assert self.typing_arcade.tone == phase and self.typing_arcade.events[-1][1] == phase
+        assert arcade_phase(1) == arcade_phase(2) == 4 and arcade_phase(-1) == 0
         self.capture_widget_png(out / f"arcade-playing-{width}.png")
 
         yield from self.chord("Esc")
-        assert self.paused and self.state["progressDone"] == second
+        assert self.paused and self.state["progressDone"] == stop and self.typing_arcade.ambient_frame is None
         yield from self.chord("Esc")
         assert not self.workout and not self.library["typing"].get("draft")
         assert self.typing_section == "free"
@@ -74,6 +90,7 @@ class ArcadeCatalog(TypingCycles):
             yield from self.chord("+".join(self.state["expectedKeys"]))
             assert self.state["progressDone"] == 1
             assert self.typing_arcade.events[-1][0] == "command" and not self.typing_arcade.events[-1][5]
+            assert self.typing_arcade.ambient_frame is None
             self.capture_widget_png(out / f"arcade-command-light-{width}.png")
         finally:
             settings.set_property("gtk-enable-animations", animate)

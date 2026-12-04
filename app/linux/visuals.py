@@ -20,7 +20,25 @@ def texture(surface):
 
 
 def arcade_phase(fraction):
-    return 2 if fraction >= .70 else 1 if fraction >= .30 else 0
+    return min(4, int(max(0, fraction) * 5))
+
+
+PHASE_COLORS = ("#ff7287", "#ffae67", "#efcf6a", "#70d6dd", "#ba8cff")
+DAY_PHASE_COLORS = ("#b62d50", "#a94e12", "#856300", "#16767f", "#7046a8")
+
+
+@lru_cache(maxsize=12)
+def halo(ink):
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 256, 96)
+    ctx = cairo.Context(surface)
+    ctx.scale(128, 48)
+    gradient = cairo.RadialGradient(1, 1, 0, 1, 1, 1)
+    rgb = tuple(int(ink[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    for stop, alpha in ((0, 1), (.48, .46), (1, 0)):
+        gradient.add_color_stop_rgba(stop, *rgb, alpha)
+    ctx.set_source(gradient)
+    ctx.paint()
+    return texture(surface)
 
 
 def pixel_rect(snapshot, ink, x, y, width, height):
@@ -61,10 +79,11 @@ def shortcut_cap(key):
     return marked_cap
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=7)
 def arcade_icon(name):
     filename = {"layout": "layout.png", "chords": "chords.png", "replay": "replay.png",
-                "comic-burst": "comic-burst.png"}.get(name)
+                "comic-burst": "comic-burst.png", "lesson-desk-left": "lesson-desk-left.png",
+                "lesson-desk-right": "lesson-desk-right.png", "lesson-desk-rail": "lesson-desk-rail.png"}.get(name)
     if filename is None:
         return None
     for folder in (ROOT / "arcade", ROOT.parent / "assets" / "arcade"):
@@ -116,7 +135,7 @@ class ArcadeMeter(Gtk.ProgressBar):
     def update(self, fraction, level=0):
         fraction = min(1.0, max(0.0, fraction))
         self.set_fraction(fraction)
-        tone = f"arcade-tone-{(arcade_phase(fraction) + min(2, max(0, level))) % 3}"
+        tone = f"arcade-tone-{arcade_phase(fraction)}"
         if tone != self.tone:
             if self.tone:
                 self.remove_css_class(self.tone)
@@ -127,10 +146,9 @@ class ArcadeMeter(Gtk.ProgressBar):
 class ArcadeFeedback(Gtk.Widget):
     """Draw original pixel effects from accepted actions, never from input capture."""
 
-    TONES = (("#a890ff", "#62f6c8", "#ffc86a", "#ff879f"),
-             ("#6041a7", "#006d52", "#8a5300", "#a82f56"))
+    TONES = (PHASE_COLORS, DAY_PHASE_COLORS)
 
-    def __init__(self, *, bezel=False, comic_chords=False):
+    def __init__(self, *, bezel=False, comic_chords=False, desk=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
         self.set_can_target(False)
         self.set_focusable(False)
@@ -140,6 +158,9 @@ class ArcadeFeedback(Gtk.Widget):
         self.connect("unmap", lambda *_: self.reset())
         self.bezel = bezel
         self.comic_chords = comic_chords
+        self.desk = desk
+        self.ambient_frame = None
+        self.enabled = False
         self.events = deque(maxlen=7)
         self.sample = None
         self.tick_id = 0
@@ -152,13 +173,22 @@ class ArcadeFeedback(Gtk.Widget):
             self.tick_id = 0
         self.events.clear()
         self.sample = None
+        self.ambient_frame = None
+        self.enabled = False
         self.queue_draw()
 
     def observe(self, done, errors, fraction=0, level=0, *, enabled=True, light=False, command=False):
         phase = arcade_phase(fraction)
-        tone = (phase + min(2, max(0, level))) % 3
-        if (tone, light) != (self.tone, self.light):
-            self.tone, self.light = tone, light
+        if (phase, light, enabled) != (self.tone, self.light, self.enabled):
+            self.tone, self.light, self.enabled = phase, light, enabled
+            self.queue_draw()
+        moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        # Typing state is already sampled while the lesson is active. Use that
+        # clock for the two slow desk details, without a permanent frame callback.
+        animate_desk = self.desk and enabled and moving and not light and (done or errors)
+        ambient_frame = int(GLib.get_monotonic_time() / 200000) % 20 if animate_desk else None
+        if ambient_frame != self.ambient_frame:
+            self.ambient_frame = ambient_frame
             self.queue_draw()
         previous = self.sample
         self.sample = (done, errors, phase)
@@ -181,7 +211,6 @@ class ArcadeFeedback(Gtk.Widget):
         else:
             return
         now = GLib.get_monotonic_time()
-        moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         duration = (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
         self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
         if not self.tick_id:
@@ -211,71 +240,78 @@ class ArcadeFeedback(Gtk.Widget):
         if width < 24 or height < 14:
             return
         tones = self.TONES[int(self.light)]
-
-        if self.bezel:
-            ink = rgba(tones[self.tone])
-            ink.alpha = .5
-            pixel_rect(snapshot, ink, 4, height - 5, 10, 2)
-            pixel_rect(snapshot, ink, width - 14, height - 5, 10, 2)
+        if self.sample and self.desk and not self.light:
+            snapshot.append_color(rgba("#000000"), Graphene.Rect().init(0, 0, width, height))
+            self.draw_desk(snapshot, width, height)
+        if self.enabled and not self.bezel:
+            snapshot.push_opacity(.065)
+            snapshot.append_texture(halo(tones[self.tone]), Graphene.Rect().init(0, height * .37, width, height * .85))
+            snapshot.pop()
         now = GLib.get_monotonic_time()
         motion_allowed = Gtk.Settings.get_default().get_property("gtk-enable-animations")
-        for kind, tone, serial, start, duration, moving in self.events:
+        for kind, _tone, serial, start, duration, moving in self.events:
             progress = min(1.0, (now - start) / duration) if moving and motion_allowed else 0.0
+            ink_hex = ("#b62d50" if self.light else "#ff636e") if kind == "miss" else tones[self.tone]
+            cx, cy = width * .5, height * (.78 if not self.bezel else .54)
+            radius = min(width * .36, 120 + progress * width * .22)
+            snapshot.push_opacity((.18 if kind in ("milestone", "comic") else .10) * (1 - progress))
+            snapshot.append_texture(halo(ink_hex), Graphene.Rect().init(cx - radius, cy - radius * .26, radius * 2, radius * .52))
+            snapshot.pop()
             if kind == "comic":
                 sheet = arcade_icon("comic-burst")
                 if sheet and motion_allowed and progress < 1:
                     frame = min(6, int(progress * 7))
-                    size = math.floor(min(120, width * .115, height - 4))
-                    x = 4 if serial % 2 == 0 else width - size - 4
-                    y = max(2, round(height * .42 - size / 2))
+                    size = math.floor(min(140, width * .16, height - 4))
+                    x = round(cx - size / 2)
+                    y = max(2, round(cy - size / 2))
                     snapshot.push_clip(Graphene.Rect().init(x, y, size, size))
                     snapshot.append_texture(sheet, Graphene.Rect().init(
                         x - frame % 6 * size, y - frame // 6 * size, size * 6, size * 2))
                     snapshot.pop()
                 continue
-            ink = rgba(tones[3 if kind == "miss" else tone])
-            ink.alpha = .84 * (1 - progress)
-            baseline = max(3, height - (9 if self.bezel else 5))
-            if kind == "miss":
-                # Break the two edges into short fault lines. The glyphs in the
-                # center retain their position and brightness.
-                for index in range(5):
-                    inset = 6 + index * 5 + progress * 22
-                    y = max(4, baseline - (index % 2) * 5 - progress * (index % 3) * 4)
-                    pixel_rect(snapshot, ink, inset, y, 7 - index, 2)
-                    pixel_rect(snapshot, ink, width - 7 - inset, y, 7 - index, 2)
-            elif kind == "command":
-                centre = width * (.27 + (serial % 7) * .075)
-                y = max(3, baseline - 3)
-                pixel_rect(snapshot, ink, centre - 8, y, 17, 3)
-                pixel_rect(snapshot, ink, centre - 1, max(1, y - 5), 3, min(13, height - y + 3))
-                distance = 15 + progress * 25
-                for direction in (-1, 1):
-                    x = centre + distance * direction
-                    pixel_rect(snapshot, ink, x, y, 7, 2)
-                    pixel_rect(snapshot, ink, x + (6 if direction > 0 else 0), y - 4, 2, 5)
-            else:
-                centre = width * (.27 + (serial % 7) * .075)
-                milestone = kind == "milestone"
-                for index in range(9 if milestone else 4):
-                    spread = (index - (4 if milestone else 1.5)) * (6 + progress * (22 if milestone else 12))
-                    rise = (index % 3) * min(6, max(0, height - 10)) * progress
-                    size = 4 if milestone else 3
-                    pixel_rect(snapshot, ink, centre + spread, baseline - rise, size, size)
-                if milestone and moving and motion_allowed:
-                    trail = rgba(tones[tone])
-                    trail.alpha = (.35 * (1 - progress))
-                    radius = 30 + progress * min(width / 3, 138)
-                    for direction in (-1, 1):
-                        edge = centre + direction * radius
-                        pixel_rect(snapshot, trail, edge - 6, height - 4, 12, 2)
-                        pixel_rect(snapshot, trail, edge - 1, height - 14, 2, 8)
+            ink = rgba(ink_hex)
+            ink.alpha = .56 * (1 - progress)
+            count = 11 if kind == "milestone" else 7
+            for index in range(count):
+                angle = math.pi * (.09 + .82 * index / (count - 1))
+                spread = (23 + progress * (100 if kind == "milestone" else 62)) * (1 + .11 * ((index + serial) % 3))
+                x = cx + math.cos(angle) * spread * 1.75
+                y = cy - math.sin(angle) * spread * .42
+                pixel_rect(snapshot, ink, x, y, 4, 2)
+
+    def draw_desk(self, snapshot, width, height):
+        left, rail, right = (arcade_icon("lesson-desk-" + name) for name in ("left", "rail", "right"))
+        if not (left and rail and right):
+            return
+        scale = min(width / (left.get_width() + rail.get_width() + right.get_width()), height / 660)
+        lw, rw = left.get_width() * scale, right.get_width() * scale
+        def place(sprite, x, w):
+            h = sprite.get_height() * scale
+            snapshot.append_texture(sprite, Graphene.Rect().init(x, height - h, w, h))
+        place(left, 0, lw)
+        place(rail, lw, width - lw - rw)
+        place(right, width - rw, rw)
+        if self.ambient_frame is None:
+            return
+        # Move only the steam above the cup and the penguin's three small rays.
+        phase = self.ambient_frame * math.tau / 20
+        for sprite, origin, x, y, w, h, dx, dy in (
+                (left, 0, 221, 12, 32, 45, 2.2 * (1 - math.cos(phase)), 0),
+                (right, width - rw, 133, 0, 34, 36, 1.7 * math.sin(phase), -2.4 * (1 - math.cos(phase)))):
+            base_y = height - sprite.get_height() * scale
+            clip = Graphene.Rect().init(origin + (x - 1) * scale, base_y + (y - 1) * scale, (w + 8) * scale, (h + 2) * scale)
+            snapshot.append_color(rgba("#000000"), clip)
+            snapshot.push_clip(clip)
+            snapshot.append_texture(sprite, Graphene.Rect().init(origin + dx * scale, base_y + dy * scale,
+                                                                  sprite.get_width() * scale, sprite.get_height() * scale))
+            snapshot.pop()
 
 
-def arcade_stage(content, *, bezel=False, comic_chords=False):
-    stage = Gtk.Overlay(child=content)
-    effects = ArcadeFeedback(bezel=bezel, comic_chords=comic_chords)
-    stage.add_overlay(effects)
+def arcade_stage(content, *, bezel=False, comic_chords=False, desk=False):
+    effects = ArcadeFeedback(bezel=bezel, comic_chords=comic_chords, desk=desk)
+    stage = Gtk.Overlay(child=effects)
+    stage.add_overlay(content)
+    stage.set_measure_overlay(content, True)
     return stage, effects
 
 
@@ -323,14 +359,32 @@ HAND_FINGERS = {"left": (0, 1, 2, 3, 8), "right": (7, 6, 5, 4, 9)}
 FINGERTIPS = ((11, 44), (37, 22), (64, 14), (92, 24), (123, 83))
 
 
-@lru_cache(maxsize=96)
+@lru_cache(maxsize=40)
 def hand_texture(chosen, side):
-    canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, 272, 296)
+    canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, 408, 444)
     ctx = cairo.Context(canvas)
-    ctx.scale(2, 2)
+    ctx.scale(3, 3)
+    ctx.set_antialias(cairo.ANTIALIAS_BEST)
     if side == "right":
         ctx.translate(136, 0)
         ctx.scale(-1, 1)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.move_to(32, 130)
+    ctx.curve_to(32, 127, 34, 125, 38, 125)
+    ctx.line_to(86, 125)
+    ctx.curve_to(89, 125, 91, 128, 91, 130)
+    ctx.line_to(89, 142)
+    ctx.curve_to(89, 145, 87, 146, 84, 146)
+    ctx.line_to(39, 146)
+    ctx.curve_to(35, 146, 33, 144, 33, 141)
+    ctx.close_path()
+    color(ctx, "#a588d3")
+    ctx.fill_preserve()
+    color(ctx, "#564471")
+    ctx.set_line_width(2)
+    ctx.stroke()
+    ctx.scale(1, .92)
     # The fingers are filled inside one smooth outline so the same diagram
     # remains readable at the reduced size used beside a narrow keyboard.
     ctx.move_to(42, 145)
@@ -355,7 +409,10 @@ def hand_texture(chosen, side):
     silhouette = ctx.copy_path()
     ctx.clip()
 
-    color(ctx, "#eef3f8")
+    palm = cairo.LinearGradient(30, 65, 92, 145)
+    palm.add_color_stop_rgb(0, .98, .97, 1)
+    palm.add_color_stop_rgb(1, .82, .79, .93)
+    ctx.set_source(palm)
     ctx.paint()
     for code, (left, right, shoulder) in zip(HAND_FINGERS[side][:4],
                                              ((0, 28, 79), (28, 53, 67), (53, 77, 63), (77, 106, 68))):
@@ -375,9 +432,29 @@ def hand_texture(chosen, side):
     ctx.close_path()
     ctx.fill()
 
+    # Soft finger pads retain the zone colors even when no finger is selected.
+    for x, y in FINGERTIPS:
+        color(ctx, "#ffffff", .48)
+        ctx.move_to(x - 3, y + 3)
+        ctx.curve_to(x - 4, y, x - 3, y - 3, x, y - 4)
+        ctx.set_line_width(2.4)
+        ctx.stroke()
+    ctx.save()
+    if side == "right":
+        ctx.translate(116, 0)
+        ctx.scale(-1, 1)
+    color(ctx, "#806aa2")
+    ctx.set_line_width(2.5)
+    for points in (((51, 101), (45, 106), (51, 111)),
+                   ((61, 99), (55, 113)), ((65, 101), (71, 106), (65, 111))):
+        ctx.move_to(*points[0])
+        for point in points[1:]:
+            ctx.line_to(*point)
+        ctx.stroke()
+    ctx.restore()
     ctx.reset_clip()
     ctx.append_path(silhouette)
-    color(ctx, "#35455c")
+    color(ctx, "#594b6e")
     ctx.set_line_width(2.4)
     ctx.set_line_join(cairo.LINE_JOIN_ROUND)
     ctx.stroke()
@@ -475,13 +552,12 @@ class PracticeLine(Gtk.Widget):
         self.correct = True
         self.command = ""
         self.command_keys = ()
-        self.tone = 0
         self.placeholder = "Пробел или Enter — начать набор"
 
-    def update(self, before, after, correct, command="", *, tone=0, command_keys=()):
-        values = (before[-160:], after[:160], correct, command, tone, tuple(command_keys))
-        if values != (self.before, self.after, self.correct, self.command, self.tone, self.command_keys):
-            self.before, self.after, self.correct, self.command, self.tone, self.command_keys = values
+    def update(self, before, after, correct, command="", *, command_keys=()):
+        values = (before[-160:], after[:160], correct, command, tuple(command_keys))
+        if values != (self.before, self.after, self.correct, self.command, self.command_keys):
+            self.before, self.after, self.correct, self.command, self.command_keys = values
             current = self.after[:1]
             if command:
                 spoken = " + ".join(shortcut_cap_labels(key)[1] for key in self.command_keys)
@@ -597,8 +673,7 @@ class PracticeLine(Gtk.Widget):
             if after:
                 count = len((self.command or after[0]).encode("utf-8"))
                 tone = (0x1919, 0x1010, 0x2a2a)
-                shades = ("#c5adfa", "#82deca", "#ffd391", "#ffa9be") if light else ArcadeFeedback.TONES[0]
-                shade = shades[self.tone if self.correct else 3]
+                shade = "#d39aff" if self.correct else "#ff8797"
                 fill = tuple(int(shade[index:index + 2], 16) * 257 for index in (1, 3, 5))
                 highlight = Pango.attr_background_new(*fill)
                 highlight.start_index, highlight.end_index = before_end, before_end + count

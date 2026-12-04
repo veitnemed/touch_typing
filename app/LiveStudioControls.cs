@@ -5,7 +5,6 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Imaging;
 
 namespace TouchTypingStudio
 {
@@ -42,9 +41,6 @@ namespace TouchTypingStudio
         private static readonly Brush RibbonInk = LivePalette.Paint("#F8F3FF", "#352552");
         private static readonly Brush RibbonFill = LivePalette.Paint("#0B0B18", "#FAF7FF");
         private static readonly Brush RibbonGlow = LivePalette.Paint("#B497F3", "#C5A7EC");
-        private static readonly Brush LcdInk = Ui.Brush("#182A23");
-        private static readonly Brush LcdShade = Ui.Brush("#506547");
-        private static readonly Brush LcdGlass = Ui.Brush("#D1DF9B");
 
         public void Update(string before, string current, string after, bool error = false, bool command = false)
         {
@@ -61,7 +57,6 @@ namespace TouchTypingStudio
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
         internal string[] PhysicalTargets { get; set; }
-        internal bool ShortcutLcd { get; set; }
         internal bool TypingRibbon { get; set; }
         internal Brush Accent { get; set; }
         private void AutomationPropertiesText()
@@ -94,20 +89,7 @@ namespace TouchTypingStudio
             var bounds = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
             var color = Accent ?? LiveArcadeStyle.Violet;
             bool neon = TypingRibbon && !SystemParameters.HighContrast;
-            if (Keycaps && ShortcutLcd)
-            {
-                PixelPlate.Frame(dc, bounds, LcdInk, LcdShade, 3, 2);
-                var screen = bounds;
-                screen.Inflate(-5, -5);
-                PixelPlate.Frame(dc, screen, LcdInk, LcdGlass, 2, 2);
-                if (ActualWidth > 420)
-                    for (int i = 0; i < 3; i++)
-                    {
-                        dc.DrawRectangle(LcdShade, null, new Rect(11 + 4 * i, 12, 2, 4));
-                        dc.DrawRectangle(LcdShade, null, new Rect(ActualWidth - 13 - 4 * i, ActualHeight - 16, 2, 4));
-                    }
-            }
-            else if (neon)
+            if (neon)
             {
                 var outer = bounds;
                 outer.Inflate(-1,-1);
@@ -183,9 +165,9 @@ namespace TouchTypingStudio
         {
             var keys = ShortcutKeycap.Parse(display, physical);
             if (keys.Count == 0 || area.Width <= 0 || area.Height <= 0) return 0;
-            Brush divider = ShortcutLcd ? LcdInk : SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Ink;
+            Brush divider = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Ink;
             var labels = keys.Select(k => Make(k.Label, k.Separator ? size * .72 : size,
-                k.Separator ? divider : k.TextBrush(ShortcutLcd, error), KeyFont)).ToArray();
+                k.Separator ? divider : k.TextBrush(error), KeyFont)).ToArray();
             var widths = labels.Select((label, i) => keys[i].Separator ? label.WidthIncludingTrailingWhitespace :
                 Math.Max(height * .85, label.WidthIncludingTrailingWhitespace + size * .92)).ToArray();
             double gap = Math.Max(3, size * .33);
@@ -198,7 +180,7 @@ namespace TouchTypingStudio
             for (int i = 0; i < keys.Count; i++)
             {
                 var label = labels[i];
-                if (!keys[i].Separator) keys[i].DrawFace(dc, new Rect(x, 0, widths[i], height), ShortcutLcd, error);
+                if (!keys[i].Separator) keys[i].DrawFace(dc, new Rect(x, 0, widths[i], height), error);
                 dc.DrawText(label, new Point(x + (widths[i] - label.WidthIncludingTrailingWhitespace) / 2,
                     (height - label.Height) / 2 - (keys[i].Separator ? 0 : 1)));
                 x += widths[i] + gap;
@@ -243,92 +225,55 @@ namespace TouchTypingStudio
         }
         internal static Brush Zone(int finger)
         { return finger >= 0 && finger < Zones.Length ? Zones[finger] : LiveArcadeStyle.Violet; }
-        internal static Brush EdgeSignal(int finger)
-        { return finger == 2 || finger == 5 ? LiveArcadeStyle.Aqua : Zone(finger); }
-        private static readonly BitmapSource[] Hands = LoadHands();
-        private static BitmapSource[] LoadHands()
+        private static readonly Brush[] HomeFaces = Zones.Select(zone => KeyTone(zone, .84, 0)).ToArray();
+        private static readonly Brush ErrorFace = Ui.Brush("#FF636E");
+        private static readonly Brush HandInk = Ui.Brush("#503270");
+        private static readonly Point[] Fingertips = { new Point(15, 44), new Point(40, 26),
+            new Point(63, 16), new Point(89, 29), new Point(118, 82) };
+        private static readonly DrawingImage[] Hands = { MakeHand(false), MakeHand(true) };
+
+        private static DrawingImage MakeHand(bool right)
         {
-            // Palm-up sprites. Labels 0..4 follow pinky, ring, middle, index and thumb.
-            string[] grid = {
-                "             22", "            2222", "       11   2222    33",
-                "      1111  2222   3333", "      1111  2222   3333",
-                " 00   1111  2222   3333", "0000  1111  2222   3333",
-                "0000   1111 2222  3333", " 0000  1111 2222  3333",
-                " 0000  1111 2222  3333", "  0000  11112222 3333",
-                "  0000  1111ppppp3333", "   0000pppppppppppppp",
-                "   000ppppppppppppppp", "    0pppppppppppppppp      44",
-                "    ppppppppppppppppp     4444", "    pppppppppppppppppp   44444",
-                "    pppppppppppppppppp  44444", "     pppppppppppppppppp44444",
-                "     pppppppppppppppppp4444", "     pppppppppppppppppp444",
-                "     pppppppppppppppppp44", "      ppppppppppppppppp4",
-                "       pppppppppppppppp", "        ssssssssssssss", "         ssssssssssss",
-                "        cccccccccccccc", "        cccccccccccccc", "        ssssssssssssss"
-            };
-            const int w = 34, h = 33;
-            var hands = new BitmapSource[2];
-            for (int side = 0; side < 2; side++)
+            var drawing = new DrawingGroup();
+            var outline = new Pen(HandInk, 2.8) { LineJoin = PenLineJoin.Round };
+            var digits = right ? new[] { 7, 6, 5, 4, 9 } : new[] { 0, 1, 2, 3, 8 };
+            double[] angles = { -16, -9, 0, 7, 38 };
+            double[] lengths = { 48, 65, 69, 60, 53 };
+            using (var dc = drawing.Open())
             {
-                var ids = side == 0 ? new[] { 0, 1, 2, 3, 8 } : new[] { 7, 6, 5, 4, 9 };
-                var pixels = new byte[w * h * 4];
-                var palm = Color.FromRgb(238, 243, 248);
-                var edge = Color.FromRgb(76, 46, 112);
-                var cuff = Color.FromRgb(166, 120, 213);
-                Action<int, int, Color> dot = delegate(int x, int y, Color color)
+                if (right) dc.PushTransform(new ScaleTransform(-1, 1, 68, 0));
+                for (int i = 0; i < digits.Length; i++)
                 {
-                    int i = 4 * (y * w + (side == 0 ? x : w - 1 - x));
-                    pixels[i] = color.B; pixels[i + 1] = color.G; pixels[i + 2] = color.R; pixels[i + 3] = 255;
-                };
-                // Outline first so adjoining coloured cells keep a continuous silhouette.
-                for (int pass = 0; pass <= 1; pass++)
-                for (int y = 0; y < grid.Length; y++)
-                for (int x = 0; x < grid[y].Length; x++)
-                {
-                    char c = grid[y][x];
-                    if (c == ' ') continue;
-                    if (pass == 0)
-                    {
-                        dot(x+1,y+2,edge); dot(x+3,y+2,edge); dot(x+2,y+1,edge); dot(x+2,y+3,edge);
-                    }
-                    else
-                    {
-                        Color face = c == 'p' ? palm : c == 's' ? edge : c == 'c' ? cuff :
-                            ((SolidColorBrush)Zones[ids[c-'0']]).Color;
-                        if (c != 's')
-                        {
-                            bool litEdge = x == 0 || grid[y][x-1] != c;
-                            bool darkEdge = x == grid[y].Length-1 || grid[y][x+1] != c;
-                            if (side == 1) { bool swap = litEdge; litEdge = darkEdge; darkEdge = swap; }
-                            if (y >= 22 && c == 'p' || c == 'c' && y == 27 || darkEdge)
-                                face = HandShade(face, 0, c == 'p' ? .86 : .74);
-                            else if (litEdge) face = HandShade(face, 255, .76);
-                        }
-                        dot(x+2,y+2,face);
-                    }
+                    var tip = Fingertips[i];
+                    dc.PushTransform(new RotateTransform(angles[i], tip.X, tip.Y));
+                    var shape = new Rect(tip.X-8.5, tip.Y-9, 17, lengths[i]);
+                    dc.DrawRoundedRectangle(Zone(digits[i]), outline, shape, 8.5, 8.5);
+                    dc.DrawLine(new Pen(Lip[digits[i]], 1.8) { StartLineCap=PenLineCap.Round, EndLineCap=PenLineCap.Round },
+                        new Point(tip.X-4.5, tip.Y-1), new Point(tip.X-4.5, tip.Y+8));
+                    dc.Pop();
                 }
-                // Print the same forward-reading glyph on both mirrored palms.
-                string[] mark = { "  #   # #  ", " #    #  # ", "#    #    #",
-                    " #  #    # ", "  # #   #  " };
-                for (int row = 0; row < mark.Length; row++)
-                    for (int col = 0; col < mark[row].Length; col++)
-                        if (mark[row][col] == '#') dot(10 + (side == 0 ? col : 10 - col), 18 + row, edge);
-                for (int col = 11; col < 23; col++) dot(col,28,Color.FromRgb(194,157,236));
-                var sprite = BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,pixels,w*4);
-                sprite.Freeze(); hands[side] = sprite;
+                var palm = Geometry.Parse("M 23,76 C 26,69 33,69 39,68 Q 49,61 56,65 Q 67,59 75,65 " +
+                    "Q 89,62 94,71 Q 98,79 97,88 Q 107,86 113,91 Q 120,96 111,106 " +
+                    "L 96,122 Q 89,131 78,131 L 55,131 Q 36,130 31,116 L 23,95 Q 19,84 23,76 Z");
+                dc.DrawGeometry(Ui.Brush("#EEF3F8"), outline, palm);
+                dc.DrawGeometry(null, new Pen(Ui.Brush("#D1BFDF"), 2.3) { EndLineCap=PenLineCap.Round },
+                    Geometry.Parse("M 93,92 Q 82,96 81,106"));
+                dc.DrawRoundedRectangle(Ui.Brush("#AE84DD"), outline, new Rect(41,126,49,15), 4, 4);
+                dc.DrawRoundedRectangle(Ui.Brush("#DBC1F4"), null, new Rect(45,128.5,41,2), 1, 1);
+                if (right) dc.Pop();
+                dc.PushTransform(new TranslateTransform(right ? 9 : 0, 0));
+                dc.DrawGeometry(null, new Pen(HandInk, 2.4) { StartLineCap = PenLineCap.Round,
+                    EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round },
+                    Geometry.Parse("M 57,92 L 51,97 L 57,102 M 67,90 L 62,104 M 72,92 L 78,97 L 72,102"));
+                dc.Pop();
+                // DrawingImage uses its content bounds. Reserve the same box for both hands and their finger rings.
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0,0,136,148));
             }
-            return hands;
+            var image = new DrawingImage(drawing);
+            image.Freeze();
+            return image;
         }
 
-        private static Color HandShade(Color color, byte toward, double keep)
-        {
-            double blend = toward * (1-keep);
-            return Color.FromRgb((byte)(color.R*keep+blend), (byte)(color.G*keep+blend), (byte)(color.B*keep+blend));
-        }
-
-        public LiveKeyboard()
-        {
-            SnapsToDevicePixels = true;
-            RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
-        }
         private static readonly string[] FingerNames =
         {
             "левый мизинец", "левый безымянный", "левый средний", "левый указательный",
@@ -344,12 +289,14 @@ namespace TouchTypingStudio
         private string layout = "EN", incorrect = "", keyboardProfile = "", fnMode = "";
         private bool keys = true, hands = true, functionRow;
         private string sparkKey;
+        private Brush sparkTint;
         private static readonly DependencyProperty SparkProperty = DependencyProperty.Register("Spark",
             typeof(double), typeof(LiveKeyboard), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
 
-        internal void Spark(string key)
+        internal void Spark(string key, Brush tint = null)
         {
             sparkKey = key;
+            sparkTint = tint;
             BeginAnimation(SparkProperty, LiveArcadeStyle.AnimationEnabled && keys && !string.IsNullOrEmpty(key)
                 ? new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(165)) { FillBehavior = FillBehavior.Stop } : null);
         }
@@ -583,8 +530,8 @@ namespace TouchTypingStudio
             bool contrast = SystemParameters.HighContrast;
             Brush text = contrast ? target != null ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush : TextDark;
             Brush fill = contrast ? target != null ? SystemColors.HighlightBrush : SystemColors.WindowBrush :
-                error ? Ui.Brush("#FFADC5") : id == "Menu" ? Ui.Brush("#D8C6E9") :
-                finger < 0 ? Ui.Brush("#E8DFF9") : Zone(finger);
+                error ? ErrorFace : id == "Menu" ? Ui.Brush("#D8C6E9") :
+                finger < 0 ? Ui.Brush("#E8DFF9") : anchor ? HomeFaces[finger] : Zone(finger);
             Brush outline = contrast ? SystemColors.WindowTextBrush : error ? GuideError : pressed ? GuidePressed : target != null ? GuideHighlight : Edge;
             int zone = finger >= 0 && finger < Zones.Length ? finger : 8;
             double depth = contrast ? 1 : Math.Min(3.2,rectangle.Height*.12);
@@ -639,7 +586,7 @@ namespace TouchTypingStudio
                     double sx = cx + i * (6 + (1-spark)*12);
                     double sy = rectangle.Top - (i == 0 ? 14 : 9) * (1-spark);
                     dc.DrawRectangle(GuideHighlight,null,new Rect(Math.Round(sx)-1,Math.Round(sy)-1,6,6));
-                    dc.DrawRectangle(Zone(finger),null,new Rect(Math.Round(sx),Math.Round(sy),4,4));
+                    dc.DrawRectangle(sparkTint,null,new Rect(Math.Round(sx),Math.Round(sy),4,4));
                 }
             }
         }
@@ -647,7 +594,7 @@ namespace TouchTypingStudio
         private void DrawHand(DrawingContext dc, double x, double y, double scale, bool right)
         {
             dc.DrawImage(Hands[right ? 1 : 0], new Rect(x, y, 136 * scale, 148 * scale));
-            var tips = new[] { new Point(15,39), new Point(42,25), new Point(62,17), new Point(90,27), new Point(119,82) };
+            var tips = Fingertips;
             var codes = right ? new[] { 7, 6, 5, 4, 9 } : new[] { 0, 1, 2, 3, 8 };
             for (int i = 0; i < tips.Length; i++)
                 if (fingers.Contains(codes[i]))

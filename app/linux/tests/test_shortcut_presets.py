@@ -27,6 +27,16 @@ class ShortcutPresetsTest(unittest.TestCase):
     def presets(self, engine=None):
         return {row["id"]: row for row in (engine or self.engine).call("shortcut-presets")["presets"]}
 
+    def test_profile_with_retired_lcd_preference_keeps_other_settings(self):
+        self.engine.close()
+        self.profile.write_text("<StudioProfile><ShowKeys>false</ShowKeys>"
+                                "<ShortcutLcdStyle>true</ShortcutLcdStyle></StudioProfile>")
+        restored = self.open_engine()
+        library = restored.call("library")
+        self.assertFalse(library["showKeys"])
+        self.assertNotIn("shortcutLcdStyle", library)
+        self.assertTrue(restored.call("shortcut-start", preset="editing", level=0)["waitingForInput"])
+
     def save(self, preset_id, title, items):
         return self.engine.call("shortcut-preset-save", id=preset_id, title=title,
                                 items=[dict(id=command, weight=weight) for command, weight in items])["selectedId"]

@@ -438,7 +438,7 @@ internal sealed partial class PracticeService
             case "typing-records":
                 return TypingModeRecords.ForCards(profile, Number(message, "level"),
                     Flag(message, "infinite") ? 0 : Number(message, "cycles", 1),
-                    Number(message, "seconds"), Number(message, "round", -1), Text(message, "layout"));
+                    Number(message, "seconds"), Number(message, "round", -1), Text(message, "layout"), Flag(message, "courseOverview"));
             case "typing-result": return mixedTyping?.Result(Text(message, "layout")) ?? typing?.Result(Text(message, "layout"));
             case "ping": return "ok";
             default: throw new ArgumentException("Неизвестная команда.");
@@ -616,7 +616,7 @@ internal sealed partial class PracticeService
                 sourceMode = item.Activity == "TypingMistakeReview" ? TypingReviewLedger.SourceMode(profile, TypingReviewLedger.Find(profile, item.ReviewOf)) : item.Task
             }),
             profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
-            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds, profile.ShortcutLcdStyle,
+            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds,
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
@@ -698,7 +698,6 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
             if (message.TryGetProperty("hands", out var hands)) current.ShowHands = hands.GetBoolean();
             if (message.TryGetProperty("lightTheme", out var light)) current.LightTheme = light.GetBoolean();
-            if (message.TryGetProperty("shortcutLcdStyle", out var lcd)) current.ShortcutLcdStyle = lcd.GetBoolean();
             if (message.TryGetProperty("liveKeys", out var liveKeys)) current.LiveShowKeys = liveKeys.GetBoolean();
             if (message.TryGetProperty("liveHands", out var liveHands)) current.LiveShowHands = liveHands.GetBoolean();
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();

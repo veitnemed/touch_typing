@@ -31,9 +31,6 @@ namespace TouchTypingStudio
 
         private static readonly Brush LeftFace = Ui.Brush("#8ED4FF"), RightFace = Ui.Brush("#FFC580"), PlainFace = Ui.Brush("#DED5F5");
         private static readonly Brush Ink = Ui.Brush("#191728"), Rim = Ui.Brush("#443650"), Lip = Ui.Brush("#FFF5FC");
-        private static readonly Brush LcdInk = Ui.Brush("#182A23"), LcdLight = Ui.Brush("#F3F4C5"),
-            LcdLeft = Ui.Brush("#D1DF9B"), LcdRight = Ui.Brush("#38533E"), LcdPlain = Ui.Brush("#AFCA83");
-
         private ShortcutKeycap(string label, int side, bool separator = false)
         { Label = label; this.side = side; Separator = separator; }
 
@@ -94,31 +91,28 @@ namespace TouchTypingStudio
             return result;
         }
 
-        internal Brush TextBrush(bool lcd, bool error)
+        internal Brush TextBrush(bool error)
         {
             if (SystemParameters.HighContrast) return error ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush;
-            return lcd && (side > 0 || error && side == 0) ? LcdLight : lcd ? LcdInk : Ink;
+            return Ink;
         }
 
-        internal void DrawFace(DrawingContext dc, Rect box, bool lcd, bool error)
+        internal void DrawFace(DrawingContext dc, Rect box, bool error)
         {
             bool high = SystemParameters.HighContrast;
-            Brush outline = high ? SystemColors.WindowTextBrush : lcd ? LcdInk : Rim;
+            Brush outline = high ? SystemColors.WindowTextBrush : Rim;
             Brush face = high ? (error ? SystemColors.HighlightBrush : SystemColors.WindowBrush) :
-                lcd ? (side < 0 ? LcdLeft : side > 0 ? LcdRight : error ? LcdInk : LcdPlain) :
                 side < 0 ? LeftFace : side > 0 ? RightFace : PlainFace;
             double step = box.Height >= 30 ? 3 : 1.5, depth = box.Height >= 30 ? 4 : 2;
             PixelPlate.Fill(dc, box, outline, step);
             var top = new Rect(box.X, box.Y, box.Width, box.Height - depth);
-            PixelPlate.Frame(dc, top, !high && error && !lcd ? LiveArcadeStyle.Rose : outline, face, step, 1.5);
-            if (!high && !error) dc.DrawRectangle(lcd ? LcdPlain : Lip, null,
+            PixelPlate.Frame(dc, top, !high && error ? LiveArcadeStyle.Rose : outline, face, step, 1.5);
+            if (!high && !error) dc.DrawRectangle(Lip, null,
                 new Rect(box.X + 2 * step, box.Y + 2, Math.Max(1, box.Width - 4 * step), 1));
-            if (lcd && error) dc.DrawRectangle(TextBrush(lcd, true), null,
-                new Rect(box.X + 2 * step, top.Bottom - 5, Math.Max(1, box.Width - 4 * step), 2));
             if (side != 0)
             {
                 double x = side < 0 ? box.X + step + 2 : box.Right - step - 8;
-                dc.DrawRectangle(TextBrush(lcd, error), null, new Rect(x, box.Y + 4, 6, 2));
+                dc.DrawRectangle(TextBrush(error), null, new Rect(x, box.Y + 4, 6, 2));
             }
         }
     }
@@ -131,7 +125,7 @@ namespace TouchTypingStudio
         private FormattedText Text()
         {
             return new FormattedText(key.Label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface(LiveUiFont.ForWeight(FontWeights.Bold), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 16, key.TextBrush(false, false),
+                new Typeface(LiveUiFont.ForWeight(FontWeights.Bold), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 16, key.TextBrush(false),
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
         }
         protected override Size MeasureOverride(Size availableSize)
@@ -139,7 +133,7 @@ namespace TouchTypingStudio
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 4 || ActualHeight < 4) return;
-            key.DrawFace(dc, new Rect(RenderSize), false, false);
+            key.DrawFace(dc, new Rect(RenderSize), false);
             var text = Text();
             dc.DrawText(text, new Point((ActualWidth - text.WidthIncludingTrailingWhitespace) / 2, (ActualHeight - text.Height) / 2 - 1));
         }

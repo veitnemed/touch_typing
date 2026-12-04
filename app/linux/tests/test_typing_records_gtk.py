@@ -39,6 +39,19 @@ def run_window():
             assert self.mode == "home"
             yield from self.chord("Alt+2")
             assert self.mode == "typing"
+            self.typing_catalog_tabs["course"].grab_focus()
+            yield from self.chord("Enter")
+            self.typing_catalog_tabs["EN"].grab_focus()
+            yield from self.chord("Enter")
+            for suffix, band, expected in ((25, "green", ("98%", "00:44")), (26, "orange", ("94%", "01:07")),
+                                            (27, "red", ("86%", "01:32")), (28, "gray", ("—", "—"))):
+                mode = "lesson:stamina-en-" + str(suffix)
+                widget = self.typing_rows[mode]
+                assert widget.get_mapped() and widget.has_css_class("typing-record-" + band), mode
+                labels = self.typing_record_labels[mode]
+                assert tuple(label.get_label() for label in labels) == expected
+                assert labels[0].get_mapped() == (suffix != 28)
+            self.capture_widget_png(out / "course-lesson-records.png")
             self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")
             for _ in range(10): yield
@@ -46,7 +59,7 @@ def run_window():
                 "Russian": ("red", "89,99%", "01:11"),
                 "English": ("green", "98%", "00:25"),
                 "WordsRU": ("green", "98%", "—"),
-                "WordsEN": ("orange", "97,49%", "00:32"),
+                "WordsEN": ("green", "97,49%", "00:32"),
                 "Digits": ("green", "97,5%", "00:20"),
                 "TopRow": ("orange", "90%", "00:40"),
             }

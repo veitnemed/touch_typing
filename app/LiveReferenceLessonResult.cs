@@ -168,21 +168,28 @@ namespace TouchTypingStudio
         private static FrameworkElement ReferenceResultMetric(string icon, string title, string value, string unit)
         {
             var stack = Stack();
-            var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            stack.VerticalAlignment = VerticalAlignment.Center;
+            var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 5),
+                HorizontalAlignment = HorizontalAlignment.Center };
             var image = new Image { Source = ResultIcon(icon), Width = 18, Height = 18,
                 Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(image, Dock.Left);
             heading.Children.Add(image);
             heading.Children.Add(ReferenceLabel(title, 13, ReferenceMuted, false));
             stack.Children.Add(heading);
-            var valueText = ReferenceLabel(value, 22, ReferenceText, true);
+            var valueText = ReferenceLabel(value, 29, ReferenceText, true);
+            valueText.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(valueText, "ResultMetric-" + icon);
             AutomationProperties.SetName(valueText, title + " " + value + (unit.Length == 0 ? "" : " " + unit));
-            stack.Children.Add(valueText);
-            if (unit.Length > 0) stack.Children.Add(ReferenceLabel(unit, 11, ReferenceMuted, false));
+            stack.Children.Add(new Viewbox { Child = valueText, Stretch = Stretch.Uniform,
+                StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center });
+            var unitText = ReferenceLabel(unit, 12, ReferenceMuted, false);
+            unitText.MinHeight = unitText.LineHeight;
+            unitText.TextAlignment = TextAlignment.Center;
+            stack.Children.Add(unitText);
             var frame = ArcadeCardPanel(stack);
             frame.Padding = new Thickness(11);
-            frame.MinHeight = 78;
+            frame.MinHeight = 96;
             frame.Margin = new Thickness(0, 0, 9, 0);
             return frame;
         }

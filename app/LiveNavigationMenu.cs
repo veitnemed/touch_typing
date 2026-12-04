@@ -102,7 +102,6 @@ namespace TouchTypingStudio
             };
             AutomationProperties.SetAutomationId(studioThemeCheck, "StudioLightTheme");
             fields.Children.Add(studioThemeCheck);
-            fields.Children.Add(ShortcutLcdOption(false));
             var pauseSeconds = LiveSelect("Усложнение после ошибки", "StudioTypingErrorPause",
                 Enumerable.Range(0, TypingErrorPauseMax + 1).Select(seconds => seconds == 0 ? "Выключено" : seconds + " с").ToArray(),
                 TypingErrorPauseSeconds);

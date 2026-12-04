@@ -113,5 +113,29 @@
         <Eligible>true</Eligible>
       </TypingConditions>
     </TypingResult>
+    <TypingResult>
+      <Task>lesson:stamina-en-25</Task>
+      <Activity>TypingPractice</Activity>
+      <Completed>true</Completed>
+      <Count>49</Count>
+      <Errors>1</Errors>
+      <Seconds>44</Seconds>
+    </TypingResult>
+    <TypingResult>
+      <Task>lesson:stamina-en-26</Task>
+      <Activity>TypingPractice</Activity>
+      <Completed>true</Completed>
+      <Count>94</Count>
+      <Errors>6</Errors>
+      <Seconds>67</Seconds>
+    </TypingResult>
+    <TypingResult>
+      <Task>lesson:stamina-en-27</Task>
+      <Activity>TypingPractice</Activity>
+      <Completed>true</Completed>
+      <Count>86</Count>
+      <Errors>14</Errors>
+      <Seconds>92</Seconds>
+    </TypingResult>
   </Results>
 </StudioProfile>

@@ -102,7 +102,7 @@ internal static class TypingModeRecords
         return KnownTime(a.ActiveSeconds) && (!KnownTime(b.ActiveSeconds) || a.ActiveSeconds < b.ActiveSeconds);
     }
 
-    internal static object ForCards(StudioProfile profile, int level, int cycles, int seconds, int round, string layout)
+    internal static object ForCards(StudioProfile profile, int level, int cycles, int seconds, int round, string layout, bool courseOverview = false)
     {
         var best = new Dictionary<string, TypingModeBest>(StringComparer.Ordinal);
         var legacy = new Dictionary<string, TypingModeBest>(StringComparer.Ordinal);
@@ -112,7 +112,13 @@ internal static class TypingModeRecords
             if (record == null || string.IsNullOrEmpty(record.Mode) || !Valid(record.Count, record.Errors)) return;
             var c = record.Conditions;
             var target = best;
-            if (c == null)
+            bool wholeLesson = courseOverview && record.Mode.StartsWith("lesson:", StringComparison.Ordinal) &&
+                TypingCurriculum.IsSourceLesson(record.Mode[7..]);
+            if (wholeLesson)
+            {
+                if (c != null && !c.Eligible) return;
+            }
+            else if (c == null)
             {
                 // Mode-only archives are a labelled fallback, not comparable to
                 // a known non-default configuration, specific round or custom set revision.
@@ -142,9 +148,9 @@ internal static class TypingModeRecords
         return best.ToDictionary(pair => pair.Key, pair =>
         {
             var b = pair.Value;
-            long total = (long)b.Count + b.Errors, score = b.Count * 1000L;
+            long total = (long)b.Count + b.Errors, score = b.Count * 100L;
             return new Card(100.0 * b.Count / total, TypingPrecision.Label(b.Count, b.Errors), KnownTime(b.ActiveSeconds) ? b.ActiveSeconds : null,
-                score < 900 * total ? "red" : score < 975 * total ? "orange" : "green", b.Conditions == null);
+                score < 90 * total ? "red" : score <= 94 * total ? "orange" : "green", b.Conditions == null);
         }, StringComparer.Ordinal);
     }
 }
