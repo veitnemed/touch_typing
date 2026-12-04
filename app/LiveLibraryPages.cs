@@ -423,63 +423,12 @@ namespace TouchTypingStudio
             return LibraryCard(panel);
         }
 
-        private FrameworkElement BuildProgress()
+        private void AddTypingArchive(Panel page)
         {
-            var page = LibraryPage("Прогресс", "Результаты уже завершённых занятий");
-            var attempts = library.Items("skills").Where(item =>
-            {
-                var score = item.D("score");
-                return score.I("count") > 0 || score.I("substituteCount") > 0;
-            }).ToArray();
-            var metrics = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 10) };
-            metrics.Children.Add(LibraryMetric("Навыки в практике", attempts.Length));
-            metrics.Children.Add(LibraryMetric("Исходные попытки", attempts.Sum(item => item.D("score").I("count"))));
-            metrics.Children.Add(LibraryMetric("Зачтено заменой", attempts.Sum(item => item.D("score").I("substituteCorrect"))));
-            page.Children.Add(metrics);
-
-            var live = Stack();
-            live.Children.Add(Label("Live", 18, Ink, true));
-            foreach (var skill in library.Items("liveSkills"))
-            {
-                live.Children.Add(Label(skill.S("title") + (skill.B("confirmed") ? "  ✓" : ""), 14, Ink, true));
-                live.Children.Add(LibraryNote(skill.N("accuracy").ToString("0.#") + "% · " + skill.I("milliseconds") + " мс · самостоятельно " + skill.I("independent") + " · с подсказкой " + skill.I("hints")));
-            }
-            if (attempts.Length == 0) live.Children.Add(LibraryNote("Здесь появятся результаты после первой попытки."));
-            foreach (var attempted in attempts.OrderBy(item => item.D("score").N("accuracy")).ThenBy(item => item.D("skill").S("title")))
-            {
-                var skill = attempted.D("skill");
-                var score = attempted.D("score");
-                string id = skill.S("id");
-                int exact = score.I("count"), substitute = score.I("substituteCount");
-                var line = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-                if (!skill.B("hidden"))
-                {
-                    var repeat = ActionButton("Повторить", delegate { OpenLiveSkill(id); });
-                    repeat.ToolTip = "Повторить «" + skill.S("title") + "»";
-                    DockPanel.SetDock(repeat, Dock.Right);
-                    line.Children.Add(repeat);
-                }
-                var marks = Stack();
-                marks.Children.Add(Label(skill.S("title"), 14, Ink, true));
-                if (exact > 0)
-                {
-                    string accuracy = score.N("accuracy").ToString("0.#", CultureInfo.CurrentCulture);
-                    string original = string.Format(CultureInfo.CurrentCulture, "Исходное: {0}/{1} · {2}%",
-                        score.I("correct"), exact, accuracy);
-                    if (score.I("median") > 0) original += " · " + score.I("median") + " мс";
-                    marks.Children.Add(Label(original, 12, Dim));
-                }
-                if (substitute > 0)
-                    marks.Children.Add(Label("Учебная замена: " + score.I("substituteCorrect") + "/" + substitute, 12, Dim));
-                line.Children.Add(marks);
-                live.Children.Add(line);
-            }
-            page.Children.Add(LibraryCard(live));
-
-            var typing = Stack();
-            typing.Children.Add(Label("Печать", 18, Ink, true));
             var history = library.Items("typingHistory").ToArray();
-            if (history.Length == 0) typing.Children.Add(LibraryNote("Здесь сохраняются занятия печатью."));
+            if (history.Length == 0) return;
+            var typing = Stack();
+            typing.Children.Add(Label("Результаты печати", 18, Ink, true));
             foreach (var item in history)
             {
                 DateTime date;
@@ -513,7 +462,6 @@ namespace TouchTypingStudio
                 typing.Children.Add(row);
             }
             page.Children.Add(LibraryCard(typing));
-            return LibraryViewport(page);
         }
 
         private bool ConfirmRemoval(string prompt)
@@ -566,16 +514,6 @@ namespace TouchTypingStudio
                 Child = child, Background = Card, BorderBrush = Edge, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(2), Padding = new Thickness(15), Margin = new Thickness(0, 0, 0, 10)
             };
-        }
-
-        private Border LibraryMetric(string caption, int count)
-        {
-            var body = Stack();
-            body.Children.Add(Label(caption, 12, Dim));
-            body.Children.Add(Label(count.ToString(CultureInfo.CurrentCulture), 23, Ink, true));
-            var frame = LibraryCard(body);
-            frame.Margin = new Thickness(0, 0, 8, 0);
-            return frame;
         }
 
         private static Grid LibraryPair(FrameworkElement left, FrameworkElement right)

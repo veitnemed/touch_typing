@@ -28,7 +28,6 @@ namespace TouchTypingStudio
         private const string HistoryPage = "Мои занятия";
         private const string CirclePage = "Мой круг";
         private const string EditorPage = "Редактор";
-        private const string ProgressPage = "Прогресс";
         private const string SettingsPage = "Настройки";
 
         private static readonly Brush Ink = LiveArcadeStyle.Ink;
@@ -166,6 +165,8 @@ namespace TouchTypingStudio
             {
                 StopLabCapture();
                 StopSystemTypingCapture();
+                foreach (var pool in voices.Values)
+                    foreach (var player in pool) player.Close();
                 DismissTypingRecovery();
                 timer.Stop();
                 ComponentDispatcher.ThreadFilterMessage -= FilterTypingPhysical;
@@ -373,27 +374,11 @@ namespace TouchTypingStudio
                 case TypingPage: center.Content = BuildTyping(); break;
                 case HotkeysPage: center.Content = BuildShortcutCatalog(); break;
                 case EditorPage: center.Content = BuildEditor(); break;
-                case ProgressPage: center.Content = BuildProgress(); break;
                 case SettingsPage: beginControl = null; center.Content = BuildStudioSettings(); break;
                 case HistoryPage: beginControl = null; center.Content = BuildTrainingHistory(); break;
                 case CirclePage: beginControl = null; center.Content = BuildPersonalCircle(); break;
                 default: beginControl = null; center.Content = BuildReferenceHome(); break;
             }
-        }
-
-        private bool repeatingOneShortcut;
-
-        private void OpenLiveSkill(string id)
-        {
-            var skill = library.Items("skills").Select(entry => entry.D("skill")).FirstOrDefault(entry => entry.S("id") == id);
-            shortcutTab = ShortcutTab.Commands;
-            selectedGroup = skill == null ? "" : skill.S("group");
-            selectedSkill = id;
-            selectedLiveKind = 0;
-            repeatingOneShortcut = true;
-            try { ShowPage(HotkeysPage); }
-            finally { repeatingOneShortcut = false; }
-            if (beginControl != null) beginControl.Focus();
         }
 
         private void OpenTypingSet(string id)
@@ -418,8 +403,7 @@ namespace TouchTypingStudio
                 try
                 {
                     foreach (var pair in controls)
-                        pair.Value.SelectedIndex = scope == "shortcuts" && repeatingOneShortcut && pair.Key == "variant"
-                            ? 0 : options.I(pair.Key);
+                        pair.Value.SelectedIndex = options.I(pair.Key);
                 }
                 finally { changing = false; }
             };
@@ -799,7 +783,7 @@ namespace TouchTypingStudio
         private void StartSession(Data data)
         {
             bool typing = page == TypingPage;
-            if (typing) ResetTypingEffectAudio();
+            ResetTypingEffectAudio();
             focusPauseSession = null;
             active = true;
             paused = false;
@@ -968,7 +952,7 @@ namespace TouchTypingStudio
             }
             foreach (var button in new[] { keyboardControl, handsControl, mistakeControl })
                 aids.Children.Add(button);
-            if (typing) aids.Children.Add(BuildTypingErrorPauseControl());
+            if (typing && !data.B("isExam")) aids.Children.Add(BuildTypingErrorPauseControl());
             if (!data.B("isExam")) bottomRows.Children.Add(aids);
             if (typing) bottomRows.Children.Add(operations);
             keyHints = Label("", 12, Dim);
@@ -1129,7 +1113,8 @@ namespace TouchTypingStudio
             double fraction = finite ? (double)done / Math.Max(1, total) :
                 timeLimit > 0 ? (double)state.I("seconds") / timeLimit : (done % 40) / 40.0;
             int mistakes = hotkeys ? state.D("score").I("count") - state.D("score").I("correct") : state.I("errors");
-            if (!hotkeys) UpdateTypingEffectAudio(done, mistakes, paused);
+            if (!hotkeys) tape.Accent = LiveArcadeStyle.Accent(fraction);
+            UpdateTypingEffectAudio(done, mistakes, paused);
             bool suppressEffects = paused || !TypingVisualEffectsEnabled;
             bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects);
             wallpaper.SetMotion(!hotkeys && !suppressEffects);
@@ -1417,6 +1402,7 @@ namespace TouchTypingStudio
             DismissPracticePause();
             DismissTypingRecovery();
             typingRecoveryAnchor = null;
+            durationPicker = null;
             practicePulse = null;
             practiceBody = null;
             practiceSurface = null;
@@ -1532,6 +1518,13 @@ namespace TouchTypingStudio
             metrics.Children.Add(ReferenceResultMetric("speed", "Скорость", Format(speed), shortcuts ? "д/мин" : "зн/мин"));
             metrics.Children.Add(ReferenceResultMetric("accuracy", "Точность", shortcuts ? Format(score.N("accuracy")) + "%" : score.S("accuracyLabel"), ""));
             card.Children.Add(metrics);
+            if (!shortcuts && misses > 0) card.Children.Add(ResultErrorBars(score, misses));
+            else if (!shortcuts && count > 0 && score.B("finished"))
+            {
+                var clean = ReferenceLabel("Ни одной ошибки", 15, ReferenceAccent, true);
+                clean.Margin = new Thickness(0, 0, 0, 10);
+                card.Children.Add(clean);
+            }
             var details = new Expander { Header = ReferenceLabel("Разбор попытки", 15, ReferenceText, true),
                 Foreground = ReferenceText, Focusable = true };
             referenceErrorReview = details;
@@ -1549,14 +1542,20 @@ namespace TouchTypingStudio
             var reviewFrame = ReferenceLessonPanel(details, new Thickness(10), 10);
             reviewFrame.Margin = new Thickness(0, 0, 0, 14);
             card.Children.Add(reviewFrame);
-            bool corrected = score.B("isReview") || score.B("isHistory"), offered = score.B("reviewAvailable");
+            bool corrected = score.B("isReview") || score.B("isHistory");
+            string nextRound = score.S("nextReviewId");
+            bool followUp = nextRound.Length > 0, offered = followUp || score.B("reviewAvailable");
             Button corrective = null;
             if (offered)
             {
-                string sourceId = score.S("attemptId");
-                corrective = ReferenceResultAction("Работа над ошибками", delegate { StartMistakeReview(sourceId, score.B("reviewRequiresCapture")); }, "TypingStartReview", 2);
+                string sourceId = followUp ? nextRound : score.S("attemptId");
+                string caption = followUp ? score.S("nextReviewCaption") : "Работа над ошибками";
+                corrective = ReferenceResultAction(caption, delegate {
+                    StartMistakeReview(sourceId, score.B(followUp ? "nextReviewRequiresCapture" : "reviewRequiresCapture"));
+                }, followUp ? "TypingNextReview" : "TypingStartReview", 2);
                 corrective.Margin = new Thickness(0, 0, 0, 8);
-                corrective.ToolTip = "Короткая практика только по промахам этой попытки";
+                corrective.ToolTip = followUp ? "Половина объёма первого раунда. В первую очередь повторяются трудные символы." :
+                    "Короткая практика только по промахам этой попытки";
                 card.Children.Add(corrective);
             }
             var actions = new UniformGrid { Columns = corrected ? 2 : 3, Margin = new Thickness(0, 0, -8, 0) };
@@ -1575,9 +1574,11 @@ namespace TouchTypingStudio
                 repeat = ReferenceResultAction("Начать сначала", restart, prefix + "Repeat", offered ? 0 : 2);
                 actions.Children.Add(repeat);
             }
-            actions.Children.Add(ReferenceResultAction("К прогрессу", delegate { ShowPage(ProgressPage); }, prefix + "Progress", 1));
+            if (!InHistoryReplay)
+                actions.Children.Add(ReferenceResultAction(HistoryPage, delegate { ShowPage(HistoryPage); }, prefix + "History", 1));
+            actions.Columns = actions.Children.Count;
             card.Children.Add(actions);
-            var primary = corrective ?? repeat ?? choose;
+            var primary = followUp ? choose : corrective ?? repeat ?? choose;
             beginControl = primary;
             var scroll = new ScrollViewer { Content = ReferenceLessonPanel(card, new Thickness(20), 17),
                 MaxWidth = 735, Margin = new Thickness(16), VerticalAlignment = VerticalAlignment.Center,
@@ -1588,6 +1589,57 @@ namespace TouchTypingStudio
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, root)) primary.Focus(); }));
             return root;
+        }
+
+        private static FrameworkElement ResultErrorBars(Data score, int total)
+        {
+            var rows = score.Items("errorBars").ToArray();
+            var content = Stack();
+            var header = new DockPanel();
+            var denominator = ReferenceLabel("Всего ошибок: " + total, 12, ReferenceMuted, false);
+            DockPanel.SetDock(denominator, Dock.Right);
+            header.Children.Add(denominator);
+            var chartTitle = ReferenceLabel("Доля ошибок по символам", 16, ReferenceText, true);
+            AutomationProperties.SetAutomationId(chartTitle, "TypingErrorBars");
+            AutomationProperties.SetHelpText(chartTitle, string.Join("; ", rows.Select(row => row.S("symbol") + " " + row.S("label"))));
+            header.Children.Add(chartTitle);
+            content.Children.Add(header);
+            if (rows.Length == 0)
+                content.Children.Add(ReferenceLabel("Разбивка по символам не сохранилась.", 13, ReferenceMuted, false));
+            else
+            {
+                // Use one scale for the whole plot so close percentages remain distinguishable.
+                double maxShare = rows.Max(row => row.N("share"));
+                var plot = new UniformGrid { Rows = 1, Margin = new Thickness(0, 7, 0, 0) };
+                foreach (var row in rows)
+                {
+                    var column = Stack();
+                    var label = ReferenceLabel(row.S("label"), 15, ReferenceText, true);
+                    label.TextAlignment = TextAlignment.Center;
+                    var track = new Grid { Height = 76 };
+                    var stack = Stack();
+                    stack.VerticalAlignment = VerticalAlignment.Bottom;
+                    label.Margin = new Thickness(0, 0, 0, 2);
+                    stack.Children.Add(label);
+                    stack.Children.Add(new Border { Width = 42, Height = Math.Max(1, 50 * row.N("share") / maxShare),
+                        Background = ReferenceAccent, CornerRadius = new CornerRadius(4, 4, 0, 0) });
+                    track.Children.Add(stack);
+                    column.Children.Add(track);
+                    column.Children.Add(new Border { Height = 1, Background = ReferenceEdge, Margin = new Thickness(0, 0, 0, 3) });
+                    var symbol = ReferenceLabel(row.S("symbol"), 14, ReferenceText, true);
+                    symbol.TextWrapping = TextWrapping.NoWrap;
+                    symbol.TextTrimming = TextTrimming.CharacterEllipsis;
+                    symbol.TextAlignment = TextAlignment.Center;
+                    column.Children.Add(symbol);
+                    column.ToolTip = row.S("symbol") + " · " + row.I("count") + " из " + total + " · " + row.S("label");
+                    AutomationProperties.SetName(column, (string)column.ToolTip);
+                    plot.Children.Add(column);
+                }
+                content.Children.Add(plot);
+            }
+            var frame = ReferenceLessonPanel(content, new Thickness(12, 9, 12, 9), 9);
+            frame.Margin = new Thickness(0, 0, 0, 10);
+            return frame;
         }
 
         private static BitmapSource ResultIcon(string name)
@@ -1639,6 +1691,11 @@ namespace TouchTypingStudio
         private void OnKeyDown(object sender, KeyEventArgs e)
         {
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (durationPicker != null)
+            {
+                if (input == Key.Escape) { e.Handled = true; CloseDurationPicker(); }
+                return;
+            }
             if (!active)
             {
                 if (page == ConfigurePage && Keyboard.Modifiers == ModifierKeys.None && input == Key.F5 &&
@@ -1657,7 +1714,7 @@ namespace TouchTypingStudio
                 {
                     e.Handled = true;
                     if (input == Key.D6) OpenHotkeys();
-                    else ShowPage(new[] { LivePage, TypingPage, EditorPage, ProgressPage, HistoryPage }[input - Key.D1]);
+                    else ShowPage(new[] { LivePage, TypingPage, EditorPage, HistoryPage, HistoryPage }[input - Key.D1]);
                 }
                 else if (Keyboard.Modifiers == ModifierKeys.None && (input == Key.F5 ||
                     (input == Key.Space && !(Keyboard.FocusedElement is ComboBox) && !(Keyboard.FocusedElement is TextBoxBase) &&
@@ -1757,6 +1814,7 @@ namespace TouchTypingStudio
         {
             if (!active) return;
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (durationPicker != null) return;
             if (practicePause != null)
             {
                 e.Handled = true;

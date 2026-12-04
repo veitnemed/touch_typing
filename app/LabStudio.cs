@@ -130,7 +130,7 @@ namespace TouchTypingStudio
             labMode = guide == 1 ? "drill" : "sandbox";
             string mission = options.S("mission");
             StartLabAttempt(mission, mission.Length == 0 ? "course" : "mission", !options.B("configured"),
-                actionOverride: LabActionLimits[options.I("length", 2)], timeOverride: LabTimeLimits[options.I("timer")],
+                actionOverride: LabActionLimits[options.I("length")], timeOverride: LabTimeLimits[options.I("timer")],
                 adaptiveGuide: guide == 2);
         }
 
@@ -168,6 +168,7 @@ namespace TouchTypingStudio
             if (routeKind.Length > 0) fields.AddRange(new object[] { "routeKind", routeKind });
             if (examMode) fields.AddRange(new object[] { "examMode", true });
             if (adaptiveGuide) fields.AddRange(new object[] { "adaptiveGuide", true });
+            if (!examMode && (adaptiveGuide || routeKind == "circle" || routeKind == "recorded-loop")) fields.AddRange(new object[] { "learningCycle", true });
             if (!defaultBudget) fields.AddRange(new object[] { "seconds", seconds, "actionLimit", actions });
             int seed;
             if (verifyMode && int.TryParse(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_SEED"), out seed))
@@ -192,6 +193,7 @@ namespace TouchTypingStudio
             paused = true;
             pressed.Clear();
             UpdateHeader();
+            ResetTypingEffectAudio();
             center.Content = lastLabRouteKind == "exam" ? BuildLiveExamSession(initial) : MakeReferenceLesson();
             ((FrameworkElement)center.Content).Focus();
             labNativeLayoutGeneration++;

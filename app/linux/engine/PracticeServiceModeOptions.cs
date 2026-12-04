@@ -35,7 +35,7 @@ internal sealed partial class PracticeService
 
         PracticeModeOptions Find(StudioProfile p) => p.ModeOptions?.Find(o => o?.Scope == scope && o.Mode == mode);
         var defaults = new PracticeModeOptions { Scope = scope, Mode = mode, Mission = "" };
-        if (scope == "live") { defaults.Length = 2; defaults.Variant = 2; }
+        if (scope == "live") defaults.Variant = 2;
 
         if (level.HasValue || length.HasValue || timer.HasValue || variant.HasValue || mission != null)
         {

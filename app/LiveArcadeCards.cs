@@ -45,18 +45,18 @@ namespace TouchTypingStudio
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         }
 
-        private static DockPanel ArcadeCardHeader(string title, string icon, Brush color = null)
+        private static DockPanel ArcadeCardHeader(string title, string icon, Brush color = null, bool large = false)
         {
             var row = new DockPanel();
             var badge = new Border
             {
-                Width = 32, Height = 32, CornerRadius = new CornerRadius(7), Background = ReferenceField,
+                Width = large ? 42 : 32, Height = large ? 42 : 32, CornerRadius = new CornerRadius(7), Background = ReferenceField,
                 Margin = new Thickness(0, 0, 10, 0),
-                Child = ReferenceIcon(icon, 19, color: color ?? ReferenceMuted)
+                Child = ReferenceIcon(icon, large ? 29 : 19, color: color ?? ReferenceMuted)
             };
             DockPanel.SetDock(badge, Dock.Left);
             row.Children.Add(badge);
-            var label = ReferenceLabel(title, 17, ReferenceText, true);
+            var label = ReferenceLabel(title, large ? 21 : 17, ReferenceText, true);
             label.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(label);
             return row;

@@ -25,37 +25,73 @@ namespace TouchTypingStudio
         private int TypingErrorPauseSeconds { get { return library.I("typingErrorPauseSeconds", StudioProfile.DefaultTypingErrorPauseSeconds); } }
         private int TypingErrorPauseMax { get { return library.I("maxTypingErrorPauseSeconds", StudioProfile.MaxTypingErrorPauseSeconds); } }
 
+        private Border durationPicker;
+
         private Button BuildTypingErrorPauseControl()
         {
             var button = TypingControl("", "dumbbell", null, PracticeWhite);
             AutomationProperties.SetAutomationId(button, "TypingErrorPauseControl");
-            var menu = StudioMenu(button);
-            button.ContextMenu = menu;
             Action refresh = delegate
             {
-                int seconds = TypingErrorPauseSeconds;
-                string duration = seconds == 0 ? "выкл." : seconds + " с";
-                SetTypingControlCaption(button, seconds + " с", "dumbbell");
+                string duration = TypingErrorPauseSeconds == 0 ? "выкл." : TypingErrorPauseSeconds + " с";
+                SetTypingControlCaption(button, duration, "dumbbell");
                 button.ToolTip = "Пауза после ошибки · " + duration;
                 AutomationProperties.SetName(button, "Усложнение. " + button.ToolTip);
             };
-            menu.Closed += delegate { if (active && !paused && practiceBody != null) practiceBody.Focus(); };
             button.Click += delegate
             {
-                menu.Items.Clear();
-                for (int seconds = 0; seconds <= TypingErrorPauseMax; seconds++)
+                if (!active || paused || durationPicker != null) return;
+                if (!Request("practice-hold", "scope", "typing").Exists) return;
+                if (systemTypingCapture != null) systemTypingCapture.Suspend();
+                paused = true;
+                pressed.Clear();
+                DismissTypingRecovery();
+                var options = new WrapPanel { MaxWidth = 350 };
+                Button selected = null;
+                for (int i = 0; i <= TypingErrorPauseMax; i++)
                 {
-                    int duration = seconds;
-                    string label = duration == 0 ? "Выключить усложнение" : duration + " с";
-                    var item = new MenuItem { Header = label,
-                        InputGestureText = duration == TypingErrorPauseSeconds ? "✓" : "" };
-                    item.Click += delegate { SaveTypingErrorPause(duration); refresh(); };
-                    menu.Items.Add(item);
+                    int seconds = i;
+                    var choice = ActionButton(i == 0 ? "Выключить" : i + " с", delegate
+                    {
+                        SaveTypingErrorPause(seconds);
+                        refresh();
+                        CloseDurationPicker();
+                    });
+                    choice.Margin = new Thickness(3);
+                    AutomationProperties.SetAutomationId(choice, "TypingDuration-" + i);
+                    if (i == TypingErrorPauseSeconds) { choice.BorderBrush = ReferenceAccent; selected = choice; }
+                    options.Children.Add(choice);
                 }
-                menu.IsOpen = true;
+                var content = Stack();
+                content.Children.Add(ReferenceLabel("Пауза после ошибки", 20, ReferenceText, true));
+                content.Children.Add(options);
+                var cancel = ActionButton("Отмена", CloseDurationPicker);
+                cancel.HorizontalAlignment = HorizontalAlignment.Right;
+                content.Children.Add(cancel);
+                durationPicker = new Border { Background = PauseWash, Child = new Border
+                {
+                    Child = content, Padding = new Thickness(18), CornerRadius = new CornerRadius(8),
+                    Background = ReferencePanel, BorderBrush = ReferenceAccent, BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                }};
+                System.Windows.Input.KeyboardNavigation.SetTabNavigation(durationPicker, System.Windows.Input.KeyboardNavigationMode.Cycle);
+                practiceBody.IsEnabled = false;
+                practiceSurface.Children.Add(durationPicker);
+                (selected ?? cancel).Focus();
             };
             refresh();
             return button;
+        }
+
+        private void CloseDurationPicker()
+        {
+            if (durationPicker == null) return;
+            practiceSurface.Children.Remove(durationPicker);
+            durationPicker = null;
+            practiceBody.IsEnabled = true;
+            TogglePause();
+            if (paused) ShowPracticePause();
+            else practiceBody.Focus();
         }
 
         private void SaveTypingErrorPause(int seconds)

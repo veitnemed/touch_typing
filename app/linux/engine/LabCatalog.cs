@@ -7,6 +7,7 @@ namespace TouchTypingStudio;
 internal sealed record LabTask(string Id, string Title, string Keys, string Hint, string Text = "", string Action = "", int Level = 0, string TargetPath = null)
 {
     internal (string File, string Line)? Replacement { get; init; }
+    internal string LearningKey(string environment, string app) => string.Join("/", environment, app, Id, Keys);
     internal object Snapshot(string physicalKeys = null) => new { Id, Title, Keys, physicalKeys = physicalKeys ?? Keys, Hint, Text };
 }
 
@@ -150,9 +151,20 @@ internal static partial class LabCatalog
     internal static IEnumerable<string> VisibleApps(string environment) =>
         Apps.Where(app => app != (environment == "windows" ? "ubuntu" : "windows"));
 
-    internal static object Catalog(IEnumerable<LiveDraft> drafts, IEnumerable<ShortcutAttempt> history, string layout,
-        bool neutralProject = false, string environment = "ubuntu", IEnumerable<LabSessionRecord> sessions = null)
+    private static IEnumerable<LabTask> CatalogTasks(string app, string environment)
     {
+        if (app == "windows" || app == "workday" && environment == "windows")
+            return WindowsTasks.Concat(Shortcuts.Where(task => FilesIds.Contains(task.Id)))
+                .Select(task => task.Id == "file-search-open" ? task with { Keys = "Ctrl+E" } : task);
+        return Shortcuts.Where(task => InApp(task, app) && task.Id != "file-search-win-alias")
+            .Concat(app == "code" ? LiveCourse.NotebookActions : []);
+    }
+
+    internal static object Catalog(IEnumerable<LiveDraft> drafts, IEnumerable<ShortcutAttempt> history, string layout,
+        bool neutralProject = false, string environment = "ubuntu", IEnumerable<LabSessionRecord> sessions = null,
+        IEnumerable<string> learnedSkills = null)
+    {
+        var learned = new HashSet<string>(learnedSkills ?? [], StringComparer.Ordinal);
         var draftRows = (drafts ?? []).Select(d => d.App is "ubuntu" or "windows" or "workday" or "terminal"
             ? (object)new { d.App, d.Level, d.Mission, d.Guidance, d.AdaptiveGuide, desktopProfile = LabScene.DesktopEnvironment(d.DesktopEnvironment) }
             : new { d.App, d.Level, d.Mission, d.Guidance, d.AdaptiveGuide });
@@ -187,12 +199,9 @@ internal static partial class LabCatalog
                     "terminal" => "terminal-search",
                     _ => environment == "windows" ? "win-switch" : "switch-next"
                 },
-                shortcuts = app == "windows" || app == "workday" && environment == "windows"
-                    ? WindowsTasks.Concat(Shortcuts.Where(task => FilesIds.Contains(task.Id)))
-                        .Select(task => (task.Id == "file-search-open" ? task with { Keys = "Ctrl+E" } : task).Snapshot())
-                    : Shortcuts.Where(task => InApp(task, app))
-                        .Where(task => task.Id != "file-search-win-alias")
-                        .Concat(app == "code" ? LiveCourse.NotebookActions : []).Select(task => task.Snapshot())
+                learnedShortcutIds = CatalogTasks(app, environment).Where(task => learned.Contains(task.LearningKey(environment, app)))
+                    .Select(task => task.Id).Distinct(),
+                shortcuts = CatalogTasks(app, environment).Select(task => task.Snapshot())
             }),
             missions = (neutralProject ? NeutralProject.MissionCatalog : LiveCourse.Missions)
                 .Where(m => LabScene.MissionEnvironment(m) is null || LabScene.MissionEnvironment(m) == environment)

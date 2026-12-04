@@ -83,6 +83,13 @@ class RecordedPracticeWindow(JourneyWindow):
                 yield
             assert lab.state["solved"] == solved + 1 and lab.state["errors"] == 0, (
                 task["id"], task["keys"], lab.state["status"], lab.state["errors"], stages)
+            # Rehearsals use their own isolated pre-action scenes. Verify the
+            # authored recording in its real workspace when the review returns.
+            while lab.state.get("reviewingExample"):
+                assert not lab.state["showGuide"] and lab.state["guide"] is None
+                previous = lab.state["solved"]
+                yield from self.advance_recorded(lab, lab.state["task"])
+                assert lab.state["solved"] == previous + 1 and lab.state["errors"] == 0
             assert self.workspace(lab) == layout, (self.workspace(lab), layout, task["id"])
             scene = lab.state["scene"]
             window = self.active(lab)

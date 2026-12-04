@@ -149,7 +149,7 @@ class LiveRoutePolicyTests(unittest.TestCase):
             with self.subTest(desktop=desktop):
                 self.run_profile(check, desktop)
 
-    def test_normal_chrome_level_zero_reaches_tab_review_without_custom_limits_or_selector(self):
+    def test_chrome_level_zero_reaches_tab_review_with_selected_40_action_limit(self):
         old_basics = {"chrome-reader", "chrome-sources", "chrome-return", "chrome-report",
             "chrome-docs-reference", "chrome-download-verify", "chrome-search-clone", "chrome-project-file-inbox"}
         for desktop in ("ubuntu", "windows"):
@@ -160,7 +160,7 @@ class LiveRoutePolicyTests(unittest.TestCase):
                     self.assertEqual((missions[TAB_REVIEW_BASICS]["level"], missions[TAB_REVIEW]["level"]), (0, 1))
                     encountered = []
                     for session in range(1, 7):
-                        s = begin(e, "chrome", desktop=desktop, adaptiveGuide=True)
+                        s = begin(e, "chrome", desktop=desktop, adaptiveGuide=True, actionLimit=40)
                         self.assertEqual((s["level"], s["routeKind"], s["actionLimit"], s["timeLimit"]), (0, "course", 40, 0))
                         self.assertNotIn(s["mission"], TAB_REVIEWS)
                         if session == 1:
@@ -215,7 +215,7 @@ class LiveRoutePolicyTests(unittest.TestCase):
                             limits = {} if level == 0 else {"actionLimit": 100}
                             s = begin(e, app, level, desktop, **limits)
                             self.assertEqual((s["mission"], s["routeKind"], s["timeLimit"], s["actionLimit"]),
-                                             (first, "course", 0, limits.get("actionLimit", 40)))
+                                             (first, "course", 0, limits.get("actionLimit", 0)))
                             start_length = s["scenarioLength"]
                             if app == "terminal":
                                 ids |= {m["id"] for m in catalog["missions"] if m["app"] == "terminal"
@@ -294,7 +294,7 @@ class LiveRoutePolicyTests(unittest.TestCase):
                         self.assertTrue(e.call("lab-stop")["saved"])
                         fresh = begin(e, app, desktop=profile)
                         self.assertNotEqual(fresh["mission"], old)
-                        self.assertEqual((fresh["solved"], fresh["actionLimit"]), (0, 40))
+                        self.assertEqual((fresh["solved"], fresh["actionLimit"]), (0, 0))
                         self.assertFalse(fresh["mission"].startswith(("code-notebook-", "code-project-file-", "terminal-essentials-")))
                         advance(e, fresh)
                         self.assertTrue(e.call("lab-stop")["saved"])

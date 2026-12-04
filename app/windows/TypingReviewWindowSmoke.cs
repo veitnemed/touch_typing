@@ -97,6 +97,7 @@ internal static partial class LiveUiSmoke
             EnterReviewedText(text, 8, 391, 391);
             Until(delegate { return Visible("PracticeResult") && Visible("TypingStartReview"); }, "below 98 percent review offer", 20000);
             Check(Name("ResultMetric-accuracy").Contains("97,99%"), "actual visible accuracy stays below 98 percent");
+            Check(Visible("TypingErrorBars"), "shares of this attempt's errors are visible on the result");
             CaptureReferenceFrame("review-wpf-01-source-result");
             Find("TypingStartReview").SetFocus();
             Key("Enter");
@@ -125,16 +126,22 @@ internal static partial class LiveUiSmoke
             WaitForTypingRecovery();
             FollowCorrectionRibbon(0, total, total);
             Until(delegate { return Visible("PracticeResult"); }, "normal final result", 15000);
-            Check(!Visible("TypingStartReview") && !Visible("TypingRepeat"), "No duplicate or chained review on its result");
+            Check(Visible("TypingNextReview") && !Visible("TypingStartReview") && !Visible("TypingRepeat"), "Optional half-length round follows the first review");
             CaptureReferenceFrame("review-wpf-04-done");
-            Invoke("TypingProgress");
+            Invoke("TypingHistory");
             var archive = Find("TypingHistoryResult_review/" + id);
             ((InvokePattern)archive.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
             Until(delegate { return Visible("PracticeResult"); }, "reopened historical correction");
-            Check(!Visible("TypingStartReview") && !Visible("TypingRepeat"),
-                "Correction history is read-only, not a repeat trigger");
+            Check(Visible("TypingNextReview") && !Visible("TypingStartReview") && !Visible("TypingRepeat"),
+                "Correction history preserves the offer for round two");
             CaptureReferenceFrame("review-wpf-05-archived");
-            Invoke("TypingProgress");
+            Invoke("TypingNextReview");
+            int half = (total + 1) / 2;
+            Until(delegate { return Visible("TypingCount") && Name("TypingCount") == "0/" + half; }, "focused round is half-length");
+            FollowCorrectionRibbon(0, half, half);
+            Until(delegate { return Visible("PracticeResult"); }, "second round completes");
+            Check(!Visible("TypingNextReview") && !Visible("TypingRepeat"), "two rounds exhaust this correction");
+            Invoke("TypingHistory");
             var original = Find("TypingHistoryResult_" + id);
             ((InvokePattern)original.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
             Until(delegate { return Visible("PracticeResult"); }, "reopened historical source result");

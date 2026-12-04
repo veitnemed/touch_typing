@@ -148,7 +148,7 @@ class ArcadeFeedback(Gtk.Widget):
 
     TONES = (PHASE_COLORS, DAY_PHASE_COLORS)
 
-    def __init__(self, *, bezel=False, comic_chords=False, desk=False):
+    def __init__(self, *, bezel=False, comic_chords=False, desk=False, edges_only=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
         self.set_can_target(False)
         self.set_focusable(False)
@@ -156,6 +156,7 @@ class ArcadeFeedback(Gtk.Widget):
         self.set_halign(Gtk.Align.FILL)
         self.set_valign(Gtk.Align.FILL)
         self.connect("unmap", lambda *_: self.reset())
+        self.edges_only = edges_only
         self.bezel = bezel
         self.comic_chords = comic_chords
         self.desk = desk
@@ -252,6 +253,10 @@ class ArcadeFeedback(Gtk.Widget):
         for kind, _tone, serial, start, duration, moving in self.events:
             progress = min(1.0, (now - start) / duration) if moving and motion_allowed else 0.0
             ink_hex = ("#b62d50" if self.light else "#ff636e") if kind == "miss" else tones[self.tone]
+            if moving and motion_allowed:
+                self.draw_edge_trails(snapshot, width, height, ink_hex, serial, progress, kind)
+            if self.edges_only:
+                continue
             cx, cy = width * .5, height * (.78 if not self.bezel else .54)
             radius = min(width * .36, 120 + progress * width * .22)
             snapshot.push_opacity((.18 if kind in ("milestone", "comic") else .10) * (1 - progress))
@@ -278,6 +283,36 @@ class ArcadeFeedback(Gtk.Widget):
                 x = cx + math.cos(angle) * spread * 1.75
                 y = cy - math.sin(angle) * spread * .42
                 pixel_rect(snapshot, ink, x, y, 4, 2)
+
+    def draw_edge_trails(self, snapshot, width, height, tint, serial, progress, kind):
+        ctx = snapshot.append_cairo(Graphene.Rect().init(0, 0, width, height))
+        accent = kind in ("milestone", "comic")
+        count = 12 if accent else 7
+        field = min(width * (.095 if self.edges_only else .25), 96 if self.edges_only else 240)
+        speed = progress * (2 - progress)
+        for side in range(2):
+            origin_y = height * (.54 if self.edges_only else .38 + (serial * 7 + side * 3) % 13 / 42)
+            for i in range(count):
+                seed = (serial * 19 + i * 31 + side * 47) % 97
+                angle = ((i + .5) / count - .5) * 2.5
+                reach = (.18 + .78 * speed) * (.5 + seed / 190)
+                dx, dy = math.cos(angle), math.sin(angle)
+                x = 4 + field * reach * dx
+                y = origin_y + dy * reach * min(field, height * .42)
+                if side:
+                    x, dx = width - x, -dx
+                tail = 3 + (12 if accent else 7) * (1 - progress)
+                ink = tint if i % 4 else ("#393144" if self.light else "#d7d0de")
+                color(ctx, ink, .68 * (1 - progress))
+                ctx.set_line_width(2 if i % 3 == 0 else 1)
+                ctx.move_to(x - dx * tail, y - dy * tail)
+                ctx.line_to(x, y)
+                if seed % 4 == 0:
+                    ctx.move_to(x - 3, y)
+                    ctx.line_to(x + 3, y)
+                    ctx.move_to(x, y - 3)
+                    ctx.line_to(x, y + 3)
+                ctx.stroke()
 
     def draw_desk(self, snapshot, width, height):
         left, rail, right = (arcade_icon("lesson-desk-" + name) for name in ("left", "rail", "right"))
@@ -552,6 +587,7 @@ class PracticeLine(Gtk.Widget):
         self.correct = True
         self.command = ""
         self.command_keys = ()
+        self.phase = 0
         self.placeholder = "Пробел или Enter — начать набор"
 
     def update(self, before, after, correct, command="", *, command_keys=()):
@@ -673,7 +709,9 @@ class PracticeLine(Gtk.Widget):
             if after:
                 count = len((self.command or after[0]).encode("utf-8"))
                 tone = (0x1919, 0x1010, 0x2a2a)
-                shade = "#d39aff" if self.correct else "#ff8797"
+                shade = (DAY_PHASE_COLORS if light else PHASE_COLORS)[self.phase] if self.correct else "#ff8797"
+                if light and self.correct:
+                    tone = (0xffff, 0xffff, 0xffff)
                 fill = tuple(int(shade[index:index + 2], 16) * 257 for index in (1, 3, 5))
                 highlight = Pango.attr_background_new(*fill)
                 highlight.start_index, highlight.end_index = before_end, before_end + count

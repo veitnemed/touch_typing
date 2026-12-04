@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace TouchTypingStudio;
 
 // A correction reuses the exact mixed-input engine (including physical chords).
-// It is NOT a normal run for records, motor history, or generation of another ticket.
+// It is NOT a normal run for records, motor history, or aggregate motor statistics.
 internal sealed class TypingReviewSession
 {
     internal readonly string SourceId;
@@ -32,7 +32,7 @@ internal sealed class TypingReviewSession
         var errors = string.IsNullOrEmpty(ticket.Mistakes) ? new Dictionary<TypingAtom,int>() :
             TypingReviewPlan.Load<ReviewMiss[]>(ticket.Mistakes).ToDictionary(
                 x => new TypingAtom(x.Kind, x.Value, x.Layout), x => checked((int)x.Count));
-        Run = MixedTypingRun.FromPlan("mistake-review", "Работа над ошибками · " + ticket.Title, Deck.Units,
+        Run = MixedTypingRun.FromPlan("mistake-review", (ticket.FocusLength > 0 ? "Закрепление · " : "Работа над ошибками · ") + ticket.Title, Deck.Units,
             ticket.Position, ticket.Errors, ticket.Seconds, errors,
             errorPause: errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds, ticket.ErrorPauseUntil));
         Revision = ticket.Revision; WrittenAt = ticket.Position + ticket.Errors;
@@ -40,11 +40,12 @@ internal sealed class TypingReviewSession
         SavedErrorPause = ticket.ErrorPauseUntil;
     }
 
-    internal static object AttachOffer(object result, string attemptId, StudioProfile profile)
+    internal static object AttachOffer(object result, string attemptId, StudioProfile profile, IEnumerable<ReviewMiss> entries, bool windows)
     {
         if (result == null) return null;
         var payload = JsonSerializer.SerializeToNode(result, Program.Json).AsObject();
         var state = payload["state"].AsObject();
+        state["errorBars"] = JsonSerializer.SerializeToNode(TypingReviewLedger.ErrorBars(entries, state["errors"].GetValue<long>(), windows), Program.Json);
         state["attemptId"] = attemptId; state["isReview"] = false;
         var ticket = TypingReviewLedger.Find(profile, attemptId);
         state["reviewAvailable"] = ticket is { Completed: false };
@@ -67,5 +68,15 @@ internal sealed class TypingReviewSession
         return state;
     }
 
-    internal object Result(string layout) => new { state = State(layout), series = Array.Empty<object>() };
+    internal object Result(string layout, TypingReviewTicket next)
+    {
+        var state = (JsonObject)State(layout);
+        state["errorBars"] = JsonSerializer.SerializeToNode(TypingReviewLedger.ErrorBars(
+            PracticeService.ReviewMisses(Run.Mistakes), Run.Errors, Run.WindowsLabels), Program.Json);
+        state["nextReviewId"] = next?.SourceId;
+        state["nextReviewCaption"] = next == null ? null : TypingReviewLedger.FocusCaption(next.FocusLength);
+        state["nextReviewLength"] = next?.FocusLength;
+        state["nextReviewRequiresCapture"] = next?.SystemCapture;
+        return new { state, series = Array.Empty<object>() };
+    }
 }

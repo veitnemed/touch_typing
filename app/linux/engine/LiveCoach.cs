@@ -7,7 +7,7 @@ namespace TouchTypingStudio;
 internal sealed record LiveCoaching(string Stage, string Reason)
 {
     internal static readonly LiveCoaching None = new("", "");
-    internal bool Blind => Stage is "recall" or "transfer";
+    internal bool Blind => Stage is "recall" or "transfer" or LiveCoach.Consolidate or LiveCoach.Apply;
 }
 
 // History is evidence: an assisted success never stands in for remembering,
@@ -16,6 +16,7 @@ internal static class LiveCoach
 {
     private const int InterveningActions = 2;
     internal const string Practice = "practice", Recall = "recall", Transfer = "transfer";
+    internal const string Consolidate = "consolidate", Apply = "application";
 
     private static string Skill(string app, string id) => "lab/" + app + "/" + id;
 

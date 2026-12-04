@@ -256,76 +256,31 @@ namespace TouchTypingStudio
             pageContent.Children.Add(grid);
             var cards = new List<FrameworkElement>();
             var density = new List<Action<bool>>();
-            Action closePrevious = null;
             foreach (var item in classes)
             {
                 string app = item.S("id");
                 string[] shortcuts = item.Items("shortcuts").Select(x => x.S("id")).Where(x => x.Length > 0).Distinct().ToArray();
-                int completed = shortcuts.Count(id => distinctConfirmed.Contains("lab/" + app + "/" + id));
+                var learned = new HashSet<string>(item.Items("learnedShortcutIds").Select(id => id.Value()));
+                int completed = shortcuts.Count(id => learned.Contains(id) || distinctConfirmed.Contains("lab/" + app + "/" + id));
                 int percent = shortcuts.Length > 0 ? (int)Math.Round(completed * 100.0 / shortcuts.Length) : 0;
                 Action<bool> applyDensity;
                 var example = item.Items("shortcuts").FirstOrDefault(task => task.S("id") == item.S("exampleShortcutId"));
                 var card = BuildReferenceCard(item, example, percent, completed, shortcuts.Length, app == labApp, out applyDensity);
                 density.Add(applyDensity);
                 var tile = new Grid();
-                tile.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                tile.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 tile.Children.Add(card);
-                string name = "Действия · " + item.S("title");
-                var actions = new WrapPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 5, 0, 0) };
-                var more = ReferenceButton(null, 5);
-                more.Content = "⋯";
-                more.FontFamily = new FontFamily("Segoe UI Symbol");
-                more.FontSize = 17;
-                more.Foreground = ReferenceMuted;
-                more.Background = Brushes.Transparent;
-                more.BorderThickness = new Thickness(0);
-                more.HorizontalAlignment = HorizontalAlignment.Right;
-                more.VerticalAlignment = VerticalAlignment.Top;
-                more.Width = 32;
-                more.Height = 30;
-                more.Margin = new Thickness(0, 8, 8, 0);
-                more.ToolTip = name;
-                AutomationProperties.SetName(more, name);
-                AutomationProperties.SetAutomationId(more, "LiveClassActions-" + app);
-                Action close = delegate
-                {
-                    actions.Visibility = Visibility.Collapsed;
-                    AutomationProperties.SetItemStatus(more, "Свёрнуто");
-                };
-                close();
-                more.Click += delegate
-                {
-                    bool expand = actions.Visibility != Visibility.Visible;
-                    if (closePrevious != null) closePrevious();
-                    closePrevious = null;
-                    if (!expand) return;
-                    actions.Visibility = Visibility.Visible;
-                    AutomationProperties.SetItemStatus(more, "Развёрнуто");
-                    closePrevious = close;
-                };
-                tile.Children.Add(more);
-                var configure = ActionButton("Настроить", delegate { OpenLiveConfigure(app); });
-                AutomationProperties.SetName(configure, "Настроить: " + item.S("title"));
-                AutomationProperties.SetAutomationId(configure, "LiveConfigure-" + app);
-                actions.Children.Add(configure);
-                if (catalog.Items("exams").Any(exam => exam.S("app") == app))
-                {
-                    var exams = ActionButton("Экзамен", delegate { labApp = app; ShowPage(LiveExamPage); });
-                    AutomationProperties.SetName(exams, "Экзамен · " + item.S("title"));
-                    AutomationProperties.SetAutomationId(exams, "LiveExams-" + app);
-                    actions.Children.Add(exams);
-                }
-                Grid.SetRow(actions, 1);
-                tile.Children.Add(actions);
-                tile.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
-                {
-                    if (e.Key != Key.Escape || actions.Visibility != Visibility.Visible) return;
-                    e.Handled = true;
-                    close();
-                    closePrevious = null;
-                    more.Focus();
-                };
+                var settings = ReferenceButton(delegate { OpenLiveConfigure(app); }, 6);
+                settings.Content = ReferenceIcon("gear", 21, color: ReferenceAccent);
+                settings.HorizontalAlignment = HorizontalAlignment.Right;
+                settings.VerticalAlignment = VerticalAlignment.Top;
+                settings.Width = settings.Height = 34;
+                settings.Padding = new Thickness(3);
+                settings.Margin = new Thickness(0, 7, 7, 0);
+                settings.Background = ReferenceField;
+                settings.ToolTip = "Настроить занятие · " + item.S("title");
+                AutomationProperties.SetName(settings, (string)settings.ToolTip);
+                AutomationProperties.SetAutomationId(settings, "LiveConfigure-" + app);
+                tile.Children.Add(settings);
                 cards.Add(tile);
             }
 
@@ -334,7 +289,7 @@ namespace TouchTypingStudio
                 var circle = ArcadeCard(delegate { ShowPage(CirclePage); });
                 var circleDetail = ReferenceLabel("Чередуйте задания из выбранных сред.", 14, ReferenceMuted, false);
                 var circleBody = Stack();
-                circleBody.Children.Add(ArcadeCardHeader(CirclePage, "circle"));
+                circleBody.Children.Add(ArcadeCardHeader(CirclePage, "circle", large: true));
                 circleDetail.Margin = new Thickness(0, 10, 0, 0);
                 circleBody.Children.Add(circleDetail);
                 circle.Content = circleBody;
@@ -413,8 +368,8 @@ namespace TouchTypingStudio
         private Button BuildReferenceCard(Data course, Data example, int percent, int completed, int total, bool selected, out Action<bool> applyDensity)
         {
             string app = course.S("id"), title = course.S("title"), summary = course.S("description");
-            var heading = ArcadeCardHeader(title, app);
-            heading.Margin = new Thickness(0, 0, 30, 0);
+            var heading = ArcadeCardHeader(title, app, large: true);
+            heading.Margin = new Thickness(0, 0, 37, 0);
             var description = new WrapPanel();
             if (example != null)
             {
@@ -577,7 +532,10 @@ namespace TouchTypingStudio
                 case "language":
                     stroke("M 7,15 H 38 M 31,8 L 38,15 31,22 M 41,32 H 10 M 17,25 L 10,32 17,39", white, 3.2); break;
                 case "progress": stroke("M 10,40 V 29 M 22,40 V 19 M 34,40 V 7", white, 5.9); break;
-                case "gear": stroke("M24,5 V11 M24,37 V43 M5,24 H11 M37,24 H43 M11,11 L15,15 M33,33 L37,37 M11,37 L15,33 M33,15 L37,11", white, 3.2); circle(24,24,11,Ui.Brush("#9271E8")); circle(24,24,5,Ui.Brush("#342758")); break;
+                case "gear":
+                    stroke("M20,5 H28 L29,11 L33,13 L39,11 L43,18 L38,22 V26 L43,30 L39,37 L33,35 L29,37 L28,43 H20 L19,37 L15,35 L9,37 L5,30 L10,26 V22 L5,18 L9,11 L15,13 L19,11 Z", white, 3.2);
+                    stroke("M30,24 A6,6 0 1 1 18,24 A6,6 0 1 1 30,24", white, 3.2);
+                    break;
                 case "moon": fill("M 33,37 A 19,19 0 1 1 16,7 A 15,15 0 0 0 33,37 Z", LivePalette.Paint("#C4AEF7", "#455A6B")); break;
                 case "menu": stroke("M 10,13 H 38 M 10,24 H 38 M 10,35 H 38", white, 3.3); break;
                 case "minimize": stroke("M 8,26 H 39", white, 3.3); break;

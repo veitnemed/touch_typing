@@ -35,7 +35,8 @@ namespace TouchTypingStudio
         public string RouteKind;
         // Only version a scenario when its already-recorded keystrokes would change meaning.
         public string MissionRevision;
-        public bool AdaptiveGuide;
+        public bool AdaptiveGuide, LearningCycle;
+        public string[] LearningBaseline;
         public string CoachStage, CoachReason;
         // Absent in older drafts, including explicit unlimited sessions.
         public LiveDraftProgress Progress;

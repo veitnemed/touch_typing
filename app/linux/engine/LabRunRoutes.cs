@@ -15,6 +15,8 @@ internal sealed partial class LabRun
                 LiveCourse.TerminalEnvironment(m.Id) == EnvironmentProfile) &&
                 (LabScene.MissionEnvironment(m) is null || LabScene.MissionEnvironment(m) == EnvironmentProfile))
             .Select(m => App == "terminal" && IsCourse && !restoreLegacyTerminalCourse ? LiveCourse.PracticalBashRoute(m) : m).ToArray();
+        if (LearningCycle && mission != null && pending.Count == 0 && missionSkills.Count > 0 && missionSkills.All(masteredSkills.Contains))
+            RememberLearning(MissionSkill(mission.Id));
         if (CompletedRoute || explicitTransitions && !restoring && Finished)
         {
             Stop();
@@ -25,6 +27,7 @@ internal sealed partial class LabRun
             // Keep the same virtual workspace. Every lap closes its folder
             // before the next route starts at Welcome.
             RecordedLaps++;
+            missionSkills.Clear();
             mission = LiveCourse.RecordedNavigationLoop(random);
             if (!ExamMode) missionStart = Scene.Clone();
             pending = LiveCourse.Compile(mission, Scene, prepared: true, nativeEnglishInput: nativeEnglishInput);
@@ -74,6 +77,11 @@ internal sealed partial class LabRun
                 ? IsEssentials(m.Id)
                 : !m.FinishAfterRoute || (EnvironmentProfile == "windows" || JoinsTimedRotation(m.Id)) && m.Curated).ToArray();
             rotation = rotation.Where(m => m.Id != LiveCourse.RecordedNavigation).ToArray();
+            if (LearningCycle && IsCourse)
+            {
+                var unfinished = rotation.Where(m => !masteredSkills.Contains(MissionSkill(m.Id))).ToArray();
+                if (unfinished.Length > 0) rotation = unfinished;
+            }
             var available = rotation.Where(m => !used.Contains(m.Id)).ToArray();
             if (available.Length == 0) { used.Clear(); available = rotation.Where(m => m.Id != last || rotation.Length == 1).ToArray(); }
             var recent = past.Concat(Attempts).Where(a => a.Mission != null).Select(a => a.Mission).Reverse().Distinct().Take(2).ToHashSet();
@@ -178,6 +186,7 @@ internal sealed partial class LabRun
                 if (App == "code") trace.Add(new(ExplorerTargetGuardEvent));
             }
             foreach (string key in held) trace.Add(new("@held/" + key, superUsed));
+            if (LearningCycle) { learningBaseline = masteredSkills.ToArray(); missionSkills.Clear(); }
             missionLength = pending.Count;
             if (!ExamMode) missionStart = Scene.Clone();
             PrepareCommandHistory(Scene, pending);
@@ -185,7 +194,7 @@ internal sealed partial class LabRun
         Task = pending[0].Task;
         if (!ExamMode) stepStart = Scene.Clone();
         sinceTask = clock(); HintVisible = hadError = false;
-        if (!restoring) UpdateCoaching();
+        if (!restoring || LearningCycle) UpdateCoaching();
     }
 
     private void PrepareCommandHistory(LabScene scene, IEnumerable<LiveGoal> goals)
@@ -212,6 +221,11 @@ internal sealed partial class LabRun
 
     private void UpdateCoaching()
     {
+        if (LearningCycle)
+        {
+            coach = CycleCoaching();
+            return;
+        }
         coach = AdaptiveGuide && Guidance == "guided"
             ? LiveCoach.Decide(Task, App, Scene.Layout, MissionId, CoachContext(), past.Concat(Attempts))
             : LiveCoaching.None;
@@ -245,6 +259,7 @@ internal sealed partial class LabRun
         bool better = complete && (previousBest == null || Solved > previousBest.Solved || Solved == previousBest.Solved && Errors < previousBest.Errors);
         var mistakes = circle != null || IsRecordedLoop ? circleMistakes : points.Where(p => !p.Correct)
             .GroupBy(p => p.Task).ToDictionary(g => g.Key, g => g.Count());
+        foreach (var (skill, count) in archivedErrors) mistakes[skill] = mistakes.GetValueOrDefault(skill) + count;
         return new { App, Mode, Level, RouteKind, RecordedLaps, examMode = ExamMode, examPassed = ExamPassed, examFailed = ExamFailed, examHintsUsed = ExamHintsUsed,
             examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,
             examCorrect = ExamMode ? Solved : 0, examTotal = ExamMode ? ExamTotal : 0, examRequired = ExamMode ? ExamTotal : 0, Solved, Errors, Seconds, TimeLimit, ActionLimit, Guidance, CircleCompleted,

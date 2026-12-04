@@ -79,7 +79,8 @@ internal sealed partial class LabRun
     private string attemptCoachContext;
     internal bool AdaptiveGuide { get; }
     internal string CoachStage => coach.Stage;
-    internal string CoachReason => coach.Reason;
+    internal string CoachReason => LearningCycle && coach.Blind && HintVisible
+        ? "Сейчас подсказка открыта. Повторите действие, затем попробуйте самостоятельно." : coach.Reason;
     internal string CoachPrompt => coach.Blind && !ShowGuide ? Task.Title : "";
     internal bool ShowGuide => !ExamMode && (HintVisible || Guidance == "guided" && !coach.Blind);
     internal void Hint()
@@ -87,6 +88,7 @@ internal sealed partial class LabRun
         if (ExamMode || TransitionPending) return;
         if (!HintVisible && (!ShowGuide || restoring)) trace.Add(new("@hint"));
         HintVisible = true;
+        ReopenAssistedSkill();
     }
     private double ActiveMilliseconds => activeMilliseconds + (activeSince is double since ? Math.Max(0, clock() - since) : 0);
     private int Elapsed => (int)Math.Min(ActiveMilliseconds / 1000, int.MaxValue);
@@ -126,7 +128,7 @@ internal sealed partial class LabRun
     internal string LastKey { get; private set; } = "";
     internal int Solved { get; private set; }
     internal int SimulatedWindowSwitches { get; private set; }
-    internal bool CanSimulateWindowSwitch => !ExamMode && App == "ubuntu" && mission != null && !Finished && !AwaitingLimitChoice &&
+    internal bool CanSimulateWindowSwitch => resumeGoals == null && !ExamMode && App == "ubuntu" && mission != null && !Finished && !AwaitingLimitChoice &&
         pending?.Count > 0 && Task == pending[0].Task &&
         Task.Action is ("switch-next" or "switch-prev" or "switch-group-next" or "switch-group-prev") &&
         !Scene.Switcher && !Scene.Overview && !Scene.Screenshot && LabCatalog.Available(Task, Scene);
@@ -135,9 +137,10 @@ internal sealed partial class LabRun
     internal string EnvironmentProfile { get; }
     private string SceneApp => App == "workday" ? (EnvironmentProfile == "windows" ? "windows" : "ubuntu") : App;
     internal string ScenarioTitle => IsExam ? ExamContext : mission?.Title ?? "";
-    internal int ScenarioStep => IsExam ? Math.Min(ExamSubmitted + 1, LiveExam.Total) : Math.Min(missionLength, missionLength - pending.Count + 1);
+    private int RealGoalsRemaining => resumeGoals?.Count ?? pending.Count;
+    internal int ScenarioStep => IsExam ? Math.Min(ExamSubmitted + 1, LiveExam.Total) : Math.Min(missionLength, missionLength - RealGoalsRemaining + 1);
     internal int ScenarioLength => IsExam ? LiveExam.Total : missionLength;
-    internal int ScenarioCompletedGoals => IsExam ? ExamSubmitted : Math.Max(0, missionLength - (pending?.Count ?? 0));
+    internal int ScenarioCompletedGoals => IsExam ? ExamSubmitted : Math.Max(0, missionLength - (resumeGoals?.Count ?? pending?.Count ?? 0));
     internal int Seconds => TimeLimit > 0 && !FinishingMission ? Math.Min(Elapsed, TimeLimit) : Elapsed;
     internal string LimitReached => latchedLimit ?? (TimeLimit > 0 && Elapsed >= TimeLimit ? "timer" :
         ActionLimit > 0 && Solved >= ActionLimit ? "actions" : null);
@@ -147,7 +150,7 @@ internal sealed partial class LabRun
         missionId is "workday-download-handoff" or "workday-project-file-inbox" or "workday-repair-source-link" ||
         missionId?.StartsWith("code-notebook-", StringComparison.Ordinal) == true ||
         missionId?.StartsWith("code-project-file-", StringComparison.Ordinal) == true;
-    private bool CompletedRoute => !IsRecordedLoop && circle == null && !restoring && mission != null && pending.Count == 0 &&
+    private bool CompletedRoute => resumeGoals == null && !IsRecordedLoop && circle == null && !restoring && mission != null && pending.Count == 0 &&
         (FinishingMission || softFinish && ReachedLimit || RouteKind == LiveRoutePolicy.Mission ||
             restoreLegacyTerminalCourse && LiveCourse.PracticalTerminalMission(mission.Id) ||
             !IsCourse && (finishSingleRoute || mission.Curated && (EnvironmentProfile != "windows" && !IsEssentials(mission.Id) && !JoinsTimedRotation(mission.Id) || TimeLimit == 0 && ActionLimit == 0))
@@ -157,7 +160,7 @@ internal sealed partial class LabRun
     internal bool AwaitingLimitChoice => !stopped && PendingLimitChoice;
     internal bool LimitFlowInProgress => !Completed && (FinishingMission || PendingLimitChoice);
     internal bool LimitAccepted => limitAccepted;
-    private bool Completed => ExamMode ? ExamPassed : IsRecordedLoop ? stopped && RecordedLaps > 0 : limitAccepted || CompletedRoute || !softFinish && !FinishingMission && ReachedLimit;
+    private bool Completed => ExamMode ? ExamPassed : IsRecordedLoop ? stopped && RecordedLaps > 0 : limitAccepted || (explicitFinish && (IsCourse || circle != null) && ActionLimit == 0 && TimeLimit == 0 && Solved > 0) || CompletedRoute || !softFinish && !FinishingMission && ReachedLimit;
     internal bool Finished => stopped || !restoring && Completed;
     internal int Remaining => TimeLimit == 0 ? 0 : Math.Max(0, TimeLimit - Seconds);
     internal string[] Held => held.ToArray();

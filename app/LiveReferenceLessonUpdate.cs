@@ -29,6 +29,7 @@ namespace TouchTypingStudio
                     "   ·   Пройдено за занятие: " + state.I("circleCompleted");
             }
             else lessonContext.Text = state.S("scenario");
+            if (state.B("learningCycle")) lessonContext.Text = state.S("learningCaption") + "   ·   " + lessonContext.Text;
             if (InLiveExam) lessonContext.Text = "Экзамен  /  " + lessonContext.Text;
             int count = state.I("scenarioLength"), step = state.I("scenarioStep");
             bool boundedCourse = state.S("routeKind") == "course" && state.I("actionLimit") > 0;
@@ -48,8 +49,10 @@ namespace TouchTypingStudio
         private void UpdateLiveArcade(int completed, int total)
         {
             LiveArcadeStyle.ApplyProgress(referenceScenarioProgress);
-            referenceLabPulse.Refresh(state.I("solved", completed), state.I("errors"),
-                (double)completed / Math.Max(1, total), true, paused || state.B("limitDecisionPending") || state.B("transitionPending"));
+            int solved = state.I("solved", completed), errors = state.I("errors");
+            referenceLabPulse.Refresh(solved, errors, (double)completed / Math.Max(1, total), true,
+                paused || !TypingVisualEffectsEnabled);
+            UpdateTypingEffectAudio(solved, errors, paused);
         }
 
         private bool PickingProjectFolder(Data task)

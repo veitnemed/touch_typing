@@ -27,7 +27,7 @@ internal sealed partial class PracticeService
         if (units == r.WrittenAt && seconds == r.SavedSeconds && !r.Run.Completed && !recoveryChanged) return;
         bool applied = false;
         Save(p => applied = TypingReviewLedger.Update(p, r.SourceId, r.Revision, position,
-            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, freshAttempts));
+            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, freshAttempts, r.Deck));
         // ProfileStore may return the mutated in-memory object after an I/O failure.
         // Never mark a finished result or advance the local revision until disk succeeded.
         if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -45,7 +45,7 @@ internal sealed partial class PracticeService
         r.FinishedOnDisk = r.Run.Completed;
     }
 
-    private static IEnumerable<ReviewMiss> ReviewMisses(IReadOnlyDictionary<TypingAtom, int> entries) =>
+    internal static IEnumerable<ReviewMiss> ReviewMisses(IReadOnlyDictionary<TypingAtom, int> entries) =>
         entries.Select(e => new ReviewMiss(e.Key.Kind, e.Key.Value, e.Key.Layout, e.Value));
 
     private static void RequireReviewCapture(bool needs, JsonElement message)
@@ -119,7 +119,8 @@ internal sealed partial class PracticeService
             // also have completed this source's review. Only persisted tickets are offers.
             var durable = store.Read();
             if (store.Error != null) throw new InvalidOperationException(store.Error);
-            response = TypingReviewSession.AttachOffer(result, mixedTyping?.AttemptId ?? typing?.AttemptId, durable);
+            var entries = mixedTyping != null ? ReviewMisses(mixedTyping.Mistakes) : typing?.ReviewMisses();
+            response = TypingReviewSession.AttachOffer(result, mixedTyping?.AttemptId ?? typing?.AttemptId, durable, entries, windows);
             return true;
         }
         switch (command)
@@ -133,7 +134,9 @@ internal sealed partial class PracticeService
             case "typing-key": review.Run.Enter(Text(m, "text")); PersistReview(); break;
             case "typing-result":
                 PersistReview(pause: true, force: true);
-                response = review.Result(lang);
+                var latest = store.Read();
+                if (store.Error != null) throw new InvalidOperationException(store.Error);
+                response = review.Result(lang, review.FinishedOnDisk ? TypingReviewLedger.NextRound(latest, review.SourceId) : null);
                 return true;
             case "typing-state": PersistReview(); break;
             case "typing-stop": case "typing-suspend": case "typing-pause":
@@ -151,7 +154,7 @@ internal sealed partial class TypingRun
 {
     // For old ordinary modes, preserve the actual expected text, never the erroneous input.
     // Authored navigation tokens become physical gestures rather than literal control characters.
-    private IEnumerable<ReviewMiss> ReviewMisses()
+    internal IEnumerable<ReviewMiss> ReviewMisses()
     {
         foreach (var hit in MistakeCounts)
         {
@@ -161,7 +164,7 @@ internal sealed partial class TypingRun
             if (lang == Layout.Neutral) lang = PreferredLayout;
             string layout = lang == Layout.Russian ? "RU" : "EN";
             if (command != null) yield return new ReviewMiss("command", command, layout, hit.Value);
-            else if (TypingKeyboard.Supports(c)) yield return new ReviewMiss("text", c.ToString(), layout, hit.Value);
+            else yield return new ReviewMiss("text", c.ToString(), layout, hit.Value);
         }
     }
 }

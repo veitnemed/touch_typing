@@ -137,6 +137,21 @@ class TypingErrorPauseTests(unittest.TestCase):
         self.engine.call("settings", typingErrorPauseSeconds=2)
         self.assertEqual(self.char("1")["errorPause"]["durationMs"], 2000)
 
+    def test_disable_while_waiting_keeps_cursor_and_releases_gate(self):
+        for mode in ("WordsEN", "lesson:stamina-en-25"):
+            with self.subTest(mode=mode):
+                self.engine.call("settings", typingErrorPauseSeconds=10)
+                target = self.start(mode)["after"][0]
+                self.assertGreater(self.char("1")["errorPause"]["remainingMs"], 0)
+                self.engine.call("practice-hold", scope="typing")
+                self.engine.call("settings", typingErrorPauseSeconds=0)
+                resumed = self.engine.call("typing-resume", layout="EN")
+                self.assertIsNone(resumed["errorPause"])
+                self.assertFalse(resumed["finished"])
+                self.assertEqual((resumed["progressDone"], resumed["after"][0]), (0, target))
+                self.assertEqual(self.char(target)["progressDone"], 1)
+                self.engine.call("typing-stop", layout="EN")
+
     def test_shortcut_miss_does_not_trigger_the_typing_timer(self):
         state = self.start("Hotkeys")
         self.assertEqual(state["expectedKind"], "command")

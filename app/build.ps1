@@ -15,8 +15,6 @@ $sources = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Selec
 $arcadeResources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets\arcade') -Filter '*.png' -File |
     ForEach-Object { "/resource:$($_.FullName),TouchTyping.Arcade.$($_.Name)" }
 $soundSource = Join-Path $PSScriptRoot 'assets\sound'
-$soundResources = Get-ChildItem -LiteralPath $soundSource -Filter '*.wav' -File |
-    ForEach-Object { "/resource:$($_.FullName),TouchTyping.Sound.$($_.Name)" }
 if (-not $BuildVersion) {
     $project = [xml](Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'windows/TouchTyping.Windows.csproj'))
     $BuildVersion = $project.Project.PropertyGroup.Version
@@ -39,13 +37,16 @@ $compilerOutput = & $compiler /nologo /target:winexe /optimize+ /platform:x64 /c
     "/resource:$PSScriptRoot\linux\result-time.png,TouchTyping.Result.time.png" `
     "/resource:$PSScriptRoot\linux\result-count.png,TouchTyping.Result.count.png" `
     "/resource:$PSScriptRoot\linux\result-speed.png,TouchTyping.Result.speed.png" `
-    "/resource:$PSScriptRoot\linux\result-accuracy.png,TouchTyping.Result.accuracy.png" @arcadeResources @soundResources @references @sources
+    "/resource:$PSScriptRoot\linux\result-accuracy.png,TouchTyping.Result.accuracy.png" @arcadeResources @references @sources
 if ($LASTEXITCODE -ne 0) {
     throw ('TouchTyping compilation failed.' + [Environment]::NewLine + ($compilerOutput -join [Environment]::NewLine))
 }
 foreach ($diagnostic in $compilerOutput) { Write-Warning $diagnostic }
 $config = Join-Path $PSScriptRoot 'TouchTyping.exe.config'
 if ($appPath + '.config' -ne $config) { Copy-Item -LiteralPath $config -Destination ($appPath + '.config') }
+$soundDirectory = Join-Path (Split-Path -Parent $appPath) 'sound'
+[void][IO.Directory]::CreateDirectory($soundDirectory)
+Get-ChildItem -LiteralPath $soundSource -Filter '*.wav' -File | Copy-Item -Destination $soundDirectory
 $soundLicenses = Join-Path (Split-Path -Parent $appPath) 'sound-licenses'
 [void][IO.Directory]::CreateDirectory($soundLicenses)
 foreach ($notice in @('LICENSE-ridiculous-coding.txt', 'LICENSE-john-watson.txt', 'README.md')) {

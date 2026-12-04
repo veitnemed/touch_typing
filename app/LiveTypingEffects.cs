@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Media;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -12,11 +11,10 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private readonly Dictionary<string, SoundPlayer> typingPlayers = new Dictionary<string, SoundPlayer>();
-        private SoundPlayer lastTypingPlayer;
+        private readonly Dictionary<string, Queue<MediaPlayer>> voices = new Dictionary<string, Queue<MediaPlayer>>();
         private int typingFeedbackDone, typingFeedbackErrors;
         private bool hasTypingFeedback;
-        private long lastTypingBlip;
+        private long previousBlip;
 
         private bool TypingVisualEffectsEnabled { get { return library.B("typingVisualEffects", true); } }
         private bool TypingSoundsEnabled { get { return library.B("typingSounds"); } }
@@ -24,7 +22,8 @@ namespace TouchTypingStudio
         private void ResetTypingEffectAudio()
         {
             hasTypingFeedback = false;
-            lastTypingBlip = 0;
+            previousBlip = 0;
+            if (TypingSoundsEnabled) PrepareHitSounds();
         }
 
         private void UpdateTypingEffectAudio(int done, int errors, bool paused)
@@ -36,11 +35,7 @@ namespace TouchTypingStudio
             typingFeedbackErrors = errors;
             if (paused || !TypingSoundsEnabled) return;
             if (miss) PlayTypingSound("boom");
-            else if (hit && Stopwatch.GetTimestamp() - lastTypingBlip >= Stopwatch.Frequency / 14)
-            {
-                lastTypingBlip = Stopwatch.GetTimestamp();
-                PlayTypingSound("blip");
-            }
+            else if (hit) PlayTypingSound("blip");
         }
 
         private void CompleteTypingEffectAudio()
@@ -48,35 +43,56 @@ namespace TouchTypingStudio
             if (TypingSoundsEnabled) PlayTypingSound("fireworks");
         }
 
+        private void PrepareHitSounds()
+        {
+            SoundVoices("blip");
+            SoundVoices("blip-bright");
+        }
+
+        private Queue<MediaPlayer> SoundVoices(string name)
+        {
+            Queue<MediaPlayer> pool;
+            if (!voices.TryGetValue(name, out pool))
+            {
+                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sound", name + ".wav");
+                if (!File.Exists(path)) return null;
+                var source = new Uri(path, UriKind.Absolute);
+                pool = new Queue<MediaPlayer>();
+                int count = name == "fireworks" ? 2 : 4;
+                for (int i = 0; i < count; i++)
+                {
+                    var voice = new MediaPlayer { Volume = name == "boom" ? .46 : .62 };
+                    voice.Open(source);
+                    pool.Enqueue(voice);
+                }
+                voices.Add(name, pool);
+            }
+            return pool;
+        }
+
         private void PlayTypingSound(string name)
         {
-            SoundPlayer player;
-            if (!typingPlayers.TryGetValue(name, out player))
+            if (name == "blip")
             {
-                Stream stream = typeof(LiveStudio).Assembly.GetManifestResourceStream("TouchTyping.Sound." + name + ".wav");
-                if (stream == null) return;
-                player = new SoundPlayer(stream);
-                try { player.Load(); }
-                catch (Exception error)
-                {
-                    player.Dispose();
-                    stream.Dispose();
-                    if (!(error is IOException || error is TimeoutException || error is InvalidOperationException)) throw;
-                    return;
-                }
-                if (typingPlayers.Count == 0) Closed += delegate
-                {
-                    foreach (SoundPlayer sample in typingPlayers.Values)
-                    {
-                        Stream data = sample.Stream;
-                        sample.Dispose();
-                        data.Dispose();
-                    }
-                };
-                typingPlayers.Add(name, player);
+                long now = Stopwatch.GetTimestamp();
+                if (previousBlip != 0 && now - previousBlip < Stopwatch.Frequency * .16) name = "blip-bright";
+                previousBlip = now;
             }
-            try { player.Play(); lastTypingPlayer = player; }
-            catch (InvalidOperationException) { }
+            else previousBlip = 0;
+            var pool = SoundVoices(name);
+            if (pool == null) return;
+            // Each sample has independent voices. A mistake or a fanfare can decay
+            // naturally while the next letter starts on a different voice.
+            var player = pool.Dequeue();
+            pool.Enqueue(player);
+            player.Position = TimeSpan.Zero;
+            player.Play();
+        }
+
+        private void SilenceEffects()
+        {
+            foreach (var pool in voices.Values)
+                foreach (var player in pool) player.Stop();
         }
 
         private FrameworkElement BuildTypingEffectsSettings()
@@ -109,14 +125,17 @@ namespace TouchTypingStudio
                     restoring = true;
                     check.IsChecked = library.B(setting, enabled);
                     restoring = false;
-                    if (setting == "typingSounds" && !TypingSoundsEnabled && lastTypingPlayer != null)
-                        lastTypingPlayer.Stop();
+                    if (setting == "typingSounds")
+                    {
+                        if (TypingSoundsEnabled) PrepareHitSounds();
+                        else SilenceEffects();
+                    }
                 };
                 check.Checked += change;
                 check.Unchecked += change;
                 return check;
             };
-            options.Children.Add(option("Искры при наборе", "TypingEffectsVisual", TypingVisualEffectsEnabled, "typingVisualEffects"));
+            options.Children.Add(option("Эффекты в занятиях", "TypingEffectsVisual", TypingVisualEffectsEnabled, "typingVisualEffects"));
             options.Children.Add(option("Звук", "TypingEffectsSound", TypingSoundsEnabled, "typingSounds"));
             var preview = Stack();
 

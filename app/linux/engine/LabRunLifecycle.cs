@@ -16,6 +16,7 @@ internal sealed partial class LabRun
         if (!CanRetryStep) return false;
         Pause();
         var goal = pending[0];
+        if (LearningCycle && coach.Blind) { HintVisible = true; hadError = true; ReopenAssistedSkill(); }
         // A detour made *before* the preceding success can already have
         // broken a prerequisite (e.g. an extra tab in an exact tab-count
         // exercise). Reconstruct only a fully earned prefix of this route.
@@ -96,7 +97,7 @@ internal sealed partial class LabRun
 
     internal LiveDraft Draft() => new() { App = App, DesktopEnvironment = EnvironmentProfile, Level = Level, Mission = MissionId, Layout = initialLayout, Guidance = Guidance,
         Dock = Scene.Dock, ProjectFixture = neutralProject ? NeutralProject.FixtureId : null, DesktopProfile = Scene.GnomePractice.Length == 0 ? null : Scene.DesktopProfile, LayoutKey = Scene.LayoutKey, Variant = variant, VirtualLayout = initialVirtual, NativeEnglishInput = nativeEnglishInput, EditorCourse = EditorCourse, RouteKind = RouteKind,
-        AdaptiveGuide = AdaptiveGuide, CoachStage = CoachStage, CoachReason = CoachReason,
+        AdaptiveGuide = AdaptiveGuide, LearningCycle = LearningCycle, LearningBaseline = learningBaseline, CoachStage = CoachStage, CoachReason = CoachReason,
         MissionRevision = App == "terminal" && IsCourse && !restoreLegacyTerminalCourse ? LiveCourse.TerminalCourseRevision : Scene.BlockRepair && !Scene.Terminal.LegacyCheckoutStdout ? LabScene.CheckoutRevision : Scene.GuideNoteActive ? LabScene.GuideNoteRevision : Scene.SafeReorder ? LabScene.SafeReorderRevision : null,
         Trace = JsonSerializer.Serialize(trace),
         Progress = new() { Session = Session, Mode = Mode, TimeLimit = TimeLimit, ActionLimit = ActionLimit, Solved = Solved,
@@ -150,7 +151,7 @@ internal sealed partial class LabRun
             // Retry the same accepted action after a failed atomic write.
             // Navigation/close never enters this branch.
             if (explicitFinish) return !Saved;
-            if (Finished || !softFinish && !FinishingMission) return false;
+            if (Finished || !softFinish && !FinishingMission && circle == null) return false;
             Pause(); // Freeze the clock before checking a cap the UI may not have observed yet.
             HoldForLimit();
             limitAccepted = PendingLimitChoice || FinishingMission;

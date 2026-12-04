@@ -191,6 +191,81 @@ class TypingReviewProtocol(unittest.TestCase):
         self.eng.call("typing-stop")
         self.assertFalse(self.result()["reviewAvailable"])
 
+    def test_error_bars_and_optional_half_round_after_reopening(self):
+        # Four candidates, including a Cyrillic character. Recent difficulty on D
+        # must displace an originally more frequent mistake on Б in the focused set.
+        source = self.main("aБcD", chars=25, errors={0: 12, 1: 6, 2: 4, 3: 2})
+        source_id = source["attemptId"]
+        bars = source["errorBars"]
+        self.assertEqual([(b["symbol"], b["count"]) for b in bars], [("a",12),("Б",6),("c",4),("D",2)])
+        self.assertEqual([b["label"] for b in bars], ["50%", "25%", "16,7%", "8,3%"])
+        self.assertEqual(self.eng.call("typing-history-result", sourceId=source_id)["state"]["errorBars"], bars)
+        state = self.start_review(source_id)
+        total = state["progressTotal"]
+        missed = False
+        while not state["finished"]:
+            if not missed and state["after"][0] == "D":
+                self.eng.call("typing-key", text="?", layout=state["wantedLayout"])
+                missed = True
+            state = self.review_step(state)
+        self.assertTrue(missed)
+        first = self.result()
+        self.assertEqual(first["errorBars"][0]["label"], "100%")
+        next_id = first["nextReviewId"]
+        self.assertEqual(first["nextReviewLength"], (total + 1) // 2)
+        self.assertEqual(self.eng.call("library")["typing"]["reviewDrafts"], [])
+        self.reopen()
+        archive_id = "review/" + source_id
+        self.assertEqual(self.eng.call("typing-history-result", sourceId=archive_id)["state"]["nextReviewId"], next_id)
+        state = self.start_review(next_id)
+        self.assertEqual(state["progressTotal"], (total + 1) // 2)
+        practiced = set()
+        while not state["finished"]:
+            practiced.add(state["after"][0])
+            state = self.review_step(state)
+        self.assertEqual({c.lower() for c in practiced if c != " "}, {"a", "d"})
+        self.assertIsNone(self.result()["nextReviewId"])
+        self.assertEqual(self.result()["errorBars"], [])
+        self.assertIsNone(self.eng.call("typing-history-result", sourceId=archive_id)["state"]["nextReviewId"])
+        self.assertEqual(self.eng.call("typing-history-result", sourceId=source_id)["state"]["errorBars"], bars)
+        with self.assertRaises(EngineError):
+            self.start_review(next_id)
+
+    def test_finished_high_accuracy_keeps_symbol_shares_without_offering_review(self):
+        source = self.main("f", chars=100, errors={0:1})
+        self.assertFalse(source["reviewAvailable"])
+        self.assertEqual(source["errorBars"], [{"symbol": "f", "count": 1, "share": 100, "label": "100%"}])
+        self.assertEqual(self.eng.call("typing-history-result", sourceId=source["attemptId"])["state"]["errorBars"],
+                         source["errorBars"])
+
+    def test_top_five_percentages_use_every_error_as_denominator(self):
+        result = self.main("abcdef", chars=25, errors={0:6,1:5,2:4,3:3,4:2,5:1})
+        self.assertEqual(result["errors"], 21)
+        bars = result["errorBars"]
+        self.assertEqual([bar["symbol"] for bar in bars], list("abcde"))
+        for bar in bars:
+            self.assertAlmostEqual(bar["share"], 100 * bar["count"] / 21)
+        self.assertLess(sum(bar["share"] for bar in bars), 100)
+
+    def test_single_symbol_focus_rehearses_missed_space_in_its_original_context(self):
+        source = self.main("ж", chars=400, errors={0:20})
+        state = self.start_review(source["attemptId"])
+        missed = False
+        while not state["finished"]:
+            if not missed and state["after"][0] == " ":
+                self.eng.call("typing-key", text="ж", layout="RU")
+                missed = True
+            state = self.review_step(state)
+        first = self.result()
+        self.assertEqual(first["errorBars"][0]["symbol"], "Пробел")
+        state = self.start_review(first["nextReviewId"])
+        observed = set()
+        while not state["finished"]:
+            observed.add(state["after"][0])
+            self.assertEqual(state["wantedLayout"], "RU")
+            state = self.review_step(state)
+        self.assertEqual(observed, {"ж", " "})
+
     def test_equal_source_miss_weights_do_not_create_artificial_weakest_key(self):
         source = self.main("a", "b", errors={0: 20, 400: 20})
         self.assertTrue(source["reviewAvailable"])

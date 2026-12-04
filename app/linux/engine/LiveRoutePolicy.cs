@@ -11,7 +11,7 @@ internal static class LiveRoutePolicy
     internal const string Course = "course";
     internal const string Mission = "mission";
     internal const string RecordedLoop = "recorded-loop";
-    internal const int DefaultActions = 40;
+    internal const int DefaultActions = 0;
 
     internal static string Resolve(string requested, string mission, bool legacyEditorCourse, string app, LiveDraft draft)
     {

@@ -271,7 +271,7 @@ class ControlsTest(LabWindowTest):
             assert not self.paused
             self.stop();yield
             assert self.result_kind == "typing"
-            self.navigate("progress");yield
+            self.navigate("history");yield
             self.navigate("lab");yield
             self.lab.start();yield
             self.hold()

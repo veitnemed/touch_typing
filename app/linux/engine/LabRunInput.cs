@@ -184,7 +184,7 @@ internal sealed partial class LabRun
             return null;
         }
         if (held.Any(item => KeyChord.Family(item) == "Super")) superUsed = true;
-        if (circle == null && Scene.ChromeMenuKey(key, held))
+        if (!ReviewingExample && circle == null && Scene.ChromeMenuKey(key, held))
         {
             Status = LastKey = "";
             Feedback = "ready";
@@ -292,7 +292,7 @@ internal sealed partial class LabRun
             return Miss(key, "Журнал ещё открыт. Ctrl+C остановит просмотр.");
         if (Scene.OnNotebook && actual != null && (!LabScene.NotebookGlobalAction(actual.Action) ||
             Scene.ReplayLegacyNotebookActions && actual.Action is "palette" or "code-definition" or "code-back" or "restore-tab")) actual = null;
-        if (TryPromptEditorShortcutClose(actual)) return null;
+        if ((!ReviewingExample || actual?.Action == Task.Action) && TryPromptEditorShortcutClose(actual)) return null;
         string before = Scene.Overview ? Scene.Search : Scene.Active?.App == "terminal" || Scene.Active?.Focus is "terminal" or "reverse-search" ? Scene.TerminalInput : Scene.Active?.Input ?? "";
         if (circle != null && key == "Enter" && Task.Action == "file-name-commit" &&
             before != Task.Text + System.IO.Path.GetExtension(Scene.Active.RenamePath))
@@ -344,10 +344,12 @@ internal sealed partial class LabRun
         if (commandModifiers && !(word && (navigation || notebookWordDelete)))
         {
             // Cutting an empty selection in an ordinary field is a valid no-op.
-            if (word && key == "X" && Scene.Active?.Focus == "url") return null;
+            if (!ReviewingExample && word && key == "X" && Scene.Active?.Focus == "url") return null;
             return Miss(key, WrongKeyMessage(key));
         }
         if (ExamMode && !submitting && !ExamAllowsTextInput()) return Miss(key, "");
+        if (ReviewingExample && Task.Keys.Length > 0 && Task.Text.Length == 0)
+            return RejectReviewAction(key);
         bool editableText = !commandModifiers && text?.Length > 0 && !text.Any(char.IsControl)
             && key is not ("Enter" or "NumEnter" or "Tab" or "Backspace" or "Delete" or "Print")
             && Scene.CanRepeatText();

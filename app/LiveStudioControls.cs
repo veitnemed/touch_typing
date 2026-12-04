@@ -62,6 +62,7 @@ namespace TouchTypingStudio
         private void AutomationPropertiesText()
         {
             System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right);
+            System.Windows.Automation.AutomationProperties.SetItemStatus(this, Incorrect ? "Ошибка" : "");
             if (Keycaps || IsCommand)
             {
                 string physical = string.Join(" ", ShortcutKeycap.Parse(Current.Trim('⟦', '⟧'), PhysicalTargets).Select(key => key.Spoken));
@@ -88,7 +89,8 @@ namespace TouchTypingStudio
             if (ActualWidth < 48 || ActualHeight < 24) return;
             var bounds = new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
             var color = Accent ?? LiveArcadeStyle.Violet;
-            bool neon = TypingRibbon && !SystemParameters.HighContrast;
+            bool highContrast = SystemParameters.HighContrast;
+            bool neon = TypingRibbon && !highContrast;
             if (neon)
             {
                 var outer = bounds;
@@ -103,26 +105,28 @@ namespace TouchTypingStudio
                 outer.Inflate(-1.5,-1.5);
                 PixelPlate.Frame(dc, outer, RibbonInk, RibbonFill,4.2,2);
             }
-            else PixelPlate.Frame(dc, bounds, SystemParameters.HighContrast ? Ink : LiveArcadeStyle.Aqua, Fill, 4, 2);
+            else PixelPlate.Frame(dc, bounds, highContrast ? SystemColors.WindowTextBrush : LiveArcadeStyle.Aqua,
+                highContrast ? SystemColors.WindowBrush : Fill, 4, 2);
             if (Keycaps) { DrawKeycaps(dc); return; }
             double center = ActualWidth * (TypingRibbon ? .476 : .5);
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
             // Widen word gaps for display without changing the target or its automation name.
             var current = TypingRibbon && !IsCommand ? Current.Replace(' ', WordGap) : Current;
-            var active = Make(current, size, CursorInk);
+            Brush activeInk = highContrast ? SystemColors.HighlightTextBrush : CursorInk;
+            var active = Make(current, size, activeInk);
             if (active.Width > center - 20)
             {
                 size *= (center - 20) / active.Width;
-                active = Make(current, size, CursorInk);
+                active = Make(current, size, activeInk);
             }
-            var previous = Make(TypingRibbon ? Left.Replace(' ', WordGap) : Left, size, Previous);
-            var next = Make(TypingRibbon ? Right.Replace(' ', WordGap) : Right, size, Ink);
+            var previous = Make(TypingRibbon ? Left.Replace(' ', WordGap) : Left, size, highContrast ? SystemColors.WindowTextBrush : Previous);
+            var next = Make(TypingRibbon ? Right.Replace(' ', WordGap) : Right, size, highContrast ? SystemColors.WindowTextBrush : Ink);
             // Place all three segments on one baseline even when their glyphs have different bounds.
             double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
             double gutter = ActualWidth >= 400 ? 62 : 12;
             if (gutter > 12)
                 dc.DrawText(Make(">_", TypingRibbon ? 28 : 23,
-                    neon ? RibbonInk : SystemParameters.HighContrast ? Ink : LiveArcadeStyle.Aqua),
+                    neon ? RibbonInk : highContrast ? SystemColors.WindowTextBrush : LiveArcadeStyle.Aqua),
                     new Point(22, (ActualHeight - 30) / 2));
             dc.PushClip(new RectangleGeometry(new Rect(gutter, 6, ActualWidth - gutter - 10, ActualHeight - 12)));
             double activeWidth = Math.Max(2, active.WidthIncludingTrailingWhitespace);
@@ -130,8 +134,13 @@ namespace TouchTypingStudio
             bool commandCaps = IsCommand && TypingRibbon && Current.StartsWith("⟦", StringComparison.Ordinal) &&
                 Current.EndsWith("⟧", StringComparison.Ordinal) && Current != "⟦Действие⟧";
             if (Current.Length > 0 && !commandCaps)
-                PixelPlate.Fill(dc, new Rect(center - 2, top+1, activeWidth + 4, Math.Max(1,active.Height-2)),
-                    Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : color, 2);
+            {
+                var plate = new Rect(center - 2, top + 1, activeWidth + 4, Math.Max(1, active.Height - 2));
+                PixelPlate.Fill(dc, plate, highContrast ? SystemColors.HighlightBrush : Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : color, 2);
+                if (highContrast && Incorrect)
+                    dc.DrawLine(new Pen(activeInk, 2), new Point(plate.Left + 3, plate.Bottom - 4),
+                        new Point(plate.Right - 3, plate.Bottom - 4));
+            }
             dc.DrawText(previous, new Point(center - previous.WidthIncludingTrailingWhitespace, baseline - previous.Baseline));
             if (commandCaps)
                 activeWidth = DrawShortcutLine(dc, Current.Substring(1, Current.Length - 2), PhysicalTargets,
@@ -139,7 +148,7 @@ namespace TouchTypingStudio
             else dc.DrawText(active, new Point(center, baseline - active.Baseline));
             if (Current == " ")
             {
-                var mark = new Pen(CursorInk, TypingRibbon ? 3 : 2);
+                var mark = new Pen(activeInk, TypingRibbon ? 3 : 2);
                 double left = center + activeWidth * .20, right = center + activeWidth * .80;
                 double bottom = TypingRibbon ? ActualHeight * .56 : baseline - 3;
                 double depth = TypingRibbon ? size * .18 : 5;

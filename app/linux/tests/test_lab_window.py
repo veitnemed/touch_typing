@@ -974,7 +974,7 @@ class LabWindowTest(Studio):
             self.navigate("lab")
             for _ in range(8):
                 yield
-        for page in ("typing", "editor", "progress"):
+        for page in ("typing", "editor", "history"):
             self.navigate(page)
             for _ in range(10):
                 yield

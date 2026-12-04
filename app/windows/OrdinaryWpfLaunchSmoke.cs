@@ -133,6 +133,17 @@ internal static partial class LiveUiSmoke
             Key("Enter");
             Until(delegate { return Visible("TypingLayoutCue") && Name("TypingLayoutCue").EndsWith("EN"); },
                 "bilingual lesson starts using the current Windows layout");
+            string countBeforePicker = Name("TypingCount");
+            Invoke("TypingErrorPauseControl");
+            Until(delegate { return Visible("TypingDuration-0"); }, "duration selector opens inside the lesson");
+            Key("Esc");
+            Until(delegate { return !Visible("TypingDuration-0") && Visible("TypingTape"); }, "Escape dismisses duration selector");
+            Invoke("TypingErrorPauseControl");
+            Invoke("TypingDuration-0");
+            Until(delegate { return Name("TypingErrorPauseControl").Contains("выкл") && Name("TypingCount") == countBeforePicker; },
+                "turning off a penalty keeps this lesson and its position");
+            Invoke("TypingErrorPauseControl");
+            Invoke("TypingDuration-3");
             string tape = Name("TypingTape");
             Check((tape[0] + tape.Substring(2)).Split(' ')[0].Length > 2,
                 "Enter launches a word rather than a two-key letter group");
@@ -262,8 +273,8 @@ internal static partial class LiveUiSmoke
     private static void CheckOrdinaryLiveExam()
     {
         Chord("Alt+1");
-        Until(delegate { return Visible("LiveClassActions-chrome"); }, "Chrome actions entry");
-        Invoke("LiveClassActions-chrome");
+        Until(delegate { return Visible("LiveConfigure-chrome"); }, "Chrome actions entry");
+        Invoke("LiveConfigure-chrome");
         Until(delegate { return Visible("LiveExams-chrome"); }, "Chrome exam entry");
         Invoke("LiveExams-chrome");
         Check(Exists("LiveExamLevel-0") && Exists("LiveExamLevel-1") && Exists("LiveExamLevel-2"),

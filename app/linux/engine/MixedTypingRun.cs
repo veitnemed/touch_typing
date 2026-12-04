@@ -76,6 +76,13 @@ internal sealed partial class MixedTypingRun
     internal int Position { get; private set; }
     internal int Errors { get; private set; }
     private readonly TypingErrorPause errorPause;
+
+    internal void ClearErrorPause()
+    {
+        if (errorPause?.Pending != true) return;
+        errorPause.Clear();
+        if (Active && !WaitingForInput) watch.Start();
+    }
     internal long ErrorPauseUntil => errorPause?.SavedDeadline ?? 0;
     internal bool IsInfinite => Cycles == 0;
     internal int? PlannedUnits => IsInfinite ? null : plan.Count;

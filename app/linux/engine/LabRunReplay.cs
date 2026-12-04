@@ -8,7 +8,7 @@ namespace TouchTypingStudio;
 internal sealed partial class LabRun
 {
     internal LabRun(string app, string mode, int level, int seconds, string layout, IEnumerable<ShortcutAttempt> history,
-        Random random = null, Func<double> clock = null, int actionLimit = 0, string guidance = "guided", string[] dock = null, string layoutKey = "Super+Space", string missionId = null, LiveDraft draft = null, bool softFinish = false, bool combinedLimits = false, bool windowsBindings = false, string[] desktopProfile = null, bool neutralProject = false, string environment = "ubuntu", bool nativeEnglishInput = false, bool editorCourse = false, string routeKind = "", bool adaptiveGuide = false, PersonalCircle circle = null, bool explicitTransitions = false, bool examMode = false)
+        Random random = null, Func<double> clock = null, int actionLimit = 0, string guidance = "guided", string[] dock = null, string layoutKey = "Super+Space", string missionId = null, LiveDraft draft = null, bool softFinish = false, bool combinedLimits = false, bool windowsBindings = false, string[] desktopProfile = null, bool neutralProject = false, string environment = "ubuntu", bool nativeEnglishInput = false, bool editorCourse = false, string routeKind = "", bool adaptiveGuide = false, PersonalCircle circle = null, bool explicitTransitions = false, bool examMode = false, bool learningCycle = false, IEnumerable<string> knownSkills = null)
     {
         if (!LabCatalog.Apps.Contains(app)) throw new ArgumentException("Выберите Ubuntu, Chrome, VS Code или Терминал.");
         if (mode is not ("drill" or "sandbox")) throw new ArgumentException("Выберите тренировку или учебный рабочий стол.");
@@ -44,6 +44,14 @@ internal sealed partial class LabRun
             "workday-debug-independent" or LiveCourse.BashDiskRepeatId or LiveCourse.PowerShellDiskRepeatId => "independent",
             _ => guidance == "independent" ? guidance : "guided"
         };
+        LearningCycle = !ExamMode && Guidance == "guided" && (IsCourse || IsRecordedLoop || RouteKind == LiveRoutePolicy.Mission || this.circle != null) &&
+            (draft?.LearningCycle ?? learningCycle);
+        if (LearningCycle)
+        {
+            var known = draft != null ? draft.LearningBaseline ?? [] :
+                knownSkills ?? Enumerable.Empty<string>();
+            masteredSkills.UnionWith(known);
+        }
         this.random = random ?? Random.Shared; this.clock = clock ?? (() => Environment.TickCount64);
         past = history.Where(attempt => attempt.Skill?.StartsWith("lab/" + app + "/", StringComparison.Ordinal) == true).ToArray();
         requestedMission = draft?.Mission ?? missionId;
@@ -217,7 +225,7 @@ internal sealed partial class LabRun
             Attempts.Clear(); LastKey = ""; Feedback = "ready";
             FinishingMission = progress?.FinishingMission == true;
             latchedLimit = progress?.LimitReached is "timer" or "actions" ? progress.LimitReached : null;
-            if (AdaptiveGuide && draft.CoachStage is LiveCoach.Practice or LiveCoach.Recall or LiveCoach.Transfer)
+            if (!LearningCycle && AdaptiveGuide && draft.CoachStage is LiveCoach.Practice or LiveCoach.Recall or LiveCoach.Transfer)
                 coach = new(draft.CoachStage, draft.CoachReason ?? "");
             restoring = false;
         }

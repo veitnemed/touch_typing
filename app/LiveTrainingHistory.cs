@@ -28,6 +28,11 @@ namespace TouchTypingStudio
             }
 
             var entries = history.Items().ToArray();
+            if (entries.Length == 0 && library.Items("typingHistory").Any())
+            {
+                AddTypingArchive(root);
+                return viewport;
+            }
             if (entries.Length == 0)
             {
                 var body = Stack();
@@ -62,6 +67,7 @@ namespace TouchTypingStudio
             }
             ArrangeTypingCards(cards, false);
             root.Children.Add(cards);
+            AddTypingArchive(root);
             return viewport;
         }
 

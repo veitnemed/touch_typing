@@ -38,7 +38,16 @@ namespace TouchTypingStudio
             back.Background = LivePalette.Paint("#2D243D", "#F1ECF8");
             back.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(back, "LiveConfigureBack");
-            stack.Children.Add(back);
+            var header = new DockPanel();
+            if (catalog.Items("exams").Any(exam => exam.S("app") == labApp))
+            {
+                var exams = ActionButton("Экзамены по уровням", delegate { ShowPage(LiveExamPage); });
+                AutomationProperties.SetAutomationId(exams, "LiveExams-" + labApp);
+                DockPanel.SetDock(exams, Dock.Right);
+                header.Children.Add(exams);
+            }
+            header.Children.Add(back);
+            stack.Children.Add(header);
             var heading = TerminalHeading("Настроить · " + title);
             heading.Margin = new Thickness(0, 12, 0, 16);
             AutomationProperties.SetAutomationId(heading, "LiveConfigureHeading");
@@ -64,11 +73,11 @@ namespace TouchTypingStudio
             ConfigureField(choiceGroup, "Поручение", mission);
             ConfigureField(choiceGroup, "Сложность", level);
             var guideGroup = ConfigureGroup(guide, "Как тренироваться");
-            var mode = LiveSelect("Режим подсказок", "LabMode", new[] { "По шагам", "Самостоятельно", "По ситуации" }, savedOptions.I("variant", 2));
+            var mode = LiveSelect("Режим подсказок", "LabMode", new[] { "По шагам", "Самостоятельно", "Разбор и закрепление" }, savedOptions.I("variant", 2));
             ConfigureField(guideGroup, "Подсказки", mode);
             var durationGroup = ConfigureGroup(guide, "Длительность");
             var actions = LiveSelect("Лимит действий", "LabDuration",
-                new[] { "Без лимита", "20 действий", "40 действий", "60 действий", "100 действий" }, savedOptions.I("length", 2));
+                new[] { "Без лимита", "20 действий", "40 действий", "60 действий", "100 действий" }, savedOptions.I("length"));
             var timer = LiveSelect("Таймер", "LabTimer", new[] { "Без таймера", "3 минуты", "10 минут" }, savedOptions.I("timer"));
             var durations = new UniformGrid { Columns = 2 };
             var actionField = Stack();

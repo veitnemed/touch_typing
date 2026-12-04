@@ -1,6 +1,5 @@
 """The GTK learner actually sees hint → objective only → new workspace."""
 from test_preview2_native import QA, out
-from test_project_file_practice import active
 
 
 class CoachWindowQA(QA):
@@ -16,36 +15,37 @@ class CoachWindowQA(QA):
                 break
             yield
         lab = self.lab
-        assert lab.active and lab.window_only_keys and lab.state["adaptiveGuide"] and lab.state["mission"] == "chrome-reader"
-        yield from self.chord("Alt+D")
-        assert lab.state["solved"] == 0 and lab.state["coachStage"] == "practice" and lab.gesture.get_visible()
-        self.capture_widget_png(out/"coach-01-visible-hint.png")
-        yield from self.video_hold("Подсказка после ошибки")
-        yield from self.chord("Ctrl+L")
-        assert lab.state["solved"] == 1
-        for _ in range(24):
-            if lab.state["coachStage"] == "recall":
-                break
-            yield from self.advance_goal(lab)
-        assert lab.state["coachStage"] == "recall" and not lab.gesture.get_visible()
+        assert lab.active and lab.window_only_keys and lab.state["learningCycle"]
+        assert lab.state["mission"] == "chrome-reader" and lab.state["actionLimit"] == 0
+        assert lab.state["coachStage"] == "practice" and lab.gesture.get_visible()
+        gestures = ("LCtrl+L", "RCtrl+C", "RCtrl+T")
+        for keys in gestures:
+            yield from self.chord(keys)
+        assert lab.state["solved"] == 3 and lab.state["coachStage"] == "recall"
+        assert not lab.gesture.get_visible() and lab.state["guide"] is None
         assert lab.task.get_label() == "Выделите адрес страницы"
-        original_context = active(lab.state)["url"]
-        self.capture_widget_png(out/"coach-02-blind-recall.png")
-        yield from self.video_hold("Вспомнить сочетание без подсказки")
-        yield from self.chord("Ctrl+L")
-        for _ in range(15):
-            if lab.state["coachStage"] == "transfer":
-                break
-            yield from self.advance_goal(lab)
-        assert lab.state["mission"] == "chrome-docs-reference" and lab.state["coachStage"] == "transfer"
-        assert active(lab.state)["url"] == "https://www.google.com/" != original_context
-        assert not lab.gesture.get_visible()
-        self.capture_widget_png(out/"coach-03-blind-transfer.png")
-        yield from self.video_hold("То же действие на новой странице")
-        before = lab.state["solved"]
-        yield from self.chord("Ctrl+L")
-        assert lab.state["solved"] == before+1 and active(lab.state)["focus"] == "url"
-        print("PASS GTK coaching: visible correction → hidden recall → hidden transfer on a different page", flush=True)
+        self.capture_widget_png(out / "coach-02-blind-recall.png")
+        yield from self.chord("F1")
+        assert lab.state["showGuide"] and lab.gesture.get_visible()
+        assert "Повтор с подсказкой" in lab.scene_context.get_label()
+        assert lab.state["solved"] == 3
+        self.capture_widget_png(out / "coach-02b-requested-hint.png")
+        # Close the assistance overlay before sending physical input to the workspace.
+        if lab.details.get_visible():
+            yield from self.chord("F1")
+        for keys in gestures:
+            yield from self.chord(keys)
+        assert lab.state["solved"] == 6 and lab.state["coachStage"] == "recall"
+        assert lab.state["task"]["id"] == "url" and not lab.gesture.get_visible()
+        yield from self.chord(gestures[0])
+        for keys in (gestures[1], gestures[2], gestures[0]):
+            assert lab.state["coachStage"] == "consolidate" and not lab.gesture.get_visible()
+            assert lab.state["guide"] is None and "Закрепление" in lab.scene_context.get_label()
+            yield from self.chord(keys)
+        assert lab.state["solved"] == 10 and lab.state["task"]["id"] == "paste"
+        assert lab.state["coachStage"] == "practice" and lab.gesture.get_visible()
+        self.capture_widget_png(out / "coach-03-next-action.png")
+        print("PASS GTK real input: demonstration, recall, optional hint, independent confirmation and next action", flush=True)
 
 
 if __name__ == "__main__":

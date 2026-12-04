@@ -67,6 +67,9 @@ jobs:
           if [[ -f app/linux/tests/test_live_retry_step.py ]]; then
             suites+=(test_live_retry_step test_live_route_policy.LiveRoutePolicyTests.test_copying_the_already_copied_address_requires_a_fresh_valid_copy test_live_route_policy.LiveRoutePolicyTests.test_shortcuts_survive_an_unrelated_layout_change)
           fi
+          if [[ -f app/linux/tests/test_live_learning_cycle.py ]]; then
+            suites+=(test_live_learning_cycle test_typing_error_pause)
+          fi
           PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q "${suites[@]}"
           [[ -f app/linux/tests/test_live_retry_step.py ]] || exit 0
           export PYTHONPATH="$(dirname "$entry"):$PWD/app/linux/tests" GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
@@ -74,6 +77,9 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/live-data" XDG_RUNTIME_DIR="$RUNNER_TEMP/live-runtime"
           mkdir -p -m 700 "$TOUCH_TYPING_QA_OUTPUT" "$TOUCH_TYPING_QA_DATA_ROOT" "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
           timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_pause_focus_x11.py
+          if [[ -f app/linux/tests/test_live_learning_cycle.py ]]; then
+            TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/coach-profile" timeout 120s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_coach_x11.py
+          fi
           if [[ -f app/docs/releases/v2.2.4.md ]]; then
             export XDG_DATA_HOME="$RUNNER_TEMP/arcade-profile"
             result=0
@@ -120,6 +126,10 @@ jobs:
           & (Join-Path $driverRoot 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"
           if ((Get-Command ./app/windows/Test-Live-UI.ps1).Parameters.ContainsKey('StepRecovery')) {
             & ./app/windows/Test-Live-UI.ps1 -Application $app -StepRecovery -Seed 0 -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/step-recovery"
+          }
+          if (Test-Path ./app/docs/releases/v2.5.0.md) {
+            & ./app/windows/Test-Live-UI.ps1 -Application $app -LiveCoachHint -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/learning"
+            & ./app/windows/Test-TypingReview.ps1 -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/mistake-review"
           }
       - uses: actions/upload-artifact@v4
         if: always()

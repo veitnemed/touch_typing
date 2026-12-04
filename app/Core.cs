@@ -48,6 +48,7 @@ namespace TouchTypingStudio
         public List<ShortcutAttempt> ShortcutHistory = new List<ShortcutAttempt>();
         public List<ShortcutReplayRecord> ShortcutReplays = new List<ShortcutReplayRecord>();
         public DateTime CircleLastPlayed;
+        public List<string> LiveMasteredSkills = new List<string>();
         public List<LiveDraft> LiveDrafts = new List<LiveDraft>();
         public List<LabSessionRecord> LabSessions = new List<LabSessionRecord>();
         public List<LabSessionRecord> LabRecords = new List<LabSessionRecord>();
@@ -150,6 +151,8 @@ namespace TouchTypingStudio
         public string Weights, Plan, Mistakes;
         public bool SystemCapture;
         public int Position, Errors, Revision;
+        public int FocusLength;
+        public bool ShouldSerializeFocusLength() { return FocusLength > 0; }
         public double Seconds;
         public bool Completed;
         public long ErrorPauseUntil;
@@ -166,7 +169,7 @@ namespace TouchTypingStudio
     public class TypingResult
     {
         public string Lesson;
-        public string PracticeAttemptId, ReviewOf;
+        public string PracticeAttemptId, ReviewOf, ErrorEvidence;
         public string Language;
         public DateTime Date;
         public int Count;

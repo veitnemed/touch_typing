@@ -19,6 +19,13 @@ internal sealed partial class TypingRun
     private readonly TypingExam exam;
     private readonly ExamHintBudget examBudget;
     private readonly TypingErrorPause errorPause;
+
+    internal void ClearErrorPause()
+    {
+        if (errorPause?.Pending != true) return;
+        errorPause.Clear();
+        if (IsRunning && !waitingForInput) Attempt.Start();
+    }
     internal bool IsExam => examBudget != null;
     private readonly bool curriculumLesson;
     private readonly int variant;
@@ -302,6 +309,7 @@ internal sealed partial class TypingRun
                 Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds, Qualified = passed,
                 Language = CodeText.LanguageOfText(Attempt.Target), Completed = CompletedPlan,
                 PracticeAttemptId = AttemptId, IsExam = true, ExamFailed = !passed, ExamHintsUsed = examBudget.HintsUsed };
+            TypingReviewLedger.Register(profile, examResult, AttemptId, title, ReviewMisses());
             TypingModeRecords.Record(profile, examResult, level, CycleCount, timeLimit);
             profile.Results.Add(examResult);
             if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
@@ -342,7 +350,7 @@ internal sealed partial class TypingRun
         JourneyRecords.RecordTyping(profile, item);
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
-        if (item.Completed) TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses());
+        TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses());
         if (PracticeRecords.CanRecordTyping(score)) PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
     }
 

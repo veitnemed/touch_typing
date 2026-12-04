@@ -20,7 +20,7 @@ class ModeOptionsTest(unittest.TestCase):
                     return client.call("mode-options", scope=scope, mode=mode, **params)
 
                 self.assertFalse(options(engine)["configured"])
-                self.assertEqual(options(engine, "live", "windows/chrome")["length"], 2)
+                self.assertEqual(options(engine, "live", "windows/chrome")["length"], 0)
                 options(engine, level=2, length=5)
                 options(second, timer=3)
                 combined = options(engine)

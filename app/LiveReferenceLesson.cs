@@ -239,7 +239,7 @@ namespace TouchTypingStudio
             labHandAid = ReferenceLessonButton("", "Показать или скрыть руки", delegate { ToggleLabAid(false); }, "LabHandAid", 28);
             labKeyAid.Content = ReferenceIcon("keyboard-aid", 17);
             labHandAid.Content = ReferenceIcon("hand-aid", 17);
-            labMistakeAid = ReferenceLessonButton("✕", "Подсветка ошибочной клавиши", ToggleLabMistake, "LabMistakeHighlight", 26);
+            labMistakeAid = ReferenceLessonButton("!", "Подсветка ошибочной клавиши", ToggleLabMistake, "LabMistakeHighlight", 26);
             labFinish = ReferenceLessonButton("■", "Результат", FinishLab, "LabFinish", 26);
             int tabIndex = 6;
             foreach (var button in new[] { referenceTheory, labHint, labKeyAid, labHandAid, labMistakeAid, labFinish })
@@ -299,9 +299,8 @@ namespace TouchTypingStudio
                 if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
                 else SystemCommands.MaximizeWindow(this);
             });
-            var close = ReferenceHeaderButton("Закрыть", "close", delegate { SystemCommands.CloseWindow(this); });
             int tabIndex = 1;
-            foreach (var button in new[] { minimize, maximize, close })
+            foreach (var button in new[] { minimize, maximize })
             {
                 button.Width = 23;
                 button.Height = 27;

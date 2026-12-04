@@ -385,7 +385,6 @@ internal static partial class LiveUiSmoke
             Invoke("LabDesktopProfile-ubuntu");
             Until(delegate { return Exists("HomeClass-ubuntu"); }, "restore the first catalog for the Chrome resume probe");
         }
-        Invoke("LiveClassActions-chrome");
         Invoke("LiveConfigure-chrome");
         Until(delegate { return Visible("LiveConfigurePanel") && Visible("LabMission") && Exists("LabStart"); }, "separate Chrome Configure opens");
         Check(!Exists("HomeClass-chrome") && Name("LiveConfigureHeading").Contains("Chrome"), "Configure has no embedded second catalog");
@@ -506,7 +505,7 @@ internal static partial class LiveUiSmoke
 
     private static void CheckSharedSettings(string appId, string profile)
     {
-        Find("LiveClassActions-" + appId).SetFocus();
+        Find("LiveConfigure-" + appId).SetFocus();
         OpenLiveConfiguration(appId);
         Check(IsWithinLiveClient("LabStart") && IsWithinLiveClient("LabMode") &&
             !Exists("HomeClass-" + appId), "Same full-width Configure shell for " + appId + " under " + profile);
@@ -607,7 +606,6 @@ internal static partial class LiveUiSmoke
             Invoke("LiveConfigureBack");
             Until(delegate { return Visible("HomeDashboard"); }, "return from previous configuration");
         }
-        Invoke("LiveClassActions-" + appId);
         Invoke("LiveConfigure-" + appId);
         Until(delegate { return Visible("LiveConfigurePanel") && Exists("LabStart") && Exists("LabMission"); },
             "configured lesson form for " + appId);
@@ -762,84 +760,52 @@ internal static partial class LiveUiSmoke
         OpenLiveConfiguration("chrome");
         var choice = Find("LabMode");
         var selected = ((SelectionPattern)choice.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection();
-        Check(selected.Length == 1 && selected[0].Current.Name == "По шагам", "Settings start in the familiar guided mode");
-        var popup = (ExpandCollapsePattern)choice.GetCurrentPattern(ExpandCollapsePattern.Pattern);
-        popup.Expand();
-        Wait(80);
-        string[] names = choice.FindAll(TreeScope.Descendants, new PropertyCondition(
-            AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>().Select(option => option.Current.Name).ToArray();
-        Check(new[] { "Самостоятельно", "По шагам", "По ситуации" }.All(names.Contains),
-            "Guided, independent, and adaptive modes all remain selectable");
-        popup.Collapse();
+        Check(selected.Length == 1 && selected[0].Current.Name == "Разбор и закрепление", "Learning cycle is the ordinary default");
         Invoke("LiveConfigureBack");
-        Until(delegate { return FocusedLiveCard("chrome"); }, "Configure returns to the original card");
-        Find("HomeClass-chrome").SetFocus();
-        Key("Enter");
-        Until(delegate { return Visible("LabDesktop") && ReadSolved() == 0 && Name("LabPause").StartsWith("Пауза"); },
-            "ordinary Chrome card has started the adaptive course");
+        Until(delegate { return Visible("HomeClass-chrome"); }, "Configure returns to the catalog");
+        Invoke("HomeClass-chrome");
+        Until(delegate { return Visible("LabDesktop") && ReadSolved() == 0; }, "Chrome card starts a fresh session");
         VirtualEnglish();
-        string before = BrowserWitness("LabDesktop")[1];
-        Check(before.StartsWith("https://docs.python.org"), "Chrome course begins with a documentation page");
-        Chord("Alt+D");
-        Until(delegate { return BrowserWitness("LabDesktop")[2] == "url" && ReadSolved() == 0; },
-            "wrong chord can focus the address but cannot get credit");
-        Check(Visible("LabKeys"), "Correction still displays the right combination");
-        CaptureReferenceFrame("coach-01-visible-hint");
-        Chord("Ctrl+L");
-        Until(delegate { return ReadSolved() == 1; }, "correct chord earns one credit");
-
-        Action<int> next = delegate(int solved)
+        Action<string, int> perform = delegate(string physical, int current)
         {
-            string prompt = Find("LabTask").Current.ItemStatus;
-            Check(prompt.StartsWith("keys:"), "The current simulated action uses a physical shortcut");
-            string keys = prompt.Substring(5);
-            for (int attempt = 0; attempt < (keys == "Down" || keys == "Tab" ? 24 : 1); attempt++)
-            {
-                Chord(keys);
-                if (ReadSolved() > solved) break;
-            }
-            Until(delegate { return ReadSolved() == solved + 1; }, "one exact credit at " + solved + " for " + keys);
-            ContinueCompletedScene();
+            Chord(physical);
+            Until(delegate { return ReadSolved() == current + 1; }, "One physical action earns a single credit: " + physical);
         };
-
-        for (int solved = 1; solved < 22; solved++) next(solved);
+        Check(Visible("LabKeys") && Name("LabScenarioTitle").Contains("Разбор"), "New action is demonstrated");
+        CaptureReferenceFrame("coach-01-visible-hint");
+        string[] gestures = { "LCtrl+L", "RCtrl+C", "RCtrl+T" };
+        for (int i = 0; i < gestures.Length; i++) perform(gestures[i], i);
         Check(!Visible("LabKeys") && Name("LabTask") == "Выделите адрес страницы" &&
-            BrowserWitness("LabDesktop")[1] == before, "A later task states the goal without giving away the shortcut");
+            Name("LabScenarioTitle").Contains("Вспомните"), "Blind practice shows only the goal");
         CaptureReferenceFrame("coach-02-blind-recall");
         if (revealHint)
         {
             Key("F1");
-            Until(delegate { return Visible("LabKeys") && ReadSolved() == 22; },
-                "the explicitly requested F1 hint appears without adding a score");
+            Until(delegate { return Visible("LabKeys") && ReadSolved() == 3; }, "The learner can request an unscored hint");
             CaptureReferenceFrame("coach-02b-requested-hint");
+            Key("F1");
         }
-        next(22);
-        for (int solved = 23; solved < 26; solved++) next(solved);
-        Check(!Visible("LabKeys") && Name("LabTask") == "Выделите адрес страницы" &&
-            BrowserWitness("LabDesktop")[1] == "https://www.google.com/" &&
-            Find("LabTask").Current.ItemType.StartsWith("Найти нужный раздел справки"),
-            "The same skill transfers without a visible key to a new lesson and a different page");
-        CaptureReferenceFrame("coach-03-blind-transfer");
-        next(26);
-        Check(BrowserWitness("LabDesktop")[2] == "url", "The recalled action changed the actual Chrome address focus");
-        Invoke("LabBack");
-        Until(delegate { return FocusedLiveCard("chrome") && Visible("LiveResume-chrome"); }, "coaching evidence saves with its draft");
-        string profile = Path.Combine(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT"),
-            "TouchTypingStudio-QA", "progress.xml");
-        var xml = new XmlDocument();
-        xml.XmlResolver = null;
+        for (int i = 0; i < gestures.Length; i++) perform(gestures[i], 3 + i);
+        int score = 6;
+        if (revealHint) perform(gestures[0], score++);
+        for (int i = 0; i < gestures.Length; i++)
+        {
+            int target = revealHint ? (i + 1) % gestures.Length : i;
+            Check(!Visible("LabKeys") && Name("LabScenarioTitle").Contains("Закрепление"),
+                "Confirmation hides the answer even with keyboard aids enabled");
+            if (i == 0) CaptureReferenceFrame("coach-03-consolidate");
+            perform(gestures[target], score++);
+        }
+        Check(Visible("LabKeys") && Name("LabScenarioTitle").Contains("Разбор"), "The next new action resumes the original scenario");
+        Key("F10");
+        Until(delegate { return Visible("LabResult"); }, "Learner can finish the unlimited course");
+        string profile = Path.Combine(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT"), "TouchTypingStudio-QA", "progress.xml");
+        var xml = new XmlDocument { XmlResolver = null };
         xml.Load(profile);
-        var earned = xml.SelectNodes("/StudioProfile/ShortcutHistory/ShortcutAttempt[Skill='lab/chrome/url' and Correct='true' and CoachStage]");
-        Check(earned.Count == 3, "Only three coached successes followed the real input");
-        var receipts = earned.Cast<XmlNode>().ToArray();
-        Check(receipts[0]["CoachStage"].InnerText == "practice" && receipts[0]["Assisted"].InnerText == "true",
-            "First corrected action is a practice success");
-        Check(receipts[1]["CoachStage"].InnerText == "recall" &&
-            receipts[1]["Assisted"].InnerText == (revealHint ? "true" : "false"), "Hint choice is stored with the recall attempt");
-        Check(receipts[2]["CoachStage"].InnerText == (revealHint ? "recall" : "transfer") &&
-            receipts[2]["Assisted"].InnerText == "false" &&
-            receipts[1]["CoachContext"].InnerText != receipts[2]["CoachContext"].InnerText,
-            "A receipt reserves transfer for a previous independent success in a different context");
+        var earned = xml.SelectNodes("/StudioProfile/LiveMasteredSkills/string").Cast<XmlNode>();
+        Check(earned.Any(n => n.InnerText.EndsWith("/chrome/url/Ctrl+L")), "Address shortcut mastery is saved");
+        var confirmed = xml.SelectNodes("/StudioProfile/ShortcutHistory/ShortcutAttempt[Skill='lab/chrome/url' and CoachStage='consolidate' and Assisted='false' and FirstTry='true']");
+        Check(confirmed.Count == 1, "Only unaided confirmation earns mastery");
     }
 
     private static void CheckStepRecovery()

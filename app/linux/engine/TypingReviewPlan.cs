@@ -10,9 +10,10 @@ namespace TouchTypingStudio;
 // Serialized source observations and generated plans are deliberately separate from
 // historical aggregate key statistics. A symbol and a command have different identities.
 internal sealed record ReviewMiss(string Kind, string Value, string Layout, long Count);
-internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasTypedSeparators = false)
+internal sealed record ReviewDeck(TypingAtom[] Units, int[] GroupEnds, bool HasTypedSeparators = false, bool FocusedRound = false)
 {
-    internal bool Valid() => Units is { Length: >= TypingReviewPlan.Minimum and <= TypingReviewPlan.Maximum }
+    internal bool Valid() => Units != null && Units.Length >= (FocusedRound ? TypingReviewPlan.Minimum / 2 : TypingReviewPlan.Minimum)
+        && Units.Length <= (FocusedRound ? TypingReviewPlan.Maximum / 2 : TypingReviewPlan.Maximum)
         && GroupEnds is { Length: > 0 } && GroupEnds.Length <= Units.Length && GroupEnds[^1] == Units.Length
         && GroupEnds.Select((end, i) => end > (i == 0 ? 0 : GroupEnds[i - 1]) && end <= Units.Length).All(ok => ok)
         && Units.All(unit => unit != null && unit.IsValid());
@@ -49,7 +50,7 @@ internal static class TypingReviewPlan
         completed && !isReview && correct > 0 && errors > 0 && 100m * correct < 98m * ((decimal)correct + errors);
 
     private sealed record Rank(string Kind, string Value, decimal Weight, ReviewMiss[] Layouts);
-    private static bool Valid(ReviewMiss m) => m != null && m.Count > 0 && (m.Layout is "EN" or "RU") &&
+    internal static bool Valid(ReviewMiss m) => m != null && m.Count > 0 && (m.Layout is "EN" or "RU") &&
         new TypingAtom(m.Kind, m.Value, m.Layout).IsValid();
     private static Rank[] RankMisses(IEnumerable<ReviewMiss> input) =>
         input.Where(Valid).GroupBy(x => (x.Kind, x.Value))
@@ -70,7 +71,7 @@ internal static class TypingReviewPlan
         return counts;
     }
 
-    internal static ReviewDeck Build(string sourceId, IEnumerable<ReviewMiss> observations, int? variant = null)
+    internal static ReviewDeck Build(string sourceId, IEnumerable<ReviewMiss> observations, int? variant = null, int focusLength = 0)
     {
         var observed = observations.Where(Valid).ToArray();
         var content = observed.Where(m => m.Kind != "text" || m.Value != " ").ToList();
@@ -86,13 +87,13 @@ internal static class TypingReviewPlan
         var seed = SHA256.HashData(Encoding.UTF8.GetBytes("typing-review-v1/" + identity));
         var rng = new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(seed));
         int width = (Maximum - Minimum + 1) / VariantCount;
-        int length = variant is int band
+        int length = focusLength > 0 ? Math.Clamp(focusLength, Minimum / 2, Maximum / 2) : variant is int band
             ? rng.Next(Minimum + band * width, Minimum + (band + 1) * width)
             : rng.Next(Minimum, Maximum + 1);
 
         // Reserve room for actual separators in the same 150–200 action budget.
         // The full ledger still contains every observed mistake.
-        int maxContent = ContentBudget(Maximum);
+        int maxContent = ContentBudget(focusLength > 0 ? length : Maximum);
         if (ranks.Length > maxContent) ranks = ranks[..maxContent];
         int[] counts = MinimumCounts(ranks);
         while (counts.Sum() > maxContent) { ranks = ranks[..^1]; counts = MinimumCounts(ranks); }
@@ -132,7 +133,7 @@ internal static class TypingReviewPlan
         var groupEnds = new List<int>();
         AddLayout(english, englishGroups);
         AddLayout(russian, groupCount - englishGroups);
-        return new(units.ToArray(), groupEnds.ToArray(), HasTypedSeparators: true);
+        return new(units.ToArray(), groupEnds.ToArray(), HasTypedSeparators: true, FocusedRound: focusLength > 0);
 
         void AddLayout(TypingAtom[] block, int groups)
         {

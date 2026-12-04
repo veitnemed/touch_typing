@@ -12,6 +12,12 @@ internal sealed partial class LabRun
         bool circleFileCommand = Scene.IsCircleNewFileCommand(Task);
         bool alternateFolderDirection = Scene.IsCircleFileFolderSelection(Task) && actual.Action == "item-prev";
         bool examNavigation = ExamMode && ExamNavigationAllowed(actual.Action);
+        if (ReviewingExample && actual.Action != Task.Action && !alternateFolderDirection && !ExamNavigationAllowed(actual.Action))
+            return RejectReviewAction(key);
+        if (ReviewingExample && actual.Id == Task.Id &&
+            (actual.Id == "url" && actual.Keys == "Alt+D" ||
+             actual.Id is ("next-tab" or "prev-tab") && actual.Keys is ("Ctrl+PageUp" or "Ctrl+PageDown")))
+            return RejectReviewAction(key);
         if (ExamMode && actual.Action != Task.Action && !examNavigation && !alternateFolderDirection)
             return Miss(key, "");
         if ((circle != null || Scene.RecordedNavigation) && actual.Action != Task.Action && !examNavigation && !alternateFolderDirection &&
@@ -145,12 +151,12 @@ internal sealed partial class LabRun
                 verifiedReport = Scene.ReadReportArtifact();
             Task = goal.Task;
             pending.Remove(goal);
-            return Pass(key, alternatePicker ? actualTaskId : null);
+            return Pass(key, alternatePicker ? actualTaskId : null, goal);
         }
         return null;
     }
 
-    private ShortcutAttempt Pass(string key, string actualSkill = null)
+    private ShortcutAttempt Pass(string key, string actualSkill = null, LiveGoal observedGoal = null)
     {
         if (!restoring && ActionLimit > 0 && Solved == ActionLimit - 1 && latchedLimit == null)
         {
@@ -182,7 +188,8 @@ internal sealed partial class LabRun
         } : Task.Title + " — выполнено.";
         if (taskInBlock == 20) { Block++; taskInBlock = 0; }
         LastKey = "";
-        Next(); Status = result; Feedback = "good";
+        if (!AdvanceLearningCycle(observedGoal, attempt)) Next();
+        Status = result; Feedback = "good";
         return attempt;
     }
 
@@ -191,7 +198,8 @@ internal sealed partial class LabRun
         hadError = true; Errors++; Feedback = "error"; Status = ExamMode ? "Ответ не засчитан." : message; LastKey = key;
         var attempt = Record(false, key);
         if (ExamMode) RejectExamAnswer();
-        if (AdaptiveGuide && !restoring && !coach.Blind) UpdateCoaching();
+        if (LearningCycle && coach.Blind) { HintVisible = true; ReopenAssistedSkill(); }
+        else if (AdaptiveGuide && !restoring && !coach.Blind) UpdateCoaching();
         return attempt;
     }
 
@@ -203,7 +211,7 @@ internal sealed partial class LabRun
             Date = DateTime.Now, Correct = correct, Milliseconds = milliseconds, MistakeKey = correct ? null : key, InputMode = "exact", Mission = MissionId, Layout = attemptLayout,
             Assisted = ShowGuide || ExamMode && examHints.Revealed, Independent = Guidance == "independent" || coach.Blind, FirstTry = correct && !hadError,
             TerminalCase = Scene.PracticalTerminal ? variant + 1 : 0,
-            CoachStage = CoachStage.Length == 0 ? null : CoachStage, CoachContext = CoachStage.Length == 0 ? null : attemptCoachContext };
+            CoachStage = CoachStage.Length == 0 ? null : CoachStage, CoachContext = LearningCycle ? LearningSkill(Task) : CoachStage.Length == 0 ? null : attemptCoachContext };
         if (circle != null || IsRecordedLoop)
         {
             if (!correct) circleMistakes[skill] = circleMistakes.GetValueOrDefault(skill) + 1;

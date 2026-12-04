@@ -49,29 +49,35 @@ class ReviewWindow(TypingCycles):
             assert self.workout == "typing" and self.state["isReview"]
             assert self.state["attemptId"] == memo["id"] and self.state["progressDone"] == 0
             assert self.state["before"] == "" and self.state["errors"] == 0
+            current_total = self.state["progressTotal"]
             counts = Counter()
             while self.workout == "typing":
                 char = self.state["after"][0]  # first unit is always an actual target, not a visual separator
                 counts[char] += 1
-                yield from self.chord(char.upper())
-            assert self.result_kind == "typing" and self.correction_button is None
+                yield from self.chord("Space" if char == " " else char.upper())
+            assert self.result_kind == "typing" and self.correction_button.get_label().startswith("Раунд 2")
             rank = memo["rank"]
-            assert set(counts) == set(rank) and counts[rank[0]] > counts[rank[1]] > counts[rank[2]]
-            assert sum(counts.values()) == memo["total"]
+            assert set(counts) == set(rank) | {" "} and counts[rank[0]] > counts[rank[1]] > counts[rank[2]]
+            assert sum(counts.values()) == current_total
             yield from self.landmark("review-05-finished-once")
             # Result → progress history → finished review on the real native path.
-            self.result_progress.grab_focus()
+            self.result_history.grab_focus()
             yield from self.chord("Enter")
-            assert self.mode == "progress"
+            assert self.mode == "history"
             row = self.typing_history_results["review/" + memo["id"]]
             row.grab_focus()
             yield from self.chord("Enter")
             assert self.result_kind == "typing" and self.workout is None
-            assert self.correction_button is None and self.result_default.get_label() == "К урокам"
+            assert self.correction_button.get_label().startswith("Раунд 2")
+            assert self.result_default is not self.correction_button
             yield from self.landmark("review-06-archived-result")
-            self.result_default.grab_focus()
-            yield from self.chord("Space")
-            assert self.mode == "typing" and not self.library["typing"].get("reviewDrafts")
+            self.correction_button.grab_focus()
+            yield from self.chord("Enter")
+            assert self.workout == "typing" and self.state["progressTotal"] == (current_total + 1) // 2
+            while self.workout == "typing":
+                char = self.state["after"][0]
+                yield from self.chord("Space" if char == " " else char.upper())
+            assert self.correction_button is None and not self.library["typing"].get("reviewDrafts")
             # Repeat opening the SOURCE result now shows no new exercise.
             historic = self.call("typing-history-result", sourceId=memo["id"])
             assert not historic["state"]["reviewAvailable"]
@@ -137,8 +143,8 @@ class ReviewWindow(TypingCycles):
         yield from self.wait_for_error_recovery()
         for i in range(12):
             c = self.state["after"][0]
-            assert c in rank
-            yield from self.chord(c.upper())
+            assert c in rank or c == " "
+            yield from self.chord("Space" if c == " " else c.upper())
         assert self.state["progressDone"] == 12 and self.state["errors"] == 1
         memo = dict(id=self.state["attemptId"], total=self.state["progressTotal"], rank=rank, mistakes=mistakes)
         checkpoint.write_text(json.dumps(memo, ensure_ascii=False), encoding="utf-8")

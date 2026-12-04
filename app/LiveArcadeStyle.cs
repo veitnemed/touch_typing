@@ -289,6 +289,7 @@ namespace TouchTypingStudio
 
         private void DrawBurst(DrawingContext dc, Burst burst, double time)
         {
+            DrawEdgeTrails(dc, burst, time);
             if (burst.Kind == Pattern.ComicChord)
             {
                 var frames = ComicFrames.Value;
@@ -333,6 +334,44 @@ namespace TouchTypingStudio
                     Pixel(dc, tint, x, y + 4, 5, 5);
                 }
                 else Pixel(dc, tint, x, y, 5, 4);
+            }
+            dc.Pop();
+        }
+
+        // A pair of staggered fans lives in the margins. Coordinates and angles
+        // come from the scored action, so redraws cannot make particles jitter.
+        private void DrawEdgeTrails(DrawingContext dc, Burst burst, double time)
+        {
+            bool accent = burst.Kind == Pattern.Milestone || burst.Kind == Pattern.ComicChord;
+            bool miss = burst.Kind == Pattern.Miss;
+            var ink = miss ? LiveArcadeStyle.Rose : LiveArcadeStyle.PhaseBrush(phase);
+            double field = Math.Min(ActualWidth * (BackdropField ? .25 : .095), BackdropField ? 240 : 96);
+            double speed = time * (2 - time);
+            int count = accent ? 12 : 7;
+            dc.PushOpacity((1 - time) * (BackdropField ? .77 : .65));
+            for (int side = 0; side < 2; side++)
+            {
+                double offsetY = ActualHeight * (BackdropField ? .38 + ((burst.Phase * 7 + side * 3) % 13) / 42.0 : .54);
+                for (int i = 0; i < count; i++)
+                {
+                    int seed = (burst.Phase * 19 + i * 31 + side * 47) % 97;
+                    double angle = ((i + .5) / count - .5) * 2.5;
+                    double reach = (.18 + .78 * speed) * (.5 + seed / 190.0);
+                    double distance = field * reach;
+                    double dx = Math.Cos(angle), dy = Math.Sin(angle);
+                    double x = 4 + distance * dx;
+                    double y = offsetY + dy * reach * Math.Min(field, ActualHeight * .42);
+                    double sign = side == 0 ? 1 : -1;
+                    if (side == 1) x = ActualWidth - x;
+                    double tail = 3 + (accent ? 12 : 7) * (1 - time);
+                    var pen = new Pen(i % 4 == 0 ? LiveArcadeStyle.Ink : ink, i % 3 == 0 ? 2 : 1);
+                    dc.DrawLine(pen, new Point(x - sign * dx * tail, y - dy * tail), new Point(x, y));
+                    if (seed % 4 == 0)
+                    {
+                        Pixel(dc, ink, x - 3, y, 7, 1);
+                        Pixel(dc, ink, x, y - 3, 1, 7);
+                    }
+                }
             }
             dc.Pop();
         }

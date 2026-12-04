@@ -47,9 +47,16 @@ class ArcadeCatalog(TypingCycles):
                    for mode in ("Bilingual", "Project", "Hotkeys"))
         assert not self.course_languages.get_mapped()
         yield from self.landmark(f"arcade-practice-{width}")
-        self.save_typing_error_pause(0)
         yield from self.choose(self.typing_rows["WordsEN"])
         assert self.navigation["typing"].has_css_class("active")
+        duration = self.typing_pause_menu.get_popover()
+        position = self.state["progressDone"]
+        self.typing_pause_menu.popup()
+        for _ in range(4): yield
+        assert duration.get_mapped() and self.paused
+        duration.get_child().get_first_child().emit("clicked")
+        for _ in range(5): yield
+        assert not self.paused and self.workout == "typing" and self.state["progressDone"] == position
         if not self.library["showKeys"]:
             yield from self.chord("F4")
         if not self.library["showHands"]:
@@ -88,7 +95,7 @@ class ArcadeCatalog(TypingCycles):
             stop = math.ceil(total * boundary)
             yield from self.type_words(stop - self.state["progressDone"])
             assert self.typing_progress.has_css_class(f"arcade-tone-{phase}")
-            assert self.typing_arcade.tone == phase and self.typing_arcade.events[-1][1] == phase
+            assert self.typing_text.phase == self.typing_arcade.tone == phase and self.typing_arcade.events[-1][1] == phase
         assert arcade_phase(1) == arcade_phase(2) == 4 and arcade_phase(-1) == 0
         self.capture_widget_png(out / f"arcade-playing-{width}.png")
 

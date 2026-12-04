@@ -148,7 +148,7 @@ internal sealed partial class PracticeService
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
                 return Library();
             case "circle-settings": return CircleSettings(message);
-            case "lab-catalog": return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords));
+            case "lab-catalog": return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords), profile.LiveMasteredSkills);
             case "lab-next-mission":
                 string suggestApp = Text(message, "app");
                 string suggestEnvironment = RequestedDesktop(message, suggestApp);
@@ -213,7 +213,7 @@ internal sealed partial class PracticeService
                 bool course = LiveRoutePolicy.Resolve(routeKind, selectedMission, editorCourse, chosenApp, draft) == LiveRoutePolicy.Course;
                 lab = new LabRun(chosenApp, Text(message, "mode"), Number(message, "level"),
                     Number(message, "seconds", combinedLimits || course || routeKind == LiveRoutePolicy.Mission ? 0 : 180), layout, profile.ShortcutHistory,
-                    message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"), circle: circle ? new PersonalCircle(profile) : null, explicitTransitions: Flag(message, "explicitTransitions"), examMode: examMode);
+                    message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared, actionLimit: Number(message, "actionLimit", course ? LiveRoutePolicy.DefaultActions : 0), guidance: Text(message, "guidance"), dock: dock, layoutKey: windows || string.IsNullOrEmpty(forward) ? DefaultLayoutBinding : forward, missionId: selectedMission, draft: draft, softFinish: Flag(message, "softFinish"), combinedLimits: combinedLimits, windowsBindings: windows, desktopProfile: windows ? null : desktopProfile, neutralProject: neutralProject, environment: chosenEnvironment, nativeEnglishInput: Flag(message, "nativeEnglishInput"), editorCourse: editorCourse, routeKind: routeKind, adaptiveGuide: Flag(message, "adaptiveGuide"), circle: circle ? new PersonalCircle(profile) : null, explicitTransitions: Flag(message, "explicitTransitions"), examMode: examMode, learningCycle: Flag(message, "learningCycle"), knownSkills: profile.LiveMasteredSkills);
                 selectedLabMission = draft?.Mission ?? selectedMission;
                 persistedLabAttempts = 0;
                 singleLabSession = singleSession;
@@ -297,7 +297,11 @@ internal sealed partial class PracticeService
                 CheckLabLimit(); lab?.TickNotebook(); lab?.TickTerminal(); FinishLabAutomatically(); CheckTerminalDraft(); return LabState();
             case "lab-hint":
                 CheckLabLimit();
-                if (lab?.AwaitingLimitChoice != true) lab?.Hint();
+                if (lab?.AwaitingLimitChoice != true)
+                {
+                    lab?.Hint();
+                    if (lab?.LearningChanged == true) SaveLabCheckpoint();
+                }
                 return LabState();
             case "lab-advance-scene":
                 if (lab?.TransitionPending == true && !lab.Finished)
@@ -477,10 +481,16 @@ internal sealed partial class PracticeService
             // Never show its decision until capture actually paused.
             limitDecisionPending = lab.Paused && lab.AwaitingLimitChoice, finishingMission = lab.FinishingMission, limitReached = lab.LimitReached,
             transitionPending = lab.TransitionPending && !lab.Finished, transitionNextTitle = "",
-            lab.CanRetryStep, lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
+            lab.CanRetryStep, lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.LearningCycle, lab.ReviewingExample, lab.LearningCaption, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
             circleTrack = lab.CircleTrack, circleLevel = lab.CircleLevel, lab.CircleCompleted, lab.RecordedLaps,
             mission = lab.MissionId, phase = lab.PhaseTitle, objectives = lab.Objectives, scenario = lab.ScenarioTitle, scenarioStep = lab.ScenarioStep, scenarioLength = lab.ScenarioLength, scenarioCompletedGoals = lab.ScenarioCompletedGoals,
             guide = !lab.ShowGuide || gesture == null ? null : Describe(gesture, "") };
+    }
+
+    private void MergeMastery(StudioProfile current)
+    {
+        if (!lab.LearningChanged) return;
+        current.LiveMasteredSkills = (current.LiveMasteredSkills ?? []).Except(lab.ReopenedSkills).Union(lab.NewlyMastered).ToList();
     }
 
     private void CheckLabLimit()
@@ -537,7 +547,26 @@ internal sealed partial class PracticeService
     private void SaveLabCheckpoint(LabSessionRecord record = null)
     {
         terminalDraftDue = null;
-        if (singleLabSession && record == null) { SaveCircleEpisodes(); return; }
+        if (singleLabSession && record == null)
+        {
+            if (!SaveCircleEpisodes()) return;
+            int archiveCount = lab.LearningArchiveCount;
+            if (!lab.LearningChanged && archiveCount == 0) return;
+            Save(p =>
+            {
+                MergeMastery(p);
+                if (archiveCount == 0) return;
+                p.ShortcutHistory.AddRange(lab.Attempts.Take(archiveCount));
+                TrimShortcutHistory(p);
+            });
+            labSaveError = store.Error;
+            if (labSaveError == null)
+            {
+                if (archiveCount > 0) lab.ArchiveLearning(archiveCount);
+                lab.LearningSaved();
+            }
+            return;
+        }
         var pending = lab.Attempts.Skip(persistedLabAttempts).ToArray();
         var draft = !singleLabSession && lab.HasDraft ? lab.Draft() : null;
         if (draft != null) draft.Progress.Revision = Guid.NewGuid().ToString("N");
@@ -562,6 +591,7 @@ internal sealed partial class PracticeService
                 current.LiveDrafts.RemoveAll(item => SameSlot(item));
                 if (draft != null) current.LiveDrafts.Add(draft);
             }
+            MergeMastery(current);
             current.ShortcutHistory.AddRange(pending);
             TrimShortcutHistory(current);
             if (record != null && (record.Solved + record.Errors > 0 || lab.LimitAccepted)) LabSessionRecords.Update(current, record);
@@ -569,6 +599,7 @@ internal sealed partial class PracticeService
         labSaveError = store.Error;
         if (labSaveError == null)
         {
+            lab.LearningSaved();
             persistedLabAttempts += pending.Length;
             labCheckpoint = leftPreviousDraft ? null : draft;
         }
@@ -726,6 +757,12 @@ internal sealed partial class PracticeService
             if (savedForward != null) current.WindowsLayoutForward = savedForward;
             if (savedBackward != null) current.WindowsLayoutBackward = savedBackward;
         });
+        if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
+        {
+            typing?.ClearErrorPause();
+            mixedTyping?.ClearErrorPause();
+            review?.Run.ClearErrorPause();
+        }
         if (savedForward != null) forward = WindowsLayoutBinding(profile.WindowsLayoutForward);
         if (savedBackward != null) backward = WindowsLayoutBinding(profile.WindowsLayoutBackward);
         return Library();

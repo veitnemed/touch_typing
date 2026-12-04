@@ -17,7 +17,7 @@ class DeliveryWindow(CourseCards):
             lab=yield from self.ordinary_card("terminal")
             ps=desk=="windows"
             first="terminal-delivery-sync-"+("ps" if ps else "bash")
-            assert lab.state["mission"]==first and lab.state["actionLimit"]==40
+            assert lab.state["mission"]==first and lab.state["actionLimit"]==0
             assert lab.state["scene"]["terminal"]["shell"]==("powershell" if ps else "bash")
             self.focus_window();lab.desktop.grab_focus()
             assert lab.theory_rail.get_mapped()

@@ -18,7 +18,6 @@ namespace TouchTypingStudio
             var button = ReferenceHeaderButton("Меню", "menu", null);
             AutomationProperties.SetAutomationId(button, "ReferenceMenu");
             var menu = StudioMenu(button);
-            MenuAction(menu, "Прогресс", "Alt+4", delegate { NavigateReference(ProgressPage); });
             MenuAction(menu, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
             MenuAction(menu, "Настройки", "", delegate { NavigateReference(SettingsPage); });
             referenceTheme = MenuAction(menu, "Сменить тему", "", ToggleStudioTheme);

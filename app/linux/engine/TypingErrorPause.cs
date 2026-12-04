@@ -10,6 +10,7 @@ internal sealed class TypingErrorPause
 
     internal long SavedDeadline { get; private set; }
     internal bool Pending => SavedDeadline != 0;
+    internal void Clear() => SavedDeadline = 0;
     internal bool Ready => Pending && RemainingMs == 0;
     private int RemainingMs => (int)Math.Max(0, deadline - Environment.TickCount64);
 

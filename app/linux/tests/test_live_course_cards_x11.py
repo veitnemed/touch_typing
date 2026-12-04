@@ -103,7 +103,7 @@ class CourseCards(QA):
                 for _ in range(18): yield
                 lab = yield from self.ordinary_card(app)
                 assert (lab and lab.active and not lab.state["paused"] and lab.window_only_keys and lab.surface is None
-                    and lab.state["app"] == app and lab.state["actionLimit"] == 40), (environment,app,lab.state if lab else None)
+                    and lab.state["app"] == app and lab.state["actionLimit"] == 0), (environment,app,lab.state if lab else None)
                 assert not lab.prep.get_visible(), "a card must not open a new catalog"
                 self.focus_window()
                 lab.desktop.grab_focus()
