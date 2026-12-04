@@ -76,6 +76,14 @@ internal sealed partial class LabRun
     private ShortcutAttempt RejectReviewAction(string key) =>
         Miss(key, "Это другое действие. Исходное окно сохранено. " + Task.Title + ".");
 
+    private bool KeepReviewWorkspace()
+    {
+        if (!ReviewingExample) return false;
+        Status = "Сейчас вы повторяете действие с клавиатуры. " + Task.Title + ".";
+        Feedback = "recovery";
+        return true;
+    }
+
     private static bool CanRehearse(LabTask task)
     {
         if (task.Action is "layout" or "win-layout") return false;
@@ -117,7 +125,7 @@ internal sealed partial class LabRun
             foreach (var example in examples) reviewTurns.Enqueue(new(example, false));
             examples.Clear();
         }
-        else
+        else if (attempt != null)
         {
             bool independently = attempt.FirstTry && !attempt.Assisted;
             if (independently && currentReview.Confirm)

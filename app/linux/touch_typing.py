@@ -6102,7 +6102,7 @@ class LabPage(Gtk.Box):
             if picking_folder:
                 gesture = "↑ / ↓"
                 self.task.set_label("Выберите папку «" + task["text"] + "»")
-                self.scene_context.set_label(folder_tip)
+                self.scene_context.set_label((state["learningCaption"] + "  ·  " if state.get("learningCycle") else "") + folder_tip)
                 self.scene_context.set_visible(True)
         if guided and active.get("focus") == "palette" and task.get("text") and authored_keys == "Enter":
             choices = active.get("entries", ())
@@ -6111,8 +6111,8 @@ class LabPage(Gtk.Box):
             if task["text"].casefold() not in selected.casefold():
                 gesture = ""
                 self.task.set_label("Найдите команду «" + task["text"] + "»")
-                self.scene_context.set_label("Введите часть названия или выберите строку стрелками" if choices
-                                             else "Совпадений нет. Измените запрос")
+                tip = "Введите часть названия или выберите строку стрелками" if choices else "Совпадений нет. Измените запрос"
+                self.scene_context.set_label((state["learningCaption"] + "  ·  " if state.get("learningCycle") else "") + tip)
                 self.scene_context.set_visible(True)
         if not guided:
             gesture = ""

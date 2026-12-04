@@ -185,6 +185,7 @@ internal sealed partial class LabRun
 
     internal bool NotebookPointer(string action, int index, int offset)
     {
+        if (KeepReviewWorkspace()) return false;
         if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.NotebookPointer(action, index, offset)) return false;
         // Mouse/UI Automation and keyboard shortcuts alter the same document.
         // Only physical keyboard Input() can earn an exact-shortcut credit.
@@ -194,6 +195,7 @@ internal sealed partial class LabRun
 
     internal bool TerminalPointer(string action, string id)
     {
+        if (KeepReviewWorkspace()) return false;
         if (ExamMode || Finished || AwaitingLimitChoice || Paused || TransitionPending || Scene.Active is not { App: "code", Panel: true } w) return false;
         if (Scene.RecordedNavigation && action is ("kill" or "kill-all") && (action == "kill-all" || w.TerminalTabs.Count == 1))
         { Status = "Последний терминал закройте командой из палитры в конце упражнения."; return false; }
@@ -218,6 +220,7 @@ internal sealed partial class LabRun
 
     internal bool ExplorerPointer(string action, string path)
     {
+        if (KeepReviewWorkspace()) return false;
         if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused) return false;
         if (action.StartsWith("gnome-", StringComparison.Ordinal) && (TransitionPending ||
             action == "gnome-close" && Task.Action == "close-window" ||
@@ -268,7 +271,8 @@ internal sealed partial class LabRun
         SimulatedWindowSwitches++;
         // No Pass/Record: this is a demonstration of the resulting window,
         // not a physical shortcut or an attempt against the action budget.
-        Next();
+        ReopenAssistedSkill();
+        if (!ReviewingExample || !AdvanceLearningCycle(goal, null)) Next();
         LastKey = "";
         Feedback = "simulation";
         Status = "Учебное окно переключено. " + noCredit;
@@ -277,6 +281,7 @@ internal sealed partial class LabRun
 
     internal bool BrowserHistoryPointer(string action, string path)
     {
+        if (KeepReviewWorkspace()) return false;
         if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.BrowserHistoryPointer(action, path)) return false;
         trace.Add(new(ChromeHistoryPointerEvent, Text: action + ":" + path));
         return true;
@@ -284,6 +289,7 @@ internal sealed partial class LabRun
 
     internal bool BrowserTabPointer(string action, string index)
     {
+        if (KeepReviewWorkspace()) return false;
         if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.BrowserTabPointer(action, index)) return false;
         trace.Add(new(ChromeTabPointerEvent, Text: action + ":" + index));
         return true;
@@ -291,6 +297,7 @@ internal sealed partial class LabRun
 
     internal bool ChromeSurfacePointer(string owner, string action, int slot)
     {
+        if (KeepReviewWorkspace()) return false;
         if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.ChromeSurfacePointer(owner, action, slot)) return false;
         trace.Add(new(ChromeSurfaceEvent, Text: owner + ":" + action + ":" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return true;

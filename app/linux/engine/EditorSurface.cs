@@ -155,6 +155,7 @@ internal sealed partial class LabRun
 
     internal bool EditorSurfacePointer(string owner, string action, int slot)
     {
+        if (KeepReviewWorkspace()) return false;
         if (EditorControlsLocked || Finished || AwaitingLimitChoice || Paused || TransitionPending ||
             action == "close" && Task.Action == "close-tab" || action == "search-result" && Task.Action == "project-search-open" ||
             !Scene.EditorSurfaceAction(owner, action, slot))

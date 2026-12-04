@@ -128,7 +128,7 @@ internal sealed partial class LabRun
     internal string LastKey { get; private set; } = "";
     internal int Solved { get; private set; }
     internal int SimulatedWindowSwitches { get; private set; }
-    internal bool CanSimulateWindowSwitch => resumeGoals == null && !ExamMode && App == "ubuntu" && mission != null && !Finished && !AwaitingLimitChoice &&
+    internal bool CanSimulateWindowSwitch => !ExamMode && EnvironmentProfile == "ubuntu" && mission != null && !Finished && !AwaitingLimitChoice &&
         pending?.Count > 0 && Task == pending[0].Task &&
         Task.Action is ("switch-next" or "switch-prev" or "switch-group-next" or "switch-group-prev") &&
         !Scene.Switcher && !Scene.Overview && !Scene.Screenshot && LabCatalog.Available(Task, Scene);

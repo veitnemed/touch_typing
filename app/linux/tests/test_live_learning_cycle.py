@@ -93,6 +93,9 @@ class LearningCycleTests(unittest.TestCase):
                 state = chord(engine, keys)
             self.assertEqual((state["task"]["id"], state["coachStage"]), ("url", "recall"))
             browser = active(state)
+            click = engine.call("lab-browser-surface-action", owner=browser["id"], action="address", slot=-1)
+            self.assertEqual(active(click), browser)
+            self.assertEqual(click["feedback"], "recovery")
             for count, keys in enumerate(("RCtrl+T", "RCtrl+W", "RAlt+D"), 1):
                 state = chord(engine, keys)
                 self.assertEqual((state["solved"], state["errors"]), (3, count))
@@ -106,6 +109,19 @@ class LearningCycleTests(unittest.TestCase):
             correct = [a for a in events if a.findtext("CoachStage") == "recall" and a.findtext("Correct") == "true"]
             self.assertEqual(len(correct), 1)
             self.assertEqual((correct[0].findtext("FirstTry"), correct[0].findtext("Assisted")), ("false", "true"))
+        self.profile(exercise)
+
+    def test_blocked_desktop_shortcut_can_be_demonstrated_without_mastery(self):
+        from test_live_coach import seek
+
+        def exercise(engine):
+            state = start(engine, "ubuntu", routeKind="mission", mission="ubuntu-start")
+            review = seek(engine, state, lambda s: s["reviewingExample"] and s["task"]["keys"] == "Alt+Tab")
+            self.assertTrue(review["canSimulateWindowSwitch"])
+            after = engine.call("lab-switch-demonstration")
+            self.assertEqual((after["solved"], after["simulatedWindowSwitches"]), (review["solved"], 1))
+            self.assertNotEqual(review["task"], after["task"])
+            self.assertEqual(advance(engine, after)["solved"], after["solved"] + 1)
         self.profile(exercise)
 
     def test_leaving_immediately_after_help_reopens_a_mastered_skill(self):
