@@ -573,6 +573,12 @@ internal static partial class LiveUiSmoke
             return "select-project-folder";
         if (prompt.StartsWith("Закройте пустую вкладку") || prompt.StartsWith("Закройте правую группу"))
             return "close-editor-tab";
+        if (prompt.StartsWith("Переключитесь на вкладку «") || prompt == "Переключите вкладку")
+            return "cycle-editor-tabs";
+        if (prompt.EndsWith("дополнительную боковую панель справа", StringComparison.Ordinal))
+            return "toggle-secondary-sidebar";
+        if (prompt == "Скройте нижнюю панель" || prompt == "Снова покажите нижнюю панель терминала")
+            return "toggle-bottom-panel";
         return prompt;
     }
 
