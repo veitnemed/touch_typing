@@ -6,6 +6,8 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
     paths:
       - 'app/packages/**'
+      - 'app/linux/tests/test_arcade_catalog_native.py'
+      - 'app/linux/tests/test_typing_records_gtk.py'
       - '.github/workflows/release-packages.yml'
   workflow_dispatch:
     inputs:
@@ -71,8 +73,10 @@ jobs:
           timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_pause_focus_x11.py
           if [[ -f app/docs/releases/v2.2.4.md ]]; then
             export XDG_DATA_HOME="$RUNNER_TEMP/arcade-profile"
-            timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_arcade_catalog_native.py
-            timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_typing_records_gtk.py
+            result=0
+            timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_arcade_catalog_native.py || result=1
+            timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_typing_records_gtk.py || result=1
+            exit "$result"
           fi
       - uses: actions/upload-artifact@v4
         if: always()

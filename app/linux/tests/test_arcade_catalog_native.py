@@ -45,6 +45,13 @@ class ArcadeCatalog(TypingCycles):
         self.save_typing_error_pause(0)
         yield from self.choose(self.typing_rows["WordsEN"])
         assert self.navigation["typing"].has_css_class("active")
+        if not self.library["showKeys"]:
+            yield from self.chord("F4")
+        if not self.library["showHands"]:
+            yield from self.chord("F7")
+        if not self.library["showMistakeKey"]:
+            self.hint_buttons["mistakes"].set_active(True)
+        assert self.guide.board.get_mapped() and self.library["showMistakeKey"] and self.typing_error_pause_seconds() == 0
         assert self.typing_progress.has_css_class("arcade-tone-0")
         background = self.typing_arcade.get_parent()
         assert background.get_child() is self.typing_arcade
