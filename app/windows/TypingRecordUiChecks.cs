@@ -76,7 +76,7 @@ internal static class TypingRecordUiChecks
             Until(delegate { trainer.Refresh(); window = trainer.MainWindowHandle; return window != IntPtr.Zero; }, "own WPF window");
             root = AutomationElement.FromHandle(window);
             SetForegroundWindow(window);
-            Until(delegate { return window == GetForegroundWindow() && Find("ReferenceNav-learn") != null; }, "active Live shell");
+            Until(delegate { return window == GetForegroundWindow() && (Find("ReferenceNavigation") != null || Find("ReferenceNav-learn") != null); }, "active Live shell");
             TypingProofClient.Fit(trainer, window);
             EnterCourse();
             // This seed is deliberately shared with GTK. The 4s English attempt lost

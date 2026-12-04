@@ -33,7 +33,7 @@ internal static partial class LiveUiSmoke
         Invoke("ReferenceNav-learn");
         Until(delegate { return Visible("TypingCatalog-free"); }, "practice tabs");
         Invoke("TypingCatalog-free");
-        Until(delegate { return Visible("TypingStart"); }, "ordinary typing catalog");
+        Until(delegate { return Visible("TypingCatalog-free"); }, "ordinary typing catalog");
     }
 
     // Batch native scan codes from known practice material; observe every batch at

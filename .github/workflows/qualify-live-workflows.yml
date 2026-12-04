@@ -369,40 +369,42 @@ jobs:
           if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $hash) { throw 'Archive mismatch' }
           $app = "$env:RUNNER_TEMP/TouchTyping Live Candidate"
           Expand-Archive -LiteralPath $zip -DestinationPath $app
+          $env:NABIRASHKA_EXE = (Get-Item "$app/*.exe").FullName
+          "NABIRASHKA_EXE=$env:NABIRASHKA_EXE" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $proof = "$env:RUNNER_TEMP/windows-proof"
           $failures = @()
-          try { & "./windows/Test-Typing-Session.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/typing-session" } catch { $failures += "typing-session: $_" }
-          try { & "./windows/Test-TypingCardRecords.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/typing-records" } catch { $failures += "typing-records: $_" }
-          try { & "./windows/Test-Typing-Mixed.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/typing-mixed" } catch { $failures += "typing-mixed: $_" }
-          try { & "./windows/Test-TypingReview.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/typing-review" } catch { $failures += "typing-review: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -NativeLayout -Seed 0 -OutputDirectory "$proof/live-layout" } catch { $failures += "live-layout: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -NotebookMission -Seed 0 -OutputDirectory "$proof/notebook" } catch { $failures += "notebook: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -ProjectFileMission -Seed 0 -OutputDirectory "$proof/project-files" } catch { $failures += "project-files: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -EditorProjectFileMission -Seed 0 -OutputDirectory "$proof/editor-project-files" } catch { $failures += "editor-project-files: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -EditorCourse -Seed 0 -OutputDirectory "$proof/editor-course" } catch { $failures += "editor-course: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -BrowserClone -Seed 0 -OutputDirectory "$proof/browser" } catch { $failures += "browser: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -WorkdayNumLock off -Seed 0 -OutputDirectory "$proof/keypad-off" } catch { $failures += "keypad-off: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -WorkdayNumLock on -Seed 0 -OutputDirectory "$proof/keypad-on" } catch { $failures += "keypad-on: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -WorkdayNumLock dedicated -Seed 0 -OutputDirectory "$proof/dedicated-home" } catch { $failures += "dedicated-home: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -LiveUxSmall -OutputDirectory "$proof/compact" } catch { $failures += "compact: $_" }
-          try { & "./windows/Test-LiveCourseCards.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/course-cards" } catch { $failures += "course-cards: $_" }
-          try { & "./windows/Test-LiveSourceHandoffs.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/source-handoffs" } catch { $failures += "source-handoffs: $_" }
-          try { & "./windows/Test-Notebook-Workbench.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/notebook-workbench" } catch { $failures += "notebook-workbench: $_" }
-          try { & "./windows/Test-Notebook-File-Handoff.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/notebook-file-handoff" } catch { $failures += "notebook-file-handoff: $_" }
+          try { & "./windows/Test-Typing-Session.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/typing-session" } catch { $failures += "typing-session: $_" }
+          try { & "./windows/Test-TypingCardRecords.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/typing-records" } catch { $failures += "typing-records: $_" }
+          try { & "./windows/Test-Typing-Mixed.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/typing-mixed" } catch { $failures += "typing-mixed: $_" }
+          try { & "./windows/Test-TypingReview.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/typing-review" } catch { $failures += "typing-review: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -NativeLayout -Seed 0 -OutputDirectory "$proof/live-layout" } catch { $failures += "live-layout: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -NotebookMission -Seed 0 -OutputDirectory "$proof/notebook" } catch { $failures += "notebook: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -ProjectFileMission -Seed 0 -OutputDirectory "$proof/project-files" } catch { $failures += "project-files: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -EditorProjectFileMission -Seed 0 -OutputDirectory "$proof/editor-project-files" } catch { $failures += "editor-project-files: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -EditorCourse -Seed 0 -OutputDirectory "$proof/editor-course" } catch { $failures += "editor-course: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -BrowserClone -Seed 0 -OutputDirectory "$proof/browser" } catch { $failures += "browser: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -WorkdayNumLock off -Seed 0 -OutputDirectory "$proof/keypad-off" } catch { $failures += "keypad-off: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -WorkdayNumLock on -Seed 0 -OutputDirectory "$proof/keypad-on" } catch { $failures += "keypad-on: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -WorkdayNumLock dedicated -Seed 0 -OutputDirectory "$proof/dedicated-home" } catch { $failures += "dedicated-home: $_" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -LiveUxSmall -OutputDirectory "$proof/compact" } catch { $failures += "compact: $_" }
+          try { & "./windows/Test-LiveCourseCards.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/course-cards" } catch { $failures += "course-cards: $_" }
+          try { & "./windows/Test-LiveSourceHandoffs.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/source-handoffs" } catch { $failures += "source-handoffs: $_" }
+          try { & "./windows/Test-Notebook-Workbench.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/notebook-workbench" } catch { $failures += "notebook-workbench: $_" }
+          try { & "./windows/Test-Notebook-File-Handoff.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/notebook-file-handoff" } catch { $failures += "notebook-file-handoff: $_" }
           try {
             python linux/tests/test_delivery_real_tools.py --require-native
             if ($LASTEXITCODE) { throw "Real PowerShell/Robocopy delivery fixture failed" }
           } catch { $failures += "real-windows-shell: $_" }
-          try { & "./windows/Test-OrdinaryWpfLaunch.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/ordinary-launch" } catch { $failures += "ordinary-launch: $_" }
-          try { & "./windows/Test-ChromeHistory.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/chrome-history" } catch { $failures += "chrome-history: $_" }
-          try { & "./windows/Test-Chrome-History-View.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/chrome-history-frame" } catch { $failures += "chrome-history-frame: $_" }
-          try { & "./windows/Test-Chrome-TabSearch.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/chrome-tab-search" } catch { $failures += "chrome-tab-search: $_" }
-          try { & "./windows/Test-Chrome-Surface.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/chrome-surface" } catch { $failures += "chrome-surface: $_" }
-          try { & "./windows/Test-Desktop-File-Search.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/desktop-file-search" } catch { $failures += "desktop-file-search: $_" }
-          try { & "./windows/Test-Windows-Folder-Recovery.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/windows-folder-recovery" } catch { $failures += "windows-folder-recovery: $_" }
-          try { & "./windows/Test-EditorGitRelease.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/editor-git-release" } catch { $failures += "editor-git-release: $_" }
-          try { & "./windows/Test-EditorTraceback.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/editor-traceback" } catch { $failures += "editor-traceback: $_" }
-          try { & "./windows/Test-WorkdaySourceRevision.ps1" -Application "$app/TouchTyping.exe" -OutputDirectory "$proof/workday-sourced-link" } catch { $failures += "workday-sourced-link: $_" }
+          try { & "./windows/Test-OrdinaryWpfLaunch.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/ordinary-launch" } catch { $failures += "ordinary-launch: $_" }
+          try { & "./windows/Test-ChromeHistory.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/chrome-history" } catch { $failures += "chrome-history: $_" }
+          try { & "./windows/Test-Chrome-History-View.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/chrome-history-frame" } catch { $failures += "chrome-history-frame: $_" }
+          try { & "./windows/Test-Chrome-TabSearch.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/chrome-tab-search" } catch { $failures += "chrome-tab-search: $_" }
+          try { & "./windows/Test-Chrome-Surface.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/chrome-surface" } catch { $failures += "chrome-surface: $_" }
+          try { & "./windows/Test-Desktop-File-Search.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/desktop-file-search" } catch { $failures += "desktop-file-search: $_" }
+          try { & "./windows/Test-Windows-Folder-Recovery.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/windows-folder-recovery" } catch { $failures += "windows-folder-recovery: $_" }
+          try { & "./windows/Test-EditorGitRelease.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/editor-git-release" } catch { $failures += "editor-git-release: $_" }
+          try { & "./windows/Test-EditorTraceback.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/editor-traceback" } catch { $failures += "editor-traceback: $_" }
+          try { & "./windows/Test-WorkdaySourceRevision.ps1" -Application $env:NABIRASHKA_EXE -OutputDirectory "$proof/workday-sourced-link" } catch { $failures += "workday-sourced-link: $_" }
           if ($failures.Count -gt 0) { throw ($failures -join "; ") }
       - name: Verify visible adaptive guidance in two ordinary Chrome routes
         if: always()
@@ -412,9 +414,9 @@ jobs:
           $app = "$env:RUNNER_TEMP/TouchTyping Live Candidate"
           $proof = "$env:RUNNER_TEMP/windows-proof"
           $problems = @()
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -LiveCoach -Seed 0 -OutputDirectory "$proof/live-coach" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -LiveCoach -Seed 0 -OutputDirectory "$proof/live-coach" }
           catch { $problems += "Blind: $_" }
-          try { & "$app/Test-Live-UI.ps1" -Application "$app/TouchTyping.exe" -LiveCoachHint -Seed 0 -OutputDirectory "$proof/live-coach-hint" }
+          try { & "$app/Test-Live-UI.ps1" -Application $env:NABIRASHKA_EXE -LiveCoachHint -Seed 0 -OutputDirectory "$proof/live-coach-hint" }
           catch { $problems += "Hint: $_" }
           if ($problems.Count) { throw ($problems -join '; ') }
       - name: Render editor at 96, 120 and 144 DPI and verify rasterized selection
@@ -428,7 +430,7 @@ jobs:
           $previousRoot = $env:TOUCH_TYPING_QA_DATA_ROOT
           $env:TOUCH_TYPING_QA_DATA_ROOT = "$proof/editor-dpi-profile"
           try {
-            $renderCheck = Start-Process -FilePath "$app/TouchTyping.exe" -ArgumentList ('--qa --check-live-render "{0}"' -f $render) -WorkingDirectory $app -Wait -PassThru
+            $renderCheck = Start-Process -FilePath $env:NABIRASHKA_EXE -ArgumentList ('--qa --check-live-render "{0}"' -f $render) -WorkingDirectory $app -Wait -PassThru
             Get-Content "$render/result.txt"
             if ($renderCheck.ExitCode -ne 0) { throw "WPF render proof failed ($($renderCheck.ExitCode))" }
           } finally { $env:TOUCH_TYPING_QA_DATA_ROOT = $previousRoot }

@@ -124,10 +124,11 @@ namespace TouchTypingStudio
         {
             var settings = Request("circle-settings");
             var content = Stack();
-            var title = ReferenceLabel("Мой круг", 28, ReferenceText, true);
+            var title = TerminalHeading("Мой круг");
             AutomationProperties.SetAutomationId(title, "CircleTitle");
             content.Children.Add(title);
             var intro = ReferenceLabel("Повторяйте короткие сценарии в случайном порядке столько, сколько хотите.", 15, ReferenceMuted, false);
+            intro.TextAlignment = TextAlignment.Center;
             intro.Margin = new Thickness(0, 5, 0, 12);
             content.Children.Add(intro);
             var tuning = Stack();

@@ -71,7 +71,7 @@ jobs:
           dotnet publish linux/engine/TouchTyping.Engine.csproj -c Release -r win-x64 --self-contained -o "$env:RUNNER_TEMP/studio/engine"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $report = "$env:RUNNER_TEMP/wpf-render"
-          $app = Start-Process "$env:RUNNER_TEMP/studio/TouchTyping.exe" -ArgumentList "--qa --check-live-render `"$report`"" -Wait -PassThru
+          $app = Start-Process (Get-Item "$env:RUNNER_TEMP/studio/*.exe").FullName -ArgumentList "--qa --check-live-render `"$report`"" -Wait -PassThru
           Get-Content "$report/result.txt"
           if ($app.ExitCode -ne 0) { exit $app.ExitCode }
       - uses: actions/upload-artifact@v4

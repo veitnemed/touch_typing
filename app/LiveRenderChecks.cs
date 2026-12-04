@@ -68,6 +68,30 @@ namespace TouchTypingStudio
                 var ordinary = DrawView(directory, "typing-guide-standard", guide, new Size(1000, 209), 96);
                 if (MatchingPixels(ordinary, 175, 243, 139) < 400 || MatchingPixels(ordinary, 117, 230, 231) < 400)
                     throw new InvalidOperationException("Standard lesson must preserve the separate middle and index finger zones.");
+                var chordBoard = new LiveKeyboard { ShortcutBoard = true };
+                var home = new Data(new Dictionary<string, object> { { "key", "Home" }, { "finger", 7 } });
+                guide.Update(library.Items("keyboard"), "RU", new[] { home }, new string[0], "", true, true,
+                    false, "matebook-d16", "hotkeys");
+                var laptop = DrawView(directory, "typing-guide-matebook", guide, new Size(1000, 237), 96);
+                if (!guide.ReferenceAidDescription.Contains("7 / Home (NumPad7)") ||
+                    MatchingPixels(laptop, 175, 243, 139) < 400)
+                    throw new InvalidOperationException("MateBook must keep the physical keypad and the finger zones in text lessons.");
+                foreach (string ctrl in new[] { "LCtrl", "RCtrl", "" })
+                {
+                    var held = ctrl == "" ? new string[0] : new[] { ctrl };
+                    chordBoard.Update(library.Items("keyboard"), "EN", new[] { target }, held, "", true, false, true, "standard");
+                    var raster = DrawView(directory, "shortcut-hold-" + (ctrl == "" ? "released" : ctrl),
+                        chordBoard, new Size(1000, 260), 96);
+                    int left = 0, right = 0;
+                    for (int i = 0; i < raster.Length; i += 4)
+                    {
+                        if (raster[i] != 0x7C || raster[i + 1] != 0x6C || raster[i + 2] != 0x61) continue;
+                        if ((i / 4) % 1000 < 500) left++;
+                        else right++;
+                    }
+                    if ((left > 40) != (ctrl == "LCtrl") || (right > 40) != (ctrl == "RCtrl"))
+                        throw new InvalidOperationException("Held-key face is missing or on the wrong side: " + ctrl);
+                }
                 LivePalette.SetLight(true);
 
                 foreach (string app in new[] { "ubuntu", "windows", "chrome", "code", "terminal" })

@@ -39,7 +39,7 @@ namespace TouchTypingStudio
             back.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(back, "LiveConfigureBack");
             stack.Children.Add(back);
-            var heading = ReferenceLabel("Настроить · " + title, 25, ReferenceText, true);
+            var heading = TerminalHeading("Настроить · " + title);
             heading.Margin = new Thickness(0, 12, 0, 16);
             AutomationProperties.SetAutomationId(heading, "LiveConfigureHeading");
             stack.Children.Add(heading);

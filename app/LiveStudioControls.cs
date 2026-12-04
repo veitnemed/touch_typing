@@ -205,6 +205,8 @@ namespace TouchTypingStudio
         };
         private static readonly Brush GuideHighlight = Ui.Brush("#2B2454");
         private static readonly Brush GuidePressed = Ui.Brush("#6236A0");
+        private static readonly Brush HeldFace = Ui.Brush("#616C7C");
+        private static readonly Brush HeldEdge = Ui.Brush("#333C49");
         private static readonly Brush GuideError = Ui.Brush("#A72A48");
         private static readonly Brush TextDark = Ui.Brush("#17171B");
         private static readonly Brush Shell = LivePalette.Paint("#1D142D", "#E1D2F6");
@@ -281,6 +283,8 @@ namespace TouchTypingStudio
             "левый большой", "правый большой"
         };
         private static readonly string[] Functions = new[] { "Esc" }.Concat(Enumerable.Range(1, 12).Select(i => "F" + i)).Concat(new[] { "Print" }).ToArray();
+        private static readonly Dictionary<string, Cap> MainCaps = TypingKeyboard.Rows.SelectMany(row => row)
+            .ToDictionary(cap => cap.PhysicalName, StringComparer.Ordinal);
 
         private IEnumerable<Data> rows = Enumerable.Empty<Data>();
         private Data[] targets = new Data[0];
@@ -302,6 +306,7 @@ namespace TouchTypingStudio
         }
         internal bool ReferenceAidRail { get; set; }
         internal bool PracticeBoard { get; set; }
+        internal bool ShortcutBoard { get; set; }
         internal string ReferenceAidDescription { get; private set; }
 
         private double ReferenceHandScale
@@ -335,6 +340,8 @@ namespace TouchTypingStudio
             this.layout = layout;
             this.targets = targets.ToArray();
             this.held = held.ToArray();
+            if (ShortcutBoard)
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, keys ? string.Join("+", this.held) : "");
             this.incorrect = incorrect;
             this.keys = keys;
             this.hands = hands;
@@ -344,7 +351,7 @@ namespace TouchTypingStudio
             fingers = this.targets.Select(target => target.I("finger", -1)).Where(i => i >= 0 && i < FingerNames.Length).Distinct().ToArray();
             System.Windows.Automation.AutomationProperties.SetName(this,
                 string.Join(", ", fingers.Select(i => FingerNames[i])));
-            if (ReferenceAidRail || System.Windows.Automation.AutomationProperties.GetAutomationId(this) == "TypingKeyboard")
+            if (ReferenceAidRail || PracticeBoard || System.Windows.Automation.AutomationProperties.GetAutomationId(this) == "ShortcutKeyboard")
             {
                 var caps = this.rows.SelectMany(row => row.Items());
                 var shown = this.targets.Select(target => {
@@ -357,7 +364,8 @@ namespace TouchTypingStudio
                     if (string.IsNullOrWhiteSpace(label)) label = Title(id);
                     return label.Equals(id, StringComparison.OrdinalIgnoreCase) ? label : label + " (" + id + ")";
                 });
-                string description = keys ? "Раскладка: " + layout + ". Подсвечены: " + string.Join(" + ", shown) :
+                string model = IsMateBook ? "HUAWEI MateBook D 16 · Fn · цифровой блок" : "Стандартная клавиатура";
+                string description = keys ? model + ". Раскладка: " + layout + ". Подсвечены: " + string.Join(" + ", shown) :
                     "Экранная клавиатура скрыта.";
                 ReferenceAidDescription = description;
                 System.Windows.Automation.AutomationProperties.SetHelpText(this, description);
@@ -383,7 +391,7 @@ namespace TouchTypingStudio
 
         private AuxiliaryCap PreferredPad(string key)
         {
-            if (!functionRow || keyboardProfile != "matebook-d16") return null;
+            if (!IsMateBook || key == "Delete") return null;
             // Keep the existing directional block for ordinary arrows. On the
             // laptop the secondary Home/Pg/Ins/Del marks live on the number pad.
             if (!TypingKeyboard.Auxiliary.Any(cap => cap.Group == "service" && cap.Key == key)) return null;
@@ -392,10 +400,12 @@ namespace TouchTypingStudio
 
         private string AuxiliaryLabel(AuxiliaryCap cap)
         {
-            var nav = cap.Alias == null ? null : PreferredPad(cap.Alias);
-            if (nav != cap || !targets.Any(t => t.S("key") == cap.Alias)) return cap.Label;
-            return cap.Label + "\n" + TypingKeyboard.Auxiliary.First(a => a.Key == cap.Alias).Label;
+            if (!IsMateBook || cap.Alias == null) return cap.Label;
+            var service = TypingKeyboard.Auxiliary.FirstOrDefault(a => a.Key == cap.Alias);
+            return cap.Label + "\n" + (service == null ? Title(cap.Alias) : service.Label);
         }
+
+        private bool IsMateBook { get { return keyboardProfile == "matebook-d16"; } }
 
         private bool AuxiliaryActive(AuxiliaryCap cap)
         {
@@ -415,17 +425,17 @@ namespace TouchTypingStudio
             double width = double.IsInfinity(available.Width) ? 960 : available.Width;
             if (!keys && !hands) return new Size(width, 0);
             if (ReferenceAidRail) return new Size(width, double.IsInfinity(available.Height) ? 148 : available.Height);
-            return new Size(width, (keys ? (functionRow ? 212 : 184) : 146) + (hands ? 25 : 0));
+            return new Size(width, (keys ? (functionRow || IsMateBook ? 212 : 184) : 146) + (hands ? 25 : 0));
         }
 
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 300 || ActualHeight < 65 || (!keys && !hands)) return;
-            double standardKeyHeight = Math.Min(functionRow ? 212 : 184, ActualHeight - (hands ? 22 : 2));
+            double standardKeyHeight = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - (hands ? 22 : 2));
             double sideSpace = hands ? Math.Min(280, ActualWidth * .32) : 10;
+            double boardWidth = Math.Min(IsMateBook ? 840 : 636, ActualWidth - sideSpace);
             var bounds = ReferenceAidRail ? ReferenceKeyboardBounds() :
-                new Rect((ActualWidth - Math.Min(636, ActualWidth - sideSpace)) / 2, 1,
-                    Math.Min(636, ActualWidth - sideSpace), standardKeyHeight);
+                new Rect((ActualWidth - boardWidth) / 2, 1, boardWidth, standardKeyHeight);
             double keyHeight = bounds.Height;
             double keyWidth = bounds.Width;
             if (keys)
@@ -436,59 +446,8 @@ namespace TouchTypingStudio
                 var innerShell = bounds; innerShell.Inflate(-3.2,-3.2);
                 PixelPlate.Frame(dc,innerShell,contrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#66467F","#8C6E9E"),
                     contrast ? SystemColors.WindowBrush : Shell,2,1.3);
-                var extra = functionRow ? TypingKeyboard.Auxiliary.GroupBy(cap => cap.Group)
-                    .Where(group => group.Any(AuxiliaryActive)).ToArray() : new IGrouping<string, AuxiliaryCap>[0];
-                int extraColumns = extra.Sum(group => group.Max(cap => cap.Column + cap.Width));
-                double extraUnit = extraColumns == 0 ? 0 : Math.Min(35, bounds.Width * .30 / extraColumns);
-                double mainWidth = keyWidth - extraColumns * extraUnit - extra.Length * 5;
-                double height = (bounds.Height - 14) / (functionRow ? 6 : 5);
-                double y = bounds.Y + 7;
-                if (functionRow)
-                {
-                    var functions = keyboardProfile == "matebook-d16" ? Functions.Take(13).ToArray() : Functions;
-                    double unit = (mainWidth - 14) / functions.Length;
-                    for (int i = 0; i < functions.Length; i++)
-                        DrawKey(dc, functions[i], functions[i] == "F11" && keyboardProfile == "matebook-d16"
-                                ? (fnMode == "hotkeys" ? "PrtSc\nF11" : "F11\nPrtSc") : Title(functions[i]), -1, false,
-                            new Rect(bounds.X + 7 + unit * i, y, unit - 3, height - 3));
-                    y += height;
-                }
-                foreach (var row in rows)
-                {
-                    var items = row.Items().Where(cap => functionRow || !new[] { "Up", "Down", "Left", "Right" }.Contains(cap.S("key"))).ToList();
-                    int alt = items.FindIndex(cap => cap.S("key") == "RAlt");
-                    if (alt >= 0)
-                    {
-                        if (!functionRow) items.Insert(alt + 1, new Data(new Dictionary<string, object> { { "key", "Menu" }, { "units", 1.25 } }));
-                    }
-                    double total = items.Sum(item => item.N("units", 1));
-                    if (total <= 0) continue;
-                    double wanted = (mainWidth - 14) / total;
-                    double x = bounds.X + 7;
-                    foreach (var cap in items)
-                    {
-                        string id = cap.S("key");
-                        string caption = CapCaption(id, cap);
-                        double width = wanted * cap.N("units", 1);
-                        DrawKey(dc, id, caption,
-                            cap.I("finger", -1), cap.B("anchor"), new Rect(x, y, Math.Max(1, width - 3), height - 3));
-                        x += width;
-                    }
-                    y += height;
-                }
-                double groupX = bounds.X + mainWidth;
-                foreach (var group in extra)
-                {
-                    groupX += 5;
-                    int columns = group.Max(cap => cap.Column + cap.Width);
-                    double groupRows = group.Max(cap => cap.Row + cap.Height);
-                    double unitHeight = Math.Min(height, (bounds.Height - 14) / groupRows);
-                    foreach (var cap in group)
-                        DrawKey(dc, cap.Key, AuxiliaryLabel(cap), -1, false,
-                            new Rect(groupX + cap.Column * extraUnit, bounds.Y + 7 + cap.Row * unitHeight,
-                                Math.Max(1, cap.Width * extraUnit - 3), Math.Max(1, cap.Height * unitHeight - 3)));
-                    groupX += columns * extraUnit;
-                }
+                if (IsMateBook) DrawMateBookDeck(dc, bounds);
+                else DrawStandardDeck(dc, bounds);
             }
             if (!hands) return;
             double handScale = ReferenceAidRail ? ReferenceHandScale
@@ -513,6 +472,86 @@ namespace TouchTypingStudio
             }
         }
 
+        private void DrawMateBookDeck(DrawingContext dc, Rect bounds)
+        {
+            double unitX = (bounds.Width - 14) / TypingKeyboard.MateBookColumns;
+            double unitY = (bounds.Height - 14) / TypingKeyboard.MateBookRows;
+            var language = layout == "RU" ? Layout.Russian : Layout.English;
+            bool shifted = held.Contains("LShift") || held.Contains("RShift");
+            foreach (var cap in TypingKeyboard.MateBookDeck)
+            {
+                Cap main;
+                MainCaps.TryGetValue(cap.Key, out main);
+                string label = AuxiliaryLabel(cap);
+                if (main != null && cap.Row < 19)
+                {
+                    string secondary = shifted ? main.Shifted(language) : "";
+                    label = secondary.Length == 0 ? main.Base(language) : secondary;
+                }
+                if (cap.Key == "F11") label = fnMode == "functions" ? "F11\nPrtSc" : "PrtSc\nF11";
+                if (cap.Key == "F12") label = fnMode == "functions" ? "F12\nIns" : "Ins\nF12";
+                DrawKey(dc, cap.Key, label, main == null ? -1 : main.Finger, main != null && main.Anchor,
+                    new Rect(bounds.Left + 7 + cap.Column * unitX, bounds.Top + 7 + cap.Row * unitY,
+                        System.Math.Max(1, cap.Width * unitX - 2), System.Math.Max(1, cap.Height * unitY - 2)));
+            }
+        }
+
+        private void DrawStandardDeck(DrawingContext dc, Rect bounds)
+        {
+            var extra = functionRow ? TypingKeyboard.Auxiliary.GroupBy(cap => cap.Group)
+                .Where(group => group.Any(AuxiliaryActive)).ToArray() : new IGrouping<string, AuxiliaryCap>[0];
+            int extraColumns = extra.Sum(group => group.Max(cap => cap.Column + cap.Width));
+            double extraUnit = extraColumns == 0 ? 0 : Math.Min(35, bounds.Width * .30 / extraColumns);
+            double mainWidth = bounds.Width - extraColumns * extraUnit - extra.Length * 5;
+            double height = (bounds.Height - 14) / (functionRow ? 6 : 5);
+            double y = bounds.Y + 7;
+            if (functionRow)
+            {
+                var functions = Functions;
+                double unit = (mainWidth - 14) / functions.Length;
+                for (int i = 0; i < functions.Length; i++)
+                    DrawKey(dc, functions[i], Title(functions[i]), -1, false,
+                        new Rect(bounds.X + 7 + unit * i, y, unit - 3, height - 3));
+                y += height;
+            }
+            foreach (var row in rows)
+            {
+                var items = row.Items().Where(cap => functionRow || !new[] { "Up", "Down", "Left", "Right" }.Contains(cap.S("key"))).ToList();
+                int alt = items.FindIndex(cap => cap.S("key") == "RAlt");
+                if (alt >= 0)
+                {
+                    if (!functionRow) items.Insert(alt + 1, new Data(new Dictionary<string, object> { { "key", "Menu" }, { "units", 1.25 } }));
+                }
+                double total = items.Sum(item => item.N("units", 1));
+                if (total <= 0) continue;
+                double wanted = (mainWidth - 14) / total;
+                double x = bounds.X + 7;
+                foreach (var cap in items)
+                {
+                    string id = cap.S("key");
+                    string caption = CapCaption(id, cap);
+                    double width = wanted * cap.N("units", 1);
+                    DrawKey(dc, id, caption,
+                        cap.I("finger", -1), cap.B("anchor"), new Rect(x, y, Math.Max(1, width - 3), height - 3));
+                    x += width;
+                }
+                y += height;
+            }
+            double groupX = bounds.X + mainWidth;
+            foreach (var group in extra)
+            {
+                groupX += 5;
+                int columns = group.Max(cap => cap.Column + cap.Width);
+                double groupRows = group.Max(cap => cap.Row + cap.Height);
+                double unitHeight = Math.Min(height, (bounds.Height - 14) / groupRows);
+                foreach (var cap in group)
+                    DrawKey(dc, cap.Key, AuxiliaryLabel(cap), -1, false,
+                        new Rect(groupX + cap.Column * extraUnit, bounds.Y + 7 + cap.Row * unitHeight,
+                            Math.Max(1, cap.Width * extraUnit - 3), Math.Max(1, cap.Height * unitHeight - 3)));
+                groupX += columns * extraUnit;
+            }
+        }
+
         private void DrawKey(DrawingContext dc, string id, string label, int finger, bool anchor, Rect rectangle)
         {
             bool combinedPrint = keyboardProfile == "matebook-d16" && id == "F11";
@@ -528,18 +567,22 @@ namespace TouchTypingStudio
             bool error = incorrect.Length > 0 && (id == incorrect || combinedPrint && incorrect == "Print");
             bool special = label.Length > 2;
             bool contrast = SystemParameters.HighContrast;
-            Brush text = contrast ? target != null ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush : TextDark;
-            Brush fill = contrast ? target != null ? SystemColors.HighlightBrush : SystemColors.WindowBrush :
-                error ? ErrorFace : id == "Menu" ? Ui.Brush("#D8C6E9") :
+            bool heldShortcut = pressed && ShortcutBoard;
+            bool highlighted = target != null || heldShortcut;
+            Brush text = contrast ? highlighted ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush :
+                heldShortcut ? Brushes.White : TextDark;
+            Brush fill = contrast ? highlighted ? SystemColors.HighlightBrush : SystemColors.WindowBrush :
+                heldShortcut ? HeldFace : error ? ErrorFace : id == "Menu" ? Ui.Brush("#D8C6E9") :
                 finger < 0 ? Ui.Brush("#E8DFF9") : anchor ? HomeFaces[finger] : Zone(finger);
-            Brush outline = contrast ? SystemColors.WindowTextBrush : error ? GuideError : pressed ? GuidePressed : target != null ? GuideHighlight : Edge;
+            Brush outline = contrast ? SystemColors.WindowTextBrush : error ? GuideError : heldShortcut ? HeldEdge :
+                pressed ? GuidePressed : target != null ? GuideHighlight : Edge;
             int zone = finger >= 0 && finger < Zones.Length ? finger : 8;
             double depth = contrast ? 1 : Math.Min(3.2,rectangle.Height*.12);
-            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : Depth[zone],1.6,1);
+            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : heldShortcut ? HeldEdge : Depth[zone],1.6,1);
             var face = new Rect(rectangle.X+.9, rectangle.Y+.6,
                 Math.Max(.1,rectangle.Width-1.8), Math.Max(.1,rectangle.Height-depth-1.4));
             PixelPlate.Fill(dc,face,fill,1.4);
-            if (!contrast && face.Width > 7)
+            if (!contrast && !heldShortcut && face.Width > 7)
                 dc.DrawLine(new Pen(Lip[zone],1.2),new Point(face.Left+2.7,face.Top+1),
                     new Point(face.Right-2.7,face.Top+1));
             if ((target != null || error || pressed) && rectangle.Width > 8 && rectangle.Height > 8)
@@ -567,6 +610,14 @@ namespace TouchTypingStudio
                 rectangle.Y + (rectangle.Height - depth - primary.Height) / 2);
             dc.PushClip(new RectangleGeometry(rectangle));
             dc.DrawText(primary, offset);
+            if (heldShortcut && rectangle.Width > 12 && rectangle.Height > 10)
+            {
+                double markWidth = Math.Min(12, rectangle.Width / 4);
+                double x = rectangle.Left + (rectangle.Width - markWidth) / 2;
+                if (LiveStudio.IsModifier(id))
+                    x = id[0] == 'L' ? rectangle.Left + 4 : rectangle.Right - markWidth - 4;
+                dc.DrawRectangle(text, null, new Rect(x, rectangle.Bottom - 5, markWidth, 2));
+            }
             if (anchor) dc.DrawLine(new Pen(text, 1), new Point(rectangle.X + rectangle.Width / 2 - 3, rectangle.Bottom - 3),
                 new Point(rectangle.X + rectangle.Width / 2 + 3, rectangle.Bottom - 3));
             if (error && rectangle.Width > 21 && rectangle.Height > 16)

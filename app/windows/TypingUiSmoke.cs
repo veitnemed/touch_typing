@@ -91,7 +91,7 @@ internal static partial class LiveUiSmoke
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-free"); }, "practice tabs");
         Invoke("TypingCatalog-free");
-        Until(delegate { return Visible("TypingStart"); }, "ordinary Печать catalog");
+        Until(delegate { return Visible("TypingCatalog-free"); }, "ordinary Печать catalog");
     }
     private static void CloseTypingNormally()
     {
@@ -120,7 +120,7 @@ internal static partial class LiveUiSmoke
     private static void ReturnToTypingCards()
     {
         Key("F10"); Until(delegate { return Visible("TypingChoose"); }, "result window");
-        Invoke("TypingChoose"); Until(delegate { return Visible("TypingStart"); }, "Печать after result");
+        Invoke("TypingChoose"); Until(delegate { return Visible("TypingCatalog-free"); }, "Печать after result");
     }
     private static void VolumeAndWords(int index)
     {

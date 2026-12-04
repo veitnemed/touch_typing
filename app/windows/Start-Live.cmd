@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0TouchTyping.exe" --live
+start "" "%~dp0Nabirashka-2.3.0.exe" --live

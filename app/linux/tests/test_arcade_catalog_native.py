@@ -25,7 +25,12 @@ class ArcadeCatalog(TypingCycles):
         self.focus_window()
         width, height = self.window_size
         yield from self.landmark(f"arcade-home-{width}")
-        yield from self.chord("Alt+2")
+        assert not self.navigation["typing"].get_mapped()
+        self.navigation_menu.grab_focus()
+        yield from self.chord("Space")
+        assert self.navigation_menu.get_popover().get_mapped()
+        yield from self.choose(self.navigation["typing"])
+        assert self.mode == "typing" and not self.navigation_menu.get_popover().get_mapped()
         yield from self.choose(self.typing_catalog_tabs["EN"])
         assert self.typing_catalog_tabs["course"].has_css_class("selected")
         cards = [self.typing_rows[mode] for mode in self.typing_section_modes["EN"][:4]]
@@ -53,6 +58,12 @@ class ArcadeCatalog(TypingCycles):
             self.hint_buttons["mistakes"].set_active(True)
         assert self.guide.board.get_mapped() and self.library["showMistakeKey"] and self.typing_error_pause_seconds() == 0
         assert self.typing_progress.has_css_class("arcade-tone-0")
+        deck = self.guide.board
+        assert deck.matebook and deck.cells["Fn"][0].get_mapped() and deck.cells["NumPad7"][0].get_mapped()
+        assert deck.cells["NumPad7"][0].get_label() == "7\nHome"
+        up = deck.cells["Up"][0].compute_bounds(deck)[1]
+        down = deck.cells["Down"][0].compute_bounds(deck)[1]
+        assert abs(up.get_x() - down.get_x()) < 1 and up.get_y() < down.get_y()
         background = self.typing_arcade.get_parent()
         assert background.get_child() is self.typing_arcade
         assert self.typing_arcade.get_next_sibling() is self.practice_content

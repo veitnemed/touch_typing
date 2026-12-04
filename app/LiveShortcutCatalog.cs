@@ -41,16 +41,16 @@ namespace TouchTypingStudio
         {
             beginControl = null;
             var root = PagePanel(HotkeysPage, "Выберите готовую тренировку или соберите свой набор.");
-            var tools = new DockPanel { Margin = new Thickness(0, 0, 0, 14), LastChildFill = true };
+            var tools = new WrapPanel { Margin = new Thickness(0, 0, 0, 14), HorizontalAlignment = HorizontalAlignment.Center };
+            var tabs = new WrapPanel();
+            tools.Children.Add(tabs);
             if (shortcutTab == ShortcutTab.Presets && shortcutPresetDraft == null)
             {
                 var create = ActionButton("+ Свой набор", delegate { OpenShortcutPreset(Data.Empty); }, true);
                 AutomationProperties.SetAutomationId(create, "ShortcutPresetNew");
-                DockPanel.SetDock(create, Dock.Right);
+                create.VerticalAlignment = VerticalAlignment.Center;
                 tools.Children.Add(create);
             }
-            var tabs = new WrapPanel();
-            tools.Children.Add(tabs);
             var sections = Stack(true);
             sections.Children.Add(ShortcutTabButton("Наборы", ShortcutTab.Presets, "ShortcutPresets"));
             sections.Children.Add(ShortcutTabButton("Команды", ShortcutTab.Commands, "ShortcutGroups"));

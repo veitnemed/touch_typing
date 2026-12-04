@@ -1,4 +1,5 @@
-﻿param([switch]$DesktopShortcut, [switch]$Stage, [string]$StageDirectory, [switch]$LegacyOnly)
+﻿param([switch]$DesktopShortcut, [switch]$Stage, [string]$StageDirectory, [switch]$LegacyOnly,
+      [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$')][string]$BuildVersion)
 $ErrorActionPreference = 'Stop'
 if ($StageDirectory -and (-not $Stage -or $DesktopShortcut)) {
     throw 'StageDirectory requires -Stage and cannot be combined with -DesktopShortcut.'
@@ -16,17 +17,22 @@ $arcadeResources = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets\a
 $soundSource = Join-Path $PSScriptRoot 'assets\sound'
 $soundResources = Get-ChildItem -LiteralPath $soundSource -Filter '*.wav' -File |
     ForEach-Object { "/resource:$($_.FullName),TouchTyping.Sound.$($_.Name)" }
-$appPath = Join-Path $PSScriptRoot 'TouchTyping.exe'
+if (-not $BuildVersion) {
+    $project = [xml](Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'windows/TouchTyping.Windows.csproj'))
+    $BuildVersion = $project.Project.PropertyGroup.Version
+}
+$baseName = 'Nabirashka-' + $BuildVersion
+$appPath = Join-Path $PSScriptRoot ($baseName + '.exe')
 if ($StageDirectory) {
     $stageFolder = Get-Item -LiteralPath $StageDirectory
     if (-not $stageFolder.PSIsContainer) { throw 'StageDirectory must be a directory.' }
-    $appPath = Join-Path $stageFolder.FullName 'TouchTyping.exe'
+    $appPath = Join-Path $stageFolder.FullName ($baseName + '.exe')
     if ((Test-Path -LiteralPath $appPath) -or (Test-Path -LiteralPath ($appPath + '.config'))) {
         throw 'The staged executable or configuration already exists.'
     }
-} elseif ($Stage -or (Get-Process -Name TouchTyping -ErrorAction SilentlyContinue | Where-Object Path -eq $appPath)) {
+} elseif ($Stage -or (Get-Process -Name $baseName -ErrorAction SilentlyContinue | Where-Object Path -eq $appPath)) {
     # The running image is locked. Update the shortcuts to a sibling build for the next launch.
-    $appPath = Join-Path $PSScriptRoot ('TouchTyping-' + (Get-Date -Format 'yyyyMMddHHmmssfff') + '.exe')
+    $appPath = Join-Path $PSScriptRoot ($baseName + '-' + (Get-Date -Format 'yyyyMMddHHmmssfff') + '.exe')
 }
 $compilerOutput = & $compiler /nologo /target:winexe /optimize+ /platform:x64 /codepage:65001 `
     "/win32icon:$PSScriptRoot\assets\brand\touch-typing.ico" "/win32manifest:$PSScriptRoot\app.manifest" "/out:$appPath" "/resource:$PSScriptRoot\linux\hands.png,TouchTyping.Hands.png" `

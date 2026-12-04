@@ -28,6 +28,7 @@ class PowerShellWindow(CourseCards):
         for _ in range(24):
             yield
         self.focus_window()
+        self.navigation_menu.popup()
         self.navigation["home"].grab_focus()
         yield from self.chord("Enter")
         for _ in range(22):

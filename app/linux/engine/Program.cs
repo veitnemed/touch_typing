@@ -593,6 +593,10 @@ internal sealed partial class PracticeService
             {
                 cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
             }),
+            matebookDeck = TypingKeyboard.MateBookDeck.Select(cap => new
+            {
+                cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
+            }),
             liveSkills = profile.ShortcutHistory.Where(a => a.Mission != null).GroupBy(a => a.Skill).Select(group =>
             {
                 var samples = group.Where(a => a.Layout == layout && a.Independent && !a.Assisted).TakeLast(10).ToArray();

@@ -29,7 +29,7 @@ namespace TouchTypingStudio
             var page = LibraryPage(forPreset ? "Новое сочетание" : "Редактор",
                 forPreset ? "Запишите сочетание или введите клавиши вручную." : "Соберите свою коллекцию упражнений для клавиатуры.");
             page.MaxWidth = 1360;
-            var tabs = new WrapPanel { Margin = new Thickness(0, 0, 0, 13) };
+            var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 13) };
             if (shortcutEditorSource)
             {
                 var back = ActionButton(forPreset ? "← В набор" : "← К сочетаниям", delegate { ShowPage(HotkeysPage); });
@@ -540,8 +540,9 @@ namespace TouchTypingStudio
             var page = Stack();
             page.MaxWidth = 1000;
             page.Margin = new Thickness(24, 16, 24, 22);
-            page.Children.Add(Label(title, 26, Ink, true));
+            page.Children.Add(TerminalHeading(title));
             var note = Label(subtitle, 13, Dim);
+            note.TextAlignment = TextAlignment.Center;
             note.Margin = new Thickness(0, 3, 0, 16);
             page.Children.Add(note);
             return page;

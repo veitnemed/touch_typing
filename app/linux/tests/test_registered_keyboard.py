@@ -32,6 +32,32 @@ def transitions(operation, gesture, send, text="", right=False):
 
 
 class RegisteredKeyboard(unittest.TestCase):
+    def test_matebook_keyboard_geometry_and_saved_model(self):
+        deck = self.engine.call("library")["matebookDeck"]
+        keys = {cap["key"]: cap for cap in deck}
+        self.assertEqual(len(keys), len(deck))
+        area = set()
+        for cap in deck:
+            for x in range(cap["column"], cap["column"] + cap["width"]):
+                for y in range(cap["row"], cap["row"] + cap["height"]):
+                    self.assertNotIn((x, y), area, cap["key"])
+                    area.add((x, y))
+        self.assertEqual(area, {(x, y) for x in range(76) for y in range(23)})
+        self.assertEqual(keys["Up"]["column"], keys["Down"]["column"])
+        self.assertEqual(keys["Up"]["row"] + keys["Up"]["height"], keys["Down"]["row"])
+        self.assertLess(keys["LCtrl"]["column"], keys["Fn"]["column"])
+        self.assertLess(keys["Fn"]["column"], keys["LSuper"]["column"])
+        self.assertEqual(keys["NumPad7"]["alias"], "Home")
+        self.assertGreater(keys["NumPad0"]["width"], keys["NumPad1"]["width"])
+        self.assertGreater(keys["NumEnter"]["height"], keys["NumDecimal"]["height"])
+        self.assertFalse({"RSuper", "Menu", "Print"} & keys.keys())
+        self.assertEqual(self.engine.call("settings", keyboardProfile="standard")["keyboardProfile"], "standard")
+        self.engine.close()
+        self.engine = Engine(verify=True)
+        self.addCleanup(self.engine.close)
+        self.assertEqual(self.engine.call("library")["keyboardProfile"], "standard")
+        self.assertEqual(self.engine.call("settings", keyboardProfile="matebook-d16")["keyboardProfile"], "matebook-d16")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

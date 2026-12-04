@@ -126,14 +126,7 @@ internal static class ShortcutCatalog
                     BuiltIn: false, Hidden: item.Hidden))).ToArray();
     }
 
-    internal static string KeyName(Cap cap) => cap.Key switch
-    {
-        LinuxKey.Back => "Backspace", LinuxKey.Tab => "Tab", LinuxKey.Return => "Enter", LinuxKey.Space => "Space",
-        LinuxKey.CapsLock => "CapsLock", LinuxKey.LeftShift => "LShift", LinuxKey.RightShift => "RShift",
-        LinuxKey.LeftCtrl => "LCtrl", LinuxKey.RightCtrl => "RCtrl", LinuxKey.LeftAlt => "LAlt", LinuxKey.RightAlt => "RAlt",
-        LinuxKey.LWin => "LSuper", LinuxKey.RWin => "RSuper", LinuxKey.Left => "Left", LinuxKey.Right => "Right",
-        LinuxKey.Up => "Up", LinuxKey.Down => "Down", _ => cap.English.ToUpperInvariant()
-    };
+    internal static string KeyName(Cap cap) => cap.PhysicalName;
 
     // Keep authored sides, while presenting a concrete, physically available
     // example for unsided modifiers. Either thumb can type Space; many laptops

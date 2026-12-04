@@ -12,11 +12,11 @@ import tempfile
 import zipfile
 
 
-VERSION = "2.2.4"
+VERSION = "2.3.0"
 PACKAGES = Path(__file__).resolve().parent / "app" / "packages"
 CHECKSUMS = {
-    "linux-x64.tar.gz": "d647754c3bc8c4e3ac46a448a1e2c53f6141bae13f8275408f4ea10ef9eec172",
-    "windows-x64.zip": "f21c86fdf3ea3289a7fc45e0ac14a1c1ca57bc4e0a26cc7f39c66613c41999ec",
+    "linux-x64.tar.gz": "9dc9fe98eecbf3978b35b2c89f42306f6d3454a94bd7a2c601f19431cbe67fd4",
+    "windows-x64.zip": "6f8669e3a4e5c39c47a26d42d8438bc08871401866fa3c911473cf2386df6bee",
 }
 
 
@@ -37,7 +37,7 @@ def unpack(package, cache):
     windows = package.endswith(".zip")
     cache = cache / CHECKSUMS[package][:16]
     destination = cache / ("windows-x64" if windows else "linux-x64")
-    entry = "TouchTyping.exe" if windows else "touch_typing.py"
+    entry = f"Nabirashka-{VERSION}.exe" if windows else "touch_typing.py"
     if (destination / entry).is_file():
         return destination / entry
 

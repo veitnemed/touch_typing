@@ -1,7 +1,7 @@
-"""Exercise a keyboard-only theme change and measure focus on every header tab."""
+"""Exercise the collapsible section menu and accessible focus in both themes."""
 import gi
-gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "4.0")
+gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf, Gtk
 from test_preview2_native import QA, out
 
@@ -26,29 +26,29 @@ def exercise_header_focus(self):
     other = self.navigation['typing']
     hotkeys = self.navigation['shortcuts']
     history = self.navigation['history']
-    # Reach the theme control by keyboard and toggle it with Space.
-    selected.grab_focus()
-    yield from self.chord('Tab')
-    assert other.has_focus()
-    yield from self.chord('Tab')
-    assert hotkeys.has_focus()
-    yield from self.chord('Tab')
-    assert history.has_focus()
+    self.navigation_menu.grab_focus()
+    assert not self.navigation_menu.get_popover().get_mapped()
     yield from self.chord('Tab')
     theme = self.window.get_focus()
-    assert theme.has_css_class('reference-icon-control')
+    assert theme is self.theme_button
     yield from self.chord('Space')
     assert self.window.has_css_class('reference-light')
+    self.navigation_menu.grab_focus()
+    yield from self.chord('Space')
+    assert self.navigation_menu.get_popover().get_mapped()
+    selected.grab_focus()
+    menu_body = self.navigation_menu.get_popover().get_child()
     frames = {}
-    order = ((history, 'history'), (hotkeys, 'hotkeys'), (other, 'unselected'), (selected, 'selected'))
+    order = ((selected, 'selected'), (other, 'unselected'), (hotkeys, 'hotkeys'), (history, 'history'))
     for button, name in order:
-        yield from self.chord('Shift+Tab')
+        if button is not selected:
+            yield from QA.chord(self, 'Tab')
         assert button.has_focus() and button.has_visible_focus(), name
         assert not (button.get_state_flags() & Gtk.StateFlags.PRELIGHT), name
         for _ in range(25):
             yield
         path = out / ('home-light-focus-' + name + '.png')
-        self.capture_widget_png(path)
+        self.capture_widget_png(path, menu_body)
         img = GdkPixbuf.Pixbuf.new_from_file(str(path))
         frames[name] = img.get_pixels(), img.get_rowstride(), img.get_n_channels()
     # Compare each tab against the same pixels when the other tab has
@@ -61,7 +61,7 @@ def exercise_header_focus(self):
     contrasts = []
     for button, name in order:
         off = 'unselected' if name == 'selected' else 'selected'
-        mapped, rect = button.compute_bounds(self.window)
+        mapped, rect = button.compute_bounds(menu_body)
         assert mapped
         x = round(rect.get_x() + rect.get_width() / 2)
         y = round(rect.get_y())
@@ -69,11 +69,9 @@ def exercise_header_focus(self):
         # At least two consecutive, legible pixels of focus outline.
         contrasts.append((name, max(min(a, b) for a, b in zip(ratios, ratios[1:]))))
     assert all(ratio >= 3 for _, ratio in contrasts), contrasts
-    print('PASS GTK tab keyboard focus:', contrasts, flush=True)
-    # Restore the initial theme before the caller continues its course run.
-    for _ in order:
-        yield from self.chord('Tab')
-    assert self.window.get_focus() is theme
+    yield from QA.chord(self, 'Esc')
+    assert not self.navigation_menu.get_popover().get_mapped()
+    theme.grab_focus()
     yield from self.chord('Space')
     assert not self.window.has_css_class('reference-light')
 

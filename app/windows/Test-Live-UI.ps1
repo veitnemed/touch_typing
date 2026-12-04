@@ -32,10 +32,14 @@ $modes = @($FullSession,$WorkdaySourceNote,$BrowserClone,$ReferenceBrowser,$Soft
 if (@($modes).Count -gt 1) { throw 'Choose only one standalone UI test mode.' }
 if ($ReferenceBrowser) { $Seed = 0 }
 if (-not $Application) {
-    $Application = Join-Path $PSScriptRoot 'TouchTyping.exe'
-    if (-not (Test-Path -LiteralPath $Application)) {
-        $Application = Join-Path (Split-Path $PSScriptRoot) 'TouchTyping.exe'
+    foreach ($directory in @($PSScriptRoot, (Split-Path $PSScriptRoot))) {
+        $candidates = @(Get-ChildItem -LiteralPath $directory -Filter 'Nabirashka-*.exe' -File)
+        if ($candidates.Count -gt 1) { throw 'Several versions found. Pass -Application to select one.' }
+        if ($candidates.Count -eq 1) { $Application = $candidates[0].FullName; break }
+        $legacy = Join-Path $directory 'TouchTyping.exe'
+        if (Test-Path -LiteralPath $legacy) { $Application = $legacy; break }
     }
+    if (-not $Application) { throw 'Pass -Application with the path to the unpacked Nabirashka executable.' }
 }
 $Application = (Resolve-Path -LiteralPath $Application).ProviderPath
 [void][IO.Directory]::CreateDirectory($OutputDirectory)

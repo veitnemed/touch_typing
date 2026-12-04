@@ -7,7 +7,7 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        // Five-column letterforms keep both versions of the mark independent of installed fonts.
+        // Five-column letterforms keep the mark independent of installed fonts.
         private static readonly Dictionary<char, string> BrandLetters = new Dictionary<char, string>
         {
             { 'N', "10001 11001 11001 10101 10011 10011 10001" },
@@ -22,9 +22,29 @@ namespace TouchTypingStudio
             { '_', "00000 00000 00000 00000 00000 00000 11110" }
         };
 
-        private static Image NabirashkaWordmark(bool compact)
+        private static Brush TerminalInk()
         {
-            string text = compact ? ">N_" : ">NABIRASHKA_";
+            if (SystemParameters.HighContrast) return SystemColors.WindowTextBrush;
+            var gradient = new LinearGradientBrush { StartPoint = new Point(0, .5), EndPoint = new Point(1, .5) };
+            gradient.GradientStops.Add(LivePalette.Stop("#A3B5FF", "#3B518B", 0));
+            gradient.GradientStops.Add(LivePalette.Stop("#D1AFF9", "#694885", .55));
+            gradient.GradientStops.Add(LivePalette.Stop("#FFC1E0", "#813D63", 1));
+            return gradient;
+        }
+
+        private static TextBlock TerminalHeading(string title)
+        {
+            var heading = ReferenceLabel("> " + title + "_", 30, TerminalInk(), true);
+            heading.FontFamily = new FontFamily("Consolas");
+            heading.HorizontalAlignment = HorizontalAlignment.Center;
+            heading.TextAlignment = TextAlignment.Center;
+            System.Windows.Automation.AutomationProperties.SetName(heading, title);
+            return heading;
+        }
+
+        private static Image NabirashkaWordmark()
+        {
+            const string text = ">NABIRASHKA_";
             var shape = new GeometryGroup();
             int x = 0;
             foreach (char letter in text)
@@ -41,17 +61,8 @@ namespace TouchTypingStudio
                 x += 6;
             }
             shape.Freeze();
-            Brush ink = SystemColors.WindowTextBrush;
-            if (!SystemParameters.HighContrast)
-            {
-                var gradient = new LinearGradientBrush { StartPoint = new Point(0, .5), EndPoint = new Point(1, .5) };
-                gradient.GradientStops.Add(LivePalette.Stop("#A3B5FF", "#3B518B", 0));
-                gradient.GradientStops.Add(LivePalette.Stop("#D1AFF9", "#694885", .55));
-                gradient.GradientStops.Add(LivePalette.Stop("#FFC1E0", "#813D63", 1));
-                ink = gradient;
-            }
-            var mark = new Image { Source = new DrawingImage(new GeometryDrawing(ink, null, shape)),
-                Height = compact ? 14 : 17.5, Stretch = Stretch.Uniform, IsHitTestVisible = false,
+            var mark = new Image { Source = new DrawingImage(new GeometryDrawing(TerminalInk(), null, shape)),
+                Height = 17.5, Stretch = Stretch.Uniform, IsHitTestVisible = false,
                 VerticalAlignment = VerticalAlignment.Center };
             RenderOptions.SetEdgeMode(mark, EdgeMode.Aliased);
             return mark;

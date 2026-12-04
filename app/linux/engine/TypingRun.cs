@@ -93,7 +93,7 @@ internal sealed partial class TypingRun
     private static object LessonCard(StudioProfile profile, Lesson lesson, TypingCurriculum.Entry entry = null) => new
     {
         id = "lesson:" + lesson.Id, title = lesson.Title, language = CodeText.LanguageName(lesson.Language),
-        group = entry?.Group, groupTitle = entry?.GroupTitle, specimen = entry?.Specimen,
+        group = entry?.Group, groupTitle = entry?.GroupTitle, specimen = entry?.Specimen, keyGroups = entry?.KeyGroups,
         sourceLessonId = entry?.SourceLessonId ?? 0,
         roundCount = entry?.Lesson.Rounds.Length, completedRounds = entry?.Lesson.GoodRounds(profile)
     };

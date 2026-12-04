@@ -67,7 +67,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'wpf-editor-evidence'
           Get-ComputerInfo -Property WindowsProductName,WindowsVersion,OsBuildNumber,OsArchitecture
           & (Join-Path $env:GITHUB_WORKSPACE 'app/windows/Capture-HomeReference.ps1') `
-            -Application (Join-Path $appDir 'TouchTyping.exe') -CodeTheme -AdjustHostedDisplay `
+            -Application (Get-Item "$appDir/*.exe").FullName -CodeTheme -AdjustHostedDisplay `
             -ClientWidth 1366 -ClientHeight 768 -OutputDirectory $out
           $frames = Join-Path $out 'native-reference-evidence'
           foreach ($file in @('editor-theme-03-add-task-selected.png','editor-theme-03-add-task-selected-viewport.png')) {
@@ -78,7 +78,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'Editor comparison app'
-          $app = Join-Path $appDir 'TouchTyping.exe'
+          $app = (Get-Item "$appDir/*.exe").FullName
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           $out = Join-Path $env:RUNNER_TEMP 'wpf-python-missions-evidence'
           & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -PythonEditor -OutputDirectory $out

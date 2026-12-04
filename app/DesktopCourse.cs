@@ -886,7 +886,7 @@ namespace TouchTypingStudio
             }, start =>
             {
                 if (!File.Exists(Path.Combine(extension, "lesson.js")) || !File.Exists(Path.Combine(extension, "package.json")))
-                    throw new IOException("Для проверки редактора распакуйте папку code-lesson рядом с TouchTyping.exe.");
+                    throw new IOException("Для проверки редактора распакуйте папку code-lesson рядом с исполняемым файлом Nabirashka.");
                 prepare();
                 string profile = Path.Combine(Folder, "Code-" + Path.GetFileName(workspace()));
                 start.Arguments = "--user-data-dir " + Quote(profile) +

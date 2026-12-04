@@ -23,7 +23,7 @@ namespace TouchTypingStudio
         }
 
         private FrameworkElement BuildTypingCatalog(Data[] course, Dictionary<string, Option> options,
-            Option[] freeOptions, FrameworkElement practiceOptions, Button begin)
+            Option[] freeOptions, FrameworkElement practiceOptions)
         {
             if (typingCourseLanguage != "RU" && typingCourseLanguage != "EN") typingCourseLanguage = CurrentLayout();
 
@@ -34,20 +34,13 @@ namespace TouchTypingStudio
             var content = Stack();
             var buttons = new Dictionary<string, Button>();
             var languageButtons = new Dictionary<string, Button>();
-            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
-            var launch = Stack(true);
-            DockPanel.SetDock(launch, Dock.Right);
-            launch.Children.Add(begin);
-            header.Children.Add(launch);
-            var title = ReferenceLabel(TypingPage, 32, ReferenceText, true);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            header.Children.Add(title);
-            catalog.Children.Add(header);
-            var filters = new DockPanel { LastChildFill = false };
+            var title = TerminalHeading(TypingPage);
+            title.Margin = new Thickness(0, 0, 0, 12);
+            catalog.Children.Add(title);
+            var filters = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
             var sectionGroup = FilterGroup(sections);
             var languageGroup = FilterGroup(languages);
-            DockPanel.SetDock(sectionGroup, Dock.Left);
-            DockPanel.SetDock(languageGroup, Dock.Right);
+            languageGroup.Margin = new Thickness(12, 0, 0, 0);
             filters.Children.Add(sectionGroup);
             filters.Children.Add(languageGroup);
             catalog.Children.Add(new Border { Child = filters, BorderBrush = ReferenceEdge,
@@ -62,12 +55,12 @@ namespace TouchTypingStudio
                 string section = typingCatalogSection;
                 languageGroup.Visibility = section == "lessons" ? Visibility.Visible : Visibility.Collapsed;
                 practiceOptions.Visibility = section == "exams" ? Visibility.Collapsed : Visibility.Visible;
-                launch.Visibility = practiceOptions.Visibility;
                 foreach (var pair in buttons) SetTypingTabState(pair.Value, pair.Key == section);
                 foreach (var pair in languageButtons) SetTypingTabState(pair.Value, pair.Key == typingCourseLanguage);
 
                 if (section == "exams")
                 {
+                    beginControl = null;
                     content.Children.Add(BuildTypingExamCatalog());
                     return;
                 }
@@ -83,6 +76,7 @@ namespace TouchTypingStudio
                     }
                     if (!freeOptions.Contains(typingSelect.SelectedItem))
                         typingSelect.SelectedItem = freeOptions.FirstOrDefault();
+                    RefreshSelectedCourseCard();
                     return;
                 }
 
@@ -110,7 +104,19 @@ namespace TouchTypingStudio
                 AddTypingTab("exams", "Экзамены", sections, buttons, delegate { typingCatalogSection = "exams"; redraw(); });
             AddTypingTab("RU", "Русская", languages, languageButtons, delegate { typingCourseLanguage = "RU"; redraw(); });
             AddTypingTab("EN", "Английская", languages, languageButtons, delegate { typingCourseLanguage = "EN"; redraw(); });
-            typingSelect.SelectionChanged += delegate { RefreshSelectedCourseCard(); };
+            typingSelect.SelectionChanged += delegate
+            {
+                string mode = Get(typingSelect);
+                var lesson = course.FirstOrDefault(item => item.S("id") == mode);
+                string section = lesson == null ? "free" : "lessons";
+                if (section != typingCatalogSection || lesson != null && lesson.S("language") != typingCourseLanguage)
+                {
+                    typingCatalogSection = section;
+                    if (lesson != null) typingCourseLanguage = lesson.S("language");
+                    redraw();
+                }
+                else RefreshSelectedCourseCard();
+            };
             show();
             return catalog;
         }
@@ -118,6 +124,8 @@ namespace TouchTypingStudio
         private void RefreshSelectedCourseCard()
         {
             string current = Get(typingSelect);
+            var selectedRow = typingRows.FirstOrDefault(row => row.Mode == current);
+            beginControl = selectedRow == null ? null : selectedRow.Button;
             foreach (var row in typingRows)
             {
                 if (row.RoundProgress == null) continue;
@@ -185,7 +193,23 @@ namespace TouchTypingStudio
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
             var body = Stack();
-            var title = ReferenceLabel(name, 19, ReferenceText, true);
+            var groups = lesson.Items("keyGroups").ToArray();
+            FrameworkElement title;
+            if (groups.Length > 0)
+            {
+                var keyRow = new WrapPanel();
+                foreach (var group in groups)
+                {
+                    var caps = Stack(true);
+                    caps.Margin = new Thickness(0, 0, 5, 0);
+                    foreach (char symbol in group.Value())
+                        caps.Children.Add(new ShortcutLessonKey(ShortcutKeycap.Key(symbol.ToString(), null)) {
+                            Width = 25, Height = 25, Margin = new Thickness(0, 0, 2, 0) });
+                    keyRow.Children.Add(caps);
+                }
+                title = keyRow;
+            }
+            else title = ReferenceLabel(name, 19, ReferenceText, true);
             title.Margin = new Thickness(0, 0, 20, 0);
             body.Children.Add(title);
 

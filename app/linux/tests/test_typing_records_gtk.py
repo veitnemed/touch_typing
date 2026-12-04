@@ -51,6 +51,11 @@ def run_window():
                 labels = self.typing_record_labels[mode]
                 assert tuple(label.get_label() for label in labels) == expected
                 assert labels[0].get_mapped() == (suffix != 28)
+            drill = self.typing_rows["lesson:stamina-en-25"].get_child().get_first_child()
+            assert drill.has_css_class("course-keys")
+            assert [[cap.get_label() for cap in group] for group in drill] == [["d", "f"], ["j", "k"]]
+            named = self.typing_rows["lesson:stamina-en-49"].get_child().get_first_child()
+            assert named.get_label() == "Alphabet"
             self.capture_widget_png(out / "course-lesson-records.png")
             self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")

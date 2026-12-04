@@ -22,6 +22,19 @@ class TypingVariety(unittest.TestCase):
         return [self.engine.call("typing-start", mode=mode, level=level, seed=seed, **settings)["after"].strip()
                 for seed in range(10, 20)]
 
+    def test_course_keycaps_keep_groups_and_leave_named_lessons_as_titles(self):
+        lessons = self.engine.call("library")["typing"]["lessons"]
+        groups = {lesson["id"]: lesson["keyGroups"] for lesson in lessons if lesson.get("sourceLessonId")}
+        for lesson in lessons:
+            if lesson.get("keyGroups"):
+                self.assertEqual(" ".join(lesson["keyGroups"]), lesson["title"])
+        self.assertEqual(groups["lesson:stamina-en-25"], ["df", "jk"])
+        self.assertEqual(groups["lesson:stamina-ru-2"], ["фы", "дж"])
+        self.assertEqual(groups["lesson:stamina-en-32"], ["z", "!", "?", "/"])
+        self.assertEqual(groups["lesson:stamina-en-41"], ["`", "[", "]", "\\"])
+        self.assertEqual(groups["lesson:stamina-en-49"], [])
+        self.assertEqual(groups["lesson:stamina-en-36"], [])
+
     def test_new_attempts_across_primary_modes_lessons_and_exams(self):
         for mode in ("Russian", "English"):
             state = self.engine.call("typing-start", mode=mode)

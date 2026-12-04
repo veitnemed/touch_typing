@@ -222,10 +222,10 @@ class LabWindowTest(Studio):
                 self.lab.limit.set_selected(0)
                 self.lab.time_limit.set_selected(1 if '--timed' in sys.argv else 0)
                 self.lab.start()
-                assert self.lab.guide.board.cells['RSuper'][0].get_parent() is self.lab.guide.board.aux_groups['service']
+                assert self.lab.guide.board.matebook and 'RSuper' not in self.lab.guide.board.cells
                 assert self.lab.guide.board.cells['LSuper'][0].get_label() == '⊞'
-                assert self.lab.guide.board.cells['F11'][0].get_label() == 'F11\nPrtSc'
-                assert not self.lab.guide.board.cells['Print'][0].get_visible()
+                assert set(self.lab.guide.board.cells['F11'][0].get_label().splitlines()) == {'F11', 'PrtSc'}
+                assert 'Print' not in self.lab.guide.board.cells
                 assert self.lab.desktop.presentation_app == self.lab.state['app']
                 for _ in range(45):yield
                 if self.lab.state['paused'] and not self.window.is_active():

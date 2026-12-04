@@ -89,13 +89,15 @@ jobs:
           $expected = (Get-Content (Join-Path $inputDir SHA256SUMS.txt) -Raw).Split(' ')[0]
           if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw 'ZIP SHA mismatch' }
           Get-ComputerInfo -Property WindowsProductName, WindowsVersion, OsBuildNumber, OsArchitecture
-          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'TouchTyping QA')
+          $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
+          Expand-Archive -LiteralPath $zip -DestinationPath $appDir
+          "NABIRASHKA_EXE=$((Get-Item "$appDir/*.exe").FullName)" >> $env:GITHUB_ENV
       - name: Render WPF and send keys to the extracted application
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $out = Join-Path $env:RUNNER_TEMP windows-evidence
           $render = Join-Path $out render
           New-Item -Path $render -ItemType Directory -Force | Out-Null
@@ -119,7 +121,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $out = Join-Path $env:RUNNER_TEMP windows-evidence
           $visualOptions = @{}
           if ($env:GITHUB_REF -eq 'refs/heads/feature/reference-ui') {
@@ -133,7 +135,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $out = Join-Path $env:RUNNER_TEMP 'windows-evidence/reference-browser'
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -ReferenceBrowser -OutputDirectory $out
@@ -143,7 +145,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $out = Join-Path $env:RUNNER_TEMP 'windows-evidence/native-layout'
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -NativeLayout -OutputDirectory $out
@@ -153,7 +155,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/daily-use'
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -DailyUse -OutputDirectory $dest
@@ -163,7 +165,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/gnome-profile'
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -GnomeProfilePractice -OutputDirectory $dest
@@ -173,7 +175,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/debug-day'
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -DebugDay -OutputDirectory $dest
@@ -182,7 +184,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Join-Path $env:RUNNER_TEMP 'TouchTyping QA/TouchTyping.exe'
+          $app = $env:NABIRASHKA_EXE
           $dest = Join-Path $env:RUNNER_TEMP 'windows-evidence/chrome-shaping'
           $env:TOUCH_TYPING_QA_DATA_ROOT = Join-Path $env:RUNNER_TEMP 'chrome-shaping-profile'
           New-Item -Path $env:TOUCH_TYPING_QA_DATA_ROOT -ItemType Directory | Out-Null
@@ -195,7 +197,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $appDir = Join-Path $env:RUNNER_TEMP 'TouchTyping QA'
-          $app = Join-Path $appDir TouchTyping.exe
+          $app = $env:NABIRASHKA_EXE
           $out = Join-Path $env:RUNNER_TEMP 'windows-evidence/soft-finish'
           $env:TOUCH_TYPING_QA_LESSON_CHROME = 'compact'
           & (Join-Path $appDir 'Test-Live-UI.ps1') -Application $app -SoftFinish -OutputDirectory $out
@@ -204,7 +206,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Join-Path $env:RUNNER_TEMP 'TouchTyping QA/TouchTyping.exe'
+          $app = $env:NABIRASHKA_EXE
           $destination = Join-Path $env:RUNNER_TEMP 'windows-evidence/reference-home'
           & (Join-Path $env:GITHUB_WORKSPACE 'app/windows/Capture-HomeReference.ps1') -Application $app -OutputDirectory $destination -AdjustHostedDisplay
       - uses: actions/upload-artifact@v4

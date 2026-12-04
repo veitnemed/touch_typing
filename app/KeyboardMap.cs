@@ -29,6 +29,31 @@ namespace TouchTypingStudio
 
         public string Base(Layout layout) { return layout == Layout.Russian ? Russian : English; }
         public string Shifted(Layout layout) { return layout == Layout.Russian ? RussianShift : EnglishShift; }
+
+        public string PhysicalName
+        {
+            get
+            {
+                switch (Key)
+                {
+                    case Key.Back: return "Backspace";
+                    case Key.Tab: return "Tab";
+                    case Key.Enter: return "Enter";
+                    case Key.Space: return "Space";
+                    case Key.CapsLock: return "CapsLock";
+                    case Key.LeftShift: return "LShift";
+                    case Key.RightShift: return "RShift";
+                    case Key.LeftCtrl: return "LCtrl";
+                    case Key.RightCtrl: return "RCtrl";
+                    case Key.LeftAlt: return "LAlt";
+                    case Key.RightAlt: return "RAlt";
+                    case Key.LWin: return "LSuper";
+                    case Key.RWin: return "RSuper";
+                    case Key.Left: case Key.Right: case Key.Up: case Key.Down: return Key.ToString();
+                    default: return English.ToUpperInvariant();
+                }
+            }
+        }
     }
 
     internal sealed class KeyHint
@@ -139,6 +164,43 @@ namespace TouchTypingStudio
         };
         private static readonly Dictionary<string, string> PadAliases = Auxiliary
             .Where(cap => cap.Alias != null).ToDictionary(cap => cap.Key, cap => cap.Alias);
+
+        // The D 16 MCLF keyboard has a half-height arrow pair and a permanent
+        // four-column pad. Geometry uses quarter-key units on both desktop clients.
+        public const int MateBookColumns = 76, MateBookRows = 23;
+        public static readonly AuxiliaryCap[] MateBookDeck = BuildMateBookDeck();
+
+        private static AuxiliaryCap[] BuildMateBookDeck()
+        {
+            var deck = new List<AuxiliaryCap>();
+            string[] top = { "Esc", "F1", "F2", "F3", "F4", "F5", "F6", "Voice", "F7", "F8",
+                "F9", "F10", "F11", "F12", "Delete", "Calculator", "Search", "Desktop", "Camera" };
+            string[] legends = { "Esc", "F1", "F2", "F3", "F4", "F5", "F6", "Mic", "F7", "F8",
+                "F9", "F10", "F11", "F12", "Del", "Calc", "⌕", "▣", "Cam" };
+            for (int i = 0; i < top.Length; i++)
+                deck.Add(new AuxiliaryCap(top[i], legends[i], "function", i * 4, 0, 4, 3));
+            for (int row = 0; row < 4; row++)
+            {
+                int column = 0;
+                foreach (var cap in Rows[row])
+                {
+                    int width = (int)System.Math.Round(cap.Units * 4);
+                    deck.Add(new AuxiliaryCap(cap.PhysicalName, cap.English, "main", column, 3 + row * 4, width, 4));
+                    column += width;
+                }
+            }
+            string[] bottom = { "LCtrl", "Fn", "LSuper", "LAlt", "Space", "RAlt", "RCtrl", "Left", "Right" };
+            string[] captions = { "Ctrl", "Fn", "⊞", "Alt", "", "Alt", "Ctrl", "←", "→" };
+            int[] starts = { 0, 5, 9, 13, 17, 40, 44, 48, 56 }, widths = { 5, 4, 4, 4, 23, 4, 4, 4, 4 };
+            for (int i = 0; i < bottom.Length; i++)
+                deck.Add(new AuxiliaryCap(bottom[i], captions[i], "main", starts[i], 19, widths[i], 4));
+            deck.Add(new AuxiliaryCap("Up", "↑", "main", 52, 19, 4, 2));
+            deck.Add(new AuxiliaryCap("Down", "↓", "main", 52, 21, 4, 2));
+            foreach (var pad in Auxiliary.Where(cap => cap.Group == "pad"))
+                deck.Add(new AuxiliaryCap(pad.Key, pad.Label, "pad", 60 + pad.Column * 4, 3 + pad.Row * 4,
+                    pad.Width * 4, pad.Height * 4, pad.Alias));
+            return deck.ToArray();
+        }
 
         public static string NavigationAlias(string key)
         {

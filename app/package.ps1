@@ -24,10 +24,12 @@ $tempChecksum = "$tempArchive.sha256"
 
 [void][IO.Directory]::CreateDirectory($payload)
 try {
-    [void](& (Join-Path $PSScriptRoot 'build.ps1') -Stage -StageDirectory $payload)
+    [void](& (Join-Path $PSScriptRoot 'build.ps1') -Stage -StageDirectory $payload -BuildVersion $Version)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'START-RU.txt') -Destination $payload
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows\Start-Live.cmd') -Destination $payload
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows\Start-Workday.cmd') -Destination $payload
+    foreach ($launcher in 'Start-Live.cmd','Start-Workday.cmd') {
+        $command = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "windows\$launcher"))
+        [IO.File]::WriteAllText((Join-Path $payload $launcher), ($command -replace 'Nabirashka-[\d.]+\.exe', "Nabirashka-$Version.exe"))
+    }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows\Test-Live-UI.ps1') -Destination $payload
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows\LiveUiSmoke.cs') -Destination $payload
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows\Test-TypingReview.ps1') -Destination $payload

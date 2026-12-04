@@ -81,6 +81,10 @@ button.stop:hover { background: #da1031; }
   font: 600 18px "DejaVu Sans Mono", monospace;
 }
 .cap.special { font: 600 11px Roboto, sans-serif; }
+.keyboard.matebook-deck .small-legend,
+.lab-page .lab-guide .keyboard.matebook-deck .small-legend {
+  min-height: 8px; font: 600 9px Roboto, sans-serif; margin: 1px;
+}
 /* Keep the key zones in sync with FINGER_COLORS in visuals.py. */
 .cap.finger-0, .cap.finger-7 { background: #ffb5cd; }
 .cap.finger-1, .cap.finger-6 { background: #ffd195; }
@@ -1682,6 +1686,11 @@ window.arcade-window scrolledwindow.practice-content > viewport { background: tr
   color: #584768;
 }
 .arcade-window .lesson-page .key-deck .cap { border-radius: 2px; }
+.arcade-window .shortcut-guide .cap.held {
+  background: #616c7c; color: white; border-color: #333c49;
+  box-shadow: inset 0 0 0 1px white, inset 0 -3px #333c49;
+}
+.arcade-window .shortcut-guide .cap.held.miss { border-color: #781e34; }
 .arcade-window .arcade-meter trough,
 .arcade-window .arcade-meter progress,
 .arcade-window .reference-live .arcade-meter trough,
@@ -1778,11 +1787,19 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window .lesson-page button.training-card.typing-record-green { background: #15382f; }
 .arcade-window .lesson-page button.training-card.typing-record-orange { background: #3c2e19; }
 .arcade-window .lesson-page button.training-card.typing-record-red { background: #421f2d; }
-.arcade-window .lesson-page button.training-card.typing-record-green .typing-record-value { color: #9cebc6; }
+.arcade-window .lesson-page button.training-card .typing-record-value { color: white; padding: 0 4px; }
 .arcade-window.reference-light .lesson-page button.training-card.typing-record-green { background: #dcf2e8; }
 .arcade-window.reference-light .lesson-page button.training-card.typing-record-orange { background: #fff0ce; }
 .arcade-window.reference-light .lesson-page button.training-card.typing-record-red { background: #fbe5ea; }
-.arcade-window.reference-light .lesson-page button.training-card.typing-record-green .typing-record-value { color: #175c42; }
+.arcade-window.reference-light .lesson-page button.training-card .typing-record-value {
+  color: white; background: #404954; border-radius: 3px;
+}
+.arcade-window .lesson-page .course-keys .keytile {
+  min-width: 20px; min-height: 19px; padding: 0 1px;
+  font: 700 16px Roboto, sans-serif; color: #191728; background: #ded5f5;
+  border: 1px solid #443650; border-bottom-width: 3px; border-radius: 4px;
+  box-shadow: inset 0 1px white;
+}
 .arcade-window .typing-course-card .training-card-title { font-size: 19px; }
 .arcade-window .course-best .typing-record-value { font-size: 25px; font-weight: 700; }
 .arcade-window .course-best .typing-record-time { font-size: 17px; }
@@ -1807,3 +1824,19 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window.reference-light .challenge-counter { color: #915212; }
 .arcade-window.reference-light .challenge-meter trough { background: #dfc7a2; }
 .arcade-window.reference-light progressbar.arcade-meter.challenge-meter progress { background-color: #a26420; }
+
+.arcade-window .terminal-heading {
+  font: bold 30px "DejaVu Sans Mono", monospace;
+  color: #d3b6ff;
+}
+.arcade-window.reference-light .terminal-heading { color: #5e4586; }
+.arcade-window .reference-header menubutton.reference-brand > button {
+  background: transparent; padding: 4px 8px; border: 1px solid transparent;
+}
+.arcade-window .reference-header menubutton.reference-brand > button:focus-visible {
+  outline: 2px solid @arcade_aqua;
+}
+.arcade-window.reference-light .reference-header menubutton.reference-brand > button:focus-visible {
+  outline-color: @arcade_day_aqua;
+}
+.studio-utility-popover button.reference-nav.active { font-weight: bold; }

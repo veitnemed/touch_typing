@@ -16,6 +16,12 @@ dotnet_exe=${TOUCH_TYPING_DOTNET:-dotnet}
 python_exe=${TOUCH_TYPING_PYTHON:-python3}
 mkdir -p -- "$target"
 "$dotnet_exe" build "$root/windows/TouchTyping.Windows.csproj" -c Release -p:DebugType=none -p:DebugSymbols=false -o "$target"
+entry=$(basename -- "$target"/Nabirashka-*.exe)
+test -s "$target/$entry"
+test -s "$target/$entry.config"
+for launcher in Start-Live.cmd Start-Workday.cmd; do
+    grep -Fq "%~dp0$entry" "$root/windows/$launcher"
+done
 # Fail packaging rather than silently launching the redesigned screens with a fallback family.
 for font in Roboto-Regular.ttf Roboto-Medium.ttf Roboto-Bold.ttf OFL.txt ROBOTO-SOURCE.txt PixelifySans.ttf PixelifySans-OFL.txt; do
     cmp "$root/assets/fonts/$font" "$target/fonts/$font"

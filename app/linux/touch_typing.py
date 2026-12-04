@@ -234,6 +234,20 @@ def card(*styles, gap=9):
     return box(Gtk.Orientation.VERTICAL, gap, "card", *styles)
 
 
+def catalog_heading(title, *controls):
+    heading = box(Gtk.Orientation.VERTICAL, 8)
+    label = text("> " + title + "_", "terminal-heading", wrap=True)
+    label.set_xalign(.5)
+    label.set_justify(Gtk.Justification.CENTER)
+    bind_name(label, title)
+    heading.append(label)
+    if controls:
+        actions = add(row(8), *controls)
+        actions.set_halign(Gtk.Align.CENTER)
+        heading.append(actions)
+    return heading
+
+
 def metric(parent, title, value="—"):
     widget = expand(card(gap=4))
     number = text(value, "metric-value")
@@ -389,11 +403,36 @@ class EditorLibrary(Gtk.Box):
 
 
 class KeyboardView(Gtk.Box):
-    def __init__(self, rows, function_row=True):
+    def __init__(self, rows, function_row=True, matebook_deck=()):
         super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self.add_css_class("keyboard")
         self.cells, self.aux_caps, self.aux_groups = {}, {}, {}
         self.function_row = function_row
+        self.matebook = bool(matebook_deck)
+        if self.matebook:
+            self.add_css_class("matebook-deck")
+            grid = Gtk.Grid(column_homogeneous=True, row_homogeneous=True)
+            grid.set_hexpand(True)
+            self.append(grid)
+            main_caps = {cap["key"]: cap for line in rows for cap in line}
+            for position in matebook_deck:
+                key, label = position["key"], position["label"]
+                cap = main_caps.get(key, {"en": label, "ru": label})
+                cell = text("", "cap")
+                if len(key) > 1:
+                    cell.add_css_class("special")
+                if position["row"] == 0 or position.get("alias") or position["height"] == 2:
+                    cell.add_css_class("small-legend")
+                if cap.get("anchor"):
+                    cell.add_css_class("anchor")
+                cell.set_xalign(.5)
+                cell.set_justify(Gtk.Justification.CENTER)
+                cell.set_ellipsize(Pango.EllipsizeMode.END)
+                grid.attach(cell, position["column"], position["row"], position["width"], position["height"])
+                self.cells[key] = cell, cap
+                if position["group"] == "pad":
+                    self.aux_caps[key] = position
+            return
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         main.set_hexpand(True)
         self.append(main)
@@ -433,7 +472,7 @@ class KeyboardView(Gtk.Box):
             main.append(line)
 
     def prepare_auxiliary(self, caps):
-        if not self.function_row or self.aux_caps:
+        if self.matebook or not self.function_row or self.aux_caps:
             return
         for cap in caps:
             group = cap["group"]
@@ -458,7 +497,7 @@ class KeyboardView(Gtk.Box):
         activity = held | {miss}
         # On the MateBook the printed alternative for Home etc. is in the
         # number block. If a dedicated Home actually arrives it remains visible.
-        nav = {cap["key"] for cap in self.aux_caps.values() if cap["group"] == "service"}
+        nav = {"Home", "End", "PageUp", "PageDown", "Insert"}
         pad_aliases = {cap["key"]: cap.get("alias") for cap in self.aux_caps.values() if cap["group"] == "pad"}
         aliases = {pad: alias for pad, alias in pad_aliases.items() if matebook and alias in nav and alias in targets}
         visible = (targets - set(aliases.values())) | set(aliases) | activity
@@ -482,19 +521,14 @@ class KeyboardView(Gtk.Box):
                 caption = cap.get(language + "Shift") or caption
             label = {"LSuper": "⊞", "RSuper": "⊞", "Space": "Пробел", "Print": "PrtSc",
                      "CapsLock": "Caps Lock"}.get(key, caption)
-            if key == "F11" and matebook:
-                label = "F11\nPrtSc"
-                cell.add_css_class("dual-function")
-            else:
-                cell.remove_css_class("dual-function")
-            if key in aliases:
-                # Both legends are on the physical pad key, only the
-                # printed action's canonical label changes with the target.
-                label += " · " + {"PageUp": "PgUp", "PageDown": "PgDn", "Insert": "Ins",
-                                    "Delete": "Del"}.get(aliases[key], aliases[key])
-                cell.set_ellipsize(Pango.EllipsizeMode.NONE)
-            elif key in pad_aliases:
-                cell.set_ellipsize(Pango.EllipsizeMode.END)
+            if self.matebook and key in ("F11", "F12"):
+                secondary = "PrtSc" if key == "F11" else "Ins"
+                label = f"{key}\n{secondary}" if profile.get("fnMode") == "functions" else f"{secondary}\n{key}"
+            alias = pad_aliases.get(key)
+            if self.matebook and alias:
+                short = {"PageUp": "PgUp", "PageDown": "PgDn", "Insert": "Ins", "Delete": "Del",
+                         "Up": "↑", "Down": "↓", "Left": "←", "Right": "→"}.get(alias, alias)
+                label += "\n" + short
             cell.set_label(label)
             if key in aliases:
                 cell.set_tooltip_text(f"{key_label(key)} · {aliases[key]} на цифровом блоке")
@@ -535,14 +569,15 @@ class LessonGuide(Gtk.Box):
         self.guide_width = 0
         self.compact = False
         self.show_keys = self.show_hands = True
+        self.matebook_deck = ()
         self.reflow(1140)
 
     def set_functions(self, show):
-        if show == self.function_row:
+        if show == self.function_row and self.board.matebook == bool(self.matebook_deck):
             return
         self.function_row = show
         self.panel.remove(self.board)
-        self.board = KeyboardView(self.rows, show)
+        self.board = KeyboardView(self.rows, show, self.matebook_deck)
         self.board.add_css_class("key-deck")
         self.board.set_hexpand(False)
         self.board.set_valign(Gtk.Align.CENTER)
@@ -568,6 +603,8 @@ class LessonGuide(Gtk.Box):
             picture.set_size_request(hand_width, round(hand_width * 1.09))
 
     def paint(self, profile, layout, targets=(), held=(), miss=None, notes="", chosen=()):
+        self.matebook_deck = profile.get("matebookDeck", ()) if profile.get("keyboardProfile") == "matebook-d16" else ()
+        self.set_functions(self.function_row)
         if (self.show_keys, self.show_hands) != (profile["showKeys"], profile["showHands"]):
             self.show_keys, self.show_hands = profile["showKeys"], profile["showHands"]
             width, self.guide_width = self.guide_width, 0
@@ -895,35 +932,41 @@ class Studio(Gtk.Application):
         if self.smoke:
             GLib.timeout_add(450, self.smoke_test)
 
-    # Visible header order follows the design. Retain the existing Alt
-    # bindings (especially Alt+1 for Live) independently of visual order.
+    # Shortcut numbers are stable across navigation layouts.
     NAV_SHORTCUTS = {"0": "home", "1": "home", "2": "typing", "3": "editor", "4": "progress", "5": "history", "6": "shortcut-presets"}
     COMMAND_MODES = {"Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys"}
     def build_header(self):
         handle = Gtk.WindowHandle()
         bar = row(4, "reference-header")
         handle.set_child(bar)
-        brand = button("", lambda: self.navigate("home"), "reference-brand")
-        brand.set_child(add(row(8), text(">_", "nabirashka-mark"), text("Nabirashka", "reference-wordmark")))
-        bind_name(brand, "Nabirashka, главная")
-        brand.set_tooltip_text("Nabirashka · В каталог")
+        brand = Gtk.MenuButton()
+        brand.add_css_class("reference-brand")
+        brand.set_child(add(row(3), text("› NABIRASHKA_", "reference-wordmark"), text("▾")))
+        bind_name(brand, "Nabirashka · Разделы")
+        brand.set_tooltip_text("Открыть разделы Nabirashka")
         brand.set_valign(Gtk.Align.CENTER)
         bar.append(brand)
-        self.tabs = row(6, "reference-navigation")
+        self.navigation_menu = brand
+        popup = Gtk.Popover()
+        popup.add_css_class("studio-utility-popover")
+        items = box(gap=3)
         self.navigation = {}
         for page, glyph, title, key in (
             ("home", "practice", "Live", "1"), ("typing", "book", "Печать", "2"),
             ("shortcuts", "count", "Горячие клавиши", "6"),
             ("history", "route", "Мои занятия", "5"),
         ):
-            nav = button("", lambda dest=self.NAV_SHORTCUTS[key]: self.navigate(dest), "reference-nav")
-            nav.set_child(add(row(7), ReferenceGlyph(glyph, 19), text(title)))
+            def open_section(dest=self.NAV_SHORTCUTS[key]):
+                popup.popdown()
+                self.navigate(dest)
+            nav = button("", open_section, "reference-nav", "studio-utility-item")
+            nav.set_child(add(row(9), ReferenceGlyph(glyph, 17), expand(text(title)), text("Alt+" + key, "muted")))
             bind_name(nav, f"{title} Alt+{key}")
             nav.set_tooltip_text("Alt+" + key)
-            self.tabs.append(nav)
+            items.append(nav)
             self.navigation[page] = nav
-        self.tabs.set_valign(Gtk.Align.CENTER)
-        bar.append(self.tabs)
+        popup.set_child(items)
+        brand.set_popover(popup)
         bar.append(expand(box()))
         self.layout_tag = row(4, "reference-layouts")
         self.layout_chips = {lang: text(lang, "reference-layout") for lang in ("EN", "RU")}
@@ -1163,7 +1206,7 @@ class Studio(Gtk.Application):
     def build_settings(self):
         self.page.add_css_class("studio-settings")
         back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
-        self.page.append(add(row(12), back, text("Настройки", "h1")))
+        self.page.append(catalog_heading("Настройки", back))
         aids = box(gap=10)
         aids.add_css_class("studio-settings-card")
         aids.append(text("Подсказки в занятии", "journey-name"))
@@ -1198,10 +1241,12 @@ class Studio(Gtk.Application):
         hardware = box(gap=9)
         hardware.add_css_class("studio-settings-card")
         hardware.append(text("Клавиатура и Fn", "journey-name"))
+        hardware_pickers = {}
         for key, label, labels, values in (
-                ("keyboardProfile", "Модель клавиатуры", ("Huawei MateBook D16", "Обычная"), ("matebook-d16", "standard")),
+                ("keyboardProfile", "Модель экранной клавиатуры", ("HUAWEI MateBook D 16", "Стандартная"), ("matebook-d16", "standard")),
                 ("fnMode", "Клавиши F1–F12", ("С Fn", "Без Fn"), ("hotkeys", "functions"))):
             picker = bind_name(dropdown(labels), label)
+            hardware_pickers[key] = picker
             picker.set_selected(int(self.library.get(key) == values[1]))
             def update(widget, _, name=key, variants=values):
                 selected = widget.get_selected()
@@ -1211,8 +1256,10 @@ class Studio(Gtk.Application):
                         self.library = changed
                     else:
                         widget.set_selected(int(self.library.get(name) == variants[1]))
+                    hardware_pickers["fnMode"].set_sensitive(self.library.get("keyboardProfile") == "matebook-d16")
             picker.connect("notify::selected", update)
             hardware.append(add(box(gap=4), text(label, "journey-caption"), picker))
+        hardware_pickers["fnMode"].set_sensitive(self.library.get("keyboardProfile") == "matebook-d16")
         self.page.append(add(row(12), expand(aids), expand(hardware)))
         effects = box(gap=8)
         effects.add_css_class("studio-settings-card")
@@ -1358,9 +1405,7 @@ class Studio(Gtk.Application):
 
         page.add_css_class("reference-settings-inner")
         back = button("‹  К списку Live", close_configuration, "reference-quiet")
-        back.set_halign(Gtk.Align.START)
-        heading = text(title, "reference-settings-title", wrap=True)
-        page.append(add(row(12), back, heading))
+        page.append(catalog_heading(title, back))
         panel = box(gap=14)
         panel.add_css_class("reference-settings-panel")
         page.append(panel)
@@ -1479,7 +1524,8 @@ class Studio(Gtk.Application):
         actions.append(button("Мой круг", lambda: self.navigate("circle"), "reference-config-button"))
         actions.append(self.live_environment_selector())
         actions.set_valign(Gtk.Align.CENTER)
-        commands = add(row(16, "reference-catalog-head"), expand(text("Практика без мыши", "reference-hero-title")), actions)
+        commands = catalog_heading("Практика без мыши", actions)
+        commands.add_css_class("reference-catalog-head")
         board.append(commands)
         modules = Gtk.Grid(column_homogeneous=True, column_spacing=14, row_spacing=14)
         modules.add_css_class("reference-modules")
@@ -1669,7 +1715,6 @@ class Studio(Gtk.Application):
         self.editor_section = editor_section
         self.preset_edit = preset_edit
         self.preset_draft = preset_draft
-        self.tabs.set_visible(True)
         self.guide = None
         if manual:
             self.message()
@@ -1716,12 +1761,19 @@ class Studio(Gtk.Application):
         if page == "shortcuts":
             self.start_button.grab_focus()
         elif page == "typing":
-            (self.typing_rows.get("Hotkeys", self.typing_start) if series else self.typing_start).grab_focus()
+            focused = self.typing_rows.get("Hotkeys" if series else self.typing_choice)
+            if focused is not None and focused.get_mapped():
+                focused.grab_focus()
+            else:
+                self.typing_catalog_tabs["course"].grab_focus()
 
     def title(self, line, subtitle=None):
-        heading = add(box(gap=4), text(line, "h1"))
+        heading = catalog_heading(line)
         if subtitle:
-            heading.append(text(subtitle, "muted", wrap=True))
+            note = text(subtitle, "muted", wrap=True)
+            note.set_xalign(.5)
+            note.set_justify(Gtk.Justification.CENTER)
+            heading.append(note)
         self.page.append(heading)
         return heading
 
@@ -1772,7 +1824,7 @@ class Studio(Gtk.Application):
         self.history_cards = {}
         self.page.set_margin_top(18)
         self.title("Мои занятия")
-        self.navigation["history"].grab_focus()
+        self.navigation_menu.grab_focus()
         if not self.ensure_menu_engine():
             self.page.append(button("Обновить", lambda: self.navigate("history")))
             return
@@ -1891,16 +1943,17 @@ class Studio(Gtk.Application):
     def build_shortcut_presets(self):
         self.page.add_css_class("preset-page")
         self.preset_cards = {}
-        heading = add(row(12), expand(text("Горячие клавиши", "hotkey-heading")),
-                      button("＋ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet"))
+        heading = catalog_heading("Горячие клавиши", self.command_section_tabs("shortcut-presets"))
         self.page.append(heading)
         repetitions = (4, 6, 10)
         self.preset_repetition_picker = bind_name(dropdown([f"От {value}" for value in repetitions]),
                                                   "Минимум повторов на команду")
         self.preset_repetition_picker.set_selected(repetitions.index(self.preset_repetitions))
         self.shortcut_exam_toggle = self.exam_toggle()
-        self.page.append(add(row(10), expand(self.command_section_tabs("shortcut-presets")),
-                             self.shortcut_exam_toggle, text("Повторов на команду", "journey-caption"), self.preset_repetition_picker))
+        options = add(row(10), self.shortcut_exam_toggle, text("Повторов на команду", "journey-caption"),
+                      self.preset_repetition_picker, button("＋ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet"))
+        options.set_halign(Gtk.Align.CENTER)
+        self.page.append(options)
         catalog = self.call("shortcut-presets") if self.ensure_menu_engine() else None
         if catalog is None:
             self.page.append(button("Загрузить наборы", lambda: self.navigate("shortcut-presets"), "reference-quiet"))
@@ -1948,7 +2001,7 @@ class Studio(Gtk.Application):
     def build_shortcut_preset_editor(self):
         self.page.add_css_class("preset-page")
         back = button("← К наборам", lambda: self.navigate("shortcut-presets"), "reference-quiet")
-        self.page.append(add(row(12), back, text("Настройка набора" if self.preset_edit else "Новый набор", "hotkey-heading")))
+        self.page.append(catalog_heading("Настройка набора" if self.preset_edit else "Новый набор", back))
         catalog = self.call("shortcut-presets") if self.ensure_menu_engine() else None
         if catalog is None:
             return
@@ -2106,10 +2159,8 @@ class Studio(Gtk.Application):
         self.start_button = button("Начать · F5", self.toggle_shortcut, "primary")
         self.shortcut_exam_toggle = self.exam_toggle()
         self.preparation = box(Gtk.Orientation.VERTICAL, 14, "hotkey-catalog")
-        heading = add(row(12), expand(text("Горячие клавиши", "hotkey-heading")),
-                      button("＋ Добавить команду", lambda: self.navigate("editor", command_editor=""), "reference-quiet"))
-        self.preparation.append(heading)
-        self.preparation.append(self.command_section_tabs("shortcuts"))
+        self.preparation.append(catalog_heading("Горячие клавиши", self.command_section_tabs("shortcuts"),
+                                button("＋ Добавить команду", lambda: self.navigate("editor", command_editor=""), "reference-quiet")))
         self.command_search = Gtk.SearchEntry()
         self.command_search.set_property("placeholder-text", "Найти действие или сочетание")
         bind_name(self.command_search, "Поиск команд в выбранной группе")
@@ -2182,6 +2233,7 @@ class Studio(Gtk.Application):
         add(self.hero, self.live_controls, self.command_instruction, self.command_strip, self.live_progress,
             self.detail, self.substitute, self.scene_box, self.feedback)
         self.guide = LessonGuide(self.library["keyboard"])
+        self.guide.add_css_class("shortcut-guide")
         self.guide.reflow(self.window.get_width() or self.window_size[0])
         add(self.page, self.hero, self.guide)
         self.load_shortcut_options = self.bind_mode_options("shortcuts", lambda: self.group, {
@@ -2400,7 +2452,6 @@ class Studio(Gtk.Application):
         self.preparation.set_visible(False)
         self.hero.set_visible(True)
         self.page.add_css_class("engaged")
-        self.tabs.set_visible(True)
         self.hero.grab_focus()
         self.render_shortcut_state(state)
         return True
@@ -2463,8 +2514,11 @@ class Studio(Gtk.Application):
         self.update_capture(state["needsSystem"] and mode != "substitute" and not self.paused)
         blind = not state.get("examHint", False) if exam else (
             not self.shortcut_preset and self.tier_picker.get_selected() in (0, 3) and state["tier"] == 2 and mode == "exact")
+        text_step = state["skill"]["action"] in ("layout", "layout-back", "reboot")
+        held = self.pressed if text_step else state["held"]
         self.render_skill(state["skill"], state["guide"], state["step"],
-                          held=state["held"], miss=(state["mistakeKey"] if state["feedback"] == "error" and
+                          held=() if self.paused else held,
+                          miss=(state["mistakeKey"] if state["feedback"] == "error" and
                                                     self.library.get("showMistakeKey", True) else None),
                           blind=blind and not self.paused, waiting=waiting)
         if exam:
@@ -2863,7 +2917,6 @@ class Studio(Gtk.Application):
         self.paused = False
         if previous:
             self.show_practice_pause(False)
-        self.tabs.set_visible(True)
         self.update_capture(False)
         self.release_system_typing_capture()
         self.pressed.clear()
@@ -3029,6 +3082,8 @@ class Studio(Gtk.Application):
                 self.refresh_typing_records()
 
     def key_pressed(self, controller, keyval, keycode, modifiers):
+        if self.navigation_menu.get_popover().get_mapped():
+            return False
         repeat = keycode in self.physical_keyboard.down
         key = self.physical_keyboard.press(keyval, keycode)
         if self.workout == "typing" and self.typing_pause_menu.get_popover().get_visible():
@@ -3347,13 +3402,13 @@ class Studio(Gtk.Application):
         self.typing_time = bind_name(dropdown(["Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут"]), "Длительность")
         self.typing_cycles = bind_name(dropdown(["1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов",
                                                       "Без конца"]), "Объём занятия")
-        self.typing_start = button("Начать · F5", self.start_typing, "primary")
         self.typing_exam_toggle = self.exam_toggle()
         self.typing_settings = Gtk.Expander(label="Параметры занятия")
         settings_row = row(12)
         for name, field in (("Объём", self.typing_cycles), ("Сложность", self.typing_level), ("Таймер", self.typing_time)):
             settings_row.append(expand(add(box(gap=3), text(name, "muted"), field)))
         expander_content(self.typing_settings, add(box(Gtk.Orientation.VERTICAL, 6, "typing-options"),
+                                              self.typing_exam_toggle,
                                                    settings_row, text("Все упражнения", "muted"), self.typing_pick))
         self.typing_summary = text("", "muted", wrap=True)
         def summarize(*_):
@@ -3385,16 +3440,10 @@ class Studio(Gtk.Application):
         self.typing_time.connect("notify::selected", summarize)
         summarize()
         self.typing_prep = box(Gtk.Orientation.VERTICAL, 10, "typing-catalog")
-        catalog_heading = row(12)
-        catalog_heading.append(expand(text("Печать", "reference-hero-title")))
-        catalog_heading.append(self.typing_exam_toggle)
-        catalog_heading.append(self.typing_start)
-        self.typing_prep.append(catalog_heading)
         tabs = row(7, "typing-section-tabs")
-        tabs.set_halign(Gtk.Align.START)
         self.course_languages = row(7, "typing-languages")
         self.course_languages.set_valign(Gtk.Align.CENTER)
-        self.typing_prep.append(add(row(14), tabs, expand(box()), self.course_languages))
+        self.typing_prep.append(catalog_heading("Печать", tabs, self.course_languages))
         self.typing_prep.append(self.typing_settings)
         self.typing_summary.set_visible(False)
         self.typing_settings.connect("notify::expanded", lambda exp, _: self.typing_summary.set_visible(exp.get_expanded()))
@@ -3477,7 +3526,6 @@ class Studio(Gtk.Application):
                 self.exam_language.set_selected(("RU", "EN", "RU+EN").index(self.typing_exams[mode]["language"]))
             if self.typing_section != target_section:
                 self.show_typing_section(target_section)
-            self.typing_start.set_tooltip_text("Начать «" + self.typing_options[picker.get_selected()][1] + "»")
         self.typing_pick.connect("notify::selected", show_selected_exercise)
         show_selected_exercise(self.typing_pick, None)
         load_options()
@@ -3651,9 +3699,18 @@ class Studio(Gtk.Application):
             tile = control
             if group:
                 lesson = self.typing_lessons[mode]
-                title = text(name, "training-card-title", wrap=True)
+                if lesson.get("keyGroups"):
+                    title = row(6, "course-keys")
+                    for keys in lesson["keyGroups"]:
+                        group_row = row(2)
+                        for symbol in keys:
+                            group_row.append(shortcut_cap(symbol))
+                        title.append(group_row)
+                else:
+                    title = text(name, "training-card-title", wrap=True)
                 title.set_margin_end(22)
                 accuracy.set_xalign(1)
+                accuracy.set_halign(Gtk.Align.END)
                 stats = add(row(7, "course-best"), seconds, expand(accuracy))
                 stats.set_visible(False)
                 control.set_child(add(box(gap=8), title, stats))
@@ -3899,7 +3956,6 @@ class Studio(Gtk.Application):
         self.typing_pause_menu.set_visible(not state.get("isExam"))
         self.pause_button.set_visible(True)
         self.finish_button.set_visible(True)
-        self.tabs.set_visible(True)
         self.typing_hero.grab_focus()
         self.render_typing_state(state)
 
@@ -4073,11 +4129,11 @@ class Studio(Gtk.Application):
         if self.command_editor is not None:
             from_preset = self.preset_draft is not None
             back = button("← В набор" if from_preset else "← К командам", self.close_command_editor, "reference-quiet")
-            self.page.append(add(row(12), back, expand(text("Новое сочетание" if from_preset else "Редактор команд", "h1"))))
+            self.page.append(catalog_heading("Новое сочетание" if from_preset else "Редактор команд", back))
         else:
             self.editor_back = button("← К командам", lambda: self.close_command_editor() if self.editor_kind == "shortcut"
                                       else self.navigate("typing"), "reference-quiet")
-            self.page.append(add(row(12), self.editor_back, expand(text("Редактор", "h1")), tabs))
+            self.page.append(catalog_heading("Редактор", self.editor_back, tabs))
         self.editor_host = expand(row(18, "editor-desk"), True)
         self.page.append(self.editor_host)
         if self.editor_section == "text":
@@ -4152,12 +4208,15 @@ class Studio(Gtk.Application):
         form.append(Gtk.Separator())
         self.editor_keyboard_choice = Gtk.Expander(label="Собрать сочетание на клавиатуре")
         form.append(self.editor_keyboard_choice)
-        self.editor_board = KeyboardView(self.library["keyboard"])
+        deck = self.library["matebookDeck"] if self.library["keyboardProfile"] == "matebook-d16" else ()
+        self.editor_board = KeyboardView(self.library["keyboard"], matebook_deck=deck)
         self.editor_board.add_css_class("editor-board")
         self.board_note = text("", "journey-description", wrap=True)
         expander_content(self.editor_keyboard_choice, add(box(gap=8), self.editor_board, self.board_note))
         self.edit_keys.connect("changed", self.paint_editor_keys)
         for key, (cell, _cap) in self.editor_board.cells.items():
+            if key in ("Fn", "Voice", "Calculator", "Search", "Desktop", "Camera"):
+                continue
             gesture = Gtk.GestureClick()
             gesture.connect("released", lambda _g, _n, _x, _y, token=key: self.add_editor_key(token))
             cell.add_controller(gesture)
@@ -4176,7 +4235,7 @@ class Studio(Gtk.Application):
         tokens = {key.strip().lower() for key in sequence.split("+")}
         keys = [key for key in self.editor_board.cells if key.lower() in tokens or
                 key in MODIFIERS and key[1:].lower() in tokens]
-        self.editor_board.paint(self.layout, keys=keys)
+        self.editor_board.paint(self.layout, keys=keys, profile=self.library)
 
     def add_editor_key(self, key):
         if not self.edit_keys.get_sensitive():
@@ -4558,7 +4617,7 @@ class Studio(Gtk.Application):
 
     def build_progress(self):
         back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
-        self.page.append(add(row(12), back, text("Прогресс", "h1")))
+        self.page.append(catalog_heading("Прогресс", back))
         attempted = [item for item in self.library["skills"] if item["score"]["count"] or item["score"].get("substituteCount")]
         if not attempted and not self.library["typingHistory"] and not self.library.get("liveSkills"):
             self.typing_history_results = {}

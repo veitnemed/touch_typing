@@ -104,6 +104,7 @@ class ExamWindow(JourneyWindow):
         assert self.lab.active and self.lab.state["scenarioStep"] == 1 and self.lab.state["examHintsUsed"] == 0
         self.return_live_catalog()
         assert self.mode == "history" and set(self.history_cards) == {history["id"]}
+        self.navigation_menu.popup()
         yield from self.activate_button(self.navigation["home"])
         yield from self.await_ui(lambda: self.mode == "home", "Live navigation returns to the catalog")
 
@@ -174,6 +175,7 @@ class ExamWindow(JourneyWindow):
         print("PASS Live exam retries, earned hints, third-hint failure, clean restart and three simulation paths.")
 
         self.focus_window()
+        self.navigation_menu.popup()
         yield from self.activate_button(self.navigation["typing"])
         yield from self.activate_button(self.typing_catalog_tabs["exams"])
         self.exam_language.set_selected(1)

@@ -61,6 +61,9 @@ jobs:
           if [[ -f app/linux/tests/test_typing_review.py ]]; then suites+=(test_typing_review); fi
           if [[ -f app/linux/tests/test_shortcut_presets.py ]]; then suites+=(test_shortcut_presets); fi
           if [[ -f app/linux/tests/test_typing_mode_records.py ]]; then suites+=(test_typing_mode_records); fi
+          if [[ -f app/docs/releases/v2.3.0.md ]]; then
+            suites+=(test_registered_keyboard.RegisteredKeyboard.test_matebook_keyboard_geometry_and_saved_model test_registered_keyboard.RegisteredKeyboard.test_numlock_home_alternate_is_not_the_top_row)
+          fi
           if [[ -f app/linux/tests/test_live_retry_step.py ]]; then
             suites+=(test_live_retry_step test_live_route_policy.LiveRoutePolicyTests.test_copying_the_already_copied_address_requires_a_fresh_valid_copy test_live_route_policy.LiveRoutePolicyTests.test_shortcuts_survive_an_unrelated_layout_change)
           fi

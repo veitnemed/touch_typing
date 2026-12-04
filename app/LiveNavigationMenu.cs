@@ -91,7 +91,7 @@ namespace TouchTypingStudio
             var panel = Stack();
             panel.MaxWidth = 560;
             panel.Margin = new Thickness(24, 21, 24, 24);
-            panel.Children.Add(ReferenceLabel("Настройки", 30, ReferenceText, true));
+            panel.Children.Add(TerminalHeading("Настройки"));
             var fields = Stack();
             studioThemeCheck = new CheckBox { Content = "Светлая тема", IsChecked = LivePalette.IsLight,
                 Foreground = ReferenceText, Margin = new Thickness(0, 0, 0, 13) };
@@ -112,13 +112,20 @@ namespace TouchTypingStudio
                 SaveTypingErrorPause(pauseSeconds.SelectedIndex);
                 pauseSeconds.SelectedIndex = TypingErrorPauseSeconds;
             };
-            var keyboardProfile = LiveSelect("Профиль клавиатуры", "LiveHardwareKeyboard", new[] { "MateBook D16", "Стандартная" },
+            var keyboardProfile = LiveSelect("Модель экранной клавиатуры", "LiveHardwareKeyboard", new[] { "HUAWEI MateBook D 16", "Стандартная" },
                 library.S("keyboardProfile") == "standard" ? 1 : 0);
             var fn = LiveSelect("Режим Fn", "LiveHardwareFn", new[] { "Мультимедиа без Fn", "F1–F12 без Fn" },
                 library.S("fnMode") == "functions" ? 1 : 0);
-            ConfigureField(fields, "Клавиатура", keyboardProfile);
+            fn.IsEnabled = keyboardProfile.SelectedIndex == 0;
+            ConfigureField(fields, "Модель экранной клавиатуры", keyboardProfile);
             ConfigureField(fields, "Fn", fn);
-            keyboardProfile.SelectionChanged += delegate { SaveLiveOption("keyboardProfile", keyboardProfile.SelectedIndex == 1 ? "standard" : "matebook-d16"); };
+            keyboardProfile.SelectionChanged += delegate {
+                if (keyboardProfile.SelectedIndex < 0) return;
+                string selected = keyboardProfile.SelectedIndex == 1 ? "standard" : "matebook-d16";
+                if (library.S("keyboardProfile") != selected) SaveLiveOption("keyboardProfile", selected);
+                keyboardProfile.SelectedIndex = library.S("keyboardProfile") == "standard" ? 1 : 0;
+                fn.IsEnabled = keyboardProfile.SelectedIndex == 0;
+            };
             fn.SelectionChanged += delegate { SaveLiveOption("fnMode", fn.SelectedIndex == 1 ? "functions" : "hotkeys"); };
             var card = ArcadeCardPanel(fields);
             card.Padding = new Thickness(19, 15, 19, 17);

@@ -230,7 +230,7 @@ internal static class LiveSourceHandoffMain
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length != 2) { Console.Error.WriteLine("Pass an extracted TouchTyping.exe and disposable output path."); return 2; }
+        if (args.Length != 2) { Console.Error.WriteLine("Pass an extracted Nabirashka executable and disposable output path."); return 2; }
         return LiveUiSmoke.RunSourceHandoffs(Path.GetFullPath(args[0]), Path.GetFullPath(args[1]));
     }
 }

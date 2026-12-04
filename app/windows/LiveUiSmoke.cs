@@ -27,7 +27,7 @@ internal static partial class LiveUiSmoke
     [STAThread]
     private static int Main(string[] arguments)
     {
-        if (arguments.Length == 0) { Console.Error.WriteLine("Pass the full path to TouchTyping.exe."); return 2; }
+        if (arguments.Length == 0) { Console.Error.WriteLine("Pass the full path to Nabirashka executable."); return 2; }
         try
         {
             bool liveUxSmall = arguments.Contains("--live-ux-small");
@@ -370,8 +370,7 @@ internal static partial class LiveUiSmoke
     private static void CheckLiveUx(string executable, bool small)
     {
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); }, "single Live catalog opens on startup");
-        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-keys") &&
-            Visible("ReferenceNav-history"), "Live, typing, shortcuts and training history are available in the header");
+        CheckMainNavigation("ReferenceNav-history");
         Check(!Exists("LabStart") && !Exists("LabMission"), "No duplicate chooser or permanent Start controls");
         CaptureLiveUxFrame("live-ux-01-catalog");
         if (small)
@@ -2726,9 +2725,54 @@ internal static partial class LiveUiSmoke
         Wait(130);
     }
     private static string Name(string id) { return Find(id).Current.Name; }
+    private static AutomationElement FindNavigationItem(string id)
+    {
+        var condition = new PropertyCondition(AutomationElement.AutomationIdProperty, id);
+        // A WPF ContextMenu has its own HWND. Restrict lookup to this app's windows.
+        foreach (var handle in ProcessWindows())
+        {
+            var root = AutomationElement.FromHandle(handle);
+            if (root == null) continue;
+            try
+            {
+                var item = root.FindFirst(TreeScope.Descendants, condition);
+                if (item != null && item.Current.ProcessId == app.Id && !item.Current.IsOffscreen) return item;
+            }
+            catch (ElementNotAvailableException) { }
+        }
+        return null;
+    }
+
+    private static void CheckMainNavigation(string fourth)
+    {
+        string[] links = { "ReferenceNav-practice", "ReferenceNav-learn", "ReferenceNav-keys", fourth };
+        if (!Visible("ReferenceNavigation"))
+        {
+            foreach (string link in links) Check(Visible(link), "header navigation: " + link);
+            return;
+        }
+        foreach (string link in links) Check(!Visible(link), "closed navigation: " + link);
+        Invoke("ReferenceNavigation");
+        foreach (string link in links) Until(delegate { return FindNavigationItem(link) != null; }, "menu destination " + link);
+        Invoke("ReferenceNav-practice");
+        Until(delegate { return FindNavigationItem(fourth) == null; }, "navigation closes after choosing a section");
+    }
+
     private static void Invoke(string id)
     {
-        ((InvokePattern)Find(id).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        AutomationElement control;
+        if (id.StartsWith("ReferenceNav-", StringComparison.Ordinal) && Visible("ReferenceNavigation"))
+        {
+            control = FindNavigationItem(id);
+            if (control == null)
+            {
+                Invoke("ReferenceNavigation");
+                Until(delegate { return FindNavigationItem(id) != null; }, "open navigation " + id);
+                control = FindNavigationItem(id);
+            }
+        }
+        else control = Find(id);
+        ((InvokePattern)control.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         Wait(130);
     }
     private static void Select(string id, int index)

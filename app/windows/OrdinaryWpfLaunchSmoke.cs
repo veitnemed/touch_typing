@@ -46,9 +46,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); },
               "visible ordinary Live catalog");
         string destination = hasTrainingHistory ? "ReferenceNav-history" : "ReferenceNav-journey";
-        Check(Visible("ReferenceNav-practice") && Visible("ReferenceNav-learn") && Visible("ReferenceNav-keys") &&
-              Visible(destination) && !Visible("ReferenceNav-home") && !Visible("ReferenceNav-progress"),
-              "four main sections available at ordinary startup, including " + destination);
+        CheckMainNavigation(destination);
     }
 
     private static void CheckPersonalCircle(bool hasTrainingHistory)

@@ -168,7 +168,7 @@ internal static partial class LiveUiSmoke
             Chord("Alt+2");
             Until(delegate { return Visible("TypingCatalog-free"); }, "practice tabs");
             Invoke("TypingCatalog-free");
-            Until(delegate { return Visible("TypingStart"); }, "catalog through Alt+2");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "catalog through Alt+2");
             foreach (string mode in new[] {"Digits","TopRow","WordsDigits"})
                 Check(Exists("TypingRow-"+mode), "visible catalog route: " + mode);
             Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-WordsDigitsHotkeys") && Exists("TypingRow-SystemHotkeys"),

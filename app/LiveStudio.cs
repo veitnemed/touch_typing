@@ -48,7 +48,6 @@ namespace TouchTypingStudio
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch
         };
         private readonly TextBlock notice = Label("");
-        private readonly StackPanel top = Stack(true);
         private readonly DispatcherTimer timer;
         private readonly HashSet<string> pressed = new HashSet<string>();
         private Data library = Data.Empty, state = Data.Empty;
@@ -491,10 +490,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(typingTime, "TypingTime");
             AutomationProperties.SetAutomationId(typingCycles, "TypingCycles");
             typingExamToggle = PracticeExamOption("TypingExamMode");
-            var startButton = ActionButton("Начать урок   ·   F5", StartTyping, true);
-            beginControl = startButton;
-            startButton.Padding = new Thickness(15, 7, 15, 7);
-            AutomationProperties.SetAutomationId(beginControl, "TypingStart");
+            beginControl = null;
             var settingsTitle = Label("Параметры занятия", 14, ReferenceText, true);
             var summary = Label("", 13, ReferenceMuted);
             summary.Margin = new Thickness(0, 8, 0, 8);
@@ -502,7 +498,6 @@ namespace TouchTypingStudio
             Action describe = delegate {
                 int index = Math.Max(0, typingCycles.SelectedIndex);
                 string mode = Get(typingSelect);
-                startButton.ToolTip = "Начать выбранное упражнение: " + typingSelect.SelectedItem + " (F5)";
                 settingsTitle.Text = mode == SystemTypingMode ? "Параметры занятия" :
                     "Параметры занятия  ·  " + typingLevel.SelectedItem + "  ·  " + cycleOptions[index];
                 settingsTitle.ToolTip = "Настройки упражнения «" + typingSelect.SelectedItem + "»";
@@ -542,7 +537,7 @@ namespace TouchTypingStudio
                 { "level", typingLevel }, { "length", typingCycles }, { "timer", typingTime } });
             var freeOptions = items.Take(freeCount).ToArray();
             var allOptions = items.ToDictionary(item => item.Value);
-            root.Children.Add(BuildTypingCatalog(course, allOptions, freeOptions, practiceOptions, beginControl));
+            root.Children.Add(BuildTypingCatalog(course, allOptions, freeOptions, practiceOptions));
             typingLevel.SelectionChanged += delegate { RefreshTypingRecords(); };
             typingTime.SelectionChanged += delegate { RefreshTypingRecords(); };
             typingCycles.SelectionChanged += delegate { RefreshTypingRecords(); };
@@ -651,8 +646,10 @@ namespace TouchTypingStudio
                     band == "orange" ? LivePalette.Paint("#3C2E19", "#FFF0CE") :
                     band == "red" ? LivePalette.Paint("#421F2D", "#FBE5EA") : ReferencePanel;
                 row.Accuracy.Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
-                    band == "green" ? LivePalette.Paint("#9CEBC6", "#175C42") :
-                    band == "orange" ? LiveArcadeStyle.Amber : band == "red" ? LiveArcadeStyle.Rose : ReferenceMuted;
+                    known ? Brushes.White : ReferenceMuted;
+                row.Accuracy.Background = known && !SystemParameters.HighContrast ?
+                    LivePalette.Paint("#00000000", "#404954") : Brushes.Transparent;
+                row.Accuracy.Padding = known ? new Thickness(4, 0, 4, 0) : new Thickness(0);
                 row.Accuracy.Text = known ? record.S("accuracyLabel") : row.RoundProgress != null ? "—" : TypingPreview(row.Mode);
                 int secs = (int)record.N("seconds");
                 row.Seconds.Text = record.D("seconds").Exists ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "—";
@@ -934,7 +931,8 @@ namespace TouchTypingStudio
             sceneLabel.TextTrimming = TextTrimming.CharacterEllipsis;
             sceneLabel.Height = 24;
             topRows.Children.Add(sceneLabel);
-            keyboard = new LiveKeyboard { Width = typing ? 1000 : 950, IsHitTestVisible = false, PracticeBoard = typing };
+            keyboard = new LiveKeyboard { Width = typing ? 1000 : 950, IsHitTestVisible = false,
+                PracticeBoard = typing, ShortcutBoard = !typing };
             AutomationProperties.SetAutomationId(keyboard, page == TypingPage ? "TypingKeyboard" : "ShortcutKeyboard");
             var typingAid = new Viewbox { Child = keyboard, Stretch = Stretch.Uniform, MaxHeight = 344,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -1283,7 +1281,9 @@ namespace TouchTypingStudio
             var keys = LayoutStep && state.S("activity") != "layout-after" ? new[] { Target("A", 0) } :
                 targets == null ? new Data[0] : targets.Items().ToArray();
             if (state.I("tier") == 2 && !LayoutStep && !substitute) keys = new Data[0];
-            keyboard.Update(library.Items("keyboard"), "EN", keys, state.Items("held").Select(key => key.Value()),
+            IEnumerable<string> heldKeys = LayoutStep || skill.S("action") == "reboot" ?
+                pressed.AsEnumerable() : state.Items("held").Select(item => item.Value());
+            keyboard.Update(library.Items("keyboard"), "EN", keys, paused ? Enumerable.Empty<string>() : heldKeys,
                 library.B("showMistakeKey", true) ? state.S("mistakeKey") : "",
                 library.B("showKeys", true), library.B("showHands", true), true,
                 library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"));
@@ -1920,7 +1920,7 @@ namespace TouchTypingStudio
             return IntPtr.Zero;
         }
 
-        private static bool IsModifier(string key)
+        internal static bool IsModifier(string key)
         {
             return key.StartsWith("L", StringComparison.Ordinal) || key.StartsWith("R", StringComparison.Ordinal)
                 ? key.Length > 1 && new[] { "Shift", "Super", "Alt", "Ctrl" }.Contains(key.Substring(1)) : false;
@@ -2072,13 +2072,14 @@ namespace TouchTypingStudio
             root.MaxWidth = 1130;
             if (title.Length > 0)
             {
-                var heading = ReferenceLabel(title, 32, Ink, true);
+                var heading = TerminalHeading(title);
                 heading.Margin = new Thickness(0, 0, 0, summary.Length == 0 ? 14 : 0);
                 root.Children.Add(heading);
             }
             if (summary.Length > 0)
             {
                 var sub = Label(summary, 14, Dim);
+                sub.TextAlignment = TextAlignment.Center;
                 sub.Margin = new Thickness(0, 3, 0, 16);
                 root.Children.Add(sub);
             }

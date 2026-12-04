@@ -8,12 +8,12 @@ namespace TouchTypingStudio;
 
 internal static class TypingCurriculum
 {
-    internal sealed record Entry(Lesson Lesson, string Group, string GroupTitle, string Specimen, int SourceLessonId);
+    internal sealed record Entry(Lesson Lesson, string Group, string GroupTitle, string Specimen, int SourceLessonId, string[] KeyGroups);
 
     // Public workout numbers identify the original lessons. The offline material is
     // generated here from our own vocabulary and the keys named on each card.
     private sealed record Exercise(int Number, string Title, string Group, string Specimen,
-        Func<Random, IEnumerable<string>> Tokens)
+        Func<Random, IEnumerable<string>> Tokens, bool KeyExercise = false)
     {
         internal Layout Language => Number <= 24 ? Layout.Russian : Layout.English;
         internal string Id => "stamina-" + (Language == Layout.Russian ? "ru-" : "en-") + Number;
@@ -60,7 +60,7 @@ internal static class TypingCurriculum
     // The four digit-only courses have identical keys in both keyboard layouts.
     internal static readonly Entry[] Entries = Catalog.Select(e => new Entry(
         e.Generate(new Random(e.Number is >= 33 and <= 36 ? e.Number - 24 : e.Number)),
-        e.Group, e.GroupTitle, e.Specimen, e.Number)).ToArray();
+        e.Group, e.GroupTitle, e.Specimen, e.Number, e.KeyExercise ? e.Specimen.Split(' ') : [])).ToArray();
     private static readonly Dictionary<string, Lesson> ById = Entries.ToDictionary(e => e.Lesson.Id, e => e.Lesson);
 
     internal static Lesson Find(string id) => ById.GetValueOrDefault(id) ?? LegacyTypingCurriculum.Find(id);
@@ -101,7 +101,7 @@ internal static class TypingCurriculum
             string available = learned;
             string[] familiarWords = allWords.Where(word => word.All(available.Contains)).Distinct().ToArray();
             yield return new(firstBasic + i, basics[i], "basic", basics[i],
-                random => Warmup(keys, random).Concat(ReviewKeys(available, familiarWords, random)));
+                random => Warmup(keys, random).Concat(ReviewKeys(available, familiarWords, random)), KeyExercise: true);
         }
 
         yield return new(firstWord, english ? "Alphabet" : "Слова А-Я", "words",
@@ -126,7 +126,7 @@ internal static class TypingCurriculum
             digits += keys;
             string available = digits;
             yield return new(firstNumber + i, numberRow[i], "numbers", numberRow[i],
-                random => Warmup(keys, random).Concat(KeyGroups(available, random)));
+                random => Warmup(keys, random).Concat(KeyGroups(available, random)), KeyExercise: true);
         }
         string[] numbers = Enumerable.Range(1, 99).Select(n => n.ToString("00", CultureInfo.InvariantCulture)).ToArray();
         yield return new(firstNumber + 3, english ? "Numbers 1 - 99" : "Числа 1 - 99", "numbers", "01 · 42 · 99",
@@ -151,7 +151,7 @@ internal static class TypingCurriculum
     {
         string keys = symbols.Replace(" ", "");
         return new(number, title, group, symbols, random => recap ? Phrases(words, keys, random)
-            : Warmup(keys, random).Concat(Phrases(words, keys, random)));
+            : Warmup(keys, random).Concat(Phrases(words, keys, random)), KeyExercise: !recap);
     }
 
     private static IEnumerable<T> Shuffled<T>(T[] items, Random random)

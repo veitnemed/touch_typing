@@ -126,7 +126,7 @@ class GuideLayoutQA(JourneyWindow):
             yield
         board = pad_lesson.guide.board
         pad = board.cells["NumPad7"][0]
-        assert not board.aux_groups["service"].get_mapped()
+        assert board.matebook and "RSuper" not in board.cells
         assert pad.get_mapped() and "target" in pad.get_css_classes()
         target_finger = next(key["finger"] for key in pad_lesson.state["guide"]["steps"][0] if key["key"] == "Home")
         assert pad.has_css_class(f"finger-{target_finger}"), pad.get_css_classes()
