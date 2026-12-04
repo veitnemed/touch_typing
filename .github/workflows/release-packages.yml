@@ -32,7 +32,7 @@ jobs:
         run: |
           test "v$(python3 run.py --version)" = "$DESKTOP_RELEASE_TAG"
           sudo apt-get update -qq
-          sudo apt-get install -y python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb
+          sudo apt-get install -y python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth libxtst6
           export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none
           export XDG_DATA_HOME="$RUNNER_TEMP/profile" XDG_CACHE_HOME="$RUNNER_TEMP/cache"
           xvfb-run -a dbus-run-session -- /usr/bin/python3 run.py --smoke -
@@ -46,7 +46,16 @@ jobs:
           if [[ -f app/linux/tests/test_practice_history.py ]]; then suites+=(test_practice_history); fi
           if [[ -f app/linux/tests/test_typing_review.py ]]; then suites+=(test_typing_review); fi
           if [[ -f app/linux/tests/test_shortcut_presets.py ]]; then suites+=(test_shortcut_presets); fi
+          if [[ -f app/linux/tests/test_live_retry_step.py ]]; then
+            suites+=(test_live_retry_step test_live_route_policy.LiveRoutePolicyTests.test_copying_the_already_copied_address_requires_a_fresh_valid_copy test_live_route_policy.LiveRoutePolicyTests.test_shortcuts_survive_an_unrelated_layout_change)
+          fi
           PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q "${suites[@]}"
+          [[ -f app/linux/tests/test_live_retry_step.py ]] || exit 0
+          export PYTHONPATH="$(dirname "$entry"):$PWD/app/linux/tests" GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
+          export TOUCH_TYPING_QA_OUTPUT="$RUNNER_TEMP/live-proof" TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/live-profile"
+          export XDG_DATA_HOME="$RUNNER_TEMP/live-data" XDG_RUNTIME_DIR="$RUNNER_TEMP/live-runtime"
+          mkdir -p -m 700 "$TOUCH_TYPING_QA_OUTPUT" "$TOUCH_TYPING_QA_DATA_ROOT" "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
+          timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_pause_focus_x11.py
 
   windows:
     runs-on: windows-latest
@@ -78,6 +87,9 @@ jobs:
             Join-Path $env:GITHUB_WORKSPACE 'verifier/app/windows'
           } else { Split-Path $app }
           & (Join-Path $driverRoot 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"
+          if ((Get-Command ./app/windows/Test-Live-UI.ps1).Parameters.ContainsKey('StepRecovery')) {
+            & ./app/windows/Test-Live-UI.ps1 -Application $app -StepRecovery -Seed 0 -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/step-recovery"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

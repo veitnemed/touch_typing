@@ -215,6 +215,14 @@ class DesktopView(Gtk.Widget, NotebookSurface, ExplorerSurface, EditorListsSurfa
         self.setup_explorer_surface()
         self.update_property([Gtk.AccessibleProperty.LABEL], ["Учебный рабочий стол Ubuntu"])
 
+    def reset_step_view(self):
+        self._notebook_menu = ""
+        self._explorer_menu = False
+        self._notebook_views.clear()
+        self._terminal_scroll.clear()
+        self.field_scroll.clear()
+        self.queue_draw()
+
     def update(self, scene):
         if self.scene != scene:
             self.scene = scene

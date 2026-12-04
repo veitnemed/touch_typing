@@ -17,6 +17,7 @@ namespace TouchTypingStudio
         [DllImport("user32.dll")] internal static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint thread);
         [DllImport("user32.dll")] private static extern int GetKeyboardLayoutList(int count, [Out] IntPtr[] layouts);
+        [DllImport("user32.dll")] private static extern IntPtr ActivateKeyboardLayout(IntPtr layout, uint flags);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
         [DllImport("user32.dll")] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int length);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder name, int length);
@@ -96,12 +97,32 @@ namespace TouchTypingStudio
             return Layout.Other;
         }
 
-        internal static string LayoutStatus()
+        private static IntPtr[] InstalledLayouts()
         {
             int count = GetKeyboardLayoutList(0, null);
             var ids = new IntPtr[count];
             GetKeyboardLayoutList(count, ids);
-            var available = ids.Select(Language).ToArray();
+            return ids;
+        }
+
+        internal static IntPtr EnglishInputLayout(IEnumerable<IntPtr> layouts)
+        {
+            return layouts.FirstOrDefault(id => (id.ToInt64() & 0x3ff) == 0x09);
+        }
+
+        internal static string ActivateEnglishInput()
+        {
+            var english = EnglishInputLayout(InstalledLayouts());
+            if (english == IntPtr.Zero) return "Добавьте английскую раскладку в параметрах языка Windows и повторите шаг.";
+            // No process-wide or reorder flags. This explicit action changes the input of the UI thread.
+            if (ActivateKeyboardLayout(english, 0) == IntPtr.Zero || GetKeyboardLayout(0) != english)
+                return "Windows не переключила ввод. На паузе выберите EN на панели задач.";
+            return "";
+        }
+
+        internal static string LayoutStatus()
+        {
+            var available = InstalledLayouts().Select(Language).ToArray();
             return (available.Contains(Layout.English) ? "EN QWERTY ✓" : "EN QWERTY не найдена")
                 + "   ·   " + (available.Contains(Layout.Russian) ? "RU ЙЦУКЕН ✓" : "RU ЙЦУКЕН не найдена");
         }

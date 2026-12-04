@@ -82,6 +82,11 @@ class WorkbenchWindow(QA):
         yield from self.chord("Shift+F10")
         for _ in range(11): yield
         assert lab.desktop._explorer_menu_visible
+        yield from self.chord("Esc")
+        assert not lab.state["paused"] and not lab.desktop._explorer_menu
+        yield from self.chord("Shift+F10")
+        for _ in range(11): yield
+        assert lab.desktop._explorer_menu_visible
         assert any(item[0]=="undo" and item[2] for item in lab.desktop._explorer_choices)
         for _ in range(6): yield from self.chord("Down")
         yield from self.chord("Enter")

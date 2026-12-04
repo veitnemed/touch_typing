@@ -41,6 +41,11 @@ class PauseFocusWindow(QA):
         assert self.window.get_focus() is lab.desktop
         yield from self.chord("Ctrl+L")
         assert lab.state["solved"] == 1
+        def address():
+            return next(w for w in lab.state["scene"]["windows"] if w["active"])["input"]
+        initial_address = address()
+        yield from self.chord("X")
+        assert address() != initial_address and lab.state["solved"] == 1
         before = self.location(lab)
         assert lab.bindings()[0] == "F8"
 
@@ -52,8 +57,9 @@ class PauseFocusWindow(QA):
         self.capture_widget_png(out / "live-pause-01-resume-focus.png")
         for gesture, label in (
             ("Shift+Tab", "Завершить"), ("Shift+Tab", "Начать сначала"),
-            ("Shift+Tab", "В каталог"), ("Shift+Tab", "Продолжить"),
-            ("Tab", "В каталог"), ("Tab", "Начать сначала"), ("Tab", "Завершить"), ("Tab", "Продолжить"),
+            ("Shift+Tab", "В каталог"), ("Shift+Tab", "Повторить шаг"), ("Shift+Tab", "Продолжить"),
+            ("Tab", "Повторить шаг"), ("Tab", "В каталог"), ("Tab", "Начать сначала"),
+            ("Tab", "Завершить"), ("Tab", "Продолжить"),
         ):
             yield from self.chord(gesture)
             self.focus_is(label)
@@ -61,6 +67,12 @@ class PauseFocusWindow(QA):
         yield from self.chord("Enter")
         self.focus_is("Продолжить")
         assert lab.state["paused"], "Enter from an exercise must not resume it"
+        yield from self.chord("Tab")
+        self.focus_is("Повторить шаг")
+        yield from self.chord("Enter")
+        self.focus_is("Продолжить")
+        assert address() == initial_address and lab.state["paused"]
+        assert self.location(lab) == before
         yield from self.chord("Space")
         yield from self.wait_pause(False)
         assert self.window.get_focus() is lab.desktop and lab.content.get_sensitive()
@@ -70,12 +82,16 @@ class PauseFocusWindow(QA):
         yield from self.wait_pause(True)
         self.focus_is("Продолжить")
         yield from self.chord("Tab")
+        self.focus_is("Повторить шаг")
+        yield from self.chord("Tab")
         self.focus_is("В каталог")
         yield from self.chord("Tab")
         self.focus_is("Начать сначала")
         yield from self.chord("F8")
         yield from self.wait_pause(False)
         assert self.window.get_focus() is lab.desktop and self.location(lab) == before
+        yield from self.chord(lab.state["task"]["keys"])
+        assert lab.state["solved"] == before[2] + 1 and lab.state["errors"] == before[3]
 
         yield from self.chord("F8")
         yield from self.wait_pause(True)
@@ -91,7 +107,7 @@ class PauseFocusWindow(QA):
             if lab.result and not lab.active:
                 break
             yield
-        assert lab.result and not lab.active and lab.state["solved"] == before[2]
+        assert lab.result and not lab.active and lab.state["solved"] == before[2] + 1
         print("PASS GTK Live pause: actual Resume focus, two-way modal Tab, "
               "Enter protected on Resume, Space/F8 restore the same goal, and Finish stays keyboard-operable.", flush=True)
 

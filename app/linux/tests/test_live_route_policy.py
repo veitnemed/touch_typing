@@ -353,6 +353,45 @@ class LiveRoutePolicyTests(unittest.TestCase):
             self.assertTrue(s["scene"]["clipboard"].startswith("https://"))
         self.run_profile(check)
 
+    def test_copying_the_already_copied_address_requires_a_fresh_valid_copy(self):
+        def check(e):
+            begin(e, "chrome", desktop="windows", physicalHands=True)
+            chord(e, "RAlt+D")
+            early = chord(e, "RCtrl+C")
+            self.assertEqual(early["solved"], 0)
+            address = active(early)["url"]
+            self.assertEqual(early["scene"]["clipboard"], address)
+
+            state = chord(e, "LCtrl+L")
+            self.assertEqual((state["task"]["id"], state["solved"]), ("copy", 1))
+            chord(e, "Esc")
+            rejected = chord(e, "RCtrl+C")
+            self.assertEqual((active(rejected)["focus"], rejected["solved"]), ("body", 1))
+            chord(e, "LCtrl+L")
+            self.assertEqual(chord(e, "LCtrl+C")["solved"], 1)
+
+            copied = chord(e, "RCtrl+C")
+            self.assertEqual((copied["scene"]["clipboard"], copied["solved"]), (address, 2))
+            self.assertEqual(chord(e, "RCtrl+C")["solved"], 2)
+        self.run_profile(check, "windows")
+
+    def test_shortcuts_survive_an_unrelated_layout_change(self):
+        for app, mission in (("code", "code-notebook-repair"), ("code", "code-python-edit"),
+                             ("code", "code-repair-checkout"), ("ubuntu", "ubuntu-matebook-layout")):
+            for initial, switched in (("EN", "RU"), ("RU", "EN")):
+                with self.subTest(mission=mission, layout=switched):
+                    def check(e):
+                        e.call("configure", platform="windows", layout=initial)
+                        e.call("lab-start", app=app, desktopProfile="ubuntu", level=1, mode="sandbox",
+                               mission=mission, seed=0, seconds=0, nativeEnglishInput=True)
+                        state = e.call("lab-resume")
+                        keys = state["task"]["keys"]
+                        state = e.call("lab-native-layout", layout=switched, takeOver=True)
+                        self.assertEqual((state["scene"]["layout"], state["solved"]), (switched, 0))
+                        state = chord(e, keys)
+                        self.assertEqual((state["scene"]["layout"], state["solved"]), (switched, 1))
+                    self.run_profile(check, "windows")
+
     def test_terminal_native_style_caret_delete_backspace_and_repeat(self):
         for desktop in ("ubuntu", "windows"):
             for erase, expected in (("Delete", "abXd"), ("Backspace", "aXcd")):

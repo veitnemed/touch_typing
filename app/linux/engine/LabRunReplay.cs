@@ -59,7 +59,7 @@ internal sealed partial class LabRun
         // New traces begin with format markers. Old ones acquire the line
         // marker only after the historic keystrokes have been replayed.
         var initialFormat = savedEvents.TakeWhile(e => e.Key is
-            OrdinaryChromeSearchEvent or ChromeTabSearchEvent or ChromeHistoryEvent or TerminalHistoryEvent or TerminalCompletionEvent or ExactUrlEvent or ExactQuickOpenEvent or StrictReportEvent or ClusterNavigationEvent or LineEditingEvent or PythonEditingEvent or NotebookWordEraseEvent or NotebookActionsEvent or StrictTriggersEvent or CsvExplorerScopeEvent or DesktopFileSearchEvent or WindowsRecoveryScopeEvent or GnomeWindowScopeEvent or ExplorerTargetGuardEvent);
+            OrdinaryChromeSearchEvent or ChromeTabSearchEvent or ChromeHistoryEvent or TerminalHistoryEvent or TerminalCompletionEvent or ExactUrlEvent or ExactQuickOpenEvent or StepEvidenceEvent or StrictReportEvent or ClusterNavigationEvent or LineEditingEvent or PythonEditingEvent or NotebookWordEraseEvent or NotebookActionsEvent or StrictTriggersEvent or CsvExplorerScopeEvent or DesktopFileSearchEvent or WindowsRecoveryScopeEvent or GnomeWindowScopeEvent or ExplorerTargetGuardEvent);
         replayLegacyNotebookWordErase = draft != null && !initialFormat.Any(e => e.Key == NotebookWordEraseEvent);
         replayLegacyTriggers = replayLegacyCsvExplorer = replayLegacyWindowsRecovery = replayLegacyExplorerTargetGuard = draft != null;
         replayLegacyGnomeWindowGoals = draft != null;
@@ -87,11 +87,13 @@ internal sealed partial class LabRun
         if (draft != null)
         {
             Resume();
-            replayLegacyUrl = replayLegacyReport = true;
+            replayLegacyUrl = replayLegacyReport = replayLegacyStepEvidence = true;
             foreach (var e in savedEvents)
             {
                 if (e.Key.StartsWith("@held/")) { held.Add(e.Key[6..]); superUsed = e.Down; }
                 else if (e.Key == "@release") { Pause(); Resume(); }
+                else if (e.Key == RetryStepEvent) { RetryStep(); Resume(); }
+                else if (e.Key == KeypadSubmitEvent) Input("NumEnter", true, e.Text, replayKeypadSubmit: true);
                 else if (e.Key == "@hint") Hint();
                 else if (e.Key == NotebookPointerEvent)
                 {
@@ -126,6 +128,7 @@ internal sealed partial class LabRun
                 }
                 else if (e.Key == NativeLayoutEvent) ApplyNativeLayout(e.Text, true);
                 else if (e.Key == ExactUrlEvent) { replayLegacyUrl = false; trace.Add(e); }
+                else if (e.Key == StepEvidenceEvent) { replayLegacyStepEvidence = false; trace.Add(e); }
                 else if (e.Key == ExactQuickOpenEvent) { Scene.ReplayLegacyQuickOpen = false; trace.Add(e); }
                 else if (e.Key == TerminalHistoryEvent) EndLegacyTerminalSearch(e);
                 else if (e.Key == TerminalCompletionEvent) { Scene.ReplayLegacyTerminalCompletion = false; trace.Add(e); }
@@ -161,6 +164,7 @@ internal sealed partial class LabRun
                 }
             }
             if (replayLegacyUrl) trace.Add(new(ExactUrlEvent));
+            if (replayLegacyStepEvidence) { replayLegacyStepEvidence = false; trace.Add(new(StepEvidenceEvent)); }
             if (Scene.ReplayLegacyTerminalSearch) EndLegacyTerminalSearch(new(TerminalHistoryEvent));
             if (Scene.ReplayLegacyTerminalCompletion) { Scene.ReplayLegacyTerminalCompletion = false; trace.Add(new(TerminalCompletionEvent)); }
             if (Scene.LegacyOrdinarySearch) { Scene.LegacyOrdinarySearch=false; trace.Add(new(OrdinaryChromeSearchEvent)); }

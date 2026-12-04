@@ -116,6 +116,8 @@ namespace TouchTypingStudio
         private string labNativeLayout;
         private TextBlock labTask, labKeys, labStatus;
         private Button labPause, labFinish, labKeyAid, labHandAid, labMistakeAid;
+        private Button labEnglishInput;
+        private string labInputProblem;
 
         private void LaunchLiveCard(string app)
         {
@@ -179,6 +181,7 @@ namespace TouchTypingStudio
             }
             page = LivePage;
             labSavePending = labExplicitFinishPending = false;
+            labInputProblem = "";
             lastLabMission = initial.S("mission");
             lastLabRouteKind = initial.S("routeKind");
             lastLabExam = examMode || initial.B("examMode") || lastLabRouteKind == "exam";
@@ -238,6 +241,23 @@ namespace TouchTypingStudio
             if (layout == null) return null;
             var next = Request("lab-native-layout", "layout", layout, "takeOver", takeOver);
             return next.Exists ? next : null;
+        }
+
+        private void SelectLabEnglishInput()
+        {
+            if (!labActive || paused || !IsActive || labEnglishInput.Visibility != Visibility.Visible) return;
+            labInputProblem = Native.ActivateEnglishInput();
+            if (labInputProblem.Length == 0)
+            {
+                var next = SyncLabNativeLayout("EN", true);
+                if (next != null)
+                {
+                    labNativeLayout = "EN";
+                    RenderLab(next);
+                }
+            }
+            else RenderLab(state);
+            labDesktop.Focus();
         }
 
         private void QueueLabNativeLayout(IntPtr hkl)
@@ -359,6 +379,26 @@ namespace TouchTypingStudio
         private void ToggleLabPause()
         { if (paused) ResumeLab(); else PauseLab(); }
 
+        private void RetryLabStep(Button resume)
+        {
+            if (!labActive || !paused || labSavePending || !state.B("canRetryStep")) return;
+            var next = Request("lab-retry-step");
+            if (next.Exists) RenderLab(next);
+            if (labPauseNotice == null) return;
+            bool restored = next.Exists && next.B("paused") && next.B("canRetryStep");
+            if (restored)
+            {
+                labDesktop.ResetViewport();
+                if (referenceHelpOpen) CloseReferenceLessonHelp();
+                resume.Focus();
+            }
+            string problem = next.S("saveError");
+            if (problem.Length == 0) problem = engine.Notice;
+            labPauseNotice.Text = !string.IsNullOrWhiteSpace(problem) ? problem :
+                restored ? next.S("status") : "Не удалось восстановить шаг. Повторите попытку.";
+            labPauseNotice.Visibility = Visibility.Visible;
+        }
+
         private void ApplyLabNotebookCommand(string command, int cell, int offset)
         {
             if (!labActive || paused || !IsActive || referenceHelpOpen || state.B("limitDecisionPending")) return;
@@ -436,8 +476,13 @@ namespace TouchTypingStudio
                 if (InLiveExam || !pressed.Contains(key) || (!LabEditingRepeat(key) && (string.IsNullOrEmpty(value) || value.Any(char.IsControl)))) return;
             }
             else if (down ? !pressed.Add(key) : !pressed.Remove(key)) return;
+            // A popup drawn by the workbench owns Escape before the lesson's pause binding.
+            if (!InLiveExam && down && !referenceHelpOpen && !state.B("editorClosePending") &&
+                !pressed.Any(k => IsModifier(k) && k != "LShift" && k != "RShift") &&
+                labDesktop.NotebookViewportKey(key, pressed.Contains("LShift") || pressed.Contains("RShift"))) return;
             if (down && !repeat && !pressed.Any(IsModifier))
             {
+                if (key == "F3" && labEnglishInput.Visibility == Visibility.Visible) { SelectLabEnglishInput(); return; }
                 if (InLiveExam && key == "Esc" && !state.B("sceneUsesEscape")) { PauseLab(); return; }
                 if (!InLiveExam && key == "F2" && state.D("commandTheory").Exists && !state.D("task").S("keys").Split('+').Contains("F2"))
                 { ToggleReferenceTerminalTheory(); return; }
@@ -449,8 +494,6 @@ namespace TouchTypingStudio
                 if (!InLiveExam && key == "F4" && !state.D("task").S("keys").Split('+').Contains("F4")) { ToggleLabAid(true); return; }
                 if (!InLiveExam && key == "F7" && !state.D("task").S("keys").Split('+').Contains("F7")) { ToggleLabAid(false); return; }
             }
-            if (!InLiveExam && down && !state.B("editorClosePending") && !pressed.Any(k => IsModifier(k) && k != "LShift" && k != "RShift") &&
-                labDesktop.NotebookViewportKey(key, pressed.Contains("LShift") || pressed.Contains("RShift"))) return;
             var next = Request("lab-key", "key", key, "pressed", down, "nativeLayout", KnownNativeLessonLayout(inputLayout) ?? "",
                 "text", key == "Print" && down
                 ? labDesktop.CapturePng(state.D("scene").B("debugDay") && (pressed.Contains("LAlt") || pressed.Contains("RAlt"))) : value ?? "");
@@ -522,11 +565,17 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemType(labDesktop, NotebookHandoffWitness(state));
             string status = state.S("status").Replace("LSuper", "⊞").Replace("RSuper", "⊞ прав.").Replace("Super", "⊞");
             string held = string.Join(" + ", state.Items("held").Select(key => LiveKeyboard.Title(key.Value())));
+            bool needsEnglish = !paused && !sceneCompleted && state.S("feedback") == "layout" &&
+                KnownNativeLessonLayout(KeyboardLayout(0)) == "RU";
+            labEnglishInput.Visibility = needsEnglish ? Visibility.Visible : Visibility.Collapsed;
+            if (!needsEnglish) labInputProblem = "";
             labStatus.Text = sceneCompleted ? "Все действия сценария выполнены" : paused ? "Пауза · пробел — продолжить" :
+                needsEnglish ? (string.IsNullOrEmpty(labInputProblem) ? "Переключи раскладку на EN" : labInputProblem) :
                 examMode ? LiveExamNotice(state) :
                 state.B("waitingForInput") ? WaitingForInputHint :
                 (status.Length > 0 ? status : "Нажмите сочетание из задания") + (held.Length > 0 ? "   ·   Нажато " + held : "");
             labStatus.Foreground = state.S("feedback") == "error" ? Error : state.S("feedback") == "good" ? Ui.Brush("#A6D8B0") : Dim;
+            labStatus.ToolTip = needsEnglish ? labStatus.Text : null;
             UpdateReferenceLesson(task);
             if (findingCommand) referenceKeysFrame.Visibility = Visibility.Hidden;
             else if (guided && sceneEditor != null && task.S("id") == "palette-choose") referenceKeysFrame.Visibility = Visibility.Visible;
@@ -608,7 +657,9 @@ namespace TouchTypingStudio
                     var reply = Request("lab-advance-scene");
                     if (!reply.Exists || reply.B("transitionPending"))
                     {
-                        labDecisionError.Text = notice.Text;
+                        if (reply.Exists) RenderLab(reply);
+                        labDecisionError.Text = !string.IsNullOrEmpty(reply.S("saveError")) ? reply.S("saveError") :
+                            string.IsNullOrWhiteSpace(notice.Text) ? "Не удалось открыть следующий сценарий. Повторите попытку." : notice.Text;
                         return;
                     }
                     RestorePausedLabView();

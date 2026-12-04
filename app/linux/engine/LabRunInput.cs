@@ -47,7 +47,9 @@ internal sealed partial class LabRun
         return ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(chord, RightAltAvailable));
     }
 
-    internal ShortcutAttempt Input(string key, bool pressed, string text, string nativeLayout = "")
+    private const string KeypadSubmitEvent = "@keypad-submit";
+
+    internal ShortcutAttempt Input(string key, bool pressed, string text, string nativeLayout = "", bool replayKeypadSubmit = false)
     {
         if (Finished || AwaitingLimitChoice || Paused || string.IsNullOrEmpty(key)) return null;
         if (Scene.EditorClosePromptActive) { EditorCloseKey(key, pressed); return null; }
@@ -125,7 +127,13 @@ internal sealed partial class LabRun
             if (held.Any(k => KeyChord.Family(k) == "Super")) superUsed = true;
             return Miss(key, hint);
         }
-        if (circle == null && !IsRecordedLoop) trace.Add(new(key, pressed, text, useNativeEnglish));
+        // A shell accepts either Enter to submit text. Keep the physical key
+        // in held so auto-repeat and a late key-up cannot submit a second line.
+        // The trace distinguishes new submissions from older ignored NumEnter events.
+        bool keypadSubmit = pressed && key == "NumEnter" && (replayKeypadSubmit || !restoring) &&
+            Task.Action == "command" && !held.Any(KeyChord.IsModifier) &&
+            (Scene.Active?.App == "terminal" || Scene.Active?.Focus is "terminal" or "reverse-search");
+        if (circle == null && !IsRecordedLoop) trace.Add(new(keypadSubmit ? KeypadSubmitEvent : key, pressed, text, useNativeEnglish));
         if (!pressed)
         {
             // Modifier-only bindings fire on the first release so the modifier
@@ -169,6 +177,7 @@ internal sealed partial class LabRun
         }
         if (!held.Add(key)) return null;
         repeatTextHeld.Remove(key);
+        if (keypadSubmit) key = "Enter";
         if (KeyChord.IsModifier(key))
         {
             if (KeyChord.Family(key) == "Super") superUsed = false;

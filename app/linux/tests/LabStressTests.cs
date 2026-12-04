@@ -238,9 +238,9 @@ internal static class LabStressTests
         => JsonSerializer.SerializeToElement(service.Handle(Message(command, values)), Program.Json);
     private static void PersistenceEdges()
     {
-        string old = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        string old = Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT");
         string directory = Path.Combine(Path.GetTempPath(), "lab-stress-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory); Environment.SetEnvironmentVariable("XDG_DATA_HOME", directory);
+        Directory.CreateDirectory(directory); Environment.SetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT", directory);
         try
         {
             var service = new PracticeService(true);
@@ -269,7 +269,7 @@ internal static class LabStressTests
             Call(recovered, "lab-start", "app", "chrome", "mode", "sandbox", "level", 0);
             Assert(Call(recovered, "lab-result").GetProperty("history").GetArrayLength() == 1, "Restored profile recovers session data");
         }
-        finally { Environment.SetEnvironmentVariable("XDG_DATA_HOME", old); Directory.Delete(directory, true); }
+        finally { Environment.SetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT", old); Directory.Delete(directory, true); }
     }
 
     private static int Main()

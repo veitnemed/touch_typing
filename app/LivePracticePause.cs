@@ -96,7 +96,7 @@ namespace TouchTypingStudio
             return button;
         }
 
-        private static Border BuildPausePanel(string titleId, string destination, Button resume, TextBlock notice,
+        private static Border BuildPausePanel(string titleId, string destination, Button resume, TextBlock notice, Button retryStep,
                                               params Button[] secondary)
         {
             var content = Stack();
@@ -111,6 +111,7 @@ namespace TouchTypingStudio
             content.Children.Add(hint);
             if (notice != null) content.Children.Add(notice);
             content.Children.Add(resume);
+            if (retryStep != null) content.Children.Add(retryStep);
             var actions = Stack(true);
             actions.Margin = new Thickness(0, 10, 0, 0);
             actions.HorizontalAlignment = HorizontalAlignment.Center;
@@ -140,8 +141,11 @@ namespace TouchTypingStudio
             var back = PauseAction(LabBackTitle, BackFromLab, "LabPauseBack");
             var restart = PauseAction("Начать сначала", RestartLab, "LabPauseRestart");
             var finish = PauseAction("Завершить", FinishLab, "LabPauseFinish");
+            var retryStep = PauseAction("Повторить шаг", delegate { RetryLabStep(resume); }, "LabPauseRetryStep");
+            retryStep.ToolTip = "Вернуться к началу текущего шага. Пройденные шаги сохранятся.";
+            retryStep.Visibility = state.B("canRetryStep") ? Visibility.Visible : Visibility.Collapsed;
             overlay.Children.Add(BuildPausePanel("LabPauseResult", LabBackTitle.ToLowerInvariant(),
-                resume, labPauseNotice, back, restart, finish));
+                resume, labPauseNotice, retryStep, back, restart, finish));
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, overlay)) resume.Focus(); }));
             return overlay;
@@ -159,7 +163,7 @@ namespace TouchTypingStudio
             practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
             practiceFinish = PauseAction("Завершить", FinishSession, "PracticePauseFinish");
             practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", back.ToLowerInvariant(),
-                practiceResume, null, practiceBack, practiceFinish));
+                practiceResume, null, null, practiceBack, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();
         }

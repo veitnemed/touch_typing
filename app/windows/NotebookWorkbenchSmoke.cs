@@ -57,6 +57,20 @@ internal static partial class LiveUiSmoke
             Key("F5");
             Until(delegate { return Visible("LabTask") && Name("LabPause").StartsWith("Пауза"); }, "workbench fixture through Live catalog");
             VirtualEnglish();
+            Check(Find("LabTask").Current.ItemStatus == "keys:Ctrl+P" && ReadSolved() == 0,
+                "The notebook begins with the Quick Open shortcut.");
+            Chord("Ctrl+P");
+            Until(delegate { return ReadSolved() == 1 && Find("LabDesktop").Current.ItemStatus.StartsWith("editor:quick-open:"); },
+                "opening the file picker after a layout change earns the first step");
+            uint owner;
+            uint thread = GetWindowThreadProcessId(trainer, out owner);
+            Check(owner == app.Id, "The notebook input layout belongs to the QA window.");
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Key("A");
+            Until(delegate { return Visible("LabEnglishInput") && ReadSolved() == 1; }, "RU input leaves the picker open with an explicit EN action");
+            Key("F3");
+            Until(delegate { return (NativeLanguage(thread) & 0x3ff) == 0x09 && !Visible("LabEnglishInput"); },
+                "English is active in the lesson after F3");
             for (int i=0;i<4 && !NotebookSummary().Contains("Блокнот · ячейка");i++)
             {
                 string prompt = Find("LabTask").Current.ItemStatus;
@@ -84,7 +98,7 @@ internal static partial class LiveUiSmoke
                 "native left-edge Run opens traceback from the before-state");
             Check(ReadSolved() == previous, "A pointer equivalent did not award the required physical keyboard action.");
             WorkbookFrame("workbench-wpf-02-run-cell");
-            Key("Enter"); Chord("Ctrl+A"); EnterCharacters("print('");
+            Key("Enter"); Chord("RCtrl+A"); EnterCharacters("print('");
             for (int i=0;i<8;i++) Send(Enumerable.Repeat('x',16).SelectMany(Character).ToArray());
             EnterCharacters("')");
             for (int i=0;i<29;i++) { Key("Enter"); EnterCharacters("print(1)"); }
@@ -96,12 +110,13 @@ internal static partial class LiveUiSmoke
             WorkbookFrame("workbench-wpf-04-scrolled-output");
             string beforeMenu = NotebookSummary();
             Chord("Shift+F10"); Key("Down"); Key("Down"); Key("Esc");
-            Check(NotebookSummary() == beforeMenu, "Closing keyboard context menu does not edit text or move the selected cell.");
+            Check(!Visible("LabPauseResult") && NotebookSummary() == beforeMenu,
+                "Escape closes the notebook context menu without pausing, editing text or moving the selected cell.");
             // Use the actual document-wide kernel command exposed by the workbench.
             Chord("Ctrl+Shift+P"); EnterCharacters("Notebook: Restart Kernel"); Key("Enter");
             Until(delegate { return NotebookSummary().Contains("Сохранённый вывод"); }, "kernel reset keeps existing output distinct from live execution");
             WorkbookFrame("workbench-wpf-05-restart");
-            Chord("Ctrl+Shift+E");
+            Chord("RCtrl+RShift+E");
             Until(delegate { return NotebookSummary().Contains("Проводник"); }, "Explorer focus rather than symbol focus");
             int explorerBefore = ReadSolved();
             ClickWorkbench(editorX - 45, 69);
@@ -113,7 +128,10 @@ internal static partial class LiveUiSmoke
             Until(delegate { return NotebookSummary().Contains("занято") && NotebookSummary().Contains("Введено: reviewed"); },
                 "duplicate name leaves inline input and never overwrites");
             WorkbookFrame("workbench-wpf-06-explorer-conflict");
-            Key("Esc"); Chord("Shift+F10");
+            Key("Esc"); Chord("Shift+F10"); Key("Esc");
+            Check(!Visible("LabPauseResult") && ReadSolved() == explorerBefore,
+                "Escape closes the Explorer context menu without pausing or granting keyboard credit.");
+            Chord("Shift+F10");
             for (int i=0;i<6;i++) Key("Down");
             Key("Enter");
             Until(delegate { return NotebookSummary().Contains("Последнее действие с файлом отменено"); },

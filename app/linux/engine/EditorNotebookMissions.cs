@@ -54,8 +54,8 @@ internal sealed partial class LabScene
 
     internal bool OnNotebook => Active?.App == "code" && Active.Focus == "body" && Active.Tab?.Notebook != null &&
         !Switcher && !Overview && !Screenshot && DesktopOverlay.Length == 0;
-    internal object NotebookEvidence(LabTask task) => AdvancedNotebook ? AdvancedNotebookEvidence(task) : NotebookEvidence(task.Action);
-    private object NotebookEvidence(string action)
+    internal object NotebookEvidence(LabTask task, string inputLayout) => AdvancedNotebook ? AdvancedNotebookEvidence(task, inputLayout) : NotebookEvidence(task.Action, inputLayout);
+    private object NotebookEvidence(string action, string inputLayout)
     {
         var w = Active; var n = w?.Tab?.Notebook;
         n?.SynchronizeWorkspace(NotebookRead);
@@ -65,7 +65,7 @@ internal sealed partial class LabScene
             return new { path = w?.Url, w?.Focus, correctNotebook, report = Terminal.ReadFile(NotebookRoot + "/" + NotebookReport),
                 archive = Terminal.ReadFile(NotebookRoot + "/archive.txt"), source = Terminal.ReadFile(NotebookRoot + "/app.py") };
         }
-        if (n == null || !action.StartsWith("notebook-", StringComparison.Ordinal)) return new { path = w?.Url, w?.Focus, layout = Layout };
+        if (n == null || !action.StartsWith("notebook-", StringComparison.Ordinal)) return new { path = w?.Url, w?.Focus, layout = inputLayout };
         if (action == "notebook-run-next") {
             int previous = Math.Max(0, n.Selected - 1);
             return new { path = w.Url, n.Selected, n.Editing, source = n.Source(previous),

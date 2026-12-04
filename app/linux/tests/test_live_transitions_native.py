@@ -39,6 +39,12 @@ class LiveTransitionWindow(JourneyWindow):
         yield from self.chord("N")
         assert lab.state["transitionPending"] and lab.state["scene"] == completed
         self.capture_widget_png(out / "live-transition.png")
+        yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is lab.transition_finish
+        lab.render(lab.state)
+        assert self.window.get_focus() is lab.transition_finish
+        yield from self.chord("Tab")
+        assert self.window.get_focus() is lab.transition_next
         yield from self.chord("Enter")
         assert lab.state["mission"] != first and not lab.state["transitionPending"]
         assert lab.state["solved"] == solved and not lab.state["paused"]

@@ -26,6 +26,18 @@ namespace TouchTypingStudio
         internal LabSceneView() { ClipToBounds = true; MinHeight = 180; }
         internal bool WitnessPythonEditor { get; set; }
 
+        internal void ResetViewport()
+        {
+            explorerMenu = false;
+            notebookMenu = "";
+            notebookViewports.Clear();
+            terminalScroll.Clear();
+            fieldScroll.Clear();
+            terminalListStart = 0;
+            previousTerminal = "";
+            InvalidateVisual();
+        }
+
         private static string QaCodeHash(string text)
         {
             using (var sha = System.Security.Cryptography.SHA256.Create())

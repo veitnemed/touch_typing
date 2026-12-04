@@ -24,6 +24,8 @@ internal sealed partial class LabRun
     private const string SimulatedWindowSwitchEvent = "@simulated-window-switch", TerminalHistoryEvent = "@terminal-reverse-search";
     private const string TerminalCompletionEvent = "@terminal-completion-v1";
     private const string ExactUrlEvent = "@exact-url", ExactQuickOpenEvent = "@exact-quick-open";
+    private const string StepEvidenceEvent = "@step-evidence-v2";
+    private bool replayLegacyStepEvidence;
     private const string OrdinaryChromeSearchEvent = "@ordinary-chrome-search";
     private const string ChromeHistoryEvent = "@chrome-history-filter", ChromeHistoryPointerEvent = "@chrome-history-pointer";
     private const string ChromeTabSearchEvent = "@chrome-tab-search", ChromeTabPointerEvent = "@chrome-tab-pointer";
@@ -54,7 +56,7 @@ internal sealed partial class LabRun
     private bool initialVirtual;
     internal bool HasDraft => !ExamMode && !IsRecordedLoop && !CompletedRoute && !limitAccepted && (!ReachedLimit || softFinish || FinishingMission) &&
         (Solved > 0 || Errors > 0 || ActiveMilliseconds > 0 ||
-        trace.Any(item => item.Key is not (OrdinaryChromeSearchEvent or ChromeTabSearchEvent or ChromeHistoryEvent or TerminalHistoryEvent or TerminalCompletionEvent or ExactUrlEvent or ExactQuickOpenEvent or StrictReportEvent or ClusterNavigationEvent or NativeLayoutEvent or LineEditingEvent or PythonEditingEvent or NotebookWordEraseEvent or NotebookActionsEvent or StrictTriggersEvent or CsvExplorerScopeEvent or DesktopFileSearchEvent or WindowsRecoveryScopeEvent or GnomeWindowScopeEvent or ExplorerTargetGuardEvent)));
+        trace.Any(item => item.Key is not (OrdinaryChromeSearchEvent or ChromeTabSearchEvent or ChromeHistoryEvent or TerminalHistoryEvent or TerminalCompletionEvent or ExactUrlEvent or ExactQuickOpenEvent or StepEvidenceEvent or StrictReportEvent or ClusterNavigationEvent or NativeLayoutEvent or LineEditingEvent or PythonEditingEvent or NotebookWordEraseEvent or NotebookActionsEvent or StrictTriggersEvent or CsvExplorerScopeEvent or DesktopFileSearchEvent or WindowsRecoveryScopeEvent or GnomeWindowScopeEvent or ExplorerTargetGuardEvent)));
     private readonly HashSet<string> used = [];
     private readonly ShortcutAttempt[] past;
     private double activeMilliseconds, sinceTask, inputAtActiveMilliseconds;

@@ -7,7 +7,7 @@ namespace TouchTypingStudio;
 
 internal sealed record LivePhase(string Title, string Route);
 internal sealed record LiveMission(string App, int Level, string Id, string Title, LivePhase[] Phases, bool FinishAfterRoute = false, bool Curated = false, Action<LabScene> Prepare = null);
-internal sealed record LiveGoal(int Phase, LabTask Task, string Target, string Layout, bool VerifyReport = false, string LegacyTarget = null, string ArtifactPath = null, string CsvExplorerTarget = null, string WindowsRecoveryTarget = null, GnomeWindowGoal GnomeWindowTarget = null);
+internal sealed record LiveGoal(int Phase, LabTask Task, string Target, string Layout, bool VerifyReport = false, string LegacyTarget = null, string ArtifactPath = null, string CsvExplorerTarget = null, string WindowsRecoveryTarget = null, GnomeWindowGoal GnomeWindowTarget = null, bool VirtualLayout = false, string Before = null, int Ordinal = -1);
 
 internal static partial class LiveCourse
 {
@@ -39,7 +39,8 @@ internal static partial class LiveCourse
     }
 
     // The same case has a reproducible starting desk. The user's live desk is never used for rehearsal.
-    internal static List<LiveGoal> Compile(LiveMission mission, LabScene initial, bool prepared = false, bool nativeEnglishInput = false)
+    internal static List<LiveGoal> Compile(LiveMission mission, LabScene initial, bool prepared = false, bool nativeEnglishInput = false,
+        Action<LiveGoal, LabScene> visitGoal = null)
     {
         var trial = initial.Clone();
         if (!prepared) mission.Prepare?.Invoke(trial);
@@ -80,10 +81,12 @@ internal static partial class LiveCourse
                 else if (!Demonstrate(task, trial)) throw new InvalidOperationException(mission.Id + ": недоступно " + token);
                 string proof = Evidence(task, trial, verifyReport: verifyReport, artifactPath: artifactPath);
                 if (original == proof) { trial = before; continue; }
-                goals.Add(new(phase, task, proof, before.Layout, verifyReport, verifyReport ? Evidence(task, trial) : null,
+                var goal = new LiveGoal(phase, task, proof, before.Layout, verifyReport, verifyReport ? Evidence(task, trial) : null,
                     artifactPath, CsvExplorerProof(task, trial),
                     HasWindowsRecoveryScope(mission.Id) ? WindowsRecoveryProof(task, trial) : null,
-                    HasGnomeWindowGoals(mission.Id) ? GnomeWindowTarget(task, before, trial) : null));
+                    HasGnomeWindowGoals(mission.Id) ? GnomeWindowTarget(task, before, trial) : null, before.LayoutIsVirtual, original, goals.Count);
+                visitGoal?.Invoke(goal, before);
+                goals.Add(goal);
             }
         }
         if (goals.Count < (mission.Curated ? 1 : 20)) throw new InvalidOperationException(mission.Id + ": меньше 20 результатов");
@@ -370,7 +373,7 @@ internal static partial class LiveCourse
     internal static string CsvExplorerProof(LabTask task, LabScene scene) =>
         scene.ScopedCsvExplorerEvidence(task) is object evidence ? JsonSerializer.Serialize(evidence) : null;
 
-    internal static string Evidence(LabTask task, LabScene scene, string equivalentCommand = null, bool verifyReport = false, string artifactPath = null)
+    internal static string Evidence(LabTask task, LabScene scene, string equivalentCommand = null, bool verifyReport = false, string artifactPath = null, LiveGoal inputContext = null)
     {
         var w = scene.Active;
         string app = w?.App ?? "", action = task.Action;
@@ -390,15 +393,19 @@ internal static partial class LiveCourse
         if (scene.TracebackEvidence(task) is object trace) return JsonSerializer.Serialize(trace);
         if (scene.SourceHandoffEvidence(task, equivalentCommand) is object source) return JsonSerializer.Serialize(source);
         if (scene.ProjectFileEvidence(task) is object files) return JsonSerializer.Serialize(files);
-        if (scene.NotebookCourse) return JsonSerializer.Serialize(scene.NotebookEvidence(task));
+        // A shortcut can be demonstrated in either layout. Keep the compiled
+        // goal's layout for unrelated fields in these compound scene proofs.
+        // Layout exercises and replay of older drafts still use the real value.
+        string inputLayout = inputContext?.Layout ?? scene.Layout;
+        if (scene.NotebookCourse) return JsonSerializer.Serialize(scene.NotebookEvidence(task, inputLayout));
         if (scene.WindowsDesktop && ((!scene.CircleDesktop && !scene.BrowserResearchActive) || action.StartsWith("win-", StringComparison.Ordinal)))
             return JsonSerializer.Serialize(scene.WindowsDesktopEvidence());
-        if (scene.BlockRepair) return JsonSerializer.Serialize(scene.CheckoutEvidence(task, equivalentCommand));
-        if (scene.PythonEditingExercise) return JsonSerializer.Serialize(scene.PythonEditEvidence());
+        if (scene.BlockRepair) return JsonSerializer.Serialize(scene.CheckoutEvidence(task, equivalentCommand, inputLayout));
+        if (scene.PythonEditingExercise) return JsonSerializer.Serialize(scene.PythonEditEvidence(inputLayout));
         if (scene.GnomePractice is "workspaces" or "same-app")
             return JsonSerializer.Serialize(scene.GnomeScopeEvidence(task, equivalentCommand));
         if (scene.GnomePractice == "matebook")
-            return JsonSerializer.Serialize(new { scene.Overview, scene.Layout, scene.LayoutIsVirtual });
+            return JsonSerializer.Serialize(new { scene.Overview, Layout = inputLayout, LayoutIsVirtual = inputContext?.VirtualLayout ?? scene.LayoutIsVirtual });
         if (scene.GnomeWindows)
             return JsonSerializer.Serialize(new
             {

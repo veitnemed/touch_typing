@@ -161,9 +161,29 @@ def denied_wayland_window_switch(path):
     print("OK denied Wayland request offers only an explicit educational switch; no automatic resume or keyboard pass")
 
 
+def failed_resume(path):
+    for backend in ("GdkX11Display", "GdkWaylandDisplay"):
+        lab, surface, scheduler = lab_for(path, backend)
+        lab.host.call = lambda operation: None
+        lab.acquire()
+        if backend == "GdkWaylandDisplay":
+            surface.inhibited = True
+            scheduler.run(scheduler.latest(0))
+        assert lab.modal_shown and lab.state["paused"]
+        assert not lab.window_only_keys and not lab.waiting_capture and lab.surface is None
+        lab.host.call = lambda operation: {"paused": False}
+        lab.acquire()
+        if backend == "GdkWaylandDisplay":
+            surface.inhibited = True
+            scheduler.run(scheduler.latest(0))
+        assert not lab.state["paused"]
+    print("OK failed resume releases capture and restores a usable pause on both display backends")
+
+
 if __name__ == "__main__":
     path=Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "touch_typing.py"
     repro(path)
     regain_focus(path)
     focus_local_x11(path)
     denied_wayland_window_switch(path)
+    failed_resume(path)

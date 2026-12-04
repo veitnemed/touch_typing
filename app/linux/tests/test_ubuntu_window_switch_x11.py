@@ -76,12 +76,14 @@ class WindowSwitch(QA):
                 yield
             assert lab.state["paused"] and self.window.is_active()
             self.capture_widget_png(out / "alt-01-host-owns-tab.png")
-            assert lab.pause_switch_notice.startswith("Тренажёр потерял фокус"), lab.pause_switch_notice
+            assert lab.pause_signature[0].startswith("Тренажёр потерял фокус"), lab.pause_signature
             alt = next(b for b in lab.pause_actions if b.get_label() == "Учебное переключение")
             assert self.window.get_focus() == lab.pause_actions[0]
             yield from self.chord("Enter")
             assert self.window.get_focus() == lab.pause_actions[0] and self.desktop_location() == before
             yield from self.chord("Tab")
+            if self.window.get_focus().get_label() == "Повторить шаг":
+                yield from self.chord("Tab")
             assert self.window.get_focus() == alt, type(self.window.get_focus())
             self.capture_widget_png(out / "alt-02-separate-training-action.png")
             yield from self.video_hold("Системный Alt+Tab ушёл X11, а учебная кнопка не подтверждает сочетание")

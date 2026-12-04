@@ -253,6 +253,11 @@ namespace TouchTypingStudio
             AddReferenceLessonWindowActions(aids);
             DockPanel.SetDock(aids, Dock.Right);
             feedbackStrip.Children.Add(aids);
+            labEnglishInput = ReferenceLessonButton("Ввод EN · F3", "Включить английскую раскладку Windows для ввода в занятии · F3",
+                SelectLabEnglishInput, "LabEnglishInput", 106);
+            labEnglishInput.Visibility = Visibility.Collapsed;
+            DockPanel.SetDock(labEnglishInput, Dock.Left);
+            feedbackStrip.Children.Add(labEnglishInput);
             feedback = labStatus = ReferenceLabel("", 12, ReferenceMuted, false);
             AutomationProperties.SetAutomationId(labStatus, "LabStatus");
             AutomationProperties.SetLiveSetting(labStatus, AutomationLiveSetting.Polite);

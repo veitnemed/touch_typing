@@ -1696,7 +1696,8 @@ namespace TouchTypingStudio
                         var button = Keyboard.FocusedElement as Button;
                         string buttonId = button == null ? "" : AutomationProperties.GetAutomationId(button);
                         if ((key == "Space" || key == "Enter") &&
-                            (buttonId == "LabPauseRestart" || buttonId == "LabPauseFinish" || buttonId == "LabPauseBack"))
+                            (buttonId == "LabPauseRetryStep" || buttonId == "LabPauseRestart" ||
+                             buttonId == "LabPauseFinish" || buttonId == "LabPauseBack"))
                         {
                             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                             return;

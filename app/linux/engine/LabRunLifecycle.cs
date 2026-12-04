@@ -7,6 +7,58 @@ namespace TouchTypingStudio;
 
 internal sealed partial class LabRun
 {
+    private const string RetryStepEvent = "@retry-step";
+    private LabScene stepStart, missionStart;
+    internal bool CanRetryStep => stepStart != null && !ExamMode && !Finished && !AwaitingLimitChoice && !TransitionPending;
+
+    internal bool RetryStep()
+    {
+        if (!CanRetryStep) return false;
+        Pause();
+        var goal = pending[0];
+        // A detour made *before* the preceding success can already have
+        // broken a prerequisite (e.g. an extra tab in an exact tab-count
+        // exercise). Reconstruct only a fully earned prefix of this route.
+        // Out-of-order independent practice keeps its actual checkpoint.
+        if (goal.Before != null && goal.Ordinal == ScenarioCompletedGoals &&
+            LiveCourse.Evidence(goal.Task, stepStart, verifyReport: goal.VerifyReport, artifactPath: goal.ArtifactPath,
+                inputContext: goal.Task.Action is "layout" or "win-layout" ? null : goal) != goal.Before)
+        {
+            LabScene reference = null;
+            var goals = LiveCourse.Compile(mission, missionStart, prepared: true, nativeEnglishInput: nativeEnglishInput,
+                visitGoal: (compiled, scene) =>
+                {
+                    if (compiled.Ordinal == goal.Ordinal && compiled.Phase == goal.Phase &&
+                        compiled.Task == goal.Task && GoalTarget(compiled) == GoalTarget(goal))
+                        reference = scene;
+                });
+            if (reference != null)
+            {
+                PrepareCommandHistory(reference, goals);
+                stepStart = reference;
+            }
+        }
+        var restored = stepStart.Clone();
+        // A system layout notification is external to the simulated workspace.
+        // Restoring an edit must not change the layout of the physical keyboard.
+        if (!Scene.LayoutIsVirtual)
+        {
+            restored.Layout = Scene.Layout;
+            restored.LayoutIsVirtual = false;
+        }
+        restored.UpgradeStepSnapshot();
+        restored.Version = Scene.Version + 1;
+        restored.ResetNotebookChord();
+        Scene = restored;
+        watching = null;
+        if (circle == null && !IsRecordedLoop && trace.LastOrDefault()?.Key != RetryStepEvent)
+            trace.Add(new(RetryStepEvent));
+        LastKey = "";
+        Feedback = "ready";
+        Status = "Шаг восстановлен. Продолжите занятие и повторите действие.";
+        return true;
+    }
+
     private void EndLegacyChromeHistory(LiveEvent marker)
     {
         Scene.FinishLegacyChromeHistory();
@@ -61,6 +113,7 @@ internal sealed partial class LabRun
         if (circle == null && !Paused && held.Count > 0) trace.Add(new("@release"));
         Scene.Switcher = false; Scene.SwitchTarget = null; Scene.SwitchChoices = []; switchReleaseKey = switchEvidenceId = null;
         activeSince = null; Paused = true; held.Clear(); rejectedTriggers.Clear(); layoutBlockedKeys.Clear(); superUsed = false;
+        repeatTextHeld.Clear(); modifierOnlyCandidate = false;
         commandChordIndex = 0;
         Scene.ResetNotebookChord();
     }
@@ -117,9 +170,13 @@ internal sealed partial class LabRun
 
     internal void ApplyNativeLayout(string value, bool takeOver)
     {
-        if (value is not ("EN" or "RU") || !restoring && Finished ||
-            Scene.LayoutIsVirtual && !takeOver ||
-            value == Scene.Layout && !Scene.LayoutIsVirtual) return;
+        if (value is not ("EN" or "RU") || !restoring && Finished || Scene.LayoutIsVirtual && !takeOver) return;
+        if (value == "EN" && Feedback == "layout")
+        {
+            Status = Task.Title;
+            Feedback = "ready";
+        }
+        if (value == Scene.Layout && !Scene.LayoutIsVirtual) return;
         Scene.Layout = value;
         Scene.LayoutIsVirtual = false;
         if (circle == null) trace.Add(new(NativeLayoutEvent, Text: value));

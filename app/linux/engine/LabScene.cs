@@ -255,6 +255,8 @@ internal sealed partial class LabScene
 
     private LabScene(LabScene source)
     {
+        ReplayLegacyChromeHistory = source.ReplayLegacyChromeHistory;
+        ReplayLegacyQuickOpen = source.ReplayLegacyQuickOpen;
         ReplayLegacyTerminalCompletion = source.ReplayLegacyTerminalCompletion;
         NeutralWorkspace = source.NeutralWorkspace;
         CircleDesktop = source.CircleDesktop; StartQuery = source.StartQuery;
@@ -309,6 +311,17 @@ internal sealed partial class LabScene
     }
 
     internal LabScene Clone() => new(this);
+
+    // The start of a step may have been reconstructed from a pre-upgrade
+    // draft. Recovery itself is a new event using current editing semantics.
+    internal void UpgradeStepSnapshot()
+    {
+        if (ReplayLegacyNavigation) EndLegacyNavigation();
+        if (ReplayLegacyChromeHistory) FinishLegacyChromeHistory();
+        ReplayLegacyQuickOpen = ReplayLegacyTerminalSearch = ReplayLegacyTerminalCompletion = false;
+        LegacyOrdinarySearch = ReplayLegacyTabSearch = ReplayLegacyDesktopFileSearch = false;
+        ReplayLegacyLineEditing = ReplayLegacyPythonEditing = ReplayLegacyNotebookActions = false;
+    }
 
     internal LabWindow Open(string app)
     {

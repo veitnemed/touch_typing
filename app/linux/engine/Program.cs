@@ -249,6 +249,10 @@ internal sealed partial class PracticeService
                     CheckTerminalDraft();
                 }
                 return LabState();
+            case "lab-retry-step":
+                CheckLabLimit();
+                if (lab?.RetryStep() == true) SaveLabCheckpoint();
+                return LabState();
             case "lab-switch-demonstration":
                 CheckLabLimit();
                 if (lab?.SimulateWindowSwitch() == true)
@@ -463,7 +467,8 @@ internal sealed partial class PracticeService
             sceneUsesEscape = lab.CanCancelCircleFolderPicker || lab.WaitingForCommandChord || lab.Scene.EditorClosePromptActive || !lab.IsExam && lab.Scene.ChromeMenuActive
                 || !lab.IsExam && !lab.Scene.RecordedNavigation && (escapeGesture
                 || lab.RouteKind != "circle" && (lab.Scene.DesktopOverlay.Length > 0 || lab.Scene.Switcher || lab.Scene.Overview || lab.Scene.Screenshot
-                    || lab.Scene.Active?.Focus is "quick-open" or "palette" or "tab-search" or "code-quick-fix" or "project-search" or "project-results"
+                    || lab.Scene.OnNotebook && lab.Scene.Active.Tab.Notebook.Editing
+                    || lab.Scene.Active?.Focus is "scm-menu" or "scm-message" or "quick-open" or "palette" or "tab-search" or "code-quick-fix" or "project-search" or "project-results"
                         or "symbol-rename" or "file-name" or "find" or "replace" or "reverse-search")),
             lab.LastKey, status = lab.ExamMode ? lab.ExamStatus : lab.Status, feedback = !lab.ExamMode && lab.WindowsRecoveryHint() != null ? "recovery" : lab.Feedback,
             lab.Errors, lab.Solved, lab.Block, index = lab.Solved % 20 + 1,
@@ -472,7 +477,7 @@ internal sealed partial class PracticeService
             // Never show its decision until capture actually paused.
             limitDecisionPending = lab.Paused && lab.AwaitingLimitChoice, finishingMission = lab.FinishingMission, limitReached = lab.LimitReached,
             transitionPending = lab.TransitionPending && !lab.Finished, transitionNextTitle = "",
-            lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
+            lab.CanRetryStep, lab.CanSimulateWindowSwitch, lab.SimulatedWindowSwitches, terminalPractical = lab.Scene.PracticalTerminal, reportArtifact = lab.ReportArtifact, lab.EditorCourse, lab.RouteKind, lab.AdaptiveGuide, lab.CoachStage, lab.CoachReason, lab.CoachPrompt,
             circleTrack = lab.CircleTrack, circleLevel = lab.CircleLevel, lab.CircleCompleted, lab.RecordedLaps,
             mission = lab.MissionId, phase = lab.PhaseTitle, objectives = lab.Objectives, scenario = lab.ScenarioTitle, scenarioStep = lab.ScenarioStep, scenarioLength = lab.ScenarioLength, scenarioCompletedGoals = lab.ScenarioCompletedGoals,
             guide = !lab.ShowGuide || gesture == null ? null : Describe(gesture, "") };

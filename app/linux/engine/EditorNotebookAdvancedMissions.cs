@@ -200,7 +200,7 @@ internal sealed partial class LabScene
     }
 
     // Keep the original full scene proof solely for replaying older input traces.
-    private object AdvancedNotebookEvidence(LabTask task)
+    private object AdvancedNotebookEvidence(LabTask task, string inputLayout)
     {
         var w = Active;
         if (w == null) return new { missing = true };
@@ -244,7 +244,7 @@ internal sealed partial class LabScene
         if (action is "notebook-move-up" or "notebook-move-down" or "notebook-delete-cell" or "notebook-markdown" or "notebook-code" or
             "notebook-add-above" or "notebook-add-below" or "notebook-paste-cell")
             return n == null ? new { path = w.Url, missing = true } : new { path = w.Url, n.Selected, n.Editing, cells = Enumerable.Range(0,n.Count).Select(i => new { code = n.IsCode(i), source = n.Source(i) }).ToArray() };
-        return NotebookEvidence(action);
+        return NotebookEvidence(action, inputLayout);
     }
 }
 

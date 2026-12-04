@@ -95,10 +95,10 @@ internal sealed partial class LabScene
         Active.Cursor = PythonEditSource.IndexOf("    if quantity", StringComparison.Ordinal) + "    if quantity > 0:".Length;
     }
 
-    internal object PythonEditEvidence()
+    internal object PythonEditEvidence(string inputLayout)
     {
         var w = Active;
-        return new { Layout, w?.App, w?.Focus, w?.Url, w?.Body, w?.Anchor, w?.Cursor,
+        return new { Layout = inputLayout, w?.App, w?.Focus, w?.Url, w?.Body, w?.Anchor, w?.Cursor,
             saved = w?.Tab?.SavedBody, disk = Terminal.ReadFile(BlockRepair ? BlockRepairPath : PythonEditPath) };
     }
 }

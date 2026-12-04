@@ -54,7 +54,10 @@ internal sealed partial class LabRun
                 if (Task.Id == "url") return Miss(key, "Адрес выделен. Это задание проверяет Ctrl+L.");
                 return null;
             }
-            var passed = Observe(key, acceptExistingUrlSelection: !replayLegacyUrl && actual.Id == "url" && actual.Keys != "Alt+D",
+            // These commands can succeed again with the same clipboard or open picker.
+            bool repeatable = !replayLegacyUrl && actual.Id == "url" && actual.Keys != "Alt+D" ||
+                !replayLegacyStepEvidence && actual.Action is ("copy" or "terminal-copy" or "file-copy" or "quick-open");
+            var passed = Observe(key, reappliedTask: repeatable ? actual.Id : null,
                 actualTaskId: alternateFolderDirection ? Task.Id : actual.Id);
             if (passed != null) return passed;
             if (actual.Id == Task.Id && Scene.ChromeTabReviewRejection(actual.Action) is { } tabError)
@@ -104,14 +107,15 @@ internal sealed partial class LabRun
         : UsesWindowsRecoveryScope(goal) ? LiveCourse.WindowsRecoveryProof(goal.Task, scene)
         : UsesCsvExplorerScope(goal)
         ? LiveCourse.CsvExplorerProof(goal.Task, scene)
-        : LiveCourse.Evidence(goal.Task, scene, command, strictReport, goal.ArtifactPath);
+        : LiveCourse.Evidence(goal.Task, scene, command, strictReport, goal.ArtifactPath,
+            replayLegacyStepEvidence || goal.Task.Action is "layout" or "win-layout" ? null : goal);
     }
 
     private string GoalTarget(LiveGoal goal) => UsesGnomeWindowScope(goal) ? goal.GnomeWindowTarget.Outcome :
         UsesWindowsRecoveryScope(goal) ? goal.WindowsRecoveryTarget : UsesCsvExplorerScope(goal) ? goal.CsvExplorerTarget :
         goal.VerifyReport && replayLegacyReport ? goal.LegacyTarget : goal.Target;
 
-    private ShortcutAttempt Observe(string key, string equivalentCommand = null, bool acceptExistingUrlSelection = false,
+    private ShortcutAttempt Observe(string key, string equivalentCommand = null, string reappliedTask = null,
         string actualTaskId = null, bool renewedCsvConflict = false)
     {
         if (mission == null || watching == null || Scene.Switcher) return null;
@@ -131,7 +135,7 @@ internal sealed partial class LabRun
             bool activatingDockApp = Scene.GnomeDockUsed && actualTaskId == goal.Task.Id &&
                 (goal.Task.Action is "open-chrome" or "open-code" or "open-terminal" or "open-files" or "launch");
             if (before == target && !(Scene.NotebookCourse && actualTaskId == goal.Task.Id && goal.Task.Action is "notebook-run" or "save") &&
-                !recheckingArtifact && !recheckingConflict && !activatingDockApp && !(acceptExistingUrlSelection && goal.Task.Id == "url") &&
+                !recheckingArtifact && !recheckingConflict && !activatingDockApp && reappliedTask != goal.Task.Id &&
                 !(windowsRecovery && goal.Task.Id == "win-explorer" && actualTaskId == goal.Task.Id)) continue;
             string command = goal.Task == Task ? equivalentCommand : null;
             if (ObserveEvidence(goal, command, strictReport) != target) continue;

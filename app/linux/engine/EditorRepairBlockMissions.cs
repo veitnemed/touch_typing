@@ -72,7 +72,7 @@ internal sealed partial class LabScene
         }
     }
 
-    internal object CheckoutEvidence(LabTask task, string equivalentCommand)
+    internal object CheckoutEvidence(LabTask task, string equivalentCommand, string inputLayout)
     {
         if (task.Action == "command")
             return new { command = equivalentCommand ?? Terminal.LastCommand, Terminal.LastSuccess, Terminal.Cwd,
@@ -87,7 +87,7 @@ internal sealed partial class LabScene
         }
         if (task.Action is "quick-next" or "quick-choose")
             return new { w?.Focus, w?.Url, chosen = w == null ? null : Entries(w).ElementAtOrDefault(w.OptionIndex)?.Path };
-        return new { Layout, w?.App, w?.Focus, w?.Url, w?.Body, w?.Anchor, w?.Cursor, w?.Panel,
+        return new { Layout = inputLayout, w?.App, w?.Focus, w?.Url, w?.Body, w?.Anchor, w?.Cursor, w?.Panel,
             w?.Find, selected = w?.Tab?.Position.Anchor != w?.Tab?.Position.Caret,
             saved = w?.Tab?.SavedBody, disk = Terminal.ReadFile(BlockRepairPath) };
     }

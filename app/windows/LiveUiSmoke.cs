@@ -32,6 +32,7 @@ internal static partial class LiveUiSmoke
         {
             bool liveUxSmall = arguments.Contains("--live-ux-small");
             bool liveUx = liveUxSmall || arguments.Contains("--live-ux");
+            bool stepRecovery = arguments.Contains("--step-recovery");
             bool referenceBrowser = arguments.Contains("--reference-browser");
             bool browserClone = arguments.Contains("--browser-clone");
             string numLockMode = arguments.Contains("--workday-numlock-on") ? "on" :
@@ -49,7 +50,7 @@ internal static partial class LiveUiSmoke
             bool coachHint = arguments.Contains("--live-coach-hint");
             bool coach = coachHint || arguments.Contains("--live-coach");
             bool nativeLayout = arguments.Contains("--native-layout");
-            bool referenceEvidence = notebookMission || projectFileMission || editorProjectFileMission || editorCourse || coach || liveUx || nativeLayout || referenceBrowser || browserClone || numLockMode.Length > 0 || dailyUse || gnomeProfile || debugDay || codeTheme || pythonEditor || arguments.Contains("--reference-evidence");
+            bool referenceEvidence = stepRecovery || notebookMission || projectFileMission || editorProjectFileMission || editorCourse || coach || liveUx || nativeLayout || referenceBrowser || browserClone || numLockMode.Length > 0 || dailyUse || gnomeProfile || debugDay || codeTheme || pythonEditor || arguments.Contains("--reference-evidence");
             if (referenceEvidence && SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero)
                 throw new InvalidOperationException("Per-monitor-aware evidence capture cannot be enabled.");
             string path = Path.GetFullPath(arguments[0]);
@@ -62,7 +63,7 @@ internal static partial class LiveUiSmoke
             Console.WriteLine("UI test seed " + Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_SEED"));
             Environment.SetEnvironmentVariable("TOUCH_TYPING_QA_NAV_TRACE", gnomeProfile ? "workspace" : numLockMode.Length > 0 ? "workday-keypad" :
                 referenceEvidence && !nativeLayout && !referenceBrowser && !dailyUse && !debugDay && !codeTheme && !pythonEditor && !browserClone && !notebookMission && !projectFileMission && !editorProjectFileMission && !editorCourse && !coach ? "terminal" : null);
-            Environment.SetEnvironmentVariable("TOUCH_TYPING_QA_BROWSER_CLONE", browserClone || projectFileMission || editorProjectFileMission || coach ? "1" : null);
+            Environment.SetEnvironmentVariable("TOUCH_TYPING_QA_BROWSER_CLONE", stepRecovery || browserClone || projectFileMission || editorProjectFileMission || coach ? "1" : null);
             Environment.SetEnvironmentVariable("TOUCH_TYPING_QA_PYTHON_EDITOR", pythonEditor || editorCourse ? "1" : null);
             app = Process.Start(new ProcessStartInfo(path, "--qa --live") { WorkingDirectory = Path.GetDirectoryName(path) });
             Until(delegate {
@@ -74,6 +75,12 @@ internal static partial class LiveUiSmoke
             window = AutomationElement.FromHandle(trainer);
             Check(window.Current.ProcessId == app.Id, "The automation root belongs to the new QA process");
             Focus();
+            if (stepRecovery)
+            {
+                CheckStepRecovery();
+                Console.WriteLine("PASS: native Windows Live step recovery");
+                return 0;
+            }
             if (liveUx)
             {
                 if (liveUxSmall) ResizeOwnedEditorClient(1024, 600, true);
@@ -834,6 +841,33 @@ internal static partial class LiveUiSmoke
             receipts[2]["Assisted"].InnerText == "false" &&
             receipts[1]["CoachContext"].InnerText != receipts[2]["CoachContext"].InnerText,
             "A receipt reserves transfer for a previous independent success in a different context");
+    }
+
+    private static void CheckStepRecovery()
+    {
+        Invoke("HomeClass-chrome");
+        Until(delegate { return Visible("LabDesktop") && ReadSolved() == 0; }, "Chrome course from the Live catalog");
+        Chord("Ctrl+L");
+        Until(delegate { return ReadSolved() == 1 && Find("LabTask").Current.ItemStatus == "keys:Ctrl+C"; },
+            "selecting the address advances to Copy");
+        string[] checkpoint = BrowserWitness("LabDesktop");
+        EnterCharacters("x");
+        Until(delegate { return ReadSolved() == 1 && BrowserWitness("LabDesktop")[3] != checkpoint[3]; },
+            "edit the address without completing Copy");
+        CheckFocusLoss();
+        Key("F8");
+        Until(delegate { return Visible("LabPauseRetryStep"); }, "pause offers to restore this step");
+        Find("LabPauseRetryStep").SetFocus();
+        Key("Enter");
+        Until(delegate { return Visible("LabPauseResult") && AutomationElement.FocusedElement.Current.AutomationId == "LabPauseContinue" &&
+            ReadSolved() == 1 && BrowserWitness("LabDesktop").SequenceEqual(checkpoint); },
+            "retry restores the original address, keeps the previous credit and waits for resume");
+        CaptureReferenceFrame("live-restored-step");
+        Key("Space");
+        Until(delegate { return !Visible("LabPauseResult") && Name("LabPause").StartsWith("Пауза"); }, "resume the restored step");
+        Chord("Ctrl+C");
+        Until(delegate { return ReadSolved() == 2 && BrowserWitness("LabDesktop")[4] == checkpoint[1]; },
+            "the restored selection can be copied and earns exactly one new credit");
     }
 
     private static void CheckEditorCourse(string executable)
@@ -2248,7 +2282,7 @@ internal static partial class LiveUiSmoke
             CheckNativeLessonState(thread, "EN", 0x0409, "отчёт v2", 8, failures);
             Key("Left"); Key("Delete");
             CheckTerminalState("отчёт v", 7);
-            Chord("RCtrl+U");
+            Chord("LCtrl+U");
             CheckTerminalState("", 0);
 
             // This terminal route begins with unrestricted rehearsal. Paste
@@ -2268,7 +2302,10 @@ internal static partial class LiveUiSmoke
             Check(ReadSolved() == before, "RU physical input earned no credit");
             Check(Find("LiveAidPanel").Current.ItemType == "Раскладка клавиатуры: RU", "Keyboard aid follows native RU");
             CaptureLiveUxFrame("native-layout-ru");
-            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            Check(Visible("LabEnglishInput") && NativeLanguage(thread) == 0x0419, "The English input button waits for a deliberate choice");
+            Key("F3");
+            Until(delegate { return (NativeLanguage(thread) & 0x3ff) == 0x09 && !Visible("LabEnglishInput"); },
+                "F3 switches English input within the trainer window");
             Send(PhysicalText("W H O A M I"));
             CheckTerminalState("whoami", 6);
             Check(Find("LiveAidPanel").Current.ItemType == "Раскладка клавиатуры: EN", "Keyboard aid returns to native EN");

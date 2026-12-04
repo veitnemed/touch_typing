@@ -4772,7 +4772,7 @@ class LabPage(Gtk.Box):
         self.limit_actions = ()
         self.pause_actions = ()
         self.pause_notice = ""
-        self.pause_switch_notice = ""
+        self.pause_signature = None
         self.transition_visible = False
         self.window_switch_reason = ""
         self.result = False
@@ -5293,11 +5293,13 @@ class LabPage(Gtk.Box):
 
     def show_pause_modal(self):
         can_demo = bool((self.state or {}).get("canSimulateWindowSwitch"))
+        can_retry = bool((self.state or {}).get("canRetryStep"))
         notice = self.pause_notice
         if can_demo:
-            reason = self.window_switch_reason or notice or "Система может перехватить сочетание."
+            reason = notice or self.window_switch_reason or "Система может перехватить сочетание."
             notice = reason + " Учебное переключение не засчитывает сочетание."
-        if self.pause_actions and self.modal_layer.get_visible() and notice == self.pause_switch_notice:
+        signature = (notice, can_retry, can_demo)
+        if self.pause_actions and self.modal_layer.get_visible() and signature == self.pause_signature:
             if self.host.window.get_focus() not in self.pause_actions:
                 self.pause_actions[0].grab_focus()
             return  # A normal state refresh must not reset the selected modal action.
@@ -5312,12 +5314,32 @@ class LabPage(Gtk.Box):
         restart = button("Начать сначала", self.replay)
         finish = button("Завершить", self.stop)
         demo = button("Учебное переключение", self.demonstrate_window_switch, "reference-quiet") if can_demo else None
-        self.pause_switch_notice = notice
-        self.pause_actions = (resume, demo, back, restart, finish) if demo else (resume, back, restart, finish)
-        self.modal_layer.append(pause_panel(resume, destination, back, restart, finish, notice=notice, extra=demo))
+        retry = button("Повторить шаг", self.retry_step, "reference-quiet") if can_retry else None
+        primary = resume
+        if retry:
+            retry.set_tooltip_text("Восстановить начало текущего шага и сохранить пройденные шаги")
+            primary = add(row(7), expand(resume), expand(retry))
+        self.pause_signature = signature
+        self.pause_actions = tuple(action for action in (resume, retry, demo, back, restart, finish) if action)
+        self.modal_layer.append(pause_panel(primary, destination, back, restart, finish, notice=notice, extra=demo))
         self.modal_layer.set_visible(True)
         self.host.window.set_focus_visible(True)
         resume.grab_focus()
+
+    def retry_step(self):
+        if (not self.active or self.save_pending or self.waiting_capture or self.limit_resume_wait
+                or not self.state["paused"] or not self.state.get("canRetryStep")):
+            return
+        state = self.host.call("lab-retry-step")
+        if not state:
+            self.pause_notice = "Не удалось восстановить шаг. Попробуйте ещё раз."
+            self.show_pause_modal()
+            return
+        self.pause_notice = state.get("saveError") or state.get("status", "")
+        self.desktop.reset_step_view()
+        self.render(state)
+        if self.pause_actions:
+            self.pause_actions[0].grab_focus()
 
     def leave_pause_modal(self):
         self.modal_layer.remove_css_class("practice-pause-layer")
@@ -5500,9 +5522,13 @@ class LabPage(Gtk.Box):
         self.waiting_capture = False
         self.clear_capture_timers()
         state = self.host.call("lab-resume")
-        if state:
-            self.render(state)
-        if self.active and not self.state.get("limitDecisionPending"):
+        if not state:
+            self.release_capture()
+            self.pause_notice = "Не удалось продолжить занятие. Попробуйте ещё раз."
+            self.show_pause_modal()
+            return
+        self.render(state)
+        if self.active and not state["paused"] and not state.get("limitDecisionPending"):
             (self.exam_sheet if self.state.get("routeKind") == "exam" else self.desktop).grab_focus()
 
     def schedule_capture_denial(self, generation, delay):
@@ -5738,9 +5764,13 @@ class LabPage(Gtk.Box):
         if not exam and key == "F1" and not has_modifiers and not self.state.get("showGuide", True) and not self.state["paused"]:
             self.render(self.host.call("lab-hint"))
             return True
-        if key == "Esc" and not has_modifiers and not self.live_expects_escape():
-            self.pause_run()
-            return True
+        if key == "Esc" and not has_modifiers:
+            if (not exam and not self.state["paused"] and not self.state.get("editorClosePending")
+                    and self.desktop.notebook_viewport_key("Esc")):
+                return True
+            if not self.live_expects_escape():
+                self.pause_run()
+                return True
         if not exam and key == pause_key and not has_modifiers:
             self.toggle_pause()
             return True
@@ -5868,12 +5898,17 @@ class LabPage(Gtk.Box):
             self.transition_bar.set_visible(True)
             self.lesson_top.set_visible_child(self.transition_bar)
             self.footer.set_sensitive(False)
-            self.transition_detail.set_label(state.get("scenario") or "Результат последнего действия виден в окне.")
+            save_error = state.get("saveError")
+            detail = (f"Не удалось сохранить эпизод. {save_error} Повторите переход." if save_error
+                      else state.get("scenario") or "Результат последнего действия виден в окне.")
+            self.transition_detail.set_label(detail)
+            self.transition_detail.set_tooltip_text(detail)
             next_title = state.get("transitionNextTitle")
             self.transition_next.set_tooltip_text(next_title or "Открыть следующую учебную сцену")
             self.desktop.update(state["scene"])
             self.layout_guide()
-            self.transition_next.grab_focus()
+            if self.host.window.get_focus() not in (self.transition_next, self.transition_finish):
+                self.transition_next.grab_focus()
             return
         if self.transition_visible:
             self.transition_visible = False

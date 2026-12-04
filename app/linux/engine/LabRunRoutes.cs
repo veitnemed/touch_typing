@@ -26,6 +26,7 @@ internal sealed partial class LabRun
             // before the next route starts at Welcome.
             RecordedLaps++;
             mission = LiveCourse.RecordedNavigationLoop(random);
+            if (!ExamMode) missionStart = Scene.Clone();
             pending = LiveCourse.Compile(mission, Scene, prepared: true, nativeEnglishInput: nativeEnglishInput);
             missionLength = pending.Count;
             trace.Clear();
@@ -156,6 +157,7 @@ internal sealed partial class LabRun
             if (!restoring && circle == null)
             {
                 trace.Add(new(ExactUrlEvent));
+                trace.Add(new(StepEvidenceEvent));
                 trace.Add(new(ExactQuickOpenEvent));
                 trace.Add(new(TerminalHistoryEvent));
                 trace.Add(new(TerminalCompletionEvent));
@@ -177,12 +179,20 @@ internal sealed partial class LabRun
             }
             foreach (string key in held) trace.Add(new("@held/" + key, superUsed));
             missionLength = pending.Count;
-            if (!Scene.PracticalTerminal && !Scene.DiskSpaceLesson && Scene.Terminal.DeliveryLesson == "" && !(App == "terminal" && IsCourse && !restoreLegacyTerminalCourse))
-                Scene.PrepareHistory(pending.Where(goal => goal.Task.Action == "command" && goal.Task.Text.Length > 12).Select(goal => goal.Task.Text));
+            if (!ExamMode) missionStart = Scene.Clone();
+            PrepareCommandHistory(Scene, pending);
         }
         Task = pending[0].Task;
+        if (!ExamMode) stepStart = Scene.Clone();
         sinceTask = clock(); HintVisible = hadError = false;
         if (!restoring) UpdateCoaching();
+    }
+
+    private void PrepareCommandHistory(LabScene scene, IEnumerable<LiveGoal> goals)
+    {
+        if (!scene.PracticalTerminal && !scene.DiskSpaceLesson && scene.Terminal.DeliveryLesson == "" &&
+            !(App == "terminal" && IsCourse && !restoreLegacyTerminalCourse))
+            scene.PrepareHistory(goals.Where(goal => goal.Task.Action == "command" && goal.Task.Text.Length > 12).Select(goal => goal.Task.Text));
     }
 
     private int PreviousJournalVariant()
