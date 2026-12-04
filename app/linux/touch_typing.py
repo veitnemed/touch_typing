@@ -3663,6 +3663,13 @@ class Studio(Gtk.Application):
             section = self.course_language or self.layout
         if not self.typing_section_modes.get(section):
             section = "free"
+        selected = self.typing_options[self.typing_pick.get_selected()][0]
+        focus = self.window.get_focus()
+        if (section != self.typing_catalog_stack.get_visible_child_name()
+                and focus is not None and focus.is_ancestor(self.typing_catalog_stack)):
+            # Gtk.Stack would focus the first card on the new page. That card's
+            # focus handler would overwrite a lesson just chosen in the picker.
+            self.typing_catalog_tabs[section].grab_focus()
         self.typing_section = section
         course = section in ("RU", "EN")
         if course:
@@ -3673,20 +3680,19 @@ class Studio(Gtk.Application):
         self.typing_summary.set_visible(section != "exams" and self.typing_settings.get_expanded())
         self.typing_catalog_stack.set_visible_child_name(section)
         for name, tab in self.typing_catalog_tabs.items():
-            selected = name == section or name == "course" and course
-            if selected:
+            active_tab = name == section or name == "course" and course
+            if active_tab:
                 tab.add_css_class("selected")
             else:
                 tab.remove_css_class("selected")
-            set_pressed(tab, selected)
+            set_pressed(tab, active_tab)
         visible = self.typing_section_modes[section]
         if section == "exams":
             lang = self.exam_levels.get_visible_child_name()
             visible = [mode for mode in visible if self.typing_exams[mode]["language"] == lang]
-        selected = self.typing_options[self.typing_pick.get_selected()][0]
         if selected not in visible:
             selected = "Russian" if section == "free" and "Russian" in visible else visible[0]
-            self.typing_pick.set_selected(self.typing_indexes[selected])
+        self.typing_pick.set_selected(self.typing_indexes[selected])
         self.typing_choice = selected
 
     def typing_card_grid(self, items, columns, examples, specimens, group=None):
@@ -4754,11 +4760,10 @@ class Studio(Gtk.Application):
             self.load_fingers("")
             assert "RCtrl" in self.finger_widgets
             self.navigate("typing")
-            self.typing_choice = "Project"
-            options = [item[0] for item in self.typing_options]
-            self.typing_pick.set_selected(options.index("Project"))
+            self.typing_pick.set_selected(self.typing_indexes["Project"])
+            assert self.typing_choice == "Project" and self.typing_section == "free", (self.typing_choice, self.typing_section)
             self.start_typing()
-            assert self.state["title"] == "Python · примеры кода"
+            assert self.state["title"] == "Python · примеры кода", self.state["title"]
             assert self.state["key"] == self.state["after"][0].upper()
             self.stop()
             assert self.result_kind == "typing"
@@ -4769,8 +4774,8 @@ class Studio(Gtk.Application):
                 self.choose_substitute()
             else:
                 self.navigate("typing")
-                self.typing_pick.set_selected([item[0] for item in self.typing_options].index("WordsEN"))
-                self.start_typing()
+                self.typing_rows["WordsEN"].emit("clicked")
+                assert self.workout == "typing" and self.state["mode"] == "WordsEN"
             print("PASS: GTK Live, substitute capture, separate aids, results, editor and project typing", flush=True)
             if self.smoke != "-":
                 GLib.timeout_add(350, self.save_preview)
