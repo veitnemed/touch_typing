@@ -54,7 +54,9 @@ internal static partial class LiveUiSmoke
         if (hasTrainingHistory)
         {
             Chord("Alt+1");
-            Until(delegate { return Visible("OpenPersonalCircle"); }, "personal circle is available through Live");
+            Until(delegate { return Exists("OpenPersonalCircle"); }, "personal circle is available through Live");
+            Find("OpenPersonalCircle").SetFocus();
+            Until(delegate { return Visible("OpenPersonalCircle"); }, "circle card scrolls into view");
             Invoke("OpenPersonalCircle");
         }
         else Chord("Alt+5");
@@ -327,7 +329,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingExam-exam:en-letters");
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
             Wait(1200);
-            Check(Visible("PracticeWaitingForInput") && Name("PracticeClock") == "00:00", "exam reading time is excluded");
+            Check(Find("PracticeClock").Current.HelpText.Contains("первой клавиши") && Name("PracticeClock") == "00:00", "exam reading time is excluded");
             Key("F4");
             Check(!Exists("TypingKeyboard") && Name("TypingCount").StartsWith("0/"), "function key cannot reveal a typing guide");
             int total = int.Parse(Name("TypingCount").Split('/')[1]);
@@ -336,7 +338,7 @@ internal static partial class LiveUiSmoke
             {
                 Send(Character(Name("TypingTape")[0]));
                 if (i < total - 1) Until(delegate { return Name("TypingCount").StartsWith((i + 1) + "/"); }, "accept physical input");
-                if (i == 0) Until(delegate { return !Visible("PracticeWaitingForInput") && Name("PracticeClock") != "00:00"; },
+                if (i == 0) Until(delegate { return !Find("PracticeClock").Current.HelpText.Contains("первой клавиши") && Name("PracticeClock") != "00:00"; },
                     "first character starts the timer");
             }
             Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен сдан"; }, "all letters accepted");
@@ -743,8 +745,8 @@ internal static partial class LiveUiSmoke
             foreach (string suffix in new[] { "26", "27", "28" })
             {
                 var next = Find("TypingRow-lesson:stamina-en-" + suffix).Current.BoundingRectangle;
-                Check(Math.Abs(next.Top - first.Top) <= 2 && next.Left > right && Math.Abs(next.Height - first.Height) <= 2 && next.Height >= 100,
-                    "four matching arcade lesson cards share the same row");
+                Check(Math.Abs(next.Top - first.Top) <= 2 && next.Left > right && Math.Abs(next.Height - first.Height) <= 2
+                    && next.Height >= 100 && next.Height < next.Width, "four compact lesson cards align in the first row");
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");

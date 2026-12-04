@@ -155,21 +155,26 @@ namespace TouchTypingStudio
         {
             var area = new Rect(12, 6, ActualWidth - 24, ActualHeight - 12);
             if (Right.Length > 0) area.Height = Math.Max(1, area.Height - 23);
-            DrawShortcutLine(dc, Current, PhysicalTargets, area, 25, 50, true, Incorrect);
+            DrawShortcutLine(dc, Current, PhysicalTargets, area, 27, 70, true, Incorrect, true);
             if (Right.Length > 0)
                 DrawShortcutLine(dc, Right, null, new Rect(12, area.Bottom, area.Width, 22), 13, 21, true, false);
         }
 
         private double DrawShortcutLine(DrawingContext dc, string display, string[] physical, Rect area,
-            double size, double height, bool centered, bool error)
+            double size, double height, bool centered, bool error, bool square = false)
         {
             var keys = ShortcutKeycap.Parse(display, physical);
             if (keys.Count == 0 || area.Width <= 0 || area.Height <= 0) return 0;
             Brush divider = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Ink;
-            var labels = keys.Select(k => Make(k.Label, k.Separator ? size * .72 : size,
-                k.Separator ? divider : k.TextBrush(error), KeyFont)).ToArray();
+            var labels = keys.Select(k => {
+                Brush ink = k.Separator ? divider : k.TextBrush(error);
+                var label = Make(k.Label, k.Separator ? size * .72 : size, ink, KeyFont);
+                if (square && !k.Separator && label.WidthIncludingTrailingWhitespace > height - 10)
+                    label = Make(k.Label, size * (height - 10) / label.WidthIncludingTrailingWhitespace, ink, KeyFont);
+                return label;
+            }).ToArray();
             var widths = labels.Select((label, i) => keys[i].Separator ? label.WidthIncludingTrailingWhitespace :
-                Math.Max(height * .85, label.WidthIncludingTrailingWhitespace + size * .92)).ToArray();
+                square ? height : Math.Max(height * .85, label.WidthIncludingTrailingWhitespace + size * .92)).ToArray();
             double gap = Math.Max(3, size * .33);
             double width = widths.Sum() + gap * (keys.Count - 1);
             double scale = Math.Min(1, Math.Min(area.Width / width, area.Height / height));
@@ -205,6 +210,11 @@ namespace TouchTypingStudio
         };
         private static readonly Brush GuideHighlight = Ui.Brush("#2B2454");
         private static readonly Brush GuidePressed = Ui.Brush("#6236A0");
+        private static readonly Brush MonoFace = Ui.Brush("#373737");
+        private static readonly Brush MonoAnchor = Ui.Brush("#303030");
+        private static readonly Brush MonoRim = Ui.Brush("#626262");
+        private static readonly Brush MonoDepth = Ui.Brush("#222222");
+        private static readonly Brush MonoLabel = Ui.Brush("#E7E7E7");
         private static readonly Brush HeldFace = Ui.Brush("#616C7C");
         private static readonly Brush HeldEdge = Ui.Brush("#333C49");
         private static readonly Brush GuideError = Ui.Brush("#A72A48");
@@ -291,7 +301,7 @@ namespace TouchTypingStudio
         private string[] held = new string[0];
         private int[] fingers = new int[0];
         private string layout = "EN", incorrect = "", keyboardProfile = "", fnMode = "";
-        private bool keys = true, hands = true, functionRow;
+        private bool keys = true, hands = true, functionRow, monochrome;
         private string sparkKey;
         private Brush sparkTint;
         private static readonly DependencyProperty SparkProperty = DependencyProperty.Register("Spark",
@@ -332,7 +342,7 @@ namespace TouchTypingStudio
         }
 
         public void Update(IEnumerable<Data> rows, string layout, IEnumerable<Data> targets, IEnumerable<string> held,
-            string incorrect, bool keys, bool hands, bool functionRow, string keyboardProfile = "", string fnMode = "")
+            string incorrect, bool keys, bool hands, bool functionRow, string keyboardProfile = "", string fnMode = "", bool monochrome = false)
         {
             bool reflow = this.keys != keys || this.hands != hands || this.functionRow != functionRow ||
                 this.keyboardProfile != keyboardProfile;
@@ -348,6 +358,7 @@ namespace TouchTypingStudio
             this.functionRow = functionRow;
             this.keyboardProfile = keyboardProfile;
             this.fnMode = fnMode;
+            this.monochrome = monochrome;
             fingers = this.targets.Select(target => target.I("finger", -1)).Where(i => i >= 0 && i < FingerNames.Length).Distinct().ToArray();
             System.Windows.Automation.AutomationProperties.SetName(this,
                 string.Join(", ", fingers.Select(i => FingerNames[i])));
@@ -569,21 +580,22 @@ namespace TouchTypingStudio
             bool contrast = SystemParameters.HighContrast;
             bool heldShortcut = pressed && ShortcutBoard;
             bool highlighted = target != null || heldShortcut;
+            bool neutral = monochrome && target == null;
             Brush text = contrast ? highlighted ? SystemColors.HighlightTextBrush : SystemColors.WindowTextBrush :
-                heldShortcut ? Brushes.White : TextDark;
+                heldShortcut ? Brushes.White : neutral ? MonoLabel : TextDark;
             Brush fill = contrast ? highlighted ? SystemColors.HighlightBrush : SystemColors.WindowBrush :
-                heldShortcut ? HeldFace : error ? ErrorFace : id == "Menu" ? Ui.Brush("#D8C6E9") :
-                finger < 0 ? Ui.Brush("#E8DFF9") : anchor ? HomeFaces[finger] : Zone(finger);
-            Brush outline = contrast ? SystemColors.WindowTextBrush : error ? GuideError : heldShortcut ? HeldEdge :
+                heldShortcut ? HeldFace : neutral ? (anchor ? MonoAnchor : MonoFace) : error ? ErrorFace : id == "Menu" ? Ui.Brush("#D8C6E9") :
+                finger < 0 ? (monochrome ? Zones[8] : Ui.Brush("#E8DFF9")) : anchor ? HomeFaces[finger] : Zone(finger);
+            Brush outline = contrast ? SystemColors.WindowTextBrush : neutral ? (error || pressed ? Brushes.White : MonoRim) : error ? GuideError : heldShortcut ? HeldEdge :
                 pressed ? GuidePressed : target != null ? GuideHighlight : Edge;
             int zone = finger >= 0 && finger < Zones.Length ? finger : 8;
             double depth = contrast ? 1 : Math.Min(3.2,rectangle.Height*.12);
-            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : heldShortcut ? HeldEdge : Depth[zone],1.6,1);
+            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : heldShortcut ? HeldEdge : neutral ? MonoDepth : Depth[zone],1.6,1);
             var face = new Rect(rectangle.X+.9, rectangle.Y+.6,
                 Math.Max(.1,rectangle.Width-1.8), Math.Max(.1,rectangle.Height-depth-1.4));
             PixelPlate.Fill(dc,face,fill,1.4);
             if (!contrast && !heldShortcut && face.Width > 7)
-                dc.DrawLine(new Pen(Lip[zone],1.2),new Point(face.Left+2.7,face.Top+1),
+                dc.DrawLine(new Pen(neutral ? MonoRim : Lip[zone],1.2),new Point(face.Left+2.7,face.Top+1),
                     new Point(face.Right-2.7,face.Top+1));
             if ((target != null || error || pressed) && rectangle.Width > 8 && rectangle.Height > 8)
             {

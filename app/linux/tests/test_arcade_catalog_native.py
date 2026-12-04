@@ -37,7 +37,7 @@ class ArcadeCatalog(TypingCycles):
         bounds = [card.compute_bounds(self.window)[1] for card in cards]
         assert len({rect.get_y() for rect in bounds}) == 1
         assert all(card.has_css_class("training-card") for card in cards)
-        assert all(90 <= rect.get_height() <= rect.get_width() for rect in bounds)
+        assert all(90 <= rect.get_height() < rect.get_width() for rect in bounds)
         assert all(rect.get_x() + rect.get_width() <= self.window.get_width() for rect in bounds)
         yield from self.landmark(f"arcade-course-{width}")
 

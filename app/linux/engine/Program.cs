@@ -623,7 +623,7 @@ internal sealed partial class PracticeService
             profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds,
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
-            profile.KeyboardProfile, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
+            profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
         };
     }
 
@@ -708,6 +708,7 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("typingVisualEffects", out var typingEffects)) current.TypingVisualEffects = typingEffects.GetBoolean();
             if (message.TryGetProperty("typingSounds", out var typingSounds)) current.TypingSounds = typingSounds.GetBoolean();
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
+            if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
             if (message.TryGetProperty("keyboardProfile", out var keyboardProfile))
             {
                 string value = keyboardProfile.GetString();

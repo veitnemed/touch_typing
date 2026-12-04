@@ -492,6 +492,10 @@ class KeyboardView(Gtk.Box):
         finger_map = finger_map or {}
         profile = profile or {}
         matebook = profile.get("keyboardProfile") == "matebook-d16"
+        if profile.get("monochromeKeyboard"):
+            self.add_css_class("monochrome")
+        else:
+            self.remove_css_class("monochrome")
         self.prepare_auxiliary(profile.get("keyboardAux", ()))
         held, targets = set(held), set(keys)
         activity = held | {miss}
@@ -509,12 +513,11 @@ class KeyboardView(Gtk.Box):
             same_key = ("F11", "Print") if key == "F11" and matebook else (key,)
             finger = next((finger_map[item] for item in (*same_key, aliases.get(key)) if item in finger_map),
                           cap.get("finger", ""))
-            color_class = f"finger-{finger}"
+            color_class = f"finger-{finger}" if isinstance(finger, int) and 0 <= finger <= 9 else "finger-unassigned"
             for style in cell.get_css_classes():
                 if style.startswith("finger-") and style != color_class:
                     cell.remove_css_class(style)
-            if color_class != "finger-":
-                cell.add_css_class(color_class)
+            cell.add_css_class(color_class)
             language = "ru" if layout == "RU" else "en"
             caption = cap[language]
             if "LShift" in held or "RShift" in held:
@@ -1013,6 +1016,8 @@ class Studio(Gtk.Application):
 
     def apply_reference_theme(self):
         light = self.library.get("lightTheme", False)
+        if self.mode == "settings" and getattr(self, "settings_theme_switch", None):
+            self.settings_theme_switch.set_active(light)
         if light:
             self.window.add_css_class("reference-light")
         else:
@@ -1207,9 +1212,27 @@ class Studio(Gtk.Application):
         self.page.add_css_class("studio-settings")
         back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
         self.page.append(catalog_heading("Настройки", back))
-        aids = box(gap=10)
-        aids.add_css_class("studio-settings-card")
-        aids.append(text("Подсказки в занятии", "journey-name"))
+        def section(title, glyph, tone):
+            group = box(Gtk.Orientation.VERTICAL, 8, "studio-settings-card")
+            badge = ReferenceGlyph(glyph, 23)
+            badge.add_css_class("settings-icon")
+            badge.add_css_class(tone)
+            group.append(add(row(9), badge, text(title, "journey-name")))
+            return group
+
+        def columns(left, right):
+            layout = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                                 min_children_per_line=1, max_children_per_line=2,
+                                 column_spacing=12, row_spacing=12)
+            layout.add_css_class("settings-columns")
+            for child in (left, right):
+                slot = Gtk.FlowBoxChild()
+                slot.set_focusable(False)
+                slot.set_child(child)
+                layout.append(slot)
+            return layout
+
+        aids = section("Подсказки в занятии", "hand", "settings-blue")
         table = Gtk.Grid(column_spacing=12, row_spacing=8)
         table.attach(text("Печать и клавиши", "journey-caption"), 1, 0, 1, 1)
         live_header = text("Live", "journey-caption")
@@ -1236,15 +1259,14 @@ class Studio(Gtk.Application):
                 self.save_typing_error_pause(seconds)
                 widget.set_selected(self.typing_error_pause_seconds())
         pause_seconds.connect("notify::selected", update_pause)
-        aids.append(add(row(10), expand(text("Усложнение после ошибки", "studio-field")), pause_seconds))
+        aids.append(add(box(gap=3), text("Усложнение после ошибки", "journey-caption"), pause_seconds))
 
-        hardware = box(gap=9)
-        hardware.add_css_class("studio-settings-card")
-        hardware.append(text("Клавиатура и Fn", "journey-name"))
+        hardware = section("Клавиатура", "count", "settings-purple")
         hardware_pickers = {}
         for key, label, labels, values in (
                 ("keyboardProfile", "Модель экранной клавиатуры", ("HUAWEI MateBook D 16", "Стандартная"), ("matebook-d16", "standard")),
-                ("fnMode", "Клавиши F1–F12", ("С Fn", "Без Fn"), ("hotkeys", "functions"))):
+                ("fnMode", "Верхний ряд F1–F12", ("Мультимедиа без Fn", "F1–F12 без Fn"), ("hotkeys", "functions")),
+                ("monochromeKeyboard", "Цвет клавиатуры", ("Цветные зоны", "Только нужные клавиши"), (False, True))):
             picker = bind_name(dropdown(labels), label)
             hardware_pickers[key] = picker
             picker.set_selected(int(self.library.get(key) == values[1]))
@@ -1260,17 +1282,17 @@ class Studio(Gtk.Application):
             picker.connect("notify::selected", update)
             hardware.append(add(box(gap=4), text(label, "journey-caption"), picker))
         hardware_pickers["fnMode"].set_sensitive(self.library.get("keyboardProfile") == "matebook-d16")
-        self.page.append(add(row(12), expand(aids), expand(hardware)))
-        effects = box(gap=8)
-        effects.add_css_class("studio-settings-card")
-        effects.append(text("Эффекты набора", "journey-name"))
+        self.page.append(columns(hardware, aids))
+        effects = section("Оформление и эффекты", "moon", "settings-rose")
+        options = box(gap=8)
+        self.settings_theme_switch = self.aid_setting("Светлая тема", "lightTheme", "lightTheme")
+        options.append(add(row(10), expand(text("Светлая тема", "studio-field")), self.settings_theme_switch))
         for label, key, fallback in (("Искры при наборе", "typingVisualEffects", True), ("Звук", "typingSounds", False)):
-            effects.append(add(row(10), expand(text(label, "studio-field")), self.aid_setting(label, key, key, fallback)))
+            options.append(add(row(10), expand(text(label, "studio-field")), self.aid_setting(label, key, key, fallback)))
         status = text("Предпросмотр", "journey-caption")
         status.set_xalign(.5)
         stage, preview = arcade_stage(status, bezel=True)
         stage.set_size_request(-1, 62)
-        effects.append(stage)
         controls = row(8)
         def sample(label, sound, steps):
             status.set_label(label)
@@ -1281,7 +1303,8 @@ class Studio(Gtk.Application):
             self.play_effect(sound)
         for label, sound, steps in (("Нажатие", "blip", 1), ("Ошибка", "boom", 0), ("Завершение", "fireworks", 12)):
             controls.append(button(label, lambda l=label, s=sound, n=steps: sample(l, s, n), "reference-quiet"))
-        self.page.append(add(effects, controls))
+        effects.append(columns(options, add(box(gap=6), stage, controls)))
+        self.page.append(effects)
         diagnostics = Gtk.Expander(label="Диагностика")
         check_status = text("", "reference-config-caption", wrap=True)
         check = button("Запустить автопроверку", lambda: self.run_checks(check, check_status), "reference-quiet")
@@ -1300,6 +1323,8 @@ class Studio(Gtk.Application):
             updated = self.call("settings", **{key: requested})
             if updated and not self.engine.storage_error:
                 self.library = updated
+                if key == "lightTheme":
+                    self.apply_reference_theme()
                 if key == "typingSounds" and not requested and self.playing_effect:
                     self.playing_effect.pause()
             else:
@@ -1521,7 +1546,6 @@ class Studio(Gtk.Application):
         if recorded := catalog.get("recordedMissions"):
             self.recorded_practice_button = self.recorded_practice_menu(recorded)
             actions.append(self.recorded_practice_button)
-        actions.append(button("Мой круг", lambda: self.navigate("circle"), "reference-config-button"))
         actions.append(self.live_environment_selector())
         actions.set_valign(Gtk.Align.CENTER)
         commands = catalog_heading("Практика без мыши", actions)
@@ -1563,8 +1587,15 @@ class Studio(Gtk.Application):
             controls.append(self.configure_live_card(module, title, available_missions))
             card_group.append(controls)
             column, line = index % 3, index // 3
-            width = 6 // min(3, len(classes) - line * 3)
-            modules.attach(card_group, column * width, line, width, 1)
+            modules.attach(card_group, column, line, 1, 1)
+        if classes:
+            circle = button("Мой круг", lambda: self.navigate("circle"), "reference-card", "training-card")
+            circle.set_child(self.card_face("Мой круг", text("Чередуйте задания из выбранных сред.", wrap=True),
+                                            self.card_glyph("infinity")))
+            bind_name(circle, "Мой круг")
+            self.circle_card = circle
+            circle.set_valign(Gtk.Align.START)
+            modules.attach(circle, len(classes) % 3, len(classes) // 3, 1, 1)
         modules.set_vexpand(False)
         board.append(modules)
         scene.set_child(board)
@@ -3583,9 +3614,9 @@ class Studio(Gtk.Application):
         self.guide.reflow(self.window.get_width() or self.window_size[0])
         self.pause_button.set_visible(False)
         self.finish_button.set_visible(False)
-        progress_space = add(box(gap=0), self.typing_progress)
-        timing = add(row(10), expand(progress_space), clock_row)
-        add(self.typing_hero, self.typing_tag, tape_frame, timing, self.typing_layout_hint, status_area,
+        heading = add(row(10), expand(self.typing_tag), clock_row)
+        self.typing_tag.set_xalign(0)
+        add(self.typing_hero, heading, tape_frame, self.typing_progress, self.typing_layout_hint, status_area,
             self.guide, self.typing_controls)
         self.page.append(self.typing_hero)
         self.guide.paint(self.library, self.layout)
@@ -3697,6 +3728,12 @@ class Studio(Gtk.Application):
 
     def typing_card_grid(self, items, columns, examples, specimens, group=None):
         grid = Gtk.Grid(column_homogeneous=True, column_spacing=12, row_spacing=12)
+        if len(items) < columns:
+            grid.attach(Gtk.Box(), columns - 1, 0, 1, 1)
+        if group and items:
+            language = self.typing_lessons[items[0][0]]["language"].lower()
+            fingers = {cap[field]: cap["finger"] for keys in self.library["keyboard"] for cap in keys
+                       for field in (language, language + "Shift") if len(cap.get(field, "")) == 1}
         for i, (mode, name) in enumerate(items):
             control = Gtk.Button()
             control.add_css_class("training-card")
@@ -3710,11 +3747,15 @@ class Studio(Gtk.Application):
                     for keys in lesson["keyGroups"]:
                         group_row = row(2)
                         for symbol in keys:
-                            group_row.append(shortcut_cap(symbol))
+                            cap = shortcut_cap(symbol)
+                            if symbol in fingers:
+                                cap.add_css_class("finger-" + str(fingers[symbol]))
+                            group_row.append(cap)
                         title.append(group_row)
                 else:
                     title = text(name, "training-card-title", wrap=True)
-                title.set_margin_end(22)
+                title.set_vexpand(True)
+                title.set_valign(Gtk.Align.CENTER)
                 accuracy.set_xalign(1)
                 accuracy.set_halign(Gtk.Align.END)
                 stats = add(row(7, "course-best"), seconds, expand(accuracy))

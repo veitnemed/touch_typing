@@ -7,6 +7,18 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
+        private static DockPanel CatalogCardFace(FrameworkElement header, FrameworkElement middle, FrameworkElement footer)
+        {
+            var face = new DockPanel();
+            DockPanel.SetDock(header, Dock.Top);
+            DockPanel.SetDock(footer, Dock.Bottom);
+            middle.VerticalAlignment = VerticalAlignment.Center;
+            face.Children.Add(header);
+            face.Children.Add(footer);
+            face.Children.Add(middle);
+            return face;
+        }
+
         private static Button ArcadeCard(Action action, bool selected = false)
         {
             var card = ReferenceButton(action, 8);
@@ -75,12 +87,13 @@ namespace TouchTypingStudio
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            rail.VerticalAlignment = main.VerticalAlignment = VerticalAlignment.Top;
+            rail.VerticalAlignment = main.VerticalAlignment = railWidth > 0 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
             grid.Children.Add(rail);
             grid.Children.Add(main);
             Action<bool> arrange = delegate(bool wide)
             {
-                first.Width = wide ? new GridLength(railWidth) : new GridLength(0);
+                var wideWidth = railWidth > 0 ? new GridLength(railWidth) : new GridLength(1, GridUnitType.Star);
+                first.Width = wide ? wideWidth : new GridLength(0);
                 Grid.SetColumnSpan(rail, wide ? 1 : 2);
                 Grid.SetColumn(main, wide ? 1 : 0);
                 Grid.SetColumnSpan(main, wide ? 1 : 2);

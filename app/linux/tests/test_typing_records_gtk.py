@@ -54,6 +54,8 @@ def run_window():
             drill = self.typing_rows["lesson:stamina-en-25"].get_child().get_first_child()
             assert drill.has_css_class("course-keys")
             assert [[cap.get_label() for cap in group] for group in drill] == [["d", "f"], ["j", "k"]]
+            assert all(cap.has_css_class(f"finger-{finger}") for finger, cap in
+                       zip((2, 3, 4, 5), (cap for group in drill for cap in group), strict=True))
             named = self.typing_rows["lesson:stamina-en-49"].get_child().get_first_child()
             assert named.get_label() == "Alphabet"
             self.capture_widget_png(out / "course-lesson-records.png")

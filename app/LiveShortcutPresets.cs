@@ -102,7 +102,6 @@ namespace TouchTypingStudio
             {
                 string id = preset.S("id"), title = preset.S("title");
                 var contents = Stack();
-                contents.Children.Add(ArcadeCardHeader(title, "keys"));
                 var details = LibraryNote(preset.S("description"));
                 if (details.Text.Length > 0) contents.Children.Add(details);
                 var sample = preset.Items("items").Where(item => item.B("available")).Select(item => DisplayLabGesture(item.S("keys")))
@@ -141,8 +140,7 @@ namespace TouchTypingStudio
                     };
                 }
                 actions.Children.Add(edit);
-                contents.Children.Add(actions);
-                var card = ArcadeCardPanel(contents);
+                var card = ArcadeCardPanel(CatalogCardFace(ArcadeCardHeader(title, "keys"), contents, actions));
                 card.Margin = new Thickness(0, 0, 9, 9);
                 grid.Children.Add(card);
             }

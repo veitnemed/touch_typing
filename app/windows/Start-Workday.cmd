@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0Nabirashka-2.3.0.exe" --windows
+start "" "%~dp0Nabirashka-2.4.0.exe" --windows

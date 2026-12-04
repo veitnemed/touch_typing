@@ -789,7 +789,10 @@ class PracticeTest(unittest.TestCase):
 
     def test_visual_and_hardware_settings_persist(self):
         self.assertTrue(self.library["showMistakeKey"])
-        saved = self.engine.call("settings", mistakeKeys=False, fnMode="functions", keyboardProfile="matebook-d16")
+        self.assertFalse(self.library["monochromeKeyboard"])
+        saved = self.engine.call("settings", mistakeKeys=False, fnMode="functions",
+                                 keyboardProfile="matebook-d16", monochromeKeyboard=True)
+        self.assertTrue(saved["monochromeKeyboard"])
         self.assertFalse(saved["showMistakeKey"])
         self.assertEqual(saved["fnMode"], "functions")
         self.assertEqual(saved["keyboardProfile"], "matebook-d16")
@@ -802,7 +805,9 @@ class PracticeTest(unittest.TestCase):
         try:
             restored = reopened.call("library")
             self.assertFalse(restored["showMistakeKey"])
+            self.assertTrue(restored["monochromeKeyboard"])
             self.assertEqual(restored["fnMode"], "functions")
+            self.assertFalse(reopened.call("settings", monochromeKeyboard=False)["monochromeKeyboard"])
         finally:
             reopened.close()
 

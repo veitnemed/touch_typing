@@ -597,7 +597,7 @@ namespace TouchTypingStudio
                 guideTargets, examMode ? Enumerable.Empty<string>() : state.Items("held").Select(key => key.Value()),
                 !examMode && library.B("showMistakeKey", true) && state.S("feedback") == "error" ? state.S("lastKey") : "",
                 !examMode && library.B("liveShowKeys"), !examMode && library.B("liveShowHands"), true,
-                library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"));
+                library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"), library.B("monochromeKeyboard"));
             AutomationProperties.SetItemType(labGuide, "Раскладка клавиатуры: " + exerciseLayout);
             labKeyAid.Opacity = library.B("liveShowKeys") ? 1 : .5;
             labHandAid.Opacity = library.B("liveShowHands") ? 1 : .5;

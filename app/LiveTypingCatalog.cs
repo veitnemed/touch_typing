@@ -192,7 +192,9 @@ namespace TouchTypingStudio
             var row = new TypingRow { Button = card, Mode = option.Value, Name = name,
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
-            var body = Stack();
+            var body = new Grid();
+            body.RowDefinitions.Add(new RowDefinition());
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var groups = lesson.Items("keyGroups").ToArray();
             FrameworkElement title;
             if (groups.Length > 0)
@@ -203,14 +205,18 @@ namespace TouchTypingStudio
                     var caps = Stack(true);
                     caps.Margin = new Thickness(0, 0, 5, 0);
                     foreach (char symbol in group.Value())
-                        caps.Children.Add(new ShortcutLessonKey(ShortcutKeycap.Key(symbol.ToString(), null)) {
-                            Width = 25, Height = 25, Margin = new Thickness(0, 0, 2, 0) });
+                    {
+                        var hint = TypingKeyboard.Hint(symbol, lesson.S("language") == "RU" ? Layout.Russian : Layout.English);
+                        var face = hint == null ? null : LiveKeyboard.Zone(hint.Cap.Finger);
+                        caps.Children.Add(new ShortcutLessonKey(ShortcutKeycap.Key(symbol.ToString(), null), face) {
+                            Width = 30, Height = 30, Margin = new Thickness(0, 0, 2, 0) });
+                    }
                     keyRow.Children.Add(caps);
                 }
                 title = keyRow;
             }
             else title = ReferenceLabel(name, 19, ReferenceText, true);
-            title.Margin = new Thickness(0, 0, 20, 0);
+            title.VerticalAlignment = VerticalAlignment.Center;
             body.Children.Add(title);
 
             var metrics = new Grid { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
@@ -229,6 +235,7 @@ namespace TouchTypingStudio
             row.Accuracy.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn(row.Accuracy, 1);
             metrics.Children.Add(row.Accuracy);
+            Grid.SetRow(metrics, 1);
             body.Children.Add(metrics);
             card.Content = body;
             int sourceId = lesson.I("sourceLessonId");

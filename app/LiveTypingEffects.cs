@@ -82,13 +82,23 @@ namespace TouchTypingStudio
         private FrameworkElement BuildTypingEffectsSettings()
         {
             var content = Stack();
-            content.Children.Add(ReferenceLabel("Эффекты набора", 19, ReferenceText, true));
+            content.Children.Add(ArcadeCardHeader("Оформление и эффекты", "moon", ReferenceAccent));
+            var options = Stack();
+            studioThemeCheck = SettingsSwitch("Светлая тема", LivePalette.IsLight);
+            AutomationProperties.SetAutomationId(studioThemeCheck, "StudioLightTheme");
+            RoutedEventHandler themeChanged = delegate
+            {
+                if ((studioThemeCheck.IsChecked == true) == LivePalette.IsLight) return;
+                ToggleStudioTheme();
+                studioThemeCheck.IsChecked = LivePalette.IsLight;
+            };
+            studioThemeCheck.Checked += themeChanged;
+            studioThemeCheck.Unchecked += themeChanged;
+            options.Children.Add(studioThemeCheck);
 
-            var toggles = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
             Func<string, string, bool, string, CheckBox> option = (text, id, enabled, setting) =>
             {
-                var check = new CheckBox { Content = text, IsChecked = enabled, Foreground = ReferenceText,
-                    Margin = new Thickness(0, 0, 20, 7) };
+                var check = SettingsSwitch(text, enabled);
                 AutomationProperties.SetAutomationId(check, id);
                 bool restoring = false;
                 RoutedEventHandler change = delegate
@@ -106,9 +116,9 @@ namespace TouchTypingStudio
                 check.Unchecked += change;
                 return check;
             };
-            toggles.Children.Add(option("Искры при наборе", "TypingEffectsVisual", TypingVisualEffectsEnabled, "typingVisualEffects"));
-            toggles.Children.Add(option("Звук", "TypingEffectsSound", TypingSoundsEnabled, "typingSounds"));
-            content.Children.Add(toggles);
+            options.Children.Add(option("Искры при наборе", "TypingEffectsVisual", TypingVisualEffectsEnabled, "typingVisualEffects"));
+            options.Children.Add(option("Звук", "TypingEffectsSound", TypingSoundsEnabled, "typingSounds"));
+            var preview = Stack();
 
             var status = ReferenceLabel("Предпросмотр", 17, ReferenceText, true);
             status.HorizontalAlignment = HorizontalAlignment.Center;
@@ -119,7 +129,7 @@ namespace TouchTypingStudio
             var pulse = new LiveArcadePulse();
             stage.Children.Add(pulse);
             stage.Children.Add(status);
-            content.Children.Add(new Border { Background = ReferenceField, BorderBrush = ReferenceEdge,
+            preview.Children.Add(new Border { Background = ReferenceField, BorderBrush = ReferenceEdge,
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = stage });
             int done = 0, errors = 0;
             pulse.Refresh(done, errors, 0, false, false);
@@ -141,8 +151,11 @@ namespace TouchTypingStudio
             sampleButton("Нажатие", "Hit", "blip", 1);
             sampleButton("Ошибка", "Miss", "boom", 0);
             sampleButton("Завершение", "Finish", "fireworks", 12);
-            content.Children.Add(samples);
-            var panel = ReferenceLessonPanel(content, new Thickness(19, 15, 19, 17), 11);
+            preview.Children.Add(samples);
+            var columns = ResponsiveColumns(options, preview, 620, 0);
+            columns.Margin = new Thickness(0, 9, 0, 0);
+            content.Children.Add(columns);
+            var panel = ArcadeCardPanel(content);
             panel.Margin = new Thickness(0, 12, 0, 0);
             return panel;
         }

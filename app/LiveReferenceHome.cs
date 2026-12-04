@@ -213,13 +213,8 @@ namespace TouchTypingStudio
             pageContent.Children.Add(hero);
             var setup = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 12) };
             var profile = BuildDesktopProfileChoice(delegate { center.Content = BuildReferenceHome(); });
-            profile.Margin = new Thickness(0, 0, 18, 3);
+            profile.Margin = new Thickness(0, 0, 0, 3);
             setup.Children.Add(profile);
-            var circle = ActionButton(CirclePage, delegate { ShowPage(CirclePage); });
-            circle.VerticalAlignment = VerticalAlignment.Center;
-            circle.Margin = new Thickness(0, 0, 0, 3);
-            AutomationProperties.SetAutomationId(circle, "OpenPersonalCircle");
-            setup.Children.Add(circle);
             pageContent.Children.Add(setup);
 
             var recorded = catalog.Items("recordedMissions").ToArray();
@@ -336,6 +331,16 @@ namespace TouchTypingStudio
 
             if (cards.Count > 0)
             {
+                var circle = ArcadeCard(delegate { ShowPage(CirclePage); });
+                var circleDetail = ReferenceLabel("Чередуйте задания из выбранных сред.", 14, ReferenceMuted, false);
+                var circleBody = Stack();
+                circleBody.Children.Add(ArcadeCardHeader(CirclePage, "circle"));
+                circleDetail.Margin = new Thickness(0, 10, 0, 0);
+                circleBody.Children.Add(circleDetail);
+                circle.Content = circleBody;
+                AutomationProperties.SetName(circle, CirclePage);
+                AutomationProperties.SetAutomationId(circle, "OpenPersonalCircle");
+                cards.Add(circle);
                 Action<int, bool> arrange = delegate(int columns, bool compact)
                 {
                     foreach (var card in cards)
@@ -353,7 +358,8 @@ namespace TouchTypingStudio
                     {
                         var card = cards[i];
                         int col = i % columns, row = i / columns;
-                        card.Margin = new Thickness(0, 0, col == columns - 1 ? 0 : compact ? 12 : 18, compact ? 10 : 18);
+                        double gap = compact ? 6 : 9;
+                        card.Margin = new Thickness(gap, 0, gap, gap * 2);
                         Grid.SetColumn(card, col);
                         Grid.SetRow(card, row);
                         grid.Children.Add(card);
@@ -407,11 +413,9 @@ namespace TouchTypingStudio
         private Button BuildReferenceCard(Data course, Data example, int percent, int completed, int total, bool selected, out Action<bool> applyDensity)
         {
             string app = course.S("id"), title = course.S("title"), summary = course.S("description");
-            var body = Stack();
             var heading = ArcadeCardHeader(title, app);
             heading.Margin = new Thickness(0, 0, 30, 0);
-            body.Children.Add(heading);
-            var description = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            var description = new WrapPanel();
             if (example != null)
             {
                 var gesture = ReferenceLabel(DisplayLabGesture(example.S("keys")), 12, ReferenceText, false);
@@ -419,13 +423,14 @@ namespace TouchTypingStudio
                 var key = new Border { Child = gesture, CornerRadius = new CornerRadius(3), Background = ReferenceField,
                     BorderBrush = ReferenceEdge, BorderThickness = new Thickness(1), Padding = new Thickness(5, 2, 5, 2),
                     VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
+                key.HorizontalAlignment = HorizontalAlignment.Left;
                 description.Children.Add(key);
             }
             var action = Label(example == null ? summary : example.S("title"), 13, ReferenceMuted);
             action.VerticalAlignment = VerticalAlignment.Center;
+            action.TextWrapping = TextWrapping.Wrap;
             description.Children.Add(action);
             description.Margin = new Thickness(0, 7, 0, 0);
-            body.Children.Add(description);
 
             var footer = Stack();
             var progress = Label(completed > 0 ? "Освоено " + completed + " из " + total : PresetCount(total), 12, ReferenceMuted);
@@ -433,7 +438,6 @@ namespace TouchTypingStudio
             footer.Children.Add(progress);
             var meter = new LiveArcadeRail { Progress = percent / 100.0, Visibility = percent > 0 ? Visibility.Visible : Visibility.Collapsed };
             footer.Children.Add(meter);
-            body.Children.Add(ArcadeCardFooter(footer));
 
             var button = ArcadeCard(delegate { LaunchLiveCard(app); }, selected);
             applyDensity = delegate(bool compact)
@@ -441,7 +445,7 @@ namespace TouchTypingStudio
                 button.Padding = compact ? new Thickness(12, 9, 12, 9) : new Thickness(14, 12, 14, 12);
                 meter.Height = compact ? 4 : 6;
             };
-            button.Content = body;
+            button.Content = CatalogCardFace(heading, description, footer);
             AutomationProperties.SetName(button, title + ". " + summary + " Прогресс: " + percent + "%.");
             AutomationProperties.SetAutomationId(button, "HomeClass-" + app);
             button.ToolTip = "Подтверждено сочетаний в текущей раскладке: " + completed + " из " + total +
@@ -527,6 +531,8 @@ namespace TouchTypingStudio
 
             switch (icon)
             {
+                case "circle":
+                    stroke("M 38,17 A 16,16 0 0 0 10,15 L 7,22 M 7,11 V 22 H 18 M 10,31 A 16,16 0 0 0 38,33 L 41,26 M 30,26 H 41 V 37", ReferenceAccent, 3.5); break;
                 case "brand":
                     stroke("M 15,13 L 5,24 15,34 M 33,13 L 43,24 33,34 M 29,9 L 19,39", white, 5.3); break;
                 case "broadcast":

@@ -44,7 +44,7 @@ class PersonalCircleWindow(TypingCycles):
         self.save_shortcut()
         assert self.edit_id.startswith("own/")
         yield from self.chord("Alt+1")
-        circle = self.find_button(self.reference_catalog, "Мой круг")
+        circle = self.circle_card
         assert circle is not None
         yield from self.activate_button(circle)
         assert self.mode == "circle"

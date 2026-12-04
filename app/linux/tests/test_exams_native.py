@@ -157,7 +157,7 @@ class ExamWindow(JourneyWindow):
         self.return_live_catalog()
 
         self.focus_window()
-        circle = self.find_button(self.reference_catalog, "Мой круг")
+        circle = self.circle_card
         assert circle is not None
         yield from self.activate_button(circle)
         assert self.mode == "circle"

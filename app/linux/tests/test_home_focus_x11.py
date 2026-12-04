@@ -92,6 +92,12 @@ def exercise_header_focus(self):
         assert self.mode == 'settings'
 
     yield from open_settings()
+    theme_switch = self.aid_controls['lightTheme']
+    for light in (True, False):
+        theme_switch.grab_focus()
+        yield from self.chord('Space')
+        assert self.window.has_css_class('reference-light') == light
+        assert self.call('library')['lightTheme'] == light
     control = self.aid_controls['liveKeys']
     before = control.get_active()
     control.grab_focus()

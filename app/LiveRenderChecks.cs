@@ -92,6 +92,20 @@ namespace TouchTypingStudio
                     if ((left > 40) != (ctrl == "LCtrl") || (right > 40) != (ctrl == "RCtrl"))
                         throw new InvalidOperationException("Held-key face is missing or on the wrong side: " + ctrl);
                 }
+                foreach (string model in new[] { "standard", "matebook-d16" })
+                {
+                    chordBoard.Update(library.Items("keyboard"), "EN", new[] { target }, new[] { "RCtrl" },
+                        "", true, false, true, model, "hotkeys", true);
+                    var mono = DrawView(directory, "keyboard-mono-" + model, chordBoard, new Size(1000, 260), 96);
+                    if (MatchingPixels(mono, 55, 55, 55) < 5000 || MatchingPixels(mono, 248, 135, 197) < 35 ||
+                        MatchingPixels(mono, 97, 108, 124) < 30 || MatchingPixels(mono, 117, 230, 231) != 0)
+                        throw new InvalidOperationException("Monochrome keyboard must show only the requested zone and a grey held key.");
+                    chordBoard.Update(library.Items("keyboard"), "EN", new Data[0], new string[0],
+                        "", true, false, true, model, "hotkeys", true);
+                    var hidden = DrawView(directory, "keyboard-mono-hidden-" + model, chordBoard, new Size(1000, 260), 96);
+                    if (MatchingPixels(hidden, 248, 135, 197) != 0 || MatchingPixels(hidden, 97, 108, 124) != 0)
+                        throw new InvalidOperationException("A hidden guide must clear the previous highlight and the held key.");
+                }
                 LivePalette.SetLight(true);
 
                 foreach (string app in new[] { "ubuntu", "windows", "chrome", "code", "terminal" })

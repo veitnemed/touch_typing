@@ -97,12 +97,12 @@ namespace TouchTypingStudio
             return Ink;
         }
 
-        internal void DrawFace(DrawingContext dc, Rect box, bool error)
+        internal void DrawFace(DrawingContext dc, Rect box, bool error, Brush courseFace = null)
         {
             bool high = SystemParameters.HighContrast;
             Brush outline = high ? SystemColors.WindowTextBrush : Rim;
             Brush face = high ? (error ? SystemColors.HighlightBrush : SystemColors.WindowBrush) :
-                side < 0 ? LeftFace : side > 0 ? RightFace : PlainFace;
+                courseFace ?? (side < 0 ? LeftFace : side > 0 ? RightFace : PlainFace);
             double step = box.Height >= 30 ? 3 : 1.5, depth = box.Height >= 30 ? 4 : 2;
             PixelPlate.Fill(dc, box, outline, step);
             var top = new Rect(box.X, box.Y, box.Width, box.Height - depth);
@@ -120,7 +120,8 @@ namespace TouchTypingStudio
     internal sealed class ShortcutLessonKey : FrameworkElement
     {
         private readonly ShortcutKeycap key;
-        internal ShortcutLessonKey(ShortcutKeycap key) { this.key = key; }
+        private readonly Brush face;
+        internal ShortcutLessonKey(ShortcutKeycap key, Brush face = null) { this.key = key; this.face = face; }
 
         private FormattedText Text()
         {
@@ -133,7 +134,7 @@ namespace TouchTypingStudio
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 4 || ActualHeight < 4) return;
-            key.DrawFace(dc, new Rect(RenderSize), false);
+            key.DrawFace(dc, new Rect(RenderSize), false, face);
             var text = Text();
             dc.DrawText(text, new Point((ActualWidth - text.WidthIncludingTrailingWhitespace) / 2, (ActualHeight - text.Height) / 2 - 1));
         }

@@ -828,7 +828,7 @@ namespace TouchTypingStudio
             timerWaitingHint.Margin = new Thickness(0, 0, 10, 0);
             timerWaitingHint.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAutomationId(timerWaitingHint, "PracticeWaitingForInput");
-            clockRow.Children.Add(timerWaitingHint);
+            if (!typing) clockRow.Children.Add(timerWaitingHint);
             clockRow.Children.Add(timerLabel);
             typingCounter = Label("", 15, ReferenceText, true);
             typingCounter.Margin = new Thickness(10, 0, 0, 0);
@@ -865,15 +865,23 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(titleLabel, page == TypingPage ? "TypingLayoutLabel" : "ShortcutInstruction");
             titleLabel.TextTrimming = TextTrimming.CharacterEllipsis;
             titleLabel.TextWrapping = TextWrapping.NoWrap;
+            if (typing)
+            {
+                DockPanel.SetDock(clockRow, Dock.Right);
+                toolbar.Children.Add(clockRow);
+            }
             toolbar.Children.Add(titleLabel);
             topRows.Children.Add(toolbar);
             tape = new FocusTape { Margin = new Thickness(0, 3, 0, 6), Accent = LiveArcadeStyle.Violet, TypingRibbon = typing };
             AutomationProperties.SetAutomationId(tape, page == TypingPage ? "TypingTape" : "ShortcutTape");
             tape.Keycaps = page == HotkeysPage;
             topRows.Children.Add(tape);
-            var details = new DockPanel { Margin = new Thickness(0, typing ? 6 : 5, 4, typing ? 8 : 5) };
-            DockPanel.SetDock(clockRow, Dock.Right);
-            details.Children.Add(clockRow);
+            var details = new DockPanel { Margin = new Thickness(0, typing ? 6 : 5, typing ? 0 : 4, typing ? 8 : 5) };
+            if (!typing)
+            {
+                DockPanel.SetDock(clockRow, Dock.Right);
+                details.Children.Add(clockRow);
+            }
             typingLayoutCue = Label("", 15, ReferenceAccent, true);
             typingLayoutCue.TextWrapping = TextWrapping.NoWrap;
             typingLayoutCue.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -883,7 +891,7 @@ namespace TouchTypingStudio
                 Background = typing ? LivePalette.Paint("#332448", "#E0D6F2") : ReferenceField,
                 Foreground = typing ? PracticeWhite : ReferenceAccent, BorderThickness = new Thickness(0),
                 Template = ReferenceProgressTemplate(), VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(typing ? 69 : 0, 0, typing ? 24 : 20, 0) };
+                Margin = new Thickness(0, 0, typing ? 0 : 20, 0) };
             if (page == TypingPage) AutomationProperties.SetAutomationId(lessonProgress, "TypingSessionBar");
             details.Children.Add(lessonProgress);
             topRows.Children.Add(details);
@@ -1059,7 +1067,10 @@ namespace TouchTypingStudio
         {
             int elapsed = state.I("seconds");
             timerLabel.Text = (elapsed / 60).ToString("00") + ":" + (elapsed % 60).ToString("00");
-            timerWaitingHint.Visibility = state.B("waitingForInput") && !paused ? Visibility.Visible : Visibility.Collapsed;
+            bool waiting = state.B("waitingForInput") && !paused;
+            timerWaitingHint.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
+            timerLabel.ToolTip = waiting ? WaitingForInputHint : "Активное время";
+            AutomationProperties.SetHelpText(timerLabel, (string)timerLabel.ToolTip);
         }
 
         private bool LayoutStep
@@ -1225,7 +1236,7 @@ namespace TouchTypingStudio
             keyboard.Update(library.Items("keyboard"), state.S("wantedLayout", CurrentLayout()), targets,
                 state.Items("held").Select(item => item.Value()), showKeys && library.B("showMistakeKey", true) ? lastMissedKey : "",
                 showKeys, showHands, state.B("typedActions"),
-                library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"));
+                library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"), library.B("monochromeKeyboard"));
         }
 
         private void PaintLive()
@@ -1286,7 +1297,7 @@ namespace TouchTypingStudio
             keyboard.Update(library.Items("keyboard"), "EN", keys, paused ? Enumerable.Empty<string>() : heldKeys,
                 library.B("showMistakeKey", true) ? state.S("mistakeKey") : "",
                 library.B("showKeys", true), library.B("showHands", true), true,
-                library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"));
+                library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"), library.B("monochromeKeyboard"));
             keyHints.Text = LayoutStep ? "Проверка по символу с физической клавиши A" : "";
         }
 

@@ -89,36 +89,28 @@ namespace TouchTypingStudio
         private FrameworkElement BuildStudioSettings()
         {
             var panel = Stack();
-            panel.MaxWidth = 560;
-            panel.Margin = new Thickness(24, 21, 24, 24);
+            panel.MaxWidth = 1440;
+            panel.Margin = new Thickness(28, 17, 28, 24);
             panel.Children.Add(TerminalHeading("Настройки"));
             var fields = Stack();
-            studioThemeCheck = new CheckBox { Content = "Светлая тема", IsChecked = LivePalette.IsLight,
-                Foreground = ReferenceText, Margin = new Thickness(0, 0, 0, 13) };
-            studioThemeCheck.Click += delegate
-            {
-                ToggleStudioTheme();
-                studioThemeCheck.IsChecked = LivePalette.IsLight;
-            };
-            AutomationProperties.SetAutomationId(studioThemeCheck, "StudioLightTheme");
-            fields.Children.Add(studioThemeCheck);
-            var pauseSeconds = LiveSelect("Усложнение после ошибки", "StudioTypingErrorPause",
-                Enumerable.Range(0, TypingErrorPauseMax + 1).Select(seconds => seconds == 0 ? "Выключено" : seconds + " с").ToArray(),
-                TypingErrorPauseSeconds);
-            ConfigureField(fields, "Усложнение после ошибки", pauseSeconds);
-            pauseSeconds.SelectionChanged += delegate
-            {
-                if (pauseSeconds.SelectedIndex < 0 || pauseSeconds.SelectedIndex == TypingErrorPauseSeconds) return;
-                SaveTypingErrorPause(pauseSeconds.SelectedIndex);
-                pauseSeconds.SelectedIndex = TypingErrorPauseSeconds;
-            };
+            fields.Children.Add(ArcadeCardHeader("Клавиатура", "keyboard-aid", LivePalette.Paint("#C9A6FF", "#63449B")));
             var keyboardProfile = LiveSelect("Модель экранной клавиатуры", "LiveHardwareKeyboard", new[] { "HUAWEI MateBook D 16", "Стандартная" },
                 library.S("keyboardProfile") == "standard" ? 1 : 0);
             var fn = LiveSelect("Режим Fn", "LiveHardwareFn", new[] { "Мультимедиа без Fn", "F1–F12 без Fn" },
                 library.S("fnMode") == "functions" ? 1 : 0);
             fn.IsEnabled = keyboardProfile.SelectedIndex == 0;
             ConfigureField(fields, "Модель экранной клавиатуры", keyboardProfile);
-            ConfigureField(fields, "Fn", fn);
+            ConfigureField(fields, "Верхний ряд F1–F12", fn);
+            var palette = LiveSelect("Цвет клавиатуры", "LiveKeyboardPalette",
+                new[] { "Цветные зоны", "Только нужные клавиши" }, library.B("monochromeKeyboard") ? 1 : 0);
+            ConfigureField(fields, "Цвет клавиатуры", palette);
+            palette.SelectionChanged += delegate
+            {
+                if (palette.SelectedIndex < 0 || (palette.SelectedIndex == 1) == library.B("monochromeKeyboard")) return;
+                var saved = Request("settings", "monochromeKeyboard", palette.SelectedIndex == 1);
+                if (saved.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = saved;
+                palette.SelectedIndex = library.B("monochromeKeyboard") ? 1 : 0;
+            };
             keyboardProfile.SelectionChanged += delegate {
                 if (keyboardProfile.SelectedIndex < 0) return;
                 string selected = keyboardProfile.SelectedIndex == 1 ? "standard" : "matebook-d16";
@@ -127,12 +119,112 @@ namespace TouchTypingStudio
                 fn.IsEnabled = keyboardProfile.SelectedIndex == 0;
             };
             fn.SelectionChanged += delegate { SaveLiveOption("fnMode", fn.SelectedIndex == 1 ? "functions" : "hotkeys"); };
-            var card = ArcadeCardPanel(fields);
-            card.Padding = new Thickness(19, 15, 19, 17);
-            card.Margin = new Thickness(0, 13, 0, 0);
-            panel.Children.Add(card);
+            var aids = Stack();
+            aids.Children.Add(ArcadeCardHeader("Подсказки в занятии", "hand-aid", LivePalette.Paint("#81C6F8", "#265B86")));
+            var table = new Grid { Margin = new Thickness(0, 8, 0, 6) };
+            table.ColumnDefinitions.Add(new ColumnDefinition());
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (int i = 0; i < 3; i++) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Action<FrameworkElement, int, int> cell = (item, row, column) =>
+            {
+                Grid.SetRow(item, row);
+                Grid.SetColumn(item, column);
+                item.VerticalAlignment = VerticalAlignment.Center;
+                item.Margin = new Thickness(0, 2, 10, 2);
+                table.Children.Add(item);
+            };
+            cell(ReferenceLabel("Печать и сочетания", 12, ReferenceMuted, false), 0, 1);
+            cell(ReferenceLabel("Live", 12, ReferenceMuted, false), 0, 2);
+            cell(ReferenceLabel("Клавиатура", 14, ReferenceText, false), 1, 0);
+            cell(ReferenceLabel("Руки", 14, ReferenceText, false), 2, 0);
+            cell(SettingsAid("Клавиатура в печати и сочетаниях", "keys", "showKeys", true), 1, 1);
+            cell(SettingsAid("Клавиатура в Live", "liveKeys", "liveShowKeys", false), 1, 2);
+            cell(SettingsAid("Руки в печати и сочетаниях", "hands", "showHands", true), 2, 1);
+            cell(SettingsAid("Руки в Live", "liveHands", "liveShowHands", false), 2, 2);
+            aids.Children.Add(table);
+            var mistake = SettingsAid("Подсвечивать неверную клавишу", "mistakeKeys", "showMistakeKey", true);
+            mistake.Content = "Подсвечивать неверную клавишу";
+            mistake.HorizontalAlignment = HorizontalAlignment.Left;
+            aids.Children.Add(mistake);
+            var pauseSeconds = LiveSelect("Усложнение после ошибки", "StudioTypingErrorPause",
+                Enumerable.Range(0, TypingErrorPauseMax + 1).Select(seconds => seconds == 0 ? "Выключено" : seconds + " с").ToArray(),
+                TypingErrorPauseSeconds);
+            ConfigureField(aids, "Усложнение после ошибки", pauseSeconds);
+            pauseSeconds.SelectionChanged += delegate
+            {
+                if (pauseSeconds.SelectedIndex < 0 || pauseSeconds.SelectedIndex == TypingErrorPauseSeconds) return;
+                SaveTypingErrorPause(pauseSeconds.SelectedIndex);
+                pauseSeconds.SelectedIndex = TypingErrorPauseSeconds;
+            };
+            var top = ResponsiveColumns(ArcadeCardPanel(fields), ArcadeCardPanel(aids), 690, 0);
+            top.Margin = new Thickness(0, 12, 0, 0);
+            panel.Children.Add(top);
             panel.Children.Add(BuildTypingEffectsSettings());
             return Scroll(panel);
+        }
+
+        private CheckBox SettingsAid(string name, string key, string property, bool fallback)
+        {
+            var check = SettingsSwitch(null, library.B(property, fallback));
+            check.HorizontalAlignment = HorizontalAlignment.Center;
+            AutomationProperties.SetName(check, name);
+            AutomationProperties.SetAutomationId(check, "StudioAid-" + key);
+            RoutedEventHandler change = delegate
+            {
+                if ((check.IsChecked == true) == library.B(property, fallback)) return;
+                var updated = Request("settings", key, check.IsChecked == true);
+                if (updated.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = updated;
+                check.IsChecked = library.B(property, fallback);
+            };
+            check.Checked += change;
+            check.Unchecked += change;
+            return check;
+        }
+
+        private static CheckBox SettingsSwitch(string caption, bool enabled)
+        {
+            var check = new CheckBox { Content = caption, IsChecked = enabled, Foreground = ReferenceText,
+                FontFamily = LiveUiFont.Sans, FontSize = 14, MinHeight = 25, HorizontalAlignment = HorizontalAlignment.Left };
+            var template = new ControlTemplate(typeof(CheckBox));
+            var layout = new FrameworkElementFactory(typeof(StackPanel));
+            layout.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            layout.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+            var track = new FrameworkElementFactory(typeof(Border), "Track");
+            track.SetValue(FrameworkElement.WidthProperty, 33d);
+            track.SetValue(FrameworkElement.HeightProperty, 19d);
+            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            track.SetValue(Border.BackgroundProperty, ReferenceField);
+            track.SetValue(Border.BorderBrushProperty, ReferenceMuted);
+            track.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            track.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            var thumb = new FrameworkElementFactory(typeof(Border), "Thumb");
+            thumb.SetValue(FrameworkElement.WidthProperty, 11d);
+            thumb.SetValue(FrameworkElement.HeightProperty, 11d);
+            thumb.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 0, 3, 0));
+            thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+            thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            thumb.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            thumb.SetValue(Border.BackgroundProperty, ReferenceMuted);
+            track.AppendChild(thumb);
+            layout.AppendChild(track);
+            var label = new FrameworkElementFactory(typeof(ContentPresenter));
+            label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            label.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+            layout.AppendChild(label);
+            template.VisualTree = layout;
+            var on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+            on.Setters.Add(new Setter(Border.BackgroundProperty, PrimaryFill, "Track"));
+            on.Setters.Add(new Setter(Border.BorderBrushProperty, PrimaryFill, "Track"));
+            on.Setters.Add(new Setter(Border.BackgroundProperty, PrimaryInk, "Thumb"));
+            on.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right, "Thumb"));
+            template.Triggers.Add(on);
+            var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, ReferenceText, "Track"));
+            focus.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(2), "Track"));
+            template.Triggers.Add(focus);
+            check.Template = template;
+            return check;
         }
     }
 }
