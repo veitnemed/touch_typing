@@ -154,6 +154,34 @@ namespace TouchTypingStudio
             finally { LivePalette.SetLight(false); }
         }
 
+        private static void CheckPaintCanvas(string directory)
+        {
+            foreach (bool light in new[] { false, true })
+            {
+                var paint = new TypingPaintCanvas();
+                paint.Configure(true, light, false);
+                paint.Exclude(new[] { new Rect(180, 90, 360, 140) });
+                for (int i = 0; i < 40; i++) paint.Stamp();
+                var image = DrawView(directory, "paint-masked-" + light, paint, new Size(720, 480), 96);
+                int visible = 0;
+                for (int y = 0; y < 480; y++)
+                    for (int x = 0; x < 720; x++)
+                    {
+                        int alpha = image[(y * 720 + x) * 4 + 3];
+                        if (alpha > 0) visible++;
+                        if (x > 181 && x < 539 && y > 91 && y < 229 && alpha != 0)
+                            throw new InvalidOperationException("Paint must leave text and controls completely clear.");
+                    }
+                if (visible < 500) throw new InvalidOperationException("Paint stamps must leave a visible background in both themes.");
+                string status = System.Windows.Automation.AutomationProperties.GetItemStatus(paint);
+                if (!status.StartsWith("Следов: 40 ") || int.Parse(status.Substring(status.LastIndexOf(' ') + 1)) > 7)
+                    throw new InvalidOperationException("Paint must bound its live marks while retaining accumulated strokes.");
+                paint.Configure(false, light, false);
+                var empty = DrawView(directory, "paint-cleared-" + light, paint, new Size(720, 480), 96);
+                if (empty.Any(value => value != 0)) throw new InvalidOperationException("Disabling paint must clear the old raster and all live marks.");
+            }
+        }
+
         private static int MatchingPixels(byte[] pixels, int r, int g, int b)
         {
             int count = 0;
@@ -294,6 +322,7 @@ namespace TouchTypingStudio
                 CheckEditorNewlineSelection(directory);
                 CheckEditorDpiRenders(directory);
                 CheckTrueTypeRibbon(directory);
+                CheckPaintCanvas(directory);
                 using (var engine = new PracticeEngineClient(executable, true))
                     CheckLightAppearance(engine, directory);
                 using (var engine = new PracticeEngineClient(executable, true))

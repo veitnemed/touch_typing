@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -305,6 +306,54 @@ internal static partial class LiveUiSmoke
 
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
+    private static void CheckPaintExperiment()
+    {
+        Chord("Alt+2");
+        Invoke("TypingCatalog-free");
+        RevealTypingCatalogItem("TypingTrueType-English");
+        Invoke("TypingTrueType-English");
+        Until(delegate { return Visible("TypingPaintToggle"); }, "paint experiment is available in the active lesson");
+        Check(Find("TypingPaintToggle").Current.ItemStatus == "Выключено" && !Visible("TypingPaintCanvas"),
+            "paint is off by default and creates no background layer");
+        string initialCount = Name("TypingCount");
+        Find("TypingPaintToggle").SetFocus();
+        Key("Space");
+        Until(delegate { return Visible("TypingPaintCanvas"); }, "the learner enables the paint layer with a keyboard");
+        Check(Name("TypingCount") == initialCount && Find("TypingTape").Current.ItemStatus == "",
+            "keyboard activation of paint does not enter a space or create an error");
+        CaptureReferenceFrame("ordinary-wpf-paint-before");
+        for (int i = 0; i < 24; i++) Send(Character(Name("TypingTape")[0]));
+        Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 24 "); }, "each actual typed symbol leaves one paint mark");
+        string status = Find("TypingPaintCanvas").Current.ItemStatus;
+        int moving = int.Parse(Regex.Match(status, @"В движении: (\d+)").Groups[1].Value);
+        Check(moving <= 7, "paint has a bounded number of moving marks");
+        Wait(1300);
+        Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"), "all paint marks settle into a fixed background raster");
+        CaptureReferenceFrame("ordinary-wpf-paint-settled");
+        Key("Esc");
+        Until(delegate { return Visible("PracticePauseTitle"); }, "paint lesson pauses normally");
+        status = Find("TypingPaintCanvas").Current.ItemStatus;
+        Key("A");
+        Wait(300);
+        Check(Find("TypingPaintCanvas").Current.ItemStatus == status, "paused input leaves the background paint unchanged");
+        Key("Space");
+        Until(delegate { return !Visible("PracticePauseTitle"); }, "paint lesson resumes");
+        char expected = Name("TypingTape")[0];
+        Send(Character(expected == 'x' ? 'q' : 'x'));
+        Until(delegate { return Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "); }, "paint coexists with True Type correction");
+        Wait(750);
+        CaptureReferenceFrame("ordinary-wpf-paint-error");
+        Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1", "paint preserves the independent red error alarm");
+        Invoke("TypingPaintToggle");
+        Until(delegate { return !Visible("TypingPaintCanvas") && Find("TypingPaintToggle").Current.ItemStatus == "Выключено"; },
+            "disabling paint immediately clears its layer without losing the lesson");
+        Check(Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "), "paint controls preserve pending corrections");
+        Key("Backspace");
+        Send(Character(expected));
+        Invoke("PracticeStop");
+        Until(delegate { return Visible("TypingCatalog-free"); }, "paint returns through the ordinary source catalog");
     }
 
     private static void CheckLockedShell()
@@ -1336,6 +1385,7 @@ internal static partial class LiveUiSmoke
             if (hasLockedShell) CheckLockedShell();
             else if (hasTypingThemes) CheckTypingThemePolicy();
             if (hasTrueType) CheckTrueTypeLesson();
+            if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes);
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");

@@ -964,6 +964,12 @@ namespace TouchTypingStudio
                 aids.Children.Add(button);
             if (typing && !data.B("isExam") && !data.B("trueType")) aids.Children.Add(BuildTypingErrorPauseControl());
             if (!data.B("isExam")) bottomRows.Children.Add(aids);
+            typingPaintControl = null;
+            if (typing && !data.B("isExam"))
+            {
+                typingPaintControl = BuildTypingPaintControl();
+                aids.Children.Add(typingPaintControl);
+            }
             if (typing) bottomRows.Children.Add(operations);
             keyHints = Label("", 12, Dim);
             keyHints.TextAlignment = TextAlignment.Center;
@@ -971,6 +977,8 @@ namespace TouchTypingStudio
             bottomRows.Children.Add(keyHints);
             practiceBody = root;
             practiceSurface = new Grid { Background = Brushes.Transparent };
+            typingPaint = typing ? new TypingPaintCanvas() : null;
+            if (typingPaint != null) practiceSurface.Children.Add(typingPaint);
             var frame = new Grid { MaxWidth = 1670, Margin = new Thickness(10, 4, 10, 4) };
             practicePulse = new LiveArcadePulse { BackdropField = true, ComicChords = page == HotkeysPage };
             frame.Children.Add(practicePulse);
@@ -1193,6 +1201,8 @@ namespace TouchTypingStudio
                 typingCounter.ToolTip = scope;
                 AutomationProperties.SetHelpText(typingCounter, scope);
             }
+            RefreshTypingPaint();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshTypingPaint));
             LiveArcadeStyle.ApplyProgress(lessonProgress);
             if (trueType) lessonProgress.Foreground = accent;
         }
@@ -1470,6 +1480,9 @@ namespace TouchTypingStudio
             typingRecoveryAnchor = null;
             DismissDurationPicker();
             practicePulse = practiceAlarm = null;
+            if (typingPaint != null) typingPaint.Configure(false, LivePalette.IsLight, false);
+            typingPaint = null;
+            typingPaintControl = null;
             practiceBody = null;
             practiceSurface = null;
             pressed.Clear();
@@ -1787,6 +1800,13 @@ namespace TouchTypingStudio
             }
             string key = PhysicalKey(input);
             if (practicePause != null) { HandlePracticePauseKey(e, input, key); return; }
+            if (typingPaintControl != null && Keyboard.FocusedElement == typingPaintControl &&
+                Keyboard.Modifiers == ModifierKeys.None && (input == Key.Enter || input == Key.Space))
+            {
+                e.Handled = true;
+                if (!e.IsRepeat) typingPaintArmedKey = input;
+                return;
+            }
             if (key.Length == 0) return;
             if (WindowsOwnsGesture(key)) { e.Handled = input == Key.Space; return; }
             if (!labActive && page == TypingPage && HandleTypingRecoveryKey(key, true, e.IsRepeat, Keyboard.Modifiers == ModifierKeys.None))
@@ -1873,6 +1893,14 @@ namespace TouchTypingStudio
         {
             if (!active) return;
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (typingPaintArmedKey != Key.None && input == typingPaintArmedKey)
+            {
+                typingPaintArmedKey = Key.None;
+                e.Handled = true;
+                if (typingPaintControl != null && Keyboard.FocusedElement == typingPaintControl && Keyboard.Modifiers == ModifierKeys.None)
+                    ToggleTypingPaint();
+                return;
+            }
             if (durationPicker != null)
             {
                 RouteDurationPickerKey(e, input, false);
@@ -1922,6 +1950,7 @@ namespace TouchTypingStudio
         {
             if (!active || page != TypingPage) return;
             e.Handled = true;
+            if (typingPaintArmedKey != Key.None) return;
             if (!paused && !(state.B("typedActions") && typingSuppressText) &&
                 (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0 &&
                 !string.IsNullOrEmpty(e.Text) && e.Text.Length == 1 && !char.IsControl(e.Text[0])) Type(e.Text);
@@ -1934,7 +1963,11 @@ namespace TouchTypingStudio
             if (!correcting && (state.S("mode") == "Bilingual" || state.B("isExam")) &&
                 KnownNativeLessonLayout(KeyboardLayout(0)) == null) return;
             var answer = Request("typing-key", "text", value, "layout", CurrentLayout());
-            if (answer.Exists) RenderState(answer);
+            if (answer.Exists)
+            {
+                RenderState(answer);
+                if (typingPaint != null) typingPaint.Stamp();
+            }
         }
 
         private bool HandleControls(string key, bool repeat)
@@ -2005,6 +2038,8 @@ namespace TouchTypingStudio
             int vk = msg.wParam.ToInt32(), scan = (int)((code >> 16) & 0xff);
             string key = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, (code & (1L << 24)) != 0, vk);
             if (key.Length == 0) return;
+            if (typingPaintControl != null && Keyboard.FocusedElement == typingPaintControl &&
+                Keyboard.Modifiers == ModifierKeys.None && (key == "Enter" || key == "Space")) return;
             if ((down || !pressed.Contains(key)) && WindowsOwnsGesture(key)) return;
             if (down && SuppressTypingRecoveryRepeat(key, (code & (1L << 30)) != 0)) { handled = true; return; }
             if (down && IsStandaloneTypingControl(key)) { typingSuppressText = false; return; }

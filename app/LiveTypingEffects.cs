@@ -124,6 +124,7 @@ namespace TouchTypingStudio
                 return check;
             };
             options.Children.Add(option("Эффекты в занятиях", "TypingEffectsVisual", TypingVisualEffectsEnabled, "typingVisualEffects"));
+            options.Children.Add(option("Краска", "TypingEffectsPaint", library.B("typingPaint"), "typingPaint"));
             options.Children.Add(option("Звук", "TypingEffectsSound", TypingSoundsEnabled, "typingSounds"));
             var preview = Stack();
 
