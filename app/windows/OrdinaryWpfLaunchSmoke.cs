@@ -310,6 +310,11 @@ internal static partial class LiveUiSmoke
 
     private static void CheckPaintExperiment()
     {
+        Invoke("ReferenceNav-settings");
+        Until(delegate { return Visible("TypingEffectsVisual"); }, "paint has its own global setting");
+        var visuals = (TogglePattern)Find("TypingEffectsVisual").GetCurrentPattern(TogglePattern.Pattern);
+        bool restoreVisuals = visuals.Current.ToggleState == ToggleState.On;
+        if (restoreVisuals) visuals.Toggle();
         Chord("Alt+2");
         Invoke("TypingCatalog-free");
         RevealTypingCatalogItem("TypingTrueType-English");
@@ -332,6 +337,16 @@ internal static partial class LiveUiSmoke
         Wait(1300);
         Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"), "all paint marks settle into a fixed background raster");
         CaptureReferenceFrame("ordinary-wpf-paint-settled");
+        int motion;
+        Check(GetAnimationPreference(SpiGetClientAreaAnimation, 0, out motion, 0), "paint can inspect the isolated motion preference");
+        try
+        {
+            Check(SetAnimationPreference(SpiSetClientAreaAnimation, 0, IntPtr.Zero, 2), "the isolated paint check enables reduced motion");
+            Send(Character(Name("TypingTape")[0]));
+            Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 25 ") &&
+                Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"); }, "reduced motion keeps new paint as static marks");
+        }
+        finally { SetAnimationPreference(SpiSetClientAreaAnimation, 0, new IntPtr(motion), 2); }
         Key("Esc");
         Until(delegate { return Visible("PracticePauseTitle"); }, "paint lesson pauses normally");
         status = Find("TypingPaintCanvas").Current.ItemStatus;
@@ -345,7 +360,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "); }, "paint coexists with True Type correction");
         Wait(750);
         CaptureReferenceFrame("ordinary-wpf-paint-error");
-        Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1", "paint preserves the independent red error alarm");
+        Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 26 "), "paint accepts the typo independently of the ordinary effects setting");
         Invoke("TypingPaintToggle");
         Until(delegate { return !Visible("TypingPaintCanvas") && Find("TypingPaintToggle").Current.ItemStatus == "Выключено"; },
             "disabling paint immediately clears its layer without losing the lesson");
@@ -354,6 +369,39 @@ internal static partial class LiveUiSmoke
         Send(Character(expected));
         Invoke("PracticeStop");
         Until(delegate { return Visible("TypingCatalog-free"); }, "paint returns through the ordinary source catalog");
+        Invoke("ReferenceNav-settings");
+        if (restoreVisuals) ((TogglePattern)Find("TypingEffectsVisual").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        Chord("Alt+2");
+        RevealTypingCatalogItem("TypingTrueType-Bilingual");
+        Invoke("TypingTrueType-Bilingual");
+        Invoke("TypingPaintToggle");
+        uint process;
+        uint thread = GetWindowThreadProcessId(trainer, out process);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            for (int i = 0; i < 100 && !Name("TypingLayoutCue").EndsWith("RU"); i++)
+                Send(Character(Name("TypingTape")[0]));
+            Check(Name("TypingLayoutCue").EndsWith("RU"), "mixed typing reaches a Russian target");
+            ExpectTypingTheme("RU");
+            string across = Find("TypingPaintCanvas").Current.ItemStatus;
+            Check(!across.StartsWith("Следов: 0 "), "the Russian alphabet keeps paint from the preceding English input");
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            CaptureReferenceFrame("ordinary-wpf-paint-mixed-russian");
+            char glyph = Name("TypingTape")[0];
+            const string ru = "йцукенгшщзхъфывапролджэячсмитьбюё";
+            const string en = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+            int index = ru.IndexOf(glyph);
+            Check(index >= 0, "mixed paint exercise has a Russian key");
+            int previousCount = int.Parse(Regex.Match(across, @"Следов: (\d+)").Groups[1].Value);
+            Send(Character(en[index]));
+            Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: " + (previousCount + 1) + " "),
+                "Russian typing continues adding to the same paint canvas");
+            Invoke("TypingPaintToggle");
+            Invoke("PracticeStop");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
 
     private static void CheckLockedShell()

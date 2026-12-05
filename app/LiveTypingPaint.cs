@@ -38,7 +38,7 @@ namespace TouchTypingStudio
         {
             if (typingPaint == null) return;
             bool enabled = library.B("typingPaint");
-            typingPaint.Configure(enabled && TypingVisualEffectsEnabled, LivePalette.IsLight, paused);
+            typingPaint.Configure(enabled, LivePalette.IsLight, paused);
             if (typingPaintControl != null)
             {
                 typingPaintControl.Opacity = enabled ? 1 : .55;
@@ -68,14 +68,14 @@ namespace TouchTypingStudio
         private sealed class Mark
         {
             internal double X, Y, Radius, Born;
-            internal Color Tint;
+            internal int Pigment;
             internal readonly Point[] Lobes = new Point[5];
         }
         private readonly Random random = new Random();
         private readonly Stopwatch clock = new Stopwatch();
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private readonly List<Mark> marks = new List<Mark>(MaxLive);
-        private BitmapSource settled;
+        private BitmapSource settledDay, settledNight;
         private Geometry exclusions;
         private bool enabled, light, paused;
         private int strokes;
@@ -101,17 +101,19 @@ namespace TouchTypingStudio
 
         internal void Configure(bool active, bool daylight, bool isPaused)
         {
-            if (!active || daylight != light) Clear();
+            bool paletteChanged = daylight != light;
+            if (!active) Clear();
             enabled = active;
             light = daylight;
             paused = isPaused;
             Visibility = enabled && !SystemParameters.HighContrast ? Visibility.Visible : Visibility.Collapsed;
+            if (paletteChanged) InvalidateVisual();
             UpdateTimer();
         }
 
         internal void Exclude(IEnumerable<Rect> rectangles)
         {
-            var holes = new GeometryGroup();
+            var holes = new GeometryGroup { FillRule = FillRule.Nonzero };
             foreach (var rectangle in rectangles) holes.Children.Add(new RectangleGeometry(rectangle));
             exclusions = holes;
             InvalidateVisual();
@@ -120,13 +122,12 @@ namespace TouchTypingStudio
         internal void Stamp()
         {
             if (!enabled || paused || SystemParameters.HighContrast) return;
-            var palette = light ? DayPaint : NightPaint;
             var mark = new Mark {
                 X = CanvasWidth * (.07 + random.NextDouble() * .86),
                 Y = CanvasHeight * (.08 + random.NextDouble() * .82),
                 Radius = 28 + random.NextDouble() * 38,
                 Born = clock.Elapsed.TotalMilliseconds,
-                Tint = palette[random.Next(palette.Length)]
+                Pigment = random.Next(DayPaint.Length)
             };
             for (int i = 0; i < mark.Lobes.Length; i++)
                 mark.Lobes[i] = new Point((random.NextDouble() - .5) * .75, (random.NextDouble() - .5) * .65);
@@ -145,7 +146,7 @@ namespace TouchTypingStudio
         private void Clear()
         {
             marks.Clear();
-            settled = null;
+            settledDay = settledNight = null;
             strokes = 0;
             clock.Reset();
             AutomationProperties.SetItemStatus(this, "Следов: 0 · В движении: 0");
@@ -174,29 +175,35 @@ namespace TouchTypingStudio
 
         private void Bake(Mark mark)
         {
+            settledDay = BakePalette(mark, settledDay, true);
+            settledNight = BakePalette(mark, settledNight, false);
+        }
+
+        private BitmapSource BakePalette(Mark mark, BitmapSource previous, bool daylight)
+        {
             var picture = new DrawingVisual();
             using (var dc = picture.RenderOpen())
             {
-                if (settled != null)
+                if (previous != null)
                 {
                     dc.PushOpacity(.965);
-                    dc.DrawImage(settled, new Rect(0, 0, CanvasWidth, CanvasHeight));
+                    dc.DrawImage(previous, new Rect(0, 0, CanvasWidth, CanvasHeight));
                     dc.Pop();
                 }
-                Paint(dc, mark, 1);
+                Paint(dc, mark, 1, daylight);
             }
             var bitmap = new RenderTargetBitmap(CanvasWidth, CanvasHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(picture);
             bitmap.Freeze();
-            settled = bitmap;
+            return bitmap;
         }
 
-        private void Paint(DrawingContext dc, Mark mark, double time)
+        private void Paint(DrawingContext dc, Mark mark, double time, bool daylight)
         {
             double eased = time * (2 - time);
             double radius = mark.Radius * (.42 + .58 * eased);
-            var tint = mark.Tint;
-            var ink = new SolidColorBrush(Color.FromArgb((byte)(255 * (light ? .065 : .085)), tint.R, tint.G, tint.B));
+            var tint = (daylight ? DayPaint : NightPaint)[mark.Pigment];
+            var ink = new SolidColorBrush(Color.FromArgb((byte)(255 * (daylight ? .065 : .085)), tint.R, tint.G, tint.B));
             foreach (var lobe in mark.Lobes)
                 dc.DrawEllipse(ink, null, new Point(mark.X + lobe.X * radius, mark.Y + 9 * eased + lobe.Y * radius), radius, radius * .78);
         }
@@ -207,9 +214,10 @@ namespace TouchTypingStudio
             var visible = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight));
             dc.PushClip(exclusions == null ? (Geometry)visible : new CombinedGeometry(GeometryCombineMode.Exclude, visible, exclusions));
             dc.PushTransform(new ScaleTransform(ActualWidth / CanvasWidth, ActualHeight / CanvasHeight));
+            var settled = light ? settledDay : settledNight;
             if (settled != null) dc.DrawImage(settled, new Rect(0, 0, CanvasWidth, CanvasHeight));
             double now = clock.Elapsed.TotalMilliseconds;
-            foreach (var mark in marks) Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / 920)));
+            foreach (var mark in marks) Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / 920)), light);
             dc.Pop();
             dc.Pop();
         }

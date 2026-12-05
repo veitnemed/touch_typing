@@ -160,7 +160,8 @@ namespace TouchTypingStudio
             {
                 var paint = new TypingPaintCanvas();
                 paint.Configure(true, light, false);
-                paint.Exclude(new[] { new Rect(180, 90, 360, 140) });
+                paint.Exclude(new[] { new Rect(180, 90, 360, 140), new Rect(200, 100, 300, 80),
+                    new Rect(200, 100, 300, 80), new Rect(480, 160, 180, 100) });
                 for (int i = 0; i < 40; i++) paint.Stamp();
                 var image = DrawView(directory, "paint-masked-" + light, paint, new Size(720, 480), 96);
                 int visible = 0;
@@ -169,13 +170,23 @@ namespace TouchTypingStudio
                     {
                         int alpha = image[(y * 720 + x) * 4 + 3];
                         if (alpha > 0) visible++;
-                        if (x > 181 && x < 539 && y > 91 && y < 229 && alpha != 0)
+                        if (((x > 181 && x < 539 && y > 91 && y < 229) ||
+                            (x > 481 && x < 659 && y > 161 && y < 259)) && alpha != 0)
                             throw new InvalidOperationException("Paint must leave text and controls completely clear.");
                     }
                 if (visible < 500) throw new InvalidOperationException("Paint stamps must leave a visible background in both themes.");
                 string status = System.Windows.Automation.AutomationProperties.GetItemStatus(paint);
                 if (!status.StartsWith("Следов: 40 ") || int.Parse(status.Substring(status.LastIndexOf(' ') + 1)) > 7)
                     throw new InvalidOperationException("Paint must bound its live marks while retaining accumulated strokes.");
+                paint.Configure(true, !light, false);
+                var switched = DrawView(directory, "paint-theme-switched-" + light, paint, new Size(720, 480), 96);
+                if (!System.Windows.Automation.AutomationProperties.GetItemStatus(paint).StartsWith("Следов: 40 ") ||
+                    !switched.Any(value => value != 0) || image.SequenceEqual(switched))
+                    throw new InvalidOperationException("Changing alphabets must preserve existing paint positions and use the new palette.");
+                paint.Configure(true, light, false);
+                var restored = DrawView(directory, "paint-theme-restored-" + light, paint, new Size(720, 480), 96);
+                if (!image.SequenceEqual(restored))
+                    throw new InvalidOperationException("Returning to the original alphabet must recover the same accumulated canvas.");
                 paint.Configure(false, light, false);
                 var empty = DrawView(directory, "paint-cleared-" + light, paint, new Size(720, 480), 96);
                 if (empty.Any(value => value != 0)) throw new InvalidOperationException("Disabling paint must clear the old raster and all live marks.");
