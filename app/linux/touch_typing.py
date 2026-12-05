@@ -1518,7 +1518,8 @@ class Studio(Gtk.Application):
         self.page.append(columns(hardware, aids))
         effects = section("Оформление и эффекты", "moon", "settings-rose")
         options = box(gap=8)
-        for label, key, fallback in (("Эффекты в занятиях", "typingVisualEffects", True), ("Звук", "typingSounds", False)):
+        for label, key, fallback in (("Эффекты в занятиях", "typingVisualEffects", True), ("Звук", "typingSounds", False),
+                                     ("Краска", "typingPaint", False)):
             options.append(add(row(10), expand(text(label, "studio-field")), self.aid_setting(label, key, key, fallback)))
         status = text("Предпросмотр", "journey-caption")
         status.set_xalign(.5)
@@ -3110,6 +3111,7 @@ class Studio(Gtk.Application):
             self.typing_recovery_prompt.set_visible(ready)
         self.practice_content.set_sensitive(not paused)
         if self.workout == "typing":
+            self.typing_arcade.pause_paint(paused)
             # Keep the duration picker usable during the countdown.
             self.typing_pause_menu.set_sensitive(not paused)
         self.practice_pause_layer.set_visible(paused)
@@ -3152,6 +3154,7 @@ class Studio(Gtk.Application):
         if completed and show_result and previous in ("typing", "shortcuts"):
             self.play_effect("fireworks")
         if previous == "typing":
+            self.typing_arcade.set_paint(False)
             self.typing_duration_layer.set_visible(False)
         self.workout = None
         self.paused = False
@@ -3366,6 +3369,14 @@ class Studio(Gtk.Application):
     def key_pressed(self, controller, keyval, keycode, modifiers):
         if keycode in self.control_keycodes:
             return True
+        if (self.workout == "typing" and not self.paused and self.window.get_focus() is self.typing_paint_toggle
+                and keyval in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+                and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
+                                     Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)):
+            self.control_keycodes.add(keycode)
+            self.typing_paint_toggle.set_active(not self.typing_paint_toggle.get_active())
+            self.typing_hero.grab_focus()
+            return True
         if popup := self.active_control_popup():
             # A native popover is its own GTK event target on X11. Its own
             # controller handles focused menu keys on both backends.
@@ -3565,6 +3576,7 @@ class Studio(Gtk.Application):
                         state = self.call("typing-key", text=typed, layout=self.layout)
                         if state:
                             self.render_typing_state(state, pressed_key=key)
+                            self.typing_arcade.paint_stroke()
                             if state["finished"]:
                                 self.stop(completed=True)
             return True
@@ -3898,6 +3910,22 @@ class Studio(Gtk.Application):
         self.typing_controls = self.lesson_controls(self.toggle_typing_pause, self.finish_typing)
         self.typing_pause_menu = self.build_typing_pause_menu()
         self.typing_hints.append(self.typing_pause_menu)
+        self.typing_paint_toggle = Gtk.ToggleButton(label="Краска")
+        self.typing_paint_toggle.add_css_class("reference-quiet")
+        self.typing_paint_toggle.set_active(self.library.get("typingPaint", False))
+        bind_name(self.typing_paint_toggle, "Краска на фоне урока")
+        self.typing_paint_toggle.set_tooltip_text("Нажатия оставляют мягкие цветные следы на фоне урока")
+        def toggle_paint(control):
+            requested = control.get_active()
+            if requested != self.library.get("typingPaint", False):
+                updated = self.call("settings", typingPaint=requested)
+                if updated and not self.engine.storage_error:
+                    self.library = updated
+                else:
+                    control.set_active(self.library.get("typingPaint", False))
+            self.typing_arcade.set_paint(self.library.get("typingPaint", False))
+        self.typing_paint_toggle.connect("toggled", toggle_paint)
+        self.typing_hints.append(self.typing_paint_toggle)
         self.typing_progress = self.lesson_progress()
         self.typing_recovery_prompt = text("Введите нужный знак", "typing-recovery-prompt")
         self.typing_recovery_prompt.set_visible(False)
@@ -4368,6 +4396,10 @@ class Studio(Gtk.Application):
         self.apply_reference_theme()
         self.paused = False
         self.typing_arcade.reset()
+        self.typing_arcade.set_paint(self.library.get("typingPaint", False))
+        self.typing_arcade.paint_guards = (self.typing_text, self.typing_actions, self.typing_hints,
+                                           self.typing_tag, self.typing_layout_hint, self.typing_detail,
+                                           self.typing_progress, self.guide)
         self.typing_miss_key = None
         self.typing_miss_until = 0
         self.typing_prep.set_visible(False)

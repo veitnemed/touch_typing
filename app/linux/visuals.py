@@ -8,6 +8,8 @@ from pathlib import Path
 import cairo
 import gi
 
+from paint import PaintField
+
 from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 from platform_linux import FINGERS, MODIFIERS, ROOT, key_label
 
@@ -170,12 +172,39 @@ class ArcadeFeedback(Gtk.Widget):
         self.light = False
         self.true_type = False
         self.pending_error = False
+        self.paint_field = PaintField() if desk else None
+        self.paint_enabled = False
+        self.paint_guards = ()
+
+    def set_paint(self, enabled):
+        self.paint_enabled = bool(enabled and self.desk)
+        if self.paint_field and not self.paint_enabled:
+            self.paint_field.reset()
+        self.queue_draw()
+
+    def paint_stroke(self):
+        if not self.paint_enabled:
+            return
+        self.paint_field.set_light(self.light)
+        moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        if not moving:
+            self.paint_field.settle_all()
+        if self.paint_field.stroke(GLib.get_monotonic_time(), moving):
+            if moving and not self.tick_id:
+                self.tick_id = self.add_tick_callback(self.animate)
+            self.queue_draw()
+
+    def pause_paint(self, paused):
+        if self.paint_field:
+            self.paint_field.set_paused(paused, GLib.get_monotonic_time())
 
     def reset(self):
         if self.tick_id:
             self.remove_tick_callback(self.tick_id)
             self.tick_id = 0
         self.events.clear()
+        if self.paint_field:
+            self.paint_field.reset()
         self.pending_error = False
         self.sample = None
         self.ambient_frame = None
@@ -243,7 +272,12 @@ class ArcadeFeedback(Gtk.Widget):
         now = GLib.get_monotonic_time()
         self.events = deque((event for event in self.events if event[3] + event[4] > now), maxlen=7)
         self.queue_draw()
-        if not self.events:
+        if self.paint_field:
+            if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
+                self.paint_field.settle_all()
+            self.paint_field.settle(now)
+        painting = (self.paint_enabled and self.paint_field.active and self.paint_field.paused_at is None)
+        if not self.events and not painting:
             self.tick_id = 0
             return GLib.SOURCE_REMOVE
         return GLib.SOURCE_CONTINUE
@@ -256,6 +290,28 @@ class ArcadeFeedback(Gtk.Widget):
         if self.sample and self.desk:
             bounds = Graphene.Rect().init(0, 0, width, height)
             snapshot.append_color(rgba(LIGHT_DESK_BACKGROUND if self.light else "#000000"), bounds)
+            if self.paint_enabled:
+                self.paint_field.set_light(self.light)
+                protected = []
+                for guard in self.paint_guards:
+                    if not guard.get_mapped():
+                        continue
+                    valid, area = guard.compute_bounds(self)
+                    if valid:
+                        protected.append((area.get_x(), area.get_y(), area.get_width(), area.get_height()))
+                field = self.paint_field
+                brush = cairo.Context(field.frame)
+                brush.set_operator(cairo.OPERATOR_CLEAR)
+                brush.paint()
+                brush.set_operator(cairo.OPERATOR_OVER)
+                masks = [(x * field.WIDTH / width, y * field.HEIGHT / height,
+                          w * field.WIDTH / width, h * field.HEIGHT / height) for x, y, w, h in protected]
+                field.draw(brush, field.WIDTH, field.HEIGHT, GLib.get_monotonic_time(), masks)
+                field.frame.flush()
+                pigment = Gdk.MemoryTexture.new(field.WIDTH, field.HEIGHT,
+                    Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, GLib.Bytes.new(bytes(field.frame.get_data())),
+                    field.frame.get_stride())
+                snapshot.append_texture(pigment, bounds)
             self.draw_desk(snapshot, width, height)
         if self.enabled and not self.bezel:
             snapshot.push_opacity(.065)

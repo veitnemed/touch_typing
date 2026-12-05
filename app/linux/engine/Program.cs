@@ -661,7 +661,7 @@ internal sealed partial class PracticeService
                 sourceMode = item.Activity == "TypingMistakeReview" ? TypingReviewLedger.SourceMode(profile, TypingReviewLedger.Find(profile, item.ReviewOf)) : item.Task
             }),
             profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
-            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds,
+            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds, profile.TypingPaint,
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
@@ -738,6 +738,7 @@ internal sealed partial class PracticeService
             ? WindowsLayoutBinding(Text(message, "forward")) : null;
         string savedBackward = windows && message.TryGetProperty("backward", out _)
             ? WindowsLayoutBinding(Text(message, "backward")) : null;
+        bool? previousPaint = null;
         Save(current =>
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
@@ -748,6 +749,11 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();
             if (message.TryGetProperty("typingVisualEffects", out var typingEffects)) current.TypingVisualEffects = typingEffects.GetBoolean();
             if (message.TryGetProperty("typingSounds", out var typingSounds)) current.TypingSounds = typingSounds.GetBoolean();
+            if (message.TryGetProperty("typingPaint", out var typingPaint))
+            {
+                previousPaint = current.TypingPaint;
+                current.TypingPaint = typingPaint.GetBoolean();
+            }
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
             if (message.TryGetProperty("keyboardProfile", out var keyboardProfile))
@@ -767,6 +773,7 @@ internal sealed partial class PracticeService
             if (savedForward != null) current.WindowsLayoutForward = savedForward;
             if (savedBackward != null) current.WindowsLayoutBackward = savedBackward;
         });
+        if (previousPaint.HasValue && store.Error != null) profile.TypingPaint = previousPaint.Value;
         if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
         {
             typing?.ClearErrorPause();
