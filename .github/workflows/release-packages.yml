@@ -106,8 +106,12 @@ jobs:
           fi
           timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_live_pause_focus_x11.py"
           if [[ -f "$native_tests/test_practice_focus_x11.py" ]]; then
-            for suite in test_practice_focus_x11 test_home_focus_x11 test_notebook_workbench_native test_live_transitions_native \
-                test_live_guide_layout_native test_menu_engine_recovery_x11 test_mode_options_native test_typing_error_pause_x11; do
+            native_suites=(test_practice_focus_x11 test_home_focus_x11 test_notebook_workbench_native test_live_transitions_native
+                test_live_guide_layout_native test_menu_engine_recovery_x11 test_mode_options_native test_typing_error_pause_x11)
+            if [[ -f app/docs/releases/v2.6.2.md ]]; then
+              native_suites+=(test_typing_theme_x11 test_typing_visuals_x11)
+            fi
+            for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"
               mkdir -p "$profile/qa" "$profile/data" "$output"
@@ -174,6 +178,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Offline Windows update and relaunch test failed' }
           }
           & (Join-Path $driverRoot 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"
+          if (Test-Path ./app/docs/releases/v2.6.2.md) {
+            $fontReport = Join-Path $env:RUNNER_TEMP 'ordinary-launch/typing-font.txt'
+            $probe = Start-Process -FilePath $app -ArgumentList '--qa', '--check-live-font', ('"{0}"' -f $fontReport) -PassThru
+            if (-not $probe.WaitForExit(15000) -or $probe.ExitCode -ne 0) {
+              if (Test-Path -LiteralPath $fontReport) { Get-Content -LiteralPath $fontReport }
+              throw 'Packaged Latin and Cyrillic font coverage failed'
+            }
+            Get-Content -LiteralPath $fontReport
+          }
           if ((Get-Command ./app/windows/Test-Live-UI.ps1).Parameters.ContainsKey('StepRecovery')) {
             & ./app/windows/Test-Live-UI.ps1 -Application $app -StepRecovery -Seed 0 -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/step-recovery"
           }

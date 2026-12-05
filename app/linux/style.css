@@ -1412,7 +1412,7 @@ window.reference-light .typing-course-card.typing-record-red .typing-record-valu
 @define-color arcade_amber #ffc86a;
 @define-color arcade_rose #ff879f;
 @define-color arcade_text #f6f1fa;
-@define-color arcade_dim #bfb3cb;
+@define-color arcade_dim #e7e1eb;
 @define-color arcade_day #f6f3f9;
 @define-color arcade_day_panel #ffffff;
 @define-color arcade_day_edge #bdc8d7;
@@ -1569,7 +1569,29 @@ window.arcade-window.reference-light .reference-header {
 .arcade-window .typing-section-tabs button.typing-section-tab.selected {
   color: #09241e; background: @arcade_aqua;
 }
-.arcade-window .typing-languages button { font-size: 12px; min-height: 25px; padding: 3px 9px; }
+.arcade-window .typing-languages {
+  padding: 3px; border: 1px solid @arcade_edge; border-radius: 20px; background: @arcade_base;
+}
+.arcade-window .typing-languages button.typing-language-choice {
+  min-width: 39px; min-height: 29px; padding: 0 7px; border: 0; border-radius: 16px;
+  background: transparent; color: #fff; font: bold 13px "DejaVu Sans Mono", monospace;
+}
+.arcade-window .typing-languages button.typing-language-choice:hover:not(.selected) { background: @arcade_panel_high; }
+.arcade-window .typing-languages button.typing-language-choice.selected {
+  background: @arcade_aqua; color: #22162e;
+}
+.arcade-window .typing-languages button.typing-language-choice:focus-visible {
+  outline: 2px solid #fff; outline-offset: -2px;
+}
+.arcade-window .typing-languages button.typing-language-choice.selected:focus-visible { outline-color: #3a2455; }
+.arcade-window.reference-light .typing-languages { background: #ede6f5; border-color: #b7a3d0; }
+.arcade-window.reference-light .typing-languages button.typing-language-choice { color: @light_ink; }
+.arcade-window.reference-light .typing-languages button.typing-language-choice:hover:not(.selected) { background: #dfd1f0; }
+.arcade-window.reference-light .typing-languages button.typing-language-choice.selected {
+  background: @arcade_day_aqua; color: #fff;
+}
+.arcade-window.reference-light .typing-languages button.typing-language-choice:focus-visible { outline-color: #452275; }
+.arcade-window.reference-light .typing-languages button.typing-language-choice.selected:focus-visible { outline-color: #fff; }
 .arcade-window.reference-light .typing-section-tabs {
   background: #eee5fa; border-color: @arcade_day_edge;
 }
@@ -1864,6 +1886,42 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
   outline-color: @arcade_day_aqua;
 }
 .studio-utility-popover button.reference-nav.active { font-weight: bold; }
+window.arcade-window:not(.reference-light) popover > contents,
+window.arcade-window:not(.reference-light) popover > arrow {
+  background: @arcade_panel; border-color: #5a4b67; color: #fff;
+}
+window.arcade-window:not(.reference-light) .studio-utility-popover button.studio-utility-item,
+window.arcade-window:not(.reference-light) .studio-utility-popover button.studio-utility-item label,
+window.arcade-window:not(.reference-light) .studio-utility-popover button.studio-utility-item widget,
+window.arcade-window:not(.reference-light) .studio-utility-popover button.reference-nav.active,
+window.arcade-window:not(.reference-light) .reference-config-popover checkbutton,
+window.arcade-window:not(.reference-light) .reference-header menubutton.reference-brand > button,
+window.arcade-window:not(.reference-light) .reference-header button.reference-icon-control,
+window.arcade-window:not(.reference-light) .reference-header .reference-more > button {
+  color: #fff;
+}
+window.arcade-window:not(.reference-light) .studio-utility-popover button.studio-utility-item:hover {
+  background: #332b40;
+}
+window.arcade-window:not(.reference-light) .muted,
+window.arcade-window:not(.reference-light) .dim,
+window.arcade-window:not(.reference-light) .key-hint,
+window.arcade-window:not(.reference-light) .reference-config-caption,
+window.arcade-window:not(.reference-light) .reference-config-group,
+window.arcade-window:not(.reference-light) .reference-step-footer,
+window.arcade-window:not(.reference-light) .reference-stat-label,
+window.arcade-window:not(.reference-light) .reference-modal-subtitle,
+window.arcade-window:not(.reference-light) .journey-description,
+window.arcade-window:not(.reference-light) .journey-caption,
+window.arcade-window:not(.reference-light) .live-scene-context { color: @arcade_dim; }
+window.arcade-window:not(.reference-light) popover listview,
+window.arcade-window:not(.reference-light) popover listview row {
+  color: #fff; background: @arcade_panel;
+}
+window.arcade-window:not(.reference-light) popover listview row:hover,
+window.arcade-window:not(.reference-light) popover listview row:selected {
+  background: #332b40;
+}
 
 .settings-columns > flowboxchild { padding: 0; background: transparent; }
 .arcade-window .studio-settings-card { border-radius: 8px; }
@@ -1879,7 +1937,7 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window .studio-update-progress progress { min-height: 7px; border-radius: 4px; background: #a986e8; }
 .arcade-window.reference-light .studio-update-progress trough { background: #e4dcef; }
 .arcade-window.reference-light .studio-update-progress progress { background: #74519f; }
-.arcade-window .reference-header .studio-update-indicator { color: #d3b6ff; }
+.arcade-window .reference-header .studio-update-indicator { color: #fff; }
 .arcade-window.reference-light .reference-header .studio-update-indicator { color: #63449b; }
 
 .arcade-window .reference-home .training-card-title { font-size: 21px; }

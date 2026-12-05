@@ -14,6 +14,45 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
+        private string TypingCourseLayout()
+        {
+            if (typingCourseLanguage != "RU" && typingCourseLanguage != "EN") typingCourseLanguage = CurrentLayout();
+            return typingCourseLanguage;
+        }
+
+        private string TypingModeLanguage(string mode, string fallback)
+        {
+            switch (mode)
+            {
+                case "Russian": case "WordsRU": case "WeakRU": return "RU";
+                case "English": case "WordsEN": case "WeakEN": return "EN";
+            }
+            if (mode.StartsWith("lesson:", StringComparison.Ordinal) || mode.StartsWith("exam:", StringComparison.Ordinal))
+            {
+                var catalog = library.D("typing");
+                var item = catalog.Items(mode.StartsWith("lesson:", StringComparison.Ordinal) ? "lessons" : "exams")
+                    .FirstOrDefault(candidate => candidate.S("id") == mode);
+                string language = item == null ? "" : item.S("language");
+                if (language == "RU" || language == "EN") return language;
+            }
+            return fallback;
+        }
+
+        private void ApplyStudioTheme()
+        {
+            bool locked = page == TypingPage;
+            string language = locked ? typingAttemptLanguage ?? TypingCourseLayout() : null;
+            bool light = locked ? language == "RU" : library.B("lightTheme");
+            bool changed = LivePalette.IsLight != light;
+            LivePalette.SetLight(light);
+            ApplyReferenceAppearance();
+            AutomationProperties.SetItemStatus(this, locked ? "Печать · " + language + (light ? " · светлая тема" : " · тёмная тема") : "");
+            if (!changed) return;
+            if (keyboard != null) keyboard.InvalidateVisual();
+            if (tape != null) tape.InvalidateVisual();
+            if (labDesktop != null) labDesktop.InvalidateVisual();
+        }
+
         private void RememberTypingSection()
         {
             var lesson = library.D("typing").Items("lessons").FirstOrDefault(item =>
@@ -25,12 +64,12 @@ namespace TouchTypingStudio
         private FrameworkElement BuildTypingCatalog(Data[] course, Dictionary<string, Option> options,
             Option[] freeOptions, FrameworkElement practiceOptions)
         {
-            if (typingCourseLanguage != "RU" && typingCourseLanguage != "EN") typingCourseLanguage = CurrentLayout();
+            TypingCourseLayout();
 
             var catalog = Stack();
             var sections = new UniformGrid { Rows = 1, HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center };
-            var languages = new WrapPanel();
+            var languages = new UniformGrid { Rows = 1 };
             var content = Stack();
             var buttons = new Dictionary<string, Button>();
             var languageButtons = new Dictionary<string, Button>();
@@ -41,6 +80,8 @@ namespace TouchTypingStudio
             var sectionGroup = FilterGroup(sections);
             var languageGroup = FilterGroup(languages);
             languageGroup.Margin = new Thickness(12, 0, 0, 0);
+            languageGroup.CornerRadius = new CornerRadius(19);
+            AutomationProperties.SetName(languageGroup, "Раскладка курса печати");
             filters.Children.Add(sectionGroup);
             filters.Children.Add(languageGroup);
             catalog.Children.Add(new Border { Child = filters, BorderBrush = ReferenceEdge,
@@ -56,12 +97,13 @@ namespace TouchTypingStudio
                 languageGroup.Visibility = section == "lessons" ? Visibility.Visible : Visibility.Collapsed;
                 practiceOptions.Visibility = section == "exams" ? Visibility.Collapsed : Visibility.Visible;
                 foreach (var pair in buttons) SetTypingTabState(pair.Value, pair.Key == section);
-                foreach (var pair in languageButtons) SetTypingTabState(pair.Value, pair.Key == typingCourseLanguage);
+                foreach (var pair in languageButtons) SetTypingLanguageState(pair.Value, pair.Key == typingCourseLanguage);
 
                 if (section == "exams")
                 {
                     beginControl = null;
                     content.Children.Add(BuildTypingExamCatalog());
+                    ApplyStudioTheme();
                     return;
                 }
                 if (section == "free")
@@ -77,6 +119,7 @@ namespace TouchTypingStudio
                     if (!freeOptions.Contains(typingSelect.SelectedItem))
                         typingSelect.SelectedItem = freeOptions.FirstOrDefault();
                     RefreshSelectedCourseCard();
+                    ApplyStudioTheme();
                     return;
                 }
 
@@ -94,6 +137,7 @@ namespace TouchTypingStudio
                 if (lessons.Length > 0 && !lessons.Any(item => item.S("id") == Get(typingSelect)))
                     typingSelect.SelectedItem = options[lessons[0].S("id")];
                 RefreshSelectedCourseCard();
+                ApplyStudioTheme();
             };
 
             Action redraw = delegate { show(); RefreshTypingRecords(); };
@@ -102,8 +146,22 @@ namespace TouchTypingStudio
             AddTypingTab("free", "Практика", sections, buttons, delegate { typingCatalogSection = "free"; redraw(); });
             if (library.D("typing").Items("exams").Any())
                 AddTypingTab("exams", "Экзамены", sections, buttons, delegate { typingCatalogSection = "exams"; redraw(); });
-            AddTypingTab("RU", "Русская", languages, languageButtons, delegate { typingCourseLanguage = "RU"; redraw(); });
-            AddTypingTab("EN", "Английская", languages, languageButtons, delegate { typingCourseLanguage = "EN"; redraw(); });
+            foreach (string layout in new[] { "RU", "EN" })
+            {
+                AddTypingTab(layout, layout, languages, languageButtons, delegate
+                {
+                    if (typingCourseLanguage == layout) return;
+                    typingCourseLanguage = layout;
+                    redraw();
+                });
+                var option = languageButtons[layout];
+                option.MinWidth = 45;
+                option.MinHeight = 32;
+                option.Padding = new Thickness(8, 2, 8, 2);
+                string description = layout == "RU" ? "Русская раскладка · светлая тема" : "Английская раскладка · тёмная тема";
+                option.ToolTip = description;
+                AutomationProperties.SetHelpText(option, description);
+            }
             typingSelect.SelectionChanged += delegate
             {
                 string mode = Get(typingSelect);
@@ -167,6 +225,14 @@ namespace TouchTypingStudio
             }
             button.BorderBrush = Brushes.Transparent;
             AutomationProperties.SetItemStatus(button, selected ? "Открыта" : "");
+        }
+
+        private static void SetTypingLanguageState(Button button, bool selected)
+        {
+            button.Background = selected ? PrimaryFill : Brushes.Transparent;
+            button.Foreground = selected ? PrimaryInk : ReferenceText;
+            button.BorderBrush = Brushes.Transparent;
+            AutomationProperties.SetItemStatus(button, selected ? "Выбрана" : "");
         }
 
         private static TextBlock TypingSectionHeading(string title)

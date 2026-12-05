@@ -15,6 +15,24 @@ namespace TouchTypingStudio
         private static readonly FontFamily SystemFallback = new FontFamily("Segoe UI");
         private static readonly FontFamily[] LocalFamilies = LoadFamilies();
         internal static readonly FontFamily Sans = LocalFamilies[0] ?? SystemFallback;
+        private const string TypingFontFile = "DejaVuSansMono.ttf";
+        private static readonly Lazy<Typeface> LocalTypingFont = new Lazy<Typeface>(ResolveTypingTypeface);
+        internal static Typeface TypingTypeface { get { return LocalTypingFont.Value; } }
+
+        private static Typeface ResolveTypingTypeface()
+        {
+            if (File.Exists(Path.Combine(FontDirectory, TypingFontFile)))
+            {
+                var directory = new Uri(Path.GetFullPath(FontDirectory) + Path.DirectorySeparatorChar, UriKind.Absolute);
+                var family = new FontFamily(directory, "./#DejaVu Sans Mono");
+                var face = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+                GlyphTypeface glyph;
+                if (face.TryGetGlyphTypeface(out glyph) && glyph.FontUri.IsFile && glyph.StyleSimulations == StyleSimulations.None &&
+                    string.Equals(Path.GetFullPath(glyph.FontUri.LocalPath), Path.GetFullPath(Path.Combine(FontDirectory, TypingFontFile)),
+                                  StringComparison.OrdinalIgnoreCase)) return face;
+            }
+            return new Typeface("Consolas");
+        }
 
         private static FontFamily[] LoadFamilies()
         {
@@ -89,6 +107,17 @@ namespace TouchTypingStudio
                                 ((int)c).ToString("X4", CultureInfo.InvariantCulture) + " in " + Files[index]);
                     evidence.Append(Files[index]).Append(' ').Append(Weights[index].ToOpenTypeWeight()).AppendLine(" native Cyrillic/Latin");
                 }
+                GlyphTypeface typing;
+                if (!TypingTypeface.TryGetGlyphTypeface(out typing) || !typing.FontUri.IsFile ||
+                    !string.Equals(Path.GetFullPath(typing.FontUri.LocalPath), Path.GetFullPath(Path.Combine(FontDirectory, TypingFontFile)),
+                                   StringComparison.OrdinalIgnoreCase) || typing.StyleSimulations != StyleSimulations.None)
+                    throw new InvalidOperationException("The typing ribbon did not resolve its bundled monospaced face.");
+                foreach (char c in "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя" +
+                    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+                    if (!typing.CharacterToGlyphMap.ContainsKey(c))
+                        throw new InvalidOperationException("Missing physical typing glyph U+" +
+                            ((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                evidence.Append(TypingFontFile).AppendLine(" native Cyrillic/Latin ribbon");
                 File.WriteAllText(output, evidence.ToString());
                 return 0;
             }

@@ -446,6 +446,8 @@ namespace TouchTypingStudio
                         if (!result.Exists) return;
                         ShowPage(TypingPage);
                         practiceCatalog = TypingPage;
+                        var scoreState = result.D("state");
+                        typingAttemptLanguage = TypingModeLanguage(scoreState.S("sourceMode", scoreState.S("mode")), TypingCourseLayout());
                         UpdateHeader();
                         var backdrop = center.Content as FrameworkElement;
                         center.Content = null;

@@ -134,7 +134,7 @@ namespace TouchTypingStudio
                 bool selected = target == currentPage || !InHistoryReplay && target == LivePage &&
                     (page == ConfigurePage || page == LiveExamPage || page == CirclePage);
                 item.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
-                item.Foreground = selected ? ReferenceAccent : ReferenceText;
+                item.Background = selected ? ReferencePrimary : Brushes.Transparent;
                 AutomationProperties.SetName(item, titles[index]);
                 AutomationProperties.SetAutomationId(item, "ReferenceNav-" + icons[index]);
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
@@ -163,6 +163,7 @@ namespace TouchTypingStudio
             {
                 string name = LivePalette.IsLight ? "Включить тёмную тему" : "Включить светлую тему";
                 referenceTheme.Header = name;
+                referenceTheme.Visibility = page == TypingPage ? Visibility.Collapsed : Visibility.Visible;
                 AutomationProperties.SetName(referenceTheme, name);
             }
             if (studioThemeCheck != null) studioThemeCheck.IsChecked = LivePalette.IsLight;
@@ -170,15 +171,12 @@ namespace TouchTypingStudio
 
         private void ToggleStudioTheme()
         {
-            bool light = !LivePalette.IsLight;
+            if (page == TypingPage) return;
+            bool light = !library.B("lightTheme");
             var saved = Request("settings", "lightTheme", light);
             if (!saved.Exists || !string.IsNullOrWhiteSpace(engine.Notice)) return;
             library = saved;
-            LivePalette.SetLight(light);
-            ApplyReferenceAppearance();
-            if (keyboard != null) keyboard.InvalidateVisual();
-            if (tape != null) tape.InvalidateVisual();
-            if (labDesktop != null) labDesktop.InvalidateVisual();
+            ApplyStudioTheme();
         }
 
         private static Button ReferenceHeaderButton(string name, string glyph, Action action)

@@ -3,9 +3,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Xml;
 
@@ -114,7 +116,134 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible(id); }, "typing catalog viewport reaches " + id);
     }
 
-    private static void CheckBilingualSession(bool hasTrainingHistory, bool hasFocusRouting)
+    private static void ExpectTypingTheme(string layout)
+    {
+        string palette = "Печать · " + layout + (layout == "RU" ? " · светлая тема" : " · тёмная тема");
+        Until(delegate { return window.Current.ItemStatus == palette; }, "whole-window typing palette " + layout);
+        Check(window.Current.ItemStatus == palette, layout + " controls the whole Typing window theme");
+    }
+
+    private static void CaptureTypingPalette(string label, bool light, bool desk)
+    {
+        Wait(100);
+        CaptureReferenceFrame(label);
+        using (var frame = new Bitmap(Path.Combine(evidenceDirectory, label + ".png")))
+        {
+            var header = frame.GetPixel(frame.Width / 2, 20);
+            Check(light ? header.R > 220 && header.G > 220 && header.B > 220 :
+                header.R < 48 && header.G < 48 && header.B < 48, "the native client paints the " + (light ? "light" : "dark") + " header");
+            if (!desk) return;
+            int colors = 0;
+            for (int y = frame.Height * 4 / 5; y < frame.Height - 8; y += 3)
+                for (int x = 6; x < frame.Width / 4; x += 3)
+                {
+                    var pixel = frame.GetPixel(x, y);
+                    if (Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)) - Math.Min(pixel.R, Math.Min(pixel.G, pixel.B)) > 25) colors++;
+                }
+            Check(colors > 35, "the native lesson paints the colored bottom artwork in the " + (light ? "light" : "dark") + " palette");
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    private static extern bool GetAnimationPreference(uint action, uint parameter, out int enabled, uint flags);
+
+    private static void CheckTypingThemePolicy()
+    {
+        ExpectTypingTheme("EN");
+        Invoke("ReferenceMenu");
+        Until(delegate { return FindNavigationItem("StudioMenuSettings") != null; }, "typing utility menu is open");
+        Check(FindNavigationItem("HomeAppearance") == null, "utility menu has no manual palette choice in Typing");
+        Key("Esc");
+        Until(delegate { return FindNavigationItem("StudioMenuSettings") == null; }, "typing utility menu closes");
+        Check(Name("TypingCatalog-RU") == "RU" && Name("TypingCatalog-EN") == "EN", "course selector uses the short RU / EN labels");
+        CaptureTypingPalette("ordinary-wpf-theme-en-catalog", false, false);
+
+        Invoke("TypingCatalog-RU");
+        Until(delegate { return Visible("TypingRow-lesson:stamina-ru-1"); }, "the RU segment opens the Russian course");
+        ExpectTypingTheme("RU");
+        Check(Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана", "the RU segment exposes its selected state");
+        CaptureTypingPalette("ordinary-wpf-theme-ru-catalog", true, false);
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Invoke("TypingRow-lesson:stamina-ru-1");
+            Until(delegate { return Visible("TypingTape") && Name("TypingCount").StartsWith("0/"); }, "ordinary Russian lesson starts clean");
+            ExpectTypingTheme("RU");
+            CaptureTypingPalette("ordinary-wpf-theme-ru-desk", true, true);
+            const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
+            const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+            int index = russian.IndexOf(Name("TypingTape")[0]);
+            Check(index >= 0, "Russian lesson presents Cyrillic glyphs");
+            Send(Character(english[index]));
+            Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "Russian key moves the ordinary ribbon");
+            int animation;
+            if (GetAnimationPreference(0x1042, 0, out animation, 0) && animation != 0)
+            {
+                CaptureReferenceFrame("ordinary-wpf-theme-ru-hit");
+                string before = Path.Combine(evidenceDirectory, "ordinary-wpf-theme-ru-desk.png");
+                string after = Path.Combine(evidenceDirectory, "ordinary-wpf-theme-ru-hit.png");
+                using (var idle = new Bitmap(before))
+                using (var hit = new Bitmap(after))
+                {
+                    int trailChanges = 0;
+                    for (int y = hit.Height * 3 / 10; y < hit.Height * 3 / 4; y++)
+                        for (int x = 8; x < hit.Width / 13; x++)
+                        {
+                            var a = idle.GetPixel(x, y);
+                            var b = hit.GetPixel(x, y);
+                            if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 30) trailChanges++;
+                        }
+                    Check(trailChanges > 6, "a real Russian keystroke changes the colored trails on the light lesson");
+                }
+            }
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            ExpectTypingTheme("RU");
+            Key("F10");
+            Until(delegate { return Visible("TypingChoose"); }, "interrupted Russian lesson shows results");
+            ExpectTypingTheme("RU");
+            Invoke("TypingChoose");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+        Chord("Alt+1");
+        Until(delegate { return Visible("HomeDashboard"); }, "leave forced Typing palette");
+        CaptureTypingPalette("ordinary-wpf-theme-global", false, false);
+        Invoke("ReferenceMenu");
+        Until(delegate { return FindNavigationItem("HomeAppearance") != null; }, "manual appearance is back in Live");
+        var option = FindNavigationItem("HomeAppearance");
+        Check(option.Current.Name == "Включить светлую тему", "forced Russian palette leaves the saved global preference dark");
+        ((InvokePattern)option.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        Until(delegate { return FindNavigationItem("HomeAppearance") == null; }, "after changing the global theme, the menu closes");
+        Chord("Alt+2");
+        Invoke("TypingCatalog-EN");
+        ExpectTypingTheme("EN");
+        Invoke("TypingCatalog-free");
+        ExpectTypingTheme("EN");
+        RevealTypingCatalogItem("TypingRow-Russian");
+        Invoke("TypingRow-Russian");
+        Until(delegate { return Visible("TypingTape"); }, "Russian practice card launches from the English-themed mixed catalog");
+        ExpectTypingTheme("RU");
+        Key("F10");
+        Until(delegate { return Visible("TypingChoose"); }, "Russian practice reaches results");
+        Invoke("TypingChoose");
+        ExpectTypingTheme("EN");
+        Chord("Alt+1");
+        Until(delegate { return Visible("HomeDashboard"); }, "return from practice to light Live");
+        CaptureTypingPalette("ordinary-wpf-theme-global-light", true, false);
+        Invoke("ReferenceMenu");
+        Until(delegate { return FindNavigationItem("HomeAppearance") != null; }, "manual appearance returns after practice");
+        option = FindNavigationItem("HomeAppearance");
+        Check(option.Current.Name == "Включить тёмную тему", "forced English palette leaves the saved global preference light");
+        ((InvokePattern)option.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        Until(delegate { return FindNavigationItem("HomeAppearance") == null; }, "reset the isolated global palette");
+        Chord("Alt+2");
+        Invoke("TypingCatalog-lessons");
+        ExpectTypingTheme("EN");
+    }
+
+    private static void CheckBilingualSession(bool hasTrainingHistory, bool hasFocusRouting, bool hasTypingThemes)
     {
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -137,6 +266,11 @@ internal static partial class LiveUiSmoke
             Key("Enter");
             Until(delegate { return Visible("TypingLayoutCue") && Name("TypingLayoutCue").EndsWith("EN"); },
                 "bilingual lesson starts using the current Windows layout");
+            if (hasTypingThemes)
+            {
+                ExpectTypingTheme("EN");
+                CaptureTypingPalette("ordinary-wpf-theme-en-desk", false, true);
+            }
             string countBeforePicker = Name("TypingCount");
             Invoke("TypingErrorPauseControl");
             Until(delegate { return Visible("TypingDuration-0"); }, "duration selector opens inside the lesson");
@@ -222,6 +356,7 @@ internal static partial class LiveUiSmoke
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
             SetNativeLessonLayout(thread, "00000419", 0x0419);
             Until(delegate { return Name("TypingLayoutCue") == "Печатайте в раскладке RU"; }, "layout hint follows Windows");
+            if (hasTypingThemes) ExpectTypingTheme("EN");
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
@@ -234,6 +369,7 @@ internal static partial class LiveUiSmoke
             Key("F8");
             Invoke("PracticePauseFinish");
             Until(delegate { return Visible("TypingChoose"); }, "finish from pause");
+            if (hasTypingThemes) ExpectTypingTheme("EN");
             Invoke("TypingChoose");
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
@@ -264,7 +400,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("PracticeHistory"); }, "completed exercise history opens");
     }
 
-    private static void CheckExamHistoryReplay()
+    private static void CheckExamHistoryReplay(bool hasTypingThemes)
     {
         OpenTrainingHistory();
         const string typing = "PracticeReplay-typing/exam:en-letters/exam";
@@ -273,6 +409,7 @@ internal static partial class LiveUiSmoke
         Invoke(typing);
         Until(delegate { return Visible("TypingCount") && Name("TypingCount").StartsWith("0/"); },
             "typing replay starts at the first key");
+        if (hasTypingThemes) ExpectTypingTheme("EN");
         Key("Esc");
         Until(delegate { return Visible("PracticePauseBack"); }, "history replay can be paused");
         Check(Name("PracticePauseBack") == "К занятиям", "typing replay goes back to exercise history");
@@ -402,13 +539,26 @@ internal static partial class LiveUiSmoke
         Check(Name("LiveExamLevel-0").Contains("Сдан"), "returning to level selection shows the earned result");
     }
 
-    private static void CheckOrdinaryTypingExam()
+    private static void CheckOrdinaryTypingExam(bool hasTypingThemes)
     {
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
         Invoke("TypingCatalog-exams");
         foreach (string exam in new[] { "ru-symbols", "en-note", "mixed-note" })
             RevealTypingCatalogItem("TypingExam-exam:" + exam);
+        if (hasTypingThemes)
+        {
+            RevealTypingCatalogItem("TypingExam-exam:ru-letters");
+            Invoke("TypingExam-exam:ru-letters");
+            Until(delegate { return Visible("TypingCount"); }, "Russian exam starts inside Typing");
+            ExpectTypingTheme("RU");
+            Key("Esc");
+            Until(delegate { return Visible("PracticePauseFinish"); }, "pause the Russian exam");
+            Invoke("PracticePauseFinish");
+            Until(delegate { return Visible("TypingChoose"); }, "Russian exam result");
+            ExpectTypingTheme("RU");
+            Invoke("TypingChoose");
+        }
         RevealTypingCatalogItem("TypingExam-exam:en-letters");
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -418,6 +568,7 @@ internal static partial class LiveUiSmoke
             SetNativeLessonLayout(thread, "00000409", 0x0409);
             Invoke("TypingExam-exam:en-letters");
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
+            if (hasTypingThemes) ExpectTypingTheme("EN");
             Wait(1200);
             Check(Find("PracticeClock").Current.HelpText.Contains("первой клавиши") && Name("PracticeClock") == "00:00", "exam reading time is excluded");
             Key("F4");
@@ -859,6 +1010,7 @@ internal static partial class LiveUiSmoke
             var applicationVersion = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
+            bool hasTypingThemes = applicationVersion.CompareTo(new Version(2, 6, 2)) >= 0;
             AttachOrdinaryWpf(executable, hasTrainingHistory);
             CaptureReferenceFrame("ordinary-wpf-01-catalog");
             if (hasTrainingHistory)
@@ -922,7 +1074,8 @@ internal static partial class LiveUiSmoke
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
-            CheckBilingualSession(hasTrainingHistory, hasFocusRouting);
+            if (hasTypingThemes) CheckTypingThemePolicy();
+            CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes);
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();
@@ -933,8 +1086,8 @@ internal static partial class LiveUiSmoke
             Invoke("TypingChoose");
             CheckPersonalCircle(hasTrainingHistory);
             CheckOrdinaryLiveExam(hasFocusRouting);
-            CheckOrdinaryTypingExam();
-            if (hasTrainingHistory) CheckExamHistoryReplay();
+            CheckOrdinaryTypingExam(hasTypingThemes);
+            if (hasTrainingHistory) CheckExamHistoryReplay(hasTypingThemes);
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting);
             if (hasTrainingHistory) CheckShortcutHistoryReplay();

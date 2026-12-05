@@ -100,13 +100,22 @@ class BilingualPause(NativeMixed):
         assert position == (self.state["progressDone"], self.state["errors"])
         yield from self.landmark("typing-pause-dark")
         self.toggle_reference_theme()
-        yield from self.landmark("typing-pause-light")
+        assert not self.window.has_css_class("reference-light")
         yield from self.chord("Space")
         assert not self.paused and not self.practice_pause_layer.get_mapped()
         assert self.window.get_focus() is self.typing_hero
         yield from self.enter_next_key()
+        yield from self.landmark("bilingual-active-dark")
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        self.show_typing_section("RU")
+        self.show_typing_section("free")
+        self.typing_rows["Bilingual"].grab_focus()
+        yield from self.chord("Enter")
+        assert self.workout == "typing" and self.window.has_css_class("reference-light")
         yield from self.landmark("bilingual-active-light")
         yield from self.chord("Esc")
+        yield from self.landmark("typing-pause-light")
         yield from self.chord("Esc")
         assert self.typing_section == "free"
         yield from self.landmark("bilingual-catalog-light")
@@ -135,6 +144,8 @@ class BilingualPause(NativeMixed):
         yield from self.chord("Esc")
 
         self.navigate("shortcuts")
+        if not self.window.has_css_class("reference-light"):
+            self.toggle_reference_theme()
         self.set_group("tab-new")
         yield from self.chord("F5")
         assert self.workout == "shortcuts"

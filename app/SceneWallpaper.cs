@@ -15,12 +15,50 @@ namespace TouchTypingStudio
         private static readonly BitmapSource Right = Load("lesson-desk-right");
         private static readonly Int32Rect SteamArea = new Int32Rect(137, 0, 27, 37);
         private static readonly Int32Rect ChirpArea = new Int32Rect(224, 18, 30, 39);
-        private static readonly BitmapSource Steam = Crop(Right, SteamArea);
-        private static readonly BitmapSource Chirp = Crop(Left, ChirpArea);
+        private static readonly Color DayPaper = Color.FromRgb(245, 247, 252);
+        private static readonly Brush DayBackdrop = new SolidColorBrush(DayPaper);
+        private static readonly DeskArtwork NightDesk = new DeskArtwork(Left, Rail, Right);
+        private static readonly Lazy<DeskArtwork> DayDesk = new Lazy<DeskArtwork>(() =>
+            new DeskArtwork(ToDaylight(Left), ToDaylight(Rail), ToDaylight(Right)));
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private bool lesson, motion;
         private int frame;
         private Window owner;
+
+        private sealed class DeskArtwork
+        {
+            internal readonly BitmapSource Left, Rail, Right, Steam, Chirp;
+
+            internal DeskArtwork(BitmapSource left, BitmapSource rail, BitmapSource right)
+            {
+                Left = left;
+                Rail = rail;
+                Right = right;
+                Steam = Crop(right, SteamArea);
+                Chirp = Crop(left, ChirpArea);
+            }
+        }
+
+        private static BitmapSource ToDaylight(BitmapSource image)
+        {
+            if (image == null) return null;
+            var source = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+            int stride = source.PixelWidth * 4;
+            var pixels = new byte[stride * source.PixelHeight];
+            source.CopyPixels(pixels, stride, 0);
+            // Same difference blend as GTK. Black blends into the paper; the
+            // painted details become saturated daylight colors at their old coordinates.
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = (byte)Math.Abs(DayPaper.B - pixels[i]);
+                pixels[i + 1] = (byte)Math.Abs(DayPaper.G - pixels[i + 1]);
+                pixels[i + 2] = (byte)Math.Abs(DayPaper.R - pixels[i + 2]);
+            }
+            var daylight = BitmapSource.Create(source.PixelWidth, source.PixelHeight, source.DpiX, source.DpiY,
+                PixelFormats.Bgra32, null, pixels, stride);
+            daylight.Freeze();
+            return daylight;
+        }
 
         private static BitmapSource Crop(BitmapSource image, Int32Rect area)
         {
@@ -81,8 +119,9 @@ namespace TouchTypingStudio
 
         internal void RefreshVisibility()
         {
-            Visibility = lesson && !LivePalette.IsLight && !SystemParameters.HighContrast
+            Visibility = lesson && !SystemParameters.HighContrast
                 ? Visibility.Visible : Visibility.Collapsed;
+            InvalidateVisual();
             UpdateMotion();
         }
 
@@ -107,36 +146,39 @@ namespace TouchTypingStudio
         {
             base.OnRender(dc);
             var view = new Rect(RenderSize);
-            dc.DrawRectangle(Brushes.Black, null, view);
-            if (Left == null || Rail == null || Right == null || view.Width <= 0 || view.Height <= 0) return;
+            var day = LivePalette.IsLight;
+            var background = day ? DayBackdrop : Brushes.Black;
+            dc.DrawRectangle(background, null, view);
+            var desk = day ? DayDesk.Value : NightDesk;
+            if (desk.Left == null || desk.Rail == null || desk.Right == null || view.Width <= 0 || view.Height <= 0) return;
 
-            var referenceWidth = Left.PixelWidth + Rail.PixelWidth + Right.PixelWidth;
+            var referenceWidth = desk.Left.PixelWidth + desk.Rail.PixelWidth + desk.Right.PixelWidth;
             var scale = Math.Min(view.Width / referenceWidth, view.Height / 660);
-            var leftWidth = Left.PixelWidth * scale;
-            var rightWidth = Right.PixelWidth * scale;
-            var leftHeight = Left.PixelHeight * scale;
-            var rightHeight = Right.PixelHeight * scale;
-            var railHeight = Rail.PixelHeight * scale;
-            dc.DrawImage(Left, new Rect(0, view.Bottom - leftHeight, leftWidth, leftHeight));
-            dc.DrawImage(Rail, new Rect(leftWidth, view.Bottom - railHeight, view.Width - leftWidth - rightWidth, railHeight));
-            dc.DrawImage(Right, new Rect(view.Right - rightWidth, view.Bottom - rightHeight, rightWidth, rightHeight));
+            var leftWidth = desk.Left.PixelWidth * scale;
+            var rightWidth = desk.Right.PixelWidth * scale;
+            var leftHeight = desk.Left.PixelHeight * scale;
+            var rightHeight = desk.Right.PixelHeight * scale;
+            var railHeight = desk.Rail.PixelHeight * scale;
+            dc.DrawImage(desk.Left, new Rect(0, view.Bottom - leftHeight, leftWidth, leftHeight));
+            dc.DrawImage(desk.Rail, new Rect(leftWidth, view.Bottom - railHeight, view.Width - leftWidth - rightWidth, railHeight));
+            dc.DrawImage(desk.Right, new Rect(view.Right - rightWidth, view.Bottom - rightHeight, rightWidth, rightHeight));
             if (!timer.IsEnabled) return;
             // Keep the original painted details. Only the wisp and the penguin's three marks move.
             double wave = Math.Sin(frame * Math.PI / 10);
-            DrawDetail(dc, Steam, SteamArea, view.Right-rightWidth, view.Bottom-rightHeight, scale,
+            DrawDetail(dc, desk.Steam, SteamArea, background, view.Right-rightWidth, view.Bottom-rightHeight, scale,
                 wave * 2, -1.5 + wave * 1.5, .76 + .18 * wave);
             double chirp = frame < 8 ? Math.Sin(frame * Math.PI / 8) : 0;
-            DrawDetail(dc, Chirp, ChirpArea, 0, view.Bottom-leftHeight, scale,
+            DrawDetail(dc, desk.Chirp, ChirpArea, background, 0, view.Bottom-leftHeight, scale,
                 chirp * 3, -chirp * 2, .75 + .25 * chirp);
         }
 
-        private static void DrawDetail(DrawingContext dc, BitmapSource cropped, Int32Rect area,
+        private static void DrawDetail(DrawingContext dc, BitmapSource cropped, Int32Rect area, Brush background,
             double x, double y, double scale, double dx, double dy, double opacity)
         {
             if (cropped == null) return;
             var clip = new Rect(x + scale*area.X, y + scale*area.Y, scale*area.Width, scale*area.Height);
             dc.PushClip(new RectangleGeometry(clip));
-            dc.DrawRectangle(Brushes.Black, null, clip);
+            dc.DrawRectangle(background, null, clip);
             clip.Offset(dx*scale, dy*scale);
             dc.PushOpacity(opacity);
             dc.DrawImage(cropped, clip);

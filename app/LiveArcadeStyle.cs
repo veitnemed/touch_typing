@@ -273,14 +273,17 @@ namespace TouchTypingStudio
 
         private RadialGradientBrush glow;
         private Color glowColor;
+        private bool glowLight;
 
         private RadialGradientBrush PhaseGlow()
         {
             var color = ((SolidColorBrush)LiveArcadeStyle.PhaseBrush(phase)).Color;
-            if (glow == null || color != glowColor)
+            bool light = LivePalette.IsLight;
+            if (glow == null || color != glowColor || light != glowLight)
             {
                 glowColor = color;
-                glow = new RadialGradientBrush(Color.FromArgb(29,color.R,color.G,color.B),
+                glowLight = light;
+                glow = new RadialGradientBrush(Color.FromArgb((byte)(light ? 49 : 29),color.R,color.G,color.B),
                     Color.FromArgb(0,color.R,color.G,color.B));
                 glow.Freeze();
             }
@@ -348,7 +351,7 @@ namespace TouchTypingStudio
             double field = Math.Min(ActualWidth * (BackdropField ? .25 : .095), BackdropField ? 240 : 96);
             double speed = time * (2 - time);
             int count = accent ? 12 : 7;
-            dc.PushOpacity((1 - time) * (BackdropField ? .77 : .65));
+            dc.PushOpacity((1 - time) * (LivePalette.IsLight ? .88 : BackdropField ? .77 : .65));
             for (int side = 0; side < 2; side++)
             {
                 double offsetY = ActualHeight * (BackdropField ? .38 + ((burst.Phase * 7 + side * 3) % 13) / 42.0 : .54);

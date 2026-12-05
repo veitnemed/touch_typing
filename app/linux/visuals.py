@@ -6,7 +6,10 @@ import math
 from pathlib import Path
 
 import cairo
-from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
+import gi
+
+gi.require_version("Gsk", "4.0")
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
 from platform_linux import FINGERS, MODIFIERS, ROOT, key_label
 
 def color(ctx, value, alpha=1):
@@ -25,6 +28,7 @@ def arcade_phase(fraction):
 
 PHASE_COLORS = ("#ff7287", "#ffae67", "#efcf6a", "#70d6dd", "#ba8cff")
 DAY_PHASE_COLORS = ("#b62d50", "#a94e12", "#856300", "#16767f", "#7046a8")
+LIGHT_DESK_BACKGROUND = "#f6f3f9"
 
 
 @lru_cache(maxsize=12)
@@ -186,7 +190,7 @@ class ArcadeFeedback(Gtk.Widget):
         moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         # Typing state is already sampled while the lesson is active. Use that
         # clock for the two slow desk details, without a permanent frame callback.
-        animate_desk = self.desk and enabled and moving and not light and (done or errors)
+        animate_desk = self.desk and enabled and moving and (done or errors)
         ambient_frame = int(GLib.get_monotonic_time() / 200000) % 20 if animate_desk else None
         if ambient_frame != self.ambient_frame:
             self.ambient_frame = ambient_frame
@@ -241,25 +245,38 @@ class ArcadeFeedback(Gtk.Widget):
         if width < 24 or height < 14:
             return
         tones = self.TONES[int(self.light)]
-        if self.sample and self.desk and not self.light:
-            snapshot.append_color(rgba("#000000"), Graphene.Rect().init(0, 0, width, height))
+        if self.sample and self.desk:
+            bounds = Graphene.Rect().init(0, 0, width, height)
+            if self.light:
+                # The source pixels were drawn on black. Difference gives the
+                # decorative sprites a daylight palette and keeps their matte
+                # the same color as the surrounding lesson.
+                snapshot.push_blend(Gsk.BlendMode.DIFFERENCE)
+                snapshot.append_color(rgba(LIGHT_DESK_BACKGROUND), bounds)
+                snapshot.pop()
+            else:
+                snapshot.append_color(rgba("#000000"), bounds)
             self.draw_desk(snapshot, width, height)
+            if self.light:
+                snapshot.pop()
         if self.enabled and not self.bezel:
             snapshot.push_opacity(.065)
             snapshot.append_texture(halo(tones[self.tone]), Graphene.Rect().init(0, height * .37, width, height * .85))
             snapshot.pop()
         now = GLib.get_monotonic_time()
         motion_allowed = Gtk.Settings.get_default().get_property("gtk-enable-animations")
-        for kind, _tone, serial, start, duration, moving in self.events:
+        for kind, tone, serial, start, duration, moving in self.events:
             progress = min(1.0, (now - start) / duration) if moving and motion_allowed else 0.0
-            ink_hex = ("#b62d50" if self.light else "#ff636e") if kind == "miss" else tones[self.tone]
+            ink_hex = ("#b62d50" if self.light else "#ff636e") if kind == "miss" else tones[tone]
+            sparks = tones if self.light and kind == "milestone" else (ink_hex,)
             if moving and motion_allowed:
-                self.draw_edge_trails(snapshot, width, height, ink_hex, serial, progress, kind)
+                self.draw_edge_trails(snapshot, width, height, ink_hex, serial, progress, kind, sparks=sparks)
             if self.edges_only:
                 continue
             cx, cy = width * .5, height * (.78 if not self.bezel else .54)
             radius = min(width * .36, 120 + progress * width * .22)
-            snapshot.push_opacity((.18 if kind in ("milestone", "comic") else .10) * (1 - progress))
+            intensity = .29 if self.light else .18
+            snapshot.push_opacity((intensity if kind in ("milestone", "comic") else intensity * .6) * (1 - progress))
             snapshot.append_texture(halo(ink_hex), Graphene.Rect().init(cx - radius, cy - radius * .26, radius * 2, radius * .52))
             snapshot.pop()
             if kind == "comic":
@@ -274,17 +291,17 @@ class ArcadeFeedback(Gtk.Widget):
                         x - frame % 6 * size, y - frame // 6 * size, size * 6, size * 2))
                     snapshot.pop()
                 continue
-            ink = rgba(ink_hex)
-            ink.alpha = .56 * (1 - progress)
             count = 11 if kind == "milestone" else 7
             for index in range(count):
+                ink = rgba(sparks[index % len(sparks)])
+                ink.alpha = (.86 if self.light else .56) * (1 - progress)
                 angle = math.pi * (.09 + .82 * index / (count - 1))
                 spread = (23 + progress * (100 if kind == "milestone" else 62)) * (1 + .11 * ((index + serial) % 3))
                 x = cx + math.cos(angle) * spread * 1.75
                 y = cy - math.sin(angle) * spread * .42
-                pixel_rect(snapshot, ink, x, y, 4, 2)
+                pixel_rect(snapshot, ink, x, y, 5 if self.light else 4, 3 if self.light else 2)
 
-    def draw_edge_trails(self, snapshot, width, height, tint, serial, progress, kind):
+    def draw_edge_trails(self, snapshot, width, height, tint, serial, progress, kind, *, sparks=()):
         accent = kind in ("milestone", "comic")
         count = 12 if accent else 7
         field = min(width * (.095 if self.edges_only else .25), 96 if self.edges_only else 240)
@@ -301,9 +318,10 @@ class ArcadeFeedback(Gtk.Widget):
                 if side:
                     x, dx = width - x, -dx
                 tail = 3 + (12 if accent else 7) * (1 - progress)
-                ink = rgba(tint if i % 4 else ("#393144" if self.light else "#d7d0de"))
-                ink.alpha = .68 * (1 - progress)
-                stroke = 2 if i % 3 == 0 else 1
+                plume = sparks[(i + side) % len(sparks)] if sparks else tint
+                ink = rgba(plume if i % 4 else ("#393144" if self.light else "#d7d0de"))
+                ink.alpha = (.86 if self.light else .68) * (1 - progress)
+                stroke = (3 if self.light else 2) if i % 3 == 0 else (2 if self.light else 1)
                 snapshot.save()
                 snapshot.translate(Graphene.Point().init(x, y))
                 snapshot.rotate(math.degrees(math.atan2(dy, dx)))
@@ -576,6 +594,7 @@ class PracticeLine(Gtk.Widget):
     """A clipped text stream with a fixed insertion point."""
     __gtype_name__ = "TouchTypingPracticeLine"
     WORD_GAP = "\u2003"
+    TEXT_FONT = "DejaVu Sans Mono"
 
     def __init__(self):
         super().__init__()
@@ -611,7 +630,7 @@ class PracticeLine(Gtk.Widget):
     def snapshot_command(self, snapshot, pivot, width, height, font, draw, light):
         before = self.layout(self.printable(self.before).replace(" ", self.WORD_GAP), font)
         w, h = before.get_pixel_size()
-        draw(before, pivot - w - 4, (height - h) / 2, "#66577d" if light else "#ad9dc3")
+        draw(before, pivot - w - 4, (height - h) / 2, "#58486b" if light else "#e2dce9")
         command_font = font.copy()
         command_font.set_absolute_size(22 * Pango.SCALE)
         tokens = [shortcut_cap_labels(key) for key in self.command_keys]
@@ -631,7 +650,7 @@ class PracticeLine(Gtk.Widget):
         for i, ((_, _, side), label, cap_width) in enumerate(zip(tokens, labels, sizes)):
             if i:
                 w, h = plus.get_pixel_size()
-                draw(plus, x + (separator - w) / 2, (38 - h) / 2, "#584768" if light else "#d2c2e0")
+                draw(plus, x + (separator - w) / 2, (38 - h) / 2, "#584768" if light else "#fff")
                 x += separator
             pixel_rect(snapshot, border, x, 0, cap_width, 42)
             pixel_rect(snapshot, rgba(colors[side]), x + 2, 2, cap_width - 4, 35)
@@ -644,7 +663,7 @@ class PracticeLine(Gtk.Widget):
         tail = self.printable(self.after[len(self.command):]).replace(" ", self.WORD_GAP)
         following = self.layout(tail, font)
         draw(following, pivot + total * scale + 7, (height - following.get_pixel_size()[1]) / 2,
-             "#2c2042" if light else "#f4edff")
+             "#2c2042" if light else "#fff")
 
     def layout(self, value, font):
         layout = self.create_pango_layout(value)
@@ -657,7 +676,7 @@ class PracticeLine(Gtk.Widget):
         if width <= 0 or height <= 0:
             return
         pivot = width / 3
-        font = Pango.FontDescription.from_string("DejaVu Sans Mono")
+        font = Pango.FontDescription.from_string(self.TEXT_FONT)
         font.set_absolute_size(min(49, max(35, width / 22)) * Pango.SCALE)
 
         def rect(x, y, w, h):
@@ -703,7 +722,7 @@ class PracticeLine(Gtk.Widget):
             before_end = len(before.encode("utf-8"))
             caret, _ = layout.get_cursor_pos(before_end)
             attrs = Pango.AttrList()
-            previous_ink = (0x6666, 0x5757, 0x7d7d) if light else (0xadad, 0x9d9d, 0xc3c3)
+            previous_ink = (0x5858, 0x4848, 0x6b6b) if light else (0xe2e2, 0xdcdc, 0xe9e9)
             ranges = [(0, before_end, previous_ink)]
             if after:
                 count = len((self.command or after[0]).encode("utf-8"))
@@ -722,14 +741,14 @@ class PracticeLine(Gtk.Widget):
                 attrs.insert(attr)
             layout.set_attributes(attrs)
             _, line_height = layout.get_pixel_size()
-            draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#2c2042" if light else "#f4edff")
+            draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#2c2042" if light else "#fff")
             if not self.command and self.after.startswith(" "):
                 cell = layout.index_to_pos(before_end).width / Pango.SCALE
                 left, right = pivot + cell * .20, pivot + cell * .80
                 bottom = height * .56
                 depth = font.get_size() / Pango.SCALE * .18
                 stroke = 3
-                ink = rgba("#19102a")
+                ink = rgba("#fff" if light and self.correct else "#19102a")
                 snapshot.append_color(ink, rect(left, bottom - depth, stroke, depth))
                 snapshot.append_color(ink, rect(left, bottom - stroke, right - left, stroke))
                 snapshot.append_color(ink, rect(right - stroke, bottom - depth, stroke, depth))

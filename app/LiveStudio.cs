@@ -77,6 +77,7 @@ namespace TouchTypingStudio
         private bool IsPracticeExam { get { return state.B("examMode") || state.B("isExam"); } }
         private string typingCatalogSection;
         private string typingCourseLanguage;
+        private string typingAttemptLanguage;
         private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady;
         private bool typingSuppressText;
         private sealed class TypingRow
@@ -189,8 +190,6 @@ namespace TouchTypingStudio
             }
             library = initialLibrary;
             HydrateDesktopProfile(initialLibrary);
-            LivePalette.SetLight(initialLibrary.B("lightTheme"));
-            ApplyReferenceAppearance();
             ShowPage(string.IsNullOrEmpty(initial) ? LivePage : initial);
         }
 
@@ -261,6 +260,7 @@ namespace TouchTypingStudio
 
         private void UpdateHeader()
         {
+            ApplyStudioTheme();
             UpdateReferenceHeader();
             wallpaper.SetLesson(active && !labActive && page == TypingPage);
 
@@ -364,6 +364,7 @@ namespace TouchTypingStudio
             MinHeight = 540;
             historyReplay = Data.Empty;
             studioThemeCheck = null;
+            typingAttemptLanguage = null;
             page = next == HomePage ? LivePage : next;
             practiceCatalog = page;
             if (page != EditorPage) shortcutEditorSource = false;
@@ -747,7 +748,7 @@ namespace TouchTypingStudio
         }
 
         private void StartTypingAttempt(string mode, int level, int volume, int seconds, bool examMode = false,
-            int round = -1, string startLayout = null)
+            int round = -1, string startLayout = null, string appearanceLanguage = null)
         {
             bool system = mode == SystemTypingMode;
             if (system && !AcquireSystemTypingCapture()) return;
@@ -764,6 +765,7 @@ namespace TouchTypingStudio
                 selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600 }, seconds));
                 practiceCatalog = InHistoryReplay ? HistoryPage : TypingPage;
                 page = TypingPage;
+                typingAttemptLanguage = TypingModeLanguage(mode, appearanceLanguage ?? TypingCourseLayout());
                 if (mode.StartsWith("exam:", StringComparison.Ordinal)) typingCatalogSection = "exams";
                 else if (!InHistoryReplay) RememberTypingSection();
                 StartSession(answer);
@@ -778,8 +780,10 @@ namespace TouchTypingStudio
             var response = Request("typing-review-start", "sourceId", sourceId, "layout", CurrentLayout(), "systemCapture", system);
             if (!response.Exists) { StopSystemTypingCapture(); return; }
             var sourceEntry = historyReplay;
+            string language = TypingModeLanguage(response.S("sourceMode"), typingAttemptLanguage ?? TypingCourseLayout());
             ShowPage(TypingPage);
             historyReplay = sourceEntry;
+            typingAttemptLanguage = language;
             practiceCatalog = InHistoryReplay ? HistoryPage : TypingPage;
             StartSession(response);
         }
@@ -1480,7 +1484,8 @@ namespace TouchTypingStudio
                 var items = library.Items("skills").Select(entry => entry.D("skill")).Where(item => lastShortcutIds.Contains(item.S("id")));
                 StartShortcutSeries(items, lastShortcutLevel, lastShortcutAdaptive, lastShortcutStudied, lastShortcutLimit, lastShortcutExam);
             }
-            else StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice, new[] { 0, 60, 180, 300, 600 }[selectedTime], lastTypingExam);
+            else StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice,
+                new[] { 0, 60, 180, 300, 600 }[selectedTime], lastTypingExam, appearanceLanguage: typingAttemptLanguage);
         }
 
         private Grid BuildPracticeResult(FrameworkElement backdrop, Data score, int seconds, int count,

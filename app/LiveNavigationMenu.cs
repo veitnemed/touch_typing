@@ -12,6 +12,10 @@ namespace TouchTypingStudio
     internal sealed partial class LiveStudio
     {
         private CheckBox studioThemeCheck;
+        private static readonly Brush MenuCaption = SystemParameters.HighContrast ? SystemColors.MenuTextBrush :
+            LivePalette.Paint("#FFFFFF", "#272038");
+        private static readonly Brush MenuGesture = SystemParameters.HighContrast ? SystemColors.MenuTextBrush :
+            LivePalette.Paint("#FFFFFF", "#544962");
 
         private Button BuildStudioMenu()
         {
@@ -19,7 +23,8 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(button, "ReferenceMenu");
             var menu = StudioMenu(button);
             MenuAction(menu, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
-            MenuAction(menu, "Настройки", "", delegate { NavigateReference(SettingsPage); });
+            var settings = MenuAction(menu, "Настройки", "", delegate { NavigateReference(SettingsPage); });
+            AutomationProperties.SetAutomationId(settings, "StudioMenuSettings");
             referenceTheme = MenuAction(menu, "Сменить тему", "", ToggleStudioTheme);
             AutomationProperties.SetAutomationId(referenceTheme, "HomeAppearance");
             button.ContextMenu = menu;
@@ -57,16 +62,17 @@ namespace TouchTypingStudio
         private static Style StudioMenuItemStyle()
         {
             var style = new Style(typeof(MenuItem));
-            style.Setters.Add(new Setter(Control.ForegroundProperty, ReferenceText));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, MenuCaption));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
             var template = new ControlTemplate(typeof(MenuItem));
             var frame = new FrameworkElementFactory(typeof(Border), "MenuActionFrame");
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
             frame.SetValue(Border.PaddingProperty, new Thickness(11, 7, 11, 7));
-            frame.SetValue(Border.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
+            frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
             var row = new FrameworkElementFactory(typeof(DockPanel));
             var shortcut = new FrameworkElementFactory(typeof(TextBlock));
             shortcut.SetValue(TextBlock.TextProperty, new TemplateBindingExtension(MenuItem.InputGestureTextProperty));
-            shortcut.SetValue(TextBlock.ForegroundProperty, ReferenceMuted);
+            shortcut.SetValue(TextBlock.ForegroundProperty, MenuGesture);
             shortcut.SetValue(DockPanel.DockProperty, Dock.Right);
             shortcut.SetValue(FrameworkElement.MarginProperty, new Thickness(18, 0, 0, 0));
             row.AppendChild(shortcut);

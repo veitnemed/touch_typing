@@ -63,7 +63,7 @@ if (-not $LegacyOnly) {
     $fontSource = Join-Path $PSScriptRoot 'assets\fonts'
     $fontDirectory = Join-Path (Split-Path -Parent $appPath) 'fonts'
     [void][IO.Directory]::CreateDirectory($fontDirectory)
-    foreach ($fontFile in @('Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'OFL.txt', 'ROBOTO-SOURCE.txt', 'PixelifySans.ttf', 'PixelifySans-OFL.txt')) {
+    foreach ($fontFile in @('Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'OFL.txt', 'ROBOTO-SOURCE.txt', 'PixelifySans.ttf', 'PixelifySans-OFL.txt', 'DejaVuSansMono.ttf', 'DejaVuSansMono-LICENSE.txt')) {
         Copy-Item -LiteralPath (Join-Path $fontSource $fontFile) -Destination $fontDirectory
     }
     $project = Join-Path $PSScriptRoot 'linux\engine\TouchTyping.Engine.csproj'

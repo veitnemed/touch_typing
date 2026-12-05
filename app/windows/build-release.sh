@@ -23,7 +23,7 @@ for launcher in Start-Live.cmd Start-Workday.cmd; do
     grep -Fq "%~dp0$entry" "$root/windows/$launcher"
 done
 # Fail packaging rather than silently launching the redesigned screens with a fallback family.
-for font in Roboto-Regular.ttf Roboto-Medium.ttf Roboto-Bold.ttf OFL.txt ROBOTO-SOURCE.txt PixelifySans.ttf PixelifySans-OFL.txt; do
+for font in Roboto-Regular.ttf Roboto-Medium.ttf Roboto-Bold.ttf OFL.txt ROBOTO-SOURCE.txt PixelifySans.ttf PixelifySans-OFL.txt DejaVuSansMono.ttf DejaVuSansMono-LICENSE.txt; do
     cmp "$root/assets/fonts/$font" "$target/fonts/$font"
 done
 "$dotnet_exe" publish "$root/linux/engine/TouchTyping.Engine.csproj" -c Release -r win-x64 \

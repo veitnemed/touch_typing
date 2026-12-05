@@ -5,7 +5,7 @@
     <LangVersion>5</LangVersion>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <Version>2.6.1</Version>
+    <Version>2.6.2</Version>
     <AssemblyName>Nabirashka-$(Version)</AssemblyName>
     <Product>Nabirashka</Product>
     <RootNamespace>TouchTypingStudio</RootNamespace>
@@ -29,7 +29,7 @@
       <TargetPath>sound-licenses/%(Filename)%(Extension)</TargetPath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="../assets/fonts/Roboto-Regular.ttf;../assets/fonts/Roboto-Medium.ttf;../assets/fonts/Roboto-Bold.ttf;../assets/fonts/OFL.txt;../assets/fonts/ROBOTO-SOURCE.txt;../assets/fonts/PixelifySans.ttf;../assets/fonts/PixelifySans-OFL.txt">
+    <Content Include="../assets/fonts/Roboto-Regular.ttf;../assets/fonts/Roboto-Medium.ttf;../assets/fonts/Roboto-Bold.ttf;../assets/fonts/OFL.txt;../assets/fonts/ROBOTO-SOURCE.txt;../assets/fonts/PixelifySans.ttf;../assets/fonts/PixelifySans-OFL.txt;../assets/fonts/DejaVuSansMono.ttf;../assets/fonts/DejaVuSansMono-LICENSE.txt">
       <Link>fonts/%(Filename)%(Extension)</Link>
       <TargetPath>fonts/%(Filename)%(Extension)</TargetPath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

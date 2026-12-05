@@ -205,7 +205,8 @@ namespace TouchTypingStudio
 
         private FormattedText Make(string value, double size, Brush brush, Typeface face = null)
         {
-            return new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face ?? TapeFont,
+            return new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                face ?? (TypingRibbon ? LiveUiFont.TypingTypeface : TapeFont),
                 size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         }
     }

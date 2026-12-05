@@ -83,7 +83,13 @@ class ErrorPauseWindow(NativeMixed):
         assert self.window.get_focus() is self.typing_hero
         yield from self.send_key_transition("1", False)
 
-        self.toggle_reference_theme()
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        yield from self.os_layout("RU")
+        self.typing_pick.set_selected(self.typing_indexes["WordsRU"])
+        yield from self.chord("F5")
+        assert self.workout == "typing" and self.window.has_css_class("reference-light")
+        recovery = self.typing_recovery_view
         self.window.get_settings().set_property("gtk-enable-animations", False)
         yield from self.chord("1")
         yield from self.wait(.3)

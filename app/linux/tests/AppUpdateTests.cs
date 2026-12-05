@@ -239,7 +239,10 @@ internal static class AppUpdateTests
     private static async Task VerifyPackage(string archive, string number, string sandbox)
     {
         Version version = AppUpdate.VersionNumber(number);
-        string previous = version > new Version(2, 6, 0) ? "2.6.0" : "0.0.0";
+        string[] installedVersions = new[] { "2.6.0", "2.6.1" }
+            .Where(item => AppUpdate.VersionNumber(item) < version).ToArray();
+        if (installedVersions.Length == 0) installedVersions = ["0.0.0"];
+        string previous = installedVersions[0];
         bool windows = OperatingSystem.IsWindows();
         var remote = new Remote(windows, number) { Payload = File.ReadAllBytes(archive) };
         if (Path.GetFileName(archive) != remote.Name)
@@ -262,10 +265,13 @@ internal static class AppUpdateTests
         var events = new List<JsonElement>();
         void Record(object value) => events.Add(JsonSerializer.SerializeToElement(value));
         string State(JsonElement e) => e.GetProperty("state").GetString();
-        await AppUpdate.Execute(["check", previous], updater, Record, Token);
-        Check(State(events.Single()) == "available" && events[0].GetProperty("version").GetString() == number,
-            "packaged release is discoverable from " + previous);
-        events.Clear();
+        foreach (string installed in installedVersions)
+        {
+            await AppUpdate.Execute(["check", installed], updater, Record, Token);
+            Check(State(events.Single()) == "available" && events[0].GetProperty("version").GetString() == number,
+                "packaged release is discoverable from " + installed);
+            events.Clear();
+        }
         await AppUpdate.Execute(["download", previous, number], updater, Record, Token);
         Check(events.Select(State).Distinct().SequenceEqual(new[] { "downloading", "verifying", "installing", "ready" }),
             "actual packaged update reaches ready after both native probes");
@@ -275,9 +281,12 @@ internal static class AppUpdateTests
         string entry = events[^1].GetProperty("entry").GetString();
         Check(File.Exists(entry) && Path.GetRelativePath(data, entry).Split(Path.DirectorySeparatorChar)[0] != "..",
             "installed native entry belongs to the isolated user");
-        await AppUpdate.Execute(["resolve", previous], updater, Record, Token);
-        Check(State(events[^1]) == "ready" && events[^1].GetProperty("entry").GetString() == entry &&
-            events[^1].GetProperty("version").GetString() == version.ToString(), "offline restart resolves exactly the tested native entry");
+        foreach (string installed in installedVersions)
+        {
+            await AppUpdate.Execute(["resolve", installed], updater, Record, Token);
+            Check(State(events[^1]) == "ready" && events[^1].GetProperty("entry").GetString() == entry &&
+                events[^1].GetProperty("version").GetString() == number, "offline restart from " + installed + " resolves the verified entry");
+        }
         await AppUpdate.Execute(["resolve", number], updater, Record, Token);
         Check(State(events[^1]) == "current", "updated executable cannot redirect to itself");
         Check(File.ReadAllText(profile) == "<StudioProfile />" && LastWrite(originalProfile) == before,

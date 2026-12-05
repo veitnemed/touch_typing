@@ -113,7 +113,10 @@ class ArcadeCatalog(TypingCycles):
         yield from self.chord("Esc")
         assert not self.workout and not self.library["typing"].get("draft")
         assert self.typing_section == "free"
-        self.toggle_reference_theme()
+        yield from self.choose(self.typing_catalog_tabs["course"])
+        yield from self.choose(self.typing_catalog_tabs["RU"])
+        yield from self.choose(self.typing_catalog_tabs["free"])
+        assert self.window.has_css_class("reference-light")
         yield from self.landmark(f"arcade-practice-light-{width}")
         settings = Gtk.Settings.get_default()
         animate = settings.get_property("gtk-enable-animations")

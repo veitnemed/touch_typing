@@ -42,6 +42,7 @@ install -d -- "$target/fonts"
 font_assets="$source_dir/../assets/fonts"
 install -m 644 -- "$font_assets"/Roboto-{Regular,Medium,Bold}.ttf "$font_assets/OFL.txt" "$font_assets/ROBOTO-SOURCE.txt" "$target/fonts/"
 install -m 644 -- "$font_assets"/PixelifySans{.ttf,-OFL.txt} "$target/fonts/"
+install -m 644 -- "$font_assets"/DejaVuSansMono{.ttf,-LICENSE.txt} "$target/fonts/"
 
 install -m 755 -- "$source_dir/check.sh" "$target/"
 install -m 644 -- "$source_dir/qa_runner.py" "$target/"
