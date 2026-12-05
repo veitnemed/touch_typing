@@ -39,16 +39,13 @@ namespace TouchTypingStudio
                 status.I("minWordLength", 2) + "–" + status.I("maxWordLength", 24) + " буквы. " +
                 "Разделяйте слова пробелами или переносами строк."));
             var cards = new Grid { Margin = new Thickness(0, 10, 0, 0) };
-            cards.ColumnDefinitions.Add(new ColumnDefinition());
-            cards.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
-            cards.ColumnDefinitions.Add(new ColumnDefinition());
             foreach (var dictionary in status.Items("dictionaries"))
             {
                 var layout = dictionary.S("layout");
                 var count = dictionary.I("customWords");
                 string title = layout == "RU" ? "Русский словарь" : "Английский словарь";
                 var card = Stack();
-                card.Children.Add(ReferenceLabel(title, 18, ReferenceText, true));
+                card.Children.Add(ArcadeCardHeader(title, "learn"));
                 var description = ComponentText(count == 0 ? "Встроенный словарь" : "Добавлено слов: " + count);
                 AutomationProperties.SetAutomationId(description, "ReviewDictionaryStatus-" + layout);
                 card.Children.Add(description);
@@ -66,14 +63,9 @@ namespace TouchTypingStudio
                     controls.Children.Add(remove);
                 }
                 card.Children.Add(controls);
-                var border = new Border {
-                    Background = ReferencePanel, BorderBrush = ReferenceEdge, BorderThickness = new Thickness(1),
-                    Padding = new Thickness(14, 10, 14, 10),
-                    CornerRadius = new CornerRadius(8), Child = card
-                };
-                Grid.SetColumn(border, layout == "RU" ? 0 : 2);
-                cards.Children.Add(border);
+                cards.Children.Add(ArcadeCardPanel(card));
             }
+            ArrangeTypingCards(cards, false, 2);
             panel.Children.Add(cards);
             return Scroll(panel);
         }

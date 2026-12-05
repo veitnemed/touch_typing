@@ -170,11 +170,45 @@ internal static partial class LiveUiSmoke
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
-    private static bool hasTrueType, hasLockedShell;
+    private static bool hasTrueType, hasLockedShell, hasArcadePanels;
+
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(CapturePoint point);
+
+    private static void ClickArcadeAction(AutomationElement action)
+    {
+        System.Windows.Point point;
+        Check(action.TryGetClickablePoint(out point), "The visible arc of a True Type key has an independent pointer target");
+        var here = new CapturePoint { X = (int)point.X, Y = (int)point.Y };
+        uint owner;
+        Check(GetForegroundWindow() == trainer &&
+              GetWindowThreadProcessId(WindowFromPoint(here), out owner) != 0 && owner == (uint)app.Id &&
+              SetCursorPos(here.X, here.Y), "Only the owned trainer window receives the True Type click");
+        var clicks = new[] {
+            new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0002 } } },
+            new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0004 } } }
+        };
+        Check(SendInput((uint)clicks.Length, clicks, Marshal.SizeOf(typeof(Input))) == clicks.Length,
+            "The secondary action accepts a physical pointer click");
+    }
 
     private static void CheckTrueTypeLesson()
     {
         const string lesson = "lesson:stamina-en-25";
+        var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+        if (hasArcadePanels && GetDpiForWindow(trainer) == 96 && area.Width >= 960 && area.Height >= 600)
+        {
+            ResizeOwnedEditorClient(960, 600, true);
+            var starter = Find("TypingRow-" + lesson).Current.BoundingRectangle;
+            var fourth = Find("TypingRow-lesson:stamina-en-28").Current.BoundingRectangle;
+            var classic = Find("TypingOriginal-" + lesson).Current.BoundingRectangle;
+            var trueType = Find("TypingTrueType-" + lesson).Current.BoundingRectangle;
+            Check(Math.Abs(starter.Top - fourth.Top) < 2 && starter.Right < fourth.Left &&
+                  trueType.Bottom < starter.Bottom && trueType.Top > classic.Bottom,
+                "All four foundational cards fit the 960px catalog with clear space between their independent actions");
+            CaptureReferenceFrame("ordinary-wpf-arcade-course-960");
+            TypingProofClient.Fit(app, trainer);
+        }
         var first = Find("TypingCatalog-lessons").Current.BoundingRectangle;
         var last = Find("TypingCatalog-exams").Current.BoundingRectangle;
         var ru = Find("TypingCatalog-RU").Current.BoundingRectangle;
@@ -290,9 +324,20 @@ internal static partial class LiveUiSmoke
             const string reading = "lesson:reading-en-marks";
             RevealTypingCatalogItem("TypingTrueType-" + reading);
             var card = Find("TypingRow-" + reading);
-            Check(card.Current.Name.Contains("Text · symbols") && !Exists("TypingOriginal-" + reading),
-                "the last English reading card has its own title and local exercise actions");
-            Invoke("TypingTrueType-" + reading);
+            var readingButton = Find("TypingTrueType-" + reading);
+            var readingBounds = card.Current.BoundingRectangle;
+            var readingAction = readingButton.Current.BoundingRectangle;
+            Check(card.Current.Name.Contains("Text · symbols") && !Exists("TypingOriginal-" + reading) &&
+                  (!hasArcadePanels || Exists("TypingGroup-reading") && readingButton.Current.IsKeyboardFocusable &&
+                   Math.Abs(readingBounds.Left + readingBounds.Right - readingAction.Left - readingAction.Right) < 4 &&
+                   readingAction.Top > readingBounds.Top && readingAction.Bottom <= readingBounds.Bottom),
+                "the reading exercise has its own catalog section and a centered secondary action");
+            if (hasArcadePanels)
+            {
+                CaptureReferenceFrame("ordinary-wpf-arcade-reading");
+                ClickArcadeAction(readingButton);
+            }
+            else Invoke("TypingTrueType-" + reading);
             Until(delegate { return Visible("TypingCount") && Name("TypingLayoutLabel").Contains("True Type"); },
                 "the authored reading has an editable True Type lesson");
             int readingLength = int.Parse(Name("TypingCount").Split('/')[1]);
@@ -1505,6 +1550,7 @@ internal static partial class LiveUiSmoke
             var fileVersion = FileVersionInfo.GetVersionInfo(executable);
             var applicationVersion = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
             hasLockedShell = applicationVersion.CompareTo(new Version(2, 6, 4)) >= 0;
+            hasArcadePanels = applicationVersion.CompareTo(new Version(2, 7, 1)) >= 0;
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;

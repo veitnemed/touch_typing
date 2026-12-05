@@ -118,14 +118,23 @@ namespace TouchTypingStudio
                 }
 
                 var lessons = course.Where(item => item.S("language") == typingCourseLanguage).ToArray();
-                foreach (var group in lessons.GroupBy(item => item.S("group")))
+                var courseGroups = lessons.GroupBy(item => IsReadingCard(item.S("id")) ? "reading" : item.S("group")).ToList();
+                var readingGroup = courseGroups.FirstOrDefault(group => group.Key == "reading");
+                int wordsIndex = courseGroups.FindIndex(group => group.Key == "words");
+                if (readingGroup != null && wordsIndex >= 0)
                 {
-                    var heading = TypingSectionHeading(group.First().S("groupTitle"));
+                    courseGroups.Remove(readingGroup);
+                    courseGroups.Insert(wordsIndex + 1, readingGroup);
+                }
+                foreach (var group in courseGroups)
+                {
+                    bool reading = group.Key == "reading";
+                    var heading = TypingSectionHeading(reading ? "Связный текст" : group.First().S("groupTitle"));
                     AutomationProperties.SetAutomationId(heading, "TypingGroup-" + group.Key);
                     content.Children.Add(heading);
                     var grid = new Grid();
                     foreach (var lesson in group) grid.Children.Add(BuildCourseCard(lesson, options[lesson.S("id")]));
-                    ArrangeTypingCards(grid, true);
+                    ArrangeTypingCards(grid, true, reading ? 3 : 4);
                     content.Children.Add(grid);
                 }
                 if (lessons.Length > 0 && !lessons.Any(item => item.S("id") == Get(typingSelect)))
@@ -182,7 +191,7 @@ namespace TouchTypingStudio
             {
                 if (row.RoundProgress == null) continue;
                 bool selected = row.Mode == current;
-                row.Button.BorderBrush = selected ? ReferenceAccent : ReferenceEdge;
+                SetArcadeCardTone(row.Button, row.Band, IsReadingCard(row.Mode), selected);
                 AutomationProperties.SetItemStatus(row.Button, selected ? "Выбран" : "");
             }
         }
@@ -236,32 +245,119 @@ namespace TouchTypingStudio
             return heading;
         }
 
+        private static bool IsReadingCard(string mode)
+        { return mode.StartsWith("lesson:reading-", StringComparison.Ordinal); }
+
+        private static string ReadingCardSample(string mode, bool russian)
+        {
+            if (mode.EndsWith("-words", StringComparison.Ordinal))
+                return russian ? "лес река ветер тропа" : "forest river wind trail";
+            if (mode.EndsWith("-sentences", StringComparison.Ordinal))
+                return russian ? "Ветер стих, и стало тихо." : "The wind fell, and all was quiet.";
+            return russian ? "«Море!» — Кто там?" : "“At last!” — Who’s there?";
+        }
+
+        private static readonly Brush[] CardKeyColors = {
+            Ui.Brush("#C8E898"), Ui.Brush("#A7C7F5"), Ui.Brush("#FFD099"),
+            Ui.Brush("#C5B6F3"), Ui.Brush("#9EDED6"), Ui.Brush("#FFAECC")
+        };
+
+        private static FrameworkElement CourseTitleKeys(string title, Data[] groups, bool russian, int tint, bool reading)
+        {
+            if (SystemParameters.HighContrast)
+                return ReferenceLabel(title, 20, SystemColors.WindowTextBrush, true);
+            bool keyboard = groups.Length != 0;
+            string[] words = keyboard ? groups.Select(group => group.Value()).ToArray() :
+                title.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            Panel caps = keyboard ? (Panel)Stack(true) : new WrapPanel();
+            for (int word = 0; word < words.Length; word++)
+            {
+                var chunk = Stack(true);
+                if (!keyboard) chunk.Margin = new Thickness(0, 0, 4, 2);
+                var glyphs = StringInfo.GetTextElementEnumerator(words[word]);
+                while (glyphs.MoveNext())
+                {
+                    string glyph = glyphs.GetTextElement();
+                    var finger = keyboard && glyph.Length == 1 ? TypingKeyboard.Hint(glyph[0], russian ? Layout.Russian : Layout.English) : null;
+                    var face = finger == null ?
+                        CardKeyColors[reading ? word == 0 ? 5 : 2 : (tint + word) % CardKeyColors.Length] :
+                        LiveKeyboard.Zone(finger.Cap.Finger);
+                    double width = keyboard ? Math.Max(25, Math.Min(42, 145.0 / Math.Max(title.Length, 1))) : 17;
+                    var cap = new Grid { Width = width, Height = keyboard ? 39 : 29, Margin = new Thickness(0, 0, 2, 0) };
+                    var stem = new Border { CornerRadius = new CornerRadius(4), Background = Ui.Brush("#544A5F"),
+                        Margin = new Thickness(0, 3, 0, 0) };
+                    cap.Children.Add(stem);
+                    var letter = new TextBlock { Text = glyph, Foreground = Ui.Brush("#1A1924"), FontWeight = FontWeights.Bold,
+                        FontFamily = LiveArcadeStyle.Mono, FontSize = keyboard ? 20 : 14,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    cap.Children.Add(new Border { Background = face, BorderBrush = Ui.Brush("#BAFFFFFF"),
+                        BorderThickness = new Thickness(1, 1, 1, 0), CornerRadius = new CornerRadius(4),
+                        Margin = new Thickness(0, 0, 0, 4), Child = letter });
+                    chunk.Children.Add(cap);
+                }
+                if (keyboard) caps.Children.Add(chunk);
+                else caps.Children.Add(new Viewbox { Child = chunk, MaxWidth = reading ? 208 : 168,
+                    StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform });
+            }
+            if (!keyboard) return caps;
+            return new Viewbox { Child = caps, StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        private FrameworkElement MakeTrueTypeControl(Option option, bool reading)
+        {
+            var mode = ReferenceButton(delegate {
+                typingSelect.SelectedItem = option;
+                StartTyping(true);
+            }, 6);
+            mode.Content = "True Type";
+            mode.FontFamily = LiveUiFont.ForWeight(FontWeights.Bold);
+            mode.FontWeight = FontWeights.Bold;
+            mode.FontSize = reading ? 15 : 13;
+            mode.Background = SystemParameters.HighContrast ? SystemColors.HighlightBrush : ArcadeMint;
+            mode.Foreground = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : ArcadeMintInk;
+            mode.BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : ArcadeMintStem;
+            mode.BorderThickness = new Thickness(1, 1, 1, 3);
+            mode.Padding = new Thickness(10, 3, 10, 4);
+            mode.MinHeight = reading ? 36 : 32;
+            mode.MinWidth = reading ? 104 : 92;
+            mode.ToolTip = "Печатайте дальше после ошибки. Исправляйте символы клавишей Backspace.";
+            AutomationProperties.SetAutomationId(mode, "TypingTrueType-" + option.Value);
+            AutomationProperties.SetName(mode, "True Type · " + option.Caption);
+            AutomationProperties.SetHelpText(mode, (string)mode.ToolTip);
+            return mode;
+        }
+
         private Grid TypingCardWithMode(Button card, Option option)
         {
             var tile = new Grid();
             tile.Children.Add(card);
             if (IsShortcutTypingMode(option.Value)) return tile;
-            // Keep the secondary action outside the main button for independent mouse and keyboard activation.
-            var mode = ReferenceButton(delegate {
-                typingSelect.SelectedItem = option;
-                StartTyping(true);
-            }, 10);
-            mode.Content = "True Type";
-            mode.FontFamily = LiveUiFont.Sans;
-            mode.FontSize = 11;
-            mode.Background = ReferenceField;
-            mode.Foreground = ReferenceText;
-            mode.BorderBrush = ReferenceEdge;
-            mode.BorderThickness = new Thickness(1);
-            mode.Margin = new Thickness(0, 0, 9, 8);
-            mode.Padding = new Thickness(7, 2, 7, 2);
-            mode.MinHeight = 24;
-            mode.HorizontalAlignment = HorizontalAlignment.Right;
+            // The primary and secondary actions remain sibling controls for independent activation.
+            bool reading = IsReadingCard(option.Value);
+            var mode = MakeTrueTypeControl(option, reading);
+            mode.Margin = new Thickness(0, 0, reading ? 0 : 13, 11);
+            mode.HorizontalAlignment = reading ? HorizontalAlignment.Center : HorizontalAlignment.Right;
             mode.VerticalAlignment = VerticalAlignment.Bottom;
-            mode.ToolTip = "Печатайте дальше после ошибки. Исправляйте символы клавишей Backspace.";
-            AutomationProperties.SetAutomationId(mode, "TypingTrueType-" + option.Value);
-            AutomationProperties.SetName(mode, "True Type · " + option.Caption);
-            AutomationProperties.SetHelpText(mode, (string)mode.ToolTip);
+            if (reading && !SystemParameters.HighContrast)
+            {
+                var vents = new Grid { Height = 28, Margin = new Thickness(14, 0, 14, 16),
+                    VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
+                vents.ColumnDefinitions.Add(new ColumnDefinition());
+                vents.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(126) });
+                vents.ColumnDefinitions.Add(new ColumnDefinition());
+                for (int column = 0; column <= 2; column += 2)
+                {
+                    var ribs = Stack();
+                    Grid.SetColumn(ribs, column);
+                    for (int rib = 0; rib < 3; rib++)
+                        ribs.Children.Add(new Border { Height = 4, Background = ArcadeReadingInset,
+                            BorderBrush = ArcadeReadingEdge, BorderThickness = new Thickness(0, 0, 0, 1),
+                            CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 4) });
+                    vents.Children.Add(ribs);
+                }
+                tile.Children.Add(vents);
+            }
             tile.Children.Add(mode);
             return tile;
         }
@@ -276,60 +372,60 @@ namespace TouchTypingStudio
                 typingSelect.SelectedItem = option;
                 StartTyping();
             });
-            card.MinHeight = 100;
+            bool reading = IsReadingCard(option.Value);
+            bool russian = lesson.S("language") == "RU";
+            card.MinHeight = reading ? 173 : 131;
+            card.Padding = new Thickness(15, 14, 15, reading ? 52 : 13);
             AutomationProperties.SetAutomationId(card, "TypingRow-" + option.Value);
             card.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
             var row = new TypingRow { Button = card, Mode = option.Value, Name = name,
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
-            var body = new Grid { Margin = new Thickness(0, 0, 0, 20) };
+            var body = new Grid();
             body.RowDefinitions.Add(new RowDefinition());
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var groups = lesson.Items("keyGroups").ToArray();
-            FrameworkElement title;
-            if (groups.Length > 0)
+            int sourceId = lesson.I("sourceLessonId");
+            int tint = name.Length == 0 ? 0 : char.ToLowerInvariant(name[0]) % CardKeyColors.Length;
+            var title = CourseTitleKeys(name, groups, russian, tint, reading);
+            title.Margin = new Thickness(0, 0, sourceId > 0 && groups.Length != 0 ? 23 : 0, 0);
+            var face = Stack();
+            face.VerticalAlignment = VerticalAlignment.Center;
+            face.Children.Add(title);
+            if (reading)
             {
-                var keyRow = new WrapPanel();
-                foreach (var group in groups)
-                {
-                    var caps = Stack(true);
-                    caps.Margin = new Thickness(0, 0, 5, 0);
-                    foreach (char symbol in group.Value())
-                    {
-                        var hint = TypingKeyboard.Hint(symbol, lesson.S("language") == "RU" ? Layout.Russian : Layout.English);
-                        var face = hint == null ? null : LiveKeyboard.Zone(hint.Cap.Finger);
-                        caps.Children.Add(new ShortcutLessonKey(ShortcutKeycap.Key(symbol.ToString(), null), face) {
-                            Width = 30, Height = 30, Margin = new Thickness(0, 0, 2, 0) });
-                    }
-                    keyRow.Children.Add(caps);
-                }
-                title = keyRow;
+                var sample = ReferenceLabel(ReadingCardSample(option.Value, russian), 13, ReferenceText, false);
+                sample.FontFamily = LiveArcadeStyle.Mono;
+                sample.TextWrapping = TextWrapping.NoWrap;
+                sample.TextTrimming = TextTrimming.CharacterEllipsis;
+                var inset = new Border { Child = sample, Padding = new Thickness(10, 7, 10, 7),
+                    CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+                    Background = SystemParameters.HighContrast ? SystemColors.WindowBrush : ArcadeReadingInset,
+                    BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : ArcadeReadingEdge,
+                    Margin = new Thickness(0, 9, 0, 0) };
+                AutomationProperties.SetAutomationId(inset, "TypingReadingSample-" + option.Value);
+                face.Children.Add(inset);
             }
-            else title = ReferenceLabel(name, 19, ReferenceText, true);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            body.Children.Add(title);
-
-            var metrics = new Grid { Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+            body.Children.Add(face);
+            var metrics = Stack(true);
+            metrics.VerticalAlignment = VerticalAlignment.Center;
             row.Metrics = metrics;
-            metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            metrics.ColumnDefinitions.Add(new ColumnDefinition());
-            var duration = Stack(true);
-            duration.VerticalAlignment = VerticalAlignment.Center;
-            duration.Children.Add(ReferenceIcon("clock", 14, new Thickness(0, 0, 5, 0), ReferenceMuted));
-            row.Seconds = Label("", 17, ReferenceText);
+            row.Seconds = Label("", 13, ReferenceMuted, true);
             row.Seconds.TextWrapping = TextWrapping.NoWrap;
-            duration.Children.Add(row.Seconds);
-            metrics.Children.Add(duration);
-            row.Accuracy = Label("", 25, ReferenceText, true);
+            metrics.Children.Add(row.Seconds);
+            row.Separator = Label("  │  ", 12, ReferenceMuted);
+            metrics.Children.Add(row.Separator);
+            row.Accuracy = Label("", 16, ReferenceText, true);
             row.Accuracy.TextWrapping = TextWrapping.NoWrap;
-            row.Accuracy.HorizontalAlignment = HorizontalAlignment.Right;
-            Grid.SetColumn(row.Accuracy, 1);
             metrics.Children.Add(row.Accuracy);
-            Grid.SetRow(metrics, 1);
-            body.Children.Add(metrics);
+            var footer = new Viewbox { Child = metrics, StretchDirection = StretchDirection.DownOnly,
+                Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left,
+                Height = reading ? double.NaN : 31, MaxHeight = 31,
+                Margin = new Thickness(0, reading ? 4 : 0, reading ? 0 : 98, 0) };
+            Grid.SetRow(footer, 1);
+            body.Children.Add(footer);
             card.Content = body;
             var tile = TypingCardWithMode(card, option);
-            int sourceId = lesson.I("sourceLessonId");
             if (sourceId <= 0) return tile;
             string url = "https://stamina-online.com/ru/workout/lesson/" + sourceId.ToString(CultureInfo.InvariantCulture);
             var original = ReferenceButton(delegate

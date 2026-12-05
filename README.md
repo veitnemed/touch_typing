@@ -2,9 +2,13 @@
 
 **Печатайте увереннее. Запоминайте движения, которые нужны каждый день.** Один тренажёр для русской и английской печати, горячих клавиш и работы в учебных окнах VS Code, Chrome и рабочего стола. Всё работает локально.
 
-**[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.7.0/touch-typing-v2.7.0-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.7.0/touch-typing-v2.7.0-linux-x64.tar.gz)**
+**[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.7.1/touch-typing-v2.7.1-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.7.1/touch-typing-v2.7.1-linux-x64.tar.gz)**
 
-![Русский урок со светлой сценой, клавиатурой и подсказками для пальцев](app/docs/screenshots/reading-day.webp)
+![Аркадный каталог с клавишами, мятными кнопками True Type и секцией связного текста](app/docs/screenshots/arcade-course-271.webp)
+
+## Выберите, что печатать
+
+Откройте урок прямо с карточки или выберите **True Type**, чтобы продолжать ввод после ошибки и исправлять её через Backspace. Превью в секции **«Связный текст»** показывает, где вас ждут слова, предложения или специальные знаки. Рекорд урока виден рядом с кнопкой запуска.
 
 ## От первой буквы до результата
 
@@ -22,9 +26,9 @@
 
 Таймер ждёт **первого правильного символа**. Можно прочитать задание, поставить руки и начать спокойно. Есть обычный ввод, **True Type** с исправлением и осмысленные тексты от 600 символов: рассказы, стихи и заметки. [Тексты и источники](app/docs/reading-sources.md)
 
-| Курс печати | Учебный редактор |
+| Настройки тренажёра | Учебный редактор |
 | :---: | :---: |
-| ![Каталог карточек печати](app/docs/screenshots/linux-typing-catalog.webp) | ![Проект, вкладки и встроенный терминал](app/docs/screenshots/linux-editor.webp) |
+| ![Настройки клавиатуры, подсказок и эффектов](app/docs/screenshots/arcade-settings-271.webp) | ![Проект, вкладки и встроенный терминал](app/docs/screenshots/linux-editor.webp) |
 
 ## Разбор, который реагирует на вашу печать
 
@@ -58,10 +62,10 @@
 
 ## Начните за пару шагов
 
-- **Windows x64:** распакуйте ZIP целиком и откройте `Nabirashka-2.7.0.exe`.
+- **Windows x64:** распакуйте ZIP целиком и откройте `Nabirashka-2.7.1.exe`.
 - **Linux x64:** распакуйте архив и выполните `./install.sh`. Для запуска нужны Python 3, GTK 4, PyGObject и Cairo.
 - **Из проекта:** `python3 run.py` на Linux или `py run.py` на Windows.
 
-Если уже установлена версия **2.6.0–2.6.9**, откройте **NABIRASHKA → Обновления**. В левом меню видна текущая версия, а через **Компоненты** можно добавить свой словарь. Настройки и результаты сохраняются в отдельном профиле.
+Если уже установлена версия **2.6.0–2.7.0**, откройте **NABIRASHKA → Обновления**. В левом меню видна текущая версия, а через **Компоненты** можно добавить свой словарь. Настройки и результаты сохраняются в отдельном профиле.
 
-[Руководство](app/README.md) · [Что нового в 2.7.0](app/docs/releases/v2.7.0.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+[Руководство](app/README.md) · [Что нового в 2.7.1](app/docs/releases/v2.7.1.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)

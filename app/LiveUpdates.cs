@@ -324,8 +324,8 @@ namespace TouchTypingStudio
             this.close = close;
             this.allowMotion = allowMotion;
             bool contrast = SystemParameters.HighContrast;
-            Background = contrast ? SystemColors.WindowBrush : LivePalette.Paint("#181420", "#FCFAFF");
-            BorderBrush = contrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#5D436F", "#B6A0CB");
+            Background = contrast ? SystemColors.WindowBrush : LiveStudio.ArcadePanelFill;
+            BorderBrush = contrast ? SystemColors.WindowTextBrush : LiveStudio.ArcadePanelEdge;
             BorderThickness = new Thickness(1);
             CornerRadius = new CornerRadius(10);
             Padding = new Thickness(22, 18, 22, 17);

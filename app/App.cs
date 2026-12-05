@@ -101,12 +101,12 @@ namespace TouchTypingStudio
     internal static class Ui
     {
         private static readonly Dictionary<string, SolidColorBrush> BrushesByHex = new Dictionary<string, SolidColorBrush>();
-        public static readonly Brush Ink = Brush("#F1F1F4");
-        public static readonly Brush Muted = Brush("#ADB3C0");
-        public static readonly Brush Border = Brush("#383E4A");
-        public static readonly Brush Card = Brush("#282D38");
-        public static readonly Brush Night = Brush("#20232A");
-        public static readonly Brush Accent = Brush("#BFD6DD");
+        public static readonly Brush Ink = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Brush("#FCF8FF");
+        public static readonly Brush Muted = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Brush("#C5BBD4");
+        public static readonly Brush Border = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Brush("#53465E");
+        public static readonly Brush Card = SystemParameters.HighContrast ? SystemColors.WindowBrush : Brush("#1C1724");
+        public static readonly Brush Night = SystemParameters.HighContrast ? SystemColors.WindowBrush : Brush("#100D16");
+        public static readonly Brush Accent = SystemParameters.HighContrast ? SystemColors.HighlightBrush : Brush("#8CE7C3");
         public static readonly Typeface Mono = new Typeface("Cascadia Mono, Consolas");
 
         public static SolidColorBrush Brush(string color)
@@ -136,8 +136,10 @@ namespace TouchTypingStudio
                 Content = text, FontSize = 14, FontWeight = FontWeights.SemiBold, MinHeight = 38,
                 HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 5),
-                Foreground = primary ? Night : Ink, Background = primary ? Accent : Card,
-                BorderBrush = primary ? Accent : Border, BorderThickness = new Thickness(1),
+                Foreground = primary && SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : primary ? Night : Ink,
+                Background = primary ? Accent : Card, BorderBrush = primary ?
+                    (SystemParameters.HighContrast ? Accent : Brush("#245B49")) : Border,
+                BorderThickness = primary ? new Thickness(1, 1, 1, 3) : new Thickness(1),
                 Template = ButtonTemplate(), Cursor = Cursors.Hand
             };
             b.Click += delegate { click(); };
@@ -173,8 +175,7 @@ namespace TouchTypingStudio
             hover.Setters.Add(new Setter(System.Windows.Controls.Border.BorderBrushProperty, Accent, "Frame"));
             template.Triggers.Add(hover);
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
-            focus.Setters.Add(new Setter(System.Windows.Controls.Border.BorderBrushProperty, Brush("#FFFFFF"), "Frame"));
-            focus.Setters.Add(new Setter(System.Windows.Controls.Border.BorderThicknessProperty, new Thickness(2), "Frame"));
+            focus.Setters.Add(new Setter(System.Windows.Controls.Border.BorderBrushProperty, Ink, "Frame"));
             template.Triggers.Add(focus);
             var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
             disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .46, "Frame"));

@@ -117,7 +117,12 @@ jobs:
             test "$(cat "$(dirname "$entry")/VERSION")" = "$version"
             test "$("$TOUCH_TYPING_ENGINE" --app-update-probe)" = "$version"
             test "$("$entry" --app-update-probe)" = "$version"
-            dotnet run --no-build --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-linux-x64.tar.gz" "$version"
+            baseline_archives=()
+            if [[ -f app/docs/releases/v2.7.1.md ]]; then
+              baseline_archives=(app/packages/touch-typing-v2.6.0-linux-x64.tar.gz app/packages/touch-typing-v2.7.0-linux-x64.tar.gz)
+            fi
+            dotnet run --no-build --project app/linux/tests/AppUpdateTests.csproj -c Release -- \
+              --verify-package "app/packages/touch-typing-v$version-linux-x64.tar.gz" "$version" "${baseline_archives[@]}"
             NABIRASHKA_UPDATE_OFFLINE=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest -v test_app_update_gtk
           fi
           timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_live_pause_focus_x11.py"
@@ -135,6 +140,7 @@ jobs:
             if [[ -f app/docs/releases/v2.6.6.md ]]; then native_suites+=(test_paint_lifecycle_x11 test_paint_visuals_x11); fi
             if [[ -f app/docs/releases/v2.6.7.md ]]; then native_suites+=(test_paint_behavior_x11); fi
             if [[ -f app/docs/releases/v2.7.0.md ]]; then native_suites+=(test_theme_transition_x11 test_desk_scene_gtk); fi
+            if [[ -f app/docs/releases/v2.7.1.md ]]; then native_suites+=(test_arcade_surfaces_x11); fi
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"
@@ -150,6 +156,13 @@ jobs:
             export XDG_DATA_HOME="$RUNNER_TEMP/arcade-profile"
             result=0
             timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_arcade_catalog_native.py" || result=1
+            if [[ -f app/docs/releases/v2.7.1.md ]]; then
+              wide="$RUNNER_TEMP/native-arcade-wide"
+              wide_screens="$TOUCH_TYPING_QA_OUTPUT/arcade-wide"
+              mkdir -p "$wide/qa" "$wide/data" "$wide_screens"
+              TT_ARCADE_SIZE=1440x900 TOUCH_TYPING_QA_DATA_ROOT="$wide/qa" XDG_DATA_HOME="$wide/data" TOUCH_TYPING_QA_OUTPUT="$wide_screens" \
+                timeout 150s xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_arcade_catalog_native.py" || result=1
+            fi
             timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_typing_records_gtk.py" || result=1
             exit "$result"
           fi
@@ -198,7 +211,11 @@ jobs:
             if ((& $engine --app-update-probe) -ne $version) { throw 'Installed update engine version mismatch' }
             $probe = Start-Process -FilePath $app -ArgumentList '--app-update-probe' -WindowStyle Hidden -PassThru
             if (-not $probe.WaitForExit(15000) -or $probe.ExitCode -ne 0) { throw 'Packaged update entry probe failed' }
-            dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-windows-x64.zip" $version
+            $baselines = @()
+            if (Test-Path ./app/docs/releases/v2.7.1.md) {
+              $baselines = @('app/packages/touch-typing-v2.6.0-windows-x64.zip', 'app/packages/touch-typing-v2.7.0-windows-x64.zip')
+            }
+            dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-windows-x64.zip" $version @baselines
             if ($LASTEXITCODE -ne 0) { throw 'Offline Windows update and relaunch test failed' }
           }
           & (Join-Path $driverRoot 'Test-OrdinaryWpfLaunch.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch"

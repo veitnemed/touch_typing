@@ -17,11 +17,11 @@ namespace TouchTypingStudio
         private const double ReferenceCaptionHeight = 53;
         private static readonly Brush ReferenceText = LiveArcadeStyle.Ink;
         private static readonly Brush ReferenceMuted = LiveArcadeStyle.Muted;
-        private static readonly Brush ReferenceEdge = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#473A54", "#C9C1D5");
+        private static readonly Brush ReferenceEdge = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#53465E", "#C9C1D5");
         private static readonly Brush ReferencePrimary = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#30223D", "#F0E8FA");
         private static readonly Brush ReferenceAccent = SystemParameters.HighContrast ? SystemColors.HighlightBrush : LivePalette.Paint("#D1ADF4", "#69478E");
-        private static readonly Brush ReferencePanel = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#16131D", "#FFFDFF");
-        private static readonly Brush ReferenceField = SystemParameters.HighContrast ? SystemColors.ControlBrush : LivePalette.Paint("#25202E", "#EEE9F4");
+        private static readonly Brush ReferencePanel = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#1A1621", "#FFFDFF");
+        private static readonly Brush ReferenceField = SystemParameters.HighContrast ? SystemColors.ControlBrush : LivePalette.Paint("#282033", "#EEE9F4");
         private readonly bool customLiveChrome;
         private Border referenceHeader;
         private TextBlock referenceLayout;
@@ -247,8 +247,8 @@ namespace TouchTypingStudio
                     AutomationProperties.SetAutomationId(exam, "RecordedExam-" + mission.S("id"));
                     workouts.Children.Add(exam);
                 }
-                var plans = new Expander { Header = Label("По моей записи", 15, ReferenceText, true),
-                    Content = workouts, Foreground = ReferenceText, Margin = new Thickness(0, 0, 0, 12) };
+                var plans = ArcadeSection(Label("По моей записи", 15, ReferenceText, true), workouts);
+                plans.Margin = new Thickness(0, 0, 0, 12);
                 AutomationProperties.SetAutomationId(plans, "RecordedMissions");
                 pageContent.Children.Add(plans);
             }
@@ -371,16 +371,12 @@ namespace TouchTypingStudio
             string app = course.S("id"), title = course.S("title"), summary = course.S("description");
             var heading = ArcadeCardHeader(title, app, large: true);
             heading.Margin = new Thickness(0, 0, 37, 0);
-            var description = new WrapPanel();
+            var description = Stack();
             if (example != null)
             {
-                var gesture = ReferenceLabel(DisplayLabGesture(example.S("keys")), 12, ReferenceText, false);
-                gesture.FontFamily = new FontFamily("Consolas");
-                var key = new Border { Child = gesture, CornerRadius = new CornerRadius(3), Background = ReferenceField,
-                    BorderBrush = ReferenceEdge, BorderThickness = new Thickness(1), Padding = new Thickness(5, 2, 5, 2),
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
-                key.HorizontalAlignment = HorizontalAlignment.Left;
-                description.Children.Add(key);
+                var gesture = ArcadeGesture(DisplayLabGesture(example.S("keys")));
+                gesture.Margin = new Thickness(0, 0, 0, 4);
+                description.Children.Add(gesture);
             }
             var action = Label(example == null ? summary : example.S("title"), 13, ReferenceMuted);
             action.VerticalAlignment = VerticalAlignment.Center;
@@ -462,6 +458,9 @@ namespace TouchTypingStudio
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
             focus.Setters.Add(new Setter(Border.BorderBrushProperty, arcade ? LiveArcadeStyle.Aqua : ReferenceAccent, "FocusOutline"));
             template.Triggers.Add(focus);
+            var press = new Trigger { Property = Button.IsPressedProperty, Value = true };
+            press.Setters.Add(new Setter(UIElement.OpacityProperty, .84, "ReferenceFocusFrame"));
+            template.Triggers.Add(press);
             var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
             disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .5));
             template.Triggers.Add(disabled);

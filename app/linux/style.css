@@ -482,7 +482,6 @@ button.reference-primary:disabled { background: @graph_field; color: #ada6b1; bo
 .reference-settings-title { font-size: 27px; font-weight: 700; color: @graph_ink; }
 .reference-settings-section { font-size: 18px; font-weight: 700; color: @graph_ink; }
 .reference-config-caption, .reference-config-group { color: @graph_muted; }
-.reference-settings-secondary { border-left: 1px solid @graph_edge; padding-left: 19px; }
 .reference-settings-page .reference-config-dropdown > button { min-height: 29px; padding: 3px 9px; }
 .reference-settings-page .reference-config-dropdown row { min-height: 27px; padding: 3px 8px; }
 .reference-settings-page button.reference-primary { min-width: 100px; }
@@ -1422,6 +1421,11 @@ window.reference-light .typing-course-card.typing-record-red .typing-record-valu
 @define-color arcade_day_violet #5734a0;
 @define-color arcade_day_aqua #674295;
 @define-color arcade_day_amber #8f5600;
+@define-color panel_edge #4b4254;
+@define-color panel_inset #100e15;
+@define-color mint_face #8ce7c3;
+@define-color mint_ink #10291f;
+@define-color mint_base #245b49;
 
 window.arcade-window:not(.reference-light) .shell,
 window.arcade-window:not(.reference-light) .page,
@@ -1488,11 +1492,11 @@ window.arcade-window.reference-light .reference-header {
 }
 .arcade-window:not(.reference-light) button.reference-primary:not(:disabled),
 .arcade-window:not(.reference-light) .lesson-page button.primary:not(:disabled) {
-  color: #09241e; background: @arcade_aqua; border-color: @arcade_aqua;
-  box-shadow: none;
+  color: @mint_ink; background: @mint_face; border-color: @mint_base;
+  box-shadow: inset 0 1px alpha(white,.26);
 }
 .arcade-window:not(.reference-light) button.reference-primary:hover:not(:disabled),
-.arcade-window:not(.reference-light) .lesson-page button.primary:hover:not(:disabled) { background: #8bf8d7; }
+.arcade-window:not(.reference-light) .lesson-page button.primary:hover:not(:disabled) { background: #b2f6db; }
 .arcade-window .reference-hero-title,
 .arcade-window .typing-section-title,
 .arcade-window .reference-settings-title,
@@ -1757,8 +1761,6 @@ window.arcade-window .lesson-page progressbar.arcade-meter.lesson-progress progr
 window.arcade-window .reference-live progressbar.arcade-meter.reference-meter progress {
   background-image: repeating-linear-gradient(to right, transparent 0, transparent 10px, alpha(black,.28) 10px, alpha(black,.28) 12px);
 }
-.studio-dialog button, .studio-dialog .dialog-action-area { border-radius: 3px; }
-
 /* Training cards use the same surface, hierarchy and focus ring in every catalog. */
 .arcade-window .training-card,
 .arcade-window .reference-home button.reference-card.training-card,
@@ -1767,8 +1769,9 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window .lesson-page button.training-card.typing-mode-row,
 .arcade-window .lesson-page button.training-card.exam-tile,
 .arcade-window .preset-card.training-card {
-  min-height: 100px; padding: 14px; border: 1px solid @arcade_edge;
-  border-radius: 11px; background: @arcade_panel; color: @arcade_text; box-shadow: none;
+  min-height: 100px; padding: 14px; border: 1px solid @panel_edge;
+  border-radius: 10px; background: @arcade_panel; color: @arcade_text;
+  box-shadow: inset 0 1px alpha(white,.055), 0 2px 0 alpha(black,.22);
 }
 .arcade-window .training-card-title {
   color: @arcade_text; font-family: Roboto, sans-serif; font-size: 15px; font-weight: 700;
@@ -1776,12 +1779,12 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window .training-card-detail, .arcade-window .training-card-label,
 .arcade-window .history-empty { color: @arcade_dim; font-size: 13px; font-weight: 400; }
 .arcade-window .training-card-glyph {
-  background: #111827; color: @arcade_aqua; border: 1px solid #344360; border-radius: 4px;
+  background: @panel_inset; color: @mint_face; border: 1px solid @panel_edge; border-radius: 6px;
 }
 .arcade-window .training-card-specimen {
-  color: @arcade_aqua; font: bold 13px "DejaVu Sans Mono", monospace;
+  color: @mint_face; font: bold 13px "DejaVu Sans Mono", monospace;
 }
-.arcade-window .training-card-action { color: @arcade_aqua; font-size: 19px; line-height: 1; }
+.arcade-window .training-card-action { color: #b9c8c2; font-size: 19px; line-height: 1; }
 .arcade-window .training-card .arcade-meter trough,
 .arcade-window .training-card .arcade-meter progress { min-height: 4px; min-width: 2px; }
 .arcade-window .training-card .arcade-meter trough { background: #36445c; }
@@ -1828,10 +1831,12 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window.reference-light button.training-card:focus-visible { outline-color: @arcade_day_aqua; }
 
 /* Keep the record visible while the card has keyboard focus or the pointer. */
-.arcade-window .lesson-page button.training-card.typing-record-green { background: #15382f; }
+.arcade-window .lesson-page button.training-card.typing-record-green {
+  background: linear-gradient(to bottom, #142f28, #10231f); border-color: #527d70;
+}
 .arcade-window .lesson-page button.training-card.typing-record-orange { background: #3c2e19; }
 .arcade-window .lesson-page button.training-card.typing-record-red { background: #421f2d; }
-.arcade-window .lesson-page button.training-card .typing-record-value { color: white; padding: 0 4px; }
+.arcade-window .lesson-page button.training-card .typing-record-value { color: white; padding: 0; }
 .arcade-window.reference-light .lesson-page button.training-card.typing-record-green { background: #dcf2e8; }
 .arcade-window.reference-light .lesson-page button.training-card.typing-record-orange { background: #fff0ce; }
 .arcade-window.reference-light .lesson-page button.training-card.typing-record-red { background: #fbe5ea; }
@@ -1839,10 +1844,10 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
   color: white; background: #404954; border-radius: 3px;
 }
 .arcade-window .lesson-page .course-keys .keytile {
-  min-width: 27px; min-height: 25px; padding: 0;
-  font: 700 16px Roboto, sans-serif; color: #191728; background: #ded5f5;
-  border: 1px solid #443650; border-bottom-width: 3px; border-radius: 4px;
-  box-shadow: inset 0 1px white;
+  min-width: 29px; min-height: 26px; padding: 0 1px;
+  font: 700 17px "DejaVu Sans Mono", monospace; color: #191728; background: #ded5f5;
+  border: 1px solid alpha(black,.5); border-bottom-width: 4px; border-radius: 5px;
+  box-shadow: inset 0 1px alpha(white,.63);
 }
 .arcade-window .lesson-page .course-keys .finger-0,
 .arcade-window .lesson-page .course-keys .finger-7 { background: #ffb5cd; }
@@ -1853,8 +1858,8 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window .lesson-page .course-keys .finger-3 { background: #9ce6dd; }
 .arcade-window .lesson-page .course-keys .finger-4 { background: #adccff; }
 .arcade-window .typing-course-card .training-card-title { font-size: 19px; }
-.arcade-window .course-best .typing-record-value { font-size: 25px; font-weight: 700; }
-.arcade-window .course-best .typing-record-time { font-size: 17px; }
+.arcade-window .course-best .typing-record-value { font-size: 15px; font-weight: 700; }
+.arcade-window .course-best .typing-record-time { font-size: 12px; }
 .arcade-window .lesson-page .typing-source-link { margin: 3px; padding: 2px 6px; min-width: 20px; min-height: 20px; }
 
 /* An inline cue leaves the exercise ribbon and its current character visible. */
@@ -1931,8 +1936,74 @@ window.arcade-window:not(.reference-light) popover listview row:selected {
 }
 
 .settings-columns > flowboxchild { padding: 0; background: transparent; }
-.arcade-window .studio-settings-card { border-radius: 8px; }
-.studio-settings-card .settings-icon { padding: 4px; background: #312a40; border-radius: 6px; }
+.arcade-window:not(.reference-light) .studio-settings-card,
+.arcade-window:not(.reference-light) .reference-settings-panel,
+.arcade-window:not(.reference-light) .editor-form,
+.arcade-window:not(.reference-light) .editor-library,
+.arcade-window:not(.reference-light) .typing-options,
+.arcade-window:not(.reference-light) .reference-result-details,
+.arcade-window:not(.reference-light) .lab-prep,
+.arcade-window:not(.reference-light) .reference-live .reference-goal,
+.arcade-window:not(.reference-light) .reference-live .reference-lesson-footer,
+.arcade-window:not(.reference-light) .page .card,
+.arcade-window:not(.reference-light) .reference-modal-panel,
+.arcade-window:not(.reference-light) .stamina-modal,
+.arcade-window:not(.reference-light) .practice-pause-panel,
+.arcade-window:not(.reference-light) .typing-recovery-panel,
+window.studio-dialog:not(.light-dialog) {
+  background: @arcade_panel; color: @arcade_text; border: 1px solid @panel_edge; border-radius: 10px;
+  box-shadow: inset 0 1px alpha(white,.055), 0 2px 0 alpha(black,.22);
+}
+.arcade-window .editor-form .editor-heading { font-size: 23px; }
+.arcade-window .studio-settings-card dropdown > button,
+.arcade-window .studio-settings-card button.reference-quiet,
+.arcade-window .reference-settings-panel dropdown > button,
+.arcade-window .editor-form entry,
+.arcade-window .editor-form textview,
+.arcade-window .editor-form dropdown > button,
+.arcade-window .editor-form button:not(.reference-primary),
+.arcade-window .editor-library searchentry,
+.arcade-window .preset-page entry,
+.arcade-window .preset-page spinbutton,
+.arcade-window .preset-page spinbutton button,
+.arcade-window .preset-page button.reference-quiet,
+.arcade-window .reference-config-content dropdown > button {
+  background: #211c2a; color: @arcade_text; border-color: @panel_edge; border-radius: 6px;
+}
+.arcade-window .studio-settings-card dropdown > button:hover,
+.arcade-window .studio-settings-card button.reference-quiet:hover,
+.arcade-window .reference-settings-panel dropdown > button:hover,
+.arcade-window .editor-form dropdown > button:hover,
+.arcade-window .editor-form button:not(.reference-primary):hover,
+.arcade-window .preset-page spinbutton button:hover,
+.arcade-window .preset-page button.reference-quiet:hover,
+.arcade-window .reference-config-content dropdown > button:hover { background: #322a3e; }
+.arcade-window .editor-form entry text,
+.arcade-window .editor-form textview text,
+.arcade-window .editor-library searchentry text,
+.arcade-window .preset-page entry text {
+  color: @arcade_text; background: transparent;
+}
+.arcade-window .editor-list row:selected { background: #26473d; }
+.arcade-window .editor-library button.editor-new.chosen { background: #26473d; color: #d8fff0; border-color: #527d70; }
+.arcade-window .studio-settings-card switch:checked { background: @mint_face; border-color: @mint_base; }
+.arcade-window .studio-settings-card switch:checked slider { background: @mint_ink; }
+.arcade-window .studio-settings-card switch:not(:checked) { background: #30283d; border-color: #695b77; }
+.arcade-window .studio-settings-card switch:focus-visible { outline-color: @mint_face; }
+.arcade-window .panel-inset {
+  padding: 9px; border-radius: 6px; border: 1px solid #3e354a; background: @panel_inset;
+}
+.arcade-window .studio-settings-card expander title { padding: 2px; font-weight: 650; color: @arcade_text; }
+.arcade-window .utility-heading .terminal-heading { margin: 0; }
+.arcade-window .studio-segments,
+.arcade-window .studio-utility-popover > contents,
+.arcade-window .reference-config-popover > contents { border-radius: 9px; }
+.arcade-window .studio-segments button.segment { border-radius: 6px; }
+.arcade-window .studio-segments button.segment.selected { background: #26473d; color: #d8fff0; }
+.arcade-window:not(.reference-light) .studio-settings-card label.journey-caption,
+.arcade-window:not(.reference-light) .editor-form label.muted { color: #cfc5db; }
+.settings-icon { padding: 6px; background: #312a40; border-radius: 5px; }
+.settings-layout { font: bold 13px "DejaVu Sans Mono", monospace; }
 .studio-settings-card .settings-purple { color: #c9a6ff; }
 .studio-settings-card .settings-blue { color: #81c6f8; }
 .studio-settings-card .settings-rose { color: #f0add4; }
@@ -1955,17 +2026,62 @@ window.arcade-window:not(.reference-light) popover listview row:selected {
 .result-error-heading { font-weight: bold; }
 
 .arcade-window .lesson-page button.true-type-choice {
-  min-height: 21px; min-width: 0; margin: 0 8px 7px 0; padding: 1px 8px;
-  border: 1px solid #485466; border-radius: 10px; background: #222b38;
-  color: #e5e9f1; font: 500 11px Roboto, sans-serif;
+  min-height: 24px; min-width: 0; margin: 0; padding: 2px 10px;
+  border: 1px solid #6eb99f; border-bottom: 3px solid @mint_base;
+  border-radius: 6px; background: @mint_face; color: @mint_ink;
+  box-shadow: inset 0 1px alpha(white,.36); font: 750 13px Roboto, sans-serif;
 }
-.arcade-window .lesson-page button.true-type-choice:hover { background: #39465b; }
-.arcade-window.reference-light .lesson-page button.true-type-choice {
-  color: #414e61; background: #f0f3f7; border-color: #bcc7d4;
+.arcade-window .lesson-page button.true-type-choice:hover { background: #b2f6db; }
+.arcade-window .lesson-page button.true-type-choice:active { background: #6ccda8; }
+.arcade-window .lesson-page button.true-type-choice:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px;
 }
-.arcade-window.reference-light .lesson-page button.true-type-choice:hover { background: #dce5ef; }
-.arcade-window .lesson-page button.true-type-choice:focus-visible { outline: 2px solid @arcade_aqua; }
-.arcade-window.reference-light .lesson-page button.true-type-choice:focus-visible { outline-color: @arcade_day_aqua; }
+.arcade-window .typing-action-card > button.true-type-choice { margin: 0 11px 11px 0; }
+.arcade-window .lesson-page .typing-card-footer { min-height: 25px; }
+.arcade-window .lesson-page .reading-card-footer { padding-bottom: 37px; }
+.arcade-window .lesson-page button.training-card.reading-course-card {
+  background: linear-gradient(to bottom, #492334, #301722);
+  border-color: #905871; min-height: 130px;
+}
+.arcade-window .lesson-page button.training-card.reading-course-card:hover {
+  background: linear-gradient(to bottom, #59293f, #3a1c2c); border-color: #cb8cae;
+}
+.arcade-window .reading-course-card .reading-preview {
+  background: #21121c; border: 1px solid #75465e; border-radius: 6px; padding: 9px 10px;
+  color: #f9e9ef; font: 13px "DejaVu Sans Mono", monospace;
+}
+.arcade-window .reading-card-controls { min-height: 30px; padding: 0 15px 12px; }
+.arcade-window .reading-card-control-gap { min-width: 112px; }
+.arcade-window .reading-card-vent { min-width: 12px; }
+.arcade-window .reading-card-slot {
+  min-height: 3px; border-radius: 1px; background: #25151f; box-shadow: 0 1px #a46b84;
+}
+.arcade-window .typing-action-card > button.reading-true-type {
+  min-width: 92px; margin: 0 0 11px; padding-left: 9px; padding-right: 9px;
+}
+.arcade-window .lesson-page .course-best separator { min-width: 1px; background: #6b636d; }
+.arcade-window .catalog-inset.live-example {
+  background: @panel_inset; border-color: @panel_edge; border-radius: 6px;
+}
+.arcade-window .catalog-inset .live-example-key {
+  background: #30293c; color: #f9f3ff; border: 1px solid #655774; border-bottom: 2px solid #110e18;
+}
+.arcade-window .lab-modal-layer .reference-stat,
+.arcade-window .lab-modal-layer .reference-result-details { border-radius: 7px; border-color: @panel_edge; }
+.arcade-window:not(.reference-light) .lab-modal-layer .reference-stat { background: @panel_inset; }
+.arcade-window.reference-light .lab-modal-layer .reference-stat { border-color: #c5bacd; }
+.arcade-window .practice-pause-panel button.reference-primary:not(:disabled) {
+  background: @mint_face; color: @mint_ink; border-color: @mint_base;
+}
+.arcade-window .practice-pause-panel button.reference-primary:hover:not(:disabled) { background: #b2f6db; }
+.arcade-window:not(.reference-light) .practice-pause-panel .pause-notice { background: @panel_inset; }
+.arcade-window.reference-light .practice-pause-panel { border-radius: 10px; border-color: #aca3b6; }
+window.studio-dialog button { border-radius: 6px; }
+window.studio-dialog:not(.light-dialog) button { background: #211c2a; border-color: @panel_edge; }
+window.studio-dialog:not(.light-dialog) button:hover { background: #322a3e; }
+window.studio-dialog:not(.light-dialog) button.destructive-action {
+  background: #603347; border-color: #a76e89; color: #fff2f7;
+}
 
 .arcade-window .lesson-page.engaged .typing-session .lesson-guide { padding-top: 6px; }
 

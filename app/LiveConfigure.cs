@@ -194,7 +194,7 @@ namespace TouchTypingStudio
             var box = new ComboBox
             {
                 Style = null, FontFamily = LiveUiFont.Sans, FontSize = 14,
-                Foreground = ReferenceText, Background = LivePalette.Paint("#2D243D", "#F1ECF8"), BorderBrush = LivePalette.Paint("#473B59", "#C5B6D6"),
+                Foreground = ReferenceText, Background = ArcadeInset, BorderBrush = ReferenceEdge,
                 MinHeight = 34, MaxDropDownHeight = 216, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 ItemsSource = options.Select((value, i) => new Option(i.ToString(), value)).ToArray(),
                 SelectedIndex = index, Template = LiveSelectTemplate(), ItemContainerStyle = LiveSelectItemStyle()
@@ -220,14 +220,14 @@ namespace TouchTypingStudio
             toggle.SetBinding(ToggleButton.IsCheckedProperty, open);
             var buttonTemplate = new ControlTemplate(typeof(ToggleButton));
             var tint = new FrameworkElementFactory(typeof(Border), "LivePickerEdge");
-            tint.SetValue(Border.BackgroundProperty, LivePalette.Paint("#2D243D", "#F1ECF8"));
-            tint.SetValue(Border.BorderBrushProperty, LivePalette.Paint("#536772", "#9BB8AC"));
+            tint.SetValue(Border.BackgroundProperty, SystemParameters.HighContrast ? SystemColors.ControlBrush : ArcadeInset);
+            tint.SetValue(Border.BorderBrushProperty, ReferenceEdge);
             tint.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            tint.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            tint.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
             var arrow = new FrameworkElementFactory(typeof(TextBlock));
             arrow.SetValue(TextBlock.TextProperty, "⌄");
             arrow.SetValue(TextBlock.FontSizeProperty, 17.0);
-            arrow.SetValue(TextBlock.ForegroundProperty, LivePalette.Paint("#F5F1FA", "#2B2038"));
+            arrow.SetValue(TextBlock.ForegroundProperty, ReferenceText);
             arrow.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right);
             arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 10, 0));
@@ -236,8 +236,8 @@ namespace TouchTypingStudio
             foreach (DependencyProperty property in new[] { UIElement.IsMouseOverProperty, ToggleButton.IsCheckedProperty })
             {
                 var over = new Trigger { Property = property, Value = true };
-                over.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#31424C", "#DDEEE5"), "LivePickerEdge"));
-                over.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#CC9BFF", "#6534A2"), "LivePickerEdge"));
+                over.Setters.Add(new Setter(Border.BackgroundProperty, ReferencePrimary, "LivePickerEdge"));
+                over.Setters.Add(new Setter(Border.BorderBrushProperty, ReferenceAccent, "LivePickerEdge"));
                 buttonTemplate.Triggers.Add(over);
             }
             toggle.SetValue(Control.TemplateProperty, buttonTemplate);
@@ -249,7 +249,7 @@ namespace TouchTypingStudio
             label.SetValue(FrameworkElement.MarginProperty, new Thickness(10, 0, 33, 0));
             grid.AppendChild(label);
             var frame = new FrameworkElementFactory(typeof(Border), "LivePickerKeyboardFocus");
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
             frame.SetValue(Border.BorderThicknessProperty, new Thickness(2));
             frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
@@ -263,10 +263,10 @@ namespace TouchTypingStudio
             var panel = new FrameworkElementFactory(typeof(Border));
             panel.SetBinding(FrameworkElement.MinWidthProperty, LiveSelectBind("ActualWidth"));
             panel.SetBinding(FrameworkElement.MaxHeightProperty, LiveSelectBind("MaxDropDownHeight"));
-            panel.SetValue(Border.BackgroundProperty, LivePalette.Paint("#241D30", "#FCFAFE"));
-            panel.SetValue(Border.BorderBrushProperty, LivePalette.Paint("#526872", "#9FB8AF"));
+            panel.SetValue(Border.BackgroundProperty, SystemParameters.HighContrast ? SystemColors.WindowBrush : ArcadePanelFill);
+            panel.SetValue(Border.BorderBrushProperty, ReferenceEdge);
             panel.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            panel.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            panel.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             panel.SetValue(Border.PaddingProperty, new Thickness(3));
             var scroll = new FrameworkElementFactory(typeof(ScrollViewer));
             scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
@@ -277,8 +277,11 @@ namespace TouchTypingStudio
             panel.AppendChild(scroll); popup.AppendChild(panel); grid.AppendChild(popup);
             template.VisualTree = grid;
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusWithinProperty, Value = true };
-            focus.Setters.Add(new Setter(Border.BorderBrushProperty, LivePalette.Paint("#C4F3E5", "#2B6455"), "LivePickerKeyboardFocus"));
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, ReferenceAccent, "LivePickerKeyboardFocus"));
             template.Triggers.Add(focus);
+            var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .55));
+            template.Triggers.Add(disabled);
             return template;
         }
 
@@ -294,7 +297,7 @@ namespace TouchTypingStudio
             box.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             box.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             box.SetValue(Border.BorderThicknessProperty, new Thickness(2));
-            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            box.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
             box.SetValue(Border.PaddingProperty, new Thickness(8, 4, 8, 4));
             var item = new FrameworkElementFactory(typeof(ContentPresenter));
             item.SetValue(ContentPresenter.ContentSourceProperty, "Content");
@@ -310,7 +313,7 @@ namespace TouchTypingStudio
             box.AppendChild(row);
             template.VisualTree = box;
             var chosen = new Trigger { Property = Selector.IsSelectedProperty, Value = true };
-            chosen.Setters.Add(new Setter(Border.BackgroundProperty, LivePalette.Paint("#4A326F", "#E7D7FC"), "ItemEdge"));
+            chosen.Setters.Add(new Setter(Border.BackgroundProperty, ReferencePrimary, "ItemEdge"));
             chosen.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "SelectedIndicator"));
             template.Triggers.Add(chosen);
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };

@@ -83,7 +83,7 @@ namespace TouchTypingStudio
         private bool typingSuppressText;
         private sealed class TypingRow
         {
-            internal string Mode, Name, RoundProgress;
+            internal string Mode, Name, RoundProgress, Band;
             internal Button Button;
             internal TextBlock Accuracy, Seconds, Separator;
             internal FrameworkElement Metrics;
@@ -210,7 +210,6 @@ namespace TouchTypingStudio
             };
             AutomationProperties.SetAutomationId(dialog, id + "Dialog");
             var panel = Stack();
-            panel.Margin = new Thickness(24);
             panel.Children.Add(Label(title, 22, Ink, true));
             if (!string.IsNullOrEmpty(detail))
             {
@@ -233,7 +232,9 @@ namespace TouchTypingStudio
             accept.Margin = new Thickness(0);
             actions.Children.Add(accept);
             panel.Children.Add(actions);
-            dialog.Content = Scroll(panel);
+            var frame = ArcadeCardPanel(panel, new Thickness(20));
+            frame.Margin = new Thickness(12);
+            dialog.Content = Scroll(frame);
             dialog.Loaded += delegate { initial.Focus(); };
             return dialog.ShowDialog() == true;
         }
@@ -460,6 +461,7 @@ namespace TouchTypingStudio
         private FrameworkElement BuildTyping()
         {
             var root = PagePanel();
+            root.MaxWidth = 1512;
             var practiceOptions = Stack();
             var catalog = library.D("typing");
             var items = catalog.Items("modes").Concat(catalog.Items("actionModes"))
@@ -515,7 +517,7 @@ namespace TouchTypingStudio
             typingCycles.SelectionChanged += delegate { describe(); };
             typingTime.SelectionChanged += delegate { describe(); };
             describe();
-            var settings = Stack(true);
+            var settings = new WrapPanel();
             var volume = Stack(); ConfigureField(volume, "Объём", typingCycles); settings.Children.Add(volume);
             var difficulty = Stack(); ConfigureField(difficulty, "Сложность", typingLevel); settings.Children.Add(difficulty);
             var duration = Stack(); ConfigureField(duration, "Таймер", typingTime); settings.Children.Add(duration);
@@ -525,7 +527,8 @@ namespace TouchTypingStudio
             allSettings.Children.Add(typingExamToggle);
             ConfigureField(allSettings, "Поиск по всем упражнениям", typingSelect);
 
-            var expander = new Expander { Margin = new Thickness(0, 12, 0, 0), Header = settingsTitle, Content = allSettings, Foreground = ReferenceText };
+            var expander = ArcadeSection(settingsTitle, allSettings);
+            expander.Margin = new Thickness(0, 12, 0, 0);
             AutomationProperties.SetAutomationId(expander, "TypingParameters");
             practiceOptions.Children.Add(expander);
             BindPracticeOptions("typing", typingSelect, new Dictionary<string, ComboBox> {
@@ -550,18 +553,31 @@ namespace TouchTypingStudio
                 var control = ArcadeCard(delegate { typingSelect.SelectedItem = option; StartTyping(); });
                 entry.Button = control;
                 AutomationProperties.SetAutomationId(control, "TypingRow-" + entry.Mode);
-                var body = Stack();
-                body.Children.Add(ArcadeCardHeader(entry.Name, TypingCardIcon(entry.Mode)));
+                bool keyOnly = IsShortcutTypingMode(entry.Mode);
+                control.MinHeight = 128;
+                var body = new DockPanel();
                 var metrics = Stack(true);
-                metrics.Margin = new Thickness(0, 10, 0, 0);
-                entry.Accuracy = Label("", 13, ReferenceMuted);
-                entry.Seconds = Label("", 13, ReferenceMuted);
-                entry.Separator = Label("  ·  ", 13, ReferenceMuted);
-                metrics.Children.Add(entry.Accuracy);
-                metrics.Children.Add(entry.Separator);
+                entry.Metrics = metrics;
+                entry.Accuracy = Label("", 15, ReferenceText, true);
+                entry.Accuracy.TextWrapping = TextWrapping.NoWrap;
+                entry.Seconds = Label("", 13, ReferenceMuted, true);
+                entry.Separator = Label("  │  ", 12, ReferenceMuted);
                 metrics.Children.Add(entry.Seconds);
-                body.Children.Add(ArcadeCardFooter(metrics));
-                if (!IsShortcutTypingMode(entry.Mode)) body.Margin = new Thickness(0, 0, 0, 20);
+                metrics.Children.Add(entry.Separator);
+                metrics.Children.Add(entry.Accuracy);
+                var footer = new Viewbox { Child = metrics, StretchDirection = StretchDirection.DownOnly,
+                    Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(0, 7, keyOnly ? 0 : 98, 0), Height = 31 };
+                DockPanel.SetDock(footer, Dock.Bottom);
+                body.Children.Add(footer);
+                var face = Stack();
+                face.Children.Add(ArcadeCardHeader(entry.Name, TypingCardIcon(entry.Mode)));
+                var sample = ReferenceLabel(TypingPreview(entry.Mode), 12, ReferenceMuted, false);
+                sample.Margin = new Thickness(0, 7, 0, 0);
+                sample.TextWrapping = TextWrapping.NoWrap;
+                sample.TextTrimming = TextTrimming.CharacterEllipsis;
+                face.Children.Add(sample);
+                body.Children.Add(face);
                 control.Content = body;
                 control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
                 AutomationProperties.SetItemStatus(control, "Запуск · Enter");
@@ -572,13 +588,12 @@ namespace TouchTypingStudio
             return grid;
         }
 
-        private void ArrangeTypingCards(Grid grid, bool course)
+        private void ArrangeTypingCards(Grid grid, bool course, int maximum = 4)
         {
-            if (course) grid.Margin = new Thickness(0, 0, -12, 0);
             Action<double> arrange = delegate(double width)
             {
-                int columns = course ? (width >= 920 ? 4 : width >= 690 ? 3 : width >= 460 ? 2 : 1)
-                    : (width >= 995 ? 4 : width >= 775 ? 3 : width >= 500 ? 2 : 1);
+                int columns = Math.Min(maximum, course ? (width >= 880 ? 4 : width >= 675 ? 3 : width >= 450 ? 2 : 1)
+                    : (width >= 995 ? 4 : width >= 775 ? 3 : width >= 500 ? 2 : 1));
                 if (grid.ColumnDefinitions.Count == columns) return;
                 grid.ColumnDefinitions.Clear();
                 grid.RowDefinitions.Clear();
@@ -587,8 +602,8 @@ namespace TouchTypingStudio
                 {
                     var card = (FrameworkElement)grid.Children[i];
                     if (i % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    double gap = course ? 12 : 8;
-                    card.Margin = new Thickness(0, 0, course || i % columns != columns - 1 ? gap : 0, gap);
+                    double gap = 12;
+                    card.Margin = new Thickness(0, 0, i % columns != columns - 1 ? gap : 0, gap);
                     Grid.SetColumn(card, i % columns);
                     Grid.SetRow(card, i / columns);
                 }
@@ -631,26 +646,16 @@ namespace TouchTypingStudio
                 var record = records.D(row.Mode);
                 bool known = record.D("accuracy").Exists;
                 bool hasTime = record.D("seconds").Exists;
-                if (row.Metrics != null)
-                {
-                    row.Metrics.Visibility = known || hasTime ? Visibility.Visible : Visibility.Collapsed;
-                    ((FrameworkElement)row.Seconds.Parent).Visibility = hasTime ? Visibility.Visible : Visibility.Collapsed;
-                }
-                string band = record.S("band");
-                row.Button.Background = SystemParameters.HighContrast ? SystemColors.WindowBrush :
-                    band == "green" ? LivePalette.Paint("#15382F", "#DCF2E8") :
-                    band == "orange" ? LivePalette.Paint("#3C2E19", "#FFF0CE") :
-                    band == "red" ? LivePalette.Paint("#421F2D", "#FBE5EA") : ReferencePanel;
+                if (row.Metrics != null) row.Metrics.Visibility = known || hasTime ? Visibility.Visible : Visibility.Collapsed;
+                row.Band = record.S("band");
+                SetArcadeCardTone(row.Button, row.Band, IsReadingCard(row.Mode), row.RoundProgress != null && row.Mode == Get(typingSelect));
                 row.Accuracy.Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
-                    known ? Brushes.White : ReferenceMuted;
-                row.Accuracy.Background = known && !SystemParameters.HighContrast ?
-                    LivePalette.Paint("#00000000", "#404954") : Brushes.Transparent;
-                row.Accuracy.Padding = known ? new Thickness(4, 0, 4, 0) : new Thickness(0);
-                row.Accuracy.Text = known ? record.S("accuracyLabel") : row.RoundProgress != null ? "—" : TypingPreview(row.Mode);
+                    known ? ReferenceText : ReferenceMuted;
+                row.Accuracy.Text = known ? record.S("accuracyLabel") : "—";
                 int secs = (int)record.N("seconds");
                 row.Seconds.Text = record.D("seconds").Exists ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "—";
                 if (row.Separator != null)
-                    row.Separator.Visibility = row.Seconds.Visibility = known && record.D("seconds").Exists ?
+                    row.Separator.Visibility = row.Seconds.Visibility = hasTime ?
                         Visibility.Visible : Visibility.Collapsed;
                 string note = row.Name + ". " + (known ? "Лучшая точность: " + row.Accuracy.Text + ". Активное время этой попытки: " +
                     row.Seconds.Text + "." : "Нет завершённых сопоставимых попыток.") +
@@ -1657,8 +1662,8 @@ namespace TouchTypingStudio
                     card.Children.Add(focus);
                 }
             }
-            var details = new Expander { Header = ReferenceLabel("Разбор попытки", 15, ReferenceText, true),
-                Foreground = ReferenceText, Focusable = true };
+            var details = ArcadeSection(ReferenceLabel("Разбор попытки", 15, ReferenceText, true), null);
+            details.Focusable = true;
             referenceErrorReview = null;
             AutomationProperties.SetAutomationId(details, prefix + "ErrorReview");
             AutomationProperties.SetName(details, "Разбор попытки");
@@ -1853,11 +1858,10 @@ namespace TouchTypingStudio
             var card = Stack();
             card.Children.Add(Label(name, 12, Dim));
             card.Children.Add(Label(value, 24, Ink, true));
-            list.Children.Add(new Border
-            {
-                Child = card, MinWidth = 138, Padding = new Thickness(11, 6, 11, 7), Margin = new Thickness(0, 0, 8, 0),
-                Background = Card, BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2)
-            });
+            var frame = ArcadeCardPanel(card, new Thickness(11, 6, 11, 7), 7);
+            frame.MinWidth = 121;
+            frame.Margin = new Thickness(0, 0, 8, 8);
+            list.Children.Add(frame);
         }
 
         private static string Format(double value) { return value.ToString("0.#", CultureInfo.CurrentCulture); }

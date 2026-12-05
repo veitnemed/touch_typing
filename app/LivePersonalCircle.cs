@@ -36,8 +36,8 @@ namespace TouchTypingStudio
             intro.Margin = new Thickness(0, 5, 0, 12);
             content.Children.Add(intro);
             var tuning = Stack();
-            var settingsPanel = new Expander { Header = ReferenceLabel("Разделы и сложность", 15, ReferenceText, true),
-                Foreground = ReferenceText, Content = tuning, Margin = new Thickness(0, 0, 0, 12) };
+            var settingsPanel = ArcadeSection(ReferenceLabel("Разделы и сложность", 15, ReferenceText, true), tuning);
+            settingsPanel.Margin = new Thickness(0, 0, 0, 12);
             AutomationProperties.SetAutomationId(settingsPanel, "CircleSettings");
             content.Children.Add(settingsPanel);
             string[] ids = { "windowsLevel", "chromeLevel", "codeLevel" };

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
@@ -236,10 +237,44 @@ internal static class AppUpdateTests
         Check(File.ReadAllText(outside) == "{", "unrelated symlink target is left intact");
     }
 
-    private static async Task VerifyPackage(string archive, string number, string sandbox)
+    private static async Task VerifyBaselineEngine(string archive, string version, string entry, string target,
+                                                   string sandbox, bool windows)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(sandbox, "baseline-" + version)).FullName;
+        UpdateArchive.Extract(archive, folder, windows, Token);
+        string executable = Path.Combine(folder, "engine", windows ? "TouchTyping.Engine.exe" : "TouchTyping.Engine");
+        var start = new ProcessStartInfo(executable) {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
+        };
+        foreach (string arg in new[] { "--app-update", "resolve", version })
+            start.ArgumentList.Add(arg);
+        using var process = Process.Start(start);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
+        var error = process.StandardError.ReadToEndAsync(deadline.Token);
+        try { await process.WaitForExitAsync(deadline.Token); }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(true);
+                await process.WaitForExitAsync();
+            }
+        }
+        if (process.ExitCode != 0) throw new Exception("Released engine " + version + " failed: " + await error + await output);
+        using var response = JsonDocument.Parse(await output);
+        var result = response.RootElement;
+        Check(result.GetProperty("state").GetString() == "ready" &&
+              result.GetProperty("version").GetString() == target && result.GetProperty("entry").GetString() == entry,
+            "released " + version + " executable resolves the new installed archive");
+    }
+
+    private static async Task VerifyPackage(string archive, string number, string sandbox, string[] baselines)
     {
         Version version = AppUpdate.VersionNumber(number);
-        string[] installedVersions = new[] { "2.6.0", "2.6.1", "2.6.2", "2.6.3", "2.6.4", "2.6.5", "2.6.6", "2.6.7", "2.6.8", "2.6.9" }
+        string[] installedVersions = new[] {
+            "2.6.0", "2.6.1", "2.6.2", "2.6.3", "2.6.4", "2.6.5", "2.6.6", "2.6.7", "2.6.8", "2.6.9", "2.7.0"
+        }
             .Where(item => AppUpdate.VersionNumber(item) < version).ToArray();
         if (installedVersions.Length == 0) installedVersions = ["0.0.0"];
         string previous = installedVersions[0];
@@ -287,6 +322,13 @@ internal static class AppUpdateTests
             Check(State(events[^1]) == "ready" && events[^1].GetProperty("entry").GetString() == entry &&
                 events[^1].GetProperty("version").GetString() == number, "offline restart from " + installed + " resolves the verified entry");
         }
+        string suffix = windows ? "-windows-x64.zip" : "-linux-x64.tar.gz";
+        foreach (string baseline in baselines)
+        {
+            string prior = installedVersions.SingleOrDefault(item => Path.GetFileName(baseline) == "touch-typing-v" + item + suffix);
+            if (prior == null) throw new ArgumentException("Expected an archive for a supported older release: " + baseline);
+            await VerifyBaselineEngine(baseline, prior, entry, number, sandbox, windows);
+        }
         await AppUpdate.Execute(["resolve", number], updater, Record, Token);
         Check(State(events[^1]) == "current", "updated executable cannot redirect to itself");
         Check(File.ReadAllText(profile) == "<StudioProfile />" && LastWrite(originalProfile) == before,
@@ -298,9 +340,10 @@ internal static class AppUpdateTests
         var sandbox = Directory.CreateTempSubdirectory("nabirashka-update-test-");
         try
         {
-            if (args is ["--verify-package", var archive, var version]) await VerifyPackage(archive, version, sandbox.FullName);
+            if (args is ["--verify-package", var archive, var version, .. var baselines])
+                await VerifyPackage(archive, version, sandbox.FullName, baselines);
             else if (args.Length == 0) foreach (bool windows in new[] { false, true }) await CheckPlatform(sandbox.FullName, windows);
-            else throw new ArgumentException("Ожидалось --verify-package АРХИВ ВЕРСИЯ.");
+            else throw new ArgumentException("Ожидалось --verify-package АРХИВ ВЕРСИЯ [АРХИВЫ ПРЕДЫДУЩИХ ВЕРСИЙ].");
         }
         finally { sandbox.Delete(true); }
     }

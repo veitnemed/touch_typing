@@ -22,7 +22,7 @@ namespace TouchTypingStudio
         internal static readonly Brush Aqua = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#79DDFE", "#006A59");
         internal static readonly Brush Amber = LivePalette.Paint("#FFCB79", "#8A5100");
         internal static readonly Brush Rose = LivePalette.Paint("#FF91CE", "#A42346");
-        internal static readonly Brush Void = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#050508", "#F5F7FC");
+        internal static readonly Brush Void = SystemParameters.HighContrast ? SystemColors.WindowBrush : LivePalette.Paint("#100D16", "#F5F7FC");
 
         internal static bool AnimationEnabled
         { get { return SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast; } }

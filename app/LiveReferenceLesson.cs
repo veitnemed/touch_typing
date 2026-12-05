@@ -317,9 +317,7 @@ namespace TouchTypingStudio
 
         private static Border ReferenceLessonPanel(UIElement child, Thickness inset, double radius)
         {
-            return new Border { Child = child, Padding = inset, CornerRadius = new CornerRadius(Math.Min(2, radius)),
-                BorderThickness = new Thickness(1), BorderBrush = ReferenceEdge,
-                Background = ReferencePanel };
+            return ArcadeCardPanel(child, inset, Math.Min(12, radius));
         }
 
         private static Button ReferenceLessonButton(string glyph, string name, Action action, string id, double width)

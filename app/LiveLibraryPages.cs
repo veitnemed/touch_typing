@@ -468,11 +468,9 @@ namespace TouchTypingStudio
 
         private Border LibraryCard(UIElement child)
         {
-            return new Border
-            {
-                Child = child, Background = Card, BorderBrush = Edge, BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(2), Padding = new Thickness(15), Margin = new Thickness(0, 0, 0, 10)
-            };
+            var card = ArcadeCardPanel(child);
+            card.Margin = new Thickness(0, 0, 0, 10);
+            return card;
         }
 
         private static Grid LibraryPair(FrameworkElement left, FrameworkElement right)

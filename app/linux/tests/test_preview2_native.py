@@ -6,6 +6,7 @@ Keyboard input, widget state, scene and resulting screenshots are native.
 import ctypes as C
 import json
 import os
+import tempfile
 import time
 from pathlib import Path
 import gi
@@ -23,6 +24,14 @@ x.XOpenDisplay.restype = C.c_void_p
 ptr = x.XOpenDisplay(None)
 if not ptr or os.environ.get("GDK_BACKEND") != "x11" or not os.environ.get("TOUCH_TYPING_QA_DATA_ROOT"):
     raise SystemExit("Use a disposable X11 display and profile.")
+# The native QA output path is separate from the engine's user data path.
+# Without an absolute XDG path the production engine opens the signed-in user's profile.
+active_data = Path(os.environ.get("XDG_DATA_HOME", ""))
+if active_data.is_absolute() and active_data.resolve() == (Path.home() / ".local" / "share").resolve():
+    raise SystemExit("XDG_DATA_HOME points to the desktop user's profile; use a disposable directory.")
+if not active_data.is_absolute():
+    temporary_data = tempfile.TemporaryDirectory(prefix="touch-typing-native-data-")
+    os.environ["XDG_DATA_HOME"] = temporary_data.name
 x.XFlush.argtypes = [C.c_void_p]
 x.XSetInputFocus.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_ulong]
 xt.XTestFakeKeyEvent.argtypes = [C.c_void_p, C.c_uint, C.c_int, C.c_ulong]

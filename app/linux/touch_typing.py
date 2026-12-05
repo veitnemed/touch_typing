@@ -30,8 +30,8 @@ from platform_linux import (
     active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event,
 )
 from lab_view import DesktopView
-from visuals import (arcade_phase, ArcadeFeedback, ArcadeMeter, HandView, PracticeLine, TypingRecoveryGauge,
-                     arcade_icon, arcade_stage, series_chart, shortcut_cap)
+from visuals import (arcade_phase, ArcadeFeedback, ArcadeMeter, CatalogKeyTitle, HandView, PracticeLine,
+                     TypingRecoveryGauge, arcade_icon, arcade_stage, series_chart, shortcut_cap)
 
 
 _reference_fonts_loaded = False
@@ -81,6 +81,22 @@ def box(direction=Gtk.Orientation.VERTICAL, gap=8, *styles):
 
 def row(gap=8, *styles):
     return box(Gtk.Orientation.HORIZONTAL, gap, *styles)
+
+
+def catalog_grid(columns_gap=12, row_gap=12):
+    grid = Gtk.Grid(column_homogeneous=True, column_spacing=columns_gap, row_spacing=row_gap)
+    grid.add_css_class("catalog-grid")
+    return grid
+
+
+READING_PREVIEWS = {
+    ("ru", "words"): "у старой пристани",
+    ("ru", "sentences"): "Пока двор был пуст, Лида ждала.",
+    ("ru", "marks"): 'Запись: «Рейс № 7 — в 10:30».',
+    ("en", "words"): "over the door of the village shop",
+    ("en", "sentences"): "Mara took the train, as usual.",
+    ("en", "marks"): '“Last ferry, 6:15!”',
+}
 
 
 def text(value="", *styles, wrap=False):
@@ -243,13 +259,21 @@ def card(*styles, gap=9):
     return box(Gtk.Orientation.VERTICAL, gap, "card", *styles)
 
 
-def catalog_heading(title, *controls):
+def catalog_heading(title, *controls, back=None):
     heading = box(Gtk.Orientation.VERTICAL, 8)
     label = text("> " + title + "_", "terminal-heading", wrap=True)
     label.set_xalign(.5)
     label.set_justify(Gtk.Justification.CENTER)
     bind_name(label, title)
-    heading.append(label)
+    if back:
+        title_bar = Gtk.CenterBox()
+        title_bar.add_css_class("utility-heading")
+        back.set_valign(Gtk.Align.CENTER)
+        title_bar.set_start_widget(back)
+        title_bar.set_center_widget(label)
+        heading.append(title_bar)
+    else:
+        heading.append(label)
     if controls:
         actions = add(row(8), *controls)
         actions.set_halign(Gtk.Align.CENTER)
@@ -352,7 +376,7 @@ def typing_timing_text(item, field="key"):
 def stamina_modal(title, subtitle, metrics):
     """Result surface shared by lessons."""
     panel = box(Gtk.Orientation.VERTICAL, 10, "reference-modal-panel")
-    panel.set_size_request(646, -1)
+    panel.set_size_request(530, -1)
     panel.set_halign(Gtk.Align.CENTER)
     panel.set_valign(Gtk.Align.CENTER)
     heading = text(title, "reference-modal-title")
@@ -981,8 +1005,9 @@ class UpdateCard(Gtk.Box):
         self.recheck = button("Проверить версию", lambda: self.client.start("check"), "reference-quiet")
         self.recheck.set_valign(Gtk.Align.CENTER)
         icon = Gtk.Image.new_from_icon_name("folder-download-symbolic")
+        icon.add_css_class("settings-icon")
         icon.add_css_class("settings-purple")
-        icon.set_pixel_size(23)
+        icon.set_pixel_size(18)
         heading = add(row(12), icon, expand(add(box(gap=3), self.title, self.details)), self.recheck, self.action)
         self.bar = bind_name(Gtk.ProgressBar(), "Загрузка обновления")
         self.bar.add_css_class("studio-update-progress")
@@ -1614,17 +1639,19 @@ class Studio(Gtk.Application):
     def build_updates(self):
         self.page.add_css_class("studio-settings")
         back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
-        self.page.append(catalog_heading("Обновления", back))
+        self.page.append(catalog_heading("Обновления", back=back))
         if self.updater:
             self.update_card = UpdateCard(self.updater, self.restart_updated)
             self.page.append(self.update_card)
         else:
-            self.page.append(text(f"Версия {app_update.package_version()} · проверка обновлений отключена.", "journey-caption"))
+            self.page.append(add(box(Gtk.Orientation.VERTICAL, 5, "studio-settings-card"),
+                                 text(f"Nabirashka {app_update.package_version()}", "journey-name"),
+                                 text("Проверка обновлений отключена.", "journey-caption")))
 
     def build_components(self):
         self.page.add_css_class("studio-settings")
         back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
-        self.page.append(catalog_heading("Компоненты", back))
+        self.page.append(catalog_heading("Компоненты", back=back))
         self.page.append(text("Встроенные словари RU и EN готовы к работе. Добавьте свои слова для разбора ошибок.",
                               "journey-caption", wrap=True))
         status = self.call("typing-dictionaries")
@@ -1650,7 +1677,8 @@ class Studio(Gtk.Application):
             count = entry["customWords"]
             title = {"RU": "Русский словарь", "EN": "Английский словарь"}[layout]
             description = f"Добавлено слов: {count}" if count else "Встроенный словарь"
-            name = text(title, "journey-name")
+            badge = text(layout, "settings-icon", "settings-blue", "settings-layout")
+            name = add(row(9), badge, text(title, "journey-name"))
             detail = Gtk.Label(label=description, xalign=0, accessible_role=Gtk.AccessibleRole.STATUS)
             detail.add_css_class("journey-caption")
             choose = button("Заменить файл" if count else "Установить из файла",
@@ -1723,13 +1751,13 @@ class Studio(Gtk.Application):
     def build_settings(self):
         self.page.add_css_class("studio-settings")
         back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
-        self.page.append(catalog_heading("Настройки", back))
+        self.page.append(catalog_heading("Настройки", back=back))
         if self.updater:
             self.update_card = UpdateCard(self.updater, self.restart_updated)
             self.page.append(self.update_card)
         def section(title, glyph, tone):
             group = box(Gtk.Orientation.VERTICAL, 8, "studio-settings-card")
-            badge = ReferenceGlyph(glyph, 23)
+            badge = ReferenceGlyph(glyph, 18)
             badge.add_css_class("settings-icon")
             badge.add_css_class(tone)
             group.append(add(row(9), badge, text(title, "journey-name")))
@@ -1749,6 +1777,7 @@ class Studio(Gtk.Application):
 
         aids = section("Подсказки в занятии", "hand", "settings-blue")
         table = Gtk.Grid(column_spacing=12, row_spacing=8)
+        table.add_css_class("panel-inset")
         table.attach(text("Печать и клавиши", "journey-caption"), 1, 0, 1, 1)
         live_header = text("Live", "journey-caption")
         live_header.set_xalign(.5)
@@ -1763,7 +1792,6 @@ class Studio(Gtk.Application):
                              column, index, 1, 1)
         aids.append(table)
         mistake = self.aid_setting("Подсвечивать неверную клавишу", "mistakeKeys", "showMistakeKey")
-        aids.append(Gtk.Separator())
         aids.append(add(row(10), expand(text("Подсвечивать неверную клавишу", "studio-field")), mistake))
         pause_seconds = bind_name(dropdown(["Выключена", *[f"{i} с" for i in range(1, self.typing_error_pause_max() + 1)]]),
                                   "Усложнение после ошибки")
@@ -1806,7 +1834,8 @@ class Studio(Gtk.Application):
         status = text("Предпросмотр", "journey-caption")
         status.set_xalign(.5)
         stage, preview = arcade_stage(status, bezel=True)
-        stage.set_size_request(-1, 62)
+        stage.add_css_class("panel-inset")
+        stage.set_size_request(-1, 72)
         controls = row(8)
         def sample(label, sound, steps):
             status.set_label(label)
@@ -1824,7 +1853,8 @@ class Studio(Gtk.Application):
         check = button("Запустить автопроверку", lambda: self.run_checks(check, check_status), "reference-quiet")
         check.set_halign(Gtk.Align.START)
         expander_content(diagnostics, add(box(gap=6), check, check_status))
-        self.page.append(diagnostics)
+        diagnostics.add_css_class("settings-diagnostics")
+        self.page.append(add(box(Gtk.Orientation.VERTICAL, 0, "studio-settings-card"), diagnostics))
         back.grab_focus()
 
     def aid_setting(self, label, key, prop, default=False):
@@ -1952,7 +1982,7 @@ class Studio(Gtk.Application):
 
         page.add_css_class("reference-settings-inner")
         back = button("‹  К списку Live", close_configuration, "reference-quiet")
-        page.append(catalog_heading(title, back))
+        page.append(catalog_heading(title, back=back))
         panel = box(gap=14)
         panel.add_css_class("reference-settings-panel")
         page.append(panel)
@@ -1971,15 +2001,15 @@ class Studio(Gtk.Application):
         mode = control("Режим", ("По шагам", "Самостоятельно", "Разбор и закрепление"))
         actions = control("Лимит действий", ("Без лимита", "20 действий", "40 действий", "60 действий", "100 действий"))
         timer = control("Таймер", ("Без таймера", "3 минуты", "10 минут"))
-        left, right = box(gap=14), box(gap=14)
-        right.add_css_class("reference-settings-secondary")
+        left = box(Gtk.Orientation.VERTICAL, 12, "panel-inset")
+        right = box(Gtk.Orientation.VERTICAL, 12, "panel-inset")
         add(left, text("Задание", "reference-settings-section"),
             field("Поручение", mission), field("Сложность", level))
         duration = Gtk.Grid(column_homogeneous=True, column_spacing=12)
         duration.attach(field("Действия", actions), 0, 0, 1, 1)
         duration.attach(field("Таймер", timer), 1, 0, 1, 1)
         add(right, text("Тренировка", "reference-settings-section"), field("Подсказки", mode), duration)
-        columns = Gtk.Grid(column_spacing=30, column_homogeneous=True)
+        columns = Gtk.Grid(column_spacing=12, column_homogeneous=True)
         columns.attach(left, 0, 0, 1, 1)
         columns.attach(right, 1, 0, 1, 1)
         panel.append(columns)
@@ -2074,7 +2104,7 @@ class Studio(Gtk.Application):
         commands = catalog_heading("Практика без мыши", actions)
         commands.add_css_class("reference-catalog-head")
         board.append(commands)
-        modules = Gtk.Grid(column_homogeneous=True, column_spacing=14, row_spacing=14)
+        modules = catalog_grid(14, 14)
         modules.add_css_class("reference-modules")
         skills = self.library.get("liveSkills", ())
         self.home_cards = {}
@@ -2088,6 +2118,7 @@ class Studio(Gtk.Application):
             example = next((task for task in course["shortcuts"]
                             if task["id"] == course.get("exampleShortcutId")), None)
             tile = button("", lambda dest=module: self.open_reference_module(dest), "reference-card", "training-card")
+            tile.add_css_class("live-module-card")
             tile.set_tooltip_text(f'{course["description"]}. Открыть практику')
             tally, total = self.module_progress(course, skills)
             fraction = tally / total if total else 0
@@ -2095,14 +2126,14 @@ class Studio(Gtk.Application):
             detail = text(course["description"], wrap=True)
             detail.set_lines(2)
             detail.set_ellipsize(Pango.EllipsizeMode.END)
-            if example:
-                detail.set_tooltip_text(f'{example["title"]} · {chord_label(example["keys"])}')
+            example_keys = self.catalog_shortcut_example(example["keys"], example["title"]) if example else None
             meter = ArcadeMeter()
             meter.set_valign(Gtk.Align.CENTER)
             meter.update(fraction, index % 3)
             status = row(8)
             add(status, expand(meter), text(f"{tally} из {total}" if tally else "Освоить сочетания", "training-card-label"))
-            tile.set_child(self.card_face(title, detail, self.card_glyph(module, large=True), status))
+            tile.set_child(self.card_face(title, detail, self.card_glyph(module, large=True), status,
+                                          preview=example_keys))
             self.home_cards[module] = tile
             card_group = Gtk.Overlay(child=tile)
             settings = self.configure_live_card(module, title, available_missions)
@@ -2118,7 +2149,6 @@ class Studio(Gtk.Application):
                                             self.card_glyph("infinity", large=True)))
             bind_name(circle, "Мой круг")
             self.circle_card = circle
-            circle.set_valign(Gtk.Align.START)
             modules.attach(circle, len(classes) % 3, len(classes) // 3, 1, 1)
         modules.set_vexpand(False)
         board.append(modules)
@@ -2361,7 +2391,23 @@ class Studio(Gtk.Application):
         return badge
 
     @staticmethod
-    def card_face(name, detail, glyph, footer=None, *, action=True):
+    def catalog_shortcut_example(keys, description):
+        example = row(4, "live-example", "catalog-inset")
+        first, extra = keys.split(" → ", 1)[0], " → " in keys
+        chord = first.split("+")
+        for index, key in enumerate(filter(None, chord[:3])):
+            if index:
+                example.append(text("+", "training-card-label"))
+            cap = text(chord_label(key), "live-example-key")
+            cap.set_ellipsize(Pango.EllipsizeMode.END)
+            example.append(cap)
+        if extra or len(chord) > 3:
+            example.append(text("…", "training-card-label"))
+        example.set_tooltip_text(f"{description} · {chord_label(keys)}" if description else chord_label(keys))
+        return example
+
+    @staticmethod
+    def card_face(name, detail, glyph, footer=None, *, action=True, preview=None):
         title = text(name, "training-card-title", wrap=True)
         title.set_lines(2)
         title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -2372,6 +2418,8 @@ class Studio(Gtk.Application):
         heading.set_vexpand(True)
         body = add(box(gap=12), heading)
         body.set_vexpand(False)
+        if preview is not None:
+            body.append(preview)
         if footer is not None or action:
             actions = row(9, "training-card-footer")
             if footer is not None:
@@ -2389,7 +2437,7 @@ class Studio(Gtk.Application):
             return
         self.title("Мой круг", "Чередуйте задания по окнам, браузеру и редактору. Следующее появится сразу после предыдущего.")
         side = row(10, "circle-actions")
-        content = box(gap=10)
+        content = box(gap=12)
         add(self.page, side, content)
         self.circle_start = button("Начать круг   →", self.launch_circle, "reference-primary")
         self.circle_start.set_halign(Gtk.Align.START)
@@ -2398,6 +2446,8 @@ class Studio(Gtk.Application):
         bind_name(self.circle_exam, "Экзамен · Мой круг")
         add(side, self.circle_start, self.circle_exam, text("Без таймера", "journey-caption"))
         content.append(text("Что тренируем", "journey-section-title"))
+        grid = catalog_grid()
+        content.append(grid)
         tracks = (("windows", "windows", "Окна Windows", "Запускайте приложения через Пуск, переключайте, разворачивайте и закрывайте окна. Возвращайтесь на рабочий стол."),
                   ("chrome", "chrome", "Google Chrome", "Открывайте вкладки, вводите адрес или запрос и переходите между вкладками."),
                   ("code", "code", "VS Code", "Открывайте папку проекта, управляйте проводником, создавайте файлы и запускайте код. Тренируйте вкладки, выделение и переименование."))
@@ -2420,22 +2470,18 @@ class Studio(Gtk.Application):
             settings.update(result)
             if not self.engine.storage_error:
                 self.message()
-        for key, glyph, name, detail in tracks:
-            card_box = box(gap=10)
-            card_box.add_css_class("circle-track")
-            emblem = ReferenceGlyph(glyph, 27)
-            emblem.add_css_class("circle-icon")
-            emblem.set_valign(Gtk.Align.CENTER)
+        for index, (key, glyph, name, detail) in enumerate(tracks):
             level = bind_name(dropdown(["Выключен", "Базовый", "Средний", "Продвинутый"]), name + ", сложность")
             level.set_valign(Gtk.Align.CENTER)
             level.set_selected(settings[key+"Level"] + 1)
             self.circle_levels[key] = level
             level.connect("notify::selected", lambda _obj, _pspec, track=key: change(track))
-            heading = add(row(12), emblem, expand(text(name, "journey-name")), level)
             completed = settings.get(key + "Completed", 0)
-            add(card_box, heading, text(detail, "journey-description", wrap=True),
-                text(f"Пройдено эпизодов: {completed}", "journey-caption"))
-            content.append(card_box)
+            footer = add(box(gap=7), level, text(f"Пройдено эпизодов: {completed}", "training-card-label"))
+            card_box = self.card_face(name, text(detail, wrap=True), self.card_glyph(glyph), footer, action=False)
+            card_box.add_css_class("circle-track")
+            card_box.add_css_class("training-card")
+            grid.attach(card_box, index, 0, 1, 1)
         self.circle_start.grab_focus()
 
     def launch_circle(self, exam=False):
@@ -2487,20 +2533,21 @@ class Studio(Gtk.Application):
                 start.set_label("Начать · " + label if total else "Начать")
                 bind_name(start, f'Начать тренировку «{preset["title"]}», {label}')
 
-        grid = Gtk.Grid(column_homogeneous=True, column_spacing=12, row_spacing=12)
+        grid = catalog_grid()
         for index, preset in enumerate(catalog["presets"]):
             count = preset["count"]
-            keys = [chord_label(item["keys"]) for item in preset["items"] if item["available"] and item["keys"]]
-            preview = text("  ·  ".join(keys[:2]) or ("Нет доступных команд" if not count else "Ввод текста"))
-            preview.set_ellipsize(Pango.EllipsizeMode.END)
-            preview.set_tooltip_text("  ·  ".join(keys) if keys else None)
+            keys = [item["keys"] for item in preset["items"] if item["available"] and item["keys"]]
+            detail = text(count_label(count, ("команда", "команды", "команд")) if count else "Нет доступных команд")
+            preview = self.catalog_shortcut_example(keys[0], "") if keys else None
+            if preview:
+                preview.set_tooltip_text("  ·  ".join(map(chord_label, keys)))
             start = button("Начать", lambda p=preset["id"]: self.start_shortcut_preset(p), "reference-primary")
             start.set_sensitive(bool(count))
             edit = button("Настроить", lambda p=preset["id"]: self.navigate("shortcut-preset-editor", preset_edit=p),
                           "reference-quiet")
             bind_name(edit, "Настроить набор «" + preset["title"] + "»")
-            body = self.card_face(preset["title"], preview, self.card_glyph("count", icon="chords"),
-                                  add(row(8), expand(start), edit), action=False)
+            body = self.card_face(preset["title"], detail, self.card_glyph("count", icon="chords"),
+                                  add(row(8), expand(start), edit), action=False, preview=preview)
             description = preset.get("description")
             if description:
                 body.set_tooltip_text(description)
@@ -3248,8 +3295,8 @@ class Studio(Gtk.Application):
             dialog.add_css_class("light-dialog")
         dialog.set_property("secondary-text", "Следующий запуск начнётся с первого задания.")
         dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Закрыть", Gtk.ResponseType.ACCEPT)
-        dialog.set_default_response(Gtk.ResponseType.ACCEPT)
+        dialog.add_button("Закрыть", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
         def answer(widget, response):
             widget.destroy()
             self.close_dialog = None
@@ -4120,15 +4167,26 @@ class Studio(Gtk.Application):
             groups = {}
             for lesson in self.typing_lessons.values():
                 if lesson["language"] == lang:
-                    groups.setdefault(lesson["group"], []).append(lesson)
+                    group = "reading" if lesson["id"].startswith("lesson:reading-") else lesson["group"]
+                    groups.setdefault(group, []).append(lesson)
             self.typing_section_modes[lang] = [lesson["id"] for group in groups.values() for lesson in group]
             content = box(gap=18)
-            for key, lessons in groups.items():
+            # These lessons share the engine's word curriculum. The catalog gives the
+            # three text styles their own shelf without changing their persistent IDs.
+            order = list(groups)
+            if "reading" in order and "words" in order:
+                order.remove("reading")
+                order.insert(order.index("words") + 1, "reading")
+            for key in order:
+                lessons = groups[key]
                 section = box(Gtk.Orientation.VERTICAL, 7, "typing-course-section")
-                heading = text(lessons[0]["groupTitle"], "typing-section-title")
+                reading = key == "reading"
+                if reading:
+                    section.add_css_class("reading-course-section")
+                heading = text("Связный текст" if reading else lessons[0]["groupTitle"], "typing-section-title")
                 section.append(heading)
                 items = [(lesson["id"], lesson["title"]) for lesson in lessons]
-                section.append(self.typing_card_grid(items, 4, examples, specimens, key))
+                section.append(self.typing_card_grid(items, 3 if reading else 4, examples, specimens, key))
                 content.append(section)
             self.typing_catalog_stack.add_named(content, lang)
             self.typing_catalog_tabs[lang].set_visible(bool(groups))
@@ -4289,7 +4347,7 @@ class Studio(Gtk.Application):
         stack = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
         page.append(stack)
         for language in languages:
-            grid = Gtk.Grid(column_homogeneous=True, column_spacing=12, row_spacing=10)
+            grid = catalog_grid(row_gap=10)
             entries = sorted((item for item in self.typing_exams.values() if item["language"] == language),
                              key=lambda item: item["stage"])
             for i, item in enumerate(entries):
@@ -4373,9 +4431,10 @@ class Studio(Gtk.Application):
         self.apply_reference_theme()
 
     def typing_card_grid(self, items, columns, examples, specimens, group=None):
-        grid = Gtk.Grid(column_homogeneous=True, column_spacing=12, row_spacing=12)
+        grid = catalog_grid()
         if len(items) < columns:
             grid.attach(Gtk.Box(), columns - 1, 0, 1, 1)
+        reading = group == "reading"
         if group and items:
             language = self.typing_lessons[items[0][0]]["language"].lower()
             fingers = {cap[field]: cap["finger"] for keys in self.library["keyboard"] for cap in keys
@@ -4384,13 +4443,20 @@ class Studio(Gtk.Application):
             control = Gtk.Button()
             control.add_css_class("training-card")
             control.add_css_class("typing-course-card" if group else "typing-mode-row")
+            if reading:
+                control.add_css_class("reading-course-card")
             accuracy, seconds = text("—", "typing-record-value"), text("—", "typing-record-time")
+            for label in (accuracy, seconds):
+                label.set_ellipsize(Pango.EllipsizeMode.END)
             text_lesson = mode not in self.COMMAND_MODES
             tile = Gtk.Overlay(child=control) if text_lesson else control
+            if text_lesson:
+                tile.add_css_class("typing-action-card")
             if group:
                 lesson = self.typing_lessons[mode]
                 if lesson.get("keyGroups"):
                     title = row(6, "course-keys")
+                    title.set_valign(Gtk.Align.CENTER)
                     for keys in lesson["keyGroups"]:
                         group_row = row(2)
                         for symbol in keys:
@@ -4400,16 +4466,29 @@ class Studio(Gtk.Application):
                             group_row.append(cap)
                         title.append(group_row)
                 else:
-                    title = text(name, "training-card-title", wrap=True)
-                title.set_vexpand(True)
-                title.set_valign(Gtk.Align.CENTER)
-                accuracy.set_xalign(1)
-                accuracy.set_halign(Gtk.Align.END)
-                stats = add(row(7, "course-best"), seconds, expand(accuracy))
+                    title = CatalogKeyTitle(name, (5, 4, 4) if reading else (i % 4, 4 if i < 3 else 1))
+                title.set_vexpand(not reading)
+                separator = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+                seconds.connect("notify::visible", lambda label, _, line=separator: line.set_visible(label.get_visible()))
+                stats = add(row(6, "course-best"), seconds, separator, accuracy)
                 stats.set_visible(False)
-                title.set_margin_top(5)
-                title.set_margin_bottom(20)
-                control.set_child(add(box(gap=8), title, stats))
+                face = add(box(gap=6), title)
+                if reading:
+                    lang, tier = mode.removeprefix("lesson:reading-").split("-", 1)
+                    snippet = READING_PREVIEWS.get((lang, tier), lesson["specimen"])
+                    preview = text(snippet, "reading-preview", "catalog-inset")
+                    preview.set_ellipsize(Pango.EllipsizeMode.END)
+                    preview.set_tooltip_text(snippet)
+                    face.append(preview)
+                else:
+                    title.set_margin_top(6)
+                    title.set_margin_bottom(4)
+                # Keep the action inside its card without changing the layout
+                # when a record appears. The chip remains a separate button.
+                footer = add(row(0, "typing-card-footer"), stats)
+                footer.set_valign(Gtk.Align.END)
+                face.append(footer)
+                control.set_child(face)
                 meter = None
                 if lesson.get("sourceLessonId"):
                     uri = f'https://stamina-online.com/ru/workout/lesson/{lesson["sourceLessonId"]}'
@@ -4440,8 +4519,26 @@ class Studio(Gtk.Application):
                 chip.set_valign(Gtk.Align.END)
                 chip.set_tooltip_text("Свободный ввод. Ошибки отмечаются красным, Backspace исправляет их.")
                 bind_name(chip, f"True Type · {name}")
-                # Reserve the same trailing column in the record row when it is revealed.
-                (stats if group else footer).set_margin_end(70)
+                if reading:
+                    chip.add_css_class("reading-true-type")
+                    chip.set_halign(Gtk.Align.CENTER)
+                    controls = row(10, "reading-card-controls")
+                    controls.set_can_target(False)
+                    controls.set_valign(Gtk.Align.END)
+                    for index in range(2):
+                        if index:
+                            controls.append(box(Gtk.Orientation.VERTICAL, 0, "reading-card-control-gap"))
+                        vent = box(Gtk.Orientation.VERTICAL, 3, "reading-card-vent")
+                        vent.set_valign(Gtk.Align.CENTER)
+                        for _ in range(3):
+                            vent.append(box(Gtk.Orientation.VERTICAL, 0, "reading-card-slot"))
+                        controls.append(expand(vent))
+                    footer.add_css_class("reading-card-footer")
+                    tile.add_overlay(controls)
+                else:
+                    # The chip is an independent overlay and does not contribute
+                    # to the content's minimum width. The stats must stop before it.
+                    footer.set_margin_end(78)
                 tile.add_overlay(chip)
                 self.true_type_buttons[mode] = chip
             self.typing_card_meters[mode] = (meter, stats)
@@ -4922,11 +5019,11 @@ class Studio(Gtk.Application):
         if self.command_editor is not None:
             from_preset = self.preset_draft is not None
             back = button("← В набор" if from_preset else "← К командам", self.close_command_editor, "reference-quiet")
-            self.page.append(catalog_heading("Новое сочетание" if from_preset else "Редактор команд", back))
+            self.page.append(catalog_heading("Новое сочетание" if from_preset else "Редактор команд", back=back))
         else:
             self.editor_back = button("← К командам", lambda: self.close_command_editor() if self.editor_kind == "shortcut"
                                       else self.navigate("typing"), "reference-quiet")
-            self.page.append(catalog_heading("Редактор", self.editor_back, tabs))
+            self.page.append(catalog_heading("Редактор", tabs, back=self.editor_back))
         self.editor_host = expand(row(18, "editor-desk"), True)
         self.page.append(self.editor_host)
         if self.editor_section == "text":
@@ -5698,7 +5795,7 @@ class LabPage(Gtk.Box):
         self.finish = button("Завершить и посмотреть результат", lambda: (self.settings_menu.popdown(), self.stop()))
         self.capture = button("Разрешить клавиши", self.acquire)
         self.aids = {}
-        aids_menu = box(gap=7)
+        aids_menu = box(Gtk.Orientation.VERTICAL, 7, "panel-inset")
         for name, title in (("keys", "Экранная клавиатура"), ("hands", "Подсказки по пальцам"),
                             ("mistakes", "Подсветка ошибки")):
             control = Gtk.CheckButton(label=title)

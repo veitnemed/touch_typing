@@ -11,7 +11,7 @@ import gi
 
 from paint import PaintField
 
-from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
 from platform_linux import FINGERS, MODIFIERS, ROOT, key_label
 
 def color(ctx, value, alpha=1):
@@ -89,6 +89,101 @@ def shortcut_cap(key):
     marked_cap = Gtk.Overlay(child=cap)
     marked_cap.add_overlay(notch)
     return marked_cap
+
+
+@lru_cache(maxsize=16)
+def catalog_cap_ink(value):
+    ink = Gdk.RGBA()
+    ink.parse(value)
+    return ink
+
+
+class CatalogKeyTitle(Gtk.Widget):
+    """Decorative keycaps for a course title; the button supplies its accessible name."""
+
+    # (key face, lower edge) pairs from the four finger colors and rose text shelf.
+    PALETTES = (
+        ("#c9e998", "#7c9459"), ("#b6d0f5", "#6f88ad"),
+        ("#c6b9f0", "#7f73a4"), ("#9ce5d8", "#5b978f"),
+        ("#ffd098", "#a57448"), ("#ffb4cb", "#a36781"),
+    )
+
+    def __init__(self, title, tones):
+        super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        self.groups = title.split()
+        self.tones = tones
+        self.add_css_class("catalog-key-title")
+        self.set_can_target(False)
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    @staticmethod
+    def row_width(words, cap_width):
+        return sum(len(word) * (cap_width + 2) - 2 for word in words) + max(0, len(words) - 1) * 6
+
+    def arrangement(self, width):
+        ideal = 21
+        preferred = self.row_width(self.groups, ideal)
+        if width < 0 or preferred <= width:
+            return [self.groups], ideal
+        # Keep each word legible at narrower sizes and wrap only between words.
+        rows = [[]]
+        for word in self.groups:
+            if rows[-1] and self.row_width([*rows[-1], word], 13) > width:
+                rows.append([])
+            rows[-1].append(word)
+        widest = max(rows, key=lambda words: self.row_width(words, 13))
+        count = sum(map(len, widest)) or 1
+        width_per_cap = (width - self.row_width(widest, 0)) // count
+        return rows, max(8, min(ideal, width_per_cap))
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            minimum = max((self.row_width([word], 13) for word in self.groups), default=0)
+            return minimum, self.row_width(self.groups, 21), -1, -1
+        rows, _ = self.arrangement(for_size)
+        height = 28 * len(rows)
+        return height, height, -1, -1
+
+    @staticmethod
+    def paint_key(snapshot, x, y, width, height, face, edge):
+        bounds = Graphene.Rect().init(x, y, width, height)
+        shape = Gsk.RoundedRect()
+        shape.init_from_rect(bounds, 3)
+        snapshot.push_rounded_clip(shape)
+        snapshot.append_color(edge, bounds)
+        snapshot.append_color(face, Graphene.Rect().init(x, y, width, height - 3))
+        snapshot.append_color(catalog_cap_ink("rgba(255,255,255,0.44)"),
+                              Graphene.Rect().init(x + 2, y, width - 4, 1))
+        snapshot.pop()
+
+    def do_snapshot(self, snapshot):
+        rows, cap_width = self.arrangement(self.get_width())
+        y = max(0, (self.get_height() - len(rows) * 28) // 2)
+        face_font = Pango.FontDescription.from_string("Roboto Bold")
+        face_font.set_absolute_size(min(16, cap_width) * Pango.SCALE)
+        layout = self.create_pango_layout("")
+        layout.set_font_description(face_font)
+        ink = catalog_cap_ink("#201925")
+        word_index = 0
+        for words in rows:
+            x = 0
+            for word in words:
+                face, edge = map(catalog_cap_ink, self.PALETTES[self.tones[word_index % len(self.tones)]])
+                for glyph in word:
+                    self.paint_key(snapshot, x, y, cap_width, 24, face, edge)
+                    layout.set_text(glyph, -1)
+                    rect, logical = layout.get_pixel_extents()
+                    snapshot.save()
+                    snapshot.translate(Graphene.Point().init(x + (cap_width - rect.width) // 2 - rect.x,
+                                                            y + (21 - logical.height) // 2 - logical.y))
+                    snapshot.append_layout(layout, ink)
+                    snapshot.restore()
+                    x += cap_width + 2
+                x += 4
+                word_index += 1
+            y += 28
 
 
 @lru_cache(maxsize=10)

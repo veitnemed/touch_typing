@@ -4,6 +4,8 @@ import subprocess
 
 from test_typing_mixed_native import DEV, NativeMixed, out, ptr, x, xkb_group
 from test_typing_visuals_x11 import Picture
+from gi.repository import Gtk
+from app_update import package_version
 
 
 class TrueTypeWindow(NativeMixed):
@@ -37,6 +39,37 @@ class TrueTypeWindow(NativeMixed):
         center = lambda r: r.get_x() + r.get_width() / 2
         assert abs(center(section) - center(lang)) < 2
         assert abs(center(lang) - self.typing_prep.get_width() / 2) < 2
+
+    def reading_catalog_layout(self, language):
+        cards = [self.typing_rows[f"lesson:reading-{language.lower()}-{tier}"]
+                 for tier in ("words", "sentences", "marks")]
+        grid = cards[0].get_parent().get_parent()
+        section = grid.get_parent()
+        assert section.has_css_class("reading-course-section")
+        assert section.get_first_child().get_label() == "Связный текст"
+        word_shelf = section.get_prev_sibling()
+        assert word_shelf.get_first_child().get_label() == "Набираем слова"
+        assert len(list(word_shelf.get_last_child())) == 4
+        assert len(list(grid)) == 3
+        assert all(card.has_css_class("reading-course-card") for card in cards)
+        bounds = [card.compute_bounds(grid)[1] for card in cards]
+        assert len({rect.get_y() for rect in bounds}) == 1
+        assert max(rect.get_width() for rect in bounds) - min(rect.get_width() for rect in bounds) <= 1
+        for card, tier in zip(cards, ("words", "sentences", "marks"), strict=True):
+            face = card.get_child()
+            title = face.get_first_child()
+            assert title.has_css_class("catalog-key-title")
+            preview = title.get_next_sibling()
+            assert preview.has_css_class("reading-preview") and preview.get_label()
+            overlay = card.get_parent()
+            chip = self.true_type_buttons[f"lesson:reading-{language.lower()}-{tier}"]
+            chip_bounds = chip.compute_bounds(overlay)[1]
+            assert abs(chip_bounds.get_x() + chip_bounds.get_width() / 2 - overlay.get_width() / 2) < 2
+            # The decorative rail must leave both mouse targets intact.
+            y = chip_bounds.get_y() + chip_bounds.get_height() / 2
+            for x, expected in ((overlay.get_width() * .12, card), (overlay.get_width() * .5, chip)):
+                target = overlay.pick(x, y, Gtk.PickFlags.DEFAULT)
+                assert target is expected or target is not None and target.is_ancestor(expected), (x, y, target)
 
     def exercise(self):
         self.focus_window()
@@ -103,14 +136,33 @@ class TrueTypeWindow(NativeMixed):
         # summary's primary action restores the selected card or its chip.
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["course"])
+        arcade_catalog = tuple(map(int, package_version().split("."))) >= (2, 7, 1)
         for lang in ("RU", "EN"):
             yield from self.os_layout(lang)
             yield from self.activate_button(self.typing_catalog_tabs[lang])
+            if arcade_catalog:
+                for _ in range(4):
+                    yield
+                self.reading_catalog_layout(lang)
             for tier in ("words", "sentences", "marks"):
                 lesson = "lesson:reading-" + lang.lower() + "-" + tier
                 for editable in (False, True):
                     cards = self.true_type_buttons if editable else self.typing_rows
-                    yield from self.activate_button(cards[lesson])
+                    if arcade_catalog and tier == "sentences":
+                        assert cards[lesson].grab_focus()
+                        if lang == "EN" and editable:
+                            title = self.typing_rows[lesson].get_child().get_first_child()
+                            shot = out / "arcade-reading-keycaps.png"
+                            self.capture_widget_png(shot, title)
+                            painted = Picture(shot)
+                            counts = {(255, 180, 203): 0, (255, 208, 152): 0}
+                            for pixel in painted.region(0, 0, painted.width, painted.height):
+                                if pixel[:3] in counts:
+                                    counts[pixel[:3]] += 1
+                            assert min(counts.values()) > 100, counts
+                        yield from self.click_card(cards[lesson])
+                    else:
+                        yield from self.activate_button(cards[lesson])
                     assert self.state["progressTotal"] >= 600 and self.state["trueType"] == editable
                     assert self.state["source"] and self.state["wantedLayout"] == lang
                     if lang == "RU" and tier == "sentences" and editable:

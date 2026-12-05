@@ -23,6 +23,7 @@ def write_fixture(directory):
 
 def run_window():
     from gi.repository import GLib
+    from app_update import package_version
     from test_preview2_native import QA, out
 
     class RecordWindow(QA):
@@ -57,7 +58,18 @@ def run_window():
             assert all(cap.has_css_class(f"finger-{finger}") for finger, cap in
                        zip((2, 3, 4, 5), (cap for group in drill for cap in group), strict=True))
             named = self.typing_rows["lesson:stamina-en-49"].get_child().get_first_child()
-            assert named.get_label() == "Alphabet"
+            if tuple(map(int, package_version().split("."))) >= (2, 7, 1):
+                assert named.has_css_class("catalog-key-title") and named.groups == ["Alphabet"]
+                # At the compact desktop width the painted title still leaves
+                # the independent action clear of both record values.
+                for suffix in (25, 26, 27):
+                    mode = f"lesson:stamina-en-{suffix}"
+                    overlay = self.typing_rows[mode].get_parent()
+                    chip = self.true_type_buttons[mode].compute_bounds(overlay)[1]
+                    accuracy = self.typing_record_labels[mode][0].compute_bounds(overlay)[1]
+                    assert accuracy.get_x() + accuracy.get_width() <= chip.get_x()
+            else:
+                assert named.get_label() == "Alphabet"
             self.capture_widget_png(out / "course-lesson-records.png")
             self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")

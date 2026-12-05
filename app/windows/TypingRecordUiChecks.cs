@@ -82,9 +82,9 @@ internal static class TypingRecordUiChecks
             // This seed is deliberately shared with GTK. The 4s English attempt lost
             // on accuracy; the 60s tied attempt lost on *active duration*.
             string[,] checks = {
-                {"Russian","89,99%","01:11","#421F2D"}, {"English","98%","00:25","#15382F"},
-                {"WordsRU","98%","—","#15382F"}, {"WordsEN","97,49%","00:32","#15382F"},
-                {"Digits","97,5%","00:20","#15382F"}, {"TopRow","90%","00:40","#3C2E19"} };
+                {"Russian","89,99%","01:11","#39202B"}, {"English","98%","00:25","#142F28"},
+                {"WordsRU","98%","—","#142F28"}, {"WordsEN","97,49%","00:32","#142F28"},
+                {"Digits","97,5%","00:20","#142F28"}, {"TopRow","90%","00:40","#34271D"} };
             Assert(Find("TypingRow-Hotkeys") != null, "command ribbons belong to the unified Typing catalog");
             Until(delegate { var b = Find("TypingRow-English"); return b != null && b.Current.Name.Contains("00:25"); }, "paired record load");
             Thread.Sleep(300);
@@ -131,8 +131,8 @@ internal static class TypingRecordUiChecks
                 Own();
                 using (var graphics = Graphics.FromImage(image))
                     graphics.CopyFromScreen(frame.X, frame.Y, 0, 0, image.Size, CopyPixelOperation.SourceCopy);
-                string[,] courseChecks = { { "25", "98%", "00:44", "#15382F" },
-                    { "26", "94%", "01:07", "#3C2E19" }, { "27", "86%", "01:32", "#421F2D" } };
+                string[,] courseChecks = { { "25", "98%", "00:44", "#142F28" },
+                    { "26", "94%", "01:07", "#34271D" }, { "27", "86%", "01:32", "#39202B" } };
                 for (int i = 0; i < courseChecks.GetLength(0); i++)
                 {
                     var card = Find(prefix + courseChecks[i, 0]);
@@ -143,6 +143,31 @@ internal static class TypingRecordUiChecks
                 }
                 Assert(Find(prefix + "28").Current.Name.Contains("Нет завершённых"), "New course lesson");
                 image.Save(Path.Combine(args[1], "course-lesson-records.png"), ImageFormat.Png);
+                const string readingPrefix = "lesson:reading-en-";
+                var reading = Find("TypingRow-" + readingPrefix + "words");
+                Assert(reading != null && Find("TypingGroup-reading") != null, "Reading section must be its own group.");
+                reading.SetFocus();
+                Until(delegate { return !reading.Current.IsOffscreen && reading.Current.HasKeyboardFocus; }, "scroll to the reading panel");
+                var first = reading.Current.BoundingRectangle;
+                var sentences = Find("TypingRow-" + readingPrefix + "sentences").Current.BoundingRectangle;
+                var marks = Find("TypingRow-" + readingPrefix + "marks").Current.BoundingRectangle;
+                Assert(Math.Abs(first.Top - marks.Top) < 2 && first.Right < sentences.Left && sentences.Right < marks.Left,
+                    "Reading exercises occupy a dedicated, evenly spaced three-column row.");
+                var mode = Find("TypingTrueType-" + readingPrefix + "words");
+                Assert(mode != null && mode.Current.IsKeyboardFocusable &&
+                    reading.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, mode.Current.AutomationId)) == null,
+                    "True Type remains a separate action from the classic reading exercise.");
+                var action = mode.Current.BoundingRectangle;
+                Assert(Math.Abs(first.Left + first.Right - action.Left - action.Right) < 4 && action.Bottom < first.Bottom,
+                    "Reading action is centered in the panel's lower deck.");
+                Own();
+                using (var graphics = Graphics.FromImage(image))
+                    graphics.CopyFromScreen(frame.X, frame.Y, 0, 0, image.Size, CopyPixelOperation.SourceCopy);
+                Assert(ColorInCard(image, frame.X, frame.Y, reading, ColorTranslator.FromHtml("#472334")),
+                    "Reading panel must use the rose family.");
+                Assert(ColorInCard(image, frame.X, frame.Y, mode, ColorTranslator.FromHtml("#8CE7C3")),
+                    "True Type must use the mint key face.");
+                image.Save(Path.Combine(args[1], "course-reading-panels.png"), ImageFormat.Png);
             }
             ((InvokePattern)Find("TypingCatalog-free").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
             Until(delegate { return Find("TypingRow-English") != null; }, "return to practice");

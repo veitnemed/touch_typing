@@ -77,12 +77,10 @@ namespace TouchTypingStudio
                 var cancel = ActionButton("Отмена", CloseDurationPicker);
                 cancel.HorizontalAlignment = HorizontalAlignment.Right;
                 content.Children.Add(cancel);
-                durationPicker = new Border { Background = PauseWash, Child = new Border
-                {
-                    Child = content, Padding = new Thickness(18), CornerRadius = new CornerRadius(8),
-                    Background = ReferencePanel, BorderBrush = ReferenceAccent, BorderThickness = new Thickness(1),
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-                }};
+                var sheet = ArcadeCardPanel(content, new Thickness(18));
+                sheet.HorizontalAlignment = HorizontalAlignment.Center;
+                sheet.VerticalAlignment = VerticalAlignment.Center;
+                durationPicker = new Border { Background = PauseWash, Child = sheet };
                 System.Windows.Input.KeyboardNavigation.SetTabNavigation(durationPicker, System.Windows.Input.KeyboardNavigationMode.Cycle);
                 practiceBody.IsEnabled = false;
                 practiceSurface.Children.Add(durationPicker);

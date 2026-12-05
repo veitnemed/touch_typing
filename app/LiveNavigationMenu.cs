@@ -29,11 +29,11 @@ namespace TouchTypingStudio
             var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
             var template = new ControlTemplate(typeof(ContextMenu));
             var frame = new FrameworkElementFactory(typeof(Border));
-            frame.SetValue(Border.BackgroundProperty, Ui.Brush("#16131D"));
-            frame.SetValue(Border.BorderBrushProperty, Ui.Brush("#473A54"));
+            frame.SetValue(Border.BackgroundProperty, SystemParameters.HighContrast ? SystemColors.MenuBrush : Ui.Brush("#1B1622"));
+            frame.SetValue(Border.BorderBrushProperty, SystemParameters.HighContrast ? SystemColors.MenuTextBrush : Ui.Brush("#53465E"));
             frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-            frame.SetValue(Border.PaddingProperty, new Thickness(5));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            frame.SetValue(Border.PaddingProperty, new Thickness(6));
             var items = new FrameworkElementFactory(typeof(ItemsPresenter));
             items.SetValue(KeyboardNavigation.DirectionalNavigationProperty, KeyboardNavigationMode.Cycle);
             frame.AppendChild(items);
@@ -91,7 +91,7 @@ namespace TouchTypingStudio
         private FrameworkElement BuildStudioSettings()
         {
             var panel = Stack();
-            panel.MaxWidth = 1440;
+            panel.MaxWidth = 1160;
             panel.Margin = new Thickness(28, 17, 28, 24);
             panel.Children.Add(TerminalHeading("Настройки"));
             var fields = Stack();
@@ -159,7 +159,7 @@ namespace TouchTypingStudio
                 SaveTypingErrorPause(pauseSeconds.SelectedIndex);
                 pauseSeconds.SelectedIndex = TypingErrorPauseSeconds;
             };
-            var top = ResponsiveColumns(ArcadeCardPanel(fields), ArcadeCardPanel(aids), 690, 0);
+            var top = ResponsiveColumns(ArcadeCardPanel(fields, new Thickness(20)), ArcadeCardPanel(aids, new Thickness(20)), 730, 0);
             top.Margin = new Thickness(0, 12, 0, 0);
             panel.Children.Add(top);
             panel.Children.Add(BuildTypingEffectsSettings());
@@ -197,7 +197,7 @@ namespace TouchTypingStudio
             track.SetValue(FrameworkElement.WidthProperty, 33d);
             track.SetValue(FrameworkElement.HeightProperty, 19d);
             track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            track.SetValue(Border.BackgroundProperty, ReferenceField);
+            track.SetValue(Border.BackgroundProperty, SystemParameters.HighContrast ? SystemColors.ControlBrush : ArcadeInset);
             track.SetValue(Border.BorderBrushProperty, ReferenceMuted);
             track.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             track.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
@@ -217,9 +217,9 @@ namespace TouchTypingStudio
             layout.AppendChild(label);
             template.VisualTree = layout;
             var on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-            on.Setters.Add(new Setter(Border.BackgroundProperty, PrimaryFill, "Track"));
-            on.Setters.Add(new Setter(Border.BorderBrushProperty, PrimaryFill, "Track"));
-            on.Setters.Add(new Setter(Border.BackgroundProperty, PrimaryInk, "Thumb"));
+            on.Setters.Add(new Setter(Border.BackgroundProperty, SystemParameters.HighContrast ? SystemColors.HighlightBrush : ArcadeMint, "Track"));
+            on.Setters.Add(new Setter(Border.BorderBrushProperty, SystemParameters.HighContrast ? SystemColors.HighlightBrush : ArcadeMint, "Track"));
+            on.Setters.Add(new Setter(Border.BackgroundProperty, SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : ArcadeMintInk, "Thumb"));
             on.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right, "Thumb"));
             template.Triggers.Add(on);
             var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };

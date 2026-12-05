@@ -108,8 +108,8 @@ namespace TouchTypingStudio
                 ConfigureField(stack, AutomationProperties.GetName(field), field);
                 fields.Children.Add(stack);
             }
-            var settings = new Expander { Header = "Параметры серии", Foreground = ReferenceText,
-                Content = fields, Margin = new Thickness(0, 10, 0, 12) };
+            var settings = ArcadeSection("Параметры серии", fields);
+            settings.Margin = new Thickness(0, 10, 0, 12);
             AutomationProperties.SetAutomationId(settings, "ShortcutParameters");
             Button technique = null;
             technique = ActionButton(Technique(), delegate
@@ -220,21 +220,16 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(more, "Действия · " + title);
             more.ToolTip = "Изменить, скрыть или удалить";
             var menu = StudioMenu(more);
-            var edit = new MenuItem { Header = "Открыть в редакторе" };
-            edit.Click += delegate { OpenShortcutEditor(id); };
-            menu.Items.Add(edit);
-            var toggle = new MenuItem { Header = hidden ? "Вернуть в занятия" : "Скрыть из занятий" };
-            toggle.Click += delegate { UpdateShortcutCatalog(Request("shortcut-hide", "id", id, "hide", !hidden)); };
-            menu.Items.Add(toggle);
+            MenuAction(menu, "Открыть в редакторе", "", delegate { OpenShortcutEditor(id); });
+            MenuAction(menu, hidden ? "Вернуть в занятия" : "Скрыть из занятий", "",
+                delegate { UpdateShortcutCatalog(Request("shortcut-hide", "id", id, "hide", !hidden)); });
             if (!skill.B("builtIn"))
             {
-                var remove = new MenuItem { Header = "Удалить сочетание" };
-                remove.Click += delegate
+                MenuAction(menu, "Удалить сочетание", "", delegate
                 {
                     if (ConfirmRemoval("Удалить сочетание «" + title + "»?"))
                         UpdateShortcutCatalog(Request("shortcut-delete", "id", id));
-                };
-                menu.Items.Add(remove);
+                });
             }
             more.ContextMenu = menu;
             more.Click += delegate { menu.IsOpen = true; };
@@ -261,9 +256,9 @@ namespace TouchTypingStudio
             var titleLabel = ReferenceLabel(title, 14, ReferenceText, true);
             titleLabel.TextWrapping = TextWrapping.Wrap;
             contents.Children.Add(titleLabel);
-            var keys = ReferenceLabel(gesture, 14, ReferenceAccent, false);
+            var keys = ArcadeGesture(gesture);
             keys.HorizontalAlignment = HorizontalAlignment.Right;
-            keys.TextWrapping = TextWrapping.Wrap;
+            keys.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(keys, 1);
             contents.Children.Add(keys);
             launch.Content = contents;
