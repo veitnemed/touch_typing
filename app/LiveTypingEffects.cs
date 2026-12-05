@@ -19,6 +19,18 @@ namespace TouchTypingStudio
         private bool TypingVisualEffectsEnabled { get { return library.B("typingVisualEffects", true); } }
         private bool TypingSoundsEnabled { get { return library.B("typingSounds"); } }
 
+        private void ProtectTypingRibbon()
+        {
+            if (practiceAlarm == null || tape == null || !tape.IsVisible || tape.ActualWidth <= 0 || tape.ActualHeight <= 0) return;
+            try
+            {
+                var rectangle = tape.TransformToVisual(practiceAlarm).TransformBounds(new Rect(tape.RenderSize));
+                rectangle.Inflate(10, 10);
+                practiceAlarm.ProtectRibbon(rectangle);
+            }
+            catch (InvalidOperationException) { }
+        }
+
         private void ResetTypingEffectAudio()
         {
             hasTypingFeedback = false;

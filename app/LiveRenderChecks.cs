@@ -154,6 +154,38 @@ namespace TouchTypingStudio
             finally { LivePalette.SetLight(false); }
         }
 
+        private sealed class ErrorWashProof : FrameworkElement
+        {
+            internal Rect Ribbon;
+            protected override void OnRender(DrawingContext dc)
+            { LiveArcadePulse.DrawErrorWash(dc, new Rect(RenderSize), Ribbon, .5); }
+        }
+
+        private static void CheckProtectedErrorWash(string directory)
+        {
+            foreach (bool light in new[] { false, true })
+            {
+                LivePalette.SetLight(light);
+                foreach (var size in new[] { new Size(960, 470), new Size(600, 360) })
+                {
+                    var ribbon = new Rect(20, size.Height * .32, size.Width - 40, 96);
+                    var view = new ErrorWashProof { Ribbon = ribbon };
+                    var pixels = DrawView(directory, "true-type-protected-wash-" + light + "-" + size.Width, view, size, 96);
+                    int red = 0;
+                    for (int y = 0; y < (int)size.Height; y++)
+                        for (int x = 0; x < (int)size.Width; x++)
+                        {
+                            int offset = (y * (int)size.Width + x) * 4;
+                            if (x > ribbon.Left + 2 && x < ribbon.Right - 2 && y > ribbon.Top + 2 && y < ribbon.Bottom - 2 && pixels[offset + 3] != 0)
+                                throw new InvalidOperationException("The error wash must never tint the lesson ribbon, including compact viewports.");
+                            if (pixels[offset + 2] > pixels[offset + 1] + 40 && pixels[offset + 3] > 80) red++;
+                        }
+                    if (red < 1200) throw new InvalidOperationException("The protected error wash must stay visibly red outside the ribbon.");
+                }
+            }
+            LivePalette.SetLight(false);
+        }
+
         private static void CheckPaintCanvas(string directory)
         {
             foreach (bool light in new[] { false, true })
@@ -333,6 +365,7 @@ namespace TouchTypingStudio
                 CheckEditorNewlineSelection(directory);
                 CheckEditorDpiRenders(directory);
                 CheckTrueTypeRibbon(directory);
+                CheckProtectedErrorWash(directory);
                 CheckPaintCanvas(directory);
                 using (var engine = new PracticeEngineClient(executable, true))
                     CheckLightAppearance(engine, directory);

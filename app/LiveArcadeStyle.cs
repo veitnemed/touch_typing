@@ -210,6 +210,15 @@ namespace TouchTypingStudio
         protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
         { return new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this); }
 
+        private Rect protectedRibbon = Rect.Empty;
+
+        internal void ProtectRibbon(Rect rectangle)
+        {
+            if (protectedRibbon == rectangle) return;
+            protectedRibbon = rectangle;
+            InvalidateVisual();
+        }
+
         internal bool Refresh(int successCount, int errorCount, double progress, bool isCommand, bool suppress, bool pending = false)
         {
             if (suppressed != suppress)
@@ -319,20 +328,30 @@ namespace TouchTypingStudio
             return glow;
         }
 
+        internal static void DrawErrorWash(DrawingContext dc, Rect viewport, Rect ribbon, double time)
+        {
+            if (viewport.IsEmpty || viewport.Width <= 0 || viewport.Height <= 0) return;
+            if (!ribbon.IsEmpty)
+                dc.PushClip(new CombinedGeometry(GeometryCombineMode.Exclude,
+                    new RectangleGeometry(viewport), new RectangleGeometry(ribbon)));
+            double envelope = Math.Pow(Math.Sin(Math.PI * time), 2);
+            byte alpha = (byte)((LivePalette.IsLight ? 202 : 220) * envelope);
+            Color peak = LivePalette.IsLight ? Color.FromArgb(alpha, 239, 36, 67) : Color.FromArgb(alpha, 255, 42, 68);
+            var signal = new RadialGradientBrush();
+            signal.GradientStops.Add(new GradientStop(peak, 0));
+            signal.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(alpha * .70), peak.R, peak.G, peak.B), .45));
+            signal.GradientStops.Add(new GradientStop(Color.FromArgb(0, peak.R, peak.G, peak.B), 1));
+            signal.RadiusX = .5;
+            signal.RadiusY = .5;
+            dc.DrawEllipse(signal, null, new Point(viewport.Width * .5, viewport.Height * .50), viewport.Width * .54, viewport.Height * .47);
+            if (!ribbon.IsEmpty) dc.Pop();
+        }
+
         private void DrawBurst(DrawingContext dc, Burst burst, double time)
         {
             if (burst.Kind == Pattern.Alarm)
             {
-                double envelope = Math.Pow(Math.Sin(Math.PI * time), 2);
-                byte alpha = (byte)((LivePalette.IsLight ? 202 : 220) * envelope);
-                Color peak = LivePalette.IsLight ? Color.FromArgb(alpha, 239, 36, 67) : Color.FromArgb(alpha, 255, 42, 68);
-                var signal = new RadialGradientBrush();
-                signal.GradientStops.Add(new GradientStop(peak, 0));
-                signal.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(alpha * .70), peak.R, peak.G, peak.B), .45));
-                signal.GradientStops.Add(new GradientStop(Color.FromArgb(0, peak.R, peak.G, peak.B), 1));
-                signal.RadiusX = .5;
-                signal.RadiusY = .5;
-                dc.DrawEllipse(signal, null, new Point(ActualWidth * .5, ActualHeight * .50), ActualWidth * .54, ActualHeight * .47);
+                DrawErrorWash(dc, new Rect(0, 0, ActualWidth, ActualHeight), protectedRibbon, time);
                 return;
             }
             DrawEdgeTrails(dc, burst, time);

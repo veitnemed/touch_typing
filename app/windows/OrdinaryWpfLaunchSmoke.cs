@@ -215,8 +215,21 @@ internal static partial class LiveUiSmoke
                 initial = Name("TypingTape")[0];
                 Send(Character(wrong));
                 Until(delegate { return Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2"; }, "a new correction span receives a new alarm");
+                CaptureReferenceFrame("ordinary-wpf-true-type-error-ribbon");
                 Wait(750);
                 CaptureReferenceFrame("ordinary-wpf-true-type-soft-alarm");
+                using (var clear = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-error-ribbon.png")))
+                using (var overlay = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-soft-alarm.png")))
+                {
+                    var ribbon = Find("TypingTape").Current.BoundingRectangle;
+                    var client = new CapturePoint();
+                    Check(ClientToScreen(trainer, ref client), "read the protected ribbon in physical client pixels");
+                    int changed = 0;
+                    for (int y = (int)ribbon.Top - client.Y + 14; y < (int)ribbon.Bottom - client.Y - 14; y++)
+                        for (int x = (int)ribbon.Left - client.X + 14; x < (int)ribbon.Right - client.X - 14; x++)
+                            if (clear.GetPixel(x, y) != overlay.GetPixel(x, y)) changed++;
+                    Check(changed == 0, "the large alarm leaves the real ribbon pixels and red/pink glyph contrast untouched");
+                }
                 using (var idle = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-idle.png")))
                 using (var alarm = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-soft-alarm.png")))
                 {

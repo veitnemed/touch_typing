@@ -990,6 +990,7 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(practiceAlarm, "TypingErrorAlarm");
                 AutomationProperties.SetName(practiceAlarm, "Плавная подсветка ошибки True Type");
                 frame.Children.Add(practiceAlarm);
+                frame.LayoutUpdated += delegate { ProtectTypingRibbon(); };
             }
             practiceSurface.Children.Add(frame);
             center.Content = practiceSurface;
@@ -1148,7 +1149,10 @@ namespace TouchTypingStudio
             bool suppressEffects = paused || !TypingVisualEffectsEnabled;
             bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects);
             if (practiceAlarm != null)
+            {
+                ProtectTypingRibbon();
                 practiceAlarm.Refresh(done, mistakes, fraction, false, suppressEffects, state.S("trueTypeInput").Length > 0);
+            }
             wallpaper.SetMotion(!hotkeys && !suppressEffects);
             if (hit && page == TypingPage) keyboard.Spark(previousKey, accent);
             else if (suppressEffects) keyboard.Spark(null);
