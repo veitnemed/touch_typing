@@ -80,11 +80,11 @@ class FreshAttempts(unittest.TestCase):
         attempt = legacy.call("typing-result", layout="EN")["state"]
         self.assertTrue(attempt["reviewAvailable"])
         source_id = attempt["attemptId"]
-        legacy.call("typing-review-start", sourceId=source_id, layout="EN")
-        missed = legacy.call("typing-key", text="x", layout="EN")
+        start_legacy = legacy.call("typing-review-start", sourceId=source_id, layout="EN")
+        missed = legacy.call("typing-key", text="1", layout="EN")
         self.assertEqual(missed["errorPause"]["durationMs"], 2000)
         time.sleep((missed["errorPause"]["remainingMs"] + 40) / 1000)
-        legacy.call("typing-key", text="a", layout="EN")
+        legacy.call("typing-key", text=start_legacy["after"][0], layout="EN")
         legacy.call("typing-pause")
         self.assertEqual(legacy.call("library")["typing"]["reviewDrafts"][0]["position"], 1)
 
@@ -93,7 +93,7 @@ class FreshAttempts(unittest.TestCase):
         self.assertEqual(engine.call("library")["typing"]["reviewDrafts"], [])
         start = engine.call("typing-review-start", sourceId=source_id, layout="EN")
         self.assertEqual((start["progressDone"], start["errors"]), (0, 0))
-        engine.call("typing-key", text="a", layout="EN")
+        engine.call("typing-key", text=start["after"][0], layout="EN")
         engine.call("typing-suspend")
         self.assertIsNone(engine.call("typing-state"))
         second = engine.call("typing-review-start", sourceId=source_id, layout="EN")

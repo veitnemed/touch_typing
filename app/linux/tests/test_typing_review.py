@@ -81,6 +81,18 @@ class TypingReviewProtocol(unittest.TestCase):
             return self.physical(state["expectedKeys"])
         return engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
 
+    @staticmethod
+    def words(plan, layout=None):
+        start = 0
+        words = []
+        for end in plan["groupEnds"]:
+            group = plan["units"][start:end]
+            start = end
+            word = "".join(a["value"] for a in group).strip()
+            if (layout is None or group[0]["layout"] == layout) and word.isalpha():
+                words.append(word)
+        return words
+
     def test_weighted_scope_all_cycles_exact_counts_restart_and_single_result(self):
         # 1st cycle: ж 20 misses. 2nd: 7 ten and % six misses (full mistakes, not only last fragment).
         original = self.eng.call("typing-save-set", title="ж, 7, %: два цикла",
@@ -109,11 +121,11 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertLessEqual(150, start["progressTotal"])
         self.assertLessEqual(start["progressTotal"], 200)
         frozen = self.ticket(id).findtext("Plan")
-        units = json.loads(frozen)["units"]
+        plan = json.loads(frozen)
+        units = plan["units"]
         frequencies = Counter(a["value"] for a in units)
-        self.assertEqual(set(frequencies), {"ж", "7", "%", " "})
-        self.assertGreater(frequencies["ж"], frequencies["7"])
-        self.assertGreater(frequencies["7"], frequencies["%"])
+        self.assertTrue({"ж", "7", "%", " "}.issubset(frequencies))
+        self.assertGreaterEqual(len({word for word in self.words(plan, "RU") if "ж" in word}), 5)
         self.assertEqual(self.start_review(id)["progressDone"], 0)  # double activation
         boundary = next(i for i, unit in enumerate(units) if unit["value"] == " ")
         state = start
@@ -122,18 +134,18 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertEqual(state["after"][0], " ")
         rejected = self.eng.call("typing-key", text=units[boundary + 1]["value"])
         self.assertEqual((rejected["progressDone"], rejected["errors"]), (boundary, 1))
-        accepted = self.review_step(rejected)
-        self.assertEqual((accepted["progressDone"], accepted["after"][0]), (boundary + 1, units[boundary + 1]["value"]))
-        for atom in units[boundary + 1:23]:
-            state = self.eng.call("typing-key", text=atom["value"])
+        state = self.review_step(rejected)
+        self.assertEqual((state["progressDone"], state["after"][0]), (boundary + 1, units[boundary + 1]["value"]))
+        for _ in units[boundary + 1:23]:
+            state = self.review_step(state)
         self.assertEqual(self.eng.call("typing-pause")["progressDone"], 23)
         library = self.reopen()
         self.assertEqual(library["typing"]["reviewDrafts"][0]["sourceId"], id)
         restored = self.start_review(id)
         self.assertEqual((restored["progressDone"], restored["errors"]), (23, 1))
         self.assertEqual(self.ticket(id).findtext("Plan"), frozen)
-        for atom in units[23:]:
-            state = self.eng.call("typing-key", text=atom["value"])
+        for _ in units[23:]:
+            state = self.review_step(state)
         self.assertTrue(state["finished"])
         for _ in range(2):
             self.eng.call("typing-stop")
@@ -172,8 +184,9 @@ class TypingReviewProtocol(unittest.TestCase):
         other = self.main("a", errors={0:25})
         self.assertNotEqual(other["attemptId"], id)
         self.start_review(other["attemptId"])
-        other_plan = json.loads(self.ticket(other["attemptId"]).findtext("Plan"))["units"]
-        self.assertEqual({a["value"] for a in other_plan}, {"a", " "})
+        other_plan = json.loads(self.ticket(other["attemptId"]).findtext("Plan"))
+        self.assertEqual({a["layout"] for a in other_plan["units"]}, {"EN"})
+        self.assertGreaterEqual(len({word for word in self.words(other_plan) if "a" in word}), 10)
 
     def test_true_threshold_97_5_but_not_exact_98_or_abandoned(self):
         # 390/(390+10)=97.5; 392/(392+8)=98 with finite, pre-planned lengths.
@@ -227,22 +240,20 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertEqual(self.eng.call("typing-history-result", sourceId=archive_id)["state"]["nextReviewId"], next_id)
         state = self.start_review(next_id)
         self.assertEqual((state["progressTotal"], state["reviewStage"], state["reviewTotalStages"]), (total, 2, 3))
-        practiced = set()
+        weights = json.loads(self.ticket(next_id).findtext("Weights"))
+        self.assertEqual({item["value"] for item in weights}, {"a", "D"})
         while not state["finished"]:
-            practiced.add(state["after"][0])
             state = self.review_step(state)
-        self.assertEqual({c.lower() for c in practiced if c != " "}, {"a", "d"})
         second = self.result()
         third_id = second["nextReviewId"]
         self.assertTrue(third_id and second["nextReviewCaption"].startswith("Раунд 3 · "))
         self.assertEqual((second["nextReviewLength"], second["errorBars"]), (total, []))
         third = self.start_review(third_id)
         self.assertEqual((third["progressTotal"], third["reviewStage"], third["reviewTotalStages"]), (total, 3, 3))
-        last_practiced = set()
+        weights = json.loads(self.ticket(third_id).findtext("Weights"))
+        self.assertTrue({item["value"] for item in weights}.issubset({"a", "D"}))
         while not third["finished"]:
-            last_practiced.add(third["after"][0])
             third = self.review_step(third)
-        self.assertTrue({c.lower() for c in last_practiced if c != " "}.issubset({"a", "d"}))
         self.assertIsNone(self.result()["nextReviewId"])
         self.assertIsNone(self.eng.call("typing-history-result", sourceId=archive_id)["state"]["nextReviewId"])
         self.assertEqual(self.eng.call("typing-history-result", sourceId=source_id)["state"]["errorBars"], bars)
@@ -277,22 +288,24 @@ class TypingReviewProtocol(unittest.TestCase):
         first = self.result()
         self.assertEqual(first["errorBars"][0]["symbol"], "Пробел")
         state = self.start_review(first["nextReviewId"])
-        observed = set()
+        observed = []
         while not state["finished"]:
-            observed.add(state["after"][0])
+            observed.append(state["after"][0])
             self.assertEqual(state["wantedLayout"], "RU")
             state = self.review_step(state)
-        self.assertEqual(observed, {"ж", " "})
+        words = "".join(observed).split(" ")
+        self.assertGreater(len(words), 10)
+        self.assertTrue(any("ж" in word for word in words))
 
     def test_equal_source_miss_weights_do_not_create_artificial_weakest_key(self):
         source = self.main("a", "b", errors={0: 20, 400: 20})
         self.assertTrue(source["reviewAvailable"])
         state = self.start_review(source["attemptId"])
-        units = json.loads(self.ticket(source["attemptId"]).findtext("Plan"))["units"]
-        counts = Counter(u["value"] for u in units)
-        self.assertEqual(set(counts), {"a", "b", " "})
-        self.assertEqual(sum(counts.values()), state["progressTotal"])
-        self.assertLessEqual(abs(counts["a"] - counts["b"]), 1)
+        plan = json.loads(self.ticket(source["attemptId"]).findtext("Plan"))
+        words = self.words(plan)
+        self.assertEqual(len(plan["units"]), state["progressTotal"])
+        self.assertGreaterEqual(sum("a" in word for word in words), len(words) // 3)
+        self.assertGreaterEqual(sum("b" in word for word in words), len(words) // 3)
 
     def test_bilingual_review_space_switch_and_word_initial_case(self):
         source = self.main("A", "Б", errors={0: 20, 400: 20})
@@ -334,7 +347,7 @@ class TypingReviewProtocol(unittest.TestCase):
         barrier.mkdir()
         try:
             with self.assertRaises(EngineError):
-                self.eng.call("typing-key", text="a")
+                self.review_step(state)
             self.assertFalse(self.ticket(id).findtext("Completed") == "true")
         finally:
             barrier.rmdir()
@@ -365,14 +378,14 @@ class TypingReviewProtocol(unittest.TestCase):
     def test_second_window_cannot_rewind_or_duplicate_a_review(self):
         source = self.main("a", errors={0:20})
         id = source["attemptId"]
-        self.start_review(id)
+        state = self.start_review(id)
         second = Engine(verify=True)
         try:
-            second.call("typing-review-start", sourceId=id)
+            other = second.call("typing-review-start", sourceId=id)
             for _ in range(3):
-                self.eng.call("typing-key", text="a")
+                state = self.review_step(state)
             self.eng.call("typing-pause")
-            second.call("typing-key", text="a")
+            self.review_step(other, second)
             with self.assertRaises(EngineError):
                 second.call("typing-pause")
             self.assertEqual(self.ticket(id).findtext("Position"), "3")
@@ -380,8 +393,7 @@ class TypingReviewProtocol(unittest.TestCase):
             self.assertEqual(reloaded["progressDone"], 3)
             while not reloaded["finished"]:
                 reloaded = self.review_step(reloaded, second)
-            self.eng.call("typing-resume")
-            self.eng.call("typing-key", text="a")
+            self.review_step(self.eng.call("typing-resume"))
             with self.assertRaises(EngineError):
                 self.eng.call("typing-suspend")
             self.assertEqual(self.ticket(id).findtext("Completed"), "true")
@@ -574,8 +586,11 @@ class TypingReviewProtocol(unittest.TestCase):
         self.eng.call("typing-suspend")
         self.reopen()
         state = self.start_review(src["attemptId"])
-        self.assertEqual((state["progressDone"], state["expected"]), (1, "Ctrl+V"))
-        self.assertEqual(self.physical(["LCtrl", "V"])["progressDone"], 2)
+        self.assertEqual(state["progressDone"], 1)
+        if state["after"].startswith(" "):
+            state = self.review_step(state)
+        self.assertEqual(state["expected"], "Ctrl+V")
+        self.assertEqual(self.physical(["LCtrl", "V"])["progressDone"], state["progressDone"] + 1)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import os
 from pathlib import Path
+import stat
 import sys
 
 sys.dont_write_bytecode = True
@@ -389,6 +390,16 @@ def inside_widget(widget, ancestor):
             return True
         widget = widget.get_parent()
     return False
+
+
+def read_review_dictionary(path, max_bytes):
+    with open(path, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NONBLOCK)) as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError("Выберите обычный текстовый файл на компьютере.")
+        content = stream.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise ValueError(f"Словарь должен быть не больше {max_bytes // 1024} КБ.")
+    return content.decode("utf-8-sig")
 
 
 class ControlPopover(Gtk.Popover):
@@ -1085,6 +1096,7 @@ class Studio(Gtk.Application):
         self.capture_note = ""
         self.allow_close = False
         self.close_dialog = None
+        self.dictionary_chooser = None
         self.guide = None
         self.paused = False
         self.typing_choice = None
@@ -1200,6 +1212,21 @@ class Studio(Gtk.Application):
             bind_name(action, title + (" " + shortcut if shortcut else ""))
             items.append(action)
             self.utility_actions[target] = action
+        items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        self.menu_update_hint = text("", "muted")
+        menu_update = button("", lambda: self.open_menu_updates(popup), "studio-utility-item")
+        menu_update.set_child(add(row(9), expand(text("Обновления")), self.menu_update_hint))
+        bind_name(menu_update, "Обновления")
+        items.append(menu_update)
+        self.utility_actions["updates"] = menu_update
+        components = button("", lambda: self.open_menu_components(popup), "studio-utility-item")
+        components.set_child(add(row(9), expand(text("Компоненты")), text("Словари", "muted")))
+        bind_name(components, "Компоненты · Словари")
+        items.append(components)
+        self.utility_actions["components"] = components
+        self.menu_version = text(f"Версия {app_update.package_version()}", "studio-menu-version")
+        items.append(self.menu_version)
+        self.refresh_menu_update()
         popup.set_child(items)
         popup.controls = (*self.navigation.values(), *self.utility_actions.values())
         popup.connect("closed", self.restore_workout_focus)
@@ -1212,7 +1239,7 @@ class Studio(Gtk.Application):
         self.layout_tag.set_valign(Gtk.Align.CENTER)
         self.layout_tag.set_tooltip_text("Активная раскладка клавиатуры. Переключите её системным сочетанием.")
         bar.append(self.layout_tag)
-        self.update_indicator = button("", self.open_update_settings, "reference-quiet", "studio-update-indicator")
+        self.update_indicator = button("", self.open_updates, "reference-quiet", "studio-update-indicator")
         self.update_indicator.set_valign(Gtk.Align.CENTER)
         self.update_indicator.set_visible(False)
         bar.append(self.update_indicator)
@@ -1238,11 +1265,38 @@ class Studio(Gtk.Application):
     def update_can_navigate(self):
         return not (self.workout or self.recording or self.lab and self.lab.active)
 
-    def open_update_settings(self):
+    def open_updates(self):
         if self.update_can_navigate():
-            self.navigate("settings")
+            self.navigate("updates")
             if self.update_card:
                 self.update_card.action.grab_focus()
+
+    def open_menu_updates(self, popup):
+        popup.popdown()
+        self.open_updates()
+        if self.mode == "updates" and self.update_card and self.update_can_navigate():
+            if self.updater.state["state"] in ("idle", "current", "available", "ready"):
+                self.update_card.activate()
+
+    def open_menu_components(self, popup):
+        popup.popdown()
+        if self.update_can_navigate() and self.ensure_menu_engine():
+            self.navigate("components")
+
+    def refresh_menu_update(self):
+        caption = ""
+        if self.updater:
+            phase = self.updater.state["state"]
+            target = self.updater.target
+            caption = {
+                "idle": "Проверить", "current": "Проверить",
+                "available": f"Обновить до {target}", "ready": "Перезапустить",
+                "checking": "Проверяем…", "downloading": "Загружаем…",
+                "verifying": "Проверяем архив…", "installing": "Устанавливаем…",
+                "error": "Подробнее",
+            }.get(phase, "")
+        self.menu_update_hint.set_label(caption)
+        bind_name(self.utility_actions["updates"], "Обновления" + (f" · {caption}" if caption else ""))
 
     def refresh_update(self):
         state = self.updater.state["state"]
@@ -1255,9 +1309,10 @@ class Studio(Gtk.Application):
             self.update_indicator.set_tooltip_text(label)
         if self.update_card:
             self.update_card.refresh()
+        self.refresh_menu_update()
 
     def restart_updated(self):
-        if self.mode != "settings" or not self.update_can_navigate() or self.updater.state["state"] != "ready":
+        if self.mode not in ("settings", "updates") or not self.update_can_navigate() or self.updater.state["state"] != "ready":
             return
         self.restart_entry = self.updater.state["entry"]
         self.window.close()
@@ -1464,6 +1519,115 @@ class Studio(Gtk.Application):
         self.live_exam_course, self.live_exam_level, self.live_exam_start = course, level, start
         self.live_exam_simulation = simulation
         return menu
+
+    def build_updates(self):
+        self.page.add_css_class("studio-settings")
+        back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
+        self.page.append(catalog_heading("Обновления", back))
+        if self.updater:
+            self.update_card = UpdateCard(self.updater, self.restart_updated)
+            self.page.append(self.update_card)
+        else:
+            self.page.append(text(f"Версия {app_update.package_version()} · проверка обновлений отключена.", "journey-caption"))
+
+    def build_components(self):
+        self.page.add_css_class("studio-settings")
+        back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
+        self.page.append(catalog_heading("Компоненты", back))
+        self.page.append(text("Встроенные словари RU и EN готовы к работе. Добавьте свои слова для разбора ошибок.",
+                              "journey-caption", wrap=True))
+        status = self.call("typing-dictionaries")
+        if not status or self.engine.storage_error:
+            def retry():
+                if self.ensure_menu_engine():
+                    self.navigate("components")
+            self.page.append(button("Повторить загрузку", retry, "reference-quiet"))
+            return
+        bounds = text(
+            f"Файл .txt в UTF-8, до {status['maxBytes'] // 1024} КБ. "
+            f"От {status['minWords']} до {status['maxWords']} разных слов по "
+            f"{status.get('minWordLength', 2)}–{status.get('maxWordLength', 24)} буквы. "
+            "Разделяйте слова пробелами или переносами строк.", "journey-caption", wrap=True)
+        self.page.append(bounds)
+        self.dictionary_controls = {}
+        cards = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                            min_children_per_line=1, max_children_per_line=2,
+                            column_spacing=12, row_spacing=12)
+        cards.add_css_class("settings-columns")
+        for entry in status["dictionaries"]:
+            layout = entry["layout"]
+            count = entry["customWords"]
+            title = {"RU": "Русский словарь", "EN": "Английский словарь"}[layout]
+            description = f"Добавлено слов: {count}" if count else "Встроенный словарь"
+            name = text(title, "journey-name")
+            detail = Gtk.Label(label=description, xalign=0, accessible_role=Gtk.AccessibleRole.STATUS)
+            detail.add_css_class("journey-caption")
+            choose = button("Заменить файл" if count else "Установить из файла",
+                            lambda lang=layout: self.choose_dictionary_file(lang, status["maxBytes"]), "reference-primary")
+            remove = button("Удалить дополнение", lambda lang=layout: self.change_dictionary(lang), "reference-quiet")
+            remove.set_visible(bool(count))
+            for control, action in ((choose, "Выбрать файл"), (remove, "Удалить дополнение")):
+                bind_name(control, f"{title} · {action}")
+            self.dictionary_controls[layout] = (choose, remove)
+            controls = add(row(8), choose, remove)
+            card = box(Gtk.Orientation.VERTICAL, 8, "studio-settings-card")
+            add(card, name, detail, controls)
+            slot = Gtk.FlowBoxChild()
+            slot.set_focusable(False)
+            slot.set_child(card)
+            cards.append(slot)
+        self.page.append(cards)
+
+    def choose_dictionary_file(self, layout, max_bytes):
+        if self.dictionary_chooser or self.mode != "components" or not self.update_can_navigate():
+            return
+        dialog = Gtk.FileChooserNative.new(f"Выберите словарь {layout}", self.window, Gtk.FileChooserAction.OPEN,
+                                           "Установить", "Отмена")
+        plain_text = Gtk.FileFilter()
+        plain_text.set_name("Текстовые файлы (.txt)")
+        plain_text.add_pattern("*.[tT][xX][tT]")
+        dialog.add_filter(plain_text)
+        dialog.set_modal(True)
+        self.dictionary_chooser = dialog
+
+        def selected(chooser, response):
+            self.dictionary_chooser = None
+            try:
+                if response != Gtk.ResponseType.ACCEPT or self.mode != "components" or not self.update_can_navigate():
+                    return
+                file = chooser.get_file()
+                path = file.get_path() if file else None
+                if not path or Path(path).suffix.lower() != ".txt":
+                    self.message("Выберите текстовый файл .txt на компьютере.")
+                    return
+                try:
+                    content = read_review_dictionary(path, max_bytes)
+                except UnicodeDecodeError:
+                    self.message("Сохраните словарь как текст UTF-8 и попробуйте снова.")
+                    return
+                except OSError:
+                    self.message("Не удалось прочитать файл словаря.")
+                    return
+                except ValueError as error:
+                    self.message(str(error))
+                    return
+                self.change_dictionary(layout, content)
+            finally:
+                chooser.destroy()
+
+        dialog.connect("response", selected)
+        dialog.show()
+
+    def change_dictionary(self, layout, content=None):
+        if self.mode != "components" or not self.update_can_navigate() or not self.ensure_menu_engine():
+            return
+        operation = "typing-dictionary-remove" if content is None else "typing-dictionary-install"
+        fields = {"layout": layout} if content is None else {"layout": layout, "content": content}
+        result = self.call(operation, **fields)
+        if result and not self.engine.storage_error:
+            self.navigate("components")
+            if layout in self.dictionary_controls:
+                self.dictionary_controls[layout][0].grab_focus()
 
     def build_settings(self):
         self.page.add_css_class("studio-settings")
@@ -3617,8 +3781,8 @@ class Studio(Gtk.Application):
         if key == "F5" and not self.result_kind and self.mode in ("shortcuts", "typing"):
             self.toggle_shortcut() if self.mode == "shortcuts" else self.start_typing()
             return True
-        if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings"):
-            self.navigate(self.utility_return if self.mode == "settings" else "shortcut-presets")
+        if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings", "updates", "components"):
+            self.navigate(self.utility_return if self.mode in ("settings", "updates", "components") else "shortcut-presets")
             return True
         if self.result_kind and key == "Esc":
             if self.result_kind == "typing":
@@ -5084,6 +5248,12 @@ class Studio(Gtk.Application):
             if focus:
                 panel.append(text("Медленно: " + "  ·  ".join(focus), "muted", wrap=True))
         analysis = box(gap=8)
+        if kind == "typing" and state.get("confusions"):
+            analysis.append(text("Путаница клавиш · ожидалось → введено", "result-error-heading"))
+            for item in state["confusions"]:
+                expected = typing_timing_symbol(item["expected"])
+                typed = typing_timing_symbol(item["typed"])
+                analysis.append(text(f'{item["layout"]} · {expected} → {typed} · ×{item["count"]}', "muted"))
         if points:
             analysis.append(series_chart(points, unit, footer, description))
             legend = row(17, "stamina-legend")

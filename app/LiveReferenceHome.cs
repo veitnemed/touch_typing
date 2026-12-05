@@ -27,6 +27,7 @@ namespace TouchTypingStudio
         private TextBlock referenceLayout;
         private Grid referenceHome;
         private ContextMenu referenceNavigation;
+        private MenuItem referenceUpdateItem;
 
         private void ConfigureLiveChrome()
         {
@@ -142,9 +143,21 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(editor, "ReferenceNav-editor");
             var settings = MenuAction(referenceNavigation, "Настройки", "", delegate { NavigateReference(SettingsPage); });
             AutomationProperties.SetAutomationId(settings, "ReferenceNav-settings");
-            var update = MenuAction(referenceNavigation, UpdatesPage, "", OpenUpdates);
-            AutomationProperties.SetAutomationId(update, "ReferenceNav-updates");
-            update.IsEnabled = !active;
+            referenceNavigation.Items.Add(StudioMenuSeparator());
+            referenceUpdateItem = MenuAction(referenceNavigation, UpdatesPage, "", OpenUpdatesFromMenu);
+            AutomationProperties.SetAutomationId(referenceUpdateItem, "ReferenceNav-updates");
+            var components = MenuAction(referenceNavigation, ComponentsPage, "Словари", OpenComponents);
+            AutomationProperties.SetAutomationId(components, "ReferenceNav-components");
+            components.IsEnabled = !active;
+            var version = new TextBlock {
+                Text = "Версия " + WindowsAppUpdates.Current, FontSize = 12,
+                Foreground = MenuGesture, Margin = new Thickness(11, 5, 11, 4)
+            };
+            var versionRow = new MenuItem { Header = version, Style = StudioMenuItemStyle(),
+                IsEnabled = false, Focusable = false, IsHitTestVisible = false };
+            AutomationProperties.SetName(versionRow, version.Text);
+            AutomationProperties.SetAutomationId(versionRow, "ReferenceNav-version");
+            referenceNavigation.Items.Add(versionRow);
             RefreshUpdateBadge();
             UpdateHeaderLayout();
         }

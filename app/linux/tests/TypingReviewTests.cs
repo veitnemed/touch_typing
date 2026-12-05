@@ -35,26 +35,32 @@ internal static class TypingReviewTests
             Check(deck.GroupEnds[^1] == deck.Units.Length && deck.GroupEnds[0] > 0 &&
                 deck.GroupEnds.Zip(deck.GroupEnds.Skip(1)).All(p => p.Second > p.First), "group partition");
             CheckTypedGroups(deck);
-            var counts = deck.Units.Where(t => t.Value != " ").GroupBy(t => t.Value).ToDictionary(g => g.Key, g => g.Count());
-            Check(counts.Count == 4 && counts["ж"] > counts["7"] && counts["7"] > counts["Ctrl+V"] &&
-                counts["Ctrl+V"] > counts["%"], "strict frequencies in final shuffled deck");
+            var counts = deck.Units.Where(t => t.Value is "ж" or "7" or "%" or "Ctrl+V")
+                .GroupBy(t => t.Value).ToDictionary(g => g.Key, g => g.Count());
+            Check(counts.Count == 4 && counts["ж"] > counts["%"], "the most frequent miss is prioritised in the finished deck");
             Check(deck.Units.Any(t => t.Value == "Ctrl+V" && t.Command && t.Layout == "RU"), "canonical physical command");
             Check(deck.Units.Where(t => t.Value == "7").Select(t => t.Layout).Distinct().Count() == 2, "one symbol, both observed layouts");
             Check(TypingReviewPlan.Save(deck) == TypingReviewPlan.Save(TypingReviewPlan.Build("source/" + seed, weights.Reverse())),
                 "source identity reproduces the same material independently of enumeration order");
             var one = TypingReviewPlan.Build("source/" + seed, [new("text","ж","RU",90)]);
-            Check(one.Units.All(t => t.Value is "ж" or " ") && one.Units.Count(t => t.Value == " ") == one.GroupEnds.Length - 1,
-                "single-mistake rounds still require one separator per boundary");
+            var words = TextGroups(one);
+            Check(words.Count(word => word.Contains('ж')) >= words.Length - 1 && words.Distinct().Count() >= 10,
+                "one consonant yields diverse whole words focused on that consonant");
             singleLengths.Add(one.Units.Length); singleGroups.Add(string.Join(",", one.GroupEnds));
         }
         Check(singleLengths.Count > 40 && singleGroups.Count > 250, "single-symbol attempts vary in length and grouping");
+        var weightedSymbols = Enumerable.Range(0, 40).SelectMany(seed => TypingReviewPlan.Build("weights/" + seed,
+            [new("text", "7", "EN", 40), new("text", "%", "EN", 5)]).Units).ToArray();
+        Check(weightedSymbols.Count(unit => unit.Value == "7") > weightedSymbols.Count(unit => unit.Value == "%") * 2,
+            "the randomized lengths of symbol groups still prioritize the often missed key");
         var casing = TypingReviewPlan.Build("case", [new("text", "G", "EN", 15), new("text", "Д", "RU", 8)]);
         CheckTypedGroups(casing);
-        Check(casing.Units.Any(t => t.Value == "G") && casing.Units.Any(t => t.Value == "g") &&
-            casing.Units.Any(t => t.Value == "Д") && casing.Units.Any(t => t.Value == "д"), "practice uppercase only at the start of a group");
+        Check(TextGroups(casing).Any(word => word.StartsWith('G') && word.Length > 1) &&
+            TextGroups(casing).Any(word => word.StartsWith('Д') && word.Length > 1), "uppercase targets use whole capitalized words");
         var onlySpace = TypingReviewPlan.Build("space", [new("text", " ", "RU", 25)]);
         CheckTypedGroups(onlySpace);
-        Check(onlySpace.Units.All(t => t.Layout == "RU" && (t.Value is "а" or " ")), "space-only errors get one local alphabet's context");
+        Check(onlySpace.Units.All(t => t.Layout == "RU") && TextGroups(onlySpace).Distinct().Count() >= 14,
+            "space-only errors use boundaries between different real local words");
         var weak = TypingMaterial.WeakWord("АК", ["абак", "макао", "форма"], true)(new Random(8));
         Check(weak.Split(' ').All(word => word.Length > 0 && word.Skip(1).All(c => !char.IsUpper(c))),
             "weak-key words do not inherit capitals in the middle of a word");
@@ -84,7 +90,7 @@ internal static class TypingReviewTests
             Check(timed.Units.Length is >= 150 and <= 200 && timed.Valid(), "timing-only review has a valid full plan");
             Check(timed.Units.Zip(timed.Units.Skip(1)).Any(pair => pair.First.Value == "a" && pair.Second.Value == "b"),
                 "slow transition appears as adjacent keys, not only isolated letters");
-            foreach (string pair in new[] { "Ab", "aB", "AB" })
+            foreach (string pair in new[] { "Ab", "AB" })
             {
                 var capitals = TypingReviewPlan.Build("slow-capitals-" + pair, [], variant,
                     timing: [new("pair", pair, "EN", 950, 8, 0)]);
@@ -92,6 +98,39 @@ internal static class TypingReviewTests
                     keys.First.Value == pair[0].ToString() && keys.Second.Value == pair[1].ToString()),
                     "timed capital transition stays adjacent with its actual case");
             }
+            var unsupportedCase = TypingReviewPlan.Build("slow-mid-capital", [], variant,
+                timing: [new("pair", "aB", "EN", 950, 8, 0)]);
+            var caseWords = TextGroups(unsupportedCase);
+            Check(!caseWords.Contains("aB") && caseWords.Zip(caseWords.Skip(1)).Any(pair =>
+                pair.First.Contains('a') && pair.Second.StartsWith('B')),
+                "unavailable casing transition uses two whole words");
+        }
+        var contrast = TypingReviewPlan.Build("confused-letters", [new("text", "ж", "RU", 15)],
+            confusions: [new("ж", "ш", "RU", 15)]);
+        var contrastWords = TextGroups(contrast);
+        Check(contrastWords.Any(word => word.Length > 2 && word.Contains('ж')) &&
+            contrastWords.Any(word => word.Length > 2 && word.Contains('ш')),
+            "directed substitution selects natural practice for both letters");
+        var custom = TypingReviewPlan.Build("local-dictionary", [new("text", "щ", "RU", 2)],
+            extraWords: new Dictionary<string, string[]> { ["RU"] = ["щебетание", "щавелевый"], ["EN"] = ["squeak"] });
+        Check(TextGroups(custom).Any(word => word is "щебетание" or "щавелевый") && custom.Units.All(unit => unit.Layout == "RU"),
+            "an installed local vocabulary contributes matching words in its own layout");
+        var normalDictionary = TypingReviewPlan.Build("dictionary-removed", [new("text", "щ", "RU", 2)]);
+        var emptyDictionary = TypingReviewPlan.Build("dictionary-removed", [new("text", "щ", "RU", 2)],
+            extraWords: new Dictionary<string, string[]> { ["RU"] = [] });
+        Check(TypingReviewPlan.Save(normalDictionary) == TypingReviewPlan.Save(emptyDictionary), "no local dictionary is required");
+        var vocabulary = new TypingReviewWords(null);
+        foreach (var (layout, alphabet) in new[] { ("EN", "abcdefghijklmnopqrstuvwxyz"), ("RU", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя") })
+            foreach (char key in alphabet + alphabet.ToUpperInvariant())
+                Check(vocabulary.Find(layout, key.ToString()).Any(word => word.Length >= 2 && word.Contains(key)),
+                    $"bundled vocabulary has a whole {layout} word for '{key}'");
+
+        foreach (int size in Enumerable.Range(150, 51))
+        {
+            Check(TypingReviewPlan.Build("exact-length", [new("command", "F2", "EN", 20)], focusLength: size).Units.Length == size,
+                "one command fills every valid focused round length");
+            Check(TypingReviewPlan.Build("exact-length", [new("text", "ё", "RU", 20)], focusLength: size).Units.Length == size,
+                "a rare letter fills every valid focused round length without chopping words");
         }
         var slowProfile = new StudioProfile();
         var savedLatency = new TypingLatency();
@@ -232,5 +271,17 @@ internal static class TypingReviewTests
             "all short groups are contained in at most one block for each layout");
         Check(deck.Ribbon(0, deck.Units.Length, false) == string.Concat(deck.Units.Select(t => t.DisplayFor(false))),
             "only actual sequential input appears in the exercise ribbon");
+    }
+
+    private static string[] TextGroups(ReviewDeck deck)
+    {
+        int start = 0;
+        var groups = new List<string>();
+        foreach (int end in deck.GroupEnds)
+        {
+            groups.Add(string.Concat(deck.Units[start..end].Select(unit => unit.Value)).Trim());
+            start = end;
+        }
+        return groups.ToArray();
     }
 }

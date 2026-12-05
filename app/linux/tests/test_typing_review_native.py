@@ -30,7 +30,7 @@ class ReviewWindow(TypingCycles):
             if c != " " and c not in rank:
                 misses = [4, 3, 1][len(rank)]
                 for _ in range(misses):
-                    yield from self.chord("1")
+                    yield from self.chord("X")
                 rank.append(c)
                 mistakes[c] = misses
             yield from self.chord("Space" if c == " " else c.upper())
@@ -75,6 +75,23 @@ class ReviewWindow(TypingCycles):
         assert any(label.startswith("Медленно: s ") for label in visible_labels(self.window)), list(visible_labels(self.window))
         print("PASS GTK: 391 correct + 8 errors shows 97,99% plus correction, not 98%.", flush=True)
         yield from self.landmark("review-01-source-result")
+        def find_details(widget):
+            if isinstance(widget, Gtk.Expander) and widget.get_label() == "Разбор попытки" and widget.get_mapped():
+                return widget
+            child = widget.get_first_child()
+            while child:
+                found = find_details(child)
+                if found:
+                    return found
+                child = child.get_next_sibling()
+            return None
+        details = find_details(self.window)
+        assert details
+        details.set_expanded(True)
+        yield
+        assert "EN · s → x · ×4" in set(visible_labels(self.window))
+        yield from self.landmark("review-01b-substitutions")
+        details.set_expanded(False)
         self.save_typing_error_pause(1)
         self.correction_button.grab_focus()
         yield from self.chord("Enter")

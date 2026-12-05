@@ -28,7 +28,7 @@ internal sealed partial class PracticeService
         bool applied = false;
         Save(p => applied = TypingReviewLedger.Update(p, r.SourceId, r.Revision, position,
             errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, freshAttempts, r.Deck,
-            r.Run.Latency.SaveEvidence(), r.Run.Latency.ReviewEvidence()));
+            r.Run.Latency.SaveEvidence(), r.Run.Latency.ReviewEvidence(), r.Run.Confusions.Evidence()));
         // ProfileStore may return the mutated in-memory object after an I/O failure.
         // Never mark a finished result or advance the local revision until disk succeeded.
         if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -121,7 +121,9 @@ internal sealed partial class PracticeService
             var durable = store.Read();
             if (store.Error != null) throw new InvalidOperationException(store.Error);
             var entries = mixedTyping != null ? ReviewMisses(mixedTyping.Mistakes) : typing?.ReviewMisses();
-            response = TypingReviewSession.AttachOffer(result, mixedTyping?.AttemptId ?? typing?.AttemptId, durable, entries, windows);
+            var confusions = mixedTyping?.Confusions ?? typing?.Confusions;
+            response = TypingReviewSession.AttachOffer(result, mixedTyping?.AttemptId ?? typing?.AttemptId,
+                durable, entries, windows, confusions?.Evidence());
             return true;
         }
         switch (command)
@@ -132,7 +134,7 @@ internal sealed partial class PracticeService
                 return false; // main run creation is kept in its original code path
             case "typing-physical":
                 review.Run.Physical(Text(m, "key"), Flag(m, "pressed")); PersistReview(); break;
-            case "typing-key": review.Run.Enter(Text(m, "text")); PersistReview(); break;
+            case "typing-key": review.Run.Enter(Text(m, "text"), TypingInputLayout(m)); PersistReview(); break;
             case "typing-result":
                 PersistReview(pause: true, force: true);
                 var latest = store.Read();

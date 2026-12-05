@@ -68,7 +68,8 @@ namespace TouchTypingStudio
         {
             "configure", "lab-catalog", "shortcut-start", "lab-start", "typing-start",
             "typing-continue", "typing-review-start", "practice-history", "mode-options", "circle-settings",
-            "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset"
+            "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset",
+            "typing-dictionaries", "typing-dictionary-install", "typing-dictionary-remove"
         };
 
         public PracticeEngineClient(string executable, bool verify)

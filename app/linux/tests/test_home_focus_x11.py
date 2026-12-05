@@ -2,6 +2,7 @@
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
+from app_update import package_version
 from test_preview2_native import QA, out
 
 
@@ -62,7 +63,38 @@ def exercise_header_focus(self):
     assert self.mode == "settings"
     yield from QA.chord(self, "Esc")
     assert self.mode == "shortcut-presets" and not self.window.has_css_class("reference-light")
+    if tuple(map(int, package_version().split("."))) >= (2, 6, 9):
+        yield from exercise_menu_components(self)
     print("PASS single dark menu, section ordering, settings focus and removed history/theme actions", flush=True)
+
+
+def exercise_menu_components(self):
+    self.navigation_menu.grab_focus()
+    yield from self.chord("Space")
+    assert self.menu_version.get_mapped() and self.menu_version.get_label() == f"Версия {package_version()}"
+    self.utility_actions["updates"].grab_focus()
+    yield from QA.chord(self, "Enter")
+    assert self.mode == "updates"
+    yield from QA.chord(self, "Esc")
+    assert self.mode == "shortcut-presets"
+    self.navigation_menu.grab_focus()
+    yield from self.chord("Space")
+    self.utility_actions["components"].grab_focus()
+    yield from QA.chord(self, "Enter")
+    assert self.mode == "components"
+    assert set(self.dictionary_controls) == {"RU", "EN"}
+    choose, remove = self.dictionary_controls["RU"]
+    assert choose.get_label() == "Установить из файла" and not remove.get_visible()
+    self.change_dictionary("RU", "ветер весна вода вечер время")
+    choose, remove = self.dictionary_controls["RU"]
+    assert choose.get_label() == "Заменить файл" and remove.get_mapped()
+    remove.grab_focus()
+    yield from QA.chord(self, "Enter")
+    choose, remove = self.dictionary_controls["RU"]
+    assert choose.get_label() == "Установить из файла" and not remove.get_visible()
+    yield from QA.chord(self, "Esc")
+    assert self.mode == "shortcut-presets"
+    print("PASS version, updates and optional dictionaries in the accessible menu", flush=True)
 
 
 class FocusTest(QA):

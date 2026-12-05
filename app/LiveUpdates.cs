@@ -477,6 +477,14 @@ namespace TouchTypingStudio
         private Button updateBadge;
 
         private void OpenUpdates() { if (!active) ShowPage(UpdatesPage); }
+        private void OpenUpdatesFromMenu()
+        {
+            if (active) return;
+            OpenUpdates();
+            if (updates.State == "available") updates.Download();
+            else if (updates.State == "ready") updates.Restart(delegate { return !active && page == UpdatesPage; }, Close);
+            else if (updates.State == "idle" || updates.State == "current") updates.Check();
+        }
         private AppUpdateCard NewUpdateCard()
         {
             return new AppUpdateCard(updates, delegate { return !active && (page == UpdatesPage || page == SettingsPage); },
@@ -508,6 +516,25 @@ namespace TouchTypingStudio
 
         private void RefreshUpdateBadge()
         {
+            if (referenceUpdateItem != null)
+            {
+                string action = "";
+                switch (updates.State)
+                {
+                    case "idle": case "current": action = "Проверить"; break;
+                    case "available": action = "Обновить до " + updates.Target; break;
+                    case "ready": action = "Перезапустить"; break;
+                    case "checking": action = "Проверяем…"; break;
+                    case "downloading": action = "Загружаем…"; break;
+                    case "verifying": action = "Проверяем архив…"; break;
+                    case "installing": action = "Устанавливаем…"; break;
+                    case "restarting": action = "Перезапускаем…"; break;
+                    case "error": case "launch-error": action = "Подробнее"; break;
+                }
+                referenceUpdateItem.IsEnabled = !active;
+                referenceUpdateItem.InputGestureText = action;
+                AutomationProperties.SetItemStatus(referenceUpdateItem, action);
+            }
             if (updateBadge == null) return;
             string state = updates.State;
             bool visible = !string.IsNullOrEmpty(updates.Target);

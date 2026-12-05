@@ -51,7 +51,6 @@ internal static class TypingReviewPlan
     internal static bool Eligible(long correct, long errors, bool completed, bool isReview = false) =>
         completed && !isReview && correct > 0 && errors > 0 && 100m * correct < 98m * ((decimal)correct + errors);
 
-    private sealed record Rank(string Kind, string Value, decimal Weight, ReviewMiss[] Layouts);
     internal static bool Valid(ReviewMiss m) => m != null && m.Count > 0 && (m.Layout is "EN" or "RU") &&
         new TypingAtom(m.Kind, m.Value, m.Layout).IsValid();
     internal static bool ValidTiming(TypingLatencyObservation item) => item != null &&
@@ -74,39 +73,59 @@ internal static class TypingReviewPlan
                 ? item.Value.Select(c => new ReviewMiss("text", c.ToString(), item.Layout, weight))
                 : [new ReviewMiss(key.Length == 1 ? "text" : "command", key, item.Layout, weight)];
         }).ToArray();
-    private static Rank[] RankMisses(IEnumerable<ReviewMiss> input) =>
-        input.Where(Valid).GroupBy(x => (x.Kind, x.Value))
-            .Select(g => new Rank(g.Key.Kind, g.Key.Value, g.Sum(m => (decimal)m.Count),
-                g.OrderBy(x => x.Layout, StringComparer.Ordinal).ToArray()))
-            .OrderByDescending(x => x.Weight).ThenBy(x => x.Kind, StringComparer.Ordinal)
-            .ThenBy(x => x.Value, StringComparer.Ordinal).ToArray();
-
-    private static int[] MinimumCounts(Rank[] ranks)
+    private sealed record Group(string Layout, string Kind, string[] Keys)
     {
-        var counts = new int[ranks.Length];
-        int floor = 0;
-        for (int i = ranks.Length - 1; i >= 0; i--)
+        internal string Label => string.Concat(Keys);
+        internal int Cost => Keys.Length + 1;
+        internal static Group Text(string layout, string word) =>
+            new(layout, "text", word.Select(letter => letter.ToString()).ToArray());
+    }
+
+    private sealed record Choice(Group[] Groups)
+    {
+        internal int Cost => Groups.Sum(group => group.Cost);
+        internal string Layout => Groups[0].Layout;
+    }
+
+    private sealed record Focus(double Weight, Choice[] Choices, string Key = null)
+    {
+        internal int Repetitions;
+        internal double Priority => Weight / (1 + Repetitions);
+
+        internal void Practised(Choice choice)
         {
-            if (i == ranks.Length - 1 || ranks[i].Weight != ranks[i + 1].Weight) floor++;
-            counts[i] = floor;
+            Repetitions += Key == null ? 1 : Math.Max(1, choice.Groups.Sum(group => group.Keys.Count(key => key == Key)));
         }
-        return counts;
     }
 
     internal static ReviewDeck Build(string sourceId, IEnumerable<ReviewMiss> observations, int? variant = null, int focusLength = 0,
-        IEnumerable<TypingLatencyObservation> timing = null)
+        IEnumerable<TypingLatencyObservation> timing = null, IEnumerable<TypingConfusion> confusions = null,
+        IReadOnlyDictionary<string, string[]> extraWords = null)
     {
         var slow = (timing ?? []).Where(ValidTiming).Take(20).ToArray();
-        var observed = observations.Where(Valid).Concat(TrainingObservations(slow)).ToArray();
-        var content = observed.Where(m => m.Kind != "text" || m.Value != " ").ToList();
-        // Every separator rehearses Space. When it was the only miss in a
-        // layout, give the learner a key from that layout on either side.
-        foreach (var layout in observed.Where(m => m.Kind == "text" && m.Value == " ").Select(m => m.Layout).Distinct())
-            if (!content.Any(m => m.Layout == layout))
-                content.Add(new ReviewMiss("text", layout == "RU" ? "а" : "a", layout, 1));
-        var ranks = RankMisses(content);
-        if (ranks.Length == 0) throw new ArgumentException("В этой попытке нет данных для работы над ошибками.");
-        // Keep the original seed for earlier clients that persist review decks.
+        var vocabulary = new TypingReviewWords(extraWords);
+        var focus = new List<Focus>();
+        foreach (var miss in observations.Where(Valid).Concat(TrainingObservations(slow))
+            .GroupBy(m => (m.Kind, m.Value, m.Layout))
+            .Select(group => (group.Key.Kind, group.Key.Value, group.Key.Layout, Weight: group.Sum(m => (decimal)m.Count)))
+            .OrderByDescending(m => m.Weight).ThenBy(m => m.Layout, StringComparer.Ordinal)
+            .ThenBy(m => m.Kind, StringComparer.Ordinal).ThenBy(m => m.Value, StringComparer.Ordinal).Take(24))
+        {
+            focus.Add(new Focus(Weight(miss.Weight), Targets(miss.Kind, miss.Value, miss.Layout, vocabulary)
+                .Select(group => new Choice([group])).ToArray(), miss.Value));
+        }
+        foreach (var pair in slow.Where(item => item.Kind == "pair").DistinctBy(item => (item.Value, item.Layout))
+            .OrderByDescending(item => item.MedianMs).ThenBy(item => item.Layout, StringComparer.Ordinal)
+            .ThenBy(item => item.Value, StringComparer.Ordinal))
+        {
+            focus.Add(new Focus(Weight(pair.MedianMs / 125m), Transition(vocabulary, pair.Layout, pair.Value)));
+        }
+        foreach (var confusion in TypingConfusions.Rank(confusions).Take(8))
+            focus.Add(new Focus(Weight(confusion.Count), Contrast(vocabulary, confusion)));
+
+        if (focus.Count == 0) throw new ArgumentException("В этой попытке нет данных для работы над ошибками.");
+        // Stored drafts continue from their serialized units. The seed makes
+        // the word plan repeatable when an unstarted ticket is opened again.
         string identity = variant is int index ? sourceId + "/" + index : sourceId;
         var seed = SHA256.HashData(Encoding.UTF8.GetBytes("typing-review-v1/" + identity));
         var rng = new Random(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(seed));
@@ -115,101 +134,115 @@ internal static class TypingReviewPlan
             ? rng.Next(Minimum + band * width, Minimum + (band + 1) * width)
             : rng.Next(Minimum, Maximum + 1);
 
-        // Reserve room for actual separators in the same 150–200 action budget.
-        // The full ledger still contains every observed mistake.
-        int maxContent = ContentBudget(focusLength > 0 ? length : Maximum);
-        if (ranks.Length > maxContent) ranks = ranks[..maxContent];
-        int[] counts = MinimumCounts(ranks);
-        while (counts.Sum() > maxContent) { ranks = ranks[..^1]; counts = MinimumCounts(ranks); }
-        int minimum = counts.Sum();
-        while (ContentBudget(length) < minimum) length++;
-        int budget = ContentBudget(length), free = budget - minimum;
-        decimal total = ranks.Sum(x => x.Weight);
-        for (int i = 0; i < counts.Length; i++) counts[i] += (int)decimal.Floor(free * ranks[i].Weight / total);
-        // Hand out integer remainders in rank order, never letting a lower
-        // frequency tie/overtake a strictly higher one in the finished deck.
-        int leftover = budget - counts.Sum();
-        for (int i = 0; i < leftover; i++) counts[i]++;
+        var groups = new List<Group>();
+        var recent = new Dictionary<string, Queue<string>> { ["EN"] = new(), ["RU"] = new() };
+        int remaining = length + 1; // reserve one separator per group, then omit the final one
 
-        var tokens = new List<TypingAtom>(budget);
-        for (int i = 0; i < ranks.Length; i++)
+        // Cover the most useful observations first; thereafter pick by weight
+        // adjusted for the number of groups already dedicated to each target.
+        var active = focus.OrderByDescending(item => item.Weight).Take(24).ToArray();
+        foreach (var target in active)
         {
-            var rank = ranks[i];
-            for (int j = 0; j < counts[i]; j++)
-            {
-                // E.g. '%' can be expected in two layouts. Choose layout from
-                // this source's observations; command name remains unlocalized.
-                decimal at = (j + .5m) * rank.Weight / counts[i], sum = 0;
-                var pick = rank.Layouts.First(m => (sum += m.Count) > at);
-                tokens.Add(new TypingAtom(rank.Kind, rank.Value, pick.Layout));
-            }
+            if (remaining == 0) break;
+            Add(target);
         }
-        var english = tokens.Where(token => token.Layout == "EN").ToArray();
-        var russian = tokens.Where(token => token.Layout == "RU").ToArray();
-        rng.Shuffle(english);
-        rng.Shuffle(russian);
-        int groupCount = GroupsForLength(length);
-        int englishGroups = english.Length == 0 ? 0 : russian.Length == 0 ? groupCount :
-            Math.Clamp((int)Math.Round(groupCount * (double)english.Length / budget),
-                Math.Max(1, groupCount - russian.Length), Math.Min(groupCount - 1, english.Length));
-
-        var units = new List<TypingAtom>(length);
-        var groupEnds = new List<int>();
-        AddLayout(english, englishGroups);
-        AddLayout(russian, groupCount - englishGroups);
-        return new(units.ToArray(), groupEnds.ToArray(), HasTypedSeparators: true, FocusedRound: focusLength > 0);
-
-        void AddLayout(TypingAtom[] block, int groups)
+        while (remaining > 0)
         {
-            if (groups == 0) return;
-            var pairs = slow.Where(item => item.Kind == "pair" && item.Layout == block[0].Layout)
-                .OrderByDescending(item => item.MedianMs).ThenBy(item => item.Value, StringComparer.Ordinal).ToArray();
-            int minimumSize = Math.Min(4, block.Length / groups);
-            int maximumSize = Math.Max(9, (block.Length + groups - 1) / groups);
-            int start = 0;
-            for (int remainingGroups = groups - 1; remainingGroups >= 0; remainingGroups--)
+            if (active.OrderByDescending(item => item.Priority).Any(Add)) continue;
+            // Use a short genuine word of the exact size needed. This keeps a
+            // rare target's last word whole instead of cutting it to fit.
+            string layout = groups[^1].Layout;
+            int cost = Math.Min(remaining, 4);
+            if (remaining - cost == 1) cost--;
+            var fillers = vocabulary.Fill(layout, cost - 1);
+            AddChoice(new Choice([Group.Text(layout, fillers[rng.Next(fillers.Length)])]));
+        }
+
+        var ordered = groups.OrderBy(group => group.Layout, StringComparer.Ordinal).ToArray();
+        var units = new List<TypingAtom>(length);
+        var ends = new int[ordered.Length];
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            var group = ordered[i];
+            units.AddRange(group.Keys.Select(key => new TypingAtom(group.Kind, key, group.Layout)));
+            if (i < ordered.Length - 1) units.Add(new TypingAtom("text", " ", group.Layout));
+            ends[i] = units.Count;
+        }
+        return new(units.ToArray(), ends, HasTypedSeparators: true, FocusedRound: focusLength > 0);
+
+        bool Add(Focus target)
+        {
+            var fit = target.Choices.Where(choice => choice.Cost <= remaining && remaining - choice.Cost != 1).ToArray();
+            if (fit.Length == 0) return false;
+            var fresh = fit.Where(choice => choice.Groups.All(group => !recent[choice.Layout].Contains(group.Label)))
+                .ToArray();
+            if (fresh.Length == 0)
+                fresh = fit.Where(choice => choice.Groups[0].Label != recent[choice.Layout].LastOrDefault()).ToArray();
+            var candidates = fresh.Length > 0 ? fresh : fit;
+            if (target.Repetitions == 0)
             {
-                int remainingUnits = block.Length - start;
-                int first = Math.Max(minimumSize, remainingUnits - remainingGroups * maximumSize);
-                int last = Math.Min(maximumSize, remainingUnits - remainingGroups * minimumSize);
-                int size = rng.Next(first, last + 1);
-                bool pairPlaced = false;
-                if (size >= 2 && pairs.Length > 0)
-                {
-                    var pair = pairs[(groups - remainingGroups - 1) % pairs.Length].Value;
-                    int firstAt = Array.FindIndex(block, start, block.Length - start,
-                        a => !a.Command && a.Value == pair[0].ToString());
-                    if (firstAt >= 0)
-                    {
-                        (block[start], block[firstAt]) = (block[firstAt], block[start]);
-                        int secondAt = Array.FindIndex(block, start + 1, block.Length - start - 1,
-                            a => !a.Command && a.Value == pair[1].ToString());
-                        if (secondAt >= 0)
-                        {
-                            (block[start + 1], block[secondAt]) = (block[secondAt], block[start + 1]);
-                            pairPlaced = true;
-                        }
-                    }
-                }
-                int uppercase = Array.FindIndex(block, start, size, IsUpperText);
-                if (!pairPlaced && uppercase > start) (block[start], block[uppercase]) = (block[uppercase], block[start]);
-                for (int i = start; i < start + size; i++)
-                {
-                    var token = block[i];
-                    units.Add(i != start && !(pairPlaced && i == start + 1) && IsUpperText(token)
-                        ? token with { Value = token.Value.ToLowerInvariant() }
-                        : token);
-                }
-                if (groupEnds.Count < groupCount - 1) units.Add(new TypingAtom("text", " ", block[start].Layout));
-                groupEnds.Add(units.Count);
-                start += size;
+                var local = candidates.Where(choice => choice.Groups.Any(group => group.Kind == "text" &&
+                    vocabulary.FromLocal(group.Layout, group.Label))).ToArray();
+                if (local.Length > 0) candidates = local;
+            }
+            var selected = candidates[rng.Next(candidates.Length)];
+            AddChoice(selected);
+            target.Practised(selected);
+            return true;
+        }
+
+        void AddChoice(Choice choice)
+        {
+            groups.AddRange(choice.Groups);
+            remaining -= choice.Cost;
+            var last = recent[choice.Layout];
+            foreach (var group in choice.Groups)
+            {
+                last.Enqueue(group.Label);
+                if (last.Count > 5) last.Dequeue();
             }
         }
     }
 
-    private static int GroupsForLength(int length) => (length + 6) / 7;
-    private static int ContentBudget(int length) => length - GroupsForLength(length) + 1;
-    private static bool IsUpperText(TypingAtom token) => !token.Command && char.IsUpper(token.Value[0]);
+    private static double Weight(decimal count) => Math.Sqrt((double)Math.Clamp(count, 1, 10_000));
+
+    private static Group[] Targets(string kind, string value, string layout, TypingReviewWords vocabulary)
+    {
+        if (kind == "text" && vocabulary.Find(layout, value) is { Length: > 0 } options)
+            return options.Select(word => Group.Text(layout, word)).ToArray();
+        // A number, punctuation mark, or physical command is a standalone
+        // exercise group. Repeat only these non-lexical keys to fill a round.
+        int versions = kind == "text" && char.IsLetter(value[0]) ? 1 : 3;
+        return Enumerable.Range(1, versions).Select(repeats => new Group(layout, kind, Enumerable.Repeat(value, repeats).ToArray())).ToArray();
+    }
+
+    private static Choice[] Contrast(TypingReviewWords vocabulary, TypingConfusion pair)
+    {
+        var expected = Targets("text", pair.Expected, pair.Layout, vocabulary);
+        var together = expected.Where(group => group.Label.Contains(pair.Typed, StringComparison.Ordinal)).ToArray();
+        if (together.Length > 0)
+            return together.Select(group => new Choice([group])).ToArray();
+        // Alternate two real words when no single word contains both keys.
+        // For symbols the same distinction is practised as separate actions.
+        return Alternating(expected, Targets("text", pair.Typed, pair.Layout, vocabulary));
+    }
+
+    private static Choice[] Transition(TypingReviewWords vocabulary, string layout, string pair)
+    {
+        var words = vocabulary.Find(layout, pair);
+        if (words.Length > 0)
+            return words.Select(word => new Choice([Group.Text(layout, word)])).ToArray();
+        if (!pair.All(char.IsLetter)) return [new Choice([Group.Text(layout, pair)])];
+        return Alternating(Targets("text", pair[..1], layout, vocabulary), Targets("text", pair[1..], layout, vocabulary));
+    }
+
+    private static Choice[] Alternating(Group[] first, Group[] second)
+    {
+        int count = Math.Max(first.Length, second.Length);
+        return Enumerable.Range(0, count)
+            .Select(i => new Choice([first[i % first.Length], second[i % second.Length]]))
+            .ToArray();
+    }
 
     internal static ReviewDeck ReadDeck(string raw)
     {

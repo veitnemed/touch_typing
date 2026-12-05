@@ -381,6 +381,7 @@ namespace TouchTypingStudio
                 case EditorPage: center.Content = BuildEditor(); break;
                 case SettingsPage: beginControl = null; center.Content = BuildStudioSettings(); break;
                 case UpdatesPage: beginControl = null; center.Content = BuildUpdatesPage(); break;
+                case ComponentsPage: beginControl = null; center.Content = BuildComponentsPage(); break;
                 case CirclePage: beginControl = null; center.Content = BuildPersonalCircle(); break;
                 default: beginControl = null; center.Content = BuildReferenceHome(); break;
             }
@@ -1653,6 +1654,17 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(details, "Разбор попытки");
             var review = Stack();
             review.Children.Add(ReferenceLabel("Промахи: " + misses, 14, ReferenceMuted, false));
+            var confusions = shortcuts ? new Data[0] : score.Items("confusions").ToArray();
+            if (confusions.Length > 0)
+            {
+                var confusionTitle = ReferenceLabel("Путаница клавиш · ожидалось → введено", 13, ReferenceText, true);
+                confusionTitle.Margin = new Thickness(0, 10, 0, 4);
+                review.Children.Add(confusionTitle);
+                foreach (var item in confusions)
+                    review.Children.Add(ReferenceLabel(item.S("layout") + " · " +
+                        TypingTimingSymbol(item.S("expected")) + " → " + TypingTimingSymbol(item.S("typed")) +
+                        " · ×" + item.I("count"), 12, ReferenceMuted, false));
+            }
             if (tempo.Length > 0)
             {
                 review.Children.Add(new LiveResultChart(tempo, errors) { Height = 130, Margin = new Thickness(0, 4, 0, 0) });

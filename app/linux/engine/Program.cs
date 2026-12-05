@@ -370,6 +370,9 @@ internal sealed partial class PracticeService
             case "shortcut-import": ImportShortcuts(Text(message, "id")); return Library();
             case "typing-save-set": SaveSet(message); return Library();
             case "typing-delete-set": DeleteSet(Text(message, "id")); return Library();
+            case "typing-dictionaries":
+            case "typing-dictionary-install":
+            case "typing-dictionary-remove": return DictionaryComponents(command, message);
             case "settings": return Settings(message);
             case "shortcut-start": return StartShortcut(message);
             case "shortcut-input-mode":
@@ -431,7 +434,8 @@ internal sealed partial class PracticeService
                 return TypingState(message);
             case "typing-physical": return MixedInputState(message);
             case "typing-key":
-                if (mixedTyping != null) mixedTyping.Enter(Text(message, "text")); else typing?.Enter(Text(message, "text"), TypingInputLayout(message));
+                if (mixedTyping != null) mixedTyping.Enter(Text(message, "text"), TypingInputLayout(message));
+                else typing?.Enter(Text(message, "text"), TypingInputLayout(message));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;

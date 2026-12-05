@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace TouchTypingStudio;
 
@@ -52,6 +53,9 @@ internal static class ReadingCourse
 
     internal static string Credit(string id, int index, string fallback) =>
         id != null && Credits.TryGetValue(id, out var titles) ? titles[index] : fallback;
+
+    internal static IEnumerable<string> ReviewWords(string layout) => Passages.Where(passage => passage.Language == layout)
+        .SelectMany(passage => Regex.Matches(passage.Text, @"\p{L}+(?:['’\-]\p{L}+)*").Select(match => match.Value));
 
     internal static int NextRound(Lesson lesson, StudioProfile profile, Random random)
     {

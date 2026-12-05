@@ -41,6 +41,7 @@ namespace TouchTypingStudio
         public string PythonLesson;
         public int AdaptivePythonLevel;
         public List<PracticeSet> PracticeSets = new List<PracticeSet>();
+        public string TypingDictionaryRussian, TypingDictionaryEnglish;
         public List<PracticeRecord> PracticeRecords = new List<PracticeRecord>();
         public List<TypingModeBest> TypingModeBests = new List<TypingModeBest>();
         public List<TypingExamProgress> TypingExamResults = new List<TypingExamProgress>();
@@ -150,6 +151,7 @@ namespace TouchTypingStudio
     {
         public string SourceId, Title, SourceMode;
         public string Weights, Plan, Mistakes, TimingEvidence, ReviewTimingEvidence;
+        public string ConfusionEvidence, ReviewConfusionEvidence;
         public bool SystemCapture;
         public int Position, Errors, Revision;
         public int FocusLength;
@@ -171,6 +173,7 @@ namespace TouchTypingStudio
     {
         public string Lesson;
         public string PracticeAttemptId, ReviewOf, ErrorEvidence, TimingEvidence;
+        public string ConfusionEvidence;
         public string Language;
         public DateTime Date;
         public int Count;

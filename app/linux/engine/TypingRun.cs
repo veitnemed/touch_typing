@@ -21,6 +21,7 @@ internal sealed partial class TypingRun
     private readonly TypingErrorPause errorPause;
     private readonly bool trueType;
     private readonly TypingLatency latency = new();
+    internal TypingConfusions Confusions { get; } = new();
 
     internal void ClearErrorPause()
     {
@@ -301,7 +302,12 @@ internal sealed partial class TypingRun
         if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout, trueType, waitingForInput);
         else LastCorrect = continuous.Enter(character, trueType, waitingForInput);
         if (measuredAttempt.Errors > oldErrors)
+        {
             latency.RecordError(measuredAttempt, oldCursor);
+            // An error in a pending True Type suffix may be out of alignment.
+            if (oldPosition == oldCursor && oldCursor < measuredAttempt.Target.Length)
+                Confusions.Record(measuredAttempt.Target[oldCursor].ToString(), text, layout);
+        }
         if (measuredAttempt.Position > oldPosition)
             latency.RecordAccepted(measuredAttempt, oldPosition, measuredAttempt.Position - oldPosition, character);
         if (examBudget != null)
@@ -335,7 +341,7 @@ internal sealed partial class TypingRun
                 Language = CodeText.LanguageOfText(Attempt.Target), Completed = CompletedPlan,
                 PracticeAttemptId = AttemptId, IsExam = true, ExamFailed = !passed, ExamHintsUsed = examBudget.HintsUsed,
                 TimingEvidence = latency.SaveEvidence() };
-            TypingReviewLedger.Register(profile, examResult, AttemptId, title, ReviewMisses(), latency.ReviewEvidence());
+            TypingReviewLedger.Register(profile, examResult, AttemptId, title, ReviewMisses(), latency.ReviewEvidence(), Confusions.Evidence());
             TypingModeRecords.Record(profile, examResult, level, CycleCount, timeLimit);
             profile.Results.Add(examResult);
             if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
@@ -377,7 +383,7 @@ internal sealed partial class TypingRun
         JourneyRecords.RecordTyping(profile, item);
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
-        TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses(), latency.ReviewEvidence());
+        TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses(), latency.ReviewEvidence(), Confusions.Evidence());
         if (PracticeRecords.CanRecordTyping(score)) PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
     }
 
@@ -400,7 +406,8 @@ internal sealed partial class TypingRun
         if (!HasFiniteDraft) return null;
         return JsonSerializer.Serialize(new ClassicRunCheckpoint("classic-v1", AttemptId, tag, title, source, level, variant,
             timeLimit, kind.ToString(), classic.Cycle, CycleCount, classic.Count, classic.Total, classic.Checkpoint(),
-            recordMaterial, generatedRoundLength, errorPause?.SavedDeadline ?? 0, trueType, Attempt.PendingInput, recordLayout), DraftJson);
+            recordMaterial, generatedRoundLength, errorPause?.SavedDeadline ?? 0, trueType, Attempt.PendingInput, recordLayout,
+            Confusions.Save()), DraftJson);
     }
 
     internal static TypingRun Continue(string saved, Func<int> errorPauseSeconds = null)
@@ -442,6 +449,7 @@ internal sealed partial class TypingRun
             throw ClassicTypingPlan.InvalidDraft();
         foreach (var previous in classic.CompletedAttempts) latency.SeedFrom(previous);
         if (!classic.Finished) latency.SeedFrom(classic.Attempt);
+        Confusions.Restore(d.ConfusionEvidence);
         waitingForInput = classic.Count == 0 && Attempt.Seconds == 0;
         Resume();
     }

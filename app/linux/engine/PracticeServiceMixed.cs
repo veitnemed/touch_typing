@@ -66,7 +66,8 @@ internal sealed partial class PracticeService
             else item.PracticeAttemptId = t.AttemptId;
             p.Results.Add(item);
             if (p.Results.Count > 500) p.Results.RemoveRange(0, p.Results.Count - 500);
-            TypingReviewLedger.Register(p, item, t.AttemptId, t.Title, ReviewMisses(t.Mistakes), t.Latency.ReviewEvidence());
+            TypingReviewLedger.Register(p, item, t.AttemptId, t.Title, ReviewMisses(t.Mistakes),
+                t.Latency.ReviewEvidence(), t.Confusions.Evidence());
         })) t.Saved();
     }
 

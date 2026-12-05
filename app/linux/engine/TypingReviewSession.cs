@@ -37,17 +37,20 @@ internal sealed class TypingReviewSession
             ticket.Position, ticket.Errors, ticket.Seconds, errors,
             errorPause: new TypingErrorPause(() => Math.Max(2, errorPauseSeconds?.Invoke() ?? 0), ticket.ErrorPauseUntil));
         Run.Latency.RestoreEvidence(ticket.ReviewTimingEvidence);
+        Run.Confusions.Restore(ticket.ReviewConfusionEvidence);
         Revision = ticket.Revision; WrittenAt = ticket.Position + ticket.Errors;
         SavedSeconds = ticket.Seconds;
         SavedErrorPause = ticket.ErrorPauseUntil;
     }
 
-    internal static object AttachOffer(object result, string attemptId, StudioProfile profile, IEnumerable<ReviewMiss> entries, bool windows)
+    internal static object AttachOffer(object result, string attemptId, StudioProfile profile, IEnumerable<ReviewMiss> entries,
+        bool windows, IEnumerable<TypingConfusion> confusions = null)
     {
         if (result == null) return null;
         var payload = JsonSerializer.SerializeToNode(result, Program.Json).AsObject();
         var state = payload["state"].AsObject();
         state["errorBars"] = JsonSerializer.SerializeToNode(TypingReviewLedger.ErrorBars(entries, state["errors"].GetValue<long>(), windows), Program.Json);
+        state["confusions"] = JsonSerializer.SerializeToNode(TypingConfusions.Display(confusions), Program.Json);
         state["attemptId"] = attemptId; state["isReview"] = false;
         var ticket = TypingReviewLedger.Find(profile, attemptId);
         state["reviewAvailable"] = ticket is { Completed: false };
@@ -77,6 +80,7 @@ internal sealed class TypingReviewSession
         var state = (JsonObject)State(layout);
         state["errorBars"] = JsonSerializer.SerializeToNode(TypingReviewLedger.ErrorBars(
             PracticeService.ReviewMisses(Run.Mistakes), Run.Errors, Run.WindowsLabels), Program.Json);
+        state["confusions"] = JsonSerializer.SerializeToNode(TypingConfusions.Display(Run.Confusions.Evidence()), Program.Json);
         state["nextReviewId"] = next?.SourceId;
         state["nextReviewCaption"] = next == null ? null : TypingReviewLedger.FocusCaption(next);
         state["nextReviewLength"] = next == null ? null : TypingReviewLedger.PlannedLength(next);

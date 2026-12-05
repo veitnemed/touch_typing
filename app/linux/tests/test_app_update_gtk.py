@@ -124,9 +124,25 @@ class UpdateTests(unittest.TestCase):
         studio.mode = "settings"
         for workout, recorded, live in (("typing", False, False), (None, True, False), (None, False, True)):
             studio.workout, studio.recording, studio.lab = workout, recorded, SimpleNamespace(active=live)
-            studio.open_update_settings()
+            studio.open_updates()
             studio.restart_updated()
             self.assertIsNone(studio.restart_entry)
+
+    @unittest.skipUnless(importlib.util.find_spec("gi"), "requires GTK Python bindings")
+    def test_local_dictionary_file_boundary_and_encoding(self):
+        from touch_typing import read_review_dictionary
+        path = self.root / "words.txt"
+        path.write_bytes("ветер\nискра".encode("utf-8-sig"))
+        self.assertEqual(read_review_dictionary(path, path.stat().st_size), "ветер\nискра")
+        with self.assertRaisesRegex(ValueError, "не больше"):
+            read_review_dictionary(path, path.stat().st_size - 1)
+        path.write_bytes("ветер".encode("cp1251"))
+        with self.assertRaises(UnicodeDecodeError):
+            read_review_dictionary(path, 128)
+        pipe = self.root / "pipe.txt"
+        os.mkfifo(pipe)
+        with self.assertRaisesRegex(ValueError, "обычный текстовый файл"):
+            read_review_dictionary(pipe, 128)
 
 
 if __name__ == "__main__":

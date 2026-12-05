@@ -64,6 +64,9 @@ internal static class TypingCurriculum
     private const string AlphabetRu = "аист/арбуз берег/бумага волна/ветка гусь/груша дом/дорога ель/енот ёжик/ёлка жук/жасмин зебра/заяц игла/искра йод/йогурт ключ/клён лёд/лента море/маяк небо/нить окно/овёс подъезд/письмо рысь/река съезд/соль тень/тыква утро/укроп флаг/фонарь хлеб/холм цветок/цапля чаша/чайник шкаф/шёлк щётка/щука экран/эхо юла/юность яхта/ясень";
     private const string AlphabetEn = "acorn/amber birch/bell cedar/cloud drift/dawn elm/echo fern/flame grape/glass harbor/harp iris/ivory jar/jade kettle/kite larch/linen moss/maple nest/north oak/olive pearl/plum quarry/quill reed/river spruce/snow thyme/thorn urn/umber vine/velvet wave/willow xylophone/xylem yarn/yellow zinc/zebra";
 
+    internal static IEnumerable<string> ReviewWords(bool english) =>
+        (english ? $"{ShortEn} {LongEn} {AlphabetEn}" : $"{ShortRu} {LongRu} {AlphabetRu}").Split(' ', '/');
+
     private static readonly Exercise[] Catalog = [.. LayoutExercises(false), .. LayoutExercises(true)];
     // The four digit-only courses have identical keys in both keyboard layouts.
     internal static readonly Entry[] Entries = Catalog.Select(e => new Entry(

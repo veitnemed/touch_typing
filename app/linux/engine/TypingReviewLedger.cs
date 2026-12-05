@@ -54,7 +54,8 @@ internal static class TypingReviewLedger
     }
 
     internal static void Register(StudioProfile p, TypingResult result, string sourceId, string title,
-            IEnumerable<ReviewMiss> misses, IEnumerable<TypingLatencyObservation> timing = null)
+            IEnumerable<ReviewMiss> misses, IEnumerable<TypingLatencyObservation> timing = null,
+            IEnumerable<TypingConfusion> confusions = null)
     {
         if (result == null || string.IsNullOrEmpty(sourceId)) return;
         result.PracticeAttemptId = sourceId;
@@ -66,6 +67,7 @@ internal static class TypingReviewLedger
         p.TypingReviews.RemoveAll(t => (t.Completed || string.IsNullOrEmpty(t.Plan)) && !retained.Contains(t.SourceId));
         var m = misses.Where(item => item.Count > 0).ToArray();
         var slow = (timing ?? []).Where(TypingReviewPlan.ValidTiming).Take(20).ToArray();
+        result.ConfusionEvidence = TypingConfusions.Serialize(TypingConfusions.Rank(confusions));
         if (m.Length > 0) result.ErrorEvidence = TypingReviewPlan.Save(m);
         bool mistakeEligible = TypingReviewPlan.Eligible(result.Count, result.Errors, result.Completed, !string.IsNullOrEmpty(result.ReviewOf));
         bool slowEligible = result.Completed && result.Count > 0 && string.IsNullOrEmpty(result.ReviewOf) && slow.Length > 0;
@@ -75,6 +77,7 @@ internal static class TypingReviewLedger
         if (trainable.Length == 0 && slow.Length == 0) return;
         p.TypingReviews.Add(new TypingReviewTicket { SourceId = sourceId, SourceMode = result.Task, Title = title, Weights = TypingReviewPlan.Save(trainable),
             TimingEvidence = TypingReviewPlan.Save(slow),
+            ConfusionEvidence = result.ConfusionEvidence,
             SystemCapture = trainable.Any(x => x.Kind == "command" && Gesture.TryParse(x.Value, out var g) && g.Chords.Any(c => c.UsesSystem)) ||
                 slow.Any(x => x.Kind == "key" && x.Value.Length > 1 && Gesture.TryParse(x.Value, out var chord) && chord.Chords.Any(c => c.UsesSystem)) });
     }
@@ -91,7 +94,8 @@ internal static class TypingReviewLedger
         if (string.IsNullOrEmpty(t.Plan))
         {
             var deck = TypingReviewPlan.Build(id, TypingReviewPlan.Load<ReviewMiss[]>(t.Weights), focusLength: t.FocusLength,
-                timing: ReadTiming(t.TimingEvidence));
+                timing: ReadTiming(t.TimingEvidence), confusions: TypingConfusions.Read(t.ConfusionEvidence),
+                extraWords: TypingDictionaries.ExtraWords(p));
             t.Plan = TypingReviewPlan.Save(deck);
             t.Revision = 1;
         }
@@ -107,15 +111,18 @@ internal static class TypingReviewLedger
             SourceId = source.SourceId, SourceMode = SourceMode(profile, source), Title = source.Title,
             SystemCapture = source.SystemCapture, Revision = source.Revision, FocusLength = source.FocusLength,
             TimingEvidence = source.TimingEvidence,
+            ConfusionEvidence = source.ConfusionEvidence,
             Plan = TypingReviewPlan.Save(TypingReviewPlan.Build(source.SourceId, observations, variant, source.FocusLength,
-                ReadTiming(source.TimingEvidence)))
+                ReadTiming(source.TimingEvidence), TypingConfusions.Read(source.ConfusionEvidence),
+                TypingDictionaries.ExtraWords(profile)))
         };
     }
 
     internal static bool Update(StudioProfile p, string id, int revision,
         int position, int errors, double seconds, IEnumerable<ReviewMiss> reviewMisses, bool complete, int total,
         long errorPauseUntil = 0, bool freshAttempt = false, ReviewDeck practiced = null,
-        string reviewTimingEvidence = null, IEnumerable<TypingLatencyObservation> reviewTiming = null)
+        string reviewTimingEvidence = null, IEnumerable<TypingLatencyObservation> reviewTiming = null,
+        TypingConfusion[] reviewConfusions = null)
     {
         var t = Find(p, id);
         if (t == null || t.Completed || t.Revision != revision) return false;
@@ -125,6 +132,7 @@ internal static class TypingReviewLedger
         t.Position = position; t.Errors = errors; t.Seconds = seconds; t.Revision++;
         t.ErrorPauseUntil = errorPauseUntil;
         if (reviewTimingEvidence != null) t.ReviewTimingEvidence = reviewTimingEvidence;
+        if (reviewConfusions != null) t.ReviewConfusionEvidence = TypingConfusions.Serialize(reviewConfusions);
         if (!complete)
         {
             t.Mistakes = TypingReviewPlan.Save(reviewMisses);
@@ -141,7 +149,7 @@ internal static class TypingReviewLedger
                 1 => "Работа над ошибками · ", 2 => "Закрепление · ", _ => "Контроль · " }) + t.Title,
             Activity = "TypingMistakeReview", Task = "mistake-review", ReviewOf = id,
             Date = DateTime.Now, Count = position, Errors = errors, Seconds = seconds, Completed = true,
-            TimingEvidence = t.ReviewTimingEvidence };
+            TimingEvidence = t.ReviewTimingEvidence, ConfusionEvidence = t.ReviewConfusionEvidence };
         JourneyRecords.RecordTyping(p, result);
         p.Results.Add(result);
         if (p.Results.Count > 500) p.Results.RemoveRange(0, p.Results.Count - 500);
@@ -168,6 +176,10 @@ internal static class TypingReviewLedger
             .ThenBy(x => x.Key.Value, StringComparer.Ordinal).ToArray();
         if (pool.Length == 0) return;
         var chosen = pool.Take((pool.Length + 1) / 2).SelectMany(x => x.Layouts).ToList();
+        var selected = chosen.Select(m => (m.Kind, m.Value, m.Layout)).ToHashSet();
+        var confusions = TypingConfusions.Rank(TypingConfusions.Read(t.ConfusionEvidence)
+            .Concat(TypingConfusions.Read(t.ReviewConfusionEvidence)))
+            .Where(pair => selected.Contains(("text", pair.Expected, pair.Layout))).ToArray();
         // Keep both sides of a timed transition so later rounds can rehearse
         // the connection as a unit rather than only its slower second key.
         foreach (var pair in timing.Where(item => item.Kind == "pair"))
@@ -185,6 +197,7 @@ internal static class TypingReviewLedger
             SourceId = FocusPrefix + t.SourceId, SourceMode = SourceMode(p, t), Title = t.Title,
             FocusLength = deck.Units.Length, Weights = TypingReviewPlan.Save(chosen),
             TimingEvidence = TypingReviewPlan.Save(timing),
+            ConfusionEvidence = TypingConfusions.Serialize(confusions),
             SystemCapture = chosen.Any(m => m.Kind == "command" && Gesture.TryParse(m.Value, out var gesture) && gesture.Chords.Any(c => c.UsesSystem))
         });
     }
@@ -223,6 +236,7 @@ internal static class TypingReviewLedger
             cpm = row.Speed, accuracy = row.Accuracy, accuracyLabel = TypingPrecision.Label(row.Count, row.Errors), attemptId = id, isReview, isHistory = true,
             reviewRequiresCapture = !isReview && ticket is { Completed: false, SystemCapture: true },
             errorBars = ErrorBars(counts, row.Errors, windows),
+            confusions = TypingConfusions.Display(TypingConfusions.Read(row.ConfusionEvidence)),
             keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
             reviewStage = isReview ? Stage(row.ReviewOf) : 0, reviewTotalStages = isReview ? 3 : 0,
             nextReviewId = next?.SourceId, nextReviewCaption = next == null ? null : FocusCaption(next), nextReviewLength = next == null ? (int?)null : PlannedLength(next), nextReviewRequiresCapture = next?.SystemCapture,

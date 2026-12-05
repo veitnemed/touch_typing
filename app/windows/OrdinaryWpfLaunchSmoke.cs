@@ -520,7 +520,7 @@ internal static partial class LiveUiSmoke
         Invoke("TypingCatalog-free");
     }
 
-    private static void CheckLockedShell()
+    private static void CheckLockedShell(Version applicationVersion)
     {
         CaptureTypingPalette("ordinary-wpf-locked-catalog", false, false);
         Check(!Exists("ReferenceMenu"), "the right-hand dropdown was removed");
@@ -531,7 +531,20 @@ internal static partial class LiveUiSmoke
         var mode = FindNavigationItem("ReferenceNav-keys").Current.BoundingRectangle;
         var settings = FindNavigationItem("ReferenceNav-settings").Current.BoundingRectangle;
         Check(settings.Top > mode.Bottom + 8, "the settings group has visible separation from training modes");
-        Key("Esc");
+        if (applicationVersion >= new Version(2, 6, 9))
+        {
+            var version = FindNavigationItem("ReferenceNav-version");
+            Check(version != null && version.Current.Name == "Версия " + applicationVersion, "left menu shows the running version");
+            Check(FindNavigationItem("ReferenceNav-updates") != null, "updates are accessible from the left menu");
+            Invoke("ReferenceNav-components");
+            Until(delegate { return Visible("ReviewDictionaryInstall-RU") && Visible("ReviewDictionaryInstall-EN"); },
+                "both optional dictionaries have a local file action");
+            Check(!Exists("ReviewDictionaryRemove-RU") && !Exists("ReviewDictionaryRemove-EN"),
+                "the builtin dictionaries need no install");
+            Chord("Alt+2");
+            Until(delegate { return Visible("TypingCatalog-RU"); }, "the components page returns to typing");
+        }
+        else Key("Esc");
         Chord("Alt+5");
         Check(Visible("TypingCatalog-RU") && !Exists("PracticeHistory"), "Alt+5 cannot open the removed activity page");
         Invoke("TypingCatalog-RU");
@@ -1548,7 +1561,7 @@ internal static partial class LiveUiSmoke
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
-            if (hasLockedShell) CheckLockedShell();
+            if (hasLockedShell) CheckLockedShell(applicationVersion);
             else if (hasTypingThemes) CheckTypingThemePolicy();
             if (hasTrueType) CheckTrueTypeLesson();
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();

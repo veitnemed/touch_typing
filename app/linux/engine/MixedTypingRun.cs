@@ -59,6 +59,7 @@ internal sealed partial class MixedTypingRun
     private string previousTextKey, previousLayout;
     private bool mistakeAtCurrent, skipNextInterval;
     internal TypingLatency Latency { get; } = new();
+    internal TypingConfusions Confusions { get; } = new();
     private readonly Dictionary<TypingAtom, int> mistakes;
     private readonly HashSet<string> held = new(StringComparer.Ordinal);
     // A key consumed as a command stays consumed until key-up, even if its OS text
@@ -247,7 +248,7 @@ internal sealed partial class MixedTypingRun
     }
     internal void Saved() => saved = true;
 
-    internal void Enter(string text)
+    internal void Enter(string text, string layout = null)
     {
         if (!Active || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
         if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return;
@@ -262,7 +263,12 @@ internal sealed partial class MixedTypingRun
             if (!errorPause.Accept(text == target.Value)) return;
             watch.Start();
         }
-        if (text == target.Value) Advance(); else Miss();
+        if (text == target.Value) Advance();
+        else
+        {
+            if (layout == null || layout == target.Layout) Confusions.Record(target.Value, text, target.Layout);
+            Miss();
+        }
     }
 
     internal bool Physical(string key, bool pressed)

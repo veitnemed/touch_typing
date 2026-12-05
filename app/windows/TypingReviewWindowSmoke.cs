@@ -113,7 +113,7 @@ internal static partial class LiveUiSmoke
                 Check(modernTotal >= 150 && modernTotal <= 200, "current correction has a complete meaningful budget");
                 string source = ReviewProfile().SelectSingleNode("/StudioProfile/TypingReviews/TypingReviewTicket/SourceId").InnerText;
                 FollowCorrectionRibbon(0, 1, modernTotal);
-                Key("X");
+                Send(Character(Name("TypingTape")[0] == '1' ? '2' : '1'));
                 WaitForTypingRecovery();
                 FollowCorrectionRibbon(1, modernTotal, modernTotal);
                 Until(delegate { return Visible("PracticeResult") && Visible("TypingNextReview"); }, "correction completion offers the next round");
