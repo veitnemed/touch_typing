@@ -20,6 +20,7 @@ internal sealed partial class TypingRun
     private readonly ExamHintBudget examBudget;
     private readonly TypingErrorPause errorPause;
     private readonly bool trueType;
+    private readonly TypingLatency latency = new();
 
     internal void ClearErrorPause()
     {
@@ -295,8 +296,14 @@ internal sealed partial class TypingRun
             waitingForInput = false;
             Attempt.Start();
         }
+        var measuredAttempt = Attempt;
+        int oldPosition = measuredAttempt.Position, oldCursor = measuredAttempt.Cursor, oldErrors = measuredAttempt.Errors;
         if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout, trueType, waitingForInput);
         else LastCorrect = continuous.Enter(character, trueType, waitingForInput);
+        if (measuredAttempt.Errors > oldErrors)
+            latency.RecordError(measuredAttempt, oldCursor);
+        if (measuredAttempt.Position > oldPosition)
+            latency.RecordAccepted(measuredAttempt, oldPosition, measuredAttempt.Position - oldPosition, character);
         if (examBudget != null)
         {
             if (LastCorrect) examBudget.Advance();
@@ -326,8 +333,9 @@ internal sealed partial class TypingRun
             var examResult = new TypingResult { Lesson = title, Task = tag, Activity = "TypingPractice", Date = now,
                 Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds, Qualified = passed,
                 Language = CodeText.LanguageOfText(Attempt.Target), Completed = CompletedPlan,
-                PracticeAttemptId = AttemptId, IsExam = true, ExamFailed = !passed, ExamHintsUsed = examBudget.HintsUsed };
-            TypingReviewLedger.Register(profile, examResult, AttemptId, title, ReviewMisses());
+                PracticeAttemptId = AttemptId, IsExam = true, ExamFailed = !passed, ExamHintsUsed = examBudget.HintsUsed,
+                TimingEvidence = latency.SaveEvidence() };
+            TypingReviewLedger.Register(profile, examResult, AttemptId, title, ReviewMisses(), latency.ReviewEvidence());
             TypingModeRecords.Record(profile, examResult, level, CycleCount, timeLimit);
             profile.Results.Add(examResult);
             if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
@@ -363,12 +371,13 @@ internal sealed partial class TypingRun
         var item = new TypingResult { Lesson = title, Task = tag, Activity = "TypingPractice", Date = now,
             Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds,
             Language = curriculumLesson ? CodeText.LanguageName(lesson.Language) : CodeText.LanguageOfText(Attempt.Target),
-            Completed = CompletedPlan || (CycleCount == 0 && timeLimit > 0 && Finished) };
+            Completed = CompletedPlan || (CycleCount == 0 && timeLimit > 0 && Finished),
+            TimingEvidence = latency.SaveEvidence() };
         TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant, layout: recordLayout, material: recordMaterial, trueType: trueType);
         JourneyRecords.RecordTyping(profile, item);
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
-        TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses());
+        TypingReviewLedger.Register(profile, item, AttemptId, title, ReviewMisses(), latency.ReviewEvidence());
         if (PracticeRecords.CanRecordTyping(score)) PracticeRecords.Record(profile, "linux-typing/" + tag, score.Cpm, score.Accuracy);
     }
 
@@ -431,6 +440,8 @@ internal sealed partial class TypingRun
         if (!string.IsNullOrEmpty(d.PendingInput) && (!trueType || !Attempt.RestorePendingInput(d.PendingInput))) throw ClassicTypingPlan.InvalidDraft();
         if (classic.Total != d.Total || classic.Count != d.Done || classic.Cycle != d.Cycle || CycleCount != d.Cycles)
             throw ClassicTypingPlan.InvalidDraft();
+        foreach (var previous in classic.CompletedAttempts) latency.SeedFrom(previous);
+        if (!classic.Finished) latency.SeedFrom(classic.Attempt);
         waitingForInput = classic.Count == 0 && Attempt.Seconds == 0;
         Resume();
     }
@@ -524,6 +535,7 @@ internal sealed partial class TypingRun
             count = score.Count, errors = score.Errors, accuracy = score.Accuracy, accuracyLabel = TypingPrecision.Label(score.Count, score.Errors),
             cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5), seconds = (int)score.Seconds, timeLimit,
             topMistakes = score.TopMistakes.Select(item => new { key = CodeText.Display(item.Key), count = item.Value }),
+            keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
             running = IsRunning, waitingForInput, finished = Finished, correct = LastCorrect, weak = continuous?.Focus,
             errorPause = saved || Finished ? null : errorPause?.Snapshot(),
             lesson = lesson?.Id, round = currentRound + 1,

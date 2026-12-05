@@ -778,7 +778,8 @@ internal sealed partial class PracticeService
         {
             typing?.ClearErrorPause();
             mixedTyping?.ClearErrorPause();
-            review?.Run.ClearErrorPause();
+            // Corrective rounds always keep their two-second minimum, even
+            // when the ordinary typing cooldown is turned off mid-lesson.
         }
         if (savedForward != null) forward = WindowsLayoutBinding(profile.WindowsLayoutForward);
         if (savedBackward != null) backward = WindowsLayoutBinding(profile.WindowsLayoutBackward);

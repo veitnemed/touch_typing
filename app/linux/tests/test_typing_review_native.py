@@ -1,4 +1,6 @@
-"""Exercise both corrective rounds from the current result with real native keys."""
+"""Exercise all three corrective stages from the current result with real native keys."""
+import time
+
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
@@ -34,6 +36,17 @@ class ReviewWindow(TypingCycles):
             yield from self.chord("Space" if c == " " else c.upper())
         assert len(rank) == 3 and self.state["errors"] == sum(mistakes.values())
         total = self.state["progressTotal"]
+        # A few observed intervals must be slow enough to reveal the live and
+        # result timing UI; the remainder can be sent in efficient XTest batches.
+        while self.state["progressDone"] < 44:
+            c = self.state["after"][0]
+            deadline = time.monotonic() + (.58 if c == "s" else .07)
+            while time.monotonic() < deadline:
+                yield
+            yield from self.chord("Space" if c == " " else c.upper())
+        assert any(item["key"] == "s" and item["medianMs"] >= 450
+                   for item in self.state["slowKeys"]), self.state["slowKeys"]
+        assert "Текущая клавиша · s" in (self.typing_counter.get_tooltip_text() or ""), self.typing_counter.get_tooltip_text()
         # Real individual XTest presses, not a paste. The driver understands only lowercase US words.
         if self.state["progressDone"] < total - 1:
             yield from self.type_words(total - self.state["progressDone"] - 1)
@@ -53,6 +66,7 @@ class ReviewWindow(TypingCycles):
                 child = child.get_next_sibling()
         assert total == 391 and sum(mistakes.values()) == 8
         assert "97,99%" in set(visible_labels(self.window)), list(visible_labels(self.window))
+        assert any(label.startswith("Медленно: s ") for label in visible_labels(self.window)), list(visible_labels(self.window))
         print("PASS GTK: 391 correct + 8 errors shows 97,99% plus correction, not 98%.", flush=True)
         yield from self.landmark("review-01-source-result")
         self.save_typing_error_pause(1)
@@ -63,13 +77,17 @@ class ReviewWindow(TypingCycles):
                 break
             yield
         assert self.workout == "typing" and self.state["isReview"]
-        assert 150 <= self.state["progressTotal"] <= 200 and "Группа" in self.typing_tag.get_label()
+        assert self.state["reviewStage"] == 1 and self.state["reviewTotalStages"] == 3
+        first_length = self.state["progressTotal"]
+        assert 150 <= first_length <= 200 and "Этап 1/3" in self.typing_tag.get_label()
+        assert not self.typing_pause_menu.get_sensitive()
+        assert "минимум 2 с" in self.typing_pause_menu.get_tooltip_text()
         yield from self.landmark("review-02-generated-drill")
         yield from self.chord("1")
+        assert self.state["errorPause"]["durationMs"] == 2000, self.state["errorPause"]
         yield from self.wait_for_error_recovery()
         for i in range(12):
             c = self.state["after"][0]
-            assert c in rank or c == " "
             yield from self.chord("Space" if c == " " else c.upper())
         assert self.state["progressDone"] == 12 and self.state["errors"] == 1
         while self.workout == "typing":
@@ -79,7 +97,20 @@ class ReviewWindow(TypingCycles):
         self.correction_button.grab_focus()
         yield from self.chord("Enter")
         assert self.workout == "typing" and self.state["isReview"]
+        assert self.state["reviewStage"] == 2 and "Этап 2/3" in self.typing_tag.get_label()
         followup = self.state["progressTotal"]
+        assert followup == first_length
+        yield from self.landmark("review-03-full-length-repeat")
+        while self.workout == "typing":
+            c = self.state["after"][0]
+            yield from self.chord("Space" if c == " " else c.upper())
+        assert self.result_kind == "typing" and self.correction_button.get_label().startswith("Раунд 3")
+        self.correction_button.grab_focus()
+        yield from self.chord("Enter")
+        assert self.workout == "typing" and self.state["isReview"]
+        assert self.state["reviewStage"] == 3 and "Этап 3/3" in self.typing_tag.get_label()
+        assert self.state["progressTotal"] == first_length
+        yield from self.landmark("review-04-final-stage")
         while self.workout == "typing":
             c = self.state["after"][0]
             yield from self.chord("Space" if c == " " else c.upper())
@@ -88,7 +119,7 @@ class ReviewWindow(TypingCycles):
         yield from self.chord("Enter")
         assert self.mode == "typing" and not self.workout
         assert not hasattr(self, "history_cards") and "history" not in self.navigation
-        print("PASS current-result corrective drills, half-length followup and catalog return without archive", followup, flush=True)
+        print("PASS three full-length corrective stages, mandatory two-second pause and catalog return", followup, flush=True)
 
 
 if __name__ == "__main__":

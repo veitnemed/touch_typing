@@ -66,12 +66,119 @@ internal static class TypingReviewTests
         Check(!old.HasTypedSeparators && old.Ribbon(4, 8, false) == "aa   aa" && old.Units[6].Value == "a",
             "read a pre-separator draft without moving progress or changing its required keys");
 
+        TypingLatencyObservation[] slow = [
+            new("key", "a", "EN", 640, 12, 0), new("key", "b", "EN", 680, 9, 0),
+            new("pair", "ab", "EN", 950, 8, 0)];
+        Check(TypingReviewPlan.TrainingObservations(slow).All(m => m.Count > 0) &&
+            TypingReviewPlan.TrainingObservations(slow).Length == 4,
+            "slow keys and both sides of a transition become training material");
+        Check(!TypingReviewPlan.ValidTiming(new("pair", "a+", "EN", 950, 8, 0)) &&
+            !TypingReviewPlan.ValidTiming(new("key", "a", "EN", 950, 1, 0)),
+            "ignore malformed or statistically unsupported timing observations");
+        Check(TypingReviewPlan.TrainingObservations([new("key", "\n", "EN", 800, 4, 0)])
+            .Single() is { Kind: "command", Value: "Enter" },
+            "slow newline is practised as a physical Enter, not an impossible text commit");
+        for (int variant = 0; variant < TypingReviewPlan.VariantCount; variant++)
+        {
+            var timed = TypingReviewPlan.Build("slow-only", [], variant, timing: slow);
+            Check(timed.Units.Length is >= 150 and <= 200 && timed.Valid(), "timing-only review has a valid full plan");
+            Check(timed.Units.Zip(timed.Units.Skip(1)).Any(pair => pair.First.Value == "a" && pair.Second.Value == "b"),
+                "slow transition appears as adjacent keys, not only isolated letters");
+            foreach (string pair in new[] { "Ab", "aB", "AB" })
+            {
+                var capitals = TypingReviewPlan.Build("slow-capitals-" + pair, [], variant,
+                    timing: [new("pair", pair, "EN", 950, 8, 0)]);
+                Check(capitals.Units.Zip(capitals.Units.Skip(1)).Any(keys =>
+                    keys.First.Value == pair[0].ToString() && keys.Second.Value == pair[1].ToString()),
+                    "timed capital transition stays adjacent with its actual case");
+            }
+        }
+        var slowProfile = new StudioProfile();
+        var savedLatency = new TypingLatency();
+        savedLatency.ObserveKey("a", "EN", 640);
+        var cleanSource = new TypingResult { Completed = true, Count = 600, Errors = 0, Lesson = "slow",
+            TimingEvidence = savedLatency.SaveEvidence() };
+        slowProfile.Results.Add(cleanSource);
+        TypingReviewLedger.Register(slowProfile, cleanSource, "slow-source", "slow", [], slow);
+        Check(slowProfile.TypingReviews.Count == 1 && string.IsNullOrEmpty(cleanSource.ErrorEvidence) &&
+            !string.IsNullOrEmpty(slowProfile.TypingReviews[0].TimingEvidence),
+            "clean but consistently slow source offers review without inventing mistakes");
+        foreach (var excluded in new[] {
+            new TypingResult { Completed = false, Count = 600 },
+            new TypingResult { Completed = true, Count = 600, IsExam = true },
+            new TypingResult { Completed = true, Count = 600, ReviewOf = "other" } })
+        {
+            var untouched = new StudioProfile();
+            TypingReviewLedger.Register(untouched, excluded, Guid.NewGuid().ToString("N"), "not eligible", [], slow);
+            Check(untouched.TypingReviews.Count == 0,
+                "slow-only evidence never starts review for abandoned, exam, or review sessions");
+        }
+        var timedHistory = System.Text.Json.JsonSerializer.SerializeToNode(
+            TypingReviewLedger.HistoricalResult(slowProfile, "slow-source", false), Program.Json).AsObject()["state"].AsObject();
+        Check(timedHistory["keyTimings"].AsArray().Count == 1 &&
+            timedHistory["slowKeys"].AsArray().Count == 0 && timedHistory["slowPairs"].AsArray().Count == 0,
+            "history restores measured key timings without inventing a slow key from one sample");
+        var timedTicket = TypingReviewLedger.Open(slowProfile, "slow-source");
+        var timedDeck = TypingReviewPlan.ReadDeck(timedTicket.Plan);
+        Check(timedDeck.Units.Zip(timedDeck.Units.Skip(1)).Any(pair => pair.First.Value == "a" && pair.Second.Value == "b"),
+            "ticket reload retains the slow connection");
+        Check(TypingReviewLedger.Update(slowProfile, timedTicket.SourceId, timedTicket.Revision,
+            timedDeck.Units.Length, 0, 25, [], true, timedDeck.Units.Length),
+            "slow-only review can complete without any mistakes");
+        var timedFocus = TypingReviewLedger.NextRound(slowProfile, "slow-source");
+        Check(timedFocus != null && !string.IsNullOrEmpty(timedFocus.TimingEvidence) &&
+            TypingReviewLedger.PlannedLength(timedFocus) == timedDeck.Units.Length,
+            "focused round keeps slow-pair evidence and the full duration");
+
+        var brief = MixedTypingRun.FromPlan("mistake-review", "timed", [
+            new("text", "a", "EN"), new("text", "b", "EN"),
+            new("text", "a", "EN"), new("text", "b", "EN")]);
+        brief.Enter("a");
+        System.Threading.Thread.Sleep(35);
+        brief.Enter("b");
+        int beforePause = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
+            .Single(item => item.Kind == "key" && item.Value == "b").Samples;
+        brief.Pause();
+        System.Threading.Thread.Sleep(55);
+        brief.Resume();
+        brief.Enter("a");
+        int afterPause = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
+            .Single(item => item.Kind == "key" && item.Value == "b").Samples;
+        Check(beforePause == 1 && afterPause == 1, "reading time after pause is not scored as a slow key");
+        System.Threading.Thread.Sleep(35);
+        brief.Enter("b");
+        int afterResumedKey = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
+            .Single(item => item.Kind == "key" && item.Value == "b").Samples;
+        Check(afterResumedKey == 2, "timing resumes after one accepted key");
+        var savedMixed = MixedTypingRun.Create("Digits", "EN", 0, 0, 1, false, new Random(9));
+        savedMixed.Enter(savedMixed.Expected.Value);
+        System.Threading.Thread.Sleep(35);
+        savedMixed.Enter(savedMixed.Expected.Value);
+        string mixedDraft = savedMixed.Draft();
+        var restoredMixed = MixedTypingRun.Restore(mixedDraft);
+        int restoredSamples = TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
+            .Sum(item => item.Kind == "key" ? item.Samples : 0);
+        restoredMixed.Enter(restoredMixed.Expected.Value);
+        int afterRestoreSamples = TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
+            .Sum(item => item.Kind == "key" ? item.Samples : 0);
+        Check(restoredSamples == 1 && afterRestoreSamples == 1,
+            "mixed draft keeps key timings and excludes the first post-restore interval");
+        System.Threading.Thread.Sleep(35);
+        restoredMixed.Enter(restoredMixed.Expected.Value);
+        Check(TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
+            .Sum(item => item.Kind == "key" ? item.Samples : 0) == 2,
+            "mixed draft restarts latency measurement from its first resumed key");
+
         var p = new StudioProfile();
         var source = new TypingResult { Completed = true, Count = 39, Errors = 1, Lesson = "mixed" };
         p.Results.Add(source);
         TypingReviewLedger.Register(p, source, "s", "lesson", weights);
         TypingReviewLedger.Register(p, source, "s", "lesson", weights);
         Check(p.TypingReviews.Count == 1 && source.PracticeAttemptId == "s", "one ticket per completed source");
+        var oldHistory = System.Text.Json.JsonSerializer.SerializeToNode(
+            TypingReviewLedger.HistoricalResult(p, "s", false), Program.Json).AsObject()["state"].AsObject();
+        Check(oldHistory["keyTimings"].AsArray().Count == 0,
+            "historical results without timing evidence remain readable");
         var t = TypingReviewLedger.Open(p, "s");
         string plan = t.Plan; int rev = t.Revision;
         var duplicate = TypingReviewLedger.Open(p, "s");
@@ -83,6 +190,24 @@ internal static class TypingReviewTests
         Check(TypingReviewLedger.Update(p,"s",t.Revision,units.Length,3,10,[],true,units.Length), "complete");
         Check(!TypingReviewLedger.Update(p,"s",t.Revision,units.Length,3,10,[],true,units.Length), "no second finish");
         Check(p.Results.Count(r => r.ReviewOf == "s") == 1 && !string.IsNullOrEmpty(source.PracticeAttemptId), "distinct result");
+        var second = TypingReviewLedger.NextRound(p, "s");
+        Check(second != null && TypingReviewLedger.Stage(second.SourceId) == 2 &&
+            TypingReviewLedger.PlannedLength(second) == units.Length &&
+            TypingReviewLedger.FocusCaption(second).StartsWith("Раунд 2 · "), "second round has a full-length plan");
+        second = TypingReviewLedger.Open(p, second.SourceId);
+        int secondLength = TypingReviewPlan.ReadDeck(second.Plan).Units.Length;
+        Check(secondLength == units.Length && TypingReviewLedger.Update(p, second.SourceId, second.Revision,
+            secondLength, 0, 12, [], true, secondLength), "complete the second round");
+        var third = TypingReviewLedger.NextRound(p, second.SourceId);
+        Check(third != null && TypingReviewLedger.Stage(third.SourceId) == 3 &&
+            TypingReviewLedger.PlannedLength(third) == secondLength &&
+            TypingReviewLedger.FocusCaption(third).StartsWith("Раунд 3 · "), "third round repeats the full duration");
+        third = TypingReviewLedger.Open(p, third.SourceId);
+        int thirdLength = TypingReviewPlan.ReadDeck(third.Plan).Units.Length;
+        Check(thirdLength == secondLength && TypingReviewLedger.Update(p, third.SourceId, third.Revision,
+            thirdLength, 0, 12, [], true, thirdLength), "complete third round");
+        Check(TypingReviewLedger.NextRound(p, third.SourceId) == null &&
+            p.Results.Count(r => r.Activity == "TypingMistakeReview") == 3, "no fourth round or duplicate result");
         bool rejected = false;
         try { TypingReviewLedger.Open(p,"s"); } catch (ArgumentException) { rejected = true; }
         Check(rejected && TypingReviewLedger.Drafts(p).Length == 0, "completed review cannot restart");

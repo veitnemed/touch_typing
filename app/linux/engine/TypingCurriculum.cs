@@ -13,7 +13,8 @@ internal static class TypingCurriculum
     // Public workout numbers identify the original lessons. The offline material is
     // generated here from our own vocabulary and the keys named on each card.
     private sealed record Exercise(int Number, string Title, string Group, string Specimen,
-        Func<Random, IEnumerable<string>> Tokens, bool KeyExercise = false)
+        Func<Random, IEnumerable<string>> Tokens, bool KeyExercise = false,
+        Func<Random, IEnumerable<string>> FreshTokens = null)
     {
         internal Layout Language => Number <= 24 ? Layout.Russian : Layout.English;
         internal string Id => "stamina-" + (Language == Layout.Russian ? "ru-" : "en-") + Number;
@@ -33,11 +34,18 @@ internal static class TypingCurriculum
                 Enumerable.Range(0, 5).Select(i => Round(random, i)).ToArray()) { WholeRounds = true };
         }
 
-        internal string Round(Random random, int index)
+        internal string Round(Random random, int index, bool fresh = false)
         {
             var text = new StringBuilder();
             int target = random.Next(356, 384) + index * 23;
-            foreach (string token in Tokens(random))
+            IEnumerable<string> tokens = fresh && FreshTokens != null ? FreshTokens(random) : Tokens(random);
+            // Authored rounds are fixed for old progress and explicit round selection.
+            // A new attempt keeps the same material but rearranges small practice
+            // blocks so its beginning and hand transitions are not memorized.
+            // In key lessons the warmup retains its gradual introduction; only
+            // the following practice blocks rotate.
+            if (fresh && FreshTokens == null) tokens = RotateBlocks(tokens, random);
+            foreach (string token in tokens)
             {
                 if (text.Length != 0) text.Append(' ');
                 text.Append(token);
@@ -70,7 +78,7 @@ internal static class TypingCurriculum
     internal static Func<Random, int, string> PracticeFor(string id)
     {
         var source = Catalog.FirstOrDefault(e => e.Id == id);
-        return source == null ? null : (random, round) => source.Round(random, round);
+        return source == null ? null : (random, round) => source.Round(random, round, fresh: true);
     }
 
     private static IEnumerable<Exercise> LayoutExercises(bool english)
@@ -101,7 +109,10 @@ internal static class TypingCurriculum
             string available = learned;
             string[] familiarWords = allWords.Where(word => word.All(available.Contains)).Distinct().ToArray();
             yield return new(firstBasic + i, basics[i], "basic", basics[i],
-                random => Warmup(keys, random).Concat(ReviewKeys(available, familiarWords, random)), KeyExercise: true);
+                random => Warmup(keys, random).Concat(ReviewKeys(available, familiarWords, random)),
+                KeyExercise: true,
+                FreshTokens: random => VariedWarmup(keys, random).Concat(
+                    RotateBlocks(ReviewKeys(available, familiarWords, random), random)));
         }
 
         yield return new(firstWord, english ? "Alphabet" : "Слова А-Я", "words",
@@ -126,7 +137,10 @@ internal static class TypingCurriculum
             digits += keys;
             string available = digits;
             yield return new(firstNumber + i, numberRow[i], "numbers", numberRow[i],
-                random => Warmup(keys, random).Concat(KeyGroups(available, random)), KeyExercise: true);
+                random => Warmup(keys, random).Concat(KeyGroups(available, random)),
+                KeyExercise: true,
+                FreshTokens: random => VariedWarmup(keys, random).Concat(
+                    RotateBlocks(KeyGroups(available, random), random)));
         }
         string[] numbers = Enumerable.Range(1, 99).Select(n => n.ToString("00", CultureInfo.InvariantCulture)).ToArray();
         yield return new(firstNumber + 3, english ? "Numbers 1 - 99" : "Числа 1 - 99", "numbers", "01 · 42 · 99",
@@ -151,7 +165,29 @@ internal static class TypingCurriculum
     {
         string keys = symbols.Replace(" ", "");
         return new(number, title, group, symbols, random => recap ? Phrases(words, keys, random)
-            : Warmup(keys, random).Concat(Phrases(words, keys, random)), KeyExercise: !recap);
+            : Warmup(keys, random).Concat(Phrases(words, keys, random)), KeyExercise: !recap,
+            FreshTokens: recap ? null : random => VariedWarmup(keys, random).Concat(
+                RotateBlocks(Phrases(words, keys, random), random)));
+    }
+
+    private static IEnumerable<string> RotateBlocks(IEnumerable<string> tokens, Random random)
+    {
+        using var source = tokens.GetEnumerator();
+        while (true)
+        {
+            var blocks = new List<string[]>(4);
+            for (int block = 0; block < 4; block++)
+            {
+                var part = new List<string>(5);
+                for (int unit = 0; unit < 5 && source.MoveNext(); unit++) part.Add(source.Current);
+                if (part.Count > 0) blocks.Add(part.ToArray());
+            }
+            if (blocks.Count == 0) yield break;
+            var shuffled = blocks.ToArray();
+            random.Shuffle(shuffled);
+            foreach (var part in shuffled)
+                foreach (string token in part) yield return token;
+        }
     }
 
     private static IEnumerable<T> Shuffled<T>(T[] items, Random random)
@@ -198,6 +234,33 @@ internal static class TypingCurriculum
             right = key;
         }
         foreach (string group in KeyGroups(keys, random).Take(6)) yield return group;
+    }
+
+    private static IEnumerable<string> VariedWarmup(string keys, Random random)
+    {
+        char left = keys[0], right = keys[keys.Length / 2];
+        string[] anchors = [
+            $"{left}{left}{right}{right}", $"{right}{right}{left}{left}",
+            $"{left}{right}{left}{right}", $"{right}{left}{right}{left}",
+            $"{left}{left}{right}{left}{right}"
+        ];
+        random.Shuffle(anchors);
+        foreach (string anchor in anchors) yield return anchor;
+        string active = $"{left}{right}";
+        foreach (char key in keys.Where(k => !active.Contains(k)))
+        {
+            active += key;
+            yield return new string(key, 3) + right + left;
+            string[] bridges = [
+                $"{left}{key}{right}{key}", $"{key}{right}{key}{left}",
+                $"{right}{key}{left}{key}"
+            ];
+            random.Shuffle(bridges);
+            foreach (string bridge in bridges) yield return bridge;
+            foreach (string group in KeyGroups(active, random).Take(4)) yield return group;
+            right = key;
+        }
+        foreach (string group in KeyGroups(keys, random).Take(8)) yield return group;
     }
 
     private static IEnumerable<string> ReviewKeys(string keys, string[] words, Random random)

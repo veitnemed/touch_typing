@@ -1204,6 +1204,11 @@ namespace TouchTypingStudio
                 string scope = finite && cycle > 0 && cycle <= lengths.Length ? "Цикл " + cycle + " из " +
                     lengths.Length + ". " + lengths[cycle - 1] + " действий в цикле." : "Принятые действия без конечной цели.";
                 if (state.B("isExam")) scope = "Набрано " + state.I("progressDone") + " из " + state.I("progressTotal") + " знаков.";
+                if (!state.B("isExam"))
+                {
+                    var current = state.Items("keyTimings").FirstOrDefault(item => item.S("key") == state.S("expected"));
+                    if (current != null) scope += " Текущая клавиша: " + TypingTimingText(current) + ".";
+                }
                 typingCounter.ToolTip = scope;
                 AutomationProperties.SetHelpText(typingCounter, scope);
             }
@@ -1224,6 +1229,12 @@ namespace TouchTypingStudio
             bool bilingual = state.S("mode") == "Bilingual";
             bool exam = state.B("isExam");
             if (bilingual || exam) titleLabel.Text = state.S("title");
+            if (state.B("isReview"))
+            {
+                int stage = Math.Max(1, state.I("reviewStage"));
+                int total = Math.Max(stage, state.I("reviewTotalStages", 3));
+                titleLabel.Text = "Разбор ошибок " + stage + "/" + total + "  ›  " + state.S("source", state.S("title"));
+            }
             if (state.B("trueType")) titleLabel.Text += "  ·  True Type";
             titleLabel.ToolTip = titleLabel.Text;
             string wanted = state.S("wantedLayout");
@@ -1587,6 +1598,12 @@ namespace TouchTypingStudio
             AutomationProperties.SetHelpText(heading, countTitle + " " + count + ". Ошибки " + misses + ".");
             card.Children.Add(heading);
             string name = shortcuts ? (presetTitle.Length > 0 ? presetTitle : "Сочетания") : score.S("title", TypingPage);
+            if (!shortcuts && score.B("isReview"))
+            {
+                int stage = Math.Max(1, score.I("reviewStage"));
+                int total = Math.Max(stage, score.I("reviewTotalStages", 3));
+                name = "Этап " + stage + "/" + total + "  ·  " + name;
+            }
             if (exam)
             {
                 name += "  ·  Подсказки: " + examState.I("examHintsUsed") + "/3";
@@ -1596,6 +1613,12 @@ namespace TouchTypingStudio
             var subtitle = ReferenceLabel(name, 15, ReferenceMuted, false);
             subtitle.Margin = new Thickness(0, 3, 0, 14);
             card.Children.Add(subtitle);
+            if (!shortcuts && score.B("isReview"))
+            {
+                var penalty = ReferenceLabel("После ошибки обязательная пауза не менее 2 с", 12, ReferenceMuted, false);
+                penalty.Margin = new Thickness(0, -6, 0, 12);
+                card.Children.Add(penalty);
+            }
             var metrics = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, -9, 14) };
             metrics.Children.Add(ReferenceResultMetric("time", "Время", (seconds / 60).ToString("00") + ":" +
                 (seconds % 60).ToString("00"), ""));
@@ -1610,6 +1633,19 @@ namespace TouchTypingStudio
                 clean.Margin = new Thickness(0, 0, 0, 10);
                 card.Children.Add(clean);
             }
+            if (!shortcuts)
+            {
+                var slowKeys = score.Items("slowKeys").Take(2).ToArray();
+                var slowPairs = score.Items("slowPairs").Take(1).ToArray();
+                if (slowKeys.Length + slowPairs.Length > 0)
+                {
+                    string summary = "Медленно: " + string.Join("  ·  ", slowKeys.Select(item => TypingTimingBrief(item))
+                        .Concat(slowPairs.Select(item => TypingTimingBrief(item, "pair"))));
+                    var focus = ReferenceLabel(summary, 13, ReferenceMuted, false);
+                    focus.Margin = new Thickness(0, 0, 0, 10);
+                    card.Children.Add(focus);
+                }
+            }
             var details = new Expander { Header = ReferenceLabel("Разбор попытки", 15, ReferenceText, true),
                 Foreground = ReferenceText, Focusable = true };
             referenceErrorReview = details;
@@ -1621,6 +1657,27 @@ namespace TouchTypingStudio
             {
                 review.Children.Add(new LiveResultChart(tempo, errors) { Height = 130, Margin = new Thickness(0, 4, 0, 0) });
                 review.Children.Add(ReferenceLabel("Скорость и ошибки по ходу занятия", 12, ReferenceMuted, false));
+            }
+            if (!shortcuts)
+            {
+                var timings = score.Items("keyTimings").ToArray();
+                if (timings.Length > 0)
+                {
+                    var timingTitle = ReferenceLabel("Время по клавишам · медиана между принятыми нажатиями", 13, ReferenceText, true);
+                    timingTitle.Margin = new Thickness(0, 10, 0, 4);
+                    review.Children.Add(timingTitle);
+                    foreach (var item in timings)
+                        review.Children.Add(ReferenceLabel(TypingTimingText(item), 12, ReferenceMuted, false));
+                }
+                var pairs = score.Items("slowPairs").ToArray();
+                if (pairs.Length > 0)
+                {
+                    var pairTitle = ReferenceLabel("Медленные связки", 13, ReferenceText, true);
+                    pairTitle.Margin = new Thickness(0, 10, 0, 4);
+                    review.Children.Add(pairTitle);
+                    foreach (var item in pairs)
+                        review.Children.Add(ReferenceLabel(TypingTimingText(item, "pair"), 12, ReferenceMuted, false));
+                }
             }
             details.Expanded += delegate { details.Content = review; };
             details.Collapsed += delegate { details.Content = null; };
@@ -1639,8 +1696,8 @@ namespace TouchTypingStudio
                     StartMistakeReview(sourceId, score.B(followUp ? "nextReviewRequiresCapture" : "reviewRequiresCapture"));
                 }, followUp ? "TypingNextReview" : "TypingStartReview", 2);
                 corrective.Margin = new Thickness(0, 0, 0, 8);
-                corrective.ToolTip = followUp ? "Половина объёма первого раунда. В первую очередь повторяются трудные символы." :
-                    "Короткая практика только по промахам этой попытки";
+                corrective.ToolTip = followUp ? "Следующий этап того же объёма. Повторите трудные клавиши и связки." :
+                    "Три этапа по трудным клавишам и связкам этой попытки";
                 card.Children.Add(corrective);
             }
             var actions = new UniformGrid { Margin = new Thickness(0, 0, -8, 0) };
@@ -1667,6 +1724,26 @@ namespace TouchTypingStudio
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, root)) primary.Focus(); }));
             return root;
+        }
+
+        private static string TypingTimingSymbol(string value)
+        {
+            string symbol = value == "·" || value == " " ? "Пробел" :
+                value.Replace(" ", "␣").Replace("\n", "↵").Replace("\t", "⇥");
+            return symbol.Length == 0 ? "—" : symbol;
+        }
+
+        private static string TypingTimingBrief(Data item, string field = "key")
+        {
+            int median = item.I("medianMs");
+            return TypingTimingSymbol(item.S(field)) + " " + (median > 0 ? median + " мс" : "нет замера");
+        }
+
+        private static string TypingTimingText(Data item, string field = "key")
+        {
+            return TypingTimingSymbol(item.S(field)) + " · " +
+                (item.I("medianMs") > 0 ? item.I("medianMs") + " мс" : "нет замера") +
+                " · замеров: " + item.I("count") + " · ошибок: " + item.I("errors");
         }
 
         private static FrameworkElement ResultErrorBars(Data score, int total)

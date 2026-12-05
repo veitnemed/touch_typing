@@ -124,6 +124,26 @@ class TypingErrorPauseTests(unittest.TestCase):
         self.assertIsNone(restored["errorPause"])
         self.assertEqual(restored["progressDone"], 1)
 
+    def test_review_penalty_is_at_least_two_seconds_even_with_ordinary_cooldown_off(self):
+        catalog = self.engine.call("typing-save-set", title="Штраф исправления", content="a" * 400)
+        mode = catalog["typing"]["sets"][-1]["id"]
+        state = self.engine.call("typing-start", mode=mode, layout="EN", seed=4)
+        for _ in range(16):
+            self.char("q")
+        while not state["finished"]:
+            state = self.char(state["after"][0])
+        source = self.engine.call("typing-result", layout="EN")["state"]["attemptId"]
+        self.engine.call("settings", typingErrorPauseSeconds=0)
+        review = self.engine.call("typing-review-start", sourceId=source, layout="EN")
+        expected = review["after"][0]
+        wrong = self.char("q" if expected != "q" else "z")
+        self.assertEqual((wrong["progressDone"], wrong["errors"], wrong["errorPause"]["durationMs"]), (0, 1, 2000))
+        self.assertEqual(self.char(expected)["progressDone"], 0)
+        self.engine.call("settings", typingErrorPauseSeconds=0)
+        self.assertIsNotNone(self.engine.call("typing-state", layout="EN")["errorPause"])
+        self.wait_ready()
+        self.assertEqual(self.char(expected)["progressDone"], 1)
+
     def test_duration_changes_in_an_open_lesson_and_off_persists(self):
         state = self.start("WordsEN")
         settings = self.engine.call("settings", typingErrorPauseSeconds=0)

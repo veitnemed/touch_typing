@@ -27,7 +27,8 @@ internal sealed partial class PracticeService
         if (units == r.WrittenAt && seconds == r.SavedSeconds && !r.Run.Completed && !recoveryChanged) return;
         bool applied = false;
         Save(p => applied = TypingReviewLedger.Update(p, r.SourceId, r.Revision, position,
-            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, freshAttempts, r.Deck));
+            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, freshAttempts, r.Deck,
+            r.Run.Latency.SaveEvidence(), r.Run.Latency.ReviewEvidence()));
         // ProfileStore may return the mutated in-memory object after an I/O failure.
         // Never mark a finished result or advance the local revision until disk succeeded.
         if (store.Error != null) throw new InvalidOperationException(store.Error);

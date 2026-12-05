@@ -296,10 +296,10 @@ def result_error_bars(bars, total):
         label = text(bar["label"], "result-error-share")
         label.set_xalign(.5)
         track = box(Gtk.Orientation.VERTICAL, 2)
-        track.set_size_request(-1, 76)
+        track.set_size_request(-1, 64)
         fill = box(Gtk.Orientation.VERTICAL, 0, "result-error-fill")
         fill.set_halign(Gtk.Align.CENTER)
-        fill.set_size_request(42, max(1, round(50 * bar["share"] / max_share)))
+        fill.set_size_request(42, max(1, round(44 * bar["share"] / max_share)))
         spacer = box()
         spacer.set_vexpand(True)
         add(track, spacer, label, fill)
@@ -316,9 +316,27 @@ def result_error_bars(bars, total):
     return panel
 
 
+def typing_timing_symbol(token):
+    token = str(token or "")
+    return ("Пробел" if token in (" ", "·") else token.replace(" ", "␣").replace("\n", "↵").replace("\t", "⇥")) or "—"
+
+
+def typing_timing_brief(item, field="key"):
+    median = item.get("medianMs")
+    duration = f"{round(median)} мс" if isinstance(median, (int, float)) and median > 0 else "нет замера"
+    return f'{typing_timing_symbol(item.get(field))} {duration}'
+
+
+def typing_timing_text(item, field="key"):
+    symbol = typing_timing_symbol(item.get(field))
+    median = item.get("medianMs")
+    duration = f"{round(median)} мс" if isinstance(median, (int, float)) and median > 0 else "нет замера"
+    return f'{symbol} · {duration} · замеров: {item.get("count", 0)} · ошибок: {item.get("errors", 0)}'
+
+
 def stamina_modal(title, subtitle, metrics):
     """Result surface shared by lessons."""
-    panel = box(Gtk.Orientation.VERTICAL, 13, "reference-modal-panel")
+    panel = box(Gtk.Orientation.VERTICAL, 10, "reference-modal-panel")
     panel.set_size_request(646, -1)
     panel.set_halign(Gtk.Align.CENTER)
     panel.set_valign(Gtk.Align.CENTER)
@@ -3122,7 +3140,7 @@ class Studio(Gtk.Application):
         if self.workout == "typing":
             self.typing_arcade.pause_paint(paused)
             # Keep the duration picker usable during the countdown.
-            self.typing_pause_menu.set_sensitive(not paused)
+            self.typing_pause_menu.set_sensitive(not paused and not self.state.get("isReview", False))
         self.practice_pause_layer.set_visible(paused)
         if paused and not was_paused:
             self.practice_resume.grab_focus()
@@ -3294,16 +3312,20 @@ class Studio(Gtk.Application):
         self.typing_duration_options = []
 
         def show_current():
+            review = bool(self.state and self.state.get("isReview"))
             seconds = self.typing_error_pause_seconds()
-            label = f"{seconds} с" if seconds else "выкл."
+            label = f"{max(2, seconds)} с" if review else f"{seconds} с" if seconds else "выкл."
             readout.set_label(label)
-            menu.set_tooltip_text("Пауза после ошибки · " + label)
+            menu.set_tooltip_text(("Обязательная пауза в работе над ошибками · минимум 2 с · сейчас " + label)
+                                  if review else "Пауза после ошибки · " + label)
             bind_name(menu, menu.get_tooltip_text())
+            menu.set_sensitive(not review and not self.paused)
             for value, item in enumerate(self.typing_duration_options):
-                if value == seconds:
+                if value == seconds and not review:
                     item.add_css_class("selected")
                 else:
                     item.remove_css_class("selected")
+        self.refresh_typing_pause_control = show_current
 
         def select(seconds):
             if not self.save_typing_error_pause(seconds):
@@ -4440,6 +4462,10 @@ class Studio(Gtk.Application):
         previous = self.state or {}
         previous_command = bool(self.state and self.state.get("expectedKind") == "command")
         self.state = state
+        review_context = bool(state.get("isReview"))
+        if getattr(self, "typing_pause_review", None) != review_context:
+            self.typing_pause_review = review_context
+            self.refresh_typing_pause_control()
         language = self.typing_glyph_language(state)
         if self.workout == "typing" and language in ("RU", "EN") and language != self.typing_session_language:
             self.typing_session_language = language
@@ -4454,9 +4480,17 @@ class Studio(Gtk.Application):
         if state["rounds"]:
             heading += f'  ·  подход {state["round"]}/{state["rounds"]}'
         language = "Русская раскладка" if state["wantedLayout"] == "RU" else "Английская раскладка"
-        self.typing_tag.set_label(("Экзамен  /  " if exam else "Печать  /  ") +
-                                  (heading if bilingual else language + "  /  " + heading))
-        self.typing_tag.set_tooltip_text(heading)
+        review_stage = max(1, state.get("reviewStage", 1)) if state.get("isReview") else 0
+        review_total = max(review_stage, state.get("reviewTotalStages", 3)) if review_stage else 0
+        if review_stage:
+            group = state.get("source", "")
+            self.typing_tag.set_label(f"Разбор ошибок  /  Этап {review_stage}/{review_total}" +
+                                      ("  /  " + group if group else ""))
+            self.typing_tag.set_tooltip_text(state.get("title", "") + ("  /  " + group if group else ""))
+        else:
+            self.typing_tag.set_label(("Экзамен  /  " if exam else "Печать  /  ") +
+                                      (heading if bilingual else language + "  /  " + heading))
+            self.typing_tag.set_tooltip_text(heading)
         self.typing_tag.set_max_width_chars(76)
         finite = state["progressVisible"]
         timed = state["timeLimit"] > 0
@@ -4489,6 +4523,10 @@ class Studio(Gtk.Application):
                              pending=bool(state.get("trueTypeInput")))
         self.typing_counter.set_label(f'{done}/{state["progressTotal"]}' if finite else f"Набрано: {done}")
         self.typing_counter.set_visible(True)
+        current_timing = None if exam else next((item for item in state.get("keyTimings", ())
+                                                   if item.get("key") == state.get("expected")), None)
+        self.typing_counter.set_tooltip_text("Текущая клавиша · " + typing_timing_text(current_timing)
+                                             if current_timing else None)
         command = state.get("expectedKind") == "command"
         token = state.get("expectedDisplay", "") if command else ""
         command_keys = [item["key"] for item in state.get("expectedTargets", ())] if token else ()
@@ -5040,6 +5078,11 @@ class Studio(Gtk.Application):
         panel.append(summary_line)
         if kind == "typing" and errors:
             panel.append(result_error_bars(state.get("errorBars", []), errors))
+        if kind == "typing":
+            focus = [typing_timing_brief(item) for item in state.get("slowKeys", [])[:2]]
+            focus += [typing_timing_brief(item, "pair") for item in state.get("slowPairs", [])[:1]]
+            if focus:
+                panel.append(text("Медленно: " + "  ·  ".join(focus), "muted", wrap=True))
         analysis = box(gap=8)
         if points:
             analysis.append(series_chart(points, unit, footer, description))
@@ -5055,6 +5098,14 @@ class Studio(Gtk.Application):
         if mistakes:
             analysis.append(text("  ·  ".join(f'{key_label(item["key"])} ×{item["count"]}' for item in mistakes),
                                  "muted", wrap=True))
+        if kind == "typing" and state.get("keyTimings"):
+            analysis.append(text("Время по клавишам · медиана между принятыми нажатиями", "result-error-heading"))
+            for item in state["keyTimings"]:
+                analysis.append(text(typing_timing_text(item), "muted"))
+        if kind == "typing" and state.get("slowPairs"):
+            analysis.append(text("Медленные связки", "result-error-heading"))
+            for item in state["slowPairs"]:
+                analysis.append(text(typing_timing_text(item, "pair"), "muted"))
         details = Gtk.Expander(label="Разбор попытки")
         details.add_css_class("reference-result-details")
         details.set_child(analysis)
@@ -5066,13 +5117,19 @@ class Studio(Gtk.Application):
         offer = kind == "typing" and result["state"].get("reviewAvailable", False)
         self.correction_button = None
         next_round = result["state"].get("nextReviewId") if review else None
+        if review:
+            stage = max(1, state.get("reviewStage", 1))
+            total_stages = max(stage, state.get("reviewTotalStages", 3))
+            stage_label = text(f"Этап {stage} из {total_stages} · после ошибки пауза не менее 2 с", "muted")
+            stage_label.set_xalign(.5)
+            panel.append(stage_label)
         if next_round or offer:
             caption = state["nextReviewCaption"] if next_round else "Работа над ошибками"
             capture = state.get("nextReviewRequiresCapture" if next_round else "reviewRequiresCapture", False)
             self.correction_button = button(caption,
                 lambda: self.start_mistake_review(next_round or state["attemptId"], capture), "reference-primary")
-            self.correction_button.set_tooltip_text("Половина объёма первого раунда. В первую очередь повторяются трудные символы."
-                                                    if next_round else "Короткая практика только по промахам этой попытки")
+            self.correction_button.set_tooltip_text("Следующий этап того же объёма. Повторите трудные клавиши и связки."
+                                                    if next_round else "Три этапа по трудным клавишам и связкам этой попытки")
             panel.append(self.correction_button)
         staged_exam = kind == "typing" and (self.result_typing_mode or "").startswith("exam:")
         destination = ("К экзаменам" if staged_exam else "К урокам" if review

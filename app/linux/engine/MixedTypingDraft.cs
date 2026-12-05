@@ -10,11 +10,12 @@ internal sealed partial class MixedTypingRun
     private sealed record SavedMiss(TypingAtom Atom, int Count);
     private sealed record Stored(string Format, string Id, string Mode, string Title, string Layout, int Level,
         int TimeLimit, int Cycle, int Cycles, int Done, int? Total, int Offset, string Carry,
-        int Errors, double Seconds, int[] Lengths, TypingAtom[] Units, SavedMiss[] Mistakes, long ErrorPauseUntil = 0);
+        int Errors, double Seconds, int[] Lengths, TypingAtom[] Units, SavedMiss[] Mistakes,
+        long ErrorPauseUntil = 0, string TimingEvidence = null);
     internal string Draft() => JsonSerializer.Serialize(new Stored("mixed-v1", AttemptId, Mode, Title, StartLayout,
         Level, TimeLimit, cycleIndex + 1, Cycles, Position, PlannedUnits, absoluteOffset, carry,
         Errors, Seconds, IsInfinite ? [plan.Count] : lengths, plan.ToArray(),
-        mistakes.Select(kv => new SavedMiss(kv.Key, kv.Value)).ToArray(), ErrorPauseUntil), Program.Json);
+        mistakes.Select(kv => new SavedMiss(kv.Key, kv.Value)).ToArray(), ErrorPauseUntil, Latency.SaveEvidence()), Program.Json);
 
     private static Stored ReadDraft(string json)
     {
@@ -65,6 +66,7 @@ internal sealed partial class MixedTypingRun
             d.Cycles == 0, cycles, Random.Shared, d.Done - d.Offset, d.Errors, d.Seconds,
             d.Mistakes.ToDictionary(m => m.Atom, m => m.Count), d.Id,
             errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil));
+        run.Latency.RestoreEvidence(d.TimingEvidence);
         if (run.IsInfinite)
         {
             run.cycleIndex = d.Cycle - 1; run.absoluteOffset = d.Offset; run.Position = d.Done;

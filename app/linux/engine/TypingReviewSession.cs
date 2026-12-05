@@ -32,9 +32,11 @@ internal sealed class TypingReviewSession
         var errors = string.IsNullOrEmpty(ticket.Mistakes) ? new Dictionary<TypingAtom,int>() :
             TypingReviewPlan.Load<ReviewMiss[]>(ticket.Mistakes).ToDictionary(
                 x => new TypingAtom(x.Kind, x.Value, x.Layout), x => checked((int)x.Count));
-        Run = MixedTypingRun.FromPlan("mistake-review", (ticket.FocusLength > 0 ? "Закрепление · " : "Работа над ошибками · ") + ticket.Title, Deck.Units,
+        Run = MixedTypingRun.FromPlan("mistake-review", (TypingReviewLedger.Stage(ticket.SourceId) switch {
+                1 => "Работа над ошибками · ", 2 => "Закрепление · ", _ => "Контроль · " }) + ticket.Title, Deck.Units,
             ticket.Position, ticket.Errors, ticket.Seconds, errors,
-            errorPause: errorPauseSeconds == null ? null : new TypingErrorPause(errorPauseSeconds, ticket.ErrorPauseUntil));
+            errorPause: new TypingErrorPause(() => Math.Max(2, errorPauseSeconds?.Invoke() ?? 0), ticket.ErrorPauseUntil));
+        Run.Latency.RestoreEvidence(ticket.ReviewTimingEvidence);
         Revision = ticket.Revision; WrittenAt = ticket.Position + ticket.Errors;
         SavedSeconds = ticket.Seconds;
         SavedErrorPause = ticket.ErrorPauseUntil;
@@ -61,6 +63,8 @@ internal sealed class TypingReviewSession
         state["after"] = Deck.Ribbon(at, Math.Min(Deck.Units.Length, at + 75), Run.WindowsLabels);
         state["source"] = Deck.GroupLabel(at);
         state["isReview"] = true;
+        state["reviewStage"] = TypingReviewLedger.Stage(SourceId);
+        state["reviewTotalStages"] = 3;
         state["sourceMode"] = SourceMode;
         state["requiresSystemCapture"] = RequiresCapture;
         state["attemptId"] = SourceId;
@@ -74,8 +78,8 @@ internal sealed class TypingReviewSession
         state["errorBars"] = JsonSerializer.SerializeToNode(TypingReviewLedger.ErrorBars(
             PracticeService.ReviewMisses(Run.Mistakes), Run.Errors, Run.WindowsLabels), Program.Json);
         state["nextReviewId"] = next?.SourceId;
-        state["nextReviewCaption"] = next == null ? null : TypingReviewLedger.FocusCaption(next.FocusLength);
-        state["nextReviewLength"] = next?.FocusLength;
+        state["nextReviewCaption"] = next == null ? null : TypingReviewLedger.FocusCaption(next);
+        state["nextReviewLength"] = next == null ? null : TypingReviewLedger.PlannedLength(next);
         state["nextReviewRequiresCapture"] = next?.SystemCapture;
         return new { state, series = Array.Empty<object>() };
     }

@@ -35,6 +35,33 @@ class TypingVariety(unittest.TestCase):
         self.assertEqual(groups["lesson:stamina-en-49"], [])
         self.assertEqual(groups["lesson:stamina-en-36"], [])
 
+    def test_new_course_attempts_rotate_blocks_after_gradual_key_introduction(self):
+        cards = {card["id"]: card for card in self.engine.call("library")["typing"]["lessons"]}
+        key_lessons = [f"lesson:stamina-ru-{number}" for number in range(1, 9)]
+        key_lessons += [f"lesson:stamina-en-{number}" for number in range(25, 33)]
+        key_lessons += ["lesson:stamina-ru-9", "lesson:stamina-en-33",
+                        "lesson:stamina-ru-17", "lesson:stamina-en-45"]
+        for mode in key_lessons:
+            with self.subTest(mode=mode):
+                card = cards[mode]
+                keys = card["title"].replace(" ", "")
+                pair = {keys[0], keys[len(keys) // 2]}
+                starts = []
+                for seed in range(30, 38):
+                    text = self.engine.call("typing-start", mode=mode, seed=seed,
+                                            layout=card["language"])["after"]
+                    starts.append(text.split(" ", 1)[0])
+                    self.assertLessEqual(set(starts[-1]), pair)
+                    self.assertTrue(set(keys) <= set(text[:150]), mode)
+                self.assertGreaterEqual(len(set(starts)), 3, mode)
+        for mode in ("lesson:stamina-ru-21", "lesson:stamina-en-49",
+                     "lesson:stamina-en-50", "lesson:stamina-ru-12"):
+            with self.subTest(mode=mode):
+                self.assertEqual(len({text[:80] for text in self.draw(mode)}), 10)
+                fixed = [self.engine.call("typing-start", mode=mode, round=0,
+                                          seed=seed)["after"] for seed in (2, 91)]
+                self.assertEqual(fixed[0], fixed[1], "An explicitly selected round must stay stable")
+
     def test_new_attempts_across_primary_modes_lessons_and_exams(self):
         for mode in ("Russian", "English"):
             state = self.engine.call("typing-start", mode=mode)

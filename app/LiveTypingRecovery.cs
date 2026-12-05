@@ -37,10 +37,15 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(button, "TypingErrorPauseControl");
             Action refresh = delegate
             {
-                string duration = TypingErrorPauseSeconds == 0 ? "выкл." : TypingErrorPauseSeconds + " с";
+                bool review = state.B("isReview");
+                string duration = review ? Math.Max(2, TypingErrorPauseSeconds) + " с" :
+                    TypingErrorPauseSeconds == 0 ? "выкл." : TypingErrorPauseSeconds + " с";
                 SetTypingControlCaption(button, duration, "dumbbell");
-                button.ToolTip = "Пауза после ошибки · " + duration;
-                AutomationProperties.SetName(button, "Усложнение. " + button.ToolTip);
+                button.ToolTip = review ? "Обязательная пауза в работе над ошибками · минимум 2 с · сейчас " + duration :
+                    "Пауза после ошибки · " + duration;
+                AutomationProperties.SetName(button, button.ToolTip.ToString());
+                button.IsEnabled = !review;
+                ToolTipService.SetShowOnDisabled(button, true);
             };
             button.Click += delegate
             {

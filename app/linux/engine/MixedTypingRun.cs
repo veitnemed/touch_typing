@@ -55,6 +55,10 @@ internal sealed partial class MixedTypingRun
     private readonly Random random;
     private readonly Stopwatch watch = new();
     private readonly double priorSeconds;
+    private double lastAcceptedActiveMs;
+    private string previousTextKey, previousLayout;
+    private bool mistakeAtCurrent, skipNextInterval;
+    internal TypingLatency Latency { get; } = new();
     private readonly Dictionary<TypingAtom, int> mistakes;
     private readonly HashSet<string> held = new(StringComparer.Ordinal);
     // A key consumed as a command stays consumed until key-up, even if its OS text
@@ -115,6 +119,13 @@ internal sealed partial class MixedTypingRun
         if (plan.Distinct().Any(a => a == null || !a.IsValid()) || position < 0 || position > plan.Count || errors < 0 ||
             !double.IsFinite(activeSeconds) || activeSeconds < 0) throw new ArgumentException("Некорректные данные тренировки.");
         Position = position; Errors = errors; priorSeconds = activeSeconds;
+        lastAcceptedActiveMs = activeSeconds * 1000;
+        skipNextInterval = position > 0;
+        if (position > 0)
+        {
+            var previous = plan[position - 1];
+            if (!previous.Command) { previousTextKey = previous.Value; previousLayout = previous.Layout; }
+        }
         this.errorPause = errorPause;
         if (Guid.TryParseExact(attemptId, "N", out _)) AttemptId = attemptId;
         mistakes = previousMistakes == null ? [] : new(previousMistakes);
@@ -222,6 +233,7 @@ internal sealed partial class MixedTypingRun
     internal void Pause()
     {
         paused = true;
+        skipNextInterval = true;
         watch.Stop();
         held.Clear();
         consumedTriggers.Clear();
@@ -294,6 +306,13 @@ internal sealed partial class MixedTypingRun
             // A mapped AltGr can arrive as physical RAlt alone (GTK) or
             // with a synthetic Ctrl (Windows). It is not a system Alt in either case.
             bool unavailable = rightAltMode != "alt" && chord.Trigger != null && held.Contains("RAlt");
+            if (errorPause?.Pending == true)
+            {
+                // In corrective rounds a wrong physical chord has the same
+                // cooldown as a wrong letter. Only the exact chord releases it.
+                if (!matches || unavailable || !errorPause.Accept(true)) return ConsumePhysical;
+                watch.Start();
+            }
             if (matches && !unavailable) Advance();
             else if ((!modifier || PhysicalHands && targetPressed) && !unavailable)
             {
@@ -314,9 +333,12 @@ internal sealed partial class MixedTypingRun
         handHint = "";
         var atom = Expected;
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
+        Latency.MissKey(atom.Value, atom.Layout,
+            !atom.Command && previousLayout == atom.Layout ? previousTextKey : null);
+        mistakeAtCurrent = true;
         Errors++; LastCorrect = false;
         Exam?.Reject();
-        if (!Finished && !atom.Command && errorPause?.TryStart() == true)
+        if (!Finished && (Mode == "mistake-review" || !atom.Command) && errorPause?.TryStart() == true)
         {
             watch.Stop();
             held.Clear();
@@ -326,7 +348,19 @@ internal sealed partial class MixedTypingRun
     }
     private void Advance()
     {
-        if (WaitingForInput) watch.Start();
+        bool first = WaitingForInput;
+        if (first) watch.Start();
+        var accepted = Expected;
+        double activeMs = Seconds * 1000;
+        if (!first && !mistakeAtCurrent && !skipNextInterval)
+            Latency.ObserveKey(accepted.Value, accepted.Layout,
+                (int)Math.Round(activeMs - lastAcceptedActiveMs),
+                !accepted.Command && previousLayout == accepted.Layout ? previousTextKey : null);
+        lastAcceptedActiveMs = activeMs;
+        previousTextKey = accepted.Command ? null : accepted.Value;
+        previousLayout = accepted.Layout;
+        mistakeAtCurrent = false;
+        skipNextInterval = false;
         handHint = "";
         Position++; LastCorrect = true;
         Exam?.Advance();
@@ -401,6 +435,7 @@ internal sealed partial class MixedTypingRun
             errors = Errors, accuracy = Accuracy, accuracyLabel = TypingPrecision.Label(Position, Errors), cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5),
             seconds = (int)elapsed, timeLimit = TimeLimit, topMistakes = errors, running = Running, waitingForInput = WaitingForInput, finished = Finished,
             errorPause = saved || Finished ? null : errorPause?.Snapshot(),
+            keyTimings = Latency.KeyTimings, slowKeys = Latency.SlowKeys, slowPairs = Latency.SlowPairs,
             correct = LastCorrect, round = 0, rounds = 0, lesson = (string)null
         };
     }

@@ -149,7 +149,7 @@ namespace TouchTypingStudio
     public class TypingReviewTicket
     {
         public string SourceId, Title, SourceMode;
-        public string Weights, Plan, Mistakes;
+        public string Weights, Plan, Mistakes, TimingEvidence, ReviewTimingEvidence;
         public bool SystemCapture;
         public int Position, Errors, Revision;
         public int FocusLength;
@@ -170,7 +170,7 @@ namespace TouchTypingStudio
     public class TypingResult
     {
         public string Lesson;
-        public string PracticeAttemptId, ReviewOf, ErrorEvidence;
+        public string PracticeAttemptId, ReviewOf, ErrorEvidence, TimingEvidence;
         public string Language;
         public DateTime Date;
         public int Count;

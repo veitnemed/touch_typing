@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+
+namespace TouchTypingStudio;
+
+internal static class TypingLatencyTests
+{
+    private static int checks;
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+        checks++;
+    }
+
+    public static void Main()
+    {
+        var latency = new TypingLatency();
+        for (int i = 0; i < 5; i++)
+        {
+            latency.ObserveKey("a", "EN", 180);
+            latency.ObserveKey("b", "EN", 160, "a");
+            latency.ObserveKey("c", "EN", 180, "b");
+            latency.ObserveKey("d", "EN", 900, "c");
+        }
+        latency.ObserveKey("d", "EN", 0, "c");
+        latency.ObserveKey("d", "EN", 6000, "c");
+        latency.MissKey("d", "EN", "c");
+        var slow = latency.ReviewEvidence();
+        Check(slow.Any(item => item.Kind == "key" && item.Value == "d" && item.MedianMs == 900 &&
+            item.Samples == 5 && item.Errors == 1), "slow key uses the median and ignores invalid intervals");
+        Check(slow.Any(item => item.Kind == "pair" && item.Value == "cd" && item.MedianMs == 900 &&
+            item.Errors == 1), "slow adjacent pair is retained independently");
+        Check(!slow.Any(item => item.Value is "a" or "ab"), "normal keys and links do not become review tasks");
+        var restored = new TypingLatency();
+        restored.RestoreEvidence(latency.SaveEvidence());
+        Check(restored.ReviewEvidence().Any(item => item.Kind == "pair" && item.Value == "cd" &&
+            item.Samples == 5 && item.Errors == 1), "serialized summary restores the weak link");
+        restored.RestoreEvidence("{bad json");
+        restored.RestoreEvidence(new string('x', 40000));
+        Check(restored.ReviewEvidence().Any(item => item.Value == "cd"), "damaged or oversized old evidence is ignored");
+
+        var draft = new TypingDraft
+        {
+            Target = "abcd", Position = 4, Errors = 1,
+            Mistakes = [new Mistake { Position = 2, Count = 1 }],
+            Strokes =
+            [
+                new Stroke { Position = 0, Locale = "EN", IntervalMs = 0 },
+                new Stroke { Position = 1, Locale = "EN", IntervalMs = 160 },
+                new Stroke { Position = 2, Locale = "EN", IntervalMs = 800 },
+                new Stroke { Position = 3, Locale = "EN", IntervalMs = 900 }
+            ]
+        };
+        var continued = new TypingLatency();
+        continued.SeedFrom(new TypingAttempt("abcd", draft, allowCompletedDraft: true));
+        var data = JsonSerializer.Deserialize<TypingLatencyObservation[]>(continued.SaveEvidence());
+        Check(data.Any(item => item.Kind == "key" && item.Value == "c" && item.Errors == 1 && item.Samples == 0),
+            "correction delay does not make the mistaken key appear slow");
+        Check(data.Any(item => item.Kind == "key" && item.Value == "b" && item.Samples == 1) &&
+            !data.Any(item => item.Kind == "key" && item.Value == "a" && item.Samples > 0),
+            "opening key has no interval");
+        Check(!data.Any(item => item.Kind == "pair" && item.Value == "cd"),
+            "a link after a corrected miss is not timed as motor latency");
+
+        var indented = new TypingDraft
+        {
+            Target = "a    b", Position = 6,
+            Strokes =
+            [
+                new Stroke { Position = 0, Locale = "EN", ElapsedMs = 100, IntervalMs = 0 },
+                new Stroke { Position = 1, Locale = "EN", ElapsedMs = 400, IntervalMs = 300 },
+                new Stroke { Position = 2, Locale = "EN", ElapsedMs = 400, IntervalMs = 0 },
+                new Stroke { Position = 3, Locale = "EN", ElapsedMs = 400, IntervalMs = 0 },
+                new Stroke { Position = 4, Locale = "EN", ElapsedMs = 400, IntervalMs = 0 },
+                new Stroke { Position = 5, Locale = "EN", ElapsedMs = 550, IntervalMs = 150 }
+            ]
+        };
+        var tabLatency = new TypingLatency();
+        tabLatency.SeedFrom(new TypingAttempt(indented.Target, indented, allowCompletedDraft: true));
+        var tabRows = JsonSerializer.Deserialize<TypingLatencyObservation[]>(tabLatency.SaveEvidence());
+        Check(tabRows.Any(item => item.Kind == "key" && item.Value == "Tab" && item.Samples == 1 && item.MedianMs == 300) &&
+            !tabRows.Any(item => item.Kind == "key" && item.Value == " "),
+            "one Tab advancing four spaces survives a draft as one key");
+
+        var bilingual = new TypingLatency();
+        for (int i = 0; i < 4; i++)
+        {
+            bilingual.ObserveKey("a", "EN", 120);
+            bilingual.ObserveKey("b", "EN", 140);
+            bilingual.ObserveKey("c", "EN", 160);
+            bilingual.ObserveKey("ф", "RU", 700);
+            bilingual.ObserveKey("ы", "RU", 710);
+            bilingual.ObserveKey("в", "RU", 720);
+        }
+        Check(bilingual.ReviewEvidence().Length == 0,
+            "a slower layout as a whole is not mistaken for one slow key");
+
+        var commands = new TypingLatency();
+        commands.ObserveKey("Ctrl+V", "EN", 750);
+        commands.MissKey("Ctrl+V", "EN");
+        var row = commands.KeyTimings.Single();
+        string rendered = JsonSerializer.Serialize(row);
+        using var renderedJson = JsonDocument.Parse(rendered);
+        Check(renderedJson.RootElement.GetProperty("key").GetString() == "Ctrl+V" &&
+            renderedJson.RootElement.GetProperty("medianMs").GetInt32() == 750,
+            "a shortcut keeps its full name in the timing panel");
+        Console.WriteLine($"PASS typing latency: {checks} checks.");
+    }
+}

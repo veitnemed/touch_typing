@@ -2,6 +2,7 @@
 from contextlib import closing
 import os
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -80,7 +81,9 @@ class FreshAttempts(unittest.TestCase):
         self.assertTrue(attempt["reviewAvailable"])
         source_id = attempt["attemptId"]
         legacy.call("typing-review-start", sourceId=source_id, layout="EN")
-        legacy.call("typing-key", text="x", layout="EN")
+        missed = legacy.call("typing-key", text="x", layout="EN")
+        self.assertEqual(missed["errorPause"]["durationMs"], 2000)
+        time.sleep((missed["errorPause"]["remainingMs"] + 40) / 1000)
         legacy.call("typing-key", text="a", layout="EN")
         legacy.call("typing-pause")
         self.assertEqual(legacy.call("library")["typing"]["reviewDrafts"][0]["position"], 1)

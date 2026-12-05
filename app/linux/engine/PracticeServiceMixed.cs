@@ -56,6 +56,7 @@ internal sealed partial class PracticeService
         if (SaveTypingOutcome(t.AttemptId, p =>
         {
             var item = t.MakeResult(DateTime.Now);
+            item.TimingEvidence = t.Latency.SaveEvidence();
             TypingModeRecords.PreserveHistory(p);
             TypingModeRecords.Record(p, item, t.Level, t.Cycles, t.TimeLimit, -1, t.StartLayout, completed: item.Completed);
             if (!item.IsExam)
@@ -65,7 +66,7 @@ internal sealed partial class PracticeService
             else item.PracticeAttemptId = t.AttemptId;
             p.Results.Add(item);
             if (p.Results.Count > 500) p.Results.RemoveRange(0, p.Results.Count - 500);
-            TypingReviewLedger.Register(p, item, t.AttemptId, t.Title, ReviewMisses(t.Mistakes));
+            TypingReviewLedger.Register(p, item, t.AttemptId, t.Title, ReviewMisses(t.Mistakes), t.Latency.ReviewEvidence());
         })) t.Saved();
     }
 

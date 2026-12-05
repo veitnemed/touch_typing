@@ -1,0 +1,54 @@
+"""Per-key timing survives a draft and creates a review for slow, accurate typing."""
+
+import os
+import time
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from platform_linux import Engine
+
+
+class TypingLatencyIntegration(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=root))
+        self.engine = Engine(verify=True)
+        self.addCleanup(lambda: self.engine.close())
+        self.engine.call("configure", platform="linux", layout="EN")
+        catalog = self.engine.call("typing-save-set", title="Измерение связок", content="abcd " * 90)
+        self.mode = catalog["typing"]["sets"][-1]["id"]
+
+    def test_slow_key_and_pair_without_misses_produce_a_review(self):
+        state = self.engine.call("typing-start", mode=self.mode, layout="EN", seed=11)
+        for _ in range(3):
+            for char in "abcd ":
+                self.assertEqual(state["after"][0], char)
+                time.sleep(0.60 if char == "d" else 0.075)
+                state = self.engine.call("typing-key", text=char, layout="EN")
+        by_key = {row["key"]: row for row in state["keyTimings"]}
+        self.assertGreaterEqual(by_key["d"]["medianMs"], 450)
+        self.assertEqual(by_key["d"]["count"], 3)
+        self.assertTrue(any(row["pair"] == "cd" for row in state["slowPairs"]))
+
+        self.engine.call("typing-suspend", layout="EN")
+        self.engine.close()
+        self.engine = Engine(verify=True)
+        self.engine.call("configure", platform="linux", layout="EN")
+        state = self.engine.call("typing-continue", layout="EN")
+        self.assertEqual(next(row for row in state["keyTimings"] if row["key"] == "d")["count"], 3)
+        while not state["finished"]:
+            state = self.engine.call("typing-key", text=state["after"][0], layout="EN")
+        result = self.engine.call("typing-result", layout="EN")["state"]
+        self.assertEqual(result["errors"], 0)
+        self.assertTrue(result["reviewAvailable"], "slow links merit practice despite perfect accuracy")
+        history = self.engine.call("typing-history-result", sourceId=result["attemptId"], layout="EN")["state"]
+        self.assertTrue(any(row["key"] == "d" for row in history["keyTimings"]))
+        self.assertTrue(any(row["pair"] == "cd" for row in history["slowPairs"]))
+        review = self.engine.call("typing-review-start", sourceId=result["attemptId"], layout="EN")
+        self.assertEqual(review["reviewStage"], 1)
+        self.assertEqual(review["reviewTotalStages"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

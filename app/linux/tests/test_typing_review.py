@@ -70,9 +70,16 @@ class TypingReviewProtocol(unittest.TestCase):
         return state
 
     def review_step(self, state, engine=None):
+        engine = engine or self.eng
+        if state.get("errorPause"):
+            remaining = state["errorPause"]["remainingMs"]
+            if remaining:
+                time.sleep((remaining + 40) / 1000)
+            state = engine.call("typing-state", layout=state["wantedLayout"])
+            self.assertEqual(state["errorPause"]["remainingMs"], 0)
         if state["expectedKind"] == "command":
             return self.physical(state["expectedKeys"])
-        return (engine or self.eng).call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
+        return engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
 
     def test_weighted_scope_all_cycles_exact_counts_restart_and_single_result(self):
         # 1st cycle: ж 20 misses. 2nd: 7 ten and % six misses (full mistakes, not only last fragment).
@@ -191,7 +198,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.eng.call("typing-stop")
         self.assertFalse(self.result()["reviewAvailable"])
 
-    def test_error_bars_and_optional_half_round_after_reopening(self):
+    def test_error_bars_and_full_focus_rounds_after_reopening(self):
         # Four candidates, including a Cyrillic character. Recent difficulty on D
         # must displace an originally more frequent mistake on Б in the focused set.
         source = self.main("aБcD", chars=25, errors={0: 12, 1: 6, 2: 4, 3: 2})
@@ -205,27 +212,38 @@ class TypingReviewProtocol(unittest.TestCase):
         missed = False
         while not state["finished"]:
             if not missed and state["after"][0] == "D":
-                self.eng.call("typing-key", text="?", layout=state["wantedLayout"])
+                state = self.eng.call("typing-key", text="?", layout=state["wantedLayout"])
                 missed = True
             state = self.review_step(state)
         self.assertTrue(missed)
         first = self.result()
         self.assertEqual(first["errorBars"][0]["label"], "100%")
         next_id = first["nextReviewId"]
-        self.assertEqual(first["nextReviewLength"], (total + 1) // 2)
+        self.assertEqual((first["reviewStage"], first["nextReviewLength"]), (1, total))
+        self.assertTrue(first["nextReviewCaption"].startswith("Раунд 2 · "))
         self.assertEqual(self.eng.call("library")["typing"]["reviewDrafts"], [])
         self.reopen()
         archive_id = "review/" + source_id
         self.assertEqual(self.eng.call("typing-history-result", sourceId=archive_id)["state"]["nextReviewId"], next_id)
         state = self.start_review(next_id)
-        self.assertEqual(state["progressTotal"], (total + 1) // 2)
+        self.assertEqual((state["progressTotal"], state["reviewStage"], state["reviewTotalStages"]), (total, 2, 3))
         practiced = set()
         while not state["finished"]:
             practiced.add(state["after"][0])
             state = self.review_step(state)
         self.assertEqual({c.lower() for c in practiced if c != " "}, {"a", "d"})
+        second = self.result()
+        third_id = second["nextReviewId"]
+        self.assertTrue(third_id and second["nextReviewCaption"].startswith("Раунд 3 · "))
+        self.assertEqual((second["nextReviewLength"], second["errorBars"]), (total, []))
+        third = self.start_review(third_id)
+        self.assertEqual((third["progressTotal"], third["reviewStage"], third["reviewTotalStages"]), (total, 3, 3))
+        last_practiced = set()
+        while not third["finished"]:
+            last_practiced.add(third["after"][0])
+            third = self.review_step(third)
+        self.assertTrue({c.lower() for c in last_practiced if c != " "}.issubset({"a", "d"}))
         self.assertIsNone(self.result()["nextReviewId"])
-        self.assertEqual(self.result()["errorBars"], [])
         self.assertIsNone(self.eng.call("typing-history-result", sourceId=archive_id)["state"]["nextReviewId"])
         self.assertEqual(self.eng.call("typing-history-result", sourceId=source_id)["state"]["errorBars"], bars)
         with self.assertRaises(EngineError):
@@ -253,7 +271,7 @@ class TypingReviewProtocol(unittest.TestCase):
         missed = False
         while not state["finished"]:
             if not missed and state["after"][0] == " ":
-                self.eng.call("typing-key", text="ж", layout="RU")
+                state = self.eng.call("typing-key", text="ж", layout="RU")
                 missed = True
             state = self.review_step(state)
         first = self.result()
@@ -495,10 +513,11 @@ class TypingReviewProtocol(unittest.TestCase):
         s = open_captured()
         self.assertEqual((s["sourceMode"], history["sourceMode"]), ("SystemHotkeys", "SystemHotkeys"))
         self.assertEqual((s["requiresSystemCapture"], s["expectedDisplay"]), (True, "⟦Win+Alt+1⟧"))
-        self.assertEqual(self.physical(["LAlt", "1"])["progressDone"], 0)
+        missed_review = self.physical(["LAlt", "1"])
+        self.assertEqual((missed_review["progressDone"], missed_review["errorPause"]["durationMs"]), (0, 2000))
         real = s["expectedKeys"]
         self.assertTrue("LSuper" in real and "1" in real)
-        self.assertEqual(self.physical(real)["progressDone"], 1)
+        self.assertEqual(self.review_step(missed_review)["progressDone"], 1)
         self.eng.call("typing-pause")
         for cmd, args in (("typing-resume", {}), ("typing-review-start", {"sourceId":source})):
             with self.assertRaisesRegex(EngineError, "захват"):
@@ -547,6 +566,10 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertEqual((state["expectedKind"], state["expected"]), ("command", "Ctrl+V"))
         for literal in ("Ctrl+V", *"Ctrl+V"):
             self.assertEqual(self.eng.call("typing-key", text=literal)["progressDone"], 0)
+        wrong = self.physical(["F10"])
+        self.assertEqual((wrong["progressDone"], wrong["errors"], wrong["errorPause"]["durationMs"]), (0, 1, 2000))
+        self.assertEqual(self.physical(["RCtrl", "V"])["progressDone"], 0)
+        time.sleep((wrong["errorPause"]["remainingMs"] + 45) / 1000)
         self.assertEqual(self.physical(["RCtrl", "V"])["progressDone"], 1)
         self.eng.call("typing-suspend")
         self.reopen()
