@@ -1008,7 +1008,9 @@ internal static partial class LiveUiSmoke
         Check(!Exists("TypingContinue"), "an ended ribbon leaves no catalog continuation");
         Check(Exists("TypingCatalog-free") && !Exists("ShortcutGroup"), "ribbon result returns to Typing");
         Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutGroups"); }, "Hotkeys catalog after leaving the ribbon");
         Invoke("ShortcutGroups");
+        Until(delegate { return Visible("ShortcutAdd"); }, "commands tab offers the new command action");
         Invoke("ShortcutAdd");
         Until(delegate { return Visible("ShortcutEditorTitle"); }, "new command editor");
         ((ValuePattern)Find("ShortcutEditorTitle").GetCurrentPattern(ValuePattern.Pattern)).SetValue("Повторить копирование");

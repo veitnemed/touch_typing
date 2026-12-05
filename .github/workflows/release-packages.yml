@@ -7,6 +7,7 @@ on:
     paths:
       - 'app/packages/**'
       - 'app/linux/tests/test_*.py'
+      - 'app/windows/OrdinaryWpfLaunchSmoke.cs'
       - '.github/workflows/release-packages.yml'
   workflow_dispatch:
     inputs:
@@ -183,7 +184,7 @@ jobs:
           # A manual retry can use a corrected test driver against the same tagged executable.
           $driverRoot = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
             Join-Path $env:GITHUB_WORKSPACE 'verifier/app/windows'
-          } else { Split-Path $app }
+          } else { (Resolve-Path './app/windows').ProviderPath }
           if (Test-Path ./app/docs/releases/v2.6.0.md) {
             $engine = Join-Path (Split-Path $app) 'engine/TouchTyping.Engine.exe'
             if ((& $engine --app-update-probe) -ne $version) { throw 'Installed update engine version mismatch' }
