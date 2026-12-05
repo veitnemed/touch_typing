@@ -434,7 +434,6 @@ namespace TouchTypingStudio
 
         private static Button ReferenceButton(Action action, double radius, bool arcade = false)
         {
-            radius = Math.Min(8, radius);
             var b = new Button { HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
             if (action != null) b.Click += delegate { action(); };

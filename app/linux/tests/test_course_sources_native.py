@@ -19,7 +19,7 @@ class CourseSources(JourneyWindow):
         yield from self.chord("Alt+2")
         for lang, size in (("RU", 24), ("EN", 28)):
             yield from self.activate_button(self.typing_catalog_tabs[lang])
-            modes = self.typing_section_modes[lang]
+            modes = [mode for mode in self.typing_section_modes[lang] if self.typing_lessons[mode].get("sourceLessonId")]
             assert len(modes) == size
             for mode in modes:
                 control = self.typing_rows[mode]
@@ -31,7 +31,7 @@ class CourseSources(JourneyWindow):
             link = first.get_next_sibling()
             receipt.unlink(missing_ok=True)
             assert first.grab_focus()
-            yield from self.chord("Tab")
+            yield from self.chord("Shift+Tab")
             assert self.window.get_focus() is link
             yield from self.chord("Enter")
             deadline = time.monotonic() + 5

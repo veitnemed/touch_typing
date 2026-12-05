@@ -13,13 +13,13 @@ internal static class TypingModeRecords
     // Only the course itself can say whether its intended goal was reached.
     // Stamp unfinished runs, too: they may remain in history but cannot be records.
     internal static void Record(StudioProfile profile, TypingResult item, int level, int cycles,
-        int seconds, int round = -1, string layout = null, bool? completed = null, string material = null)
+        int seconds, int round = -1, string layout = null, bool? completed = null, string material = null, bool trueType = false)
     {
         bool eligible = item.Completed && (completed ?? true);
         item.TypingConditions = new TypingRecordConditions
         {
             Level = level, Cycles = cycles, TimerSeconds = seconds, Round = round,
-            Layout = CanonicalLayout(layout), Material = material, Eligible = eligible
+            Layout = CanonicalLayout(layout), Material = material, Eligible = eligible, TrueType = trueType
         };
         if (eligible && Valid(item.Count, item.Errors) && IsMainPractice(item))
             Keep(profile.TypingModeBests, Candidate(item));
@@ -83,7 +83,7 @@ internal static class TypingModeRecords
     private static bool Same(TypingRecordConditions a, TypingRecordConditions b) =>
         a == null || b == null ? a == b :
         a.Level == b.Level && a.Cycles == b.Cycles && a.TimerSeconds == b.TimerSeconds &&
-        a.Round == b.Round && a.Layout == b.Layout && a.Material == b.Material;
+        a.Round == b.Round && a.Layout == b.Layout && a.Material == b.Material && a.TrueType == b.TrueType;
 
     private static void Keep(List<TypingModeBest> records, TypingModeBest candidate)
     {

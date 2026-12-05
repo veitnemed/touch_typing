@@ -51,9 +51,11 @@ internal sealed partial class PracticeService
             string knownLayout = conditions?.Layout ?? result.Language;
             string startLayout = knownLayout is "RU" or "EN" ? knownLayout : layout;
             string detail = examMode ? "Экзамен" : cycles == 0 ? "Без ограничения по объёму" : Difficulty(level);
+            bool trueType = !examMode && conditions?.TrueType == true;
+            if (trueType) detail = "True Type · " + detail;
             if (examMode && !dedicatedExam) title = "Экзамен · " + title;
-            yield return new("typing/" + mode + (examMode ? "/exam" : ""), "typing", title, detail, result.Date,
-                new { mode, level, cycles, infinite = cycles == 0, seconds, round = -1, examMode, layout = startLayout });
+            yield return new("typing/" + mode + (examMode ? "/exam" : trueType ? "/true-type" : ""), "typing", title, detail, result.Date,
+                new { mode, level, cycles, infinite = cycles == 0, seconds, round = -1, examMode, trueType, layout = startLayout });
         }
     }
 

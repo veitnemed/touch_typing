@@ -128,7 +128,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("PracticeResult"); }, "normal final result", 15000);
             Check(Visible("TypingNextReview") && !Visible("TypingStartReview") && !Visible("TypingRepeat"), "Optional half-length round follows the first review");
             CaptureReferenceFrame("review-wpf-04-done");
-            Invoke("TypingHistory");
+            Invoke(Visible("TypingHistory") ? "TypingHistory" : "TypingChoose");
             var archive = Find("TypingHistoryResult_review/" + id);
             ((InvokePattern)archive.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
             Until(delegate { return Visible("PracticeResult"); }, "reopened historical correction");
@@ -141,7 +141,7 @@ internal static partial class LiveUiSmoke
             FollowCorrectionRibbon(0, half, half);
             Until(delegate { return Visible("PracticeResult"); }, "second round completes");
             Check(!Visible("TypingNextReview") && !Visible("TypingRepeat"), "two rounds exhaust this correction");
-            Invoke("TypingHistory");
+            Invoke(Visible("TypingHistory") ? "TypingHistory" : "TypingChoose");
             var original = Find("TypingHistoryResult_" + id);
             ((InvokePattern)original.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
             Until(delegate { return Visible("PracticeResult"); }, "reopened historical source result");

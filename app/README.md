@@ -1,8 +1,10 @@
-# Nabirashka 2.6.2
+# Nabirashka 2.6.3
+
+В карточке урока нажмите True Type для набора с исправлением опечаток. Красные символы можно стереть клавишей Backspace. После первой неисправленной ошибки разрешены ещё десять символов. «Завершить» возвращает к месту запуска урока, F10 показывает результат. В группе «Набираем слова» доступны рассказы и стихи длиной от 600 символов.
 
 **От первых букв до целого рабочего маршрута с клавиатуры.** Наберите абзац, найдите отчёт в загрузках, переименуйте его и откройте в редакторе. В каждом упражнении вы видите результат своих действий прямо на экране.
 
-**[Сборка для Windows](packages/touch-typing-v2.6.2-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v2.6.2-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+**[Сборка для Windows](packages/touch-typing-v2.6.3-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v2.6.3-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 ![Карточки курса печати](docs/screenshots/nabirashka-windows-course.png)
 
@@ -127,8 +129,8 @@
 
 ## Установка
 
-- **Windows x64.** Распакуйте [архив для Windows](packages/touch-typing-v2.6.2-windows-x64.zip) целиком и откройте `Nabirashka-2.6.2.exe`. [Инструкция для Windows](windows/README.md).
-- **Ubuntu / Linux x64.** Распакуйте [архив для Linux](packages/touch-typing-v2.6.2-linux-x64.tar.gz) и запустите из его папки `./install.sh`. В меню приложений появится **«Nabirashka — Linux»**. Для запуска из распакованной папки откройте `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo. Среда .NET входит в архив. [Инструкция для Linux](linux/README.md).
+- **Windows x64.** Распакуйте [архив для Windows](packages/touch-typing-v2.6.3-windows-x64.zip) целиком и откройте `Nabirashka-2.6.3.exe`. [Инструкция для Windows](windows/README.md).
+- **Ubuntu / Linux x64.** Распакуйте [архив для Linux](packages/touch-typing-v2.6.3-linux-x64.tar.gz) и запустите из его папки `./install.sh`. В меню приложений появится **«Nabirashka — Linux»**. Для запуска из распакованной папки откройте `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo. Среда .NET входит в архив. [Инструкция для Linux](linux/README.md).
 
 Устанавливайте сборку **для системы на компьютере**. Какой рабочий стол тренировать, выберете уже внутри Live. Прогресс хранится локально в профиле пользователя, отдельно от распакованной папки.
 

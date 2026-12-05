@@ -39,6 +39,12 @@ def main():
                         legacy_in_ubuntu = old & {m["id"] for m in ubuntu["missions"]
                                                   if m["app"] == "terminal" and m["level"] == level}
                     assert old <= expected | legacy_in_ubuntu, (desktop, app, level, sorted(old - expected - legacy_in_ubuntu))
+                    # Recorded routines have their own launch option and lap counter.
+                    # They remain selectable while the main card rotates through its course.
+                    recorded = {m["id"] for m in catalog["recordedMissions"] if m["app"] == app and m["level"] == level}
+                    assert recorded <= expected
+                    expected -= recorded
+                    curated -= recorded
                     s = begin(engine, app, level, desktop, actionLimit=0, seconds=0, adaptiveGuide=True)
                     if app == "terminal":
                         # Cross-level native tasks plus four historical Bash projects per
@@ -53,6 +59,7 @@ def main():
                             break
                         before = s["solved"]
                         mission, length = s["mission"], s["scenarioLength"]
+                        assert mission not in recorded, (desktop, app, level, mission)
                         for i in range(length):
                             assert s["mission"] == mission and s["scenarioCompletedGoals"] == i, (
                                 desktop, app, level, mission, length, i, s["scenarioCompletedGoals"])

@@ -110,7 +110,9 @@ class NativeMixed(TypingCycles):
             yield from self.os_layout("RU" if layout == "EN" else "EN")
         # Find the real card via the keyboard chain, then use an actual activation
         # (Space or native mouse) rather than invoking its application handler.
-        for _ in range(65):
+        modes = self.typing_section_modes["free"]
+        tab_stops = len(modes) + sum(mode in self.true_type_buttons for mode in modes) + 20
+        for _ in range(tab_stops):
             if self.window.get_focus() is b:
                 break
             yield from self.chord("Tab")

@@ -199,8 +199,8 @@ class ExamWindow(JourneyWindow):
         assert self.state["bilingual"] and self.typing_layout_hint.get_mapped()
         yield from self.chord("Esc")
         yield from self.activate_button(self.practice_finish)
-        assert "Экзамен прерван" in labels(self.page)
-        yield from self.chord("Esc")
+        assert self.workout is None and self.result_kind is None and self.typing_section == "exams"
+        assert self.window.get_focus() is self.typing_rows["exam:mixed-note"]
         assert self.typing_exams["exam:mixed-note"]["attempts"] == 0
         print("PASS keyboard-only Live and typing exams, pass boundary, pause, feedback, replay catalog and early exit.")
 

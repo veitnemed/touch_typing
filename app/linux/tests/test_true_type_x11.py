@@ -1,0 +1,163 @@
+"""Drive a True Type lesson, correction and return through the ordinary GTK window."""
+import os
+import subprocess
+
+from test_typing_mixed_native import DEV, NativeMixed, out, ptr, x, xkb_group
+from test_typing_visuals_x11 import Picture
+
+
+class TrueTypeWindow(NativeMixed):
+    def __init__(self):
+        super().__init__()
+        if os.environ.get("NABIRASHKA_GALLERY") == "1":
+            self.window_size = (1440, 900)
+
+    def activate_button(self, button):
+        assert button.grab_focus()
+        yield from self.chord("Enter")
+
+    def header_layout(self):
+        sections = self.typing_catalog_tabs["course"].get_parent()
+        language = self.course_languages
+        bounds = []
+        for control in (sections, language):
+            ok, rect = control.compute_bounds(self.typing_prep)
+            assert ok
+            bounds.append(rect)
+        section, lang = bounds
+        assert lang.get_y() >= section.get_y() + section.get_height()
+        center = lambda r: r.get_x() + r.get_width() / 2
+        assert abs(center(section) - center(lang)) < 2
+        assert abs(center(lang) - self.typing_prep.get_width() / 2) < 2
+
+    def exercise(self):
+        self.focus_window()
+        yield from self.os_layout("RU")
+        yield from self.chord("Alt+2")
+        yield from self.activate_button(self.typing_catalog_tabs["RU"])
+        self.header_layout()
+        modes = set(self.typing_indexes) - self.COMMAND_MODES - set(self.typing_exams)
+        assert modes == set(self.true_type_buttons)
+        yield from self.landmark("263-course")
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
+        mode = "WordsRU"
+        yield from self.activate_button(self.true_type_buttons[mode])
+        assert self.workout == "typing" and self.state["trueType"] and not self.state["isExam"]
+        assert not self.typing_pause_menu.get_visible()
+        yield from self.landmark("263-true-idle")
+        for _ in range(3):
+            yield from self.chord(self.state["key"])
+        wrong = "Q" if self.state["key"] != "Q" else "W"
+        yield from self.chord(wrong)
+        assert self.state["trueTypeInput"] != self.state["trueTypeTarget"]
+        assert self.typing_text.typed_tail == self.state["trueTypeInput"]
+        assert not self.paused and not self.state["errorPause"]
+        yield from self.chord(self.state["key"])
+        yield from self.landmark("263-true-miss")
+        image_path = out / "263-red-glyph.png"
+        self.capture_widget_png(image_path, self.typing_text)
+        image = Picture(image_path)
+        error_pixels = (rgb for rgb in image.region(0, 0, image.width // 3, image.height)
+                        if rgb[0] > 120 and rgb[0] - rgb[1] > 80 and rgb[0] - rgb[2] > 65)
+        assert sum(1 for _ in error_pixels) >= 15, "missing red input glyph before the cursor"
+        for _ in range(9):
+            yield from self.chord(self.state["key"])
+        tail = self.state["trueTypeInput"]
+        assert len(tail) == 11 and self.state["trueTypeBlocked"]
+        assert self.typing_text.blocked and "Backspace" in self.typing_detail.get_label()
+        yield from self.chord(wrong)
+        assert self.state["trueTypeInput"] == tail
+        for _ in range(11):
+            yield from self.chord("Backspace")
+        assert not self.state["trueTypeInput"] and not self.state["trueTypeBlocked"]
+        for _ in range(3):
+            yield from self.chord(self.state["key"])
+        yield from self.landmark("263-true-corrected")
+
+        yield from self.chord("Esc")
+        assert self.paused
+        yield from self.activate_button(self.practice_finish)
+        assert self.mode == "typing" and not self.workout and not self.result_kind
+        assert self.typing_section == "free" and self.window.get_focus() is self.true_type_buttons[mode]
+        yield from self.chord("Enter")
+        yield from self.chord(self.state["key"])
+        yield from self.chord("F10")
+        assert self.result_kind == "typing"
+        yield from self.activate_button(self.result_again)
+        assert self.workout == "typing" and self.state["trueType"] and self.state["progressDone"] == 0
+        yield from self.click_card(self.finish_button)
+        assert self.mode == "typing" and not self.workout and not self.result_kind
+        assert self.window.get_focus() is self.true_type_buttons[mode]
+        # Completed lessons enter replay history. A deliberately short attempt
+        # only has a result in the archive.
+        yield from self.os_layout("EN")
+        yield from self.activate_button(self.true_type_buttons["WordsEN"])
+        yield from self.type_words(self.state["progressTotal"])
+        assert self.result_kind == "typing"
+        yield from self.chord("Alt+5")
+        activity = next(a for a in self.call("practice-history") if a["launch"].get("trueType"))
+        yield from self.activate_button(self.history_cards[activity["id"]])
+        assert self.workout and self.state["trueType"]
+        yield from self.click_card(self.finish_button)
+        assert self.mode == "history" and self.window.get_focus() is self.history_cards[activity["id"]]
+        # All six long-form cards launch both input styles. Each F10
+        # summary's primary action restores the selected card or its chip.
+        yield from self.chord("Alt+2")
+        yield from self.activate_button(self.typing_catalog_tabs["course"])
+        for lang in ("RU", "EN"):
+            yield from self.os_layout(lang)
+            yield from self.activate_button(self.typing_catalog_tabs[lang])
+            for tier in ("words", "sentences", "marks"):
+                lesson = "lesson:reading-" + lang.lower() + "-" + tier
+                for editable in (False, True):
+                    cards = self.true_type_buttons if editable else self.typing_rows
+                    yield from self.activate_button(cards[lesson])
+                    assert self.state["progressTotal"] >= 600 and self.state["trueType"] == editable
+                    assert self.state["source"] and self.state["wantedLayout"] == lang
+                    if lang == "RU" and tier == "sentences" and editable:
+                        if not self.guide.board.get_mapped():
+                            yield from self.chord("F4")
+                        yield from self.landmark("263-reading-lesson")
+                    yield from self.chord("F10")
+                    assert self.result_kind == "typing" and self.window.get_focus() is self.result_default
+                    yield from self.chord("Enter")
+                    cards = self.true_type_buttons if editable else self.typing_rows
+                    assert self.typing_section == lang and self.window.get_focus() is cards[lesson]
+                if tier == "sentences":
+                    yield from self.landmark("263-reading-shelf-" + lang.lower())
+
+        # A third XKB group has no RU / EN mapping. Backspace still edits
+        # the pending text without recording an unsupported character.
+        yield from self.chord("Alt+2")
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
+        yield from self.activate_button(self.true_type_buttons["Bilingual"])
+        yield from self.chord("1")
+        assert self.state["trueTypeInput"] == "1"
+        assert x.XkbLockGroup(ptr, DEV, 2)
+        x.XSync(ptr, False)
+        assert xkb_group() == 2
+        yield from self.chord("Backspace")
+        assert self.bilingual_input_layout is None and self.state["trueTypeInput"] == ""
+        yield from self.os_layout("EN")
+        yield from self.click_card(self.finish_button)
+
+        # Enter a saved text through the editor, then return to the same set.
+        catalog = self.call("typing-save-set", title="Новый текст", content="one small boat")
+        selected = catalog["typing"]["sets"][-1]["id"]
+        self.navigate("editor", editor_section="text")
+        index = next(i for i, item in enumerate(self.text_sets) if item and item["id"] == selected)
+        self.text_choice.set_selected(index)
+        yield from self.activate_button(self.start_text_button)
+        assert self.workout == "typing" and self.state["mode"] == selected
+        yield from self.click_card(self.finish_button)
+        assert self.mode == "editor" and "set:" + self.set_id == selected
+        assert self.window.get_focus() is self.start_text_button
+        print("PASS centered two-row controls, True Type cards, real red glyph, bounded input, editing, retry and finish origins",
+              flush=True)
+
+
+if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru,gr", "-option", ""], check=True)
+    app = TrueTypeWindow()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

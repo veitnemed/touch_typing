@@ -49,7 +49,7 @@ internal sealed class ClassicTypingPlan
         Attempt = new TypingAttempt(cycles[0][0], null);
     }
 
-    internal static ClassicTypingPlan Build(int count, Random random, Func<string> next)
+    internal static ClassicTypingPlan Build(int count, Random random, Func<string> next, bool joinFragments = false)
     {
         // Select complete material where possible. Do not drop the unconsumed tail
         // of a long custom passage when the cycle boundary falls inside it.
@@ -94,19 +94,19 @@ internal sealed class ClassicTypingPlan
                 if (last.Length == 1) chunks.RemoveAt(chunks.Count - 1);
                 else chunks[^1] = last[..^1];
             }
-            material[c] = chunks.ToArray();
+            material[c] = joinFragments ? [string.Concat(chunks)] : chunks.ToArray();
         }
         return new ClassicTypingPlan(material);
     }
 
-    internal bool Enter(char input, Layout preferred)
+    internal bool Enter(char input, Layout preferred, bool trueType = false)
     {
         if (Finished || !Attempt.Running) return false;
         var expected = Attempt.Expected;
         var wanted = CodeText.Language(expected);
         var hint = TypingKeyboard.Hint(expected, wanted == Layout.Neutral ? preferred : wanted);
         int errors = Attempt.Errors;
-        bool accepted = Attempt.Enter(input, TrainingProgress.Locale(hint?.Layout ?? preferred));
+        bool accepted = Attempt.Enter(input, TrainingProgress.Locale(hint?.Layout ?? preferred), trueType);
         if (Attempt.Errors > errors) mistakes[expected] = mistakes.GetValueOrDefault(expected) + 1;
         if (Attempt.Finished && !Finished)
         {
@@ -178,4 +178,4 @@ internal sealed class ClassicTypingPlan
 internal sealed record ClassicPlanCheckpoint(string[][] Cycles, TypingDraft[] Attempts);
 internal sealed record ClassicRunCheckpoint(string Format, string Id, string Mode, string Title, string Source,
     int Level, int Round, int TimeLimit, string Kind, int Cycle, int Cycles, int Done, int Total,
-    ClassicPlanCheckpoint Plan, string RecordMaterial = null, int? GeneratedRoundLength = null, long ErrorPauseUntil = 0);
+    ClassicPlanCheckpoint Plan, string RecordMaterial = null, int? GeneratedRoundLength = null, long ErrorPauseUntil = 0, bool TrueType = false, string PendingInput = null, string RecordLayout = null);

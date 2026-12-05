@@ -404,7 +404,15 @@ namespace TouchTypingStudio
         public int Errors { get; private set; }
         public bool Running { get { return clock.IsRunning; } }
         public bool Finished { get { return Position == Target.Length; } }
-        public char Expected { get { return Finished ? '\0' : Target[Position]; } }
+        // Only the confirmed prefix contributes to progress. An uncorrected suffix
+        // moves the caret without earning completion or committing a bad character.
+        internal const int TrueTypeLookahead = 10;
+        public string PendingInput { get; private set; }
+        internal int MeasuredLength { get { return mistakes.Count == 0 ? Position : Math.Max(Position, mistakes.Keys.Max() + 1); } }
+        public int Cursor { get { return Position + PendingInput.Length; } }
+        public bool CorrectionRequired { get { return PendingInput.Length > 0 &&
+            (PendingInput.Length > TrueTypeLookahead || Cursor == Target.Length || Target[Cursor] == CodeText.Erase); } }
+        public char Expected { get { return Cursor == Target.Length ? '\0' : Target[Cursor]; } }
         public bool HasRepairs { get { return editedText != null; } }
         public string Written { get { return editedText == null ? Target.Substring(0, Position) : editedText.ToString(); } }
         public char LastWritten { get { return editedText == null || editedText.Length == 0 ? '\0' : editedText[editedText.Length - 1]; } }
@@ -416,6 +424,7 @@ namespace TouchTypingStudio
         public TypingAttempt(string target, TypingDraft draft, bool allowCompletedDraft = false)
         {
             Target = target;
+            PendingInput = "";
             if (target.IndexOf(CodeText.Erase) >= 0) editedText = new StringBuilder();
             if (draft == null || draft.Target != target || draft.Position < 0 || draft.Position > target.Length ||
                 (!allowCompletedDraft && draft.Position == target.Length)) return;
@@ -428,7 +437,8 @@ namespace TouchTypingStudio
             foreach (var error in draft.Mistakes)
                 if (error.Position >= 0 && error.Position < Target.Length) mistakes[error.Position] = error.Count;
             foreach (var stroke in draft.Strokes)
-                if (stroke.Position >= 0 && stroke.Position <= Position) strokes[stroke.Position] = stroke;
+                if (stroke.Position >= 0 && (stroke.Position <= Position || mistakes.ContainsKey(stroke.Position)))
+                    strokes[stroke.Position] = stroke;
         }
 
         public void Start()
@@ -441,11 +451,29 @@ namespace TouchTypingStudio
         public void Pause() { clock.Stop(); }
         public void ShowGuidance() { HintsUsed = true; }
 
-        public bool Enter(char value, string locale = null)
+        public bool Enter(char value, string locale = null, bool trueType = false)
         {
             if (!Running || Finished) return false;
             if (value == CodeText.Erase) return false;
+            if (trueType && value == '\b' && (PendingInput.Length > 0 || Expected != CodeText.Erase))
+            {
+                if (PendingInput.Length > 0) PendingInput = PendingInput.Substring(0, PendingInput.Length - 1);
+                else if (Position > 0)
+                {
+                    Position--;
+                    strokes.Remove(Position);
+                    if (editedText != null) { editedText.Clear(); AppendThrough(0, Position); }
+                }
+                return true;
+            }
+            if (CorrectionRequired) return false;
             int count = MatchingUnits(value);
+            if (PendingInput.Length > 0 && count > 0)
+            {
+                if (PendingInput.Length + count > TrueTypeLookahead + 1) return false;
+                PendingInput += Target.Substring(Cursor, count);
+                return true;
+            }
             int elapsed = (int)(Seconds * 1000);
             if (count > 0)
             {
@@ -460,12 +488,24 @@ namespace TouchTypingStudio
                 if (Finished) Pause();
                 return true;
             }
+            int at = Cursor;
+            if (trueType) PendingInput += value;
             Errors++;
-            if (!strokes.ContainsKey(Position)) strokes[Position] = new Stroke { Position = Position, Locale = locale };
+            if (!strokes.ContainsKey(at)) strokes[at] = new Stroke { Position = at, Locale = locale };
             int times;
-            mistakes.TryGetValue(Position, out times);
-            mistakes[Position] = times + 1;
+            mistakes.TryGetValue(at, out times);
+            mistakes[at] = times + 1;
             return false;
+        }
+
+        internal bool RestorePendingInput(string pending)
+        {
+            if (string.IsNullOrEmpty(pending)) return true;
+            if (pending.Length > TrueTypeLookahead + 1 || pending.Length > Target.Length - Position ||
+                pending[0] == Target[Position] || pending.Any(c => c == CodeText.Erase || char.IsSurrogate(c) ||
+                    char.IsControl(c) && c != '\n' && c != '\t')) return false;
+            PendingInput = pending;
+            return true;
         }
 
         public Stroke StrokeAt(int position)
@@ -505,9 +545,9 @@ namespace TouchTypingStudio
 
         public bool CanIndent()
         {
-            if (Position + 4 > Target.Length || string.CompareOrdinal(Target, Position, "    ", 0, 4) != 0)
+            if (Cursor + 4 > Target.Length || string.CompareOrdinal(Target, Cursor, "    ", 0, 4) != 0)
                 return false;
-            for (int i = Position - 1; i >= 0 && Target[i] != '\n'; i--)
+            for (int i = Cursor - 1; i >= 0 && Target[i] != '\n'; i--)
                 if (Target[i] != ' ') return false;
             return true;
         }

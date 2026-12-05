@@ -148,6 +148,14 @@ internal sealed partial class MixedTypingRun
         => new(mode, title, units.FirstOrDefault()?.Layout, 0, 0, false, [units], null, position, errors, activeSeconds,
             mistakes, attemptId, errorPause);
 
+    internal static bool IsTextMode(string mode) => mode is "Digits" or "TopRow" or "WordsDigits";
+
+    internal static string GenerateText(string mode, string layout, int level, Random random)
+    {
+        if (!IsTextMode(mode)) throw new ArgumentException("Для этого упражнения нужны физические сочетания.");
+        return string.Concat(Generate(mode, layout, level, random, "alt").Select(atom => atom.Value)).TrimEnd();
+    }
+
     private static List<TypingAtom> Generate(string mode, string firstLayout, int level, Random random, string actualRightAltMode)
     {
         int goal = random.Next(350, 551);

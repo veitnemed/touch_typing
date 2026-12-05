@@ -239,7 +239,7 @@ internal static class AppUpdateTests
     private static async Task VerifyPackage(string archive, string number, string sandbox)
     {
         Version version = AppUpdate.VersionNumber(number);
-        string[] installedVersions = new[] { "2.6.0", "2.6.1" }
+        string[] installedVersions = new[] { "2.6.0", "2.6.1", "2.6.2" }
             .Where(item => AppUpdate.VersionNumber(item) < version).ToArray();
         if (installedVersions.Length == 0) installedVersions = ["0.0.0"];
         string previous = installedVersions[0];

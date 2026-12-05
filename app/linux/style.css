@@ -1561,10 +1561,10 @@ window.arcade-window.reference-light .reference-header {
 .arcade-window .typing-catalog { padding: 14px 20px 24px; }
 .arcade-window .typing-catalog .reference-hero-title { font-size: 34px; }
 .arcade-window .typing-section-tabs {
-  background: @arcade_panel; border-color: @arcade_edge; border-radius: 3px; padding: 3px;
+  background: @arcade_panel; border-color: @arcade_edge; border-radius: 22px; padding: 3px;
 }
 .arcade-window .typing-section-tabs button.typing-section-tab {
-  color: @arcade_dim; min-height: 30px; border-radius: 2px; padding: 4px 11px;
+  color: @arcade_dim; min-height: 30px; border-radius: 18px; padding: 4px 14px;
 }
 .arcade-window .typing-section-tabs button.typing-section-tab.selected {
   color: #09241e; background: @arcade_aqua;
@@ -1762,7 +1762,7 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window .lesson-page button.training-card.exam-tile,
 .arcade-window .preset-card.training-card {
   min-height: 100px; padding: 14px; border: 1px solid @arcade_edge;
-  border-radius: 5px; background: @arcade_panel; color: @arcade_text; box-shadow: none;
+  border-radius: 11px; background: @arcade_panel; color: @arcade_text; box-shadow: none;
 }
 .arcade-window .training-card-title {
   color: @arcade_text; font-family: Roboto, sans-serif; font-size: 15px; font-weight: 700;
@@ -1947,3 +1947,18 @@ window.arcade-window:not(.reference-light) popover listview row:selected {
 .result-error-bars { padding: 10px 12px; border: 1px solid @graph_edge; border-radius: 9px; }
 .result-error-heading, .result-error-share { font-weight: bold; }
 .result-error-fill { background: @graph_accent; border-radius: 4px 4px 0 0; }
+
+.arcade-window .lesson-page button.true-type-choice {
+  min-height: 21px; min-width: 0; margin: 0 8px 7px 0; padding: 1px 8px;
+  border: 1px solid #485466; border-radius: 10px; background: #222b38;
+  color: #e5e9f1; font: 500 11px Roboto, sans-serif;
+}
+.arcade-window .lesson-page button.true-type-choice:hover { background: #39465b; }
+.arcade-window.reference-light .lesson-page button.true-type-choice {
+  color: #414e61; background: #f0f3f7; border-color: #bcc7d4;
+}
+.arcade-window.reference-light .lesson-page button.true-type-choice:hover { background: #dce5ef; }
+.arcade-window .lesson-page button.true-type-choice:focus-visible { outline: 2px solid @arcade_aqua; }
+.arcade-window.reference-light .lesson-page button.true-type-choice:focus-visible { outline-color: @arcade_day_aqua; }
+
+.arcade-window .lesson-page.engaged .typing-session .lesson-guide { padding-top: 6px; }

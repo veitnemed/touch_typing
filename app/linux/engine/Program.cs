@@ -413,7 +413,7 @@ internal sealed partial class PracticeService
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
                     Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),
-                    ErrorPauseSetting(message));
+                    ErrorPauseSetting(message), Flag(message, "trueType"));
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":

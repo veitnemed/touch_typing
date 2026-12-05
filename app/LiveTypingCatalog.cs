@@ -53,14 +53,6 @@ namespace TouchTypingStudio
             if (labDesktop != null) labDesktop.InvalidateVisual();
         }
 
-        private void RememberTypingSection()
-        {
-            var lesson = library.D("typing").Items("lessons").FirstOrDefault(item =>
-                item.S("id") == selectedTyping && item.S("group").Length > 0);
-            typingCatalogSection = lesson == null ? "free" : "lessons";
-            if (lesson != null) typingCourseLanguage = lesson.S("language");
-        }
-
         private FrameworkElement BuildTypingCatalog(Data[] course, Dictionary<string, Option> options,
             Option[] freeOptions, FrameworkElement practiceOptions)
         {
@@ -76,10 +68,13 @@ namespace TouchTypingStudio
             var title = TerminalHeading(TypingPage);
             title.Margin = new Thickness(0, 0, 0, 12);
             catalog.Children.Add(title);
-            var filters = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            var filters = Stack();
+            filters.HorizontalAlignment = HorizontalAlignment.Center;
             var sectionGroup = FilterGroup(sections);
             var languageGroup = FilterGroup(languages);
-            languageGroup.Margin = new Thickness(12, 0, 0, 0);
+            sectionGroup.CornerRadius = new CornerRadius(14);
+            sectionGroup.HorizontalAlignment = languageGroup.HorizontalAlignment = HorizontalAlignment.Center;
+            languageGroup.Margin = new Thickness(0, 7, 0, 0);
             languageGroup.CornerRadius = new CornerRadius(19);
             AutomationProperties.SetName(languageGroup, "Раскладка курса печати");
             filters.Children.Add(sectionGroup);
@@ -242,6 +237,36 @@ namespace TouchTypingStudio
             return heading;
         }
 
+        private Grid TypingCardWithMode(Button card, Option option)
+        {
+            var tile = new Grid();
+            tile.Children.Add(card);
+            if (IsShortcutTypingMode(option.Value)) return tile;
+            // Keep the secondary action outside the main button for independent mouse and keyboard activation.
+            var mode = ReferenceButton(delegate {
+                typingSelect.SelectedItem = option;
+                StartTyping(true);
+            }, 10);
+            mode.Content = "True Type";
+            mode.FontFamily = LiveUiFont.Sans;
+            mode.FontSize = 11;
+            mode.Background = ReferenceField;
+            mode.Foreground = ReferenceText;
+            mode.BorderBrush = ReferenceEdge;
+            mode.BorderThickness = new Thickness(1);
+            mode.Margin = new Thickness(0, 0, 9, 8);
+            mode.Padding = new Thickness(7, 2, 7, 2);
+            mode.MinHeight = 24;
+            mode.HorizontalAlignment = HorizontalAlignment.Right;
+            mode.VerticalAlignment = VerticalAlignment.Bottom;
+            mode.ToolTip = "Печатайте дальше после ошибки. Исправляйте символы клавишей Backspace.";
+            AutomationProperties.SetAutomationId(mode, "TypingTrueType-" + option.Value);
+            AutomationProperties.SetName(mode, "True Type · " + option.Caption);
+            AutomationProperties.SetHelpText(mode, (string)mode.ToolTip);
+            tile.Children.Add(mode);
+            return tile;
+        }
+
         private FrameworkElement BuildCourseCard(Data lesson, Option option)
         {
             string name = lesson.S("title");
@@ -258,7 +283,7 @@ namespace TouchTypingStudio
             var row = new TypingRow { Button = card, Mode = option.Value, Name = name,
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
-            var body = new Grid();
+            var body = new Grid { Margin = new Thickness(0, 0, 0, 20) };
             body.RowDefinitions.Add(new RowDefinition());
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var groups = lesson.Items("keyGroups").ToArray();
@@ -304,8 +329,9 @@ namespace TouchTypingStudio
             Grid.SetRow(metrics, 1);
             body.Children.Add(metrics);
             card.Content = body;
+            var tile = TypingCardWithMode(card, option);
             int sourceId = lesson.I("sourceLessonId");
-            if (sourceId <= 0) return card;
+            if (sourceId <= 0) return tile;
             string url = "https://stamina-online.com/ru/workout/lesson/" + sourceId.ToString(CultureInfo.InvariantCulture);
             var original = ReferenceButton(delegate
             {
@@ -328,9 +354,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(original, "Оригинал урока «" + name + "» в Stamina. Открыть в браузере");
             AutomationProperties.SetHelpText(original, url);
             AutomationProperties.SetAutomationId(original, "TypingOriginal-" + option.Value);
-            var tile = new Grid();
-            tile.Children.Add(card);
-            tile.Children.Add(original);
+            tile.Children.Insert(1, original);
             return tile;
         }
 

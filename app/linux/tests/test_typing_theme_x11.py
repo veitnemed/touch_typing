@@ -67,7 +67,7 @@ class TypingTheme(NativeMixed):
         yield from self.chord("F10")
         assert self.result_kind == "typing"
         self.theme(True)
-        yield from self.option(self.result_default)
+        yield from self.option(self.result_again)
         assert self.workout == "typing" and self.state["progressDone"] == 0
         self.phase("RU")
         yield from self.dismiss_workout()

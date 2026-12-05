@@ -84,7 +84,7 @@ namespace TouchTypingStudio
                 case "typing":
                     int volume = launch.B("infinite") ? 5 : Math.Max(0, Math.Min(4, launch.I("cycles", 1) - 1));
                     StartTypingAttempt(launch.S("mode"), launch.I("level"), volume, launch.I("seconds"), exam,
-                        launch.I("round", -1), launch.S("layout"), typingAttemptLanguage);
+                        launch.I("round", -1), launch.S("layout"), typingAttemptLanguage, launch.B("trueType"));
                     break;
                 case "shortcuts":
                     if (launch.S("preset").Length != 0)

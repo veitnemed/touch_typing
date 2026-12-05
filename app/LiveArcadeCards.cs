@@ -21,7 +21,7 @@ namespace TouchTypingStudio
 
         private static Button ArcadeCard(Action action, bool selected = false)
         {
-            var card = ReferenceButton(action, 8);
+            var card = ReferenceButton(action, 11);
             card.Padding = new Thickness(16, 14, 16, 14);
             card.MinHeight = 108;
             card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -34,7 +34,7 @@ namespace TouchTypingStudio
 
         private static Border ArcadeCardPanel(UIElement body)
         {
-            return new Border { Child = body, CornerRadius = new CornerRadius(8), Background = ReferencePanel, BorderBrush = ReferenceEdge,
+            return new Border { Child = body, CornerRadius = new CornerRadius(11), Background = ReferencePanel, BorderBrush = ReferenceEdge,
                 BorderThickness = new Thickness(1), Padding = new Thickness(14, 12, 14, 12), MinHeight = 108 };
         }
 

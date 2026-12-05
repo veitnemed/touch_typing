@@ -167,9 +167,9 @@ namespace TouchTypingStudio
             practicePause = new Grid { Background = PauseWash };
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
-            string back = InHistoryReplay ? "К занятиям" : "В каталог";
+            string back = practiceCatalog == HistoryPage ? "К занятиям" : "В каталог";
             practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
-            practiceFinish = PauseAction("Завершить", FinishSession, "PracticePauseFinish");
+            practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
             practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", back.ToLowerInvariant(),
                 practiceResume, null, null, practiceBack, practiceFinish));
             practiceSurface.Children.Add(practicePause);

@@ -290,11 +290,16 @@ namespace TouchTypingStudio
                 sample.Errors += errors;
                 if (correct > 0 && ms > 0) { sample.Intervals++; sample.Milliseconds += ms; }
             };
-            for (int i = 0; i <= attempt.Position && i < attempt.Target.Length; i++)
+            int measured = attempt.MeasuredLength;
+            for (int i = 0; i < measured; i++)
             {
                 Stroke stroke = attempt.StrokeAt(i);
                 int correct = i < attempt.Position ? 1 : 0, errors = attempt.ErrorsAt(i);
-                if (correct == 0 && errors == 0) break;
+                if (correct == 0 && errors == 0)
+                {
+                    prior = null;
+                    continue;
+                }
                 string symbol = attempt.Target[i].ToString();
                 string locale = stroke == null || string.IsNullOrEmpty(stroke.Locale)
                     ? Locale(CodeText.Language(attempt.Target[i])) : stroke.Locale;

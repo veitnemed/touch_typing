@@ -10,16 +10,11 @@ namespace TouchTypingStudio
 {
     internal sealed class SceneWallpaper : FrameworkElement
     {
-        private static readonly BitmapSource Left = Load("lesson-desk-left");
-        private static readonly BitmapSource Rail = Load("lesson-desk-rail");
-        private static readonly BitmapSource Right = Load("lesson-desk-right");
         private static readonly Int32Rect SteamArea = new Int32Rect(137, 0, 27, 37);
         private static readonly Int32Rect ChirpArea = new Int32Rect(224, 18, 30, 39);
-        private static readonly Color DayPaper = Color.FromRgb(245, 247, 252);
-        private static readonly Brush DayBackdrop = new SolidColorBrush(DayPaper);
-        private static readonly DeskArtwork NightDesk = new DeskArtwork(Left, Rail, Right);
-        private static readonly Lazy<DeskArtwork> DayDesk = new Lazy<DeskArtwork>(() =>
-            new DeskArtwork(ToDaylight(Left), ToDaylight(Rail), ToDaylight(Right)));
+        private static readonly Brush DayBackdrop = new SolidColorBrush(Color.FromRgb(245, 247, 252));
+        private static readonly DeskArtwork NightDesk = new DeskArtwork("lesson-desk");
+        private static readonly DeskArtwork DayDesk = new DeskArtwork("lesson-day");
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private bool lesson, motion;
         private int frame;
@@ -29,35 +24,14 @@ namespace TouchTypingStudio
         {
             internal readonly BitmapSource Left, Rail, Right, Steam, Chirp;
 
-            internal DeskArtwork(BitmapSource left, BitmapSource rail, BitmapSource right)
+            internal DeskArtwork(string prefix)
             {
-                Left = left;
-                Rail = rail;
-                Right = right;
-                Steam = Crop(right, SteamArea);
-                Chirp = Crop(left, ChirpArea);
+                Left = Load(prefix + "-left");
+                Rail = Load(prefix + "-rail");
+                Right = Load(prefix + "-right");
+                Steam = Crop(Right, SteamArea);
+                Chirp = Crop(Left, ChirpArea);
             }
-        }
-
-        private static BitmapSource ToDaylight(BitmapSource image)
-        {
-            if (image == null) return null;
-            var source = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
-            int stride = source.PixelWidth * 4;
-            var pixels = new byte[stride * source.PixelHeight];
-            source.CopyPixels(pixels, stride, 0);
-            // Same difference blend as GTK. Black blends into the paper; the
-            // painted details become saturated daylight colors at their old coordinates.
-            for (int i = 0; i < pixels.Length; i += 4)
-            {
-                pixels[i] = (byte)Math.Abs(DayPaper.B - pixels[i]);
-                pixels[i + 1] = (byte)Math.Abs(DayPaper.G - pixels[i + 1]);
-                pixels[i + 2] = (byte)Math.Abs(DayPaper.R - pixels[i + 2]);
-            }
-            var daylight = BitmapSource.Create(source.PixelWidth, source.PixelHeight, source.DpiX, source.DpiY,
-                PixelFormats.Bgra32, null, pixels, stride);
-            daylight.Freeze();
-            return daylight;
         }
 
         private static BitmapSource Crop(BitmapSource image, Int32Rect area)
@@ -149,7 +123,7 @@ namespace TouchTypingStudio
             var day = LivePalette.IsLight;
             var background = day ? DayBackdrop : Brushes.Black;
             dc.DrawRectangle(background, null, view);
-            var desk = day ? DayDesk.Value : NightDesk;
+            var desk = day ? DayDesk : NightDesk;
             if (desk.Left == null || desk.Rail == null || desk.Right == null || view.Width <= 0 || view.Height <= 0) return;
 
             var referenceWidth = desk.Left.PixelWidth + desk.Rail.PixelWidth + desk.Right.PixelWidth;
@@ -163,7 +137,6 @@ namespace TouchTypingStudio
             dc.DrawImage(desk.Rail, new Rect(leftWidth, view.Bottom - railHeight, view.Width - leftWidth - rightWidth, railHeight));
             dc.DrawImage(desk.Right, new Rect(view.Right - rightWidth, view.Bottom - rightHeight, rightWidth, rightHeight));
             if (!timer.IsEnabled) return;
-            // Keep the original painted details. Only the wisp and the penguin's three marks move.
             double wave = Math.Sin(frame * Math.PI / 10);
             DrawDetail(dc, desk.Steam, SteamArea, background, view.Right-rightWidth, view.Bottom-rightHeight, scale,
                 wave * 2, -1.5 + wave * 1.5, .76 + .18 * wave);

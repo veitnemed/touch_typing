@@ -38,13 +38,17 @@ namespace TouchTypingStudio
         private static readonly Brush Error = LiveArcadeStyle.Rose;
         private static readonly Typeface TapeFont = new Typeface("Consolas");
         private static readonly Typeface KeyFont = LiveUiFont.Typeface(FontWeights.Medium);
+        private static readonly Brush MistypedInk = LivePalette.Paint("#FF899C", "#B21C3A");
         private static readonly Brush RibbonInk = LivePalette.Paint("#F8F3FF", "#352552");
         private static readonly Brush RibbonFill = LivePalette.Paint("#0B0B18", "#FAF7FF");
         private static readonly Brush RibbonGlow = LivePalette.Paint("#B497F3", "#C5A7EC");
 
-        public void Update(string before, string current, string after, bool error = false, bool command = false)
+        public void Update(string before, string current, string after, bool error = false, bool command = false,
+            string pendingInput = "", string pendingTarget = "")
         {
             Left = before;
+            PendingInput = pendingInput;
+            PendingTarget = pendingTarget;
             Current = current;
             Right = after;
             Incorrect = error;
@@ -54,6 +58,7 @@ namespace TouchTypingStudio
         }
 
         private string Left = "", Current = "", Right = "";
+        private string PendingInput = "", PendingTarget = "";
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
         internal string[] PhysicalTargets { get; set; }
@@ -62,7 +67,8 @@ namespace TouchTypingStudio
         private void AutomationPropertiesText()
         {
             System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right);
-            System.Windows.Automation.AutomationProperties.SetItemStatus(this, Incorrect ? "Ошибка" : "");
+            System.Windows.Automation.AutomationProperties.SetItemStatus(this, PendingInput.Length > 0 ?
+                "На исправление: " + PendingInput : Incorrect ? "Ошибка" : "");
             if (Keycaps || IsCommand)
             {
                 string physical = string.Join(" ", ShortcutKeycap.Parse(Current.Trim('⟦', '⟧'), PhysicalTargets).Select(key => key.Spoken));
@@ -119,11 +125,25 @@ namespace TouchTypingStudio
                 size *= (center - 20) / active.Width;
                 active = Make(current, size, activeInk);
             }
-            var previous = Make(TypingRibbon ? Left.Replace(' ', WordGap) : Left, size, highContrast ? SystemColors.WindowTextBrush : Previous);
+            string history = TypingRibbon ? Left.Replace(' ', WordGap) : Left;
+            var cells = PendingInput.ToCharArray();
+            for (int i = 0; i < cells.Length; i++)
+                if (cells[i] == ' ') cells[i] = i < PendingTarget.Length && PendingTarget[i] != ' ' ? '␣' : WordGap;
+            string pending = new string(cells);
+            var previous = Make(history + pending, size, highContrast ? SystemColors.WindowTextBrush : Previous);
+            for (int i = 0; i < PendingInput.Length && i < PendingTarget.Length; i++)
+            {
+                if (PendingInput[i] == PendingTarget[i]) continue;
+                previous.SetForegroundBrush(highContrast ? SystemColors.WindowTextBrush : MistypedInk, history.Length + i, 1);
+                previous.SetTextDecorations(TextDecorations.Underline, history.Length + i, 1);
+            }
             var next = Make(TypingRibbon ? Right.Replace(' ', WordGap) : Right, size, highContrast ? SystemColors.WindowTextBrush : Ink);
             // Place all three segments on one baseline even when their glyphs have different bounds.
             double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
             double gutter = ActualWidth >= 400 ? 62 : 12;
+            // Keep the entire correctable span on screen even in a narrow window.
+            if (pending.Length > 0) center = Math.Min(ActualWidth - active.WidthIncludingTrailingWhitespace - 12,
+                Math.Max(center, gutter + Make(pending, size, MistypedInk).WidthIncludingTrailingWhitespace + 2));
             if (gutter > 12)
                 dc.DrawText(Make(">_", TypingRibbon ? 28 : 23,
                     neon ? RibbonInk : highContrast ? SystemColors.WindowTextBrush : LiveArcadeStyle.Aqua),

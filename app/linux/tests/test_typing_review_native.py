@@ -61,9 +61,11 @@ class ReviewWindow(TypingCycles):
             assert sum(counts.values()) == current_total
             yield from self.landmark("review-05-finished-once")
             # Result → progress history → finished review on the real native path.
-            self.result_history.grab_focus()
+            assert self.from_history and self.result_default.get_label() == "К занятиям"
+            self.result_default.grab_focus()
             yield from self.chord("Enter")
             assert self.mode == "history"
+            assert self.window.get_focus() is self.typing_history_results[memo["id"]]
             row = self.typing_history_results["review/" + memo["id"]]
             row.grab_focus()
             yield from self.chord("Enter")

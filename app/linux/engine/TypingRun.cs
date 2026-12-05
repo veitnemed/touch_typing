@@ -19,6 +19,7 @@ internal sealed partial class TypingRun
     private readonly TypingExam exam;
     private readonly ExamHintBudget examBudget;
     private readonly TypingErrorPause errorPause;
+    private readonly bool trueType;
 
     internal void ClearErrorPause()
     {
@@ -31,7 +32,7 @@ internal sealed partial class TypingRun
     private readonly int variant;
     private readonly int? generatedRoundLength;
     private readonly ContinuousTyping continuous;
-    private readonly string title, source, tag, recordMaterial;
+    private readonly string title, source, tag, recordMaterial, recordLayout;
     private readonly ClassicTypingPlan classic;
     private readonly ContinuousKind kind;
     private readonly int level;
@@ -106,11 +107,13 @@ internal sealed partial class TypingRun
     };
 
     internal TypingRun(string mode, int level, int requestedRound, int seconds, StudioProfile profile, Random random,
-        int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, Func<int> errorPauseSeconds = null)
+        int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, Func<int> errorPauseSeconds = null, bool trueType = false)
     {
-        if (!examMode && errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds);
         tag = mode;
         exam = TypingExams.Find(mode);
+        this.trueType = trueType && !examMode && exam == null;
+        if (!this.trueType && !examMode && exam == null && errorPauseSeconds != null)
+            errorPause = new TypingErrorPause(errorPauseSeconds);
         if (examMode || exam != null)
         {
             examBudget = new ExamHintBudget();
@@ -138,7 +141,7 @@ internal sealed partial class TypingRun
             curriculumLesson = course != null;
             lesson = course ?? Lessons.Find(mode[7..]) ?? throw new ArgumentException("Урок не найден.");
             variant = requestedRound < 0
-                ? (curriculumLesson ? lesson.NextRound(profile) : TrainingProgress.Variant(lesson, profile))
+                ? (curriculumLesson ? ReadingCourse.NextRound(lesson, profile, random) : TrainingProgress.Variant(lesson, profile))
                 : Math.Clamp(requestedRound, 0, lesson.Rounds.Length - 1);
             title = lesson.Title;
             source = lesson.Skill;
@@ -158,6 +161,13 @@ internal sealed partial class TypingRun
                 title = BilingualPractice.Title;
                 source = "Печатайте по образцу, переключая раскладку клавиатуры.";
                 material = BilingualPractice.Blocks(level, layout);
+                break;
+            case "Digits":
+            case "TopRow":
+            case "WordsDigits":
+                recordLayout = layout;
+                title = MixedTypingRun.Modes[mode];
+                material = [r => MixedTypingRun.GenerateText(mode, layout, level, r)];
                 break;
             case "Symbols": title = "Спецсимволы"; kind = ContinuousKind.Symbols; break;
             case "WordsRU":
@@ -240,7 +250,7 @@ internal sealed partial class TypingRun
                     if (first == null) return generator.NextStandardBlock();
                     string next = first; first = null;
                     return next;
-                });
+                }, joinFragments: this.trueType);
             }
         }
     }
@@ -259,6 +269,9 @@ internal sealed partial class TypingRun
         if (saved || paused || Finished || text.Length != 1) return;
         var character = text[0];
         if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return;
+        if (char.IsSurrogate(character) || trueType && (
+            Attempt.CorrectionRequired && character != '\b' ||
+            character == '\b' && Attempt.Cursor == 0 && Attempt.Expected != CodeText.Erase)) return;
         if (IsExam && character == '\b') return;
         if (errorPause?.Pending == true)
         {
@@ -277,8 +290,8 @@ internal sealed partial class TypingRun
             waitingForInput = false;
             Attempt.Start();
         }
-        if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout);
-        else LastCorrect = continuous.Enter(character);
+        if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout, trueType);
+        else LastCorrect = continuous.Enter(character, trueType);
         if (examBudget != null)
         {
             if (LastCorrect) examBudget.Advance();
@@ -346,7 +359,7 @@ internal sealed partial class TypingRun
             Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds,
             Language = curriculumLesson ? CodeText.LanguageName(lesson.Language) : CodeText.LanguageOfText(Attempt.Target),
             Completed = CompletedPlan || (CycleCount == 0 && timeLimit > 0 && Finished) };
-        TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant, material: recordMaterial);
+        TypingModeRecords.Record(profile, item, level, CycleCount, timeLimit, lesson == null ? -1 : variant, layout: recordLayout, material: recordMaterial, trueType: trueType);
         JourneyRecords.RecordTyping(profile, item);
         profile.Results.Add(item);
         if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
@@ -373,7 +386,7 @@ internal sealed partial class TypingRun
         if (!HasFiniteDraft) return null;
         return JsonSerializer.Serialize(new ClassicRunCheckpoint("classic-v1", AttemptId, tag, title, source, level, variant,
             timeLimit, kind.ToString(), classic.Cycle, CycleCount, classic.Count, classic.Total, classic.Checkpoint(),
-            recordMaterial, generatedRoundLength, errorPause?.SavedDeadline ?? 0), DraftJson);
+            recordMaterial, generatedRoundLength, errorPause?.SavedDeadline ?? 0, trueType, Attempt.PendingInput, recordLayout), DraftJson);
     }
 
     internal static TypingRun Continue(string saved, Func<int> errorPauseSeconds = null)
@@ -393,10 +406,12 @@ internal sealed partial class TypingRun
 
     private TypingRun(ClassicRunCheckpoint d, Func<int> errorPauseSeconds)
     {
-        if (errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil);
+        trueType = d.TrueType;
+        if (!trueType && errorPauseSeconds != null) errorPause = new TypingErrorPause(errorPauseSeconds, d.ErrorPauseUntil);
         if (!Enum.TryParse<ContinuousKind>(d.Kind, out kind) || !Enum.IsDefined(kind)) throw ClassicTypingPlan.InvalidDraft();
         tag = d.Mode; title = d.Title; source = d.Source; level = d.Level; AttemptId = d.Id;
         recordMaterial = d.RecordMaterial;
+        recordLayout = d.RecordLayout;
         if (d.GeneratedRoundLength is < 1 or > ClassicTypingPlan.MaxLessonUnits) throw ClassicTypingPlan.InvalidDraft();
         generatedRoundLength = d.GeneratedRoundLength;
         timeLimit = d.TimeLimit; variant = d.Round;
@@ -408,6 +423,7 @@ internal sealed partial class TypingRun
         }
         if (lesson != null && (variant < 0 || variant >= lesson.Rounds.Length)) throw ClassicTypingPlan.InvalidDraft();
         classic = ClassicTypingPlan.Restore(d.Plan, HasAuthoredCycleBounds(tag));
+        if (!string.IsNullOrEmpty(d.PendingInput) && (!trueType || !Attempt.RestorePendingInput(d.PendingInput))) throw ClassicTypingPlan.InvalidDraft();
         if (classic.Total != d.Total || classic.Count != d.Done || classic.Cycle != d.Cycle || CycleCount != d.Cycles)
             throw ClassicTypingPlan.InvalidDraft();
         waitingForInput = classic.Count == 0 && classic.MistakeCounts.Count == 0 && Attempt.Seconds == 0;
@@ -469,14 +485,20 @@ internal sealed partial class TypingRun
         if (requested == Layout.Neutral || kind == ContinuousKind.Custom && lesson == null && exam == null)
             requested = CodeText.Language(Attempt.Expected) == Layout.Neutral
                 ? (layout == "RU" ? Layout.Russian : Layout.English) : CodeText.Language(Attempt.Expected);
-        var hint = TypingKeyboard.Hint(Attempt.Expected, requested);
+        var hint = TypingKeyboard.Hint(Attempt.CorrectionRequired ? CodeText.Erase : Attempt.Expected, requested);
         var guide = !IsExam || examBudget.Revealed ? hint : null;
         // At the first keystroke only a few clock ticks have elapsed.
         // Wait for a measurable interval before projecting a live rate.
         double cpm = score.Seconds >= 1 || Finished ? score.Cpm : 0;
+        int currentRound = continuous?.OrderedRound >= 0 ? continuous.OrderedRound : variant;
+        if (curriculumLesson && classic != null && lesson.WholeRounds)
+            currentRound = (variant + classic.Cycle - 1) % lesson.Rounds.Length;
         return new
         {
-            id = AttemptId, mode = tag, level, title, source, before = (classic?.Prefix ?? continuous?.Prefix ?? "") + target[..position], after = target[position..],
+            id = AttemptId, mode = tag, level, title, source = ReadingCourse.Credit(lesson?.Id, currentRound, source),
+            before = (classic?.Prefix ?? continuous?.Prefix ?? "") + target[..position], after = target[Attempt.Cursor..],
+            trueType, trueTypeInput = Attempt.PendingInput, trueTypeTarget = target[position..Attempt.Cursor],
+            trueTypeBlocked = Attempt.CorrectionRequired,
             isExam = IsExam, examMode = IsExam, bilingual = IsBilingual, requiredAccuracy = exam?.RequiredAccuracy ?? 0,
             examPassed = ExamPassed(score), examFailed = IsExam && Finished && !ExamPassed(score),
             examHint = examBudget?.Revealed == true, examStepErrors = examBudget?.StepErrors ?? 0, examHintsUsed = examBudget?.HintsUsed ?? 0,
@@ -489,7 +511,7 @@ internal sealed partial class TypingRun
             fragmentProgress = classic == null ? 0 : (double)classic.Count / classic.Total,
             expected = CodeText.Display(Attempt.Expected),
             wantedLayout = hint == null ? layout : CodeText.LanguageName(hint.Layout),
-            wrongLayout = NeedsLayoutSwitch(layout),
+            wrongLayout = !Attempt.CorrectionRequired && NeedsLayoutSwitch(layout),
             key = guide == null ? "" : ShortcutCatalog.KeyName(guide.Cap),
             modifier = guide == null || guide.Modifier == LinuxKey.None ? "" : guide.Modifier == LinuxKey.LeftShift ? "LShift" : "RShift",
             finger = guide?.Cap.Finger, written = Attempt.HasRepairs ? Attempt.Written : "",
@@ -498,7 +520,7 @@ internal sealed partial class TypingRun
             topMistakes = score.TopMistakes.Select(item => new { key = CodeText.Display(item.Key), count = item.Value }),
             running = IsRunning, waitingForInput, finished = Finished, correct = LastCorrect, weak = continuous?.Focus,
             errorPause = saved || Finished ? null : errorPause?.Snapshot(),
-            lesson = lesson?.Id, round = continuous?.OrderedRound >= 0 ? continuous.OrderedRound + 1 : variant + 1,
+            lesson = lesson?.Id, round = currentRound + 1,
             rounds = lesson?.Rounds.Length ?? 0
         };
     }

@@ -444,14 +444,15 @@ namespace TouchTypingStudio
                     var open = ActionButton("Результат", delegate {
                         var result = Request("typing-history-result", "sourceId", sourceId);
                         if (!result.Exists) return;
-                        ShowPage(TypingPage);
-                        practiceCatalog = TypingPage;
+                        var historyView = center.Content as ScrollViewer;
+                        practiceOriginScroll = historyView == null ? 0 : historyView.VerticalOffset;
+                        practiceOriginButton = "TypingHistoryResult_" + sourceId;
+                        practiceCatalog = HistoryPage;
+                        this.page = TypingPage;
                         var scoreState = result.D("state");
                         typingAttemptLanguage = TypingModeLanguage(scoreState.S("sourceMode", scoreState.S("mode")), TypingCourseLayout());
                         UpdateHeader();
-                        var backdrop = center.Content as FrameworkElement;
-                        center.Content = null;
-                        center.Content = BuildResult(result, backdrop);
+                        center.Content = BuildResult(result, null);
                     });
                     AutomationProperties.SetAutomationId(open, "TypingHistoryResult_" + sourceId);
                     DockPanel.SetDock(open, Dock.Right);

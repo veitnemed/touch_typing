@@ -153,6 +153,105 @@ internal static partial class LiveUiSmoke
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
+    private static bool hasTrueType;
+
+    private static void CheckTrueTypeLesson()
+    {
+        const string lesson = "lesson:stamina-en-25";
+        var first = Find("TypingCatalog-lessons").Current.BoundingRectangle;
+        var last = Find("TypingCatalog-exams").Current.BoundingRectangle;
+        var ru = Find("TypingCatalog-RU").Current.BoundingRectangle;
+        var en = Find("TypingCatalog-EN").Current.BoundingRectangle;
+        Check(ru.Top > first.Bottom && Math.Abs((ru.Left + en.Right) - (first.Left + last.Right)) <= 4,
+            "the language selector occupies its own centered row below the section selector");
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            var mode = Find("TypingTrueType-" + lesson);
+            mode.SetFocus();
+            Key("Enter");
+            Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("True Type"); },
+                "True Type starts from the secondary keyboard-accessible action");
+            char initial = Name("TypingTape")[0];
+            char wrong = initial == 'x' ? 'q' : 'x';
+            for (int i = 0; i < 11; i++) Send(Character(wrong));
+            Until(delegate { return Name("TypingLayoutCue").StartsWith("Backspace"); }, "the eleventh pending glyph blocks forward input");
+            Check(Name("TypingTape").StartsWith("⌫"), "the blocked tape prompts for Backspace instead of the next letter");
+            string status = Find("TypingTape").Current.ItemStatus;
+            Check(status.EndsWith(new string(wrong, 11)) && !Visible("TypingRecoveryCountdown") &&
+                !Visible("TypingErrorPauseControl"), "all eleven entered glyphs are retained without a recovery delay");
+            Send(Character('p'));
+            Check(Find("TypingTape").Current.ItemStatus == status, "the blocked ribbon ignores further typing");
+            const string shot = "ordinary-wpf-true-type-errors";
+            CaptureReferenceFrame(shot);
+            var bounds = Find("TypingTape").Current.BoundingRectangle;
+            var origin = new CapturePoint();
+            Check(ClientToScreen(trainer, ref origin), "read the ribbon position in the captured client");
+            using (var frame = new Bitmap(Path.Combine(evidenceDirectory, shot + ".png")))
+            {
+                int colored = 0;
+                for (int y = (int)bounds.Top - origin.Y + 7; y < (int)bounds.Bottom - origin.Y - 7; y++)
+                    for (int x = (int)bounds.Left - origin.X + 25; x < (int)(bounds.Left + bounds.Width * .77) - origin.X; x++)
+                    {
+                        var pixel = frame.GetPixel(x, y);
+                        if (pixel.R > 190 && pixel.R - pixel.G > 65 && pixel.R - pixel.B > 50) colored++;
+                    }
+                Check(colored > 15, "the actual pending glyphs have red ink on the training ribbon");
+            }
+            for (int i = 0; i < 11; i++) Key("Backspace");
+            Until(delegate { return Find("TypingTape").Current.ItemStatus == "" && Name("TypingTape")[0] == initial; },
+                "Backspace restores the original cursor");
+            Send(Character(initial));
+            Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "corrected input advances confirmed progress");
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingTrueType-" + lesson) && !Visible("PracticeHistory"); },
+                "Finish saves and returns directly to the English course");
+            Until(delegate { return Find("TypingTrueType-" + lesson).Current.HasKeyboardFocus; },
+                "finish restores focus to the secondary action that opened the lesson");
+            Invoke("TypingRow-" + lesson);
+            Until(delegate { return Visible("TypingCount"); }, "ordinary start still launches the classic lesson");
+            Check(!Name("TypingLayoutLabel").Contains("True Type") && Visible("TypingErrorPauseControl"),
+                "classic lesson keeps its own input rules after a True Type attempt");
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "classic explicit Finish returns to the catalog");
+            const string reading = "lesson:reading-en-marks";
+            RevealTypingCatalogItem("TypingTrueType-" + reading);
+            var card = Find("TypingRow-" + reading);
+            Check(card.Current.Name.Contains("Text · symbols") && !Exists("TypingOriginal-" + reading),
+                "the last English reading card has its own title and local exercise actions");
+            Invoke("TypingTrueType-" + reading);
+            Until(delegate { return Visible("TypingCount") && Name("TypingLayoutLabel").Contains("True Type"); },
+                "the authored reading has an editable True Type lesson");
+            int readingLength = int.Parse(Name("TypingCount").Split('/')[1]);
+            Check(readingLength >= 600 && Name("TypingLayoutLabel").Length > "True Type".Length + 5,
+                "the lesson displays the source text title and at least 600 characters");
+            Key("Esc");
+            Invoke("PracticePauseFinish");
+            Until(delegate { return Visible("TypingTrueType-" + reading) && Find("TypingTrueType-" + reading).Current.HasKeyboardFocus; },
+                "Finish from pause restores the same scrolled reading card and secondary focus");
+            RevealTypingCatalogItem("TypingCatalog-free");
+            Invoke("TypingCatalog-free");
+            RevealTypingCatalogItem("TypingTrueType-Bilingual");
+            Invoke("TypingTrueType-Bilingual");
+            Until(delegate { return Visible("TypingTape"); }, "mixed True Type starts from Practice");
+            Send(Character('!'));
+            Until(delegate { return Find("TypingTape").Current.ItemStatus.EndsWith("!"); }, "mixed practice retains a typo");
+            SetNativeLessonLayout(thread, "00000407", 0x0407);
+            Key("Backspace");
+            Until(delegate { return Find("TypingTape").Current.ItemStatus == ""; },
+                "Backspace can correct the mixed lesson even with a third system layout");
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingTrueType-Bilingual") && Find("TypingTrueType-Bilingual").Current.HasKeyboardFocus; },
+                "the practice card also recovers its secondary focus after a layout change");
+
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
     private static void CheckTypingThemePolicy()
     {
         ExpectTypingTheme("EN");
@@ -370,9 +469,13 @@ internal static partial class LiveUiSmoke
             Check(!Visible("TypingRecoveryReady"), "the correct character clears recovery and counts immediately");
             Key("F8");
             Invoke("PracticePauseFinish");
-            Until(delegate { return Visible("TypingChoose"); }, "finish from pause");
-            if (hasTypingThemes) ExpectTypingTheme("EN");
-            Invoke("TypingChoose");
+            if (hasTrueType) Until(delegate { return Exists("TypingCatalog-free") && Find("TypingCatalog-free").Current.ItemStatus == "Открыта"; }, "finish from pause returns to practice");
+            else
+            {
+                Until(delegate { return Visible("TypingChoose"); }, "finish from pause");
+                if (hasTypingThemes) ExpectTypingTheme("EN");
+                Invoke("TypingChoose");
+            }
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
@@ -557,9 +660,13 @@ internal static partial class LiveUiSmoke
             Key("Esc");
             Until(delegate { return Visible("PracticePauseFinish"); }, "pause the Russian exam");
             Invoke("PracticePauseFinish");
-            Until(delegate { return Visible("TypingChoose"); }, "Russian exam result");
-            ExpectTypingTheme("RU");
-            Invoke("TypingChoose");
+            if (hasTrueType) Until(delegate { return Exists("TypingCatalog-exams") && Find("TypingCatalog-exams").Current.ItemStatus == "Открыта"; }, "explicit exam finish returns to exams");
+            else
+            {
+                Until(delegate { return Visible("TypingChoose"); }, "Russian exam result");
+                ExpectTypingTheme("RU");
+                Invoke("TypingChoose");
+            }
         }
         RevealTypingCatalogItem("TypingExam-exam:en-letters");
         uint pid;
@@ -591,8 +698,12 @@ internal static partial class LiveUiSmoke
             Key("Esc");
             Until(delegate { return Visible("PracticePauseFinish"); }, "an ordinary pause can end the typing exam");
             Invoke("PracticePauseFinish");
-            Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен прерван"; }, "incomplete attempt cannot pass");
-            Invoke("TypingChoose");
+            if (hasTrueType) Until(delegate { return Exists("TypingCatalog-exams") && Find("TypingCatalog-exams").Current.ItemStatus == "Открыта"; }, "paused exam returns to its catalog");
+            else
+            {
+                Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен прерван"; }, "incomplete attempt cannot pass");
+                Invoke("TypingChoose");
+            }
             RevealTypingCatalogItem("TypingExam-exam:en-letters");
             Check(Name("TypingExam-exam:en-letters").Contains("Сдан"), "earned letter exam persists");
         }
@@ -1013,6 +1124,7 @@ internal static partial class LiveUiSmoke
             var applicationVersion = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
+            hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;
             bool hasTypingThemes = applicationVersion.CompareTo(new Version(2, 6, 2)) >= 0;
             if (hasTypingThemes)
             {
@@ -1094,6 +1206,7 @@ internal static partial class LiveUiSmoke
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
             if (hasTypingThemes) CheckTypingThemePolicy();
+            if (hasTrueType) CheckTrueTypeLesson();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes);
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");

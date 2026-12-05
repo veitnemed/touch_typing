@@ -16,7 +16,8 @@ namespace TouchTypingStudio
     {
         public int Level, Cycles, TimerSeconds, Round = -1;
         public string Layout, Material;
-        public bool Eligible;
+        public bool Eligible, TrueType;
+        public bool ShouldSerializeTrueType() { return TrueType; }
     }
 
     public class TypingModeBest

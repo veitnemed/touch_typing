@@ -128,7 +128,7 @@ class CourseModes(unittest.TestCase):
                 ru_ids = [*range(1, 9), *range(21, 25), *range(17, 21), *range(9, 17)]
                 en_ids = [*range(25, 33), *range(49, 53), *range(45, 49), *range(33, 45)]
                 for language, ids, card_groups in (("RU", ru_ids, groups), ("EN", en_ids, groups + ["symbols"] * 4)):
-                    lesson_cards = [row for row in lib["typing"]["lessons"] if row.get("group") and row["language"] == language]
+                    lesson_cards = [row for row in lib["typing"]["lessons"] if row.get("sourceLessonId") and row["language"] == language]
                     self.assertEqual([c["sourceLessonId"] for c in lesson_cards], ids)
                     self.assertEqual([c["id"] for c in lesson_cards], [f"lesson:stamina-{language.lower()}-{i}" for i in ids])
                     self.assertEqual([c["group"] for c in lesson_cards], card_groups)
@@ -309,6 +309,8 @@ class CourseModes(unittest.TestCase):
                                 self.assertEqual(sum(finite["cycleLengths"]), finite["progressTotal"])
                                 if mode in ("lesson:stamina-ru-12", "lesson:stamina-en-36"):
                                     self.assertEqual(finite["cycleLengths"], [296, 296])
+                                elif mode.startswith("lesson:reading-"):
+                                    self.assertTrue(all(600 <= n <= 4000 for n in finite["cycleLengths"]))
                                 elif mode.startswith("lesson:stamina-"):
                                     self.assertTrue(all(1 <= n <= 4000 for n in finite["cycleLengths"]))
                                 else:

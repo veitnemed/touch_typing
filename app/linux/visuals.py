@@ -8,8 +8,7 @@ from pathlib import Path
 import cairo
 import gi
 
-gi.require_version("Gsk", "4.0")
-from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
+from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 from platform_linux import FINGERS, MODIFIERS, ROOT, key_label
 
 def color(ctx, value, alpha=1):
@@ -83,13 +82,9 @@ def shortcut_cap(key):
     return marked_cap
 
 
-@lru_cache(maxsize=7)
+@lru_cache(maxsize=10)
 def arcade_icon(name):
-    filename = {"layout": "layout.png", "chords": "chords.png", "replay": "replay.png",
-                "comic-burst": "comic-burst.png", "lesson-desk-left": "lesson-desk-left.png",
-                "lesson-desk-right": "lesson-desk-right.png", "lesson-desk-rail": "lesson-desk-rail.png"}.get(name)
-    if filename is None:
-        return None
+    filename = name + ".png"
     for folder in (ROOT / "arcade", ROOT.parent / "assets" / "arcade"):
         path = Path(folder) / filename
         if path.is_file():
@@ -247,18 +242,8 @@ class ArcadeFeedback(Gtk.Widget):
         tones = self.TONES[int(self.light)]
         if self.sample and self.desk:
             bounds = Graphene.Rect().init(0, 0, width, height)
-            if self.light:
-                # The source pixels were drawn on black. Difference gives the
-                # decorative sprites a daylight palette and keeps their matte
-                # the same color as the surrounding lesson.
-                snapshot.push_blend(Gsk.BlendMode.DIFFERENCE)
-                snapshot.append_color(rgba(LIGHT_DESK_BACKGROUND), bounds)
-                snapshot.pop()
-            else:
-                snapshot.append_color(rgba("#000000"), bounds)
+            snapshot.append_color(rgba(LIGHT_DESK_BACKGROUND if self.light else "#000000"), bounds)
             self.draw_desk(snapshot, width, height)
-            if self.light:
-                snapshot.pop()
         if self.enabled and not self.bezel:
             snapshot.push_opacity(.065)
             snapshot.append_texture(halo(tones[self.tone]), Graphene.Rect().init(0, height * .37, width, height * .85))
@@ -332,7 +317,8 @@ class ArcadeFeedback(Gtk.Widget):
                     snapshot.append_color(ink, Graphene.Rect().init(x - stroke / 2, y - 3, stroke, 6))
 
     def draw_desk(self, snapshot, width, height):
-        left, rail, right = (arcade_icon("lesson-desk-" + name) for name in ("left", "rail", "right"))
+        prefix = "lesson-day-" if self.light else "lesson-desk-"
+        left, rail, right = (arcade_icon(prefix + name) for name in ("left", "rail", "right"))
         if not (left and rail and right):
             return
         scale = min(width / (left.get_width() + rail.get_width() + right.get_width()), height / 660)
@@ -345,14 +331,14 @@ class ArcadeFeedback(Gtk.Widget):
         place(right, width - rw, rw)
         if self.ambient_frame is None:
             return
-        # Move only the steam above the cup and the penguin's three small rays.
+        # Isolate the small sky details so the horizon and buildings stay still.
         phase = self.ambient_frame * math.tau / 20
         for sprite, origin, x, y, w, h, dx, dy in (
                 (left, 0, 221, 12, 32, 45, 2.2 * (1 - math.cos(phase)), 0),
                 (right, width - rw, 133, 0, 34, 36, 1.7 * math.sin(phase), -2.4 * (1 - math.cos(phase)))):
             base_y = height - sprite.get_height() * scale
             clip = Graphene.Rect().init(origin + (x - 1) * scale, base_y + (y - 1) * scale, (w + 8) * scale, (h + 2) * scale)
-            snapshot.append_color(rgba("#000000"), clip)
+            snapshot.append_color(rgba(LIGHT_DESK_BACKGROUND if self.light else "#000000"), clip)
             snapshot.push_clip(clip)
             snapshot.append_texture(sprite, Graphene.Rect().init(origin + dx * scale, base_y + dy * scale,
                                                                   sprite.get_width() * scale, sprite.get_height() * scale))
@@ -605,21 +591,33 @@ class PracticeLine(Gtk.Widget):
         self.correct = True
         self.command = ""
         self.command_keys = ()
+        self.typed_tail = self.target_tail = ""
+        self.blocked = False
         self.phase = 0
         self.placeholder = "Пробел или Enter — начать набор"
 
-    def update(self, before, after, correct, command="", *, command_keys=()):
-        values = (before[-160:], after[:160], correct, command, tuple(command_keys))
-        if values != (self.before, self.after, self.correct, self.command, self.command_keys):
-            self.before, self.after, self.correct, self.command, self.command_keys = values
+    def update(self, before, after, correct, command="", *, command_keys=(), typed_tail="", target_tail="", blocked=False):
+        values = (before[-160:], after[:160], correct, command, tuple(command_keys), typed_tail, target_tail, blocked)
+        current_values = (self.before, self.after, self.correct, self.command, self.command_keys, self.typed_tail,
+                          self.target_tail, self.blocked)
+        if values != current_values:
+            (self.before, self.after, self.correct, self.command, self.command_keys,
+             self.typed_tail, self.target_tail, self.blocked) = values
             current = self.after[:1]
-            if command:
+            if blocked:
+                label = "Исправьте ошибку клавишей Backspace"
+            elif command:
                 spoken = " + ".join(shortcut_cap_labels(key)[1] for key in self.command_keys)
                 label = "Сочетание: " + (spoken or command.strip("⟦⟧"))
             elif current == " ":
                 label = "Следующая клавиша — пробел"
             else:
                 label = "Следующий символ — " + self.printable(current)
+            if typed_tail:
+                mistakes = [f"{self.printable(actual)!r} вместо {self.printable(expected)!r}"
+                            for actual, expected in zip(typed_tail, target_tail) if actual != expected]
+                if mistakes:
+                    label += ". Ошибки: " + ", ".join(mistakes)
             self.update_property([Gtk.AccessibleProperty.LABEL], [label])
             self.queue_draw()
 
@@ -697,7 +695,7 @@ class PracticeLine(Gtk.Widget):
         light = root is not None and root.has_css_class("reference-light")
         snapshot.append_color(rgba("#eae1f3" if light else "#1a1428"), rect(0, 0, pivot, height))
         snapshot.append_color(rgba("#faf5ff" if light else "#241b37"), rect(pivot, 0, width - pivot, height))
-        if not self.before and not self.after:
+        if not self.before and not self.after and not self.typed_tail:
             if self.placeholder:
                 font.set_absolute_size(15 * Pango.SCALE)
                 hint = self.layout(self.placeholder, font)
@@ -710,9 +708,21 @@ class PracticeLine(Gtk.Widget):
             # all use the same kerning and fallback font metrics.
             # Only the rendered gaps are wider. The target stays one Space.
             before = self.printable(self.before).replace(" ", self.WORD_GAP)
+            error_ranges = []
+            offset = len(before.encode("utf-8"))
+            for actual, expected in zip(self.typed_tail, self.target_tail):
+                wrong = actual != expected
+                glyph = ("·" if wrong else self.WORD_GAP) if actual == " " else self.printable(actual)
+                end = offset + len(glyph.encode("utf-8"))
+                if wrong:
+                    error_ranges.append((offset, end))
+                before += glyph
+                offset = end
             command_end = len(self.command)
             after = (self.printable(self.after[:command_end]) +
                      self.printable(self.after[command_end:]).replace(" ", self.WORD_GAP))
+            if self.blocked:
+                after = "⌫" + after
             if self.command:
                 token_width = self.layout(self.command, font).get_pixel_size()[0]
                 room = max(80, width - pivot - 16)
@@ -739,10 +749,15 @@ class PracticeLine(Gtk.Widget):
                 attr = Pango.attr_foreground_new(red, green, blue)
                 attr.start_index, attr.end_index = start_index, end_index
                 attrs.insert(attr)
+            for start, end in error_ranges:
+                red = (0xa5a5, 0x2020, 0x3434) if light else (0xffff, 0x8888, 0x9898)
+                for mark in (Pango.attr_foreground_new(*red), Pango.attr_underline_new(Pango.Underline.SINGLE)):
+                    mark.start_index, mark.end_index = start, end
+                    attrs.change(mark)
             layout.set_attributes(attrs)
             _, line_height = layout.get_pixel_size()
             draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#2c2042" if light else "#fff")
-            if not self.command and self.after.startswith(" "):
+            if not self.command and not self.blocked and self.after.startswith(" "):
                 cell = layout.index_to_pos(before_end).width / Pango.SCALE
                 left, right = pivot + cell * .20, pivot + cell * .80
                 bottom = height * .56

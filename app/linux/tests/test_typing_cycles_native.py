@@ -93,7 +93,8 @@ class TypingCycles(QA):
             return
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Space")
-        assert self.typing_choice == "Russian" and self.typing_cycles.get_selected() == 0
+        default = "Russian" if self.course_language == "RU" else "English"
+        assert self.typing_choice == default and self.typing_cycles.get_selected() == 0
         assert self.typing_time.get_selected() == 0
         yield from self.chord("F5")
         assert self.workout == "typing" and self.typing_progress.get_mapped()

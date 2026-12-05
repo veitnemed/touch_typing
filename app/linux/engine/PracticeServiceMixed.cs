@@ -12,6 +12,7 @@ internal sealed partial class PracticeService
     {
         string mode = Text(m, "mode");
         if (!MixedTypingRun.Modes.ContainsKey(mode)) return false;
+        if (Flag(m, "trueType") && !Flag(m, "examMode") && MixedTypingRun.IsTextMode(mode)) return false;
         mixedTyping = MixedTypingRun.Create(mode, Text(m, "layout") is "RU" or "EN" ? Text(m, "layout") : layout,
             Number(m, "level"), Number(m, "seconds"), Number(m, "cycles", 1), Flag(m, "infinite"),
             verifyInputs && m.TryGetProperty("seed", out _) ? new Random(Number(m, "seed")) : Random.Shared, rightAltMode, windows,
