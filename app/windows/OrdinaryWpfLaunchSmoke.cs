@@ -95,26 +95,44 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("HomeClass-chrome"); }, "return from the circle to Live");
     }
 
-    private static void RevealTypingCatalogItem(string id)
+    private static void RevealTypingCatalogItem(string id, bool fullyVisible = false)
     {
-        if (Visible(id)) return;
-        var viewport = window.FindAll(TreeScope.Descendants,
+        if (!fullyVisible && Visible(id)) return;
+        var scrollHost = window.FindAll(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.IsScrollPatternAvailableProperty, true))
-            .Cast<AutomationElement>().Select(element => (ScrollPattern)element.GetCurrentPattern(ScrollPattern.Pattern))
-            .FirstOrDefault(pattern => pattern.Current.VerticallyScrollable);
-        if (viewport == null)
+            .Cast<AutomationElement>().FirstOrDefault(element =>
+                ((ScrollPattern)element.GetCurrentPattern(ScrollPattern.Pattern)).Current.VerticallyScrollable);
+        Func<bool> shown = delegate
         {
-            Until(delegate { return Visible(id); }, "visible typing catalog item " + id);
+            if (!Visible(id)) return false;
+            if (!fullyVisible) return true;
+            var bounds = Find(id).Current.BoundingRectangle;
+            var viewportBounds = (scrollHost ?? window).Current.BoundingRectangle;
+            return !bounds.IsEmpty && viewportBounds.Contains(bounds);
+        };
+        if (shown()) return;
+        if (scrollHost == null)
+        {
+            Until(shown, "visible typing catalog item " + id);
             return;
         }
+        var viewport = (ScrollPattern)scrollHost.GetCurrentPattern(ScrollPattern.Pattern);
         viewport.SetScrollPercent(ScrollPattern.NoScroll, 0);
         Wait(150);
-        for (int page = 0; page < 12 && !Visible(id) && viewport.Current.VerticalScrollPercent < 100; page++)
+        for (int page = 0; page < 16 && !shown() && viewport.Current.VerticalScrollPercent < 100; page++)
         {
-            viewport.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
+            var direction = ScrollAmount.LargeIncrement;
+            if (fullyVisible && Visible(id))
+            {
+                var bounds = Find(id).Current.BoundingRectangle;
+                var viewportBounds = scrollHost.Current.BoundingRectangle;
+                if (bounds.IntersectsWith(viewportBounds))
+                    direction = bounds.Top < viewportBounds.Top ? ScrollAmount.SmallDecrement : ScrollAmount.SmallIncrement;
+            }
+            viewport.Scroll(ScrollAmount.NoAmount, direction);
             Wait(150);
         }
-        Until(delegate { return Visible(id); }, "typing catalog viewport reaches " + id);
+        Until(shown, "typing catalog viewport reaches " + id);
     }
 
     private static void ExpectTypingTheme(string layout)
@@ -177,9 +195,11 @@ internal static partial class LiveUiSmoke
 
     private static void ClickArcadeAction(AutomationElement action)
     {
-        System.Windows.Point point;
-        Check(action.TryGetClickablePoint(out point), "The visible arc of a True Type key has an independent pointer target");
-        var here = new CapturePoint { X = (int)point.X, Y = (int)point.Y };
+        var bounds = action.Current.BoundingRectangle;
+        var client = TypingProofClient.Visible(app, trainer);
+        var here = new CapturePoint { X = (int)(bounds.Left + bounds.Width / 2), Y = (int)(bounds.Top + bounds.Height / 2) };
+        Check(!bounds.IsEmpty && bounds.Width > 10 && bounds.Height > 10 && client.Contains(here.X, here.Y),
+            "The True Type key has a visible center in the owned client");
         uint owner;
         Check(GetForegroundWindow() == trainer &&
               GetWindowThreadProcessId(WindowFromPoint(here), out owner) != 0 && owner == (uint)app.Id &&
@@ -322,7 +342,7 @@ internal static partial class LiveUiSmoke
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingCatalog-free"); }, "classic explicit Finish returns to the catalog");
             const string reading = "lesson:reading-en-marks";
-            RevealTypingCatalogItem("TypingTrueType-" + reading);
+            RevealTypingCatalogItem("TypingTrueType-" + reading, fullyVisible: hasArcadePanels);
             var card = Find("TypingRow-" + reading);
             var readingButton = Find("TypingTrueType-" + reading);
             var readingBounds = card.Current.BoundingRectangle;
