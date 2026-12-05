@@ -16,7 +16,7 @@ VERSION = "2.6.8"
 PACKAGES = Path(__file__).resolve().parent / "app" / "packages"
 CHECKSUMS = {
     "linux-x64.tar.gz": "fa8ec27f28f5e0a66f8de4d6224e2e625eff8d2770bc0e55079855096a79e027",
-    "windows-x64.zip": "9d227dc9b1591f1e3737470116d72975f5a72f0b04729ab37b1b7a5fb3037ba9",
+    "windows-x64.zip": "a9f4b56c8d80f4902bcf426d1ee5baf35d89a5ee587367961156434b35f43c9e",
 }
 
 

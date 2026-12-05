@@ -70,7 +70,9 @@ internal static partial class LiveUiSmoke
                 throw new ArgumentException("An isolated QA root, extracted executable path, output folder are required.");
             string path = Path.GetFullPath(args[0]);
             var fileVersion = FileVersionInfo.GetVersionInfo(path);
-            bool modern = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart) >= new Version(2, 6, 4);
+            var version = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
+            bool modern = version >= new Version(2, 6, 4);
+            bool threeStages = version >= new Version(2, 6, 8);
             evidenceDirectory = Directory.CreateDirectory(Path.GetFullPath(args[1])).FullName;
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero)
                 throw new InvalidOperationException("Cannot configure truthful per-monitor screenshots.");
@@ -114,13 +116,21 @@ internal static partial class LiveUiSmoke
                 Key("X");
                 WaitForTypingRecovery();
                 FollowCorrectionRibbon(1, modernTotal, modernTotal);
-                Until(delegate { return Visible("PracticeResult") && Visible("TypingNextReview"); }, "correction completion offers its half-length round");
+                Until(delegate { return Visible("PracticeResult") && Visible("TypingNextReview"); }, "correction completion offers the next round");
                 CaptureReferenceFrame("review-wpf-04-done");
                 Invoke("TypingNextReview");
-                int modernHalf = (modernTotal + 1) / 2;
-                Until(delegate { return Name("TypingCount") == "0/" + modernHalf; }, "focused correction is half-length");
-                FollowCorrectionRibbon(0, modernHalf, modernHalf);
+                int nextLength = threeStages ? modernTotal : (modernTotal + 1) / 2;
+                Until(delegate { return Name("TypingCount") == "0/" + nextLength; }, "focused correction keeps its planned length");
+                FollowCorrectionRibbon(0, nextLength, nextLength);
                 Until(delegate { return Visible("PracticeResult"); }, "second correction round completes");
+                if (threeStages)
+                {
+                    Check(Visible("TypingNextReview"), "second full round offers a third round");
+                    Invoke("TypingNextReview");
+                    Until(delegate { return Name("TypingCount") == "0/" + modernTotal; }, "third correction is full-length");
+                    FollowCorrectionRibbon(0, modernTotal, modernTotal);
+                    Until(delegate { return Visible("PracticeResult"); }, "third correction round completes");
+                }
                 Check(!Exists("TypingHistory") && !Visible("TypingNextReview") && !Visible("TypingRepeat"), "completed correction has a single return route");
                 Invoke("TypingChoose");
                 Until(delegate { return Visible("TypingCatalog-free"); }, "correction returns to its originating practice catalog");
