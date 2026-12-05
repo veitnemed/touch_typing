@@ -197,6 +197,9 @@ class ArcadeFeedback(Gtk.Widget):
     def pause_paint(self, paused):
         if self.paint_field:
             self.paint_field.set_paused(paused, GLib.get_monotonic_time())
+            if not paused and self.paint_enabled and self.paint_field.active and not self.tick_id:
+                self.tick_id = self.add_tick_callback(self.animate)
+            self.queue_draw()
 
     def reset(self):
         if self.tick_id:
@@ -298,7 +301,14 @@ class ArcadeFeedback(Gtk.Widget):
                         continue
                     valid, area = guard.compute_bounds(self)
                     if valid:
-                        protected.append((area.get_x(), area.get_y(), area.get_width(), area.get_height()))
+                        if isinstance(guard, Gtk.Label):
+                            if not guard.get_text():
+                                continue
+                            x, y = guard.get_layout_offsets()
+                            w, h = guard.get_layout().get_pixel_size()
+                            protected.append((area.get_x() + x, area.get_y() + y, w, h))
+                        else:
+                            protected.append((area.get_x(), area.get_y(), area.get_width(), area.get_height()))
                 field = self.paint_field
                 brush = cairo.Context(field.frame)
                 brush.set_operator(cairo.OPERATOR_CLEAR)
@@ -476,8 +486,8 @@ HAND_FINGERS = {"left": (0, 1, 2, 3, 8), "right": (7, 6, 5, 4, 9)}
 FINGERTIPS = ((11, 44), (37, 22), (64, 14), (92, 24), (123, 83))
 
 
-@lru_cache(maxsize=40)
-def hand_texture(chosen, side):
+@lru_cache(maxsize=80)
+def hand_texture(chosen, side, light=False):
     canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, 408, 444)
     ctx = cairo.Context(canvas)
     ctx.scale(3, 3)
@@ -498,7 +508,7 @@ def hand_texture(chosen, side):
     ctx.close_path()
     color(ctx, "#a588d3")
     ctx.fill_preserve()
-    color(ctx, "#564471")
+    color(ctx, "#ffffff" if light else "#564471")
     ctx.set_line_width(2)
     ctx.stroke()
     ctx.scale(1, .92)
@@ -571,7 +581,7 @@ def hand_texture(chosen, side):
     ctx.restore()
     ctx.reset_clip()
     ctx.append_path(silhouette)
-    color(ctx, "#594b6e")
+    color(ctx, "#ffffff" if light else "#594b6e")
     ctx.set_line_width(2.4)
     ctx.set_line_join(cairo.LINE_JOIN_ROUND)
     ctx.stroke()
@@ -591,15 +601,25 @@ class HandView(Gtk.Widget):
         super().__init__()
         self.side = side
         self.chosen = None
+        self.theme_handler = 0
         self.set_valign(Gtk.Align.CENTER)
         self.highlight(())
+
+    def do_root(self):
+        Gtk.Widget.do_root(self)
+        self.theme_handler = self.get_root().connect("notify::css-classes", lambda *_: self.queue_draw())
+
+    def do_unroot(self):
+        if self.theme_handler:
+            self.get_root().disconnect(self.theme_handler)
+            self.theme_handler = 0
+        Gtk.Widget.do_unroot(self)
 
     def highlight(self, chosen):
         relevant = tuple(code for code in HAND_FINGERS[self.side] if code in chosen)
         if self.chosen == relevant:
             return
         self.chosen = relevant
-        self.surface = hand_texture(relevant, self.side)
         caption = "Левая рука" if self.side == "left" else "Правая рука"
         if relevant:
             caption += " · " + ", ".join(FINGERS[code] for code in relevant)
@@ -610,7 +630,12 @@ class HandView(Gtk.Widget):
         w, h = self.get_width(), self.get_height()
         rect = Graphene.Rect()
         rect.init(0, 0, w, h)
-        snapshot.append_texture(self.surface, rect)
+        root = self.get_root()
+        guide = self.get_parent()
+        while guide and not guide.has_css_class("lesson-guide"):
+            guide = guide.get_parent()
+        light = bool(root and root.has_css_class("reference-light") and guide and guide.has_css_class("paint-outline"))
+        snapshot.append_texture(hand_texture(self.chosen, self.side, light), rect)
 
 
 class ChartView(Gtk.Widget):

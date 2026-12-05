@@ -348,7 +348,7 @@ internal static partial class LiveUiSmoke
         string status = Find("TypingPaintCanvas").Current.ItemStatus;
         int moving = int.Parse(Regex.Match(status, @"В движении: (\d+)").Groups[1].Value);
         Check(moving <= 7, "paint has a bounded number of moving marks");
-        Wait(1300);
+        Wait(1650);
         Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"), "all paint marks settle into a fixed background raster");
         CaptureReferenceFrame("ordinary-wpf-paint-settled");
         int motion;
@@ -416,6 +416,61 @@ internal static partial class LiveUiSmoke
             Invoke("PracticeStop");
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
+    private static void CheckPaintRefinement()
+    {
+        Invoke("ReferenceNav-settings");
+        var effects = (TogglePattern)Find("TypingEffectsVisual").GetCurrentPattern(TogglePattern.Pattern);
+        bool restore = effects.Current.ToggleState == ToggleState.On;
+        if (restore) effects.Toggle();
+        Chord("Alt+2");
+        Invoke("TypingCatalog-free");
+        RevealTypingCatalogItem("TypingTrueType-WordsRU");
+        uint process;
+        uint thread = GetWindowThreadProcessId(trainer, out process);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Invoke("TypingTrueType-WordsRU");
+            Until(delegate { return Visible("TypingPaintToggle"); }, "refined paint starts in a real Russian lesson");
+            if (!Visible("TypingKeyboard")) Invoke("TypingToggleKeyboard");
+            Invoke("TypingPaintToggle");
+            const string ru = "йцукенгшщзхъфывапролджэячсмитьбюё";
+            const string en = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+            for (int i = 0; i < 36; i++)
+            {
+                char glyph = Name("TypingTape")[0];
+                int index = ru.IndexOf(char.ToLowerInvariant(glyph));
+                Send(Character(index < 0 ? glyph : char.IsUpper(glyph) ? char.ToUpperInvariant(en[index]) : en[index]));
+            }
+            Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 36 "), "rapid Russian typing keeps all paint input without overflow jumps");
+            CaptureReferenceFrame("ordinary-wpf-paint-ru-rapid");
+            Wait(350);
+            CaptureReferenceFrame("ordinary-wpf-paint-ru-growing");
+            Key("Esc");
+            Until(delegate { return Visible("PracticePauseTitle"); }, "a growing Russian paint field pauses");
+            string frozen = Find("TypingPaintCanvas").Current.ItemStatus;
+            Check(!frozen.EndsWith("В движении: 0"), "pause contains actual unfinished paint profiles");
+            Wait(1450);
+            Check(Find("TypingPaintCanvas").Current.ItemStatus == frozen, "pausing freezes wet paint without settling or discarding it");
+            Key("Space");
+            Until(delegate { return !Visible("PracticePauseTitle"); }, "wet paint resumes without another typing key");
+            Wait(1650);
+            Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"), "varied paint profiles settle smoothly");
+            CaptureReferenceFrame("ordinary-wpf-paint-ru-silhouette");
+            ResizeOwnedEditorClient(900, 600, true);
+            CaptureReferenceFrame("ordinary-wpf-paint-ru-compact");
+            Invoke("TypingPaintToggle");
+            Invoke("PracticeStop");
+            TypingProofClient.Fit(app, trainer);
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+        Invoke("ReferenceNav-settings");
+        if (restore) ((TogglePattern)Find("TypingEffectsVisual").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        Chord("Alt+2");
+        Invoke("TypingCatalog-free");
     }
 
     private static void CheckLockedShell()
@@ -1450,6 +1505,7 @@ internal static partial class LiveUiSmoke
             else if (hasTypingThemes) CheckTypingThemePolicy();
             if (hasTrueType) CheckTrueTypeLesson();
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
+            if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes);
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");

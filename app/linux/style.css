@@ -639,6 +639,9 @@ button.reference-card, button.reference-card.reference-card-lower,
 .reference-window .lesson-page .lesson-timer { box-shadow: none; border-width: 1px; color: @graph_ink; }
 .reference-window .lesson-page .tape-frame { border-width: 1px; box-shadow: none; border-color: @graph_edge; }
 window.reference-light .lesson-guide .key-deck { background: #e8eef5; border-color: #9baabf; }
+window.arcade-window.reference-light .typing-session .lesson-guide.paint-outline .key-deck {
+  border-color: #fff; box-shadow: none;
+}
 window.reference-light .lesson-guide .finger-caption { color: #41556c; }
 .reference-modal-panel { border-radius: 16px; padding: 17px 19px; }
 .reference-stat-value, .lesson-timer { font-feature-settings: "tnum"; }

@@ -992,6 +992,7 @@ namespace TouchTypingStudio
                 frame.Children.Add(practiceAlarm);
                 frame.LayoutUpdated += delegate { ProtectTypingRibbon(); };
             }
+            frame.LayoutUpdated += delegate { RefreshTypingPaint(); };
             practiceSurface.Children.Add(frame);
             center.Content = practiceSurface;
             root.Focusable = true;

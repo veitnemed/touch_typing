@@ -62,7 +62,9 @@ class PaintField:
             return False
         self.settle(now)
         while len(self.active) >= self.ACTIVE_LIMIT:
-            self._bake(self.active.popleft())
+            old = self.active.popleft()
+            # Fast typing must not snap the oldest wet mark to its final size.
+            self._bake(old, min(1, max(0, (now - old.born) / self.SETTLE_US)))
         r = self.random
         mark = PaintMark(r.uniform(.07, .93), r.uniform(.08, .9), r.uniform(28, 66),
                          r.uniform(0, math.tau), r.randrange(4), r.uniform(0, math.tau), now)
@@ -83,7 +85,7 @@ class PaintField:
         while self.active and now - self.active[0].born >= self.SETTLE_US:
             self._bake(self.active.popleft())
 
-    def _bake(self, mark):
+    def _bake(self, mark, progress=1):
         # Both fixed rasters retain the same stroke geometry. A language switch
         # chooses its palette without erasing any part of the current painting.
         for light, surface in enumerate(self.surfaces):
@@ -93,14 +95,26 @@ class PaintField:
             ctx.set_source_rgba(1, 1, 1, .965)
             ctx.paint()
             ctx.set_operator(cairo.OPERATOR_OVER)
-            self._mark(ctx, mark, 1, bool(light))
+            self._mark(ctx, mark, progress, bool(light))
 
     def _mark(self, ctx, mark, progress, light=None):
         ctx.save()
-        ctx.translate(mark.x * self.WIDTH, mark.y * self.HEIGHT + 9 * progress)
-        ctx.rotate(mark.angle)
-        scale = .42 + .58 * (1 - (1 - progress) ** 3)
-        ctx.scale(scale, scale * .66)
+        # A smooth opacity envelope gives every mark a quiet, zero-velocity
+        # entrance. Three related motions keep repeated input from stamping.
+        ease = progress * progress * (3 - 2 * progress)
+        growth = 1 - (1 - progress) ** 3
+        variant = int(mark.seed * 3 / math.tau) % 3
+        drift = (1 - ease) * 13 if variant == 1 else 0
+        ctx.translate(mark.x * self.WIDTH + math.cos(mark.seed) * drift,
+                      mark.y * self.HEIGHT + 9 * ease + math.sin(mark.seed) * drift)
+        ctx.rotate(mark.angle + (.12 * (1 - ease) if variant == 2 else 0))
+        if variant == 1:
+            ctx.scale(.24 + .76 * growth, .66 * (.76 + .24 * growth))
+        elif variant == 2:
+            ctx.scale(.78 + .22 * growth, .66 * (.2 + .8 * growth))
+        else:
+            scale = .2 + .8 * growth
+            ctx.scale(scale, scale * .66)
         light = self.light if light is None else light
         palette = self.DAY if light else self.NIGHT
         red, green, blue = palette[mark.ink]
@@ -110,7 +124,7 @@ class PaintField:
             distance = mark.radius * (.16 + .07 * math.sin(mark.seed + i))
             radius = mark.radius * (.61 + .13 * math.cos(mark.seed + i * 2))
             ctx.arc(math.cos(angle) * distance, math.sin(angle) * distance, radius, 0, math.tau)
-            ctx.set_source_rgba(red, green, blue, .075 * min(1, progress * 4))
+            ctx.set_source_rgba(red, green, blue, .075 * ease)
             ctx.fill()
         ctx.restore()
 

@@ -428,7 +428,7 @@ namespace TouchTypingStudio
                 ReferenceAidDescription = description;
                 System.Windows.Automation.AutomationProperties.SetHelpText(this, description);
             }
-            if (reflow) InvalidateMeasure();
+            if (reflow) { paintSilhouette = null; InvalidateMeasure(); }
             InvalidateVisual();
         }
 
@@ -478,6 +478,82 @@ namespace TouchTypingStudio
         protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
         { return new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this); }
 
+        private Geometry paintSilhouette;
+        private Size silhouetteSize;
+        private bool paintHalo;
+
+        internal bool PaintHalo
+        {
+            get { return paintHalo; }
+            set { if (paintHalo != value) { paintHalo = value; InvalidateVisual(); } }
+        }
+
+        private static Geometry HandSilhouette(Drawing drawing)
+        {
+            var group = drawing as DrawingGroup;
+            if (group != null)
+            {
+                var shape = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = group.Transform };
+                foreach (var child in group.Children)
+                {
+                    var geometry = HandSilhouette(child);
+                    if (geometry != null) shape.Children.Add(geometry);
+                }
+                return shape;
+            }
+            var item = drawing as GeometryDrawing;
+            if (item == null) return null;
+            var solid = item.Brush as SolidColorBrush;
+            if (solid == null || solid.Color.A == 0) return null;
+            return item.Geometry;
+        }
+
+        internal Rect PaintCaptionBounds
+        {
+            get
+            {
+                if (!hands || fingers.Length == 0) return Rect.Empty;
+                var caption = Make(string.Join("  ·  ", fingers.Select(i => FingerNames[i])), PracticeBoard ? 14 : 13, Muted);
+                double height = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - 22);
+                double scale = Math.Min(1, Math.Min((ActualHeight - 22) / 148, (ActualWidth - 20) / 272));
+                double y = keys ? height + 6 : 148 * scale + 3;
+                return new Rect((ActualWidth - caption.Width) / 2 - 3, y - 2, caption.Width + 6, caption.Height + 4);
+            }
+        }
+
+        internal Geometry PaintSilhouette
+        {
+            get
+            {
+                if (paintSilhouette != null && silhouetteSize == RenderSize) return paintSilhouette;
+                silhouetteSize = RenderSize;
+                var shape = new GeometryGroup { FillRule = FillRule.Nonzero };
+                if (ActualWidth < 300 || ActualHeight < 65 || !keys && !hands) return shape;
+                double height = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - (hands ? 22 : 2));
+                double width = Math.Min(IsMateBook ? 840 : 636, ActualWidth - (hands ? Math.Min(280, ActualWidth * .32) : 10));
+                var deck = ReferenceAidRail ? ReferenceKeyboardBounds() : new Rect((ActualWidth - width) / 2, 1, width, height);
+                if (keys) shape.Children.Add(new RectangleGeometry(deck, 5, 5));
+                if (hands)
+                {
+                    double scale = ReferenceAidRail ? ReferenceHandScale : Math.Min(1, Math.Min((ActualHeight - 22) / 148,
+                        (keys ? ActualWidth - deck.Width - 24 : ActualWidth - 20) / 272));
+                    double y = keys ? Math.Max(0, (deck.Height - 148 * scale) / 2) : 0;
+                    double gap = ReferenceAidRail ? 12 : PracticeBoard ? 15 : 18;
+                    double left = keys ? deck.Left - gap - 136 * scale : ActualWidth / 2 - 150 * scale;
+                    double right = keys ? deck.Right + gap : ActualWidth / 2 + 14 * scale;
+                    for (int side = 0; side < 2; side++)
+                    {
+                        var hand = HandSilhouette(Hands[side].Drawing).Clone();
+                        hand.Transform = new MatrixTransform(scale, 0, 0, scale, side == 0 ? left : right, y);
+                        shape.Children.Add(hand);
+                    }
+                }
+                shape.Freeze();
+                paintSilhouette = shape;
+                return shape;
+            }
+        }
+
         protected override Size MeasureOverride(Size available)
         {
             double width = double.IsInfinity(available.Width) ? 960 : available.Width;
@@ -496,6 +572,8 @@ namespace TouchTypingStudio
                 new Rect((ActualWidth - boardWidth) / 2, 1, boardWidth, standardKeyHeight);
             double keyHeight = bounds.Height;
             double keyWidth = bounds.Width;
+            if (paintHalo && LivePalette.IsLight && !SystemParameters.HighContrast)
+                dc.DrawGeometry(Brushes.White, new Pen(Brushes.White, 4), PaintSilhouette);
             if (keys)
             {
                 bool contrast = SystemParameters.HighContrast;

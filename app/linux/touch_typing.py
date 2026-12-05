@@ -665,6 +665,14 @@ class LessonGuide(Gtk.Box):
         self.matebook_deck = ()
         self.reflow(1140)
 
+    def set_paint_outline(self, enabled):
+        if enabled:
+            self.add_css_class("paint-outline")
+        else:
+            self.remove_css_class("paint-outline")
+        for hand in self.hands.values():
+            hand.queue_draw()
+
     def set_functions(self, show):
         if show == self.function_row and self.board.matebook == bool(self.matebook_deck):
             return
@@ -3924,6 +3932,7 @@ class Studio(Gtk.Application):
                 else:
                     control.set_active(self.library.get("typingPaint", False))
             self.typing_arcade.set_paint(self.library.get("typingPaint", False))
+            self.guide.set_paint_outline(self.typing_arcade.paint_enabled)
             if self.workout == "typing" and not self.paused:
                 self.typing_hero.grab_focus()
         self.typing_paint_toggle.connect("toggled", toggle_paint)
@@ -4399,9 +4408,10 @@ class Studio(Gtk.Application):
         self.paused = False
         self.typing_arcade.reset()
         self.typing_arcade.set_paint(self.library.get("typingPaint", False))
+        self.guide.set_paint_outline(self.typing_arcade.paint_enabled)
         self.typing_arcade.paint_guards = (self.typing_text, self.typing_actions, self.typing_hints,
                                            self.typing_tag, self.typing_layout_hint, self.typing_detail,
-                                           self.typing_progress, self.guide)
+                                           self.typing_progress, self.guide.label)
         self.typing_miss_key = None
         self.typing_miss_until = 0
         self.typing_prep.set_visible(False)

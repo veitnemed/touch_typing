@@ -17,6 +17,8 @@ namespace TouchTypingStudio
         private TypingPaintCanvas typingPaint;
         private Button typingPaintControl;
         private Key typingPaintArmedKey;
+        private Geometry paintKeyboardOriginal, paintKeyboardPlaced;
+        private Rect paintKeyboardBounds;
 
         private Button BuildTypingPaintControl()
         {
@@ -44,10 +46,11 @@ namespace TouchTypingStudio
                 typingPaintControl.Opacity = enabled ? 1 : .55;
                 AutomationProperties.SetItemStatus(typingPaintControl, enabled ? "Включено" : "Выключено");
             }
+            if (keyboard != null) keyboard.PaintHalo = enabled && LivePalette.IsLight;
             if (!enabled || SystemParameters.HighContrast) return;
             var exclusions = new List<Rect>();
             foreach (var target in new FrameworkElement[] { tape, titleLabel, timerLabel, typingCounter, typingLayoutCue,
-                feedback, keyHints, lessonProgress, sessionKeyboardAid, keyboardControl, handsControl, mistakeControl, pauseControl, stopControl, typingPaintControl })
+                feedback, keyHints, lessonProgress, keyboardControl, handsControl, mistakeControl, pauseControl, stopControl, typingPaintControl })
             {
                 if (target == null || !target.IsVisible || target.ActualWidth <= 0 || target.ActualHeight <= 0) continue;
                 try
@@ -59,16 +62,47 @@ namespace TouchTypingStudio
                 }
                 catch (InvalidOperationException) { }
             }
-            typingPaint.Exclude(exclusions);
+            Geometry silhouette = null;
+            if (keyboard != null && keyboard.IsVisible && keyboard.ActualWidth > 0 && keyboard.ActualHeight > 0)
+            {
+                try
+                {
+                    var original = keyboard.PaintSilhouette;
+                    if (original != null)
+                    {
+                        var placement = keyboard.TransformToVisual(typingPaint);
+                        var points = placement.TransformBounds(new Rect(keyboard.RenderSize));
+                        var caption = keyboard.PaintCaptionBounds;
+                        if (!caption.IsEmpty) exclusions.Add(placement.TransformBounds(caption));
+                        if (!ReferenceEquals(original, paintKeyboardOriginal) || paintKeyboardBounds != points)
+                        {
+                            paintKeyboardOriginal = original;
+                            paintKeyboardBounds = points;
+                            var clone = original.Clone();
+                            var halo = new GeometryGroup { FillRule = FillRule.Nonzero };
+                            halo.Children.Add(clone);
+                            halo.Children.Add(clone.GetWidenedPathGeometry(new Pen(Brushes.White, 4)));
+                            halo.Transform = new MatrixTransform(points.Width / keyboard.ActualWidth, 0, 0,
+                                points.Height / keyboard.ActualHeight, points.Left, points.Top);
+                            halo.Freeze();
+                            paintKeyboardPlaced = halo;
+                        }
+                        silhouette = paintKeyboardPlaced;
+                    }
+                }
+                catch (InvalidOperationException) { }
+            }
+            typingPaint.Exclude(exclusions, silhouette);
         }
     }
 
     internal sealed class TypingPaintCanvas : FrameworkElement
     {
         private const int CanvasWidth = 720, CanvasHeight = 480, MaxLive = 7;
-        private sealed class Mark
+        internal sealed class Mark
         {
-            internal double X, Y, Radius, Born;
+            internal double X, Y, Radius, Born, Angle, Travel, Lifetime;
+            internal int Shape;
             internal int Pigment;
             internal readonly Point[] Lobes = new Point[5];
         }
@@ -78,9 +112,10 @@ namespace TouchTypingStudio
         private readonly List<Mark> marks = new List<Mark>(MaxLive);
         private BitmapSource settledDay, settledNight;
         private Geometry exclusions;
+        private Geometry lastSilhouette;
         private Rect[] lastExclusions = new Rect[0];
         private bool enabled, light, paused;
-        private int strokes;
+        private int strokes, previousShape = -1;
         private static readonly Color[] NightPaint = {
             Color.FromRgb(69,168,163), Color.FromRgb(89,128,199), Color.FromRgb(156,117,181), Color.FromRgb(179,148,87) };
         private static readonly Color[] DayPaint = {
@@ -113,17 +148,19 @@ namespace TouchTypingStudio
             UpdateTimer();
         }
 
-        internal void Exclude(IEnumerable<Rect> rectangles)
+        internal void Exclude(IEnumerable<Rect> rectangles, Geometry silhouette = null)
         {
-            if (lastExclusions.SequenceEqual(rectangles)) return;
+            if (ReferenceEquals(silhouette, lastSilhouette) && lastExclusions.SequenceEqual(rectangles)) return;
+            lastSilhouette = silhouette;
             lastExclusions = rectangles.ToArray();
             var holes = new GeometryGroup { FillRule = FillRule.Nonzero };
             foreach (var rectangle in rectangles) holes.Children.Add(new RectangleGeometry(rectangle));
+            if (silhouette != null) holes.Children.Add(silhouette);
             exclusions = holes;
             InvalidateVisual();
         }
 
-        internal void Stamp()
+        internal void Stamp(bool animate = true)
         {
             if (!enabled || paused || SystemParameters.HighContrast) return;
             var mark = new Mark {
@@ -131,14 +168,24 @@ namespace TouchTypingStudio
                 Y = CanvasHeight * (.08 + random.NextDouble() * .82),
                 Radius = 28 + random.NextDouble() * 38,
                 Born = clock.Elapsed.TotalMilliseconds,
-                Pigment = random.Next(DayPaint.Length)
+                Pigment = random.Next(DayPaint.Length),
+                Shape = (previousShape + 1 + random.Next(2)) % 3,
+                Angle = random.NextDouble() * 180,
+                Travel = 10 + random.NextDouble() * 28,
+                Lifetime = 1080 + random.NextDouble() * 360
             };
+            previousShape = mark.Shape;
             for (int i = 0; i < mark.Lobes.Length; i++)
                 mark.Lobes[i] = new Point((random.NextDouble() - .5) * .75, (random.NextDouble() - .5) * .65);
-            if (!LiveArcadeStyle.AnimationEnabled) Bake(mark);
+            if (!animate || !LiveArcadeStyle.AnimationEnabled) Bake(mark);
             else
             {
-                if (marks.Count == MaxLive) { Bake(marks[0]); marks.RemoveAt(0); }
+                if (marks.Count == MaxLive)
+                {
+                    var oldest = marks[0];
+                    Bake(oldest, Math.Min(1, (clock.Elapsed.TotalMilliseconds - oldest.Born) / oldest.Lifetime));
+                    marks.RemoveAt(0);
+                }
                 marks.Add(mark);
             }
             strokes++;
@@ -172,18 +219,18 @@ namespace TouchTypingStudio
 
         private void SettleFinished()
         {
-            while (marks.Count > 0 && clock.Elapsed.TotalMilliseconds - marks[0].Born >= 920)
+            while (marks.Count > 0 && clock.Elapsed.TotalMilliseconds - marks[0].Born >= marks[0].Lifetime)
             { Bake(marks[0]); marks.RemoveAt(0); }
             AutomationProperties.SetItemStatus(this, "Следов: " + strokes + " · В движении: " + marks.Count);
         }
 
-        private void Bake(Mark mark)
+        private void Bake(Mark mark, double time = 1)
         {
-            settledDay = BakePalette(mark, settledDay, true);
-            settledNight = BakePalette(mark, settledNight, false);
+            settledDay = BakePalette(mark, settledDay, true, time);
+            settledNight = BakePalette(mark, settledNight, false, time);
         }
 
-        private BitmapSource BakePalette(Mark mark, BitmapSource previous, bool daylight)
+        private BitmapSource BakePalette(Mark mark, BitmapSource previous, bool daylight, double time)
         {
             var picture = new DrawingVisual();
             using (var dc = picture.RenderOpen())
@@ -194,7 +241,7 @@ namespace TouchTypingStudio
                     dc.DrawImage(previous, new Rect(0, 0, CanvasWidth, CanvasHeight));
                     dc.Pop();
                 }
-                Paint(dc, mark, 1, daylight);
+                Paint(dc, mark, time, daylight);
             }
             var bitmap = new RenderTargetBitmap(CanvasWidth, CanvasHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(picture);
@@ -202,14 +249,28 @@ namespace TouchTypingStudio
             return bitmap;
         }
 
-        private void Paint(DrawingContext dc, Mark mark, double time, bool daylight)
+        internal static void Paint(DrawingContext dc, Mark mark, double time, bool daylight)
         {
-            double eased = time * (2 - time);
-            double radius = mark.Radius * (.42 + .58 * eased);
+            double eased = time * time * (3 - 2 * time);
+            double reveal = Math.Min(1, time / .48);
+            reveal = reveal * reveal * (3 - 2 * reveal);
+            double bloom = mark.Shape == 0 ? 1 - Math.Pow(1 - time, 3) : eased;
+            double radius = mark.Radius * (.08 + .92 * bloom);
+            double width = mark.Shape == 1 ? 1.5 : mark.Shape == 2 ? .86 : 1;
+            double height = mark.Shape == 1 ? .43 : mark.Shape == 2 ? 1.04 : .78;
+            double drift = mark.Shape == 1 ? mark.Travel * (1 - eased) : 0;
+            double fall = mark.Shape == 2 ? 16 * eased : 9 * eased;
+            var center = new Point(mark.X - drift, mark.Y + fall);
             var tint = (daylight ? DayPaint : NightPaint)[mark.Pigment];
-            var ink = new SolidColorBrush(Color.FromArgb((byte)(255 * (daylight ? .065 : .085)), tint.R, tint.G, tint.B));
+            var ink = new SolidColorBrush(Color.FromArgb((byte)(255 * (daylight ? .065 : .085) * reveal), tint.R, tint.G, tint.B));
+            dc.PushTransform(new RotateTransform(mark.Angle, center.X, center.Y));
             foreach (var lobe in mark.Lobes)
-                dc.DrawEllipse(ink, null, new Point(mark.X + lobe.X * radius, mark.Y + 9 * eased + lobe.Y * radius), radius, radius * .78);
+            {
+                double spread = mark.Shape == 2 ? 1 + .2 * Math.Sin(Math.PI * time) : 1;
+                dc.DrawEllipse(ink, null, new Point(center.X + lobe.X * radius * spread, center.Y + lobe.Y * radius),
+                    radius * width, radius * height);
+            }
+            dc.Pop();
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -221,7 +282,7 @@ namespace TouchTypingStudio
             var settled = light ? settledDay : settledNight;
             if (settled != null) dc.DrawImage(settled, new Rect(0, 0, CanvasWidth, CanvasHeight));
             double now = clock.Elapsed.TotalMilliseconds;
-            foreach (var mark in marks) Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / 920)), light);
+            foreach (var mark in marks) Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / mark.Lifetime)), light);
             dc.Pop();
             dc.Pop();
         }

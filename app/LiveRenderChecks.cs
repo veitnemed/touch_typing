@@ -107,6 +107,13 @@ namespace TouchTypingStudio
                         throw new InvalidOperationException("A hidden guide must clear the previous highlight and the held key.");
                 }
                 LivePalette.SetLight(true);
+                guide.PaintHalo = true;
+                guide.Update(library.Items("keyboard"), "RU", new[] { target }, new string[0], "", true, true, false,
+                    "matebook-d16", "hotkeys");
+                var haloPixels = DrawView(directory, "paint-guide-silhouette", guide, new Size(1000, 237), 96);
+                if (guide.PaintSilhouette.FillContains(new Point(8, 8)) ||
+                    !guide.PaintSilhouette.FillContains(new Point(500, 70)) || MatchingPixels(haloPixels, 255, 255, 255) < 70)
+                    throw new InvalidOperationException("Paint protects the actual keyboard and hand silhouette with a thin white halo, leaving surrounding space open.");
 
                 foreach (string app in new[] { "ubuntu", "windows", "chrome", "code", "terminal" })
                 {
@@ -186,6 +193,39 @@ namespace TouchTypingStudio
             LivePalette.SetLight(false);
         }
 
+        private sealed class PaintStrokeProof : FrameworkElement
+        {
+            internal TypingPaintCanvas.Mark Mark;
+            internal double Time;
+            protected override void OnRender(DrawingContext dc)
+            { TypingPaintCanvas.Paint(dc, Mark, Time, true); }
+        }
+
+        private static void CheckPaintMotionProfiles(string directory)
+        {
+            var finalFrames = new List<byte[]>();
+            foreach (int shape in new[] { 0, 1, 2 })
+            {
+                var mark = new TypingPaintCanvas.Mark { X = 180, Y = 140, Radius = 48, Shape = shape,
+                    Pigment = 1, Angle = 24, Travel = 25 };
+                for (int i = 0; i < mark.Lobes.Length; i++) mark.Lobes[i] = new Point(i * .12 - .24, (i % 3 - 1) * .18);
+                long previousAlpha = -1;
+                foreach (double time in new[] { 0d, .08, .3, 1d })
+                {
+                    var view = new PaintStrokeProof { Mark = mark, Time = time };
+                    var pixels = DrawView(directory, "paint-motion-" + shape + "-" + time, view, new Size(360, 280), 96);
+                    long alpha = 0;
+                    for (int i = 3; i < pixels.Length; i += 4) alpha += pixels[i];
+                    if (time == 0 ? alpha != 0 : alpha <= previousAlpha)
+                        throw new InvalidOperationException("Each paint profile must begin transparent and grow smoothly into its settled shape.");
+                    previousAlpha = alpha;
+                    if (time == 1) finalFrames.Add(pixels);
+                }
+            }
+            if (finalFrames[0].SequenceEqual(finalFrames[1]) || finalFrames[1].SequenceEqual(finalFrames[2]))
+                throw new InvalidOperationException("Paint must provide visibly different bloom, brush and pooling profiles.");
+        }
+
         private static void CheckPaintCanvas(string directory)
         {
             foreach (bool light in new[] { false, true })
@@ -194,7 +234,7 @@ namespace TouchTypingStudio
                 paint.Configure(true, light, false);
                 paint.Exclude(new[] { new Rect(180, 90, 360, 140), new Rect(200, 100, 300, 80),
                     new Rect(200, 100, 300, 80), new Rect(480, 160, 180, 100) });
-                for (int i = 0; i < 40; i++) paint.Stamp();
+                for (int i = 0; i < 40; i++) paint.Stamp(false);
                 var image = DrawView(directory, "paint-masked-" + light, paint, new Size(720, 480), 96);
                 int visible = 0;
                 for (int y = 0; y < 480; y++)
@@ -367,6 +407,7 @@ namespace TouchTypingStudio
                 CheckTrueTypeRibbon(directory);
                 CheckProtectedErrorWash(directory);
                 CheckPaintCanvas(directory);
+                CheckPaintMotionProfiles(directory);
                 using (var engine = new PracticeEngineClient(executable, true))
                     CheckLightAppearance(engine, directory);
                 using (var engine = new PracticeEngineClient(executable, true))

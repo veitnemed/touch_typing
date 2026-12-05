@@ -1,5 +1,7 @@
 """Bound the paint field and protect lesson surfaces in both palettes."""
 import random
+import math
+from dataclasses import replace
 import unittest
 import cairo
 
@@ -7,6 +9,12 @@ from paint import PaintField
 
 
 class PaintTests(unittest.TestCase):
+    @staticmethod
+    def render(field, now):
+        canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, field.WIDTH, field.HEIGHT)
+        field.draw(cairo.Context(canvas), field.WIDTH, field.HEIGHT, now)
+        return bytes(canvas.get_data())
+
     def field(self, light=False):
         field = PaintField(random.Random(41))
         field.set_light(light)
@@ -85,6 +93,37 @@ class PaintTests(unittest.TestCase):
                         for y in range(top, top + height):
                             self.assertEqual(before[y * stride + x * 4:y * stride + (x + width) * 4],
                                              after[y * stride + x * 4:y * stride + (x + width) * 4])
+
+    def test_three_motions_fade_in_gently_and_reach_the_same_settled_coverage(self):
+        shapes = []
+        for light in (False, True):
+            for variant in range(3):
+                field = self.field(light)
+                field.stroke(0)
+                field.active[0] = replace(field.active[0], seed=(variant + .2) * math.tau / 3)
+                frames = [self.render(field, int(field.SETTLE_US * p))
+                          for p in (0, .05, .2, .5, .99, 1)]
+                mass = [sum(frame[3::4]) for frame in frames]
+                self.assertEqual(mass[0], 0)
+                self.assertTrue(all(a <= b for a, b in zip(mass[:4], mass[1:5])), mass)
+                self.assertGreater(mass[4], mass[3])
+                self.assertLess(abs(mass[5] - mass[4]), mass[4] * .015)
+                self.assertLess(mass[1], mass[3] * .025, "onset must not flash a full imprint")
+                if not light:
+                    shapes.append(frames[3])
+        self.assertEqual(len(set(shapes)), 3)
+
+    def test_fast_typing_does_not_finish_the_oldest_mark_abruptly(self):
+        for light in (False, True):
+            field = self.field(light)
+            for i in range(field.ACTIVE_LIMIT):
+                field.stroke(i * 30_000)
+            now = field.ACTIVE_LIMIT * 30_000
+            before = self.render(field, now)
+            field.stroke(now)
+            after = self.render(field, now)
+            self.assertLessEqual(max(abs(a - b) for a, b in zip(before, after)), 2)
+            self.assertEqual(len(field.active), field.ACTIVE_LIMIT)
 
 
 if __name__ == "__main__":
