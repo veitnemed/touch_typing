@@ -52,14 +52,18 @@ class ReadingCourse(unittest.TestCase):
             titles = [self.engine.call("typing-start", **options)["source"] for _ in range(card["roundCount"])]
             self.assertEqual(len(set(titles)), card["roundCount"])
             self.assertNotEqual(titles[-1], self.engine.call("typing-start", **options)["source"])
-            run = self.engine.call("typing-start", round=card["roundCount"] - 1, cycles=2,
-                                   trueType=True, **options)
-            first = run["after"]
-            next_run = run
-            for char in first:
-                next_run = self.engine.call("typing-key", text=char, layout=card["language"])
-            self.assertEqual(next_run["progressDone"], len(first))
-            self.assertEqual(next_run["round"], 1)
-            self.assertNotEqual(run["source"], next_run["source"])
-            zero = self.engine.call("typing-start", round=0, **options)
-            self.assertEqual((next_run["source"], next_run["after"]), (zero["source"], zero["after"]))
+            for settings in ({"cycles": 2}, {"infinite": True}):
+                with self.subTest(card=card["id"], settings=settings):
+                    run = self.engine.call("typing-start", round=card["roundCount"] - 1,
+                                           trueType=True, **settings, **options)
+                    first = run["after"]
+                    state = run
+                    for char in first:
+                        state = self.engine.call("typing-key", text=char, layout=card["language"])
+                    if not settings.get("infinite"):
+                        self.assertEqual(state["progressDone"], len(first))
+                    self.assertFalse(state["finished"])
+                    self.assertEqual(state["round"], 1)
+                    self.assertNotEqual(run["source"], state["source"])
+                    zero = self.engine.call("typing-start", round=0, **options)
+                    self.assertEqual((state["source"], state["after"]), (zero["source"], zero["after"]))
