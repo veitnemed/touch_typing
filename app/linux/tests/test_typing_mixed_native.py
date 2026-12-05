@@ -76,23 +76,52 @@ class NativeMixed(TypingCycles):
         assert xkb_group() == group, ("XKB group did not switch", layout, group, xkb_group())
 
     def click_card(self, card):
-        assert card.get_mapped()
-        center = Graphene.Point().init(card.get_width()/2, card.get_height()/2)
-        ok, point = card.compute_point(self.window, center)
-        assert ok, "card has no position in the application window"
-        xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
-        xx, yy, child = C.c_int(), C.c_int(), C.c_ulong()
-        assert x.XTranslateCoordinates(ptr, xid, x.XDefaultRootWindow(ptr), int(point.x), int(point.y),
-                                       C.byref(xx), C.byref(yy), C.byref(child))
-        assert xt.XTestFakeMotionEvent(ptr, -1, xx.value, yy.value, 0)
-        x.XSync(ptr, False)
-        for _ in range(3):
-            yield
-        assert xt.XTestFakeButtonEvent(ptr, 1, 1, 0)
-        assert xt.XTestFakeButtonEvent(ptr, 1, 0, 0)
-        x.XSync(ptr, False)
-        for _ in range(4):
-            yield
+        # A rebuilt lesson can be mapped before its final allocation has been
+        # painted. Witness the native pointer hover at the current allocation,
+        # then wait for GTK's actual clicked signal instead of counting sleeps.
+        clicked = False
+        def activated(_button):
+            nonlocal clicked
+            clicked = True
+        handler = card.connect("clicked", activated)
+        last_position = None
+        hover_frames = 0
+        try:
+            for _ in range(120):
+                assert card.get_mapped() and card.is_sensitive(), "pointer target is unavailable"
+                center = Graphene.Point().init(card.get_width() / 2, card.get_height() / 2)
+                ok, point = card.compute_point(self.window, center)
+                assert ok, "card has no position in the application window"
+                xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
+                xx, yy, child = C.c_int(), C.c_int(), C.c_ulong()
+                assert x.XTranslateCoordinates(ptr, xid, x.XDefaultRootWindow(ptr), int(point.x), int(point.y),
+                                               C.byref(xx), C.byref(yy), C.byref(child))
+                assert xt.XTestFakeMotionEvent(ptr, -1, xx.value, yy.value, 0)
+                x.XSync(ptr, False)
+                yield
+                picked = self.window.pick(point.x, point.y, Gtk.PickFlags.DEFAULT)
+                target = picked is card or picked is not None and picked.is_ancestor(card)
+                position = (xx.value, yy.value, card.get_width(), card.get_height())
+                hovering = bool(card.get_state_flags() & Gtk.StateFlags.PRELIGHT)
+                hover_frames = hover_frames + 1 if target and hovering and position == last_position else 0
+                last_position = position
+                if hover_frames >= 3:
+                    break
+            else:
+                raise AssertionError(("pointer never reached stable button", card.get_label(), last_position,
+                                      self.window.get_focus(), card.get_state_flags()))
+            assert xt.XTestFakeButtonEvent(ptr, 1, 1, 0)
+            assert xt.XTestFakeButtonEvent(ptr, 1, 0, 0)
+            x.XSync(ptr, False)
+            for _ in range(160):
+                if clicked:
+                    break
+                yield
+            assert clicked, ("native click was not activated", card.get_label(), last_position,
+                             self.window.get_focus(), self.mode, self.workout)
+        finally:
+            if card.handler_is_connected(handler):
+                card.disconnect(handler)
 
     def choose(self, mode, layout=None, pointer=False):
         if self.workout:

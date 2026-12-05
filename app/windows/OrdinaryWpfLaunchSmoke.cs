@@ -215,9 +215,10 @@ internal static partial class LiveUiSmoke
                 initial = Name("TypingTape")[0];
                 Send(Character(wrong));
                 Until(delegate { return Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2"; }, "a new correction span receives a new alarm");
-                CaptureReferenceFrame("ordinary-wpf-true-type-error-ribbon");
                 Wait(750);
                 CaptureReferenceFrame("ordinary-wpf-true-type-soft-alarm");
+                Wait(1450);
+                CaptureReferenceFrame("ordinary-wpf-true-type-error-ribbon");
                 using (var clear = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-error-ribbon.png")))
                 using (var overlay = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-soft-alarm.png")))
                 {

@@ -16,6 +16,14 @@ class TrueTypeWindow(NativeMixed):
         assert button.grab_focus()
         yield from self.chord("Enter")
 
+    @staticmethod
+    def until(predicate, description):
+        for _ in range(160):
+            if predicate():
+                return
+            yield
+        raise AssertionError(description)
+
     def header_layout(self):
         sections = self.typing_catalog_tabs["course"].get_parent()
         language = self.course_languages
@@ -78,7 +86,9 @@ class TrueTypeWindow(NativeMixed):
         assert self.paused
         yield from self.activate_button(self.practice_finish)
         assert self.mode == "typing" and not self.workout and not self.result_kind
-        assert self.typing_section == "free" and self.window.get_focus() is self.true_type_buttons[mode]
+        assert self.typing_section == "free"
+        yield from self.until(lambda: self.window.get_focus() is self.true_type_buttons[mode],
+                              "paused Finish did not restore the initiating True Type button")
         yield from self.chord("Enter")
         yield from self.chord(self.state["key"])
         yield from self.chord("F10")
@@ -87,7 +97,8 @@ class TrueTypeWindow(NativeMixed):
         assert self.workout == "typing" and self.state["trueType"] and self.state["progressDone"] == 0
         yield from self.click_card(self.finish_button)
         assert self.mode == "typing" and not self.workout and not self.result_kind
-        assert self.window.get_focus() is self.true_type_buttons[mode]
+        yield from self.until(lambda: self.window.get_focus() is self.true_type_buttons[mode],
+                              "native Finish did not restore the initiating True Type button")
         # All six long-form cards launch both input styles. Each F10
         # summary's primary action restores the selected card or its chip.
         yield from self.chord("Alt+2")
@@ -110,7 +121,9 @@ class TrueTypeWindow(NativeMixed):
                     assert self.result_kind == "typing" and self.window.get_focus() is self.result_default
                     yield from self.chord("Enter")
                     cards = self.true_type_buttons if editable else self.typing_rows
-                    assert self.typing_section == lang and self.window.get_focus() is cards[lesson]
+                    assert self.typing_section == lang
+                    yield from self.until(lambda: self.window.get_focus() is cards[lesson],
+                                          "lesson result did not restore the initiating card")
                 if tier == "sentences":
                     yield from self.landmark("263-reading-shelf-" + lang.lower())
 
@@ -139,8 +152,10 @@ class TrueTypeWindow(NativeMixed):
         yield from self.activate_button(self.start_text_button)
         assert self.workout == "typing" and self.state["mode"] == selected
         yield from self.click_card(self.finish_button)
-        assert self.mode == "editor" and "set:" + self.set_id == selected, (self.mode, self.workout, self.typing_origin, self.set_id, selected)
-        assert self.window.get_focus() is self.start_text_button
+        yield from self.until(lambda: self.mode == "editor" and "set:" + self.set_id == selected,
+                              "native Finish did not return to the initiating editor text set")
+        yield from self.until(lambda: self.window.get_focus() is self.start_text_button,
+                              "editor Finish did not restore the initiating start button")
         print("PASS centered two-row controls, True Type cards, real red glyph, bounded input, editing, retry and finish origins",
               flush=True)
 
