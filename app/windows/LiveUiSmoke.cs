@@ -2703,10 +2703,13 @@ internal static partial class LiveUiSmoke
         // A WPF ContextMenu has its own HWND. Restrict lookup to this app's windows.
         foreach (var handle in ProcessWindows())
         {
-            var root = AutomationElement.FromHandle(handle);
-            if (root == null) continue;
+            if (!IsWindowVisible(handle)) continue;
             try
             {
+                // A popup can close between EnumWindows and FromHandle, which
+                // itself throws ElementNotAvailableException for that stale HWND.
+                var root = AutomationElement.FromHandle(handle);
+                if (root == null || root.Current.ProcessId != app.Id) continue;
                 var item = root.FindFirst(TreeScope.Descendants, condition);
                 if (item != null && item.Current.ProcessId == app.Id && !item.Current.IsOffscreen) return item;
             }
