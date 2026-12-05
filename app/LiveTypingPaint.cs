@@ -44,9 +44,10 @@ namespace TouchTypingStudio
                 typingPaintControl.Opacity = enabled ? 1 : .55;
                 AutomationProperties.SetItemStatus(typingPaintControl, enabled ? "Включено" : "Выключено");
             }
+            if (!enabled || SystemParameters.HighContrast) return;
             var exclusions = new List<Rect>();
             foreach (var target in new FrameworkElement[] { tape, titleLabel, timerLabel, typingCounter, typingLayoutCue,
-                feedback, keyHints, keyboardControl, handsControl, mistakeControl, pauseControl, stopControl, typingPaintControl })
+                feedback, keyHints, lessonProgress, sessionKeyboardAid, keyboardControl, handsControl, mistakeControl, pauseControl, stopControl, typingPaintControl })
             {
                 if (target == null || !target.IsVisible || target.ActualWidth <= 0 || target.ActualHeight <= 0) continue;
                 try
@@ -77,6 +78,7 @@ namespace TouchTypingStudio
         private readonly List<Mark> marks = new List<Mark>(MaxLive);
         private BitmapSource settledDay, settledNight;
         private Geometry exclusions;
+        private Rect[] lastExclusions = new Rect[0];
         private bool enabled, light, paused;
         private int strokes;
         private static readonly Color[] NightPaint = {
@@ -102,7 +104,7 @@ namespace TouchTypingStudio
         internal void Configure(bool active, bool daylight, bool isPaused)
         {
             bool paletteChanged = daylight != light;
-            if (!active) Clear();
+            if (!active && enabled) Clear();
             enabled = active;
             light = daylight;
             paused = isPaused;
@@ -113,6 +115,8 @@ namespace TouchTypingStudio
 
         internal void Exclude(IEnumerable<Rect> rectangles)
         {
+            if (lastExclusions.SequenceEqual(rectangles)) return;
+            lastExclusions = rectangles.ToArray();
             var holes = new GeometryGroup { FillRule = FillRule.Nonzero };
             foreach (var rectangle in rectangles) holes.Children.Add(new RectangleGeometry(rectangle));
             exclusions = holes;
