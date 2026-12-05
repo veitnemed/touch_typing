@@ -42,7 +42,7 @@ class PaintWindow(NativeMixed):
                 assert not stage.paint_enabled
                 # The actual visual toggle's keyboard activation cannot type a space.
                 old_count = self.state["progressDone"]
-                yield from self.activate_button(self.typing_paint_toggle)
+                yield from self.click_card(self.typing_paint_toggle)
                 assert self.library["typingPaint"] and stage.paint_enabled
                 assert self.state["progressDone"] == old_count and stage.paint_field.serial == 0
                 self.screenshot("paint-" + language.lower() + "-clean")
@@ -73,13 +73,29 @@ class PaintWindow(NativeMixed):
                 assert not stage.paint_field.active
                 self.screenshot("paint-" + language.lower() + "-reduced-motion")
                 # Disabling clears pigment immediately and persists the setting.
-                yield from self.activate_button(self.typing_paint_toggle)
+                yield from self.click_card(self.typing_paint_toggle)
                 assert not self.library["typingPaint"] and not stage.paint_enabled
                 assert not any(stage.paint_field.surface.get_data())
                 yield from self.chord(self.state["key"])
                 assert stage.paint_field.serial == 0
                 yield from self.activate_button(self.finish_button)
                 assert self.workout is None
+            # Clicking Paint must return typing focus before the next space.
+            self.library = self.call("typing-save-set", title="Paint pointer focus", content="a b " * 180)
+            custom = self.library["typing"]["sets"][-1]["id"]
+            self.library = self.call("settings", typingPaint=False)
+            yield from self.os_layout("EN")
+            self.navigate("typing")
+            yield from self.activate_button(self.typing_catalog_tabs["free"])
+            yield from self.activate_button(self.true_type_buttons[custom])
+            stage = self.typing_arcade
+            yield from self.click_card(self.typing_paint_toggle)
+            assert self.window.get_focus() is self.typing_hero
+            for index, key in enumerate(("A", "Space", "B"), 1):
+                yield from self.chord(key)
+                assert self.state["progressDone"] == stage.paint_field.serial == index
+                assert stage.paint_enabled and self.library["typingPaint"]
+            yield from self.activate_button(self.finish_button)
             # A mixed lesson keeps the same painting across real RU → EN → RU input.
             self.library = self.call("settings", typingPaint=True, typingVisualEffects=False)
             yield from self.os_layout("RU")

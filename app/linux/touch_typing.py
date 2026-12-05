@@ -3924,6 +3924,8 @@ class Studio(Gtk.Application):
                 else:
                     control.set_active(self.library.get("typingPaint", False))
             self.typing_arcade.set_paint(self.library.get("typingPaint", False))
+            if self.workout == "typing" and not self.paused:
+                self.typing_hero.grab_focus()
         self.typing_paint_toggle.connect("toggled", toggle_paint)
         self.typing_hints.append(self.typing_paint_toggle)
         self.typing_progress = self.lesson_progress()
