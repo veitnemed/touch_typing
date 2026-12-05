@@ -11,26 +11,10 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private CheckBox studioThemeCheck;
         private static readonly Brush MenuCaption = SystemParameters.HighContrast ? SystemColors.MenuTextBrush :
-            LivePalette.Paint("#FFFFFF", "#272038");
+            Ui.Brush("#FFFFFF");
         private static readonly Brush MenuGesture = SystemParameters.HighContrast ? SystemColors.MenuTextBrush :
-            LivePalette.Paint("#FFFFFF", "#544962");
-
-        private Button BuildStudioMenu()
-        {
-            var button = ReferenceHeaderButton("Меню", "menu", null);
-            AutomationProperties.SetAutomationId(button, "ReferenceMenu");
-            var menu = StudioMenu(button);
-            MenuAction(menu, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
-            var settings = MenuAction(menu, "Настройки", "", delegate { NavigateReference(SettingsPage); });
-            AutomationProperties.SetAutomationId(settings, "StudioMenuSettings");
-            referenceTheme = MenuAction(menu, "Сменить тему", "", ToggleStudioTheme);
-            AutomationProperties.SetAutomationId(referenceTheme, "HomeAppearance");
-            button.ContextMenu = menu;
-            button.Click += delegate { menu.IsOpen = true; };
-            return button;
-        }
+            Ui.Brush("#D5CDE1");
 
         private static MenuItem MenuAction(ContextMenu menu, string title, string hotkey, Action click)
         {
@@ -45,8 +29,8 @@ namespace TouchTypingStudio
             var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
             var template = new ControlTemplate(typeof(ContextMenu));
             var frame = new FrameworkElementFactory(typeof(Border));
-            frame.SetValue(Border.BackgroundProperty, ReferencePanel);
-            frame.SetValue(Border.BorderBrushProperty, ReferenceEdge);
+            frame.SetValue(Border.BackgroundProperty, Ui.Brush("#16131D"));
+            frame.SetValue(Border.BorderBrushProperty, Ui.Brush("#473A54"));
             frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
             frame.SetValue(Border.PaddingProperty, new Thickness(5));
@@ -83,7 +67,7 @@ namespace TouchTypingStudio
             template.VisualTree = frame;
             var highlight = new Trigger { Property = MenuItem.IsHighlightedProperty, Value = true };
             highlight.Setters.Add(new Setter(Border.BackgroundProperty,
-                SystemParameters.HighContrast ? SystemColors.HighlightBrush : ReferencePrimary, "MenuActionFrame"));
+                SystemParameters.HighContrast ? SystemColors.HighlightBrush : Ui.Brush("#30223D"), "MenuActionFrame"));
             if (SystemParameters.HighContrast)
                 highlight.Setters.Add(new Setter(Control.ForegroundProperty, SystemColors.HighlightTextBrush));
             template.Triggers.Add(highlight);

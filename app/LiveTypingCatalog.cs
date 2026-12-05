@@ -20,29 +20,24 @@ namespace TouchTypingStudio
             return typingCourseLanguage;
         }
 
-        private string TypingModeLanguage(string mode, string fallback)
-        {
-            switch (mode)
-            {
-                case "Russian": case "WordsRU": case "WeakRU": return "RU";
-                case "English": case "WordsEN": case "WeakEN": return "EN";
-            }
-            if (mode.StartsWith("lesson:", StringComparison.Ordinal) || mode.StartsWith("exam:", StringComparison.Ordinal))
-            {
-                var catalog = library.D("typing");
-                var item = catalog.Items(mode.StartsWith("lesson:", StringComparison.Ordinal) ? "lessons" : "exams")
-                    .FirstOrDefault(candidate => candidate.S("id") == mode);
-                string language = item == null ? "" : item.S("language");
-                if (language == "RU" || language == "EN") return language;
-            }
-            return fallback;
-        }
-
         private void ApplyStudioTheme()
         {
-            bool locked = page == TypingPage;
+            bool locked = active && !labActive && page == TypingPage;
+            if (locked && state.S("expectedKind") == "command") typingAttemptLanguage = "EN";
+            if (locked && state.S("expectedKind") != "command")
+            {
+                string target = state.S("trueTypeTarget");
+                if (target.Length == 0) target = state.S("expected");
+                if (target.Length != 1 && state.S("trueTypeTarget").Length == 0) target = state.S("after");
+                if (target.Length > 0)
+                {
+                    var script = CodeText.Language(target[0]);
+                    if (script == Layout.Russian) typingAttemptLanguage = "RU";
+                    else if (script == Layout.English) typingAttemptLanguage = "EN";
+                }
+            }
             string language = locked ? typingAttemptLanguage ?? TypingCourseLayout() : null;
-            bool light = locked ? language == "RU" : library.B("lightTheme");
+            bool light = locked && language == "RU";
             bool changed = LivePalette.IsLight != light;
             LivePalette.SetLight(light);
             ApplyReferenceAppearance();
@@ -66,7 +61,6 @@ namespace TouchTypingStudio
             var buttons = new Dictionary<string, Button>();
             var languageButtons = new Dictionary<string, Button>();
             var title = TerminalHeading(TypingPage);
-            title.Margin = new Thickness(0, 0, 0, 12);
             catalog.Children.Add(title);
             var filters = Stack();
             filters.HorizontalAlignment = HorizontalAlignment.Center;

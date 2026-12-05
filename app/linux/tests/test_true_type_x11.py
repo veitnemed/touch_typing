@@ -88,18 +88,6 @@ class TrueTypeWindow(NativeMixed):
         yield from self.click_card(self.finish_button)
         assert self.mode == "typing" and not self.workout and not self.result_kind
         assert self.window.get_focus() is self.true_type_buttons[mode]
-        # Completed lessons enter replay history. A deliberately short attempt
-        # only has a result in the archive.
-        yield from self.os_layout("EN")
-        yield from self.activate_button(self.true_type_buttons["WordsEN"])
-        yield from self.type_words(self.state["progressTotal"])
-        assert self.result_kind == "typing"
-        yield from self.chord("Alt+5")
-        activity = next(a for a in self.call("practice-history") if a["launch"].get("trueType"))
-        yield from self.activate_button(self.history_cards[activity["id"]])
-        assert self.workout and self.state["trueType"]
-        yield from self.click_card(self.finish_button)
-        assert self.mode == "history" and self.window.get_focus() is self.history_cards[activity["id"]]
         # All six long-form cards launch both input styles. Each F10
         # summary's primary action restores the selected card or its chip.
         yield from self.chord("Alt+2")
@@ -131,6 +119,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.activate_button(self.true_type_buttons["Bilingual"])
+        yield from self.chord(self.state["key"])
         yield from self.chord("1")
         assert self.state["trueTypeInput"] == "1"
         assert x.XkbLockGroup(ptr, DEV, 2)
@@ -150,7 +139,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.activate_button(self.start_text_button)
         assert self.workout == "typing" and self.state["mode"] == selected
         yield from self.click_card(self.finish_button)
-        assert self.mode == "editor" and "set:" + self.set_id == selected
+        assert self.mode == "editor" and "set:" + self.set_id == selected, (self.mode, self.workout, self.typing_origin, self.set_id, selected)
         assert self.window.get_focus() is self.start_text_button
         print("PASS centered two-row controls, True Type cards, real red glyph, bounded input, editing, retry and finish origins",
               flush=True)

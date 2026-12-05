@@ -92,6 +92,7 @@ jobs:
             suites+=(test_live_learning_cycle test_typing_error_pause)
           fi
           if [[ -f app/docs/releases/v2.6.3.md ]]; then suites+=(test_reading_course test_true_type); fi
+          if [[ -f app/docs/releases/v2.6.4.md ]]; then suites+=(test_first_correct_input); fi
           PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q "${suites[@]}"
           [[ -f app/linux/tests/test_live_retry_step.py ]] || exit 0
           native_tests="$PWD/app/linux/tests"
@@ -118,6 +119,7 @@ jobs:
               native_suites+=(test_typing_theme_x11 test_typing_visuals_x11)
             fi
             if [[ -f app/docs/releases/v2.6.3.md ]]; then native_suites+=(test_true_type_x11); fi
+            if [[ -f app/docs/releases/v2.6.4.md ]]; then native_suites+=(test_true_type_feedback_x11); fi
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"

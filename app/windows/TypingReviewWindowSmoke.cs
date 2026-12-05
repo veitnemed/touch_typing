@@ -69,6 +69,8 @@ internal static partial class LiveUiSmoke
             if (args.Length != 2 || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT")))
                 throw new ArgumentException("An isolated QA root, extracted executable path, output folder are required.");
             string path = Path.GetFullPath(args[0]);
+            var fileVersion = FileVersionInfo.GetVersionInfo(path);
+            bool modern = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart) >= new Version(2, 6, 4);
             evidenceDirectory = Directory.CreateDirectory(Path.GetFullPath(args[1])).FullName;
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero)
                 throw new InvalidOperationException("Cannot configure truthful per-monitor screenshots.");
@@ -87,18 +89,50 @@ internal static partial class LiveUiSmoke
             Invoke("TypingRow-set:" + set);
             Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "0/391"; }, "known 391-character primary attempt");
             // Eight errors: 391/399 is 97.9949...%, below the 98% cutoff.
-            for (int n = 0; n < 8; n++)
+            if (modern) EnterReviewedText(text, 0, 1, 391);
+            for (int n = modern ? 1 : 0; n < (modern ? 9 : 8); n++)
             {
                 Key("X");
                 WaitForTypingRecovery();
                 Check(Name("TypingCount") == n + "/391", "errors do not advance the primary position");
                 EnterReviewedText(text, n, n + 1, 391);
             }
-            EnterReviewedText(text, 8, 391, 391);
+            EnterReviewedText(text, modern ? 9 : 8, 391, 391);
             Until(delegate { return Visible("PracticeResult") && Visible("TypingStartReview"); }, "below 98 percent review offer", 20000);
             Check(Name("ResultMetric-accuracy").Contains("97,99%"), "actual visible accuracy stays below 98 percent");
             Check(Visible("TypingErrorBars"), "shares of this attempt's errors are visible on the result");
             CaptureReferenceFrame("review-wpf-01-source-result");
+            if (modern)
+            {
+                Check(!Exists("TypingHistory") && !Exists("ReferenceMenu"), "current results expose no removed history or right menu");
+                Invoke("TypingStartReview");
+                Until(delegate { return Exists("TypingCount") && Name("TypingCount").StartsWith("0/"); }, "current result opens correction");
+                int modernTotal = int.Parse(Name("TypingCount").Split('/')[1]);
+                Check(modernTotal >= 150 && modernTotal <= 200, "current correction has a complete meaningful budget");
+                string source = ReviewProfile().SelectSingleNode("/StudioProfile/TypingReviews/TypingReviewTicket/SourceId").InnerText;
+                FollowCorrectionRibbon(0, 1, modernTotal);
+                Key("X");
+                WaitForTypingRecovery();
+                FollowCorrectionRibbon(1, modernTotal, modernTotal);
+                Until(delegate { return Visible("PracticeResult") && Visible("TypingNextReview"); }, "correction completion offers its half-length round");
+                CaptureReferenceFrame("review-wpf-04-done");
+                Invoke("TypingNextReview");
+                int modernHalf = (modernTotal + 1) / 2;
+                Until(delegate { return Name("TypingCount") == "0/" + modernHalf; }, "focused correction is half-length");
+                FollowCorrectionRibbon(0, modernHalf, modernHalf);
+                Until(delegate { return Visible("PracticeResult"); }, "second correction round completes");
+                Check(!Exists("TypingHistory") && !Visible("TypingNextReview") && !Visible("TypingRepeat"), "completed correction has a single return route");
+                Invoke("TypingChoose");
+                Until(delegate { return Visible("TypingCatalog-free"); }, "correction returns to its originating practice catalog");
+                var modernProfile = ReviewProfile();
+                var completed = modernProfile.SelectNodes("/StudioProfile/Results/TypingResult[ReviewOf='" + source + "' and Completed='true']");
+                Check(completed.Count == 1 && completed[0].SelectSingleNode("Errors").InnerText == "1", "completed correction records its own real mistake");
+                RequestClose(); UntilExit(); app.Dispose(); app = null;
+                OpenReviewApp(path);
+                Chord("Alt+5");
+                Check(Visible("TypingCatalog-free") && !Exists("PracticeHistory"), "a restart keeps removed history inaccessible");
+                return 0;
+            }
             Find("TypingStartReview").SetFocus();
             Key("Enter");
             Until(delegate { return Exists("TypingCount") && Name("TypingCount").StartsWith("0/"); }, "actual corrective exercise");

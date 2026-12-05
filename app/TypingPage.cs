@@ -321,12 +321,12 @@ namespace TouchTypingStudio
             }
             profile = store.Read();
             if (Done) Repeat();
-            awaitingFirstInput = attempt.Position == 0 && attempt.Errors == 0 && attempt.Seconds == 0 &&
-                (Adaptive == null || Adaptive.Inputs == 0);
+            awaitingFirstInput = attempt.Position == 0 && attempt.Seconds == 0 &&
+                (Adaptive == null || Adaptive.AcceptedUnits == 0);
             if (!awaitingFirstInput) attempt.Start();
             if (!IsIndependent) attempt.ShowGuidance();
             lastSave = DateTime.UtcNow;
-            status.Text = awaitingFirstInput ? "Отсчёт начнётся с первой клавиши задания" : "";
+            status.Text = awaitingFirstInput ? "Отсчёт начнётся с первого верного символа" : "";
             ScrollToTop();
             tape.Focus();
             Render(false);
@@ -614,15 +614,18 @@ namespace TouchTypingStudio
             if (awaitingFirstInput)
             {
                 if (input == CodeText.Erase) return;
-                awaitingFirstInput = false;
-                attempt.Start();
+                if (attempt.Accepts(input))
+                {
+                    awaitingFirstInput = false;
+                    attempt.Start();
+                }
             }
             char expected = attempt.Expected;
             var desired = TypingKeyboard.Hint(expected, PreferredLayout());
             var fragment = attempt;
             bool accepted = Adaptive == null
-                ? attempt.Enter(input, TrainingProgress.Locale(desired == null ? PreferredLayout() : desired.Layout))
-                : Adaptive.Enter(input);
+                ? attempt.Enter(input, TrainingProgress.Locale(desired == null ? PreferredLayout() : desired.Layout), beforeStart: awaitingFirstInput)
+                : Adaptive.Enter(input, beforeStart: awaitingFirstInput);
             if (Adaptive != null) attempt = Adaptive.Attempt;
             last = accepted ? physical : Key.None;
             wrong = accepted ? Key.None : (physical == Key.None ? (desired == null ? Key.None : desired.Cap.Key) : physical);

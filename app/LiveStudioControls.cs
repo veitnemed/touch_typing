@@ -38,6 +38,8 @@ namespace TouchTypingStudio
         private static readonly Brush Error = LiveArcadeStyle.Rose;
         private static readonly Typeface TapeFont = new Typeface("Consolas");
         private static readonly Typeface KeyFont = LiveUiFont.Typeface(FontWeights.Medium);
+        private static readonly Brush PendingInk = LivePalette.Paint("#DDA6BC", "#A96880");
+        private static readonly Brush PendingCursor = LivePalette.Paint("#273C48", "#E7EFF4");
         private static readonly Brush MistypedInk = LivePalette.Paint("#FF899C", "#B21C3A");
         private static readonly Brush RibbonInk = LivePalette.Paint("#F8F3FF", "#352552");
         private static readonly Brush RibbonFill = LivePalette.Paint("#0B0B18", "#FAF7FF");
@@ -63,12 +65,13 @@ namespace TouchTypingStudio
         internal bool Keycaps { get; set; }
         internal string[] PhysicalTargets { get; set; }
         internal bool TypingRibbon { get; set; }
+        internal bool OpeningCorrection { get; set; }
         internal Brush Accent { get; set; }
         private void AutomationPropertiesText()
         {
-            System.Windows.Automation.AutomationProperties.SetName(this, Current + " " + Right);
+            System.Windows.Automation.AutomationProperties.SetName(this, OpeningCorrection ? PendingTarget + " " + Current + Right : Current + " " + Right);
             System.Windows.Automation.AutomationProperties.SetItemStatus(this, PendingInput.Length > 0 ?
-                "На исправление: " + PendingInput : Incorrect ? "Ошибка" : "");
+                "На исправление: " + PendingTarget : Incorrect ? "Ошибка" : "");
             if (Keycaps || IsCommand)
             {
                 string physical = string.Join(" ", ShortcutKeycap.Parse(Current.Trim('⟦', '⟧'), PhysicalTargets).Select(key => key.Spoken));
@@ -117,8 +120,9 @@ namespace TouchTypingStudio
             double center = ActualWidth * (TypingRibbon ? .476 : .5);
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
             // Widen word gaps for display without changing the target or its automation name.
-            var current = TypingRibbon && !IsCommand ? Current.Replace(' ', WordGap) : Current;
-            Brush activeInk = highContrast ? SystemColors.HighlightTextBrush : CursorInk;
+            var displayedCurrent = OpeningCorrection ? PendingTarget : Current;
+            var current = TypingRibbon && !IsCommand ? displayedCurrent.Replace(' ', WordGap) : displayedCurrent;
+            Brush activeInk = highContrast ? SystemColors.HighlightTextBrush : OpeningCorrection ? MistypedInk : PendingInput.Length > 0 ? PendingInk : CursorInk;
             var active = Make(current, size, activeInk);
             if (active.Width > center - 20)
             {
@@ -126,18 +130,18 @@ namespace TouchTypingStudio
                 active = Make(current, size, activeInk);
             }
             string history = TypingRibbon ? Left.Replace(' ', WordGap) : Left;
-            var cells = PendingInput.ToCharArray();
-            for (int i = 0; i < cells.Length; i++)
-                if (cells[i] == ' ') cells[i] = i < PendingTarget.Length && PendingTarget[i] != ' ' ? '␣' : WordGap;
-            string pending = new string(cells);
+            string pending = OpeningCorrection ? "" : TypingRibbon ? PendingTarget.Replace(' ', WordGap) : PendingTarget;
             var previous = Make(history + pending, size, highContrast ? SystemColors.WindowTextBrush : Previous);
-            for (int i = 0; i < PendingInput.Length && i < PendingTarget.Length; i++)
+            if (pending.Length > 0)
+                previous.SetForegroundBrush(highContrast ? SystemColors.WindowTextBrush : PendingInk, history.Length, pending.Length);
+            if (pending.Length > 0)
             {
-                if (PendingInput[i] == PendingTarget[i]) continue;
-                previous.SetForegroundBrush(highContrast ? SystemColors.WindowTextBrush : MistypedInk, history.Length + i, 1);
-                previous.SetTextDecorations(TextDecorations.Underline, history.Length + i, 1);
+                previous.SetForegroundBrush(highContrast ? SystemColors.WindowTextBrush : MistypedInk, history.Length, 1);
+                previous.SetTextDecorations(TextDecorations.Underline, history.Length, 1);
             }
-            var next = Make(TypingRibbon ? Right.Replace(' ', WordGap) : Right, size, highContrast ? SystemColors.WindowTextBrush : Ink);
+            var future = OpeningCorrection ? Current + Right : Right;
+            var next = Make(TypingRibbon ? future.Replace(' ', WordGap) : future, size,
+                highContrast ? SystemColors.WindowTextBrush : PendingInput.Length > 0 ? PendingInk : Ink);
             // Place all three segments on one baseline even when their glyphs have different bounds.
             double baseline = (ActualHeight - active.Height) / 2 + active.Baseline;
             double gutter = ActualWidth >= 400 ? 62 : 12;
@@ -156,7 +160,7 @@ namespace TouchTypingStudio
             if (Current.Length > 0 && !commandCaps)
             {
                 var plate = new Rect(center - 2, top + 1, activeWidth + 4, Math.Max(1, active.Height - 2));
-                PixelPlate.Fill(dc, plate, highContrast ? SystemColors.HighlightBrush : Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : color, 2);
+                PixelPlate.Fill(dc, plate, highContrast ? SystemColors.HighlightBrush : Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : PendingInput.Length > 0 ? PendingCursor : color, 2);
                 if (highContrast && Incorrect)
                     dc.DrawLine(new Pen(activeInk, 2), new Point(plate.Left + 3, plate.Bottom - 4),
                         new Point(plate.Right - 3, plate.Bottom - 4));
@@ -166,7 +170,7 @@ namespace TouchTypingStudio
                 activeWidth = DrawShortcutLine(dc, Current.Substring(1, Current.Length - 2), PhysicalTargets,
                     new Rect(center, top, activeWidth, active.Height), 23, 44, false, Incorrect) + 3;
             else dc.DrawText(active, new Point(center, baseline - active.Baseline));
-            if (Current == " ")
+            if (displayedCurrent == " ")
             {
                 var mark = new Pen(activeInk, TypingRibbon ? 3 : 2);
                 double left = center + activeWidth * .20, right = center + activeWidth * .80;

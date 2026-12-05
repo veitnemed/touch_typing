@@ -178,12 +178,6 @@ internal sealed class ShortcutRun
         bool paired = true, Dictionary<string, int> overrides = null)
     {
         if (Finished || Paused || InputMode == "waiting") return null;
-        if (pressed && !clockStarted && key.Length > 0)
-        {
-            clockStarted = true;
-            UpdateSessionClock();
-            ResetTiming();
-        }
         if (pressed && tracker.Held.Count == 0) VerifiedScene = null;
         if (IsLayout) return pressed ? CheckLayout(key, text) : null;
         if (Skill.Action == "reboot") return pressed ? CheckCommand(key, text) : null;
@@ -213,6 +207,7 @@ internal sealed class ShortcutRun
             return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName);
         }
 
+        StartOnCorrectInput();
         elapsed += tracker.ReactionMs;
         scene.Apply(step);
         if (!scene.Verify(step))
@@ -240,6 +235,7 @@ internal sealed class ShortcutRun
         if (observed.Length == 0) return Fail("Для проверки нужна раскладка EN (US) или RU.", "A");
         if (beforeLayout == "")
         {
+            StartOnCorrectInput();
             beforeLayout = observed;
             Exam?.Advance();
             Feedback = "good";
@@ -265,8 +261,20 @@ internal sealed class ShortcutRun
         if (key == "Backspace")
             entry = entry.Length > 0 ? entry[..^1] : "";
         else if (text.Length == 1 && !char.IsControl(text[0]) && entry.Length < 64)
+        {
+            if ((entry + text).Equals("reboot"[..Math.Min(entry.Length + 1, 6)], StringComparison.Ordinal))
+                StartOnCorrectInput();
             entry += text;
+        }
         return null;
+    }
+
+    private void StartOnCorrectInput()
+    {
+        if (clockStarted) return;
+        clockStarted = true;
+        UpdateSessionClock();
+        started = clock();
     }
 
     private ShortcutAttempt Fail(string message, string mistake = null)
@@ -285,6 +293,7 @@ internal sealed class ShortcutRun
 
     private ShortcutAttempt Pass(string message, string verification, int milliseconds)
     {
+        StartOnCorrectInput();
         Feedback = "good";
         Status = message;
         var completed = Skill;

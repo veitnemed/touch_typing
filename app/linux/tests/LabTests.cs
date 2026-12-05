@@ -865,11 +865,16 @@ internal static class LabTests
             now += 30000;
             Check(run.WaitingForInput && run.Seconds == 0, "Pause and resume before input remain armed");
             run.Input("LCtrl", true, "");
-            Check(!run.WaitingForInput, "First physical modifier starts " + route);
+            Check(run.WaitingForInput, "A modifier prefix does not start " + route);
             now += 2500;
             run.Input("A", true, "");
             run.Input("A", false, ""); run.Input("LCtrl", false, "");
-            Check(run.Seconds == 2 && run.Solved + run.Errors <= 1, "First chord delivered once");
+            Check(run.Seconds == 0 && run.WaitingForInput && run.Solved + run.Errors <= 1,
+                "A failed first chord leaves the clock armed");
+            Chord(run, run.PracticeGesture(Gesture.Parse(run.Task.Keys)).Label);
+            Check(!run.WaitingForInput && run.Solved > 0, "A verified action starts " + route);
+            now += 2500;
+            Check(run.Seconds == 2, "Only active time after the first success counts");
             run.Pause();
             now += 12000;
             run.Resume();
@@ -878,7 +883,7 @@ internal static class LabTests
             if (route == "course")
             {
                 now += 7000;
-                Check(run.Finished && run.Seconds == 10, "Budget measured from the physical key");
+                Check(run.Finished && run.Seconds == 10, "Budget measured from the first valid action");
             }
         }
         double time = 0;
@@ -890,7 +895,10 @@ internal static class LabTests
         exam.Input("F7", true, "");
         time += 1500;
         exam.Input("F7", false, "");
-        Check(!exam.WaitingForInput && exam.Errors == 1 && exam.Seconds == 1, "First wrong answer starts timing");
+        Check(exam.WaitingForInput && exam.Errors == 1 && exam.Seconds == 0, "First wrong answer does not start timing");
+        Chord(exam, exam.PracticeGesture(Gesture.Parse(exam.Task.Keys)).Label);
+        time += 1500;
+        Check(!exam.WaitingForInput && exam.Solved == 1 && exam.Seconds == 1, "First correct exam action starts timing");
 
         LabRun Terminal(LiveDraft saved = null) => new LabRun("terminal", "drill", 1, 10, "EN", [],
             new Random(3), () => time, missionId: "terminal-access", draft: saved);
@@ -901,6 +909,9 @@ internal static class LabTests
         Check(reopened.WaitingForInput && reopened.Remaining == 10, "Unstarted checkpoint still waits");
         Type(reopened, "x"); time += 1500; reopened.Pause();
         var legacy = reopened.Draft(); legacy.Progress.ClockStarted = false;
+        var idleRestored = Terminal(legacy); idleRestored.Resume();
+        Check(idleRestored.WaitingForInput && idleRestored.Seconds == 0, "An errors-only checkpoint still waits for success");
+        legacy.Progress.ActiveMilliseconds = 1500;
         var continued = Terminal(legacy); continued.Resume(); time += 500;
         Check(!continued.WaitingForInput && continued.Seconds == 2, "Old active checkpoint keeps elapsed and resumes immediately");
     }
@@ -1074,11 +1085,11 @@ internal static class LabTests
 
         double now = 0;
         var unlimited = new LabRun("chrome", "sandbox", 0, 0, "EN", [], new Random(4), () => now);
-        unlimited.Resume(); Chord(unlimited, "A"); now += 8 * 3600 * 1000;
+        unlimited.Resume(); Complete(unlimited); now += 8 * 3600 * 1000;
         Check(!unlimited.Finished && unlimited.Seconds == 8 * 3600, "An untimed lesson survives eight hours");
         var timed = Create("chrome", clock: () => now);
         now += 100000; Check(timed.Seconds == 0, "Capture waiting excludes clock");
-        timed.Resume(); Chord(timed, "A"); now += 10000; timed.Pause(); now += 90000; Check(timed.Seconds == 10, "Pause excludes clock");
+        timed.Resume(); Complete(timed); now += 10000; timed.Pause(); now += 90000; Check(timed.Seconds == 10, "Pause excludes clock");
         timed.Resume(); Complete(timed); now += 170000;
         Check(timed.Finished && timed.Seconds == 180, "Timed completion");
         var record = timed.SessionRecord(); Check(record.Completed && record.Solved > 0, "Completed session record");
@@ -1300,6 +1311,7 @@ internal static class LabTests
             var budgetTimed = OpenBudget(180, 0);
             budgetTimed.Resume(); Type(budgetTimed, "b"); budgetNow = 10500;
             Type(budgetTimed, "ad-command"); Chord(budgetTimed, "Enter"); Complete(budgetTimed);
+            budgetNow += 10500;
             budgetTimed.Pause();
             var checkpoint = RoundTrip(budgetTimed.Draft());
             Check(checkpoint.Progress.ActiveMilliseconds == 10500 && budgetTimed.Solved == 1 && budgetTimed.Errors == 1,
@@ -1318,7 +1330,7 @@ internal static class LabTests
             Check(timedReopened.Seconds == 11 && timedReopened.Remaining == 169,
                 "Time spent paused is not counted");
             var timeline = JsonSerializer.SerializeToElement(timedReopened.Result([]), Program.Json).GetProperty("series");
-            Check(timeline.GetArrayLength() == 2 && timeline[0].GetProperty("second").GetInt32() == 10,
+            Check(timeline.GetArrayLength() == 2 && timeline[0].GetProperty("second").GetInt32() == 0,
                 "Result timeline survives without replaying its timestamps");
             var legacyBudget = RoundTrip(checkpoint);
             legacyBudget.Progress = null;

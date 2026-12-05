@@ -161,7 +161,7 @@ namespace TouchTypingStudio
                 errors + Attempt.Errors, completedSeconds + Attempt.Seconds, Accuracy, topMistakes);
         }
 
-        public bool Enter(char input, bool trueType = false)
+        public bool Enter(char input, bool trueType = false, bool beforeStart = false)
         {
             int position = Attempt.Cursor;
             int committed = Attempt.Position;
@@ -170,7 +170,7 @@ namespace TouchTypingStudio
             Layout expectedLanguage = CodeText.Language(expected);
             var keyHint = TypingKeyboard.Hint(expected, expectedLanguage == Layout.Neutral ? Layout : expectedLanguage);
             Layout keyLayout = keyHint == null ? Layout : keyHint.Layout;
-            bool accepted = Attempt.Enter(input, TrainingProgress.Locale(keyLayout), trueType);
+            bool accepted = Attempt.Enter(input, TrainingProgress.Locale(keyLayout), trueType, beforeStart);
             Layout inputLanguage = CodeText.Language(input);
             bool wrongLayout = Kind != ContinuousKind.Custom && inputLanguage != Layout.Neutral && inputLanguage != keyLayout;
             if (accepted && expected == CodeText.Erase && Attempt.Position > committed) erasures++;

@@ -26,15 +26,16 @@ namespace TouchTypingStudio
         {
             if (SystemParameters.HighContrast) return SystemColors.WindowTextBrush;
             var gradient = new LinearGradientBrush { StartPoint = new Point(0, .5), EndPoint = new Point(1, .5) };
-            gradient.GradientStops.Add(LivePalette.Stop("#A3B5FF", "#3B518B", 0));
-            gradient.GradientStops.Add(LivePalette.Stop("#D1AFF9", "#694885", .55));
-            gradient.GradientStops.Add(LivePalette.Stop("#FFC1E0", "#813D63", 1));
+            gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#A3B5FF"), 0));
+            gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#D1AFF9"), .55));
+            gradient.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#FFC1E0"), 1));
             return gradient;
         }
 
         private static TextBlock TerminalHeading(string title)
         {
-            var heading = ReferenceLabel("> " + title + "_", 30, TerminalInk(), true);
+            var heading = ReferenceLabel("> " + title + "_", 35, TerminalInk(), true);
+            heading.Margin = new Thickness(0, 3, 0, 25);
             heading.FontFamily = new FontFamily("Consolas");
             heading.HorizontalAlignment = HorizontalAlignment.Center;
             heading.TextAlignment = TextAlignment.Center;

@@ -99,14 +99,14 @@ internal sealed class ClassicTypingPlan
         return new ClassicTypingPlan(material);
     }
 
-    internal bool Enter(char input, Layout preferred, bool trueType = false)
+    internal bool Enter(char input, Layout preferred, bool trueType = false, bool beforeStart = false)
     {
-        if (Finished || !Attempt.Running) return false;
+        if (Finished || !Attempt.Running && !beforeStart) return false;
         var expected = Attempt.Expected;
         var wanted = CodeText.Language(expected);
         var hint = TypingKeyboard.Hint(expected, wanted == Layout.Neutral ? preferred : wanted);
         int errors = Attempt.Errors;
-        bool accepted = Attempt.Enter(input, TrainingProgress.Locale(hint?.Layout ?? preferred), trueType);
+        bool accepted = Attempt.Enter(input, TrainingProgress.Locale(hint?.Layout ?? preferred), trueType, beforeStart);
         if (Attempt.Errors > errors) mistakes[expected] = mistakes.GetValueOrDefault(expected) + 1;
         if (Attempt.Finished && !Finished)
         {

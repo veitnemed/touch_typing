@@ -361,7 +361,7 @@ namespace TouchTypingStudio
             lastShortcutPresetRepetitions = selectedRepetitions;
             lastShortcutExam = examMode;
             page = HotkeysPage;
-            practiceCatalog = InHistoryReplay ? HistoryPage : HotkeysPage;
+            practiceCatalog = HotkeysPage;
             StartSession(answer);
         }
     }

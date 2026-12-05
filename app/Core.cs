@@ -451,9 +451,9 @@ namespace TouchTypingStudio
         public void Pause() { clock.Stop(); }
         public void ShowGuidance() { HintsUsed = true; }
 
-        public bool Enter(char value, string locale = null, bool trueType = false)
+        public bool Enter(char value, string locale = null, bool trueType = false, bool beforeStart = false)
         {
-            if (!Running || Finished) return false;
+            if (!Running && !beforeStart || Finished) return false;
             if (value == CodeText.Erase) return false;
             if (trueType && value == '\b' && (PendingInput.Length > 0 || Expected != CodeText.Erase))
             {
@@ -497,6 +497,8 @@ namespace TouchTypingStudio
             mistakes[at] = times + 1;
             return false;
         }
+
+        internal void ClearOpeningInput() { PendingInput = ""; }
 
         internal bool RestorePendingInput(string pending)
         {

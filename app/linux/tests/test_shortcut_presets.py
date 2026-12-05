@@ -43,7 +43,7 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertTrue(state["waitingForInput"])
         state = engine.call("shortcut-key", key="RCtrl", pressed=True)
         self.assertEqual(state["held"], ["RCtrl"])
-        self.assertFalse(state["waitingForInput"])
+        self.assertTrue(state["waitingForInput"])
         resumed = engine.call("shortcut-resume")
         self.assertEqual(resumed["held"], state["held"])
         self.assertEqual(resumed["stepToken"], state["stepToken"])

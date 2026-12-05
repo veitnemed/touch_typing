@@ -830,15 +830,14 @@ namespace TouchTypingStudio
 
         private void ReturnToLabSelection()
         {
-            if (InHistoryReplay) ShowPage(HistoryPage);
-            else if (lastLabRouteKind == "circle") ShowPage(CirclePage);
+            if (lastLabRouteKind == "circle") ShowPage(CirclePage);
             else if (lastLabRouteKind == "exam") ShowPage(LiveExamPage);
             else ReturnToLiveCatalog();
         }
 
         private string LabBackTitle
         {
-            get { return InHistoryReplay ? "К занятиям" : lastLabRouteKind == "circle" ? "К кругу" :
+            get { return lastLabRouteKind == "circle" ? "К кругу" :
                 lastLabRouteKind == "exam" ? "К экзаменам" : "В каталог"; }
         }
 
@@ -856,7 +855,6 @@ namespace TouchTypingStudio
         private void RestartLab()
         {
             if (labActive) LeaveLab();
-            if (InHistoryReplay) { StartHistoryReplay(historyReplay); return; }
             StartLabAttempt(lastLabRouteKind == "course" || lastLabRouteKind == "exam" ? "" : lastLabMission, lastLabRouteKind,
                 actionOverride: lastLabRuntimeActions, timeOverride: lastLabRuntimeSeconds, adaptiveGuide: lastLabAdaptiveGuide,
                 examMode: lastLabExam);

@@ -151,7 +151,6 @@ namespace TouchTypingStudio
             var restart = ReferenceResultAction(exam ? "Сдать ещё раз" : "Начать сначала", RestartLab, "LabRepeat", 1);
             beginControl = restart;
             actions.Children.Add(exit); actions.Children.Add(restart);
-            if (!exam && !InHistoryReplay) actions.Children.Add(ReferenceResultAction(HistoryPage, delegate { ShowPage(HistoryPage); }, "LabHistory", 2));
             actions.Columns = actions.Children.Count;
             card.Children.Add(actions);
 

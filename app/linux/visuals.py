@@ -27,6 +27,8 @@ def arcade_phase(fraction):
 
 PHASE_COLORS = ("#ff7287", "#ffae67", "#efcf6a", "#70d6dd", "#ba8cff")
 DAY_PHASE_COLORS = ("#b62d50", "#a94e12", "#856300", "#16767f", "#7046a8")
+TRUE_TYPE_COLORS = ("#74cfc8", "#6bc6d7", "#86bdf1", "#9baaf0", "#a4cadc")
+TRUE_TYPE_DAY_COLORS = ("#217c77", "#267b91", "#376fa0", "#5969a0", "#3e7d90")
 LIGHT_DESK_BACKGROUND = "#f6f3f9"
 
 
@@ -166,18 +168,23 @@ class ArcadeFeedback(Gtk.Widget):
         self.tick_id = 0
         self.tone = 0
         self.light = False
+        self.true_type = False
+        self.pending_error = False
 
     def reset(self):
         if self.tick_id:
             self.remove_tick_callback(self.tick_id)
             self.tick_id = 0
         self.events.clear()
+        self.pending_error = False
         self.sample = None
         self.ambient_frame = None
         self.enabled = False
         self.queue_draw()
 
-    def observe(self, done, errors, fraction=0, level=0, *, enabled=True, light=False, command=False):
+    def observe(self, done, errors, fraction=0, level=0, *, enabled=True, light=False, command=False, true_type=False, pending=False):
+        first_error = true_type and pending and not self.pending_error
+        self.true_type, self.pending_error = true_type, pending
         phase = arcade_phase(fraction)
         if (phase, light, enabled) != (self.tone, self.light, self.enabled):
             self.tone, self.light, self.enabled = phase, light, enabled
@@ -199,7 +206,13 @@ class ArcadeFeedback(Gtk.Widget):
         if not previous or (done, errors) == previous[:2]:
             return
         if errors > previous[1]:
-            kind = "miss"
+            if true_type:
+                if not first_error:
+                    return
+                self.events.clear()
+                kind = "alarm"
+            else:
+                kind = "miss"
         elif done > previous[0]:
             if self.comic_chords:
                 self.begin_comic_burst(done)
@@ -211,7 +224,7 @@ class ArcadeFeedback(Gtk.Widget):
         else:
             return
         now = GLib.get_monotonic_time()
-        duration = (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
+        duration = 1400 if kind == "alarm" else (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
         self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
         if not self.tick_id:
             self.tick_id = self.add_tick_callback(self.animate)
@@ -239,7 +252,7 @@ class ArcadeFeedback(Gtk.Widget):
         width, height = self.get_width(), self.get_height()
         if width < 24 or height < 14:
             return
-        tones = self.TONES[int(self.light)]
+        tones = ((TRUE_TYPE_COLORS, TRUE_TYPE_DAY_COLORS) if self.true_type else self.TONES)[int(self.light)]
         if self.sample and self.desk:
             bounds = Graphene.Rect().init(0, 0, width, height)
             snapshot.append_color(rgba(LIGHT_DESK_BACKGROUND if self.light else "#000000"), bounds)
@@ -252,6 +265,16 @@ class ArcadeFeedback(Gtk.Widget):
         motion_allowed = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         for kind, tone, serial, start, duration, moving in self.events:
             progress = min(1.0, (now - start) / duration) if moving and motion_allowed else 0.0
+            if kind == "alarm":
+                # One broad breathing pulse; both its onset and fade have zero velocity.
+                envelope = math.sin(math.pi * progress) ** 2 if motion_allowed else .14
+                radius = min(width * .58, height * .8)
+                snapshot.push_opacity((.32 if self.light else .44) * envelope)
+                snapshot.append_texture(halo("#df294b" if self.light else "#ff3658"),
+                                        Graphene.Rect().init(width / 2 - radius, height * .5 - radius * .4,
+                                                             radius * 2, radius * .8))
+                snapshot.pop()
+                continue
             ink_hex = ("#b62d50" if self.light else "#ff636e") if kind == "miss" else tones[tone]
             sparks = tones if self.light and kind == "milestone" else (ink_hex,)
             if moving and motion_allowed:
@@ -593,17 +616,22 @@ class PracticeLine(Gtk.Widget):
         self.command_keys = ()
         self.typed_tail = self.target_tail = ""
         self.blocked = False
+        self.true_type = False
+        self.waiting_first = False
         self.phase = 0
         self.placeholder = "Пробел или Enter — начать набор"
 
-    def update(self, before, after, correct, command="", *, command_keys=(), typed_tail="", target_tail="", blocked=False):
+    def update(self, before, after, correct, command="", *, command_keys=(), typed_tail="", target_tail="", blocked=False, true_type=False, waiting_first=False):
+        if self.true_type != true_type or self.waiting_first != waiting_first:
+            self.true_type, self.waiting_first = true_type, waiting_first
+            self.queue_draw()
         values = (before[-160:], after[:160], correct, command, tuple(command_keys), typed_tail, target_tail, blocked)
         current_values = (self.before, self.after, self.correct, self.command, self.command_keys, self.typed_tail,
                           self.target_tail, self.blocked)
         if values != current_values:
             (self.before, self.after, self.correct, self.command, self.command_keys,
              self.typed_tail, self.target_tail, self.blocked) = values
-            current = self.after[:1]
+            current = self.target_tail[:1] if self.waiting_first and self.typed_tail else self.after[:1]
             if blocked:
                 label = "Исправьте ошибку клавишей Backspace"
             elif command:
@@ -708,19 +736,23 @@ class PracticeLine(Gtk.Widget):
             # all use the same kerning and fallback font metrics.
             # Only the rendered gaps are wider. The target stays one Space.
             before = self.printable(self.before).replace(" ", self.WORD_GAP)
+            confirmed_length = len(before)
             error_ranges = []
             offset = len(before.encode("utf-8"))
             for actual, expected in zip(self.typed_tail, self.target_tail):
                 wrong = actual != expected
-                glyph = ("·" if wrong else self.WORD_GAP) if actual == " " else self.printable(actual)
+                glyph = ("·" if wrong else self.WORD_GAP) if expected == " " else self.printable(expected)
                 end = offset + len(glyph.encode("utf-8"))
-                if wrong:
+                if wrong and not error_ranges:
                     error_ranges.append((offset, end))
                 before += glyph
                 offset = end
             command_end = len(self.command)
             after = (self.printable(self.after[:command_end]) +
                      self.printable(self.after[command_end:]).replace(" ", self.WORD_GAP))
+            if self.waiting_first and self.typed_tail:
+                after = before[confirmed_length:] + after
+                before = before[:confirmed_length]
             if self.blocked:
                 after = "⌫" + after
             if self.command:
@@ -734,17 +766,25 @@ class PracticeLine(Gtk.Widget):
             attrs = Pango.AttrList()
             previous_ink = (0x5858, 0x4848, 0x6b6b) if light else (0xe2e2, 0xdcdc, 0xe9e9)
             ranges = [(0, before_end, previous_ink)]
+            if self.typed_tail:
+                tentative = (0x9f9f, 0x5353, 0x7a7a) if light else (0xecec, 0xb5b5, 0xd3d3)
+                confirmed_end = len(self.printable(self.before).replace(" ", self.WORD_GAP).encode("utf-8"))
+                ranges.append((confirmed_end, len((before + after).encode("utf-8")), tentative))
             if after:
                 count = len((self.command or after[0]).encode("utf-8"))
                 tone = (0x1919, 0x1010, 0x2a2a)
-                shade = (DAY_PHASE_COLORS if light else PHASE_COLORS)[self.phase] if self.correct else "#ff8797"
+                palette = ((TRUE_TYPE_DAY_COLORS if light else TRUE_TYPE_COLORS) if self.true_type else
+                           (DAY_PHASE_COLORS if light else PHASE_COLORS))
+                shade = palette[self.phase] if self.correct else "#ff8797"
                 if light and self.correct:
                     tone = (0xffff, 0xffff, 0xffff)
                 fill = tuple(int(shade[index:index + 2], 16) * 257 for index in (1, 3, 5))
-                highlight = Pango.attr_background_new(*fill)
+                highlight = (Pango.attr_underline_new(Pango.Underline.SINGLE) if self.typed_tail else
+                             Pango.attr_background_new(*fill))
                 highlight.start_index, highlight.end_index = before_end, before_end + count
                 attrs.insert(highlight)
-                ranges.append((before_end, before_end + count, tone))
+                if not self.typed_tail:
+                    ranges.append((before_end, before_end + count, tone))
             for start_index, end_index, (red, green, blue) in ranges:
                 attr = Pango.attr_foreground_new(red, green, blue)
                 attr.start_index, attr.end_index = start_index, end_index
@@ -763,7 +803,8 @@ class PracticeLine(Gtk.Widget):
                 bottom = height * .56
                 depth = font.get_size() / Pango.SCALE * .18
                 stroke = 3
-                ink = rgba("#fff" if light and self.correct else "#19102a")
+                ink = rgba(("#9f537a" if light else "#ecb5d3") if self.typed_tail else
+                           "#fff" if light and self.correct else "#19102a")
                 snapshot.append_color(ink, rect(left, bottom - depth, stroke, depth))
                 snapshot.append_color(ink, rect(left, bottom - stroke, right - left, stroke))
                 snapshot.append_color(ink, rect(right - stroke, bottom - depth, stroke, depth))

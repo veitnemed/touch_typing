@@ -100,18 +100,6 @@ namespace TouchTypingStudio
             var content = Stack();
             content.Children.Add(ArcadeCardHeader("Оформление и эффекты", "moon", ReferenceAccent));
             var options = Stack();
-            studioThemeCheck = SettingsSwitch("Светлая тема", LivePalette.IsLight);
-            AutomationProperties.SetAutomationId(studioThemeCheck, "StudioLightTheme");
-            RoutedEventHandler themeChanged = delegate
-            {
-                if ((studioThemeCheck.IsChecked == true) == LivePalette.IsLight) return;
-                ToggleStudioTheme();
-                studioThemeCheck.IsChecked = LivePalette.IsLight;
-            };
-            studioThemeCheck.Checked += themeChanged;
-            studioThemeCheck.Unchecked += themeChanged;
-            options.Children.Add(studioThemeCheck);
-
             Func<string, string, bool, string, CheckBox> option = (text, id, enabled, setting) =>
             {
                 var check = SettingsSwitch(text, enabled);

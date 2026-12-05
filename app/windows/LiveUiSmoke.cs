@@ -2717,6 +2717,9 @@ internal static partial class LiveUiSmoke
 
     private static void CheckMainNavigation(string fourth)
     {
+        var version = FileVersionInfo.GetVersionInfo(app.MainModule.FileName);
+        if (new Version(version.FileMajorPart, version.FileMinorPart, version.FileBuildPart) >= new Version(2, 6, 4))
+            fourth = "ReferenceNav-settings";
         string[] links = { "ReferenceNav-practice", "ReferenceNav-learn", "ReferenceNav-keys", fourth };
         if (!Visible("ReferenceNavigation"))
         {

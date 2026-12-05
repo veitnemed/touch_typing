@@ -53,15 +53,6 @@ internal sealed partial class LabRun
     {
         if (Finished || AwaitingLimitChoice || Paused || string.IsNullOrEmpty(key)) return null;
         if (Scene.EditorClosePromptActive) { EditorCloseKey(key, pressed); return null; }
-        // Capture, hints, focus, layout notifications and stray key-up events
-        // can all arrive while the learner is still reading the first prompt.
-        if (!clockStarted && pressed && key is not ("CapsLock" or "NumLock" or "ScrollLock") &&
-            !(IsExam && key == "Esc" && held.Count == 0))
-        {
-            clockStarted = true;
-            sinceTask = clock();
-            activeSince = sinceTask;
-        }
         if (IsExam) return ExamInput(key, pressed);
         if (!restoring && !FinishingMission && TimeLimit > 0 && ActionLimit > 0)
         {
@@ -317,6 +308,7 @@ internal sealed partial class LabRun
             }
             if (!Task.Text.StartsWith(query, StringComparison.OrdinalIgnoreCase))
                 return Miss(key, "Исправьте поисковый запрос клавишей Backspace.");
+            if (query.Length > 0) StartOnCorrectInput();
             Status = Task.Title; Feedback = "ready"; return null;
         }
         if (actual == null && Scene.WindowsDesktop && (Scene.DesktopOverlay.Length > 0 || Scene.ShowDesktop))
@@ -355,6 +347,12 @@ internal sealed partial class LabRun
             && Scene.CanRepeatText();
         bool changed = Scene.Text(key, useNativeEnglish ? text : VirtualText(key, text), shift, word);
         if (editableText && changed) repeatTextHeld.Add(key);
+        if (!clockStarted && changed && !commandModifiers && Task.Text.Length > 0 && !string.IsNullOrEmpty(text))
+        {
+            string written = Scene.Overview ? Scene.Search : Scene.Active?.App == "terminal" ||
+                Scene.Active?.Focus is "terminal" or "reverse-search" ? Scene.TerminalInput : Scene.Active?.Input ?? "";
+            if (written.Length > 0 && Task.Text.StartsWith(written, StringComparison.Ordinal)) StartOnCorrectInput();
+        }
         bool continuousTextGoal = Task.Action is "python-edit-write" or "notebook-type" or "file-search-query";
         bool typedEdit = changed && continuousTextGoal &&
             key is not ("Left" or "Right" or "Up" or "Down" or "Home" or "End" or "Enter" or "Backspace" or "Delete") &&

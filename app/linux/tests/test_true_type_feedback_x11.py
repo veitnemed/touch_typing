@@ -1,0 +1,141 @@
+"""Verify expected glyph feedback, first-correct startup and one smooth alarm."""
+import os
+import subprocess
+from gi.repository import GLib
+from test_typing_mixed_native import NativeMixed, out
+from test_preview2_native import QA
+from test_typing_visuals_x11 import Picture
+
+
+class FeedbackWindow(NativeMixed):
+    def __init__(self):
+        super().__init__()
+        if os.environ.get("NABIRASHKA_GALLERY") == "1":
+            self.window_size = (1440, 900)
+
+    def activate_button(self, button):
+        assert button.grab_focus()
+        yield from self.chord("Enter")
+
+    def screenshot(self, name):
+        self.capture_widget_png(out / (name + ".png"))
+
+    @staticmethod
+    def delay(milliseconds):
+        deadline = GLib.get_monotonic_time() + milliseconds * 1000
+        while GLib.get_monotonic_time() < deadline:
+            yield
+
+    def exercise(self):
+        self.focus_window()
+        self.library = self.call("settings", lightTheme=True)
+        self.navigate("typing")
+        self.focus_window()
+        yield from self.delay(80)
+        assert not self.window.has_css_class("reference-light")
+        for lang in ("RU", "EN"):
+            yield from self.os_layout(lang)
+            yield from self.activate_button(self.typing_catalog_tabs["course"])
+            yield from self.activate_button(self.typing_catalog_tabs[lang])
+            assert not self.window.has_css_class("reference-light")
+            self.screenshot("264-" + lang.lower() + "-catalog")
+            mode = "lesson:reading-" + lang.lower() + "-words"
+            yield from self.activate_button(self.true_type_buttons[mode])
+            assert self.window.has_css_class("reference-light") == (lang == "RU")
+            wanted = self.state["key"]
+            wrong = "Q" if wanted != "Q" else "W"
+            yield from self.chord(wrong)
+            assert self.state["waitingForInput"] and self.state["progressDone"] == self.state["seconds"] == 0
+            yield from self.delay(1100)
+            assert self.state["seconds"] == 0
+            self.screenshot("264-" + lang.lower() + "-waiting")
+            waiting_file = out / ("264-" + lang.lower() + "-opening-ribbon.png")
+            self.capture_widget_png(waiting_file, self.typing_text)
+            waiting = Picture(waiting_file)
+            pivot = waiting.width // 3
+            red = lambda rgb: rgb[0] > 120 and rgb[0] - rgb[1] > 70 and rgb[0] - rgb[2] > 35
+            assert sum(map(red, waiting.region(pivot, 0, pivot + 45, waiting.height))) > 10
+            assert sum(map(red, waiting.region(pivot - 45, 0, pivot, waiting.height))) == 0
+            assert self.typing_text.waiting_first and self.state["key"] == wanted
+
+            yield from self.chord(wanted)
+            assert self.state["progressDone"] == 1 and not self.state["waitingForInput"]
+            yield from self.delay(1500)
+            self.screenshot("264-" + lang.lower() + "-correct")
+            if lang == "RU" and os.environ.get("NABIRASHKA_GALLERY") == "1":
+                yield from self.chord("F4")
+                yield from self.chord("F7")
+                yield from self.delay(180)
+                self.screenshot("264-reading-day")
+                yield from self.chord("F7")
+                yield from self.chord("F4")
+                yield from self.delay(100)
+
+            header_file = out / ("264-" + lang.lower() + "-header.png")
+            self.capture_widget_png(header_file, self.reference_home_header)
+            header = Picture(header_file)
+            assert max(header.at(header.width // 2, header.height // 2)[:3]) < 30
+            assert sum(min(rgb[:3]) > 220 for rgb in header.region(15, 4, 200, header.height - 4)) > 100
+
+            wanted = self.state["key"]
+            wrong = "Q" if wanted != "Q" else "W"
+            yield from self.chord(wrong)
+            alarm = next(event for event in self.typing_arcade.events if event[0] == "alarm")
+            assert len(self.typing_text.target_tail) == 1 and self.typing_text.target_tail != self.typing_text.typed_tail
+            self.capture_widget_png(out / "264-expected-first.png", self.typing_text)
+            self.screenshot("264-" + lang.lower() + "-alarm-rise")
+            if os.environ.get("NABIRASHKA_GALLERY") == "1" and lang == "RU":
+                for frame in range(15):
+                    self.screenshot(f"264-alarm-{frame:02}")
+                    yield from self.delay(85)
+                yield from self.chord("Backspace")
+                yield from self.chord(wrong)
+                alarm = next(event for event in self.typing_arcade.events if event[0] == "alarm")
+            yield from self.delay(420)
+            self.screenshot("264-" + lang.lower() + "-alarm-peak")
+            # Erase and make a different mistake at the same target. The painted
+            # ribbon is identical because both display the original target glyph.
+            yield from self.chord("Backspace")
+            yield from self.chord("W" if wrong == "Q" else "Q")
+            self.capture_widget_png(out / "264-expected-second.png", self.typing_text)
+            one = Picture(out / "264-expected-first.png")
+            two = Picture(out / "264-expected-second.png")
+            assert one.data == two.data
+            alarm = next(event for event in self.typing_arcade.events if event[0] == "alarm")
+            yield from self.chord("1")
+            assert next(event for event in self.typing_arcade.events if event[0] == "alarm")[3] == alarm[3]
+            assert sum(event[0] == "alarm" for event in self.typing_arcade.events) == 1
+            yield from self.chord(self.state["key"])
+            self.screenshot("264-" + lang.lower() + "-pending-pink")
+            yield from self.delay(1500)
+            assert not any(event[0] == "alarm" for event in self.typing_arcade.events)
+            yield from self.chord("2")
+            assert not any(event[0] == "alarm" for event in self.typing_arcade.events)
+            for _ in range(len(self.state["trueTypeInput"])):
+                yield from self.chord("Backspace")
+            yield from self.chord(self.state["key"])
+            self.screenshot("264-" + lang.lower() + "-repaired")
+            self.navigation_menu.grab_focus()
+            yield from self.chord("Space")
+            assert self.navigation_menu.get_popover().get_mapped()
+            self.screenshot("264-" + lang.lower() + "-menu")
+            yield from QA.chord(self, "Esc")
+            yield from self.activate_button(self.finish_button)
+            assert self.workout is None and not self.window.has_css_class("reference-light")
+        yield from self.activate_button(self.typing_catalog_tabs["RU"])
+        # A Russian-selected catalog cannot tint a neutral numeric lesson white.
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
+        yield from self.activate_button(self.typing_rows["Digits"])
+        assert not self.window.has_css_class("reference-light")
+        yield from self.activate_button(self.finish_button)
+        for page in ("home", "shortcut-presets", "editor", "settings", "typing"):
+            self.navigate(page)
+            assert not self.window.has_css_class("reference-light")
+        print("PASS first-correct startup, original red glyphs, pale pending input, one smooth alarm and locked dark chrome", flush=True)
+
+
+if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+    app = FeedbackWindow()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

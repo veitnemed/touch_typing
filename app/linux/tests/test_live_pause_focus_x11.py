@@ -98,7 +98,7 @@ class PauseFocusWindow(QA):
         self.focus_is("Продолжить")
         yield from self.chord("Shift+Tab")
         self.focus_is("Завершить")
-        self.toggle_reference_theme()
+        assert not self.window.has_css_class("reference-light")
         for _ in range(8):
             yield
         self.capture_widget_png(out / "live-pause-02-finish-focus.png")

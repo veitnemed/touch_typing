@@ -423,50 +423,6 @@ namespace TouchTypingStudio
             return LibraryCard(panel);
         }
 
-        private void AddTypingArchive(Panel page)
-        {
-            var history = library.Items("typingHistory").ToArray();
-            if (history.Length == 0) return;
-            var typing = Stack();
-            typing.Children.Add(Label("Результаты печати", 18, Ink, true));
-            foreach (var item in history)
-            {
-                DateTime date;
-                string rawDate = item.S("date");
-                string formattedDate = DateTime.TryParse(rawDate, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out date)
-                    ? date.ToString("dd.MM.yyyy", CultureInfo.CurrentCulture) : rawDate;
-                var row = new DockPanel { Margin = new Thickness(0, 9, 0, 0) };
-                var score = Label(string.Format(CultureInfo.CurrentCulture, "{0}  ·  {1} сим/мин  ·  {2}  ·  ошибок {3}",
-                    formattedDate, item.I("speed"), item.S("accuracyLabel"), item.I("errors")), 12, Dim);
-                string sourceId = item.S("sourceId");
-                if (!string.IsNullOrEmpty(sourceId))
-                {
-                    var open = ActionButton("Результат", delegate {
-                        var result = Request("typing-history-result", "sourceId", sourceId);
-                        if (!result.Exists) return;
-                        var historyView = center.Content as ScrollViewer;
-                        practiceOriginScroll = historyView == null ? 0 : historyView.VerticalOffset;
-                        practiceOriginButton = "TypingHistoryResult_" + sourceId;
-                        practiceCatalog = HistoryPage;
-                        this.page = TypingPage;
-                        var scoreState = result.D("state");
-                        typingAttemptLanguage = TypingModeLanguage(scoreState.S("sourceMode", scoreState.S("mode")), TypingCourseLayout());
-                        UpdateHeader();
-                        center.Content = BuildResult(result, null);
-                    });
-                    AutomationProperties.SetAutomationId(open, "TypingHistoryResult_" + sourceId);
-                    DockPanel.SetDock(open, Dock.Right);
-                    row.Children.Add(open);
-                }
-                DockPanel.SetDock(score, Dock.Right);
-                score.Margin = new Thickness(12, 0, 0, 0);
-                row.Children.Add(score);
-                row.Children.Add(Label(item.S("lesson"), 13));
-                typing.Children.Add(row);
-            }
-            page.Children.Add(LibraryCard(typing));
-        }
-
         private bool ConfirmRemoval(string prompt)
         {
             return ShowStudioDialog(prompt, "", "Удалить", true);

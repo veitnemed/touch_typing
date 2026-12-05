@@ -33,6 +33,15 @@ namespace TouchTypingStudio
             LivePalette.Paint("#BA8CFF", "#7950AC")
         };
 
+        private static readonly Brush[] TrueTypeColors = {
+            LivePalette.Paint("#8DD9E0", "#176985"), LivePalette.Paint("#82BDF0", "#3268A6"),
+            LivePalette.Paint("#9DBBFF", "#466DB2"), LivePalette.Paint("#9DDCD3", "#247B83"),
+            LivePalette.Paint("#B3DCEB", "#3A718B")
+        };
+
+        internal static Brush TrueTypeAccent(double fraction)
+        { return SystemParameters.HighContrast ? SystemColors.HighlightBrush : TrueTypeColors[Phase(fraction)]; }
+
         internal static int Phase(double fraction)
         { return Math.Min(4, (int)(Math.Max(0, Math.Min(1, fraction)) * 5)); }
 
@@ -139,7 +148,7 @@ namespace TouchTypingStudio
     // Bursts are visual output from scored actions. Multiple quick presses keep their own short trails.
     internal sealed class LiveArcadePulse : FrameworkElement
     {
-        private enum Pattern { Tap, Chord, ComicChord, Miss, Milestone }
+        private enum Pattern { Tap, Chord, ComicChord, Miss, Milestone, Alarm }
 
         private struct Burst
         {
@@ -152,7 +161,10 @@ namespace TouchTypingStudio
         private readonly DispatcherTimer timer;
         private readonly List<Burst> bursts = new List<Burst>(7);
         private int accepted, errors, phase, streak;
-        private bool hasSnapshot, suppressed;
+        private bool hasSnapshot, suppressed, pendingCorrection;
+        internal bool TrueType { get; set; }
+        private int alarmCount;
+        private Brush PhaseInk { get { return TrueType ? LiveArcadeStyle.TrueTypeAccent(phase / 5.0) : LiveArcadeStyle.PhaseBrush(phase); } }
         internal bool BackdropField { get; set; }
         internal bool ComicChords { get; set; }
         private const int ComicFrameCount = 7, ComicFps = 24;
@@ -194,12 +206,22 @@ namespace TouchTypingStudio
             Unloaded += delegate { Stop(); };
         }
 
-        internal bool Refresh(int successCount, int errorCount, double progress, bool isCommand, bool suppress)
+        protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+        { return new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this); }
+
+        internal bool Refresh(int successCount, int errorCount, double progress, bool isCommand, bool suppress, bool pending = false)
         {
             if (suppressed != suppress)
             {
                 suppressed = suppress;
                 InvalidateVisual();
+            }
+            bool alarm = TrueType && pending && !pendingCorrection;
+            pendingCorrection = pending;
+            if (alarm)
+            {
+                alarmCount++;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, "Вспышек ошибок: " + alarmCount);
             }
             int nextPhase = LiveArcadeStyle.Phase(progress);
             bool hit = hasSnapshot && successCount > accepted;
@@ -214,7 +236,13 @@ namespace TouchTypingStudio
             phase = nextPhase;
             hasSnapshot = true;
             if (suppress || restarted || !LiveArcadeStyle.AnimationEnabled) { Stop(); return false; }
-            if (!hit && !miss) return false;
+            if (alarm)
+            {
+                bursts.Add(new Burst { Kind = Pattern.Alarm, Start = Stopwatch.GetTimestamp(), Lifetime = 1.4 });
+                timer.Start();
+                InvalidateVisual();
+            }
+            if (!hit && (!miss || TrueType)) return false;
             if (ComicChords && hit && !miss)
             {
                 BeginComicBurst(successCount);
@@ -277,7 +305,7 @@ namespace TouchTypingStudio
 
         private RadialGradientBrush PhaseGlow()
         {
-            var color = ((SolidColorBrush)LiveArcadeStyle.PhaseBrush(phase)).Color;
+            var color = ((SolidColorBrush)PhaseInk).Color;
             bool light = LivePalette.IsLight;
             if (glow == null || color != glowColor || light != glowLight)
             {
@@ -292,6 +320,16 @@ namespace TouchTypingStudio
 
         private void DrawBurst(DrawingContext dc, Burst burst, double time)
         {
+            if (burst.Kind == Pattern.Alarm)
+            {
+                double envelope = Math.Pow(Math.Sin(Math.PI * time), 2);
+                byte alpha = (byte)((LivePalette.IsLight ? 85 : 103) * envelope);
+                var signal = new RadialGradientBrush(Color.FromArgb(alpha, 231, 49, 74), Color.FromArgb(0, 231, 49, 74));
+                signal.RadiusX = .5;
+                signal.RadiusY = .5;
+                dc.DrawEllipse(signal, null, new Point(ActualWidth * .5, ActualHeight * .48), ActualWidth * .49, ActualHeight * .43);
+                return;
+            }
             DrawEdgeTrails(dc, burst, time);
             if (burst.Kind == Pattern.ComicChord)
             {
@@ -303,7 +341,7 @@ namespace TouchTypingStudio
                 dc.DrawImage(frames[index], new Rect(x, Math.Round(ActualHeight * .43 - size / 2), size, size));
                 return;
             }
-            Brush tint = LiveArcadeStyle.PhaseBrush(phase);
+            Brush tint = PhaseInk;
             if (BackdropField)
             {
                 DrawBackdropBurst(dc, burst, tint, time);
@@ -347,7 +385,7 @@ namespace TouchTypingStudio
         {
             bool accent = burst.Kind == Pattern.Milestone || burst.Kind == Pattern.ComicChord;
             bool miss = burst.Kind == Pattern.Miss;
-            var ink = miss ? LiveArcadeStyle.Rose : LiveArcadeStyle.PhaseBrush(phase);
+            var ink = miss ? LiveArcadeStyle.Rose : PhaseInk;
             double field = Math.Min(ActualWidth * (BackdropField ? .25 : .095), BackdropField ? 240 : 96);
             double speed = time * (2 - time);
             int count = accent ? 12 : 7;

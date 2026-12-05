@@ -497,6 +497,9 @@ namespace TouchTypingStudio
             updateBadge.Padding = new Thickness(8, 3, 8, 3);
             updateBadge.Margin = new Thickness(5, 0, 2, 0);
             updateBadge.FontSize = 12;
+            updateBadge.Foreground = Ui.Brush("#FCF8FF");
+            updateBadge.Background = Ui.Brush("#25202E");
+            updateBadge.BorderBrush = Ui.Brush("#473A54");
             updateBadge.Height = 27;
             updates.Changed += RefreshUpdateBadge;
             RefreshUpdateBadge();

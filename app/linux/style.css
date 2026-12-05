@@ -1962,3 +1962,41 @@ window.arcade-window:not(.reference-light) popover listview row:selected {
 .arcade-window.reference-light .lesson-page button.true-type-choice:focus-visible { outline-color: @arcade_day_aqua; }
 
 .arcade-window .lesson-page.engaged .typing-session .lesson-guide { padding-top: 6px; }
+
+/* The chrome stays dark while a Russian input surface can use the daylight desk. */
+window.arcade-window.reference-light .reference-header,
+window.arcade-window .reference-header {
+  background: #000; color: #fff; border-color: #3d3549;
+}
+.arcade-window.reference-light .reference-header button,
+.arcade-window.reference-light .reference-header .reference-wordmark,
+.arcade-window.reference-light .reference-header .reference-layout { color: #fff; }
+.arcade-window.reference-light .reference-header .reference-layout.active { background: #65508c; color: #fff; }
+.arcade-window.reference-light .studio-utility-popover > contents,
+.arcade-window .studio-utility-popover > contents { background: #15121c; color: #fff; border: 1px solid #53475f; }
+.arcade-window.reference-light .studio-utility-popover button,
+.arcade-window.reference-light .studio-utility-popover label,
+.arcade-window.reference-light .studio-utility-popover .muted,
+.arcade-window .studio-utility-popover button,
+.arcade-window .studio-utility-popover label,
+.arcade-window .studio-utility-popover .muted { color: #fff; }
+.studio-utility-popover separator { background: #4c405a; margin: 9px 5px; min-height: 1px; }
+.arcade-window .reference-hero-title,
+.arcade-window .reference-home.compact-catalog .reference-hero-title,
+.arcade-window .typing-catalog .reference-hero-title { font-size: 39px; min-height: 47px; margin-bottom: 15px; }
+.arcade-window .page > .h1 { font-size: 39px; min-height: 47px; margin-bottom: 15px; }
+.arcade-window .true-type-meter.arcade-tone-0 progress { background-color: #74cfc8; }
+.arcade-window .true-type-meter.arcade-tone-1 progress { background-color: #6bc6d7; }
+.arcade-window .true-type-meter.arcade-tone-2 progress { background-color: #86bdf1; }
+.arcade-window .true-type-meter.arcade-tone-3 progress { background-color: #9baaf0; }
+.arcade-window .true-type-meter.arcade-tone-4 progress { background-color: #a4cadc; }
+.arcade-window.reference-light .true-type-meter.arcade-tone-0 progress { background-color: #217c77; }
+.arcade-window.reference-light .true-type-meter.arcade-tone-1 progress { background-color: #267b91; }
+.arcade-window.reference-light .true-type-meter.arcade-tone-2 progress { background-color: #376fa0; }
+.arcade-window.reference-light .true-type-meter.arcade-tone-3 progress { background-color: #5969a0; }
+.arcade-window.reference-light .true-type-meter.arcade-tone-4 progress { background-color: #3e7d90; }
+
+window.arcade-window.reference-light > .titlebar { background: #000; color: #fff; }
+window.arcade-window.reference-light .reference-header .reference-wordmark,
+window.arcade-window.reference-light .reference-header button,
+window.arcade-window.reference-light .reference-header .reference-layout { color: #fff; }

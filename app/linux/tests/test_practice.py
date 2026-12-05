@@ -662,9 +662,14 @@ class PracticeTest(unittest.TestCase):
         self.assertTrue(initial["waitingForInput"])
         self.assertEqual(initial["seconds"], 0)
 
-        first = self.press("A")
+        wrong = self.press("A")
+        self.assertTrue(wrong["waitingForInput"])
+        self.assertEqual(wrong["score"]["substituteCount"], 1)
+        self.assertEqual(wrong["seconds"], 0)
+        first = self.press("LAlt", "J")
         self.assertFalse(first["waitingForInput"])
-        self.assertEqual(first["score"]["substituteCount"], 1)
+        self.assertEqual(first["inputMode"], "waiting")
+        self.input_mode(first, "substitute")
         time.sleep(1.1)
         self.assertGreaterEqual(self.engine.call("shortcut-pause")["seconds"], 1)
 

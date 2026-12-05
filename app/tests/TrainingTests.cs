@@ -151,6 +151,16 @@ namespace TouchTypingStudio
 
         private static void MotorAndDraft()
         {
+            var opening = new TypingAttempt("abc", null);
+            Check(!opening.Enter('x', "EN") && opening.Errors == 0, "Paused typing ignores input");
+            Check(!opening.Enter('x', "EN", beforeStart: true) && opening.Errors == 1 &&
+                opening.Position == 0 && opening.Seconds == 0 && !opening.Running,
+                "An armed opening can record a miss without starting time");
+            Check(opening.Accepts('a') && !opening.Accepts('x'), "The opening validates the first target character");
+            opening.Start();
+            Check(opening.Enter('a', "EN") && opening.Position == 1 && opening.Errors == 1,
+                "Correct opening keeps the initial error and starts normal typing");
+            opening.Pause();
             string code = "f\n    jk⌫j";
             var a = new TypingAttempt(code, null);
             a.Start();

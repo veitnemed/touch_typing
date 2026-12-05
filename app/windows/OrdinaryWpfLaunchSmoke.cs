@@ -51,13 +51,13 @@ internal static partial class LiveUiSmoke
         Chord("Alt+1");
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); },
               "visible ordinary Live catalog");
-        string destination = hasTrainingHistory ? "ReferenceNav-history" : "ReferenceNav-journey";
+        string destination = hasLockedShell ? "ReferenceNav-settings" : hasTrainingHistory ? "ReferenceNav-history" : "ReferenceNav-journey";
         CheckMainNavigation(destination);
     }
 
     private static void CheckPersonalCircle(bool hasTrainingHistory)
     {
-        if (hasTrainingHistory)
+        if (hasTrainingHistory || hasLockedShell)
         {
             Chord("Alt+1");
             Until(delegate { return Exists("OpenPersonalCircle"); }, "personal circle is available through Live");
@@ -89,7 +89,7 @@ internal static partial class LiveUiSmoke
         choice = (SelectionPattern)Find("Circle-chromeLevel").GetCurrentPattern(SelectionPattern.Pattern);
         Check(choice.Current.GetSelection()[0].Current.Name == "Выключено", "circle preferences survive reopening");
         panel.Collapse();
-        if (hasTrainingHistory) Invoke("CircleCatalogBack");
+        if (hasTrainingHistory || hasLockedShell) Invoke("CircleCatalogBack");
         else Chord("Alt+1");
         Until(delegate { return Visible("HomeClass-chrome"); }, "return from the circle to Live");
     }
@@ -130,8 +130,14 @@ internal static partial class LiveUiSmoke
         using (var frame = new Bitmap(Path.Combine(evidenceDirectory, label + ".png")))
         {
             var header = frame.GetPixel(frame.Width / 2, 20);
-            Check(light ? header.R > 220 && header.G > 220 && header.B > 220 :
+            Check(light && !hasLockedShell ? header.R > 220 && header.G > 220 && header.B > 220 :
                 header.R < 48 && header.G < 48 && header.B < 48, "the native client paints the " + (light ? "light" : "dark") + " header");
+            if (hasLockedShell)
+            {
+                var canvas = frame.GetPixel(frame.Width - 5, frame.Height / 2);
+                Check(light ? canvas.R > 220 && canvas.G > 220 && canvas.B > 220 : canvas.R < 48 && canvas.G < 48 && canvas.B < 48,
+                    "the lesson canvas has the required alphabet palette while the header stays dark");
+            }
             if (!desk) return;
             int colors = 0;
             for (int y = frame.Height * 4 / 5; y < frame.Height - 8; y += 3)
@@ -153,7 +159,7 @@ internal static partial class LiveUiSmoke
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
-    private static bool hasTrueType;
+    private static bool hasTrueType, hasLockedShell;
 
     private static void CheckTrueTypeLesson()
     {
@@ -177,11 +183,36 @@ internal static partial class LiveUiSmoke
                 "True Type starts from the secondary keyboard-accessible action");
             char initial = Name("TypingTape")[0];
             char wrong = initial == 'x' ? 'q' : 'x';
-            for (int i = 0; i < 11; i++) Send(Character(wrong));
+            int accepted = 0;
+            if (hasLockedShell)
+            {
+                Send(Character(wrong));
+                Until(delegate { return Find("TypingTape").Current.ItemStatus == "На исправление: " + initial; },
+                    "the first mistyped glyph paints the expected symbol");
+                Check(Name("TypingTape")[0] == initial, "the opening error leaves the cursor on the first required symbol");
+                CaptureReferenceFrame("ordinary-wpf-true-type-opening");
+                Wait(1300);
+                Check(Name("PracticeClock") == "00:00" && Name("TypingCount").StartsWith("0/"),
+                    "an initial typo leaves the session waiting for its first correct symbol");
+                Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1", "the first typo starts one soft alarm");
+                Send(Character(wrong));
+                Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 1", "repeated initial typos leave the alarm count unchanged");
+                Send(Character(initial));
+                Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the first correct symbol starts True Type");
+                accepted = 1;
+                initial = Name("TypingTape")[0];
+                Send(Character(wrong));
+                Until(delegate { return Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2"; }, "a new correction span receives a new alarm");
+                Wait(460);
+                CaptureReferenceFrame("ordinary-wpf-true-type-soft-alarm");
+                for (int i = 0; i < 10; i++) Send(Character(wrong));
+                Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2", "later typos in one correction span never restart the alarm");
+            }
+            else for (int i = 0; i < 11; i++) Send(Character(wrong));
             Until(delegate { return Name("TypingLayoutCue").StartsWith("Backspace"); }, "the eleventh pending glyph blocks forward input");
             Check(Name("TypingTape").StartsWith("⌫"), "the blocked tape prompts for Backspace instead of the next letter");
             string status = Find("TypingTape").Current.ItemStatus;
-            Check(status.EndsWith(new string(wrong, 11)) && !Visible("TypingRecoveryCountdown") &&
+            Check((hasLockedShell ? status.StartsWith("На исправление: ") && status.Substring("На исправление: ".Length).Length == 11 : status.EndsWith(new string(wrong, 11))) && !Visible("TypingRecoveryCountdown") &&
                 !Visible("TypingErrorPauseControl"), "all eleven entered glyphs are retained without a recovery delay");
             Send(Character('p'));
             Check(Find("TypingTape").Current.ItemStatus == status, "the blocked ribbon ignores further typing");
@@ -205,7 +236,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Find("TypingTape").Current.ItemStatus == "" && Name("TypingTape")[0] == initial; },
                 "Backspace restores the original cursor");
             Send(Character(initial));
-            Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "corrected input advances confirmed progress");
+            Until(delegate { return Name("TypingCount").StartsWith((accepted + 1) + "/"); }, "corrected input advances confirmed progress");
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingTrueType-" + lesson) && !Visible("PracticeHistory"); },
                 "Finish saves and returns directly to the English course");
@@ -238,7 +269,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingTrueType-Bilingual");
             Until(delegate { return Visible("TypingTape"); }, "mixed True Type starts from Practice");
             Send(Character('!'));
-            Until(delegate { return Find("TypingTape").Current.ItemStatus.EndsWith("!"); }, "mixed practice retains a typo");
+            Until(delegate { return Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "); }, "mixed practice retains a typo");
             SetNativeLessonLayout(thread, "00000407", 0x0407);
             Key("Backspace");
             Until(delegate { return Find("TypingTape").Current.ItemStatus == ""; },
@@ -250,6 +281,78 @@ internal static partial class LiveUiSmoke
 
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
+    private static void CheckLockedShell()
+    {
+        CaptureTypingPalette("ordinary-wpf-locked-catalog", false, false);
+        Check(!Exists("ReferenceMenu"), "the right-hand dropdown was removed");
+        Invoke("ReferenceNavigation");
+        Until(delegate { return FindNavigationItem("ReferenceNav-settings") != null; }, "settings are in the main menu");
+        Check(FindNavigationItem("ReferenceNav-history") == null && FindNavigationItem("HomeAppearance") == null,
+            "the main menu offers three training modes and permanent dark appearance");
+        var mode = FindNavigationItem("ReferenceNav-keys").Current.BoundingRectangle;
+        var settings = FindNavigationItem("ReferenceNav-settings").Current.BoundingRectangle;
+        Check(settings.Top > mode.Bottom + 8, "the settings group has visible separation from training modes");
+        Key("Esc");
+        Chord("Alt+5");
+        Check(Visible("TypingCatalog-RU") && !Exists("PracticeHistory"), "Alt+5 cannot open the removed activity page");
+        Invoke("TypingCatalog-RU");
+        CaptureTypingPalette("ordinary-wpf-locked-russian-catalog", false, false);
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Invoke("TypingRow-lesson:stamina-ru-1");
+            Until(delegate { return Visible("TypingTape"); }, "Russian typing starts");
+            ExpectTypingTheme("RU");
+            CaptureTypingPalette("ordinary-wpf-locked-russian-lesson", true, true);
+            Invoke("ReferenceNavigation");
+            Until(delegate { return FindNavigationItem("ReferenceNav-settings") != null; }, "dark main menu opens over Russian typing");
+            CaptureReferenceFrame("ordinary-wpf-locked-russian-menu");
+            Key("Esc");
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingCatalog-RU"); }, "finish restores the dark catalog");
+            CaptureTypingPalette("ordinary-wpf-locked-russian-return", false, false);
+            Invoke("TypingCatalog-free");
+            RevealTypingCatalogItem("TypingRow-Digits");
+            Invoke("TypingRow-Digits");
+            Until(delegate { return Visible("TypingTape"); }, "neutral digit practice starts from the Russian course");
+            ExpectTypingTheme("EN");
+            Send(Character(Name("TypingTape")[0]));
+            ExpectTypingTheme("EN");
+            CaptureTypingPalette("ordinary-wpf-locked-digits", false, true);
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "neutral practice returns to the catalog");
+            RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
+            Invoke("TypingRow-WordsDigitsHotkeys");
+            Until(delegate { return Visible("TypingTape"); }, "Russian text with command steps opens");
+            const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
+            const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+            bool cyrillic = false;
+            for (int i = 0; i < 80 && !Name("TypingTape").StartsWith("⟦"); i++)
+            {
+                char target = Name("TypingTape")[0];
+                int key = russian.IndexOf(target);
+                if (key >= 0) { ExpectTypingTheme("RU"); cyrillic = true; }
+                Send(Character(key >= 0 ? english[key] : target));
+            }
+            Check(cyrillic && Name("TypingTape").StartsWith("⟦"), "mixed typing reaches a command after actual Russian text");
+            ExpectTypingTheme("EN");
+            CaptureTypingPalette("ordinary-wpf-locked-command-after-russian", false, true);
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "command practice returns to its dark catalog");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+        Invoke("ReferenceNav-settings");
+        Until(delegate { return Visible("LiveHardwareKeyboard"); }, "settings page opens from the consolidated menu");
+        Check(!Exists("StudioLightTheme"), "settings contain no manual appearance switch");
+        CaptureTypingPalette("ordinary-wpf-locked-settings", false, false);
+        Chord("Alt+2");
+        Invoke("TypingCatalog-lessons");
+        Invoke("TypingCatalog-EN");
     }
 
     private static void CheckTypingThemePolicy()
@@ -457,7 +560,7 @@ internal static partial class LiveUiSmoke
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
             SetNativeLessonLayout(thread, "00000419", 0x0419);
             Until(delegate { return Name("TypingLayoutCue") == "Печатайте в раскладке RU"; }, "layout hint follows Windows");
-            if (hasTypingThemes) ExpectTypingTheme("EN");
+            if (hasTypingThemes) ExpectTypingTheme(hasLockedShell ? "RU" : "EN");
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
@@ -679,7 +782,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
             if (hasTypingThemes) ExpectTypingTheme("EN");
             Wait(1200);
-            Check(Find("PracticeClock").Current.HelpText.Contains("первой клавиши") && Name("PracticeClock") == "00:00", "exam reading time is excluded");
+            Check((Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) && Name("PracticeClock") == "00:00", "exam reading time is excluded");
             Key("F4");
             Check(!Exists("TypingKeyboard") && Name("TypingCount").StartsWith("0/"), "function key cannot reveal a typing guide");
             int total = int.Parse(Name("TypingCount").Split('/')[1]);
@@ -688,7 +791,7 @@ internal static partial class LiveUiSmoke
             {
                 Send(Character(Name("TypingTape")[0]));
                 if (i < total - 1) Until(delegate { return Name("TypingCount").StartsWith((i + 1) + "/"); }, "accept physical input");
-                if (i == 0) Until(delegate { return !Find("PracticeClock").Current.HelpText.Contains("первой клавиши") && Name("PracticeClock") != "00:00"; },
+                if (i == 0) Until(delegate { return !(Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) && Name("PracticeClock") != "00:00"; },
                     "first character starts the timer");
             }
             Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен сдан"; }, "all letters accepted");
@@ -1122,7 +1225,8 @@ internal static partial class LiveUiSmoke
                 throw new InvalidOperationException("Windows desktop cannot be captured.");
             var fileVersion = FileVersionInfo.GetVersionInfo(executable);
             var applicationVersion = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
-            bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0;
+            hasLockedShell = applicationVersion.CompareTo(new Version(2, 6, 4)) >= 0;
+            bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;
             bool hasTypingThemes = applicationVersion.CompareTo(new Version(2, 6, 2)) >= 0;
@@ -1205,7 +1309,8 @@ internal static partial class LiveUiSmoke
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
-            if (hasTypingThemes) CheckTypingThemePolicy();
+            if (hasLockedShell) CheckLockedShell();
+            else if (hasTypingThemes) CheckTypingThemePolicy();
             if (hasTrueType) CheckTrueTypeLesson();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes);
             Invoke("TypingCatalog-lessons");

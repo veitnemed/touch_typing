@@ -25,7 +25,6 @@ namespace TouchTypingStudio
         private readonly bool customLiveChrome;
         private Border referenceHeader;
         private TextBlock referenceLayout;
-        private MenuItem referenceTheme;
         private Grid referenceHome;
         private ContextMenu referenceNavigation;
 
@@ -52,7 +51,7 @@ namespace TouchTypingStudio
             brand.VerticalAlignment = VerticalAlignment.Center;
             var wordmark = NabirashkaWordmark();
             brand.Children.Add(wordmark);
-            brand.Children.Add(ReferenceLabel("▾", 13, ReferenceMuted, true));
+            brand.Children.Add(ReferenceLabel("▾", 13, Ui.Brush("#C5BBD4"), true));
             var brandButton = ReferenceButton(null, 7);
             brandButton.Content = brand;
             brandButton.Padding = new Thickness(5, 6, 5, 6);
@@ -70,18 +69,17 @@ namespace TouchTypingStudio
             var trailing = Stack(true);
             trailing.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(trailing, 2);
-            referenceLayout = ReferenceLabel("", 12, ReferenceText, true);
+            referenceLayout = ReferenceLabel("", 12, Ui.Brush("#FCF8FF"), true);
             referenceLayout.HorizontalAlignment = HorizontalAlignment.Center;
             referenceLayout.VerticalAlignment = VerticalAlignment.Center;
             var language = new Border { Child = referenceLayout, MinWidth = 34, Height = 24,
                 Padding = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(1), BorderBrush = ReferenceEdge,
+                BorderThickness = new Thickness(1), BorderBrush = Ui.Brush("#473A54"),
                 Margin = new Thickness(2, 0, 7, 0),
                 ToolTip = "Раскладка Windows. Для переключения нажмите Win + пробел." };
             AutomationProperties.SetAutomationId(referenceLayout, "HeaderKeyboardLayout");
             trailing.Children.Add(language);
             trailing.Children.Add(BuildUpdateBadge());
-            trailing.Children.Add(BuildStudioMenu());
 
             if (customLiveChrome)
             {
@@ -121,24 +119,29 @@ namespace TouchTypingStudio
         private void UpdateReferenceHeader()
         {
             referenceNavigation.Items.Clear();
-            string[] keys = { LivePage, TypingPage, HotkeysPage, HistoryPage };
-            string[] titles = { "Live", "Печать", HotkeysPage, HistoryPage };
-            string[] icons = { "practice", "learn", "keys", "history" };
-            string[] gestures = { "Alt+1", "Alt+2", "Alt+6", "Alt+5" };
+            string[] keys = { LivePage, TypingPage, HotkeysPage };
+            string[] titles = { "Live", "Печать", HotkeysPage };
+            string[] icons = { "practice", "learn", "keys" };
+            string[] gestures = { "Alt+1", "Alt+2", "Alt+6" };
             for (int index = 0; index < keys.Length; index++)
             {
                 string target = keys[index];
                 var item = MenuAction(referenceNavigation, titles[index], gestures[index], delegate { NavigateReference(target); });
-                string currentPage = InHistoryReplay ? HistoryPage : page == TypingPage || page == HotkeysPage ? practiceCatalog : page;
+                string currentPage = page == TypingPage || page == HotkeysPage ? practiceCatalog : page;
                 if (page == EditorPage && shortcutEditorSource) currentPage = HotkeysPage;
-                bool selected = target == currentPage || !InHistoryReplay && target == LivePage &&
+                bool selected = target == currentPage || target == LivePage &&
                     (page == ConfigurePage || page == LiveExamPage || page == CirclePage);
                 item.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
-                item.Background = selected ? ReferencePrimary : Brushes.Transparent;
+                item.Background = selected ? Ui.Brush("#30223D") : Brushes.Transparent;
                 AutomationProperties.SetName(item, titles[index]);
                 AutomationProperties.SetAutomationId(item, "ReferenceNav-" + icons[index]);
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
             }
+            referenceNavigation.Items.Add(new Separator { Margin = new Thickness(7, 7, 7, 7) });
+            var editor = MenuAction(referenceNavigation, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
+            AutomationProperties.SetAutomationId(editor, "ReferenceNav-editor");
+            var settings = MenuAction(referenceNavigation, "Настройки", "", delegate { NavigateReference(SettingsPage); });
+            AutomationProperties.SetAutomationId(settings, "ReferenceNav-settings");
             var update = MenuAction(referenceNavigation, UpdatesPage, "", OpenUpdates);
             AutomationProperties.SetAutomationId(update, "ReferenceNav-updates");
             update.IsEnabled = !active;
@@ -156,33 +159,15 @@ namespace TouchTypingStudio
         private void ApplyReferenceAppearance()
         {
             wallpaper.RefreshVisibility();
-            if (referenceHeader != null) referenceHeader.Background = ReferenceHomeSurface();
+            if (referenceHeader != null) referenceHeader.Background = Ui.Brush("#100D17");
             if (referenceHome != null)
                 referenceHome.Background = Brushes.Transparent;
-            if (referenceTheme != null)
-            {
-                string name = LivePalette.IsLight ? "Включить тёмную тему" : "Включить светлую тему";
-                referenceTheme.Header = name;
-                referenceTheme.Visibility = page == TypingPage ? Visibility.Collapsed : Visibility.Visible;
-                AutomationProperties.SetName(referenceTheme, name);
-            }
-            if (studioThemeCheck != null) studioThemeCheck.IsChecked = LivePalette.IsLight;
-        }
-
-        private void ToggleStudioTheme()
-        {
-            if (page == TypingPage) return;
-            bool light = !library.B("lightTheme");
-            var saved = Request("settings", "lightTheme", light);
-            if (!saved.Exists || !string.IsNullOrWhiteSpace(engine.Notice)) return;
-            library = saved;
-            ApplyStudioTheme();
         }
 
         private static Button ReferenceHeaderButton(string name, string glyph, Action action)
         {
             var b = ReferenceButton(action, 7);
-            b.Content = ReferenceIcon(glyph, glyph == "minimize" || glyph == "maximize" || glyph == "close" ? 13 : 20, color: ReferenceMuted);
+            b.Content = ReferenceIcon(glyph, glyph == "minimize" || glyph == "maximize" || glyph == "close" ? 13 : 20, color: Ui.Brush("#C5BBD4"));
             b.Width = 29; b.Height = 31;
             b.Background = Brushes.Transparent; b.BorderThickness = new Thickness(0);
             b.Margin = new Thickness(2, 0, 0, 0);

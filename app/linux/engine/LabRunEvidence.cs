@@ -203,8 +203,17 @@ internal sealed partial class LabRun
         return attempt;
     }
 
+    private void StartOnCorrectInput()
+    {
+        if (clockStarted) return;
+        clockStarted = true;
+        sinceTask = clock();
+        if (!Paused && !stopped) activeSince = sinceTask;
+    }
+
     private ShortcutAttempt Record(bool correct, string key, string actualSkill = null)
     {
+        if (correct) StartOnCorrectInput();
         int milliseconds = (int)Math.Clamp(clock() - sinceTask, 1, 60000);
         string skill = actualSkill ?? Task.Id;
         var attempt = new ShortcutAttempt { Skill = "lab/" + (CircleTrack ?? App) + "/" + skill, Session = Session, Verification = "lab-scene",

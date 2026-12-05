@@ -258,7 +258,7 @@ internal sealed partial class TypingRun
     private bool NeedsLayoutSwitch(string layout)
     {
         if (!IsBilingual) return false;
-        Layout expected = CodeText.Language(Attempt.Expected);
+        Layout expected = CodeText.Language(waitingForInput ? Attempt.Target[Attempt.Position] : Attempt.Expected);
         return expected != Layout.Neutral && CodeText.LanguageName(expected) != layout;
     }
 
@@ -270,13 +270,18 @@ internal sealed partial class TypingRun
         var character = text[0];
         if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return;
         if (char.IsSurrogate(character) || trueType && (
-            Attempt.CorrectionRequired && character != '\b' ||
+            !waitingForInput && Attempt.CorrectionRequired && character != '\b' ||
             character == '\b' && Attempt.Cursor == 0 && Attempt.Expected != CodeText.Erase)) return;
         if (IsExam && character == '\b') return;
+        if (waitingForInput && trueType)
+        {
+            Attempt.ClearOpeningInput();
+            if (character == '\b') { LastCorrect = true; return; }
+        }
         if (errorPause?.Pending == true)
         {
             if (!errorPause.Accept(Attempt.Accepts(character) && !NeedsLayoutSwitch(layout))) return;
-            Attempt.Start();
+            if (!waitingForInput) Attempt.Start();
         }
         // A composed glyph can match the target even on the other layout.
         // Require a native switch for this exercise. Spaces work on either layout.
@@ -285,13 +290,13 @@ internal sealed partial class TypingRun
             LastCorrect = false;
             return;
         }
-        if (waitingForInput)
+        if (waitingForInput && Attempt.Accepts(character))
         {
             waitingForInput = false;
             Attempt.Start();
         }
-        if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout, trueType);
-        else LastCorrect = continuous.Enter(character, trueType);
+        if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout, trueType, waitingForInput);
+        else LastCorrect = continuous.Enter(character, trueType, waitingForInput);
         if (examBudget != null)
         {
             if (LastCorrect) examBudget.Advance();
@@ -426,7 +431,7 @@ internal sealed partial class TypingRun
         if (!string.IsNullOrEmpty(d.PendingInput) && (!trueType || !Attempt.RestorePendingInput(d.PendingInput))) throw ClassicTypingPlan.InvalidDraft();
         if (classic.Total != d.Total || classic.Count != d.Done || classic.Cycle != d.Cycle || CycleCount != d.Cycles)
             throw ClassicTypingPlan.InvalidDraft();
-        waitingForInput = classic.Count == 0 && classic.MistakeCounts.Count == 0 && Attempt.Seconds == 0;
+        waitingForInput = classic.Count == 0 && Attempt.Seconds == 0;
         Resume();
     }
 
@@ -479,13 +484,14 @@ internal sealed partial class TypingRun
         UpdateTimeline(score);
         var target = Attempt.Target;
         int position = Attempt.Position;
-        Layout requested = CodeText.Language(Attempt.Expected);
+        char next = waitingForInput ? Attempt.Target[position] : Attempt.Expected;
+        Layout requested = CodeText.Language(next);
         if (requested == Layout.Neutral)
             requested = PreferredLayout;
         if (requested == Layout.Neutral || kind == ContinuousKind.Custom && lesson == null && exam == null)
-            requested = CodeText.Language(Attempt.Expected) == Layout.Neutral
-                ? (layout == "RU" ? Layout.Russian : Layout.English) : CodeText.Language(Attempt.Expected);
-        var hint = TypingKeyboard.Hint(Attempt.CorrectionRequired ? CodeText.Erase : Attempt.Expected, requested);
+            requested = CodeText.Language(next) == Layout.Neutral
+                ? (layout == "RU" ? Layout.Russian : Layout.English) : CodeText.Language(next);
+        var hint = TypingKeyboard.Hint(!waitingForInput && Attempt.CorrectionRequired ? CodeText.Erase : next, requested);
         var guide = !IsExam || examBudget.Revealed ? hint : null;
         // At the first keystroke only a few clock ticks have elapsed.
         // Wait for a measurable interval before projecting a live rate.
@@ -498,7 +504,7 @@ internal sealed partial class TypingRun
             id = AttemptId, mode = tag, level, title, source = ReadingCourse.Credit(lesson?.Id, currentRound, source),
             before = (classic?.Prefix ?? continuous?.Prefix ?? "") + target[..position], after = target[Attempt.Cursor..],
             trueType, trueTypeInput = Attempt.PendingInput, trueTypeTarget = target[position..Attempt.Cursor],
-            trueTypeBlocked = Attempt.CorrectionRequired,
+            trueTypeBlocked = !waitingForInput && Attempt.CorrectionRequired,
             isExam = IsExam, examMode = IsExam, bilingual = IsBilingual, requiredAccuracy = exam?.RequiredAccuracy ?? 0,
             examPassed = ExamPassed(score), examFailed = IsExam && Finished && !ExamPassed(score),
             examHint = examBudget?.Revealed == true, examStepErrors = examBudget?.StepErrors ?? 0, examHintsUsed = examBudget?.HintsUsed ?? 0,
@@ -509,9 +515,9 @@ internal sealed partial class TypingRun
             cycle = classic?.Cycle ?? 0, cycles = CycleCount, cycleLengths = classic?.Lengths ?? [],
             // This compatibility alias must not expose fragment-local resets to older clients.
             fragmentProgress = classic == null ? 0 : (double)classic.Count / classic.Total,
-            expected = CodeText.Display(Attempt.Expected),
+            expected = CodeText.Display(next),
             wantedLayout = hint == null ? layout : CodeText.LanguageName(hint.Layout),
-            wrongLayout = !Attempt.CorrectionRequired && NeedsLayoutSwitch(layout),
+            wrongLayout = (waitingForInput || !Attempt.CorrectionRequired) && NeedsLayoutSwitch(layout),
             key = guide == null ? "" : ShortcutCatalog.KeyName(guide.Cap),
             modifier = guide == null || guide.Modifier == LinuxKey.None ? "" : guide.Modifier == LinuxKey.LeftShift ? "LShift" : "RShift",
             finger = guide?.Cap.Finger, written = Attempt.HasRepairs ? Attempt.Written : "",

@@ -90,7 +90,7 @@ internal sealed partial class MixedTypingRun
     internal bool Finished => Completed || Exam?.Failed == true || (TimeLimit > 0 && Seconds >= TimeLimit);
     private bool Active => !paused && !saved && !Finished;
     internal bool Running => Active && errorPause?.Pending != true;
-    private bool WaitingForInput => Position == 0 && Errors == 0 && priorSeconds == 0;
+    private bool WaitingForInput => Position == 0 && priorSeconds == 0 && !watch.IsRunning && watch.ElapsedTicks == 0;
     internal bool CanSave => !saved && (Exam == null || Finished) && (Position > 0 || Errors > 0);
     internal bool LastCorrect { get; private set; } = true;
     internal bool ConsumePhysical { get; private set; }
@@ -311,7 +311,6 @@ internal sealed partial class MixedTypingRun
     private void Miss()
     {
         if (errorPause?.Pending == true) return;
-        if (WaitingForInput) watch.Start();
         handHint = "";
         var atom = Expected;
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;

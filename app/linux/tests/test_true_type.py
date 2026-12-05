@@ -46,9 +46,10 @@ class TrueTypeTests(unittest.TestCase):
                 self.assertGreater(self.key(key, restored["wantedLayout"])["progressDone"], 0)
 
     def test_limit_counts_from_oldest_mismatch_not_most_recent(self):
-        text = self.start()["after"]
-        self.assertTrue(self.key("\b")["waitingForInput"])
-        self.assertTrue(self.key("paste")["waitingForInput"])
+        opening = self.start()["after"]
+        self.key(opening[0])
+        text = opening[1:]
+        self.assertFalse(self.key("paste")["waitingForInput"])
         first = self.key("!")
         self.assertEqual((first["trueTypeInput"], first["trueTypeTarget"], first["after"]), ("!", text[0], text[1:]))
         self.assertTrue(first["running"])
@@ -61,7 +62,7 @@ class TrueTypeTests(unittest.TestCase):
             state = self.key(ch)
         self.assertEqual(state["trueTypeInput"], "!" + text[1:6] + "?" + text[7:11])
         self.assertEqual(state["trueTypeTarget"], text[:11])
-        self.assertEqual((state["trueTypeBlocked"], state["progressDone"], state["errors"]), (True, 0, 2))
+        self.assertEqual((state["trueTypeBlocked"], state["progressDone"], state["errors"]), (True, 1, 2))
         for ch in (text[11], "x", " "):
             blocked = self.key(ch)
             self.assertEqual((blocked["trueTypeInput"], blocked["after"], blocked["errors"]),
@@ -74,8 +75,8 @@ class TrueTypeTests(unittest.TestCase):
         for _ in range(11):
             state = self.key("\b")
         self.assertEqual((state["trueTypeInput"], state["after"], state["errors"]), ("", text, 2))
-        self.assertEqual(self.key(text[0])["progressDone"], 1)
-        self.assertEqual(self.key("\b")["progressDone"], 0)
+        self.assertEqual(self.key(text[0])["progressDone"], 2)
+        self.assertEqual(self.key("\b")["progressDone"], 1)
 
     def test_wrong_final_character_requires_correction_and_history_replays_style(self):
         state = self.start()
@@ -97,6 +98,9 @@ class TrueTypeTests(unittest.TestCase):
     def test_bilingual_draft_preserves_typed_glyphs_and_original_target(self):
         self.engine = self.open(fresh=False)
         state = self.start("Bilingual", layout="RU")
+        opening = state["after"]
+        current_layout = "RU" if ord(opening[0]) > 127 else "EN"
+        state = self.key(opening[0], current_layout)
         source = state["after"]
         for char in ("z", "~"):
             state = self.key(char, "RU")
@@ -110,7 +114,7 @@ class TrueTypeTests(unittest.TestCase):
         self.key("\b", "RU")
         self.key("\b", "RU")
         current_layout = "RU" if source[0].isalpha() and ord(source[0]) > 127 else "EN"
-        self.assertEqual(self.key(source[0], current_layout)["progressDone"], 1)
+        self.assertEqual(self.key(source[0], current_layout)["progressDone"], 2)
 
     def test_text_only_practice_infinite_and_language_courses(self):
         for mode, layout in (("Digits", "EN"), ("TopRow", "RU"), ("WordsDigits", "RU"), ("Russian", "RU"),
@@ -140,14 +144,15 @@ class TrueTypeTests(unittest.TestCase):
         library = self.engine.call("typing-save-set", title="Motor trace", content="abcd efgh " * 45)
         mode = library["typing"]["sets"][-1]["id"]
         self.start(mode)
-        for char in "xby":
+        self.key("a")
+        for char in "xcy":
             self.key(char)
         # Rewinding the entire suffix must not erase the second typo at position two.
         for _ in range(3):
             self.key("\b")
         self.engine.call("typing-stop")
         motor = ET.parse(self.progress).findall("./Motor/MotorSample")
-        self.assertEqual({sample.findtext("Sequence"): int(sample.findtext("Errors")) for sample in motor}, {"a": 1, "c": 1})
+        self.assertEqual({sample.findtext("Sequence"): int(sample.findtext("Errors")) for sample in motor if len(sample.findtext("Sequence")) == 1 and int(sample.findtext("Errors")) > 0}, {"b": 1, "d": 1})
 
     def test_tab_expansion_cannot_jump_over_the_limit(self):
         for prefix, expanded in (("abc", True), ("abcdefgh", False)):
@@ -157,11 +162,12 @@ class TrueTypeTests(unittest.TestCase):
                 mode = library["typing"]["sets"][-1]["id"]
                 state = self.start(mode)
                 self.assertTrue(state["after"].startswith(prefix + "\n    body"))
+                self.key(prefix[0])
                 self.key("!")
-                for char in prefix[1:] + "\n":
+                for char in prefix[2:] + "\n":
                     self.key(char)
                 state = self.key("\t")
-                tail = "!" + prefix[1:] + "\n"
+                tail = "!" + prefix[2:] + "\n"
                 self.assertEqual(state["trueTypeInput"], tail + ("    " if expanded else ""))
                 self.assertEqual(state["after"][:4], "body" if expanded else "    ")
                 self.assertEqual(state["errors"], 1)

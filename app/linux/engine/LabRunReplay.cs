@@ -215,10 +215,9 @@ internal sealed partial class LabRun
             Block = 1 + Solved / 20;
             activeMilliseconds = progress != null && double.IsFinite(progress.ActiveMilliseconds)
                 ? Math.Clamp(progress.ActiveMilliseconds, 0, (double)int.MaxValue * 1000) : 0;
-            // Older profiles have no explicit start flag. Replay already
-            // recognizes physical input, even a keystroke with zero elapsed
-            // milliseconds; older timed checkpoints also carry the budget.
-            clockStarted |= progress?.ClockStarted == true || activeMilliseconds > 0 || Solved + Errors > 0;
+            // A successful replay or an older checkpoint with elapsed time
+            // is already active. Errors alone preserve the initial input gate.
+            clockStarted |= progress?.ClockStarted == true || activeMilliseconds > 0 || Solved > 0;
             points.Clear();
             if (progress?.Series != null)
                 points.AddRange(JsonSerializer.Deserialize<LabPoint[]>(progress.Series) ?? []);

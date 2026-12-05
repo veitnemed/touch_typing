@@ -18,6 +18,12 @@ try{
         (Join-Path $PSScriptRoot 'OrdinaryWpfLaunchSmoke.cs'))
     & (Join-Path $framework 'csc.exe') @options
     if($LASTEXITCODE){throw 'Ordinary Windows launcher observer compilation failed'}
+    $releaseVersion=(Get-Item -LiteralPath $exe).VersionInfo
+    if ($releaseVersion.FileMajorPart -eq 2 -and $releaseVersion.FileMinorPart -eq 6 -and $releaseVersion.FileBuildPart -ge 4) {
+        $render=Join-Path $out 'render'
+        $renderProbe=Start-Process -FilePath $exe -ArgumentList '--qa','--check-live-render',('"{0}"' -f $render) -PassThru
+        if (-not $renderProbe.WaitForExit(30000) -or $renderProbe.ExitCode -ne 0) { throw 'Packaged True Type expected-glyph render checks failed' }
+    }
     $ErrorActionPreference='Continue'
     & $probe $exe $out 2>&1 | Tee-Object -FilePath (Join-Path $out 'ordinary-wpf-launch.log')
     $exitCode=$LASTEXITCODE

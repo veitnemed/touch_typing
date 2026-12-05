@@ -404,7 +404,12 @@ class TypingReviewProtocol(unittest.TestCase):
                     first = self.eng.call("typing-physical", key="F13", pressed=False)
                 else:
                     first = self.eng.call("typing-key", text="?")
-                self.assertEqual((first["waitingForInput"], first["errors"]), (False, 1))
+                self.assertEqual((first["waitingForInput"], first["errors"]), (True, 1))
+                self.assertEqual(first["seconds"], 0)
+                if first.get("expectedKind") == "command":
+                    self.physical(first["expectedKeys"])
+                else:
+                    self.eng.call("typing-key", text=first["after"][0], layout=first["wantedLayout"])
                 time.sleep(1.05)
                 after = self.eng.call("typing-state")
                 self.assertGreaterEqual(after["seconds"], 1)
@@ -417,7 +422,8 @@ class TypingReviewProtocol(unittest.TestCase):
         time.sleep(1.05)
         self.assertEqual(self.eng.call("typing-state")["seconds"], 0)
         wrong = self.eng.call("typing-key", text="?")
-        self.assertFalse(wrong["waitingForInput"])
+        self.assertTrue(wrong["waitingForInput"])
+        self.review_step(wrong)
         time.sleep(1.05)
         paused = self.eng.call("typing-pause")
         self.assertGreaterEqual(paused["seconds"], 1)
