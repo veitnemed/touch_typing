@@ -15,8 +15,8 @@ import zipfile
 VERSION = "2.6.4"
 PACKAGES = Path(__file__).resolve().parent / "app" / "packages"
 CHECKSUMS = {
-    "linux-x64.tar.gz": "1a5e7f7a4b0482e6f831ea92a9ed41f124ac3d972ec6ce6a2d9f7fd546c48435",
-    "windows-x64.zip": "604df43254ebf137faf4a68ce7b500a3715372ba6a688cebf9855772bd3ef3de",
+    "linux-x64.tar.gz": "9ef6d05f3adc2ee7d270cce73d09bd854fbfd7f8dd3583b0534e62efff8b6bb4",
+    "windows-x64.zip": "2af2649e37aa00037dc3ae3868d4b275c298991468b74d4b6adc7b0dd01bb4d2",
 }
 
 

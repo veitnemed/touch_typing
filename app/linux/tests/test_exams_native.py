@@ -68,7 +68,7 @@ class ExamWindow(JourneyWindow):
             yield from self.chord("F1")
             assert lab.state["scenarioStep"] == 1 and lab.state["errors"] == errors
             assert bool(lab.state["examHintKeys"]) == (errors == 3)
-            assert not lab.state["waitingForInput"]
+            assert lab.state["waitingForInput"] and lab.state["seconds"] == 0
             assert self.vertical_bounds(lab.exam_goal) == layout, (layout, self.vertical_bounds(lab.exam_goal))
         chrome = next(item for item in self.call("lab-catalog")["classes"] if item["id"] == "chrome")
         answers = {item["title"]: item["keys"] for item in chrome["shortcuts"]}
@@ -80,18 +80,20 @@ class ExamWindow(JourneyWindow):
                 assert self.vertical_bounds(lab.exam_goal) == layout, (layout, self.vertical_bounds(lab.exam_goal))
         assert lab.result and "Экзамен сдан" in labels(lab.modal_layer), list(labels(lab.modal_layer))
         assert self.call("lab-result")["examCorrect"] == 5
-        yield from self.chord("Alt+5")
-        assert self.mode == "history"
-        entries = [item for item in self.call("practice-history") if item["kind"] == "live"]
-        history, = entries
-        assert history["launch"]["routeKind"] == "exam" and history["launch"]["app"] == "chrome"
-        yield from self.activate_button(self.history_cards[history["id"]])
+        self.return_live_catalog()
+        assert self.mode == "home"
+        self.live_exam_button.popup()
+        for _ in range(10):
+            yield
+        self.live_exam_course.set_selected(next(i for i in range(model.get_n_items())
+                                               if "Chrome" in model.get_string(i)))
+        yield from self.activate_button(self.live_exam_start)
         for _ in range(60):
             if self.lab and self.lab.active and not self.lab.state["paused"]:
                 break
             yield
         lab = self.lab
-        assert self.from_history and lab.active and lab.exam_sheet.get_mapped()
+        assert lab.active and lab.exam_sheet.get_mapped()
         assert (lab.state["scenarioStep"], lab.state["solved"], lab.state["examHintsUsed"]) == (1, 0, 0)
         for step in range(1, 4):
             for _ in range(3):
@@ -103,7 +105,7 @@ class ExamWindow(JourneyWindow):
         yield from self.chord("Enter")
         assert self.lab.active and self.lab.state["scenarioStep"] == 1 and self.lab.state["examHintsUsed"] == 0
         self.return_live_catalog()
-        assert self.mode == "history" and set(self.history_cards) == {history["id"]}
+        assert self.mode == "home"
         self.navigation_menu.popup()
         yield from self.activate_button(self.navigation["home"])
         yield from self.await_ui(lambda: self.mode == "home", "Live navigation returns to the catalog")
@@ -167,7 +169,7 @@ class ExamWindow(JourneyWindow):
                 break
             yield
         lab = self.lab
-        assert not self.from_history and lab.active and lab.state["routeKind"] == "circle" and lab.state["examMode"]
+        assert lab.active and lab.state["routeKind"] == "circle" and lab.state["examMode"]
         assert lab.stage.get_mapped() and not lab.exam_sheet.get_mapped()
         assert not lab.state["task"]["keys"] and not lab.guide_scroll.get_mapped()
         self.return_live_catalog()

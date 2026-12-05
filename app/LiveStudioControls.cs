@@ -38,9 +38,11 @@ namespace TouchTypingStudio
         private static readonly Brush Error = LiveArcadeStyle.Rose;
         private static readonly Typeface TapeFont = new Typeface("Consolas");
         private static readonly Typeface KeyFont = LiveUiFont.Typeface(FontWeights.Medium);
-        private static readonly Brush PendingInk = LivePalette.Paint("#DDA6BC", "#A96880");
+        private static readonly Brush PendingInk = LivePalette.Paint("#E8B4CA", "#98516F");
+        private static readonly Brush ErrorCell = LivePalette.Paint("#4F1729", "#F8D4DF");
+        private static readonly Brush PendingBand = LivePalette.Paint("#30212C", "#F3E4EC");
         private static readonly Brush PendingCursor = LivePalette.Paint("#273C48", "#E7EFF4");
-        private static readonly Brush MistypedInk = LivePalette.Paint("#FF899C", "#B21C3A");
+        private static readonly Brush MistypedInk = LivePalette.Paint("#FF8098", "#A31A3A");
         private static readonly Brush RibbonInk = LivePalette.Paint("#F8F3FF", "#352552");
         private static readonly Brush RibbonFill = LivePalette.Paint("#0B0B18", "#FAF7FF");
         private static readonly Brush RibbonGlow = LivePalette.Paint("#B497F3", "#C5A7EC");
@@ -157,7 +159,18 @@ namespace TouchTypingStudio
             double top = baseline - active.Baseline;
             bool commandCaps = IsCommand && TypingRibbon && Current.StartsWith("⟦", StringComparison.Ordinal) &&
                 Current.EndsWith("⟧", StringComparison.Ordinal) && Current != "⟦Действие⟧";
-            if (Current.Length > 0 && !commandCaps)
+            if (PendingInput.Length > 0)
+            {
+                double errorLeft = OpeningCorrection ? center : center - Make(pending, size, PendingInk).WidthIncludingTrailingWhitespace;
+                double errorWidth = Make(OpeningCorrection ? current : pending.Substring(0, 1), size, MistypedInk).WidthIncludingTrailingWhitespace;
+                double bandLeft = errorLeft + errorWidth;
+                if (bandLeft < ActualWidth - 10)
+                    dc.DrawRoundedRectangle(PendingBand, null, new Rect(bandLeft, top + 1, ActualWidth - 10 - bandLeft, active.Height - 2), 4, 4);
+                dc.DrawRoundedRectangle(ErrorCell, null, new Rect(errorLeft - 3, top - 1, errorWidth + 6, active.Height + 2), 5, 5);
+                dc.DrawLine(new Pen(MistypedInk, 3), new Point(errorLeft, top + active.Height - 1),
+                    new Point(errorLeft + errorWidth, top + active.Height - 1));
+            }
+            if (Current.Length > 0 && !commandCaps && !OpeningCorrection)
             {
                 var plate = new Rect(center - 2, top + 1, activeWidth + 4, Math.Max(1, active.Height - 2));
                 PixelPlate.Fill(dc, plate, highContrast ? SystemColors.HighlightBrush : Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : PendingInput.Length > 0 ? PendingCursor : color, 2);

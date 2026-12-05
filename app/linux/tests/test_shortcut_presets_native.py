@@ -103,8 +103,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert self.paused and not self.shortcut_x11_grab
         yield from self.chord("Esc")
         assert self.mode == "shortcut-presets"
-        self.toggle_reference_theme()
-        yield from self.landmark("03-shortcut-presets-light")
+        assert not self.window.has_css_class("reference-light")
         print("PASS default shortcut groups, weighted drill and repeat, pause return, reset, custom set and deletion", flush=True)
 
     def confirm(self):

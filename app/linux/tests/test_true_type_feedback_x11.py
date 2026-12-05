@@ -60,7 +60,7 @@ class FeedbackWindow(NativeMixed):
 
             yield from self.chord(wanted)
             assert self.state["progressDone"] == 1 and not self.state["waitingForInput"]
-            yield from self.delay(1500)
+            yield from self.delay(2000)
             self.screenshot("264-" + lang.lower() + "-correct")
             if lang == "RU" and os.environ.get("NABIRASHKA_GALLERY") == "1":
                 yield from self.chord("F4")
@@ -77,6 +77,8 @@ class FeedbackWindow(NativeMixed):
             assert max(header.at(header.width // 2, header.height // 2)[:3]) < 30
             assert sum(min(rgb[:3]) > 220 for rgb in header.region(15, 4, 200, header.height - 4)) > 100
 
+            baseline_file = out / ("264-" + lang.lower() + "-alarm-idle.png")
+            self.capture_widget_png(baseline_file, self.typing_arcade)
             wanted = self.state["key"]
             wrong = "Q" if wanted != "Q" else "W"
             yield from self.chord(wrong)
@@ -85,14 +87,24 @@ class FeedbackWindow(NativeMixed):
             self.capture_widget_png(out / "264-expected-first.png", self.typing_text)
             self.screenshot("264-" + lang.lower() + "-alarm-rise")
             if os.environ.get("NABIRASHKA_GALLERY") == "1" and lang == "RU":
-                for frame in range(15):
+                for frame in range(22):
                     self.screenshot(f"264-alarm-{frame:02}")
                     yield from self.delay(85)
                 yield from self.chord("Backspace")
                 yield from self.chord(wrong)
                 alarm = next(event for event in self.typing_arcade.events if event[0] == "alarm")
-            yield from self.delay(420)
+            yield from self.delay(680)
             self.screenshot("264-" + lang.lower() + "-alarm-peak")
+            peak_file = out / ("264-" + lang.lower() + "-alarm-visible.png")
+            self.capture_widget_png(peak_file, self.typing_arcade)
+            baseline, peak = Picture(baseline_file), Picture(peak_file)
+            region = (peak.width // 4, peak.height // 4, peak.width * 3 // 4, peak.height * 3 // 4)
+            pairs = list(zip(baseline.region(*region), peak.region(*region)))
+            red_wash = [b[0] - (b[1] + b[2]) / 2 - a[0] + (a[1] + a[2]) / 2 for a, b in pairs]
+            changed = sum(delta > 45 for delta in red_wash)
+            assert changed > len(pairs) // 3, (lang, changed, len(pairs), max(red_wash))
+            print("PASS visible smooth alarm", lang, changed, "central pixels above red contrast threshold", flush=True)
+
             # Erase and make a different mistake at the same target. The painted
             # ribbon is identical because both display the original target glyph.
             yield from self.chord("Backspace")
@@ -107,7 +119,7 @@ class FeedbackWindow(NativeMixed):
             assert sum(event[0] == "alarm" for event in self.typing_arcade.events) == 1
             yield from self.chord(self.state["key"])
             self.screenshot("264-" + lang.lower() + "-pending-pink")
-            yield from self.delay(1500)
+            yield from self.delay(2000)
             assert not any(event[0] == "alarm" for event in self.typing_arcade.events)
             yield from self.chord("2")
             assert not any(event[0] == "alarm" for event in self.typing_arcade.events)
@@ -127,6 +139,14 @@ class FeedbackWindow(NativeMixed):
         yield from self.activate_button(self.typing_catalog_tabs["free"])
         yield from self.activate_button(self.typing_rows["Digits"])
         assert not self.window.has_css_class("reference-light")
+        yield from self.activate_button(self.finish_button)
+        yield from self.os_layout("EN")
+        yield from self.activate_button(self.typing_rows["WordsEN"])
+        yield from self.chord(self.state["key"])
+        wrong = "Q" if self.state["key"] != "Q" else "W"
+        yield from self.chord(wrong)
+        assert not self.state["trueType"] and not any(event[0] == "alarm" for event in self.typing_arcade.events)
+        assert not self.typing_text.typed_tail
         yield from self.activate_button(self.finish_button)
         for page in ("home", "shortcut-presets", "editor", "settings", "typing"):
             self.navigate(page)

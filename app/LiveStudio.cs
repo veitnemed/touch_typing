@@ -61,7 +61,7 @@ namespace TouchTypingStudio
         private int selectedLiveKind, selectedLiveLevel, selectedMeasure, selectedTypingLevel, selectedTime, selectedCycleChoice;
 
         private FocusTape tape;
-        private LiveArcadePulse practicePulse;
+        private LiveArcadePulse practicePulse, practiceAlarm;
         private ProgressBar lessonProgress;
         private LiveKeyboard keyboard;
         private Viewbox sessionKeyboardAid;
@@ -975,6 +975,14 @@ namespace TouchTypingStudio
             practicePulse = new LiveArcadePulse { BackdropField = true, ComicChords = page == HotkeysPage };
             frame.Children.Add(practicePulse);
             frame.Children.Add(root);
+            practiceAlarm = null;
+            if (typing && data.B("trueType"))
+            {
+                practiceAlarm = new LiveArcadePulse { TrueType = true, AlarmOnly = true };
+                AutomationProperties.SetAutomationId(practiceAlarm, "TypingErrorAlarm");
+                AutomationProperties.SetName(practiceAlarm, "Плавная подсветка ошибки True Type");
+                frame.Children.Add(practiceAlarm);
+            }
             practiceSurface.Children.Add(frame);
             center.Content = practiceSurface;
             root.Focusable = true;
@@ -1128,10 +1136,11 @@ namespace TouchTypingStudio
             var accent = trueType ? LiveArcadeStyle.TrueTypeAccent(fraction) : LiveArcadeStyle.Accent(fraction);
             if (!hotkeys) tape.Accent = accent;
             practicePulse.TrueType = trueType;
-            if (trueType) AutomationProperties.SetAutomationId(practicePulse, "TypingErrorAlarm");
             UpdateTypingEffectAudio(done, mistakes, paused);
             bool suppressEffects = paused || !TypingVisualEffectsEnabled;
-            bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects, state.S("trueTypeInput").Length > 0);
+            bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects);
+            if (practiceAlarm != null)
+                practiceAlarm.Refresh(done, mistakes, fraction, false, suppressEffects, state.S("trueTypeInput").Length > 0);
             wallpaper.SetMotion(!hotkeys && !suppressEffects);
             if (hit && page == TypingPage) keyboard.Spark(previousKey, accent);
             else if (suppressEffects) keyboard.Spark(null);
@@ -1460,7 +1469,7 @@ namespace TouchTypingStudio
             DismissTypingRecovery();
             typingRecoveryAnchor = null;
             DismissDurationPicker();
-            practicePulse = null;
+            practicePulse = practiceAlarm = null;
             practiceBody = null;
             practiceSurface = null;
             pressed.Clear();

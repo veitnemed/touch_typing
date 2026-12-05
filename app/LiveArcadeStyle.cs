@@ -163,6 +163,7 @@ namespace TouchTypingStudio
         private int accepted, errors, phase, streak;
         private bool hasSnapshot, suppressed, pendingCorrection;
         internal bool TrueType { get; set; }
+        internal bool AlarmOnly { get; set; }
         private int alarmCount;
         private Brush PhaseInk { get { return TrueType ? LiveArcadeStyle.TrueTypeAccent(phase / 5.0) : LiveArcadeStyle.PhaseBrush(phase); } }
         internal bool BackdropField { get; set; }
@@ -216,7 +217,7 @@ namespace TouchTypingStudio
                 suppressed = suppress;
                 InvalidateVisual();
             }
-            bool alarm = TrueType && pending && !pendingCorrection;
+            bool alarm = AlarmOnly && TrueType && pending && !pendingCorrection;
             pendingCorrection = pending;
             if (alarm)
             {
@@ -238,11 +239,11 @@ namespace TouchTypingStudio
             if (suppress || restarted || !LiveArcadeStyle.AnimationEnabled) { Stop(); return false; }
             if (alarm)
             {
-                bursts.Add(new Burst { Kind = Pattern.Alarm, Start = Stopwatch.GetTimestamp(), Lifetime = 1.4 });
+                bursts.Add(new Burst { Kind = Pattern.Alarm, Start = Stopwatch.GetTimestamp(), Lifetime = 1.8 });
                 timer.Start();
                 InvalidateVisual();
             }
-            if (!hit && (!miss || TrueType)) return false;
+            if (AlarmOnly || !hit && (!miss || TrueType)) return false;
             if (ComicChords && hit && !miss)
             {
                 BeginComicBurst(successCount);
@@ -287,7 +288,7 @@ namespace TouchTypingStudio
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 80 || ActualHeight < 25 || suppressed || !LiveArcadeStyle.AnimationEnabled) return;
-            if (BackdropField)
+            if (BackdropField && !AlarmOnly)
                 dc.DrawRectangle(PhaseGlow(), null, new Rect(0, ActualHeight*.18, ActualWidth, ActualHeight*.78));
             if (bursts.Count == 0) return;
             long now = Stopwatch.GetTimestamp();
@@ -323,11 +324,15 @@ namespace TouchTypingStudio
             if (burst.Kind == Pattern.Alarm)
             {
                 double envelope = Math.Pow(Math.Sin(Math.PI * time), 2);
-                byte alpha = (byte)((LivePalette.IsLight ? 85 : 103) * envelope);
-                var signal = new RadialGradientBrush(Color.FromArgb(alpha, 231, 49, 74), Color.FromArgb(0, 231, 49, 74));
+                byte alpha = (byte)((LivePalette.IsLight ? 202 : 220) * envelope);
+                Color peak = LivePalette.IsLight ? Color.FromArgb(alpha, 239, 36, 67) : Color.FromArgb(alpha, 255, 42, 68);
+                var signal = new RadialGradientBrush();
+                signal.GradientStops.Add(new GradientStop(peak, 0));
+                signal.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(alpha * .70), peak.R, peak.G, peak.B), .45));
+                signal.GradientStops.Add(new GradientStop(Color.FromArgb(0, peak.R, peak.G, peak.B), 1));
                 signal.RadiusX = .5;
                 signal.RadiusY = .5;
-                dc.DrawEllipse(signal, null, new Point(ActualWidth * .5, ActualHeight * .48), ActualWidth * .49, ActualHeight * .43);
+                dc.DrawEllipse(signal, null, new Point(ActualWidth * .5, ActualHeight * .50), ActualWidth * .54, ActualHeight * .47);
                 return;
             }
             DrawEdgeTrails(dc, burst, time);

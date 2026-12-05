@@ -224,7 +224,7 @@ class ArcadeFeedback(Gtk.Widget):
         else:
             return
         now = GLib.get_monotonic_time()
-        duration = 1400 if kind == "alarm" else (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
+        duration = 1800 if kind == "alarm" else (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
         self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
         if not self.tick_id:
             self.tick_id = self.add_tick_callback(self.animate)
@@ -267,12 +267,12 @@ class ArcadeFeedback(Gtk.Widget):
             progress = min(1.0, (now - start) / duration) if moving and motion_allowed else 0.0
             if kind == "alarm":
                 # One broad breathing pulse; both its onset and fade have zero velocity.
-                envelope = math.sin(math.pi * progress) ** 2 if motion_allowed else .14
-                radius = min(width * .58, height * .8)
-                snapshot.push_opacity((.32 if self.light else .44) * envelope)
-                snapshot.append_texture(halo("#df294b" if self.light else "#ff3658"),
-                                        Graphene.Rect().init(width / 2 - radius, height * .5 - radius * .4,
-                                                             radius * 2, radius * .8))
+                envelope = math.sin(math.pi * progress) ** 2 if motion_allowed else .18
+                radius = min(width * .62, height * .92)
+                snapshot.push_opacity((.78 if self.light else .94) * envelope)
+                snapshot.append_texture(halo("#f02053" if self.light else "#ff2449"),
+                                        Graphene.Rect().init(width / 2 - radius, height * .5 - radius * .68,
+                                                             radius * 2, radius * 1.36))
                 snapshot.pop()
                 continue
             ink_hex = ("#b62d50" if self.light else "#ff636e") if kind == "miss" else tones[tone]
@@ -767,9 +767,14 @@ class PracticeLine(Gtk.Widget):
             previous_ink = (0x5858, 0x4848, 0x6b6b) if light else (0xe2e2, 0xdcdc, 0xe9e9)
             ranges = [(0, before_end, previous_ink)]
             if self.typed_tail:
-                tentative = (0x9f9f, 0x5353, 0x7a7a) if light else (0xecec, 0xb5b5, 0xd3d3)
+                tentative = (0xb3b3, 0x3939, 0x6c6c) if light else (0xffff, 0xc0c0, 0xe4e4)
                 confirmed_end = len(self.printable(self.before).replace(" ", self.WORD_GAP).encode("utf-8"))
-                ranges.append((confirmed_end, len((before + after).encode("utf-8")), tentative))
+                tentative_end = len((before + after).encode("utf-8"))
+                ranges.append((confirmed_end, tentative_end, tentative))
+                tint = (0xffff, 0xeeee, 0xf4f4) if light else (0x3c3c, 0x1e1e, 0x3232)
+                pending_fill = Pango.attr_background_new(*tint)
+                pending_fill.start_index, pending_fill.end_index = confirmed_end, tentative_end
+                attrs.insert(pending_fill)
             if after:
                 count = len((self.command or after[0]).encode("utf-8"))
                 tone = (0x1919, 0x1010, 0x2a2a)
@@ -790,8 +795,10 @@ class PracticeLine(Gtk.Widget):
                 attr.start_index, attr.end_index = start_index, end_index
                 attrs.insert(attr)
             for start, end in error_ranges:
-                red = (0xa5a5, 0x2020, 0x3434) if light else (0xffff, 0x8888, 0x9898)
-                for mark in (Pango.attr_foreground_new(*red), Pango.attr_underline_new(Pango.Underline.SINGLE)):
+                red = (0xc0c0, 0, 0x3434) if light else (0xffff, 0x4d4d, 0x7373)
+                error_fill = (0xffff, 0xd4d4, 0xe0e0) if light else (0x5b5b, 0x1111, 0x2727)
+                for mark in (Pango.attr_foreground_new(*red), Pango.attr_background_new(*error_fill),
+                             Pango.attr_weight_new(Pango.Weight.BOLD), Pango.attr_underline_new(Pango.Underline.SINGLE)):
                     mark.start_index, mark.end_index = start, end
                     attrs.change(mark)
             layout.set_attributes(attrs)
@@ -803,7 +810,7 @@ class PracticeLine(Gtk.Widget):
                 bottom = height * .56
                 depth = font.get_size() / Pango.SCALE * .18
                 stroke = 3
-                ink = rgba(("#9f537a" if light else "#ecb5d3") if self.typed_tail else
+                ink = rgba(("#b3396c" if light else "#ffc0e4") if self.typed_tail else
                            "#fff" if light and self.correct else "#19102a")
                 snapshot.append_color(ink, rect(left, bottom - depth, stroke, depth))
                 snapshot.append_color(ink, rect(left, bottom - stroke, right - left, stroke))

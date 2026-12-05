@@ -116,8 +116,8 @@ class ArcadeCatalog(TypingCycles):
         yield from self.choose(self.typing_catalog_tabs["course"])
         yield from self.choose(self.typing_catalog_tabs["RU"])
         yield from self.choose(self.typing_catalog_tabs["free"])
-        assert self.window.has_css_class("reference-light")
-        yield from self.landmark(f"arcade-practice-light-{width}")
+        assert not self.window.has_css_class("reference-light")
+        yield from self.landmark(f"arcade-practice-dark-{width}")
         settings = Gtk.Settings.get_default()
         animate = settings.get_property("gtk-enable-animations")
         settings.set_property("gtk-enable-animations", False)
@@ -128,7 +128,7 @@ class ArcadeCatalog(TypingCycles):
             assert self.state["progressDone"] == 1
             assert self.typing_arcade.events[-1][0] == "command" and not self.typing_arcade.events[-1][5]
             assert self.typing_arcade.ambient_frame is None
-            self.capture_widget_png(out / f"arcade-command-light-{width}.png")
+            self.capture_widget_png(out / f"arcade-command-dark-{width}.png")
         finally:
             settings.set_property("gtk-enable-animations", animate)
         print(f"PASS arcade GTK {width}×{height}: unified typing, meter phases, three effects and reduced motion", flush=True)

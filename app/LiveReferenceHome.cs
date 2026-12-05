@@ -137,7 +137,7 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(item, "ReferenceNav-" + icons[index]);
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
             }
-            referenceNavigation.Items.Add(new Separator { Margin = new Thickness(7, 7, 7, 7) });
+            referenceNavigation.Items.Add(StudioMenuSeparator());
             var editor = MenuAction(referenceNavigation, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
             AutomationProperties.SetAutomationId(editor, "ReferenceNav-editor");
             var settings = MenuAction(referenceNavigation, "Настройки", "", delegate { NavigateReference(SettingsPage); });

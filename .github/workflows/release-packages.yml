@@ -119,7 +119,9 @@ jobs:
               native_suites+=(test_typing_theme_x11 test_typing_visuals_x11)
             fi
             if [[ -f app/docs/releases/v2.6.3.md ]]; then native_suites+=(test_true_type_x11); fi
-            if [[ -f app/docs/releases/v2.6.4.md ]]; then native_suites+=(test_true_type_feedback_x11); fi
+            if [[ -f app/docs/releases/v2.6.4.md ]]; then
+              native_suites+=(test_true_type_feedback_x11 test_typing_review_native test_exams_native test_journey_native)
+            fi
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"

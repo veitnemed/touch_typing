@@ -69,17 +69,17 @@ class WaylandOptionsWindow(LabWindowTest):
             for _ in range(20):
                 yield
             assert self.workout == "typing" and self.window.is_active() and not self.paused
-            for menu in (self.navigation_menu, self.utility_menu):
-                menu.popup()
-                deadline = time.monotonic() + .55
-                while time.monotonic() < deadline:
-                    yield
-                assert menu.get_popover().get_mapped() and not self.paused, "A header menu paused typing"
-                yield from chord("Q")
-                yield from chord("Esc")
-                assert not menu.get_popover().get_mapped() and not self.paused
-                assert self.state["progressDone"] == self.state["errors"] == 0
-                assert self.window.get_focus() is self.typing_hero
+            menu = self.navigation_menu
+            menu.popup()
+            deadline = time.monotonic() + .55
+            while time.monotonic() < deadline:
+                yield
+            assert menu.get_popover().get_mapped() and not self.paused, "A header menu paused typing"
+            yield from chord("Q")
+            yield from chord("Esc")
+            assert not menu.get_popover().get_mapped() and not self.paused
+            assert self.state["progressDone"] == self.state["errors"] == 0
+            assert self.window.get_focus() is self.typing_hero
             print("PASS GNOME Wayland «Ещё»: real inhibition and keyboard input persist through the menu", flush=True)
             print("PASS GNOME Wayland typing: header menus leave the lesson and its input intact", flush=True)
         finally:

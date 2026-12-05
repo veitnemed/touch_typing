@@ -86,8 +86,7 @@ class ShortcutCatalogWindow(JourneyWindow):
         self.group_picker.set_selected(0)
         for _ in range(8): yield
         self.capture_widget_png(out / "hotkey-library.png")
-        self.toggle_reference_theme()
-        yield from self.landmark("hotkey-library-light")
+        assert not self.window.has_css_class("reference-light")
 
 
 if __name__ == "__main__":

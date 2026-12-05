@@ -181,6 +181,7 @@ internal static partial class LiveUiSmoke
             Key("Enter");
             Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("True Type"); },
                 "True Type starts from the secondary keyboard-accessible action");
+            if (hasLockedShell) CaptureReferenceFrame("ordinary-wpf-true-type-idle");
             char initial = Name("TypingTape")[0];
             char wrong = initial == 'x' ? 'q' : 'x';
             int accepted = 0;
@@ -203,8 +204,21 @@ internal static partial class LiveUiSmoke
                 initial = Name("TypingTape")[0];
                 Send(Character(wrong));
                 Until(delegate { return Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2"; }, "a new correction span receives a new alarm");
-                Wait(460);
+                Wait(750);
                 CaptureReferenceFrame("ordinary-wpf-true-type-soft-alarm");
+                using (var idle = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-idle.png")))
+                using (var alarm = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-soft-alarm.png")))
+                {
+                    int signal = 0;
+                    for (int y = alarm.Height * 35 / 100; y < alarm.Height * 72 / 100; y += 2)
+                        for (int x = alarm.Width / 5; x < alarm.Width * 4 / 5; x += 2)
+                        {
+                            var before = idle.GetPixel(x, y);
+                            var after = alarm.GetPixel(x, y);
+                            if (after.R - after.G > before.R - before.G + 40 && after.R - after.B > before.R - before.B + 25) signal++;
+                        }
+                    Check(signal > 1200, "the smooth True Type alarm visibly covers a large central area above the keyboard");
+                }
                 for (int i = 0; i < 10; i++) Send(Character(wrong));
                 Check(Find("TypingErrorAlarm").Current.ItemStatus == "Вспышек ошибок: 2", "later typos in one correction span never restart the alarm");
             }
@@ -1336,7 +1350,16 @@ internal static partial class LiveUiSmoke
         catch(Exception ex)
         {
             Console.Error.WriteLine(ex);
-            try { if (app != null && !app.HasExited && GetForegroundWindow() == trainer) CaptureReferenceFrame("ordinary-wpf-failure"); }
+            try
+            {
+                if (app != null && !app.HasExited)
+                {
+                    DumpProcessWindows();
+                    uint foregroundOwner;
+                    GetWindowThreadProcessId(GetForegroundWindow(), out foregroundOwner);
+                    if (foregroundOwner == (uint)app.Id) CaptureReferenceFrame("ordinary-wpf-failure");
+                }
+            }
             catch(Exception detail) { Console.Error.WriteLine(detail); }
             return 1;
         }

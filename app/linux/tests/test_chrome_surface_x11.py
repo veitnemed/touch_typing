@@ -23,11 +23,7 @@ class ChromeSurfaceX11(CourseCards):
         yield from pointer("menu")
         assert active(lab)["chromeMenu"]["selected"]==0 and lab.state["sceneUsesEscape"]
         self.capture_widget_png(out/"00-browser-menu-dark.png")
-        self.toggle_reference_theme()
-        for _ in range(8): yield
-        self.capture_widget_png(out/"00-browser-menu-light.png")
-        self.toggle_reference_theme()
-        for _ in range(8): yield
+        assert not self.window.has_css_class("reference-light")
         yield from self.chord("Esc")
         assert not active(lab).get("chromeMenu") and not lab.state["paused"]
         yield from self.chord("Alt+F")

@@ -139,15 +139,15 @@ namespace TouchTypingStudio
                     var other = DrawView(directory, "true-type-other-input-" + light, tape, new Size(960, 96), 96);
                     if (!first.SequenceEqual(other))
                         throw new InvalidOperationException("True Type must paint the expected glyph, regardless of which wrong glyph was entered.");
-                    int red = light ? MatchingPixels(first, 178, 28, 58) : MatchingPixels(first, 255, 137, 156);
-                    int pink = light ? MatchingPixels(first, 169, 104, 128) : MatchingPixels(first, 221, 166, 188);
+                    int red = light ? MatchingPixels(first, 163, 26, 58) : MatchingPixels(first, 255, 128, 152);
+                    int pink = light ? MatchingPixels(first, 152, 81, 111) : MatchingPixels(first, 232, 180, 202);
                     if (red < 20 || pink < 20)
                         throw new InvalidOperationException("True Type requires distinct red error ink and pink tentative text in both palettes.");
                     tape.OpeningCorrection = true;
                     tape.Update("", "e", "fghijklmnop", pendingInput: "z", pendingTarget: "d");
                     var opening = DrawView(directory, "true-type-opening-" + light, tape, new Size(960, 96), 96);
                     if (System.Windows.Automation.AutomationProperties.GetName(tape)[0] != 'd' ||
-                        (light ? MatchingPixels(opening, 178, 28, 58) : MatchingPixels(opening, 255, 137, 156)) < 20)
+                        (light ? MatchingPixels(opening, 163, 26, 58) : MatchingPixels(opening, 255, 128, 152)) < 20)
                         throw new InvalidOperationException("The opening cursor must remain on the first expected red glyph.");
                 }
             }

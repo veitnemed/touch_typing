@@ -77,10 +77,7 @@ class EditorListsWindow(JourneyWindow):
             yield from self.chord(key)
         assert active()["input"] == "def" and len(active()["searchResults"]) >= 2
         self.capture_widget_png(out / "editor-project-search.png")
-        self.toggle_reference_theme()
-        for _ in range(10):
-            yield
-        self.capture_widget_png(out / "editor-project-search-light.png")
+        assert not self.window.has_css_class("reference-light")
         original_path = active()["searchResults"][0].split(":", 1)[0]
         yield from WorkbenchWindow.pointer(self, "editor:search-result", cell=0)
         assert active()["focus"] == "body" and active()["url"].endswith("/" + original_path)

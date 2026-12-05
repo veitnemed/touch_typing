@@ -18,7 +18,7 @@ namespace TouchTypingStudio
 
         private static MenuItem MenuAction(ContextMenu menu, string title, string hotkey, Action click)
         {
-            var item = new MenuItem { Header = title, InputGestureText = hotkey };
+            var item = new MenuItem { Header = title, InputGestureText = hotkey, Style = StudioMenuItemStyle() };
             item.Click += delegate { click(); };
             menu.Items.Add(item);
             return item;
@@ -39,8 +39,21 @@ namespace TouchTypingStudio
             frame.AppendChild(items);
             template.VisualTree = frame;
             menu.Template = template;
-            menu.ItemContainerStyle = StudioMenuItemStyle();
             return menu;
+        }
+
+        private static Separator StudioMenuSeparator()
+        {
+            var separator = new Separator { Margin = new Thickness(8, 8, 8, 8) };
+            var style = new Style(typeof(Separator));
+            var template = new ControlTemplate(typeof(Separator));
+            var line = new FrameworkElementFactory(typeof(Border));
+            line.SetValue(FrameworkElement.HeightProperty, 1d);
+            line.SetValue(Border.BackgroundProperty, Ui.Brush("#473A54"));
+            template.VisualTree = line;
+            style.Setters.Add(new Setter(Control.TemplateProperty, template));
+            separator.Style = style;
+            return separator;
         }
 
         private static Style StudioMenuItemStyle()

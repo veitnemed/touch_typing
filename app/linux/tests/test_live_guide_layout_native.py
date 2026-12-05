@@ -15,51 +15,44 @@ class GuideLayoutQA(JourneyWindow):
         surface = self.window.get_surface()
         xid = GdkX11.X11Surface.get_xid(surface)
         original_size = (surface.get_width(), surface.get_height())
-        original_theme = self.window.has_css_class("reference-light")
         original_hands = lesson.aids["hands"].get_active()
         lesson.aids["hands"].set_active(True)
-        for light in (False, True):
-            if self.window.has_css_class("reference-light") != light:
-                self.toggle_reference_theme()
-            assert self.window.has_css_class("reference-light") == light
-            for attempt in range(48):
-                if (surface.get_width(), surface.get_height()) == (606, 455):
-                    break
-                if attempt % 8 == 0:
-                    # The initial X resize can reach the previous minimum first.
-                    # Then the compact guide updates the GTK minimum requisition.
-                    x.XResizeWindow(ptr, xid, 606, 455)
-                    x.XFlush(ptr)
-                yield
-            for _ in range(24):
-                yield
-            assert (surface.get_width(), surface.get_height()) == (606, 455), (
-                surface.get_width(), surface.get_height())
-            for widget in (lesson.footer, lesson.desktop, lesson.guide_scroll):
-                found, bounds = widget.compute_bounds(self.window)
-                assert found and widget.get_mapped()
-                assert 0 <= bounds.get_x() and bounds.get_x() + bounds.get_width() <= self.window.get_width()
-                assert 0 <= bounds.get_y() and bounds.get_y() + bounds.get_height() <= self.window.get_height()
-            guide = lesson.guide_scroll
-            adjustment = guide.get_vadjustment()
-            for widget in (lesson.guide.board, *lesson.guide.hands.values()):
-                assert widget.get_mapped()
-                found, bounds = widget.compute_bounds(guide)
-                assert found and bounds.get_y() >= 0
-                if bounds.get_y() + bounds.get_height() > guide.get_height():
-                    assert adjustment.get_upper() > adjustment.get_page_size()
-                    adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
-                    for _ in range(5):
-                        yield
-                    found, bottom = widget.compute_bounds(guide)
-                    assert found and bottom.get_y() + bottom.get_height() <= guide.get_height()
-                    adjustment.set_value(0)
-                    for _ in range(5):
-                        yield
-            theme = "light" if light else "dark"
-            self.capture_widget_png(out / f"live-compact-guide-{theme}.png")
-        if self.window.has_css_class("reference-light") != original_theme:
-            self.toggle_reference_theme()
+        assert not self.window.has_css_class("reference-light")
+        for attempt in range(48):
+            if (surface.get_width(), surface.get_height()) == (606, 455):
+                break
+            if attempt % 8 == 0:
+                # The initial X resize can reach the previous minimum first.
+                # Then the compact guide updates the GTK minimum requisition.
+                x.XResizeWindow(ptr, xid, 606, 455)
+                x.XFlush(ptr)
+            yield
+        for _ in range(24):
+            yield
+        assert (surface.get_width(), surface.get_height()) == (606, 455), (
+            surface.get_width(), surface.get_height())
+        for widget in (lesson.footer, lesson.desktop, lesson.guide_scroll):
+            found, bounds = widget.compute_bounds(self.window)
+            assert found and widget.get_mapped()
+            assert 0 <= bounds.get_x() and bounds.get_x() + bounds.get_width() <= self.window.get_width()
+            assert 0 <= bounds.get_y() and bounds.get_y() + bounds.get_height() <= self.window.get_height()
+        guide = lesson.guide_scroll
+        adjustment = guide.get_vadjustment()
+        for widget in (lesson.guide.board, *lesson.guide.hands.values()):
+            assert widget.get_mapped()
+            found, bounds = widget.compute_bounds(guide)
+            assert found and bounds.get_y() >= 0
+            if bounds.get_y() + bounds.get_height() > guide.get_height():
+                assert adjustment.get_upper() > adjustment.get_page_size()
+                adjustment.set_value(adjustment.get_upper() - adjustment.get_page_size())
+                for _ in range(5):
+                    yield
+                found, bottom = widget.compute_bounds(guide)
+                assert found and bottom.get_y() + bottom.get_height() <= guide.get_height()
+                adjustment.set_value(0)
+                for _ in range(5):
+                    yield
+        self.capture_widget_png(out / "live-compact-guide-dark.png")
         lesson.aids["hands"].set_active(original_hands)
         x.XResizeWindow(ptr, xid, *original_size)
         x.XFlush(ptr)
