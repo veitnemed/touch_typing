@@ -11,12 +11,12 @@ internal sealed partial class MixedTypingRun
     private sealed record Stored(string Format, string Id, string Mode, string Title, string Layout, int Level,
         int TimeLimit, int Cycle, int Cycles, int Done, int? Total, int Offset, string Carry,
         int Errors, double Seconds, int[] Lengths, TypingAtom[] Units, SavedMiss[] Mistakes,
-        long ErrorPauseUntil = 0, string TimingEvidence = null, string ConfusionEvidence = null);
+        long ErrorPauseUntil = 0, string TimingEvidence = null, string ConfusionEvidence = null, int? TypedTextCount = null);
     internal string Draft() => JsonSerializer.Serialize(new Stored("mixed-v1", AttemptId, Mode, Title, StartLayout,
         Level, TimeLimit, cycleIndex + 1, Cycles, Position, PlannedUnits, absoluteOffset, carry,
         Errors, Seconds, IsInfinite ? [plan.Count] : lengths, plan.ToArray(),
         mistakes.Select(kv => new SavedMiss(kv.Key, kv.Value)).ToArray(),
-        ErrorPauseUntil, Latency.SaveEvidence(), Confusions.Save()), Program.Json);
+        ErrorPauseUntil, Latency.SaveEvidence(), Confusions.Save(), typedTextCount), Program.Json);
 
     private static Stored ReadDraft(string json)
     {
@@ -35,6 +35,7 @@ internal sealed partial class MixedTypingRun
                 d.Units.Distinct().Any(a => a == null || !a.IsValid()) || d.Offset < 0 || d.Done < d.Offset ||
                 d.Done - d.Offset >= d.Units.Length || d.Cycle < 1 || d.Carry?.Length > 300 ||
                 d.Errors < 0 || !double.IsFinite(d.Seconds) || d.Seconds < 0 ||
+                d.TypedTextCount < 0 || d.TypedTextCount > d.Done ||
                 d.TimeLimit > 0 && d.Seconds >= d.TimeLimit || d.Mistakes == null ||
                 d.Mistakes.Any(m => m?.Atom == null || !m.Atom.IsValid() || m.Count <= 0) ||
                 d.Mistakes.Select(m => m.Atom).Distinct().Count() != d.Mistakes.Length ||
@@ -73,6 +74,7 @@ internal sealed partial class MixedTypingRun
         {
             run.cycleIndex = d.Cycle - 1; run.absoluteOffset = d.Offset; run.Position = d.Done;
             run.carry = d.Carry ?? "";
+            if (d.Offset > 0) run.typedTextCount = d.TypedTextCount;
         }
         return run;
     }

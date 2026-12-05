@@ -1,0 +1,101 @@
+# Короткая надпись | отсылка к истории вычислений, свободному ПО или поп-культуре.
+ADA | язык Ada, названный в честь Ады Лавлейс
+TURING | Алан Тьюринг
+BABBAGE | Чарльз Бэббидж
+LOVELACE | Ада Лавлейс
+ENIAC | Electronic Numerical Integrator and Computer
+EDSAC | Electronic Delay Storage Automatic Calculator
+UNIVAC | Universal Automatic Computer
+PDP-11 | мини-компьютер Digital Equipment Corporation
+ALTAIR | микрокомпьютер Altair 8800
+APPLE-II | компьютер Apple II
+AMIGA | семейство компьютеров Commodore Amiga
+ATARI-ST | семейство компьютеров Atari ST
+C64 | Commodore 64
+ZX-81 | Sinclair ZX81
+BBCMICRO | BBC Micro
+VAX | семейство компьютеров DEC VAX
+BEBOX | компьютер BeBox
+RISC-V | открытая архитектура набора команд
+POWERPC | архитектура процессоров PowerPC
+MOS6502 | процессор MOS Technology 6502
+Z80 | процессор Zilog Z80
+CHIP-8 | интерпретируемый язык CHIP-8
+BIOS | Basic Input/Output System
+UEFI | Unified Extensible Firmware Interface
+UNIX | операционная система Unix
+PLAN9 | операционная система Plan 9 from Bell Labs
+MINIX | операционная система MINIX
+LINUX | ядро Linux
+FREEBSD | операционная система FreeBSD
+OPENBSD | операционная система OpenBSD
+NETBSD | операционная система NetBSD
+DEBIAN | дистрибутив Debian
+ARCH | дистрибутив Arch Linux
+GENTOO | дистрибутив Gentoo
+NIXOS | дистрибутив NixOS
+HAIKU | операционная система Haiku
+TEMPLEOS | операционная система TempleOS
+ILLUMOS | операционная система illumos
+GNU | проект GNU
+TUX | пингвин, талисман Linux
+BEASTIE | талисман BSD
+OBERON | язык и система Никлауса Вирта
+COBOL | язык COBOL
+FORTRAN | язык Fortran
+LISP | семейство языков Lisp
+SCHEME | диалект Lisp
+FORTH | стековый язык Forth
+LOGO | язык Logo и черепашья графика
+SMALLTLK | язык Smalltalk
+PROLOG | язык логического программирования Prolog
+HASKELL | язык Haskell
+ERLANG | язык Erlang
+RUST | язык Rust
+PERL | язык Perl
+SED | потоковый редактор
+AWK | язык обработки текста
+BASH | Bourne Again Shell
+ZSH | Z shell
+VIM | редактор Vim
+EMACS | редактор Emacs
+NANO | редактор GNU nano
+ED | строчный редактор Unix
+GIT | система контроля версий Git
+MAKE | утилита сборки Make
+GCC | GNU Compiler Collection
+LLVM | инфраструктура компиляторов LLVM
+BUSYBOX | набор консольных утилит BusyBox
+ARPANET | сеть-предшественница Интернета
+USENET | система сетевых конференций Usenet
+GOPHER | протокол Gopher
+TELNET | сетевой протокол для терминалов
+SSH | Secure Shell
+TCP-IP | семейство протоколов TCP/IP
+DNS | Domain Name System
+UDP | User Datagram Protocol
+PING | утилита проверки доступности узла
+TRACERT | утилита трассировки маршрута
+FIDO | любительская сеть FidoNet
+XMODEM | протокол передачи файлов через модем
+ANSI | управляющие последовательности терминалов
+ASCII | American Standard Code for Information Interchange
+UNICODE | стандарт Unicode
+UTF-8 | кодировка Unicode
+HEXDUMP | шестнадцатеричное представление данных
+OCTAL | восьмеричная система счисления
+ENIGMA | шифровальная машина «Энигма»
+COLOSSUS | ранний электронный компьютер Colossus
+ELIZA | программа Джозефа Вейценбаума
+DEEPBLUE | шахматный компьютер IBM Deep Blue
+WOPR | компьютер из фильма «Военные игры»
+TRON | фильм о мире внутри компьютера
+HAL-9000 | компьютер из «Космической одиссеи 2001 года»
+WARGAMES | фильм «Военные игры»
+MATRIX | фильм «Матрица»
+GIBSON | Уильям Гибсон, автор «Нейроманта»
+Y2K | проблема представления 2000 года
+HELLO | классический пример Hello, World
+RFC-1149 | юмористический RFC о передаче IP-пакетов голубями
+RFC-2324 | юмористический RFC о сетевом управлении кофейником
+42 | ответ компьютера «Думатель» в «Автостопом по галактике»

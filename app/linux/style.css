@@ -1952,8 +1952,7 @@ window.arcade-window:not(.reference-light) popover listview row:selected {
 .arcade-window .live-card-settings { min-width: 28px; min-height: 28px; padding: 2px; margin: 7px; }
 
 .result-error-bars { padding: 10px 12px; border: 1px solid @graph_edge; border-radius: 9px; }
-.result-error-heading, .result-error-share { font-weight: bold; }
-.result-error-fill { background: @graph_accent; border-radius: 4px 4px 0 0; }
+.result-error-heading { font-weight: bold; }
 
 .arcade-window .lesson-page button.true-type-choice {
   min-height: 21px; min-width: 0; margin: 0 8px 7px 0; padding: 1px 8px;

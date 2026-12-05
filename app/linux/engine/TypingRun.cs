@@ -542,6 +542,7 @@ internal sealed partial class TypingRun
             finger = guide?.Cap.Finger, written = Attempt.HasRepairs ? Attempt.Written : "",
             count = score.Count, errors = score.Errors, accuracy = score.Accuracy, accuracyLabel = TypingPrecision.Label(score.Count, score.Errors),
             cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5), seconds = (int)score.Seconds, timeLimit,
+            textCpm = Math.Round(cpm), textWpm = Math.Round(cpm / 5), hasCommands = false,
             topMistakes = score.TopMistakes.Select(item => new { key = CodeText.Display(item.Key), count = item.Value }),
             keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
             running = IsRunning, waitingForInput, finished = Finished, correct = LastCorrect, weak = continuous?.Focus,

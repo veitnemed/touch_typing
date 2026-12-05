@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 namespace TouchTypingStudio
@@ -131,6 +133,80 @@ namespace TouchTypingStudio
                 }
             }
             finally { LivePalette.SetLight(false); }
+        }
+
+        private static void CheckThemeCrossfade(string directory)
+        {
+            var scene = new Grid { Background = Brushes.Black };
+            var overlay = new LiveThemeTransition();
+            scene.Children.Add(overlay);
+            var size = new Size(420, 240);
+            scene.Measure(size);
+            scene.Arrange(new Rect(size));
+            scene.UpdateLayout();
+            try
+            {
+                BitmapSource dark = LiveThemeTransition.Capture(scene, Brushes.Black);
+                scene.Background = Brushes.White;
+                var entering = overlay.Present(dark);
+                entering.Controller.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(120), TimeSeekOrigin.BeginTime);
+                byte[] midpoint = DrawView(directory, "theme-crossfade-mid-light", scene, size, 96);
+                if (midpoint[0] < 80 || midpoint[0] > 180 || overlay.IsHitTestVisible || overlay.Focusable)
+                    throw new InvalidOperationException("The scene must show an intermediate palette while the new surface takes input.");
+
+                // A rapid reversal should start from the composite already on
+                // screen, with the old clock unable to clear the new overlay.
+                BitmapSource inFlight = LiveThemeTransition.Capture(scene, Brushes.White);
+                scene.Background = Brushes.Black;
+                var reversing = overlay.Present(inFlight);
+                reversing.Controller.SeekAlignedToLastTick(TimeSpan.Zero, TimeSeekOrigin.BeginTime);
+                byte[] start = DrawView(directory, "theme-crossfade-reversal", scene, size, 96);
+                if (Math.Abs(midpoint[0] - start[0]) > 4)
+                    throw new InvalidOperationException("A repeated layout change restarted from an endpoint.");
+                reversing.Controller.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(120), TimeSeekOrigin.BeginTime);
+                byte[] returning = DrawView(directory, "theme-crossfade-mid-dark", scene, size, 96);
+                if (returning[0] < 20 || returning[0] > midpoint[0] - 20)
+                    throw new InvalidOperationException("The reversed scene must fade smoothly toward dark.");
+                overlay.Cancel();
+                byte[] settled = DrawView(directory, "theme-crossfade-settled-dark", scene, size, 96);
+                if (settled[0] != 0 || overlay.Visibility != Visibility.Collapsed || !size.Equals(scene.RenderSize))
+                    throw new InvalidOperationException("Cancelling the animation must reveal the current theme without moving the scene.");
+            }
+            finally { overlay.Cancel(); }
+        }
+
+        private static void CheckDeskReferences(string directory)
+        {
+            var scene = new SceneWallpaper();
+            scene.SetLesson(true);
+            var first = scene.ReferenceLabel;
+            if (string.IsNullOrEmpty(first) || first.Length > 8 || first == "KALI")
+                throw new InvalidOperationException("The lesson must choose a short reference for the desk.");
+            scene.SetLesson(true);
+            if (scene.ReferenceLabel != first)
+                throw new InvalidOperationException("A theme refresh must preserve the current lesson reference.");
+            try
+            {
+                foreach (var light in new[] { false, true })
+                {
+                    LivePalette.SetLight(light);
+                    scene.InvalidateVisual();
+                    var pixels = DrawView(directory, light ? "desk-reference-day" : "desk-reference-night",
+                        scene, new Size(1024, 600), 96);
+                    var backing = light ? MatchingPixels(pixels, 69, 94, 101) : MatchingPixels(pixels, 10, 11, 21);
+                    if (backing < 130)
+                        throw new InvalidOperationException("The chosen reference must have a visible label surface in both themes.");
+                }
+            }
+            finally { LivePalette.SetLight(false); }
+            for (int i = 0; i < 20; i++)
+            {
+                scene.SetLesson(false);
+                scene.SetLesson(true);
+                if (scene.ReferenceLabel == first)
+                    throw new InvalidOperationException("Two consecutive lessons must not use the same reference.");
+                first = scene.ReferenceLabel;
+            }
         }
 
         private static void CheckTrueTypeRibbon(string directory)
@@ -504,7 +580,9 @@ namespace TouchTypingStudio
                 CheckEditorNewlineSelection(directory);
                 CheckEditorDpiRenders(directory);
                 CheckTrueTypeRibbon(directory);
+                CheckDeskReferences(directory);
                 CheckProtectedErrorWash(directory);
+                CheckThemeCrossfade(directory);
                 CheckPaintCanvas(directory);
                 CheckPaintMotionProfiles(directory);
                 using (var engine = new PracticeEngineClient(executable, true))

@@ -66,8 +66,11 @@ internal sealed partial class MixedTypingRun
     // callback or auto-repeat arrives after the exercise advanced to a text unit.
     private readonly HashSet<string> consumedTriggers = new(StringComparer.Ordinal);
     private readonly List<TypingAtom> plan;
+    private readonly bool includesText, includesCommands;
     private readonly int[] lengths;
     private int cycleIndex, cycleStart, absoluteOffset;
+    private int? typedTextCount;
+    internal int? TypedTextCount => typedTextCount;
     private string carry = "";
     private KeyChord[] layoutBindings = [];
     private string rightAltMode = "alt";
@@ -119,7 +122,10 @@ internal sealed partial class MixedTypingRun
         plan = cycles.SelectMany(c => c).ToList();
         if (plan.Distinct().Any(a => a == null || !a.IsValid()) || position < 0 || position > plan.Count || errors < 0 ||
             !double.IsFinite(activeSeconds) || activeSeconds < 0) throw new ArgumentException("Некорректные данные тренировки.");
+        includesCommands = plan.Any(unit => unit.Command);
+        includesText = !includesCommands || plan.Any(unit => !unit.Command && unit.Value.Any(c => !char.IsWhiteSpace(c)));
         Position = position; Errors = errors; priorSeconds = activeSeconds;
+        typedTextCount = includesText ? plan.Take(position).Count(unit => !unit.Command) : 0;
         lastAcceptedActiveMs = activeSeconds * 1000;
         skipNextInterval = position > 0;
         if (position > 0)
@@ -357,6 +363,7 @@ internal sealed partial class MixedTypingRun
         bool first = WaitingForInput;
         if (first) watch.Start();
         var accepted = Expected;
+        if (includesText && !accepted.Command) typedTextCount++;
         double activeMs = Seconds * 1000;
         if (!first && !mistakeAtCurrent && !skipNextInterval)
             Latency.ObserveKey(accepted.Value, accepted.Layout,
@@ -419,6 +426,9 @@ internal sealed partial class MixedTypingRun
             .Select(g => new { key = g.Key, count = g.Sum(kv => kv.Value) }).OrderByDescending(a => a.count).ThenBy(a => a.key).ToArray();
         double elapsed = Seconds;
         double cpm = elapsed > 0 && (elapsed >= 1 || Finished) ? 60d * Position / elapsed : 0;
+        double? textCpm = typedTextCount.HasValue && includesText
+            ? elapsed > 0 && (elapsed >= 1 || Finished) ? 60d * typedTextCount.Value / elapsed : 0
+            : null;
         return new {
             id = AttemptId, infinite = IsInfinite, completedPlan = Completed, title = Title, source = "", mode = Mode, typedActions = true, requiresSystemCapture = Mode == SystemMode, expectedKind = atom?.Kind ?? "",
             expectedKeys = showGuide ? targets.Select(k => k.Key).ToArray() : [],
@@ -439,6 +449,9 @@ internal sealed partial class MixedTypingRun
             fragmentProgress = !IsInfinite ? (double)Position / plan.Count : 0d, cycle = cycleIndex + 1, cycles = Cycles,
             cycleLengths = IsInfinite ? Array.Empty<int>() : lengths, level = Level,
             errors = Errors, accuracy = Accuracy, accuracyLabel = TypingPrecision.Label(Position, Errors), cpm = Math.Round(cpm), wpm = Math.Round(cpm / 5),
+            textCpm = textCpm is double rate ? Math.Round(rate) : (double?)null,
+            textWpm = textCpm is double speed ? Math.Round(speed / 5) : (double?)null,
+            hasCommands = includesCommands,
             seconds = (int)elapsed, timeLimit = TimeLimit, topMistakes = errors, running = Running, waitingForInput = WaitingForInput, finished = Finished,
             errorPause = saved || Finished ? null : errorPause?.Snapshot(),
             keyTimings = Latency.KeyTimings, slowKeys = Latency.SlowKeys, slowPairs = Latency.SlowPairs,
@@ -450,6 +463,7 @@ internal sealed partial class MixedTypingRun
 
     internal TypingResult MakeResult(DateTime now) => new() {
         Date = now, Lesson = Title, Task = Mode, Activity = "TypingPractice", Count = Position, Errors = Errors,
+        TypedTextCount = typedTextCount,
         Seconds = Seconds, Language = StartLayout, Completed = Completed || (IsInfinite && TimeLimit > 0 && Finished),
         IsExam = Exam != null, Qualified = Exam != null && Completed && !Exam.Failed,
         ExamFailed = Exam != null && (!Completed || Exam.Failed), ExamHintsUsed = Exam?.HintsUsed ?? 0

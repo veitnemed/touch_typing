@@ -165,7 +165,7 @@ namespace TouchTypingStudio
             return outer;
         }
 
-        private static FrameworkElement ReferenceResultMetric(string icon, string title, string value, string unit)
+        private static FrameworkElement ReferenceResultMetric(string icon, string title, string value, string unit, string explanation = null)
         {
             var stack = Stack();
             stack.VerticalAlignment = VerticalAlignment.Center;
@@ -184,6 +184,7 @@ namespace TouchTypingStudio
             stack.Children.Add(new Viewbox { Child = valueText, Stretch = Stretch.Uniform,
                 StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center });
             var unitText = ReferenceLabel(unit, 12, ReferenceMuted, false);
+            if (explanation != null) unitText.ToolTip = explanation;
             unitText.MinHeight = unitText.LineHeight;
             unitText.TextAlignment = TextAlignment.Center;
             stack.Children.Add(unitText);

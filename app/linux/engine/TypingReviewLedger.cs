@@ -122,7 +122,7 @@ internal static class TypingReviewLedger
         int position, int errors, double seconds, IEnumerable<ReviewMiss> reviewMisses, bool complete, int total,
         long errorPauseUntil = 0, bool freshAttempt = false, ReviewDeck practiced = null,
         string reviewTimingEvidence = null, IEnumerable<TypingLatencyObservation> reviewTiming = null,
-        TypingConfusion[] reviewConfusions = null)
+        TypingConfusion[] reviewConfusions = null, int? typedTextCount = null)
     {
         var t = Find(p, id);
         if (t == null || t.Completed || t.Revision != revision) return false;
@@ -149,6 +149,7 @@ internal static class TypingReviewLedger
                 1 => "Работа над ошибками · ", 2 => "Закрепление · ", _ => "Контроль · " }) + t.Title,
             Activity = "TypingMistakeReview", Task = "mistake-review", ReviewOf = id,
             Date = DateTime.Now, Count = position, Errors = errors, Seconds = seconds, Completed = true,
+            TypedTextCount = typedTextCount,
             TimingEvidence = t.ReviewTimingEvidence, ConfusionEvidence = t.ReviewConfusionEvidence };
         JourneyRecords.RecordTyping(p, result);
         p.Results.Add(result);
@@ -229,11 +230,19 @@ internal static class TypingReviewLedger
         latency.RestoreEvidence(row.TimingEvidence);
         var exam = TypingExams.Find(row.Task);
         bool isExam = row.IsExam || exam != null;
+        bool mightIncludeCommands = isReview || row.Task != null && MixedTypingRun.Modes.ContainsKey(row.Task) && !MixedTypingRun.IsTextMode(row.Task);
+        int? textCount = row.TypedTextCount ?? (mightIncludeCommands ? (int?)null : row.Count);
+        double? textRate = textCount.HasValue && (textCount > 0 || !mightIncludeCommands)
+            ? row.Seconds > 0 ? 60d * textCount.Value / row.Seconds : 0
+            : null;
         return new { state = new { title = row.Lesson, mode = row.Task, sourceMode = isReview ? SourceMode(p, ticket) : row.Task,
             count = row.Count, errors = row.Errors, seconds = (int)row.Seconds,
             isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed, requiredAccuracy = exam?.RequiredAccuracy ?? 0,
             progressDone = row.Count, progressTotal = isExam && row.Completed ? (int?)row.Count : null,
             cpm = row.Speed, accuracy = row.Accuracy, accuracyLabel = TypingPrecision.Label(row.Count, row.Errors), attemptId = id, isReview, isHistory = true,
+            textCpm = textRate is double rate ? Math.Round(rate) : (double?)null,
+            textWpm = textRate is double speed ? Math.Round(speed / 5) : (double?)null,
+            hasCommands = textCount.HasValue ? textCount < row.Count : mightIncludeCommands,
             reviewRequiresCapture = !isReview && ticket is { Completed: false, SystemCapture: true },
             errorBars = ErrorBars(counts, row.Errors, windows),
             confusions = TypingConfusions.Display(TypingConfusions.Read(row.ConfusionEvidence)),

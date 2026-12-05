@@ -106,6 +106,26 @@ internal static class TypingLatencyTests
         Check(renderedJson.RootElement.GetProperty("key").GetString() == "Ctrl+V" &&
             renderedJson.RootElement.GetProperty("medianMs").GetInt32() == 750,
             "a shortcut keeps its full name in the timing panel");
-        Console.WriteLine($"PASS typing latency: {checks} checks.");
+        CheckTypingRates();
+        Console.WriteLine($"PASS typing latency and rates: {checks} checks.");
+    }
+
+    private static void CheckTypingRates()
+    {
+        var text = new TypingAtom("text", "a", "EN");
+        var command = new TypingAtom("command", "Ctrl+V", "EN");
+        TypingAtom[] units = [.. Enumerable.Repeat(text, 40), .. Enumerable.Repeat(command, 20), text];
+        var mixed = MixedTypingRun.FromPlan("mistake-review", "Review", units, position: 60, activeSeconds: 60);
+        var state = JsonSerializer.SerializeToElement(mixed.State("EN"), Program.Json);
+        Check(state.GetProperty("cpm").GetInt32() == 60 && state.GetProperty("textCpm").GetInt32() == 40 &&
+            state.GetProperty("textWpm").GetInt32() == 8 && state.GetProperty("hasCommands").GetBoolean(),
+            "words and text rate omit chords but the action rate includes them");
+        mixed.Enter("a");
+        Check(mixed.MakeResult(DateTime.Now).TypedTextCount == 41, "finished mixed runs retain the exact text total");
+        var space = new TypingAtom("text", " ", "EN");
+        var chords = MixedTypingRun.FromPlan("mistake-review", "Review", [command, space, command], position: 2, activeSeconds: 3);
+        var chordsState = JsonSerializer.SerializeToElement(chords.State("EN"), Program.Json);
+        Check(chordsState.GetProperty("textWpm").ValueKind == JsonValueKind.Null && chords.TypedTextCount == 0,
+            "a chord-only run with separators does not get a word speed");
     }
 }

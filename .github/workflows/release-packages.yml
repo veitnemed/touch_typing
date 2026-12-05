@@ -134,6 +134,7 @@ jobs:
             if [[ -f app/docs/releases/v2.6.5.md ]]; then native_suites+=(test_paint_x11); fi
             if [[ -f app/docs/releases/v2.6.6.md ]]; then native_suites+=(test_paint_lifecycle_x11 test_paint_visuals_x11); fi
             if [[ -f app/docs/releases/v2.6.7.md ]]; then native_suites+=(test_paint_behavior_x11); fi
+            if [[ -f app/docs/releases/v2.7.0.md ]]; then native_suites+=(test_theme_transition_x11 test_desk_scene_gtk); fi
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"

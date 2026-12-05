@@ -126,7 +126,7 @@ internal static partial class LiveUiSmoke
 
     private static void CaptureTypingPalette(string label, bool light, bool desk)
     {
-        Wait(100);
+        Wait(285);
         CaptureReferenceFrame(label);
         using (var frame = new Bitmap(Path.Combine(evidenceDirectory, label + ".png")))
         {
@@ -697,7 +697,7 @@ internal static partial class LiveUiSmoke
         ExpectTypingTheme("EN");
     }
 
-    private static void CheckBilingualSession(bool hasTrainingHistory, bool hasFocusRouting, bool hasTypingThemes)
+    private static void CheckBilingualSession(bool hasTrainingHistory, bool hasFocusRouting, bool hasTypingThemes, bool hasThemeTransitions)
     {
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -782,6 +782,11 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return int.Parse(Name("TypingCount").Split('/')[0]) == before + 1; }, "accepted English key");
             }
             Check(Name("TypingLayoutCue").EndsWith("RU"), "the next Russian word requests a real switch");
+            if (hasThemeTransitions)
+            {
+                ExpectTypingTheme("RU");
+                CaptureTypingPalette("ordinary-wpf-theme-bilingual-light", true, true);
+            }
             string count = Name("TypingCount");
             Key("Esc");
             Until(delegate { return Visible("PracticePauseTitle"); }, "Escape opens central pause");
@@ -794,8 +799,8 @@ internal static partial class LiveUiSmoke
             Key("Space");
             Until(delegate { return !Visible("PracticePauseTitle") && Find("TypingTape").Current.IsEnabled; }, "space resumes the same task");
             char target = Name("TypingTape")[0];
-            const string russian = "йцукенгшщзхъфывапролджэячсмитьбю";
-            const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+            const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
+            const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
             int index = russian.IndexOf(target);
             Check(index >= 0, "a Russian letter follows the switch prompt");
             var fieldBeforeMistake = Find("TypingTape").Current.BoundingRectangle;
@@ -820,6 +825,28 @@ internal static partial class LiveUiSmoke
             Send(Character(english[index]));
             Until(delegate { return Name("TypingCount") != count; }, "Russian physical input accepted after the switch");
             Check(!Visible("TypingRecoveryReady"), "the correct character clears recovery and counts immediately");
+            if (hasThemeTransitions)
+            {
+                for (int i = 0; i < 60 && !Name("TypingLayoutCue").StartsWith("Переключите"); i++)
+                {
+                    char next = Name("TypingTape")[0];
+                    int physical = russian.IndexOf(next);
+                    Check(physical >= 0 || next == ' ', "the active Russian word remains fully typeable during the transition");
+                    int before = int.Parse(Name("TypingCount").Split('/')[0]);
+                    Send(Character(physical >= 0 ? english[physical] : next));
+                    Until(delegate { return int.Parse(Name("TypingCount").Split('/')[0]) == before + 1; }, "accepted Russian key");
+                }
+                Check(Name("TypingLayoutCue").EndsWith("EN"), "the following English word requests a second layout switch");
+                ExpectTypingTheme("EN");
+                CaptureTypingPalette("ordinary-wpf-theme-bilingual-dark", false, true);
+                var afterSecondFlip = Find("TypingTape").Current.BoundingRectangle;
+                Check(fieldBeforeSwitch.Equals(afterSecondFlip), "both palette changes preserve the typing ribbon geometry");
+                SetNativeLessonLayout(thread, "00000409", 0x0409);
+                Until(delegate { return Name("TypingLayoutCue") == "Печатайте в раскладке EN"; }, "second layout hint follows Windows");
+                int beforeEnglish = int.Parse(Name("TypingCount").Split('/')[0]);
+                Send(Character(Name("TypingTape")[0]));
+                Until(delegate { return int.Parse(Name("TypingCount").Split('/')[0]) == beforeEnglish + 1; }, "English input resumes after both transitions");
+            }
             Key("F8");
             Invoke("PracticePauseFinish");
             if (hasTrueType) Until(delegate { return Exists("TypingCatalog-free") && Find("TypingCatalog-free").Current.ItemStatus == "Открыта"; }, "finish from pause returns to practice");
@@ -1566,7 +1593,7 @@ internal static partial class LiveUiSmoke
             if (hasTrueType) CheckTrueTypeLesson();
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
-            CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes);
+            CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0));
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();

@@ -39,6 +39,11 @@ namespace TouchTypingStudio
             string language = locked ? typingAttemptLanguage ?? TypingCourseLayout() : null;
             bool light = locked && language == "RU";
             bool changed = LivePalette.IsLight != light;
+            if (changed && themeSurface != null && WindowState != WindowState.Minimized)
+            {
+                if (TypingVisualEffectsEnabled) themeTransition.FadeFrom(themeSurface, Background);
+                else themeTransition.Cancel();
+            }
             LivePalette.SetLight(light);
             ApplyReferenceAppearance();
             AutomationProperties.SetItemStatus(this, locked ? "Печать · " + language + (light ? " · светлая тема" : " · тёмная тема") : "");

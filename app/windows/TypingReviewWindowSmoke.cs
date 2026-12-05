@@ -102,7 +102,13 @@ internal static partial class LiveUiSmoke
             EnterReviewedText(text, modern ? 9 : 8, 391, 391);
             Until(delegate { return Visible("PracticeResult") && Visible("TypingStartReview"); }, "below 98 percent review offer", 20000);
             Check(Name("ResultMetric-accuracy").Contains("97,99%"), "actual visible accuracy stays below 98 percent");
-            Check(Visible("TypingErrorBars"), "shares of this attempt's errors are visible on the result");
+            Check(Visible("TypingErrorBars"), "this attempt's errors are visible on the result");
+            if (version >= new Version(2, 7, 0))
+            {
+                var speed = Name("ResultMetric-speed");
+                Check(speed.Contains("Слов/мин") && speed.Contains("зн/мин"), "the result shows both text speed measures");
+                Check(Name("TypingErrorBars") == "Ошибки · 8", "the compact error summary shows the total");
+            }
             CaptureReferenceFrame("review-wpf-01-source-result");
             if (modern)
             {

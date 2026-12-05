@@ -17,9 +17,10 @@ sys.dont_write_bytecode = True
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
+gi.require_version("Gsk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango, PangoCairo
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango, PangoCairo
 
 import app_update
 from paint import typing_paint_action
@@ -264,7 +265,7 @@ def metric(parent, title, value="—"):
     return number
 
 
-def result_stat(name, value, tone, icon=""):
+def result_stat(name, value, tone, icon="", detail=""):
     tile = box(Gtk.Orientation.VERTICAL, 3, "reference-stat", "tone-" + tone)
     header = row(4)
     header.set_halign(Gtk.Align.CENTER)
@@ -276,45 +277,58 @@ def result_stat(name, value, tone, icon=""):
     number.set_ellipsize(Pango.EllipsizeMode.END)
     number.set_tooltip_text(str(value))
     add(tile, number, header)
+    if detail:
+        subvalue = text(detail, "reference-stat-label")
+        subvalue.set_xalign(.5)
+        subvalue.set_tooltip_text("Одно условное слово — пять знаков.")
+        tile.append(subvalue)
     return tile
 
 
 def result_error_bars(bars, total):
     panel = box(Gtk.Orientation.VERTICAL, 6, "result-error-bars")
-    header = row(8)
-    heading = text("Доля ошибок по символам", "result-error-heading")
+    heading = text(f"Ошибки · {total}", "result-error-heading")
     heading.set_xalign(0)
-    add(header, expand(heading), text(f"Всего ошибок: {total}", "muted"))
-    panel.append(header)
-    if not bars:
-        panel.append(text("Разбивка по символам не сохранилась.", "muted"))
-        return panel
-    max_share = max(bar["share"] for bar in bars)
-    plot = Gtk.Grid(column_homogeneous=True)
-    for index, bar in enumerate(bars):
-        column = box(Gtk.Orientation.VERTICAL, 3)
-        column.set_hexpand(True)
-        label = text(bar["label"], "result-error-share")
-        label.set_xalign(.5)
-        track = box(Gtk.Orientation.VERTICAL, 2)
-        track.set_size_request(-1, 64)
-        fill = box(Gtk.Orientation.VERTICAL, 0, "result-error-fill")
-        fill.set_halign(Gtk.Align.CENTER)
-        fill.set_size_request(42, max(1, round(44 * bar["share"] / max_share)))
-        spacer = box()
-        spacer.set_vexpand(True)
-        add(track, spacer, label, fill)
+    panel.append(heading)
+    plot = Gtk.Grid(column_spacing=10, row_spacing=5)
+    for index, bar in enumerate(bars[:3]):
         symbol = text(bar["symbol"])
-        symbol.set_xalign(.5)
+        symbol.set_xalign(0)
         symbol.set_ellipsize(Pango.EllipsizeMode.END)
         symbol.set_max_width_chars(14)
-        detail = f'{bar["symbol"]} · {bar["count"]} из {total} · {bar["label"]}'
-        column.set_tooltip_text(detail)
-        bind_name(column, detail)
-        add(column, track, Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), symbol)
-        plot.attach(column, index, 0, 1, 1)
-    panel.append(plot)
+        meter = ResultErrorTrack(min(1., bar["count"] / total))
+        detail = f'{bar["symbol"]} · {bar["count"]} из {total}'
+        meter.set_tooltip_text(detail)
+        bind_name(meter, detail)
+        count = text(str(bar["count"]), "result-error-heading")
+        count.set_xalign(1)
+        plot.attach(symbol, 0, index, 1, 1)
+        plot.attach(meter, 1, index, 1, 1)
+        plot.attach(count, 2, index, 1, 1)
+    if bars:
+        panel.append(plot)
     return panel
+
+
+class ResultErrorTrack(Gtk.Widget):
+    def __init__(self, fraction):
+        super().__init__(hexpand=True, valign=Gtk.Align.CENTER, height_request=6)
+        self.fraction = fraction
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        found, ink = self.get_style_context().lookup_color("graph_accent")
+        if not found or width <= 0 or height <= 0:
+            return
+        for end, alpha in ((width, .16), (width * self.fraction, 1)):
+            rect = Graphene.Rect().init(0, 0, end, height)
+            clip = Gsk.RoundedRect()
+            clip.init_from_rect(rect, height / 2)
+            snapshot.push_rounded_clip(clip)
+            tint = ink.copy()
+            tint.alpha *= alpha
+            snapshot.append_color(tint, rect)
+            snapshot.pop()
 
 
 def typing_timing_symbol(token):
@@ -347,8 +361,8 @@ def stamina_modal(title, subtitle, metrics):
     if metrics:
         strip = Gtk.Grid(column_homogeneous=True, column_spacing=7)
         strip.add_css_class("stamina-metrics")
-        for index, (icon, name, value, tone) in enumerate(metrics):
-            strip.attach(result_stat(name, value, tone.removeprefix("tone-"), icon), index, 0, 1, 1)
+        for index, (icon, name, value, tone, *detail) in enumerate(metrics):
+            strip.attach(result_stat(name, value, tone.removeprefix("tone-"), icon, *detail), index, 0, 1, 1)
         panel.append(strip)
     return panel
 
@@ -1049,6 +1063,78 @@ class UpdateCard(Gtk.Box):
         return True
 
 
+class ThemeCrossfade(Gtk.Overlay):
+    """Fade the last painted client area over the immediately usable new theme."""
+
+    DURATION_US = 210_000
+
+    def __init__(self, content):
+        super().__init__()
+        self.set_child(content)
+        self.previous = Gtk.Picture()
+        self.previous.set_accessible_role(Gtk.AccessibleRole.PRESENTATION)
+        self.previous.set_can_shrink(True)
+        if hasattr(self.previous, "set_content_fit"):
+            self.previous.set_content_fit(Gtk.ContentFit.FILL)
+        else:  # GTK 4.6 uses the previous form of this property.
+            self.previous.set_keep_aspect_ratio(False)
+        self.previous.set_can_target(False)
+        self.previous.set_focusable(False)
+        self.previous.set_visible(False)
+        self.add_overlay(self.previous)
+        self.set_measure_overlay(self.previous, False)
+        self.set_clip_overlay(self.previous, True)
+        # Observe the content rather than the overlay to avoid retaining
+        # previous transitions as nested snapshots during rapid reversals.
+        self.live = Gtk.WidgetPaintable.new(content)
+        self.tick_id = 0
+        self.connect("unmap", lambda *_: self.finish())
+
+    def motion_allowed(self):
+        if not self.get_mapped() or not self.get_settings().get_property("gtk-enable-animations"):
+            return False
+        surface = self.get_native().get_surface()
+        return not isinstance(surface, Gdk.Toplevel) or not surface.get_state() & Gdk.ToplevelState.MINIMIZED
+
+    def begin(self):
+        if not self.motion_allowed():
+            self.finish()
+            return
+        # A reversal swaps the themes. Preserve the visible color mix by
+        # using the complement of the old picture's remaining opacity.
+        opacity = 1.0 - self.previous.get_opacity() if self.tick_id else 1.0
+        self.finish()
+        image = self.live.get_current_image()
+        width, height = image.get_intrinsic_width(), image.get_intrinsic_height()
+        if not opacity or width < 1 or height < 1:
+            return
+        self.original_size = (width, height)
+        self.start_opacity = opacity
+        self.started_at = self.get_frame_clock().get_frame_time()
+        self.previous.set_paintable(image)
+        self.previous.set_opacity(opacity)
+        self.previous.set_visible(True)
+        self.tick_id = self.add_tick_callback(self.animate)
+
+    def finish(self):
+        if self.tick_id:
+            self.remove_tick_callback(self.tick_id)
+            self.tick_id = 0
+        self.previous.set_visible(False)
+        self.previous.set_paintable(None)
+
+    def animate(self, _widget, clock):
+        progress = (clock.get_frame_time() - self.started_at) / self.DURATION_US
+        if (progress >= 1 or not self.motion_allowed()
+                or self.original_size != (self.get_width(), self.get_height())):
+            self.tick_id = 0
+            self.finish()
+            return GLib.SOURCE_REMOVE
+        progress = max(0.0, progress)
+        self.previous.set_opacity(self.start_opacity * (1 - progress * progress * (3 - 2 * progress)))
+        return GLib.SOURCE_CONTINUE
+
+
 class Studio(Gtk.Application):
     def __init__(self, smoke=None, smoke_size=None, smoke_live=False, *, updates=False):
         load_reference_fonts()
@@ -1103,6 +1189,7 @@ class Studio(Gtk.Application):
         self.typing_section = None
         self.course_language = None
         self.typing_session_language = None
+        self.theme_crossfade = None
         self.typing_origin = None
         self.restoring_mode_options = False
         self.updater = app_update.UpdateClient(app_update.package_version(), GLib.idle_add, self.refresh_update) if updates else None
@@ -1155,7 +1242,8 @@ class Studio(Gtk.Application):
         self.body = expand(box(gap=0), True)
         add(main, self.banner, self.body)
         main.add_css_class("shell")
-        self.window.set_child(main)
+        self.theme_crossfade = ThemeCrossfade(main)
+        self.window.set_child(self.theme_crossfade)
         self.navigate("shortcuts" if self.smoke else "home")
         if not self.smoke:
             self.window.maximize()
@@ -1326,10 +1414,13 @@ class Studio(Gtk.Application):
 
     def apply_reference_theme(self):
         light = self.workout == "typing" and self.typing_session_language == "RU"
-        if light:
-            self.window.add_css_class("reference-light")
-        else:
-            self.window.remove_css_class("reference-light")
+        if light != self.window.has_css_class("reference-light"):
+            if self.theme_crossfade:
+                self.theme_crossfade.begin()
+            if light:
+                self.window.add_css_class("reference-light")
+            else:
+                self.window.remove_css_class("reference-light")
         stage = getattr(self, "typing_arcade", None)
         if stage and stage.light != light:
             stage.light = light
@@ -2148,6 +2239,8 @@ class Studio(Gtk.Application):
 
     def navigate(self, page, manual=True, *, keep_typing_capture=False, circle=False, lab_profile=None,
                  command_editor=None, preset_edit="", editor_section="shortcut", preset_draft=None):
+        if not self.workout and self.theme_crossfade:
+            self.theme_crossfade.finish()
         series = page == "command-series"
         if series:
             page = "typing"
@@ -5166,6 +5259,8 @@ class Studio(Gtk.Application):
         self.result_overlay.add_overlay(self.page)
         self.body.append(expand(self.result_overlay, True))
         mistakes = result.get("topMistakes", [])
+        speed_detail = ""
+        count_label = "Действия"
         if kind == "shortcuts":
             score = result["score"]
             seconds = result["seconds"]
@@ -5200,11 +5295,16 @@ class Studio(Gtk.Application):
         else:
             state = result["state"]
             seconds = state["seconds"]
-            mistakes = state["topMistakes"]
-            summary = f'{state["title"]}  ·  {state["count"]} знаков'
+            summary = state["title"]
             count = state["count"]
-            speed = f'{state["cpm"]:g}'
-            speed_label = "Знаков/мин"
+            count_label = "Действия" if state.get("hasCommands") else "Знаки"
+            if state.get("textWpm") is not None:
+                speed = f'{state["textWpm"]:g}'
+                speed_label = "Слов/мин"
+                speed_detail = f'{state["textCpm"]:g} зн/мин'
+            else:
+                speed = f'{state["cpm"]:g}'
+                speed_label = "Действий/мин"
             accuracy = state["accuracyLabel"]
             errors = state["errors"]
             points = []
@@ -5230,16 +5330,19 @@ class Studio(Gtk.Application):
             summary += f'  ·  Подсказки: {exam_state.get("examHintsUsed", 0)}/3'
         panel = stamina_modal(title, summary, [
             ("◷", "Время", f'{seconds // 60:02}:{seconds % 60:02}', "tone-time"),
-            ("⌨", "Действия" if kind == "shortcuts" else "Знаки", count, "tone-count"),
-            ("↗", speed_label, speed, "tone-speed"),
+            ("⌨", count_label, count, "tone-count"),
+            ("↗", speed_label, speed, "tone-speed", speed_detail),
             ("◎", "Точность", accuracy, "tone-accuracy"),
         ])
         completion = ("Лимит подсказок исчерпан" if exam_state.get("examHintsUsed") == 3 else
                       "Упражнение завершено" if completed and not exam else "")
-        error_summary = "Ни одной ошибки" if kind == "typing" and completed and count and not errors else f"Ошибки: {errors}"
-        summary_line = text(error_summary + (f"    ·    {completion}" if completion else ""), "stamina-summary")
-        summary_line.set_xalign(.5)
-        panel.append(summary_line)
+        error_summary = ("Ни одной ошибки" if kind == "typing" and completed and count and not errors else
+                         f"Ошибки · {errors}" if kind == "shortcuts" else "")
+        summary_message = "  ·  ".join(part for part in (error_summary, completion) if part)
+        if summary_message:
+            summary_line = text(summary_message, "stamina-summary")
+            summary_line.set_xalign(.5)
+            panel.append(summary_line)
         if kind == "typing" and errors:
             panel.append(result_error_bars(state.get("errorBars", []), errors))
         if kind == "typing":
@@ -5261,10 +5364,6 @@ class Studio(Gtk.Application):
             add(legend, text("● " + unit, "stamina-legend-speed"),
                 text("● Ошибки", "stamina-legend-error"))
             analysis.append(legend)
-        else:
-            hint = text("График появится после первых попыток.", "muted")
-            hint.set_xalign(.5)
-            analysis.append(hint)
         if mistakes:
             analysis.append(text("  ·  ".join(f'{key_label(item["key"])} ×{item["count"]}' for item in mistakes),
                                  "muted", wrap=True))
@@ -5276,10 +5375,11 @@ class Studio(Gtk.Application):
             analysis.append(text("Медленные связки", "result-error-heading"))
             for item in state["slowPairs"]:
                 analysis.append(text(typing_timing_text(item, "pair"), "muted"))
-        details = Gtk.Expander(label="Разбор попытки")
-        details.add_css_class("reference-result-details")
-        details.set_child(analysis)
-        panel.append(details)
+        if analysis.get_first_child() is not None:
+            details = Gtk.Expander(label="Разбор попытки")
+            details.add_css_class("reference-result-details")
+            details.set_child(analysis)
+            panel.append(details)
         actions = row(8, "reference-modal-actions")
         actions.set_halign(Gtk.Align.CENTER)
         review = kind == "typing" and result["state"].get("isReview", False)

@@ -4,10 +4,23 @@ import time
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
+from app_update import package_version
 from test_typing_cycles_native import TypingCycles
+from test_typing_visuals_x11 import Picture
+from test_preview2_native import out
 
 
 class ReviewWindow(TypingCycles):
+    @staticmethod
+    def visible_widgets(widget):
+        if not widget.get_mapped():
+            return
+        yield widget
+        child = widget.get_first_child()
+        while child:
+            yield from ReviewWindow.visible_widgets(child)
+            child = child.get_next_sibling()
+
     def exercise(self):
         self.focus_window()
         assert self.mode == "home"
@@ -64,29 +77,27 @@ class ReviewWindow(TypingCycles):
             yield
         assert self.result_kind == "typing" and self.correction_button.get_mapped()
         def visible_labels(widget):
-            if isinstance(widget, Gtk.Label) and widget.get_mapped():
-                yield widget.get_label()
-            child = widget.get_first_child()
-            while child:
-                yield from visible_labels(child)
-                child = child.get_next_sibling()
+            return [item.get_label() for item in self.visible_widgets(widget) if isinstance(item, Gtk.Label)]
         assert total == 391 and sum(mistakes.values()) == 8
         assert "97,99%" in set(visible_labels(self.window)), list(visible_labels(self.window))
+        if tuple(map(int, package_version().split("."))) >= (2, 7, 0):
+            labels = set(visible_labels(self.window))
+            assert "Слов/мин" in labels and any(label.endswith(" зн/мин") for label in labels), labels
+            assert "Ошибки · 8" in labels and "50%" not in labels, labels
+            track = next(item for item in self.visible_widgets(self.window) if type(item).__name__ == "ResultErrorTrack")
+            path = out / "review-00-error-track.png"
+            self.capture_widget_png(path, track)
+            picture = Picture(path)
+            def intensity(pixel):
+                return sum(pixel[:3]) * (pixel[3] / 255 if len(pixel) == 4 else 1)
+            near = intensity(picture.at(picture.width // 4, picture.height // 2))
+            far = intensity(picture.at(3 * picture.width // 4, picture.height // 2))
+            assert near > far + 150, (near, far)
         assert any(label.startswith("Медленно: s ") for label in visible_labels(self.window)), list(visible_labels(self.window))
         print("PASS GTK: 391 correct + 8 errors shows 97,99% plus correction, not 98%.", flush=True)
         yield from self.landmark("review-01-source-result")
-        def find_details(widget):
-            if isinstance(widget, Gtk.Expander) and widget.get_label() == "Разбор попытки" and widget.get_mapped():
-                return widget
-            child = widget.get_first_child()
-            while child:
-                found = find_details(child)
-                if found:
-                    return found
-                child = child.get_next_sibling()
-            return None
-        details = find_details(self.window)
-        assert details
+        details = next(item for item in self.visible_widgets(self.window)
+                       if isinstance(item, Gtk.Expander) and item.get_label() == "Разбор попытки")
         details.set_expanded(True)
         yield
         assert "EN · s → x · ×4" in set(visible_labels(self.window))

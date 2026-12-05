@@ -1,0 +1,106 @@
+"""Observe both palette fades and native input in a small real GTK window."""
+
+import subprocess
+
+from test_typing_mixed_native import NativeMixed, out
+from test_typing_visuals_x11 import Picture
+
+
+class ThemeTransition(NativeMixed):
+    def settle(self):
+        for _ in range(80):
+            if not self.theme_crossfade.tick_id:
+                assert self.theme_crossfade.previous.get_paintable() is None
+                return
+            yield
+        raise AssertionError("Palette fade did not finish")
+
+    def sample(self, label):
+        path = out / ("theme-" + label + ".png")
+        self.capture_widget_png(path, self.theme_crossfade)
+        frame = Picture(path)
+        return sum(frame.at(12, frame.height // 2)[:3]) / 3
+
+    def moving(self, light):
+        assert self.window.has_css_class("reference-light") == light
+        assert self.theme_crossfade.tick_id
+        picture = self.theme_crossfade.previous
+        assert picture.get_paintable() is not None and picture.get_visible()
+        assert not picture.get_can_target() and not picture.get_focusable()
+        assert 0 < picture.get_opacity() <= 1
+
+    def midpoint(self):
+        for _ in range(14):
+            if .18 < self.theme_crossfade.previous.get_opacity() < .78:
+                return
+            assert self.theme_crossfade.tick_id, "Animation skipped its intermediate frames"
+            yield
+        raise AssertionError("No intermediate opacity in palette fade")
+
+    def exercise(self):
+        self.focus_window()
+        settings = self.window.get_settings()
+        settings.set_property("gtk-enable-animations", True)
+        yield from self.chord("Alt+2")
+        self.typing_catalog_tabs["free"].grab_focus()
+        yield from self.chord("Enter")
+        yield from self.os_layout("RU")
+        self.typing_rows["WordsRU"].grab_focus()
+        for _ in range(10):
+            yield
+        dark = self.sample("dark")
+        initial_size = (self.window.get_width(), self.window.get_height())
+
+        yield from self.chord("Enter")
+        self.moving(True)
+        yield from self.midpoint()
+        entering = self.sample("entering")
+        yield from self.chord(self.state["key"])
+        assert self.state["progressDone"] == 1
+        yield from self.settle()
+        light = self.sample("light")
+        assert dark + 15 < entering < light - 15, (dark, entering, light)
+        assert initial_size == (self.window.get_width(), self.window.get_height())
+
+        yield from self.chord("F10")
+        assert self.result_kind == "typing"
+        self.moving(False)
+        yield from self.midpoint()
+        leaving = self.sample("leaving")
+        yield from self.settle()
+        result = self.sample("result")
+        assert result + 15 < leaving < light - 15, (result, leaving, light)
+
+        self.result_default.grab_focus()
+        yield from self.chord("Enter")
+        settings.set_property("gtk-enable-animations", False)
+        yield from self.choose("WordsRU", "RU")
+        assert self.window.has_css_class("reference-light") and not self.theme_crossfade.tick_id
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        assert not self.window.has_css_class("reference-light") and not self.theme_crossfade.tick_id
+        self.sample("reduced-motion")
+
+        settings.set_property("gtk-enable-animations", True)
+        catalog = self.call("typing-save-set", title="Проверка смены темы", content="fваfва" * 48)
+        mixed_mode = catalog["typing"]["sets"][-1]["id"]
+        self.navigate("typing")
+        yield from self.choose(mixed_mode, "EN")
+        assert not self.theme_crossfade.tick_id
+        yield from self.chord(self.state["key"])
+        self.moving(True)
+        yield from self.os_layout("RU")
+        yield from self.chord(self.state["key"])
+        yield from self.chord(self.state["key"])
+        self.moving(False)
+        assert self.state["progressDone"] == 3
+        yield from self.settle()
+        assert not self.window.has_css_class("reference-light")
+        print("PASS GTK theme fade: both directions, mixed input, stable size and reduced motion", flush=True)
+
+
+if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+    app = ThemeTransition()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

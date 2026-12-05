@@ -178,6 +178,8 @@ namespace TouchTypingStudio
         public DateTime Date;
         public int Count;
         public int Errors;
+        public int? TypedTextCount;
+        public bool ShouldSerializeTypedTextCount() { return TypedTextCount.HasValue; }
         public double Seconds;
         public string Weak;
         public string Activity;

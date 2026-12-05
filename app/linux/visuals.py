@@ -4,6 +4,7 @@ from functools import lru_cache
 import io
 import math
 from pathlib import Path
+import random
 
 import cairo
 import gi
@@ -103,6 +104,30 @@ def arcade_icon(name):
     return None
 
 
+@lru_cache(maxsize=1)
+def desk_references():
+    for directory in (ROOT / "arcade", ROOT.parent / "assets" / "arcade"):
+        try:
+            lines = (directory / "desk-references.txt").read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError):
+            continue
+        references = tuple(line.split("|", 1)[0].strip() for line in lines
+                           if "|" in line and not line.startswith("#"))
+        if references:
+            return references
+    return ("TUX", "ELIZA")
+
+
+_last_desk_reference = None
+
+
+def next_desk_reference():
+    global _last_desk_reference
+    choices = tuple(label for label in desk_references() if label != _last_desk_reference)
+    _last_desk_reference = random.choice(choices or desk_references())
+    return _last_desk_reference
+
+
 class PixelMark(Gtk.Widget):
     PIXELS = (
         "...x..x.x...",
@@ -168,6 +193,8 @@ class ArcadeFeedback(Gtk.Widget):
         self.comic_chords = comic_chords
         self.desk = desk
         self.ambient_frame = None
+        self.desk_reference = None
+        self.desk_caption = None
         self.enabled = False
         self.events = deque(maxlen=7)
         self.sample = None
@@ -243,6 +270,8 @@ class ArcadeFeedback(Gtk.Widget):
         self.pending_error = False
         self.sample = None
         self.ambient_frame = None
+        self.desk_reference = None
+        self.desk_caption = None
         self.enabled = False
         self.queue_draw()
 
@@ -253,16 +282,15 @@ class ArcadeFeedback(Gtk.Widget):
         if (phase, light, enabled) != (self.tone, self.light, self.enabled):
             self.tone, self.light, self.enabled = phase, light, enabled
             self.queue_draw()
-        moving = Gtk.Settings.get_default().get_property("gtk-enable-animations")
-        # Typing state is already sampled while the lesson is active. Use that
-        # clock for the two slow desk details, without a permanent frame callback.
-        animate_desk = self.desk and enabled and moving and (done or errors)
-        ambient_frame = int(GLib.get_monotonic_time() / 200000) % 20 if animate_desk else None
-        if ambient_frame != self.ambient_frame:
-            self.ambient_frame = ambient_frame
-            self.queue_draw()
+        moving = self.get_settings().get_property("gtk-enable-animations")
         previous = self.sample
         self.sample = (done, errors, phase)
+        if self.desk:
+            if self.desk_reference is None:
+                self.desk_reference = next_desk_reference()
+                self.queue_draw()
+            if self.refresh_ambient_frame() and not self.tick_id:
+                self.tick_id = self.add_tick_callback(self.animate)
         if not enabled or previous and (done < previous[0] or errors < previous[1]):
             self.events.clear()
             self.queue_draw()
@@ -305,15 +333,29 @@ class ArcadeFeedback(Gtk.Widget):
 
     def animate(self, _widget, _clock):
         now = GLib.get_monotonic_time()
+        had_events = bool(self.events)
+        had_paint = self.paint_enabled and self.paint_field.active and self.paint_field.paused_at is None
         self.events = deque((event for event in self.events if event[3] + event[4] > now), maxlen=7)
-        self.queue_draw()
-        if self.paint_field:
+        if had_paint:
             self.paint_field.settle(now)
         painting = (self.paint_enabled and self.paint_field.active and self.paint_field.paused_at is None)
-        if not self.events and not painting:
+        if had_events or had_paint:
+            self.queue_draw()
+        if not self.refresh_ambient_frame() and not self.events and not painting:
             self.tick_id = 0
             return GLib.SOURCE_REMOVE
         return GLib.SOURCE_CONTINUE
+
+    def refresh_ambient_frame(self):
+        root = self.get_root()
+        animate = (self.desk and self.enabled and self.sample and any(self.sample[:2]) and self.get_mapped()
+                   and isinstance(root, Gtk.Window) and root.is_active()
+                   and self.get_settings().get_property("gtk-enable-animations"))
+        frame = (GLib.get_monotonic_time() // 50_000) % 120 if animate else None
+        if frame != self.ambient_frame:
+            self.ambient_frame = frame
+            self.queue_draw()
+        return frame is not None
 
     def do_snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
@@ -434,10 +476,12 @@ class ArcadeFeedback(Gtk.Widget):
         place(left, 0, lw)
         place(rail, lw, width - lw - rw)
         place(right, width - rw, rw)
+        left_y = height - left.get_height() * scale
+        self.draw_desk_caption(snapshot, left_y, scale)
         if self.ambient_frame is None:
             return
         # Isolate the small sky details so the horizon and buildings stay still.
-        phase = self.ambient_frame * math.tau / 20
+        phase = self.ambient_frame * math.tau / 120
         for sprite, origin, x, y, w, h, dx, dy in (
                 (left, 0, 221, 12, 32, 45, 2.2 * (1 - math.cos(phase)), 0),
                 (right, width - rw, 133, 0, 34, 36, 1.7 * math.sin(phase), -2.4 * (1 - math.cos(phase)))):
@@ -448,6 +492,56 @@ class ArcadeFeedback(Gtk.Widget):
             snapshot.append_texture(sprite, Graphene.Rect().init(origin + dx * scale, base_y + dy * scale,
                                                                   sprite.get_width() * scale, sprite.get_height() * scale))
             snapshot.pop()
+        self.draw_desk_motion(snapshot, width - rw, left_y, height - right.get_height() * scale, scale, phase)
+
+    def draw_desk_caption(self, snapshot, top, scale):
+        x, y, w, h = (31, 72, 64, 13) if self.light else (58, 26, 63, 29)
+        area = Graphene.Rect().init(x * scale, top + y * scale, w * scale, h * scale)
+        snapshot.append_color(rgba("#455e65" if self.light else "#0a0b15"), area)
+        key = (self.desk_reference, round(scale, 4), self.light)
+        if self.desk_caption is None or self.desk_caption[0] != key:
+            label = self.create_pango_layout(self.desk_reference or "")
+            font = Pango.FontDescription.from_string("DejaVu Sans Mono Bold")
+            size = (11.5 if self.light else 13) * scale * Pango.SCALE
+            font.set_absolute_size(size)
+            label.set_font_description(font)
+            ink, _ = label.get_pixel_extents()
+            if ink.width > 58 * scale:
+                font.set_absolute_size(size * (58 * scale / ink.width))
+                label.set_font_description(font)
+                ink, _ = label.get_pixel_extents()
+            self.desk_caption = key, label, ink
+        _, label, ink = self.desk_caption
+        snapshot.push_clip(area)
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(
+            (x + w / 2) * scale - ink.x - ink.width / 2,
+            top + (y + h / 2) * scale - ink.y - ink.height / 2))
+        snapshot.append_layout(label, rgba("#fff5d8" if self.light else "#e1edff"))
+        snapshot.restore()
+        snapshot.pop()
+
+    def draw_desk_motion(self, snapshot, right, left_y, right_y, scale, phase):
+        def detail(ink, opacity, x, y, w, h, base_x, base_y):
+            tint = rgba(ink)
+            tint.alpha = opacity
+            snapshot.append_color(tint, Graphene.Rect().init(
+                base_x + x * scale, base_y + y * scale, w * scale, h * scale))
+
+        swell = .5 + .5 * math.sin(phase)
+        pulse = .5 + .5 * math.sin(phase * 2)
+        if self.light:
+            # A turning lighthouse lamp, a wake below the paper boat, and a telescope glint.
+            detail("#fff3be", .28 + .36 * swell, 214 + 7 * swell, 53, 7, 8, right, right_y)
+            detail("#ecfbf8", .20 + .48 * pulse, 99 + 4 * swell, 111, 7 + 3 * pulse, 2, right, right_y)
+            detail("#edfef6", .19 + .38 * swell, 119 - 4 * swell, 123, 9, 2, right, right_y)
+            detail("#fff1bf", .16 + .58 * pulse, 182, 63, 4, 3, 0, left_y)
+        else:
+            # CRT cursor, activity lights on the hardware, and a leaf catching the light.
+            detail("#83efdb", .15 + .53 * pulse, 62, 49, 6, 2, 0, left_y)
+            detail("#c3fbff", .17 + .67 * swell, 66, 94, 3, 2, 0, left_y)
+            detail("#eea5ff", .13 + .60 * (1 - swell), 73, 94, 3, 2, 0, left_y)
+            detail("#c0ffe8", .10 + .40 * pulse, 273 - 3 * swell, 34, 4, 2, right, right_y)
 
 
 def arcade_stage(content, *, bezel=False, comic_chords=False, desk=False):

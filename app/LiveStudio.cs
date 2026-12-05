@@ -253,11 +253,16 @@ namespace TouchTypingStudio
             var surface = new Grid();
             surface.Children.Add(wallpaper);
             surface.Children.Add(center);
+            surface.Children.Add(themeTransition);
+            themeSurface = surface;
+            StateChanged += delegate { if (WindowState == WindowState.Minimized) themeTransition.Cancel(); };
             root.Children.Add(surface);
             return root;
         }
 
         private readonly SceneWallpaper wallpaper = new SceneWallpaper();
+        private readonly LiveThemeTransition themeTransition = new LiveThemeTransition();
+        private Grid themeSurface;
 
         private void UpdateHeader()
         {
@@ -1589,7 +1594,8 @@ namespace TouchTypingStudio
                 root.Children.Add(backdrop);
                 root.Children.Add(new Border { Background = LivePalette.Paint("#D008050C", "#C8D3E2DE") });
             }
-            string countTitle = shortcuts ? "Выполнено" : "Набрано";
+            bool countsActions = shortcuts || score.B("hasCommands");
+            string countTitle = shortcuts ? "Выполнено" : countsActions ? "Действия" : "Знаки";
             int misses = shortcuts ? Math.Max(0, score.I("count") - score.I("correct")) : score.I("errors");
             string prefix = shortcuts ? "Shortcut" : "Typing";
             var card = Stack();
@@ -1623,8 +1629,12 @@ namespace TouchTypingStudio
             var metrics = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, -9, 14) };
             metrics.Children.Add(ReferenceResultMetric("time", "Время", (seconds / 60).ToString("00") + ":" +
                 (seconds % 60).ToString("00"), ""));
-            metrics.Children.Add(ReferenceResultMetric("count", countTitle, count.ToString(), shortcuts ? "действий" : "зн."));
-            metrics.Children.Add(ReferenceResultMetric("speed", "Скорость", Format(speed), shortcuts ? "д/мин" : "зн/мин"));
+            metrics.Children.Add(ReferenceResultMetric("count", countTitle, count.ToString(), ""));
+            if (!shortcuts && score.D("textWpm").Exists)
+                metrics.Children.Add(ReferenceResultMetric("speed", "Слов/мин", Format(score.N("textWpm")),
+                    Format(score.N("textCpm")) + " зн/мин", "Одно условное слово — пять знаков."));
+            else
+                metrics.Children.Add(ReferenceResultMetric("speed", "Скорость", Format(speed), "действий/мин"));
             metrics.Children.Add(ReferenceResultMetric("accuracy", "Точность", shortcuts ? Format(score.N("accuracy")) + "%" : score.S("accuracyLabel"), ""));
             card.Children.Add(metrics);
             if (!shortcuts && misses > 0) card.Children.Add(ResultErrorBars(score, misses));
@@ -1649,11 +1659,12 @@ namespace TouchTypingStudio
             }
             var details = new Expander { Header = ReferenceLabel("Разбор попытки", 15, ReferenceText, true),
                 Foreground = ReferenceText, Focusable = true };
-            referenceErrorReview = details;
+            referenceErrorReview = null;
             AutomationProperties.SetAutomationId(details, prefix + "ErrorReview");
             AutomationProperties.SetName(details, "Разбор попытки");
             var review = Stack();
-            review.Children.Add(ReferenceLabel("Промахи: " + misses, 14, ReferenceMuted, false));
+            if (shortcuts)
+                review.Children.Add(ReferenceLabel("Ошибки · " + misses, 14, ReferenceMuted, false));
             var confusions = shortcuts ? new Data[0] : score.Items("confusions").ToArray();
             if (confusions.Length > 0)
             {
@@ -1691,11 +1702,15 @@ namespace TouchTypingStudio
                         review.Children.Add(ReferenceLabel(TypingTimingText(item, "pair"), 12, ReferenceMuted, false));
                 }
             }
-            details.Expanded += delegate { details.Content = review; };
-            details.Collapsed += delegate { details.Content = null; };
-            var reviewFrame = ReferenceLessonPanel(details, new Thickness(10), 10);
-            reviewFrame.Margin = new Thickness(0, 0, 0, 14);
-            card.Children.Add(reviewFrame);
+            if (review.Children.Count > 0)
+            {
+                referenceErrorReview = details;
+                details.Expanded += delegate { details.Content = review; };
+                details.Collapsed += delegate { details.Content = null; };
+                var reviewFrame = ReferenceLessonPanel(details, new Thickness(10), 10);
+                reviewFrame.Margin = new Thickness(0, 0, 0, 14);
+                card.Children.Add(reviewFrame);
+            }
             bool corrected = score.B("isReview") || score.B("isHistory");
             string nextRound = score.S("nextReviewId");
             bool followUp = nextRound.Length > 0, offered = followUp || score.B("reviewAvailable");
@@ -1760,49 +1775,41 @@ namespace TouchTypingStudio
 
         private static FrameworkElement ResultErrorBars(Data score, int total)
         {
-            var rows = score.Items("errorBars").ToArray();
+            var rows = score.Items("errorBars").Take(3).ToArray();
             var content = Stack();
-            var header = new DockPanel();
-            var denominator = ReferenceLabel("Всего ошибок: " + total, 12, ReferenceMuted, false);
-            DockPanel.SetDock(denominator, Dock.Right);
-            header.Children.Add(denominator);
-            var chartTitle = ReferenceLabel("Доля ошибок по символам", 16, ReferenceText, true);
+            var chartTitle = ReferenceLabel("Ошибки · " + total, 14, ReferenceText, true);
             AutomationProperties.SetAutomationId(chartTitle, "TypingErrorBars");
-            AutomationProperties.SetHelpText(chartTitle, string.Join("; ", rows.Select(row => row.S("symbol") + " " + row.S("label"))));
-            header.Children.Add(chartTitle);
-            content.Children.Add(header);
-            if (rows.Length == 0)
-                content.Children.Add(ReferenceLabel("Разбивка по символам не сохранилась.", 13, ReferenceMuted, false));
-            else
+            AutomationProperties.SetHelpText(chartTitle, string.Join(", ", rows.Select(row => row.S("symbol") + " · " + row.I("count"))));
+            content.Children.Add(chartTitle);
+            foreach (var row in rows)
             {
-                // Use one scale for the whole plot so close percentages remain distinguishable.
-                double maxShare = rows.Max(row => row.N("share"));
-                var plot = new UniformGrid { Rows = 1, Margin = new Thickness(0, 7, 0, 0) };
-                foreach (var row in rows)
+                var line = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(98) });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+                var label = ReferenceLabel(row.S("symbol"), 13, ReferenceText, false);
+                label.TextWrapping = TextWrapping.NoWrap;
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                line.Children.Add(label);
+                double fraction = Math.Max(0, Math.Min(1, row.N("count") / total));
+                var track = new Grid
                 {
-                    var column = Stack();
-                    var label = ReferenceLabel(row.S("label"), 15, ReferenceText, true);
-                    label.TextAlignment = TextAlignment.Center;
-                    var track = new Grid { Height = 76 };
-                    var stack = Stack();
-                    stack.VerticalAlignment = VerticalAlignment.Bottom;
-                    label.Margin = new Thickness(0, 0, 0, 2);
-                    stack.Children.Add(label);
-                    stack.Children.Add(new Border { Width = 42, Height = Math.Max(1, 50 * row.N("share") / maxShare),
-                        Background = ReferenceAccent, CornerRadius = new CornerRadius(4, 4, 0, 0) });
-                    track.Children.Add(stack);
-                    column.Children.Add(track);
-                    column.Children.Add(new Border { Height = 1, Background = ReferenceEdge, Margin = new Thickness(0, 0, 0, 3) });
-                    var symbol = ReferenceLabel(row.S("symbol"), 14, ReferenceText, true);
-                    symbol.TextWrapping = TextWrapping.NoWrap;
-                    symbol.TextTrimming = TextTrimming.CharacterEllipsis;
-                    symbol.TextAlignment = TextAlignment.Center;
-                    column.Children.Add(symbol);
-                    column.ToolTip = row.S("symbol") + " · " + row.I("count") + " из " + total + " · " + row.S("label");
-                    AutomationProperties.SetName(column, (string)column.ToolTip);
-                    plot.Children.Add(column);
-                }
-                content.Children.Add(plot);
+                    Height = 6, VerticalAlignment = VerticalAlignment.Center
+                };
+                track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(fraction, GridUnitType.Star) });
+                track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - fraction, GridUnitType.Star) });
+                var trough = new Border { Background = ReferenceEdge, CornerRadius = new CornerRadius(3) };
+                Grid.SetColumnSpan(trough, 2);
+                track.Children.Add(trough);
+                track.Children.Add(new Border { Background = ReferenceAccent, CornerRadius = new CornerRadius(3) });
+                Grid.SetColumn(track, 1);
+                line.Children.Add(track);
+                var count = ReferenceLabel(row.I("count").ToString(), 13, ReferenceText, true);
+                count.TextAlignment = TextAlignment.Right;
+                Grid.SetColumn(count, 2);
+                line.Children.Add(count);
+                line.ToolTip = row.S("symbol") + " · " + row.I("count") + " из " + total;
+                content.Children.Add(line);
             }
             var frame = ReferenceLessonPanel(content, new Thickness(12, 9, 12, 9), 9);
             frame.Margin = new Thickness(0, 0, 0, 10);
