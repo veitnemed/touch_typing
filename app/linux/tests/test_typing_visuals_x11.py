@@ -1,6 +1,7 @@
 """Verify packaged fonts, dark menu colors and light effects in a GTK window."""
 
 import colorsys
+import faulthandler
 import subprocess
 
 import gi
@@ -74,21 +75,20 @@ class VisualPractice(NativeMixed):
         tape = self.typing_text
         font = Pango.FontDescription.from_string(tape.TEXT_FONT)
         font.set_absolute_size(42 * Pango.SCALE)
+        resolved = tape.get_pango_context().load_font(font)
+        assert resolved and resolved.describe().get_family() == "DejaVu Sans Mono"
         latin = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
         cyrillic = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+        features = Pango.AttrList()
+        # Older PyGObject releases do not safely marshal the borrowed
+        # PangoAnalysis.font in a LayoutIter. Disabling fallback exercises
+        # the configured face directly and fails on any missing character.
+        features.insert(Pango.attr_fallback_new(False))
         advances = []
         for text in (latin, cyrillic):
             layout = tape.layout(text, font)
+            layout.set_attributes(features)
             assert layout.get_unknown_glyphs_count() == 0
-            runs = layout.get_iter()
-            families = set()
-            while True:
-                run = runs.get_run_readonly()
-                if run:
-                    families.add(run.item.analysis.font.describe().get_family())
-                if not runs.next_run():
-                    break
-            assert families == {"DejaVu Sans Mono"}, (text, families)
             advances.append(layout.get_size()[0] / len(text))
         assert advances[0] == advances[1], advances
 
@@ -154,6 +154,7 @@ class VisualPractice(NativeMixed):
 
 
 if __name__ == "__main__":
+    faulthandler.enable()
     subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
     app = VisualPractice()
     status = app.run([])
