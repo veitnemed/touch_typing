@@ -27,15 +27,27 @@ class HeadingWindow(QA):
             width, height = heading.get_layout().get_pixel_size()
             assert 40 <= height <= 53, (page, heading.get_label(), width, height)
             group = heading.get_parent()
-            following = heading.get_next_sibling()
-            assert following and following.get_mapped(), page
-            mapped, title_bounds = heading.compute_bounds(group)
-            found, controls_bounds = following.compute_bounds(group)
-            assert mapped and found
-            gap = controls_bounds.get_y() - title_bounds.get_y() - title_bounds.get_height()
-            assert gap >= 23, (page, gap, title_bounds.get_height(), controls_bounds.get_y())
-            assert gap - group.get_spacing() >= 15, (page, gap, group.get_spacing())
             _, title_page = heading.compute_bounds(self.window)
+            if group.has_css_class("utility-heading"):
+                # The Back button is now on the same row. Settings continue in
+                # the first panel and the editor continues with its tab strip.
+                title_block = group.get_parent()
+                following = group.get_next_sibling() or title_block.get_next_sibling()
+                assert following and following.get_mapped(), page
+                found, controls = following.compute_bounds(self.window)
+                gap = controls.get_y() - title_page.get_y() - title_page.get_height()
+                assert found and gap >= 8, (page, gap)
+                delta = abs(title_page.get_x() + title_page.get_width() / 2 - self.window.get_width() / 2)
+                assert delta <= 12, (page, delta)
+            else:
+                following = heading.get_next_sibling()
+                assert following and following.get_mapped(), page
+                mapped, title_bounds = heading.compute_bounds(group)
+                found, controls_bounds = following.compute_bounds(group)
+                assert mapped and found
+                gap = controls_bounds.get_y() - title_bounds.get_y() - title_bounds.get_height()
+                assert gap >= 23, (page, gap, title_bounds.get_height(), controls_bounds.get_y())
+                assert gap - group.get_spacing() >= 15, (page, gap, group.get_spacing())
             assert title_page.get_x() >= 0 and title_page.get_x() + title_page.get_width() <= self.window.get_width()
             assert title_page.get_y() + title_page.get_height() <= self.window.get_height()
             print("MEASURE CLI", page, self.window.get_width(), self.window.get_height(),
