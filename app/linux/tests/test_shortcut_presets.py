@@ -37,6 +37,31 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertNotIn("shortcutLcdStyle", library)
         self.assertTrue(restored.call("shortcut-start", preset="editing", level=0)["waitingForInput"])
 
+    def test_repeated_resume_preserves_active_chord_but_real_pause_discards_it(self):
+        engine = self.engine
+        state = engine.call("shortcut-start", ids=["edit-copy"], physicalHands=True, limit=3)
+        self.assertTrue(state["waitingForInput"])
+        state = engine.call("shortcut-key", key="RCtrl", pressed=True)
+        self.assertEqual(state["held"], ["RCtrl"])
+        self.assertFalse(state["waitingForInput"])
+        resumed = engine.call("shortcut-resume")
+        self.assertEqual(resumed["held"], state["held"])
+        self.assertEqual(resumed["stepToken"], state["stepToken"])
+        engine.call("shortcut-key", key="C", pressed=True, text="c")
+        engine.call("shortcut-key", key="C", pressed=False)
+        state = engine.call("shortcut-key", key="RCtrl", pressed=False)
+        self.assertEqual((state["solved"], state["feedback"]), (1, "good"))
+        engine.call("shortcut-key", key="RCtrl", pressed=True)
+        engine.call("practice-hold", scope="shortcuts")
+        paused = engine.call("shortcut-state")
+        self.assertTrue(paused["paused"])
+        self.assertEqual(paused["held"], [])
+        released = engine.call("shortcut-key", key="RCtrl", pressed=False)
+        self.assertEqual((released["solved"], released["held"]), (1, []))
+        resumed = engine.call("shortcut-resume")
+        self.assertFalse(resumed["paused"])
+        self.assertEqual((resumed["solved"], resumed["held"]), (1, []))
+
     def save(self, preset_id, title, items):
         return self.engine.call("shortcut-preset-save", id=preset_id, title=title,
                                 items=[dict(id=command, weight=weight) for command, weight in items])["selectedId"]

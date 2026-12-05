@@ -183,10 +183,11 @@ internal sealed partial class LabRun
         if (circle == null) trace.Add(new(NativeLayoutEvent, Text: value));
     }
 
+    private bool PointerInputBlocked => ExamMode || Finished || Paused || AwaitingLimitChoice || TransitionPending;
+
     internal bool NotebookPointer(string action, int index, int offset)
     {
-        if (KeepReviewWorkspace()) return false;
-        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.NotebookPointer(action, index, offset)) return false;
+        if (PointerInputBlocked || circle != null || KeepReviewWorkspace() || !Scene.NotebookPointer(action, index, offset)) return false;
         // Mouse/UI Automation and keyboard shortcuts alter the same document.
         // Only physical keyboard Input() can earn an exact-shortcut credit.
         trace.Add(new(NotebookPointerEvent, Text: action + ":" + index + ":" + offset));
@@ -195,8 +196,7 @@ internal sealed partial class LabRun
 
     internal bool TerminalPointer(string action, string id)
     {
-        if (KeepReviewWorkspace()) return false;
-        if (ExamMode || Finished || AwaitingLimitChoice || Paused || TransitionPending || Scene.Active is not { App: "code", Panel: true } w) return false;
+        if (PointerInputBlocked || KeepReviewWorkspace() || Scene.Active is not { App: "code", Panel: true } w) return false;
         if (Scene.RecordedNavigation && action is ("kill" or "kill-all") && (action == "kill-all" || w.TerminalTabs.Count == 1))
         { Status = "Последний терминал закройте командой из палитры в конце упражнения."; return false; }
         if (!Scene.EditorTerminalAction(action, id)) return false;
@@ -205,8 +205,11 @@ internal sealed partial class LabRun
 
     internal bool PickerPointer(string action, int index)
     {
+        // Earlier checkpoints can contain a picker selection while rehearsing.
+        // Replay that old event so the keyboard answers that followed stay valid.
+        if (PointerInputBlocked || !restoring && KeepReviewWorkspace()) return false;
         var w = Scene.Active;
-        if (ExamMode || Finished || AwaitingLimitChoice || Paused || TransitionPending || w?.App != "code" ||
+        if (w?.App != "code" ||
             w.Focus is not ("quick-open" or "palette" or "symbols") || index < 0 || index >= Scene.Entries(w).Length ||
             action is not ("choose" or "select")) return false;
         w.OptionIndex = index; Scene.Version++;
@@ -220,23 +223,18 @@ internal sealed partial class LabRun
 
     internal bool ExplorerPointer(string action, string path)
     {
-        if (KeepReviewWorkspace()) return false;
-        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused) return false;
-        if (action.StartsWith("gnome-", StringComparison.Ordinal) && (TransitionPending ||
+        if (PointerInputBlocked || circle != null || KeepReviewWorkspace()) return false;
+        if (action.StartsWith("gnome-", StringComparison.Ordinal) && (
             action == "gnome-close" && Task.Action == "close-window" ||
             action == "gnome-minimize" && Task.Action == "minimize" ||
             action == "gnome-maximize" && Task.Action is "maximize" or "restore" ||
             action == "gnome-result" && Task.Action == "launch")) return false;
-        if (action.StartsWith("manager-", StringComparison.Ordinal))
+        if (action == "manager-open" && pending.Count > 0 && Task.Action == "item-open")
         {
-            if (TransitionPending) return false;
-            if (action == "manager-open" && pending.Count > 0 && Task.Action == "item-open")
-            {
-                // Selecting is harmless. Keep the selected target available for
-                // the learner to demonstrate the opening key in this step.
-                action = "manager-select";
-                Status = "Объект выбран. Откройте его клавишей Enter.";
-            }
+            // Selecting is harmless. Keep the selected target available for
+            // the learner to demonstrate the opening key in this step.
+            action = "manager-select";
+            Status = "Объект выбран. Откройте его клавишей Enter.";
         }
         if (Scene.ReleasePractice && action is "scm-commit" or "scm-stage" or "scm-unstage")
         {
@@ -281,24 +279,21 @@ internal sealed partial class LabRun
 
     internal bool BrowserHistoryPointer(string action, string path)
     {
-        if (KeepReviewWorkspace()) return false;
-        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.BrowserHistoryPointer(action, path)) return false;
+        if (PointerInputBlocked || circle != null || KeepReviewWorkspace() || !Scene.BrowserHistoryPointer(action, path)) return false;
         trace.Add(new(ChromeHistoryPointerEvent, Text: action + ":" + path));
         return true;
     }
 
     internal bool BrowserTabPointer(string action, string index)
     {
-        if (KeepReviewWorkspace()) return false;
-        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.BrowserTabPointer(action, index)) return false;
+        if (PointerInputBlocked || circle != null || KeepReviewWorkspace() || !Scene.BrowserTabPointer(action, index)) return false;
         trace.Add(new(ChromeTabPointerEvent, Text: action + ":" + index));
         return true;
     }
 
     internal bool ChromeSurfacePointer(string owner, string action, int slot)
     {
-        if (KeepReviewWorkspace()) return false;
-        if (ExamMode || circle != null || Finished || AwaitingLimitChoice || Paused || !Scene.ChromeSurfacePointer(owner, action, slot)) return false;
+        if (PointerInputBlocked || circle != null || KeepReviewWorkspace() || !Scene.ChromeSurfacePointer(owner, action, slot)) return false;
         trace.Add(new(ChromeSurfaceEvent, Text: owner + ":" + action + ":" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return true;
     }

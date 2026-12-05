@@ -109,9 +109,11 @@ internal static partial class LiveUiSmoke
             for (int i=0;i<7;i++) Key("PageDown");
             WorkbookFrame("workbench-wpf-04-scrolled-output");
             string beforeMenu = NotebookSummary();
-            Chord("Shift+F10"); Key("Down"); Key("Down"); Key("Esc");
-            Check(!Visible("LabPauseResult") && NotebookSummary() == beforeMenu,
-                "Escape closes the notebook context menu without pausing, editing text or moving the selected cell.");
+            string feedbackBeforeMenu = Name("LabStatus");
+            Chord("Shift+F10"); Key("Down"); Key("Down"); Key("X"); Key("F10"); Key("Esc");
+            Check(!Visible("LabPauseResult") && !Visible("LabResult") && NotebookSummary() == beforeMenu &&
+                Name("LabStatus") == feedbackBeforeMenu,
+                "Notebook menu keys cannot pause, finish, edit or affect the current task.");
             // Use the actual document-wide kernel command exposed by the workbench.
             Chord("Ctrl+Shift+P"); EnterCharacters("Notebook: Restart Kernel"); Key("Enter");
             Until(delegate { return NotebookSummary().Contains("Сохранённый вывод"); }, "kernel reset keeps existing output distinct from live execution");
@@ -128,9 +130,12 @@ internal static partial class LiveUiSmoke
             Until(delegate { return NotebookSummary().Contains("занято") && NotebookSummary().Contains("Введено: reviewed"); },
                 "duplicate name leaves inline input and never overwrites");
             WorkbookFrame("workbench-wpf-06-explorer-conflict");
-            Key("Esc"); Chord("Shift+F10"); Key("Esc");
-            Check(!Visible("LabPauseResult") && ReadSolved() == explorerBefore,
-                "Escape closes the Explorer context menu without pausing or granting keyboard credit.");
+            Key("Esc");
+            string explorerFeedback = Name("LabStatus");
+            Chord("Shift+F10"); Chord("RCtrl+C"); Key("F10"); Key("Esc");
+            Check(!Visible("LabPauseResult") && !Visible("LabResult") && ReadSolved() == explorerBefore &&
+                Name("LabStatus") == explorerFeedback,
+                "Explorer menu owns shortcuts and Escape without changing the lesson.");
             Chord("Shift+F10");
             for (int i=0;i<6;i++) Key("Down");
             Key("Enter");

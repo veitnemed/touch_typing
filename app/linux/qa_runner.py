@@ -181,6 +181,14 @@ def run_checks(args):
                 report["coverage"].append("native GTK close retry after profile write failure")
                 check("native-save-retry", [sys.executable, str(tests / "test_ui_controls.py"), "--small"])
         else:
+            report["coverage"].append("GTK Live options keep the real GNOME shortcut capture")
+            with tempfile.TemporaryDirectory(prefix="typing-live-options-") as folder:
+                previous = environment["XDG_DATA_HOME"]
+                environment["XDG_DATA_HOME"] = folder
+                try:
+                    check("native-live-options", [sys.executable, str(tests / "test_live_options_wayland.py")])
+                finally:
+                    environment["XDG_DATA_HOME"] = previous
             check("native-small", [sys.executable, str(tests / "test_lab_window.py"), "--small"])
             check("ui-controls", [sys.executable, str(tests / "test_ui_controls.py"), "--small"])
             check("capture-denied", [sys.executable, str(tests / "test_ui_controls.py"), "--small", "--deny-capture"])

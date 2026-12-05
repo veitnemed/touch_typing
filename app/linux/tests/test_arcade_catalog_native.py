@@ -93,6 +93,10 @@ class ArcadeCatalog(TypingCycles):
         yield from self.type_words(1)
         assert not self.guide.board.cells[wrong_key][0].has_css_class("miss")
         assert self.typing_arcade.events[-1][0] == "hit"
+        trails = Gtk.Snapshot()
+        self.typing_arcade.draw_edge_trails(trails, 320, 90, "#947cdc", 1, .4, "hit")
+        paintable = trails.to_paintable()
+        assert paintable is not None and paintable.get_intrinsic_width() > 0
         total = self.state["progressTotal"]
         for phase in range(1, 5):
             boundary = phase / 5

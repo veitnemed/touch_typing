@@ -158,6 +158,7 @@ namespace TouchTypingStudio
         {
             if (InLiveExam || !labActive || paused || labSavePending) return;
             if (referenceHelpOpen) { CloseReferenceLessonHelp(); return; }
+            labDesktop.DismissWorkbenchMenu();
             referenceHelpOpen = true;
             if (!state.B("showGuide", true))
             {

@@ -132,6 +132,15 @@ class NotebookSurface:
     def notebook_interaction_clear(self):
         return not any(self.scene.get(field) for field in ("overview", "switcher", "screenshot", "showDesktop", "desktopOverlay"))
 
+    def workspace_menu_open(self):
+        return bool(self._notebook_menu or self._explorer_menu)
+
+    def close_workspace_menus(self):
+        if self.workspace_menu_open():
+            self._notebook_menu = ""
+            self._explorer_menu = False
+            self.queue_draw()
+
     def _on_nb_pointer_move(self, _controller, x, y):
         self._notebook_pointer_pos = (x, y)
         hit = next((part for part in reversed(self._notebook_hits) if contains(part[0], x, y)), None)
@@ -166,10 +175,7 @@ class NotebookSurface:
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
             self.queue_draw()
             return
-        if self._notebook_menu or self._explorer_menu:
-            self._notebook_menu = ""
-            self._explorer_menu = False
-            self.queue_draw()
+        self.close_workspace_menus()
 
     def _on_nb_scroll(self, controller, dx, dy):
         if self.explorer_menu_wheel(dx,dy) or self.terminal_wheel(dy):

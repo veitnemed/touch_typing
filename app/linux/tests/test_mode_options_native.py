@@ -23,7 +23,8 @@ class OptionsWindow(TypingCycles):
         self.group_picker.set_selected(group)
         assert [p.get_selected() for p in (self.tier_picker, self.limit_picker, self.run_picker)] == [2, 1, 1]
         self.navigate("typing")
-        self.show_typing_section("mixed")
+        self.show_typing_section("free")
+        self.typing_pick.set_selected(self.typing_indexes["Bilingual"])
         assert [p.get_selected() for p in (self.typing_level, self.typing_cycles, self.typing_time)] == [2, 3, 1]
         self.typing_rows["Bilingual"].emit("clicked")
         assert self.state["level"] == 2 and self.state["cycles"] == 4 and self.state["timeLimit"] == 60

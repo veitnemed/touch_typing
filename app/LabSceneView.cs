@@ -261,13 +261,13 @@ namespace TouchTypingStudio
             if (scene.S("desktopStyle") == "win10" && !windowsImmersive)
             {
                 DrawSimulatedWindows10(dc);
-                context = null;
+                FinishSceneFrame();
                 return;
             }
             if (immersive)
             {
                 DrawImmersive(dc);
-                context = null;
+                FinishSceneFrame();
                 return;
             }
             double scale = Math.Min(ActualWidth / WidthUnits, ActualHeight / HeightUnits);
@@ -310,6 +310,13 @@ namespace TouchTypingStudio
             if (scene.B("switcher")) DrawSwitcher();
             if (scene.B("screenshot")) DrawScreenshot();
             dc.Pop(); dc.Pop(); dc.Pop();
+            FinishSceneFrame();
+        }
+
+        private void FinishSceneFrame()
+        {
+            if (!explorerMenuVisible) explorerMenu = false;
+            if (!notebookMenuVisible) notebookMenu = "";
             context = null;
         }
 

@@ -92,6 +92,16 @@ jobs:
             NABIRASHKA_UPDATE_OFFLINE=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest -v test_app_update_gtk
           fi
           timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_pause_focus_x11.py
+          if [[ -f app/linux/tests/test_practice_focus_x11.py ]]; then
+            for suite in test_practice_focus_x11 test_home_focus_x11 test_notebook_workbench_native test_live_transitions_native \
+                test_live_guide_layout_native test_menu_engine_recovery_x11 test_mode_options_native test_typing_error_pause_x11; do
+              profile="$RUNNER_TEMP/native-$suite"
+              output="$RUNNER_TEMP/live-proof/$suite"
+              mkdir -p "$profile/qa" "$profile/data" "$output"
+              TOUCH_TYPING_QA_DATA_ROOT="$profile/qa" XDG_DATA_HOME="$profile/data" TOUCH_TYPING_QA_OUTPUT="$output" \
+                timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "app/linux/tests/$suite.py"
+            done
+          fi
           if [[ -f app/linux/tests/test_live_learning_cycle.py ]]; then
             TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/coach-profile" timeout 120s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_coach_x11.py
           fi
@@ -106,7 +116,7 @@ jobs:
         if: always()
         with:
           name: linux-lesson-screens
-          path: ${{ runner.temp }}/live-proof/*.png
+          path: ${{ runner.temp }}/live-proof/**/*.png
           if-no-files-found: ignore
 
   windows:
@@ -157,6 +167,10 @@ jobs:
           if (Test-Path ./app/docs/releases/v2.5.0.md) {
             & ./app/windows/Test-Live-UI.ps1 -Application $app -LiveCoachHint -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/learning"
             & ./app/windows/Test-TypingReview.ps1 -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/mistake-review"
+          }
+          if (Test-Path ./app/docs/releases/v2.6.1.md) {
+            $workbenchDriver = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $driverRoot } else { './app/windows' }
+            & (Join-Path $workbenchDriver 'Test-Notebook-Workbench.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/notebook-focus"
           }
       - uses: actions/upload-artifact@v4
         if: always()

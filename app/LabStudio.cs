@@ -111,6 +111,7 @@ namespace TouchTypingStudio
         private Border labGuide;
         private FrameworkElement pausedLabView;
         private LabKeyboardCapture labCapture;
+        private readonly HashSet<string> labViewportKeys = new HashSet<string>();
         private readonly string labQaNavigationTrace = Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_NAV_TRACE");
         private int labNativeLayoutGeneration;
         private string labNativeLayout;
@@ -344,15 +345,18 @@ namespace TouchTypingStudio
         {
             if (labCapture != null) labCapture.Dispose();
             labCapture = null;
+            labViewportKeys.Clear();
         }
 
         private void PauseLab()
         {
-            if (labCapture != null) labCapture.Suspend();
+            if (labCapture != null) labCapture.Suspend(suppressRepeats: true);
             if (labSavePending) return;
             if (!labActive || paused) return;
             paused = true;
             pressed.Clear();
+            labViewportKeys.Clear();
+            if (labDesktop != null) labDesktop.DismissWorkbenchMenu();
             var next = Request("lab-pause");
             if (next.Exists) RenderLab(next);
             if (!labActive || labSavePending || state.B("limitDecisionPending") || state.B("transitionPending")) return;
@@ -478,10 +482,22 @@ namespace TouchTypingStudio
                 if (InLiveExam || !pressed.Contains(key) || (!LabEditingRepeat(key) && (string.IsNullOrEmpty(value) || value.Any(char.IsControl)))) return;
             }
             else if (down ? !pressed.Add(key) : !pressed.Remove(key)) return;
-            // A popup drawn by the workbench owns Escape before the lesson's pause binding.
-            if (!InLiveExam && down && !referenceHelpOpen && !state.B("editorClosePending") &&
-                !pressed.Any(k => IsModifier(k) && k != "LShift" && k != "RShift") &&
-                labDesktop.NotebookViewportKey(key, pressed.Contains("LShift") || pressed.Contains("RShift"))) return;
+            // A workbench menu owns its input, including keys without an action.
+            // Pair consumed keydowns with keyups even when the menu has since closed.
+            if (down)
+            {
+                if (!repeat) labViewportKeys.Remove(key);
+                if (!InLiveExam && !referenceHelpOpen && !state.B("editorClosePending") &&
+                    ((!pressed.Any(k => IsModifier(k) && k != "LShift" && k != "RShift") &&
+                      labDesktop.NotebookViewportKey(key, pressed.Contains("LShift") || pressed.Contains("RShift"))) ||
+                     labDesktop.HasLocalWorkbenchMenu))
+                {
+                    labViewportKeys.Add(key);
+                    return;
+                }
+                if (labViewportKeys.Contains(key)) return;
+            }
+            else if (labViewportKeys.Remove(key)) return;
             if (down && !repeat && !pressed.Any(IsModifier))
             {
                 if (key == "F3" && labEnglishInput.Visibility == Visibility.Visible) { SelectLabEnglishInput(); return; }

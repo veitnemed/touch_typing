@@ -166,9 +166,20 @@ namespace TouchTypingStudio
                 e.Handled = true;
         }
 
+        internal bool HasLocalWorkbenchMenu
+        { get { return explorerMenu || notebookMenu.Length != 0; } }
+
+        internal void DismissWorkbenchMenu()
+        {
+            if (!HasLocalWorkbenchMenu) return;
+            explorerMenu = false;
+            notebookMenu = "";
+            InvalidateVisual();
+        }
+
         internal bool NotebookViewportKey(string key, bool shift = false)
         {
-            if (ExplorerViewportKey(key, shift) || TerminalOutputKey(key, shift)) return true;
+            if (ExplorerViewportKey(key, shift)) return true;
             if (key == "F10" && shift)
             {
                 if (notebookTarget == null || !notebookTarget.Open || !NotebookInteractionClear() ||
@@ -178,9 +189,10 @@ namespace TouchTypingStudio
                 InvalidateVisual();
                 return true;
             }
-            if (notebookMenuVisible && notebookMenu.Length != 0)
+            if (notebookMenu.Length != 0)
             {
                 if (key == "Esc") { notebookMenu = ""; InvalidateVisual(); return true; }
+                if (!notebookMenuVisible) return true;
                 if (key == "Up" || key == "Down") { MoveNotebookMenu(key == "Up" ? -1 : 1); return true; }
                 if (key == "Enter" && NotebookCommand != null && notebookMenuIndex < notebookMenuActions.Length)
                 {
@@ -193,7 +205,9 @@ namespace TouchTypingStudio
                     }
                     return true;
                 }
+                return true;
             }
+            if (TerminalOutputKey(key, shift)) return true;
             return key == "PageUp" || key == "PageDown" ? ScrollNotebookView(key == "PageUp" ? -1 : 1, shift, 1) : false;
         }
 

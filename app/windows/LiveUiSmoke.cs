@@ -2583,13 +2583,19 @@ internal static partial class LiveUiSmoke
         Check(true, "Native terminal history restores a draft");
     }
 
-    private static void CheckFocusLoss(Action whileAway = null)
+    private static void FocusProbeWindow()
     {
         if (focusProbe == IntPtr.Zero)
             focusProbe = CreateWindowEx(0, "STATIC", "TouchTyping UI check focus probe", 0x10cf0000,
                 50, 50, 330, 110, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         Check(focusProbe != IntPtr.Zero, "The test owns its focus probe");
         SetForegroundWindow(focusProbe);
+        Until(delegate { return GetForegroundWindow() == focusProbe; }, "foreground focus probe");
+    }
+
+    private static void CheckFocusLoss(Action whileAway = null)
+    {
+        FocusProbeWindow();
         Until(delegate { return Exists("LabPauseResult"); }, "pause on focus loss");
         if (whileAway != null)
         {

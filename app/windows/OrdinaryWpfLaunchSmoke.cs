@@ -114,7 +114,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible(id); }, "typing catalog viewport reaches " + id);
     }
 
-    private static void CheckBilingualSession(bool hasTrainingHistory)
+    private static void CheckBilingualSession(bool hasTrainingHistory, bool hasFocusRouting)
     {
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -147,7 +147,42 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Name("TypingErrorPauseControl").Contains("выкл") && Name("TypingCount") == countBeforePicker; },
                 "turning off a penalty keeps this lesson and its position");
             Invoke("TypingErrorPauseControl");
-            Invoke("TypingDuration-3");
+            if (hasFocusRouting)
+            {
+                FocusProbeWindow();
+                Until(delegate { return Visible("PracticePauseTitle") && !Visible("TypingDuration-0"); },
+                    "real foreground loss converts the open duration selector to an explicit pause");
+                Focus();
+                Check(Visible("PracticePauseTitle") && Name("TypingCount") == countBeforePicker,
+                    "returning from another window preserves the typing pause and position");
+                Key("Space");
+                Until(delegate { return !Visible("PracticePauseTitle") && Find("TypingTape").Current.IsEnabled; },
+                    "explicit continuation restores the typing surface");
+
+                Invoke("TypingErrorPauseControl");
+                Find("TypingDuration-3").SetFocus();
+                var enter = Parse("Enter").Single();
+                try
+                {
+                    Send(new[] { enter.Down(), enter.Down() });
+                    Check(Visible("TypingDuration-3") && !Visible("PracticePauseTitle"),
+                        "holding Enter keeps input in the selector until release");
+                }
+                finally { Send(new[] { enter.Up() }); }
+                Until(delegate { return !Visible("TypingDuration-3") && !Visible("PracticePauseTitle") &&
+                    Name("TypingErrorPauseControl").Contains("3 с") && Name("TypingCount") == countBeforePicker; },
+                    "selector submission resumes typing exactly once at the same position");
+                Check(!Visible("TypingRecoveryCountdown"), "selector input did not create an error");
+                foreach (string aid in new[] { "TypingToggleKeyboard", "TypingToggleHands", "TypingToggleMistakes" })
+                {
+                    if (!Find(aid).Current.IsEnabled) continue;
+                    Invoke(aid);
+                    Invoke(aid);
+                    Check(!Visible("PracticePauseTitle") && Name("TypingCount") == countBeforePicker,
+                        aid + " preserves the active typing task");
+                }
+            }
+            else Invoke("TypingDuration-3");
             string tape = Name("TypingTape");
             Check((tape[0] + tape.Substring(2)).Split(' ')[0].Length > 2,
                 "Enter launches a word rather than a two-key letter group");
@@ -274,7 +309,43 @@ internal static partial class LiveUiSmoke
         return ((RangeValuePattern)bar.GetCurrentPattern(RangeValuePattern.Pattern)).Current.Value;
     }
 
-    private static void CheckOrdinaryLiveExam()
+    private static void CheckLiveHeldEscape(string destination)
+    {
+        var escape = Parse("Esc").Single();
+        try
+        {
+            Send(new[] { escape.Down() });
+            Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses " + destination);
+            Send(new[] { escape.Down(), escape.Down() });
+            Check(Visible("LabPauseResult") && OrdinaryCourseValue() == 0,
+                "repeating a held Escape cannot leave the paused " + destination);
+        }
+        finally { Send(new[] { escape.Up() }); }
+    }
+
+    private static void CheckActiveLiveControls()
+    {
+        string prompt = Name("LabTask");
+        foreach (string aid in new[] { "LabKeyboardAid", "LabHandAid", "LabMistakeHighlight" })
+        {
+            Invoke(aid);
+            Invoke(aid);
+            Check(!Visible("LabPauseResult") && OrdinaryCourseValue() == 0 && Name("LabTask") == prompt,
+                aid + " keeps the current Live task active");
+        }
+        Invoke("LabHint");
+        Until(delegate { return Visible("LabHelpText"); }, "Live help opens over the same scene");
+        Key("Esc");
+        Until(delegate { return !Visible("LabHelpText"); }, "first Escape closes help");
+        Check(!Visible("LabPauseResult") && OrdinaryCourseValue() == 0 && Name("LabTask") == prompt,
+            "dismissing the Live hint does not pause or advance the lesson");
+        CheckLiveHeldEscape("Live lesson");
+        Key("Space");
+        Until(delegate { return !Visible("LabPauseResult") && OrdinaryCourseValue() == 0; },
+            "explicit resume restores the same Live lesson");
+    }
+
+    private static void CheckOrdinaryLiveExam(bool hasFocusRouting)
     {
         Chord("Alt+1");
         Until(delegate { return Visible("LiveConfigure-chrome"); }, "Chrome actions entry");
@@ -288,8 +359,12 @@ internal static partial class LiveUiSmoke
         Check(Name("LabStatus").Contains("Ошибки в задании: 0 из 3"), "fresh Live exam starts without errors");
         Check(!Exists("LabKeys") && !Exists("LabDesktop") && !Exists("LiveAidPanel") && !Exists("LabHint"),
             "exam exposes only an action, without keycaps, interactive scene or hint controls");
-        Key("Esc");
-        Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses an exam");
+        if (hasFocusRouting) CheckLiveHeldEscape("Live exam");
+        else
+        {
+            Key("Esc");
+            Until(delegate { return Visible("LabPauseResult"); }, "Escape pauses an exam");
+        }
         Check(!Find("LabTask").Current.IsEnabled, "pause disables the active question");
         Key("Space");
         Until(delegate { return !Visible("LabPauseResult") && OrdinaryCourseValue() == 0; }, "return to same question");
@@ -452,7 +527,7 @@ internal static partial class LiveUiSmoke
         Check(Visible("ShortcutGroup") && Visible("ShortcutAdd"), "exercise result returns to Hotkeys");
     }
 
-    private static void CheckShortcutPresets()
+    private static void CheckShortcutPresets(bool hasFocusRouting)
     {
         Chord("Alt+6");
         Until(delegate { return Visible("ShortcutPresetStart-editing") && Visible("ShortcutPresetNew"); },
@@ -464,6 +539,26 @@ internal static partial class LiveUiSmoke
         Select("ShortcutPresetRepetitions", 0);
         Until(delegate { return Name("ShortcutPresetTotal-editing").Contains("16 заданий"); }, "four repeats update the advertised total");
         Invoke("ShortcutPresetStart-editing");
+        if (hasFocusRouting)
+        {
+            Until(delegate { return Visible("ShortcutTape"); }, "active preset exposes its aids");
+            foreach (string aid in new[] { "ShortcutToggleKeyboard", "ShortcutToggleHands", "ShortcutToggleMistakes" })
+            {
+                if (!Find(aid).Current.IsEnabled) continue;
+                Invoke(aid);
+                Invoke(aid);
+                Check(!Visible("PracticePauseTitle") && Name("ShortcutCount") == "0/16",
+                    aid + " preserves the active shortcut lesson");
+            }
+            FocusProbeWindow();
+            Until(delegate { return Visible("PracticePauseTitle"); }, "a real foreground change pauses shortcut practice");
+            Focus();
+            Check(Visible("PracticePauseTitle") && Name("ShortcutCount") == "0/16",
+                "re-focusing shortcut practice keeps its pause and position");
+            Key("Space");
+            Until(delegate { return !Visible("PracticePauseTitle") && Name("ShortcutCount") == "0/16"; },
+                "explicit continuation restores the same shortcut exercise");
+        }
         var tasks = new System.Collections.Generic.Dictionary<string, int>();
         for (int index = 0; index < 16; index++)
         {
@@ -761,8 +856,9 @@ internal static partial class LiveUiSmoke
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero)
                 throw new InvalidOperationException("Windows desktop cannot be captured.");
             var fileVersion = FileVersionInfo.GetVersionInfo(executable);
-            bool hasTrainingHistory = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart)
-                .CompareTo(new Version(2, 0, 1)) >= 0;
+            var applicationVersion = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
+            bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0;
+            bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             AttachOrdinaryWpf(executable, hasTrainingHistory);
             CaptureReferenceFrame("ordinary-wpf-01-catalog");
             if (hasTrainingHistory)
@@ -777,6 +873,7 @@ internal static partial class LiveUiSmoke
             Key("Enter");
             Until(delegate { return Visible("LabDesktop") && OrdinaryCourseValue() == 0; }, "ordinary Chrome course");
             Check(OrdinaryVisibleKeys() == "ЛевыйCtrl+L", "expected fresh real course standard action, observed: " + OrdinaryVisibleKeys());
+            if (hasFocusRouting) CheckActiveLiveControls();
             Chord("LCtrl+L");
             Until(delegate { return OrdinaryCourseValue() == 1 && OrdinaryVisibleKeys() == "ПравыйCtrl+C"; },
                   "location submitted to the virtual address field");
@@ -825,7 +922,7 @@ internal static partial class LiveUiSmoke
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
-            CheckBilingualSession(hasTrainingHistory);
+            CheckBilingualSession(hasTrainingHistory, hasFocusRouting);
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();
@@ -835,11 +932,11 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingChoose"); }, "typing result after recovered start");
             Invoke("TypingChoose");
             CheckPersonalCircle(hasTrainingHistory);
-            CheckOrdinaryLiveExam();
+            CheckOrdinaryLiveExam(hasFocusRouting);
             CheckOrdinaryTypingExam();
             if (hasTrainingHistory) CheckExamHistoryReplay();
             CheckRecordedLoop();
-            CheckShortcutPresets();
+            CheckShortcutPresets(hasFocusRouting);
             if (hasTrainingHistory) CheckShortcutHistoryReplay();
             CheckHotkeyCatalog();
             CheckOrdinaryHotkeyClose();

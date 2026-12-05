@@ -82,6 +82,11 @@ class WorkbenchWindow(QA):
         yield from self.chord("Shift+F10")
         for _ in range(11): yield
         assert lab.desktop._explorer_menu_visible
+        before = (active(), lab.state["solved"], lab.state["errors"])
+        for key in ("A", "Ctrl+P", "F10"):
+            yield from self.chord(key)
+            assert lab.active and lab.desktop._explorer_menu_visible
+            assert (active(), lab.state["solved"], lab.state["errors"]) == before
         yield from self.chord("Esc")
         assert not lab.state["paused"] and not lab.desktop._explorer_menu
         yield from self.chord("Shift+F10")
@@ -186,6 +191,11 @@ class WorkbenchWindow(QA):
             yield from self.chord("Shift+F10")
             for _ in range(9): yield
             assert lab.desktop._notebook_menu and "run-above" in [a for a,_,allowed in lab.desktop._notebook_menu_states if allowed]
+            before = (active(), lab.state["solved"], lab.state["errors"])
+            for key in ("A", "Ctrl+P", "F10"):
+                yield from self.chord(key)
+                assert lab.active and lab.desktop._notebook_menu_visible
+                assert (active(), lab.state["solved"], lab.state["errors"]) == before
             yield from self.chord("Esc")
             assert not lab.desktop._notebook_menu and nb()["selected"]==3
             generation = nb()["kernel"]["generation"]

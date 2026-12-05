@@ -370,6 +370,52 @@ def inside_widget(widget, ancestor):
     return False
 
 
+class ControlPopover(Gtk.Popover):
+    """Keep local menu controls separate from the practice input stream."""
+
+    def __init__(self, host):
+        # A modal popover takes a Wayland seat grab and invalidates the
+        # practice shortcuts inhibitor.
+        super().__init__(autohide=False)
+        self.host = host
+        self.controls = ()
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.key_pressed)
+        keys.connect("key-released", self.key_released)
+        self.add_controller(keys)
+        self.connect("map", self.focus_first)
+
+    def focus_first(self, *_):
+        self.host.pending_super = None
+        if self.controls:
+            self.controls[0].grab_focus()
+
+    def key_pressed(self, _controller, keyval, keycode, modifiers):
+        if keycode in self.host.control_keycodes:
+            return True
+        self.host.control_keycodes.add(keycode)
+        if keyval == Gdk.KEY_Escape:
+            self.popdown()
+            return True
+        if keyval not in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+            return False
+        if self.controls and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
+                                              Gdk.ModifierType.SUPER_MASK):
+            focus = self.host.window.get_focus()
+            backwards = keyval == Gdk.KEY_ISO_Left_Tab or bool(modifiers & Gdk.ModifierType.SHIFT_MASK)
+            step = -1 if backwards else 1
+            start = self.controls.index(focus) + step if focus in self.controls else (-1 if backwards else 0)
+            self.host.window.set_focus_visible(True)
+            self.controls[start % len(self.controls)].grab_focus()
+        return True
+
+    def key_released(self, controller, keyval, keycode, modifiers):
+        if keycode in self.host.physical_keyboard.down:
+            self.host.key_released(controller, keyval, keycode, modifiers)
+        else:
+            self.host.control_keycodes.discard(keycode)
+
+
 class EditorLibrary(Gtk.Box):
     """Searchable navigation shared by the two document editors."""
     def __init__(self, heading, new_title, records, on_select):
@@ -989,6 +1035,7 @@ class Studio(Gtk.Application):
         self.skill_id = "terminal-paste" if smoke else "edit-copy"
         self.recording = False
         self.pressed = set()
+        self.control_keycodes = set()
         self.typing_recovery_keys = set()
         self.pending_super = None
         self.layout_chord_source = None
@@ -1043,6 +1090,9 @@ class Studio(Gtk.Application):
         self.window.add_css_class("arcade-window")
         self.window.set_size_request(960, 600)
         self.build_header()
+        dismiss_menu = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        dismiss_menu.connect("pressed", self.dismiss_control_popup)
+        self.window.add_controller(dismiss_menu)
         self.window.connect("close-request", self.close_request)
         self.physical_keyboard.watch_x11()
         self.window.connect("notify::is-active", self.focus_changed)
@@ -1092,7 +1142,7 @@ class Studio(Gtk.Application):
         brand.set_valign(Gtk.Align.CENTER)
         bar.append(brand)
         self.navigation_menu = brand
-        popup = Gtk.Popover()
+        popup = ControlPopover(self)
         popup.add_css_class("studio-utility-popover")
         items = box(gap=3)
         self.navigation = {}
@@ -1111,6 +1161,8 @@ class Studio(Gtk.Application):
             items.append(nav)
             self.navigation[page] = nav
         popup.set_child(items)
+        popup.controls = tuple(self.navigation.values())
+        popup.connect("closed", self.restore_workout_focus)
         brand.set_popover(popup)
         bar.append(expand(box()))
         self.layout_tag = row(4, "reference-layouts")
@@ -1208,7 +1260,7 @@ class Studio(Gtk.Application):
         menu.set_valign(Gtk.Align.CENTER)
         menu.set_tooltip_text("Меню приложения")
         bind_name(menu, "Меню приложения")
-        popup = Gtk.Popover()
+        popup = ControlPopover(self)
         popup.add_css_class("studio-utility-popover")
         items = box(gap=4)
         self.utility_actions = {}
@@ -1225,9 +1277,35 @@ class Studio(Gtk.Application):
             items.append(action)
             self.utility_actions[target] = action
         popup.set_child(items)
+        popup.controls = tuple(self.utility_actions.values())
+        popup.connect("closed", self.restore_workout_focus)
         menu.set_popover(popup)
         self.utility_menu = menu
         return menu
+
+    def active_control_popup(self):
+        menus = [self.navigation_menu, self.utility_menu]
+        if self.lab:
+            menus.append(self.lab.settings_menu)
+        for menu in menus:
+            popup = menu.get_popover()
+            if popup.get_mapped():
+                return popup
+        return None
+
+    def dismiss_control_popup(self, gesture, _presses, x, y):
+        popup = self.active_control_popup()
+        if not popup or gesture.get_current_event().get_surface() != self.window.get_surface():
+            return
+        if inside_widget(self.window.pick(x, y, Gtk.PickFlags.DEFAULT), popup.get_parent()):
+            return
+        # Dismiss without invoking any action under the menu.
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        popup.popdown()
+
+    def restore_workout_focus(self, *_):
+        if self.workout and not self.paused and self.window.is_active():
+            (self.typing_hero if self.workout == "typing" else self.hero).grab_focus()
 
     def lab_desktop_profile(self):
         return "windows" if self.library.get("desktopProfile") == "windows" else "ubuntu"
@@ -2997,6 +3075,8 @@ class Studio(Gtk.Application):
                     GLib.timeout_add(250, self.capture_after_dialog, self.state["stepToken"])
             return
 
+        if popup := self.active_control_popup():
+            popup.popdown()
         # A picker or the window manager can swallow Space and all releases.
         if self.shortcut_x11_grab:
             self.update_capture(False)
@@ -3009,6 +3089,7 @@ class Studio(Gtk.Application):
         win_prefix = bool(held & {"LSuper", "RSuper"}) and held <= {"LSuper", "RSuper", "LShift", "RShift"}
         self.pending_super = self.layout_chord_source = None
         self.physical_keyboard.clear()
+        self.control_keycodes.clear()
         if self.recording:
             self.capture_keys = []
         if self.workout == "shortcuts" and self.state["inputMode"] == "waiting":
@@ -3354,11 +3435,25 @@ class Studio(Gtk.Application):
                 self.refresh_typing_records()
 
     def key_pressed(self, controller, keyval, keycode, modifiers):
-        if self.navigation_menu.get_popover().get_mapped():
-            return False
+        if keycode in self.control_keycodes:
+            return True
+        if popup := self.active_control_popup():
+            # A native popover is its own GTK event target on X11. Its own
+            # controller handles focused menu keys on both backends.
+            if inside_widget(self.window.get_focus(), popup):
+                return False
+            return popup.key_pressed(None, keyval, keycode, modifiers)
+        if (self.lab and self.lab.active and keyval in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+                and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
+                                     Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
+                and inside_widget(self.window.get_focus(), self.lab.settings_menu)):
+            self.control_keycodes.add(keycode)
+            self.lab.settings_menu.popup()
+            return True
         repeat = keycode in self.physical_keyboard.down
         key = self.physical_keyboard.press(keyval, keycode)
         if self.workout == "typing" and self.typing_duration_layer.get_visible():
+            self.control_keycodes.add(keycode)
             if key == "Esc":
                 self.close_typing_duration()
                 return True
@@ -3572,6 +3667,7 @@ class Studio(Gtk.Application):
 
     def key_released(self, _controller, keyval, keycode, modifiers):
         key = self.physical_keyboard.release(keyval, keycode)
+        self.control_keycodes.discard(keycode)
         self.typing_recovery_keys.discard(keycode)
         if key in ("LSuper", "RSuper"):
             self.layout_chord_source = None
@@ -5232,26 +5328,26 @@ class LabPage(Gtk.Box):
         details_scroll.set_max_content_height(82)
         details_scroll.set_overlay_scrolling(False)
         self.details.set_child(details_scroll)
-        options = Gtk.Popover()
+        options = ControlPopover(host)
         options.add_css_class("reference-config-popover")
         maximize = lambda: host.window.unmaximize() if host.window.is_maximized() else host.window.maximize()
         def window_action(action):
             options.popdown()
             action()
 
-        options_content = add(box(gap=8), aids_menu,
-                              button("Открыть описание задания", lambda: self.toggle_goal_details(options)),
-                              self.diagnostic_button, self.finish,
-                              button("Свернуть окно", lambda: window_action(host.window.minimize)),
-                              button("Развернуть / восстановить окно", lambda: window_action(maximize)))
+        options_actions = (
+            button("Открыть описание задания", lambda: self.toggle_goal_details(options)),
+            self.diagnostic_button, self.finish,
+            button("Свернуть окно", lambda: window_action(host.window.minimize)),
+            button("Развернуть / восстановить окно", lambda: window_action(maximize)),
+        )
+        options.controls = (*self.aids.values(), *options_actions)
+        options_content = add(box(gap=8), aids_menu, *options_actions)
         options_content.add_css_class("reference-config-content")
         options.set_child(options_content)
         self.settings_menu = Gtk.MenuButton(label="Ещё")
         self.settings_menu.set_popover(options)
-        def restore_input(*_):
-            if self.active and self.state and not self.state["paused"]:
-                self.desktop.grab_focus()
-        options.connect("closed", restore_input)
+        options.connect("closed", self.restore_work_area_focus)
         bind_name(self.settings_menu, "Параметры занятия")
         self.settings_menu.set_tooltip_text("Подсказки и параметры занятия")
         self.hint_button.set_valign(Gtk.Align.CENTER)
@@ -5430,6 +5526,12 @@ class LabPage(Gtk.Box):
         options.popdown()
         self.toggle_details()
 
+    def restore_work_area_focus(self, *_):
+        if (self.active and self.state and not self.state["paused"] and not self.transition_visible
+                and not self.state.get("limitDecisionPending") and not self.save_pending
+                and self.host.window.is_active()):
+            self.desktop.grab_focus()
+
     def toggle_terminal_theory(self):
         if (self.active and self.state and self.state.get("commandTheory") and not self.state["paused"]
                 and not self.save_pending and not self.state.get("limitDecisionPending")):
@@ -5489,6 +5591,8 @@ class LabPage(Gtk.Box):
         compact = visible and short_window
         if compact != self.guide.has_css_class("compact-guide"):
             self.desktop.set_size_request(380, 135 if compact else 180)
+            self.guide_scroll.set_policy(
+                Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC if compact else Gtk.PolicyType.NEVER)
             if compact:
                 self.guide.add_css_class("compact-guide")
             else:
@@ -5678,6 +5782,7 @@ class LabPage(Gtk.Box):
         signature = ("choice", reason, error)
         if self.limit_modal_signature == signature:
             return
+        self.settings_menu.popdown()
         self.limit_modal_signature = signature
         self.waiting_capture = False
         self.release_capture()
@@ -5900,6 +6005,7 @@ class LabPage(Gtk.Box):
         if (not self.active or self.save_pending or self.limit_resume_wait
                 or (self.state or {}).get("limitDecisionPending") or self.transition_visible):
             return
+        self.settings_menu.popdown()
         if message or not self.state.get("paused"):
             self.pause_notice = message
         state = self.host.call("lab-pause")
@@ -6072,6 +6178,13 @@ class LabPage(Gtk.Box):
             focused = self.host.window.get_focus()
             return not (key in ("Space", "Enter") and not has_modifiers
                         and self.physical_down <= {key} and focused in self.limit_actions)
+        if not exam and not self.state["paused"] and self.desktop.workspace_menu_open():
+            if not has_modifiers:
+                if key == "Esc":
+                    self.desktop.close_workspace_menus()
+                elif key in ("Up", "Down", "Enter"):
+                    self.desktop.notebook_viewport_key(key)
+            return True
         if (not exam and key == "F2" and not has_modifiers and not self.state["paused"] and self.state.get("commandTheory")
                 and "F2" not in self.state.get("task", {}).get("keys", "").split("+")):
             self.toggle_terminal_theory()
@@ -6173,6 +6286,8 @@ class LabPage(Gtk.Box):
 
     def render(self, state):
         self.state = state
+        if state["paused"] or state["finished"] or state.get("transitionPending") or state.get("limitDecisionPending"):
+            self.desktop.close_workspace_menus()
         if self.save_pending or self.limit_resume_wait:
             return
         exam = self.exam_mode
@@ -6204,6 +6319,7 @@ class LabPage(Gtk.Box):
         if state.get("transitionPending"):
             if not self.transition_visible:
                 self.transition_visible = True
+                self.settings_menu.popdown()
                 self.waiting_capture = False
                 self.release_capture()
                 self.leave_pause_modal()
@@ -6421,6 +6537,7 @@ class LabPage(Gtk.Box):
         retry.grab_focus()
 
     def leave(self):
+        self.settings_menu.popdown()
         self.waiting_capture = False
         self.release_capture()
         self.active = False
@@ -6435,6 +6552,7 @@ class LabPage(Gtk.Box):
             return True
         if not self.active or self.save_pending and not retry:
             return False
+        self.settings_menu.popdown()
         if finish_limit is None:
             # Explicit Stop atomically distinguishes early finish from a limit
             # crossed since the last client poll. Close/navigation never choose.

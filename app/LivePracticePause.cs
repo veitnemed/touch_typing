@@ -44,6 +44,14 @@ namespace TouchTypingStudio
         private void PauseOnDeactivation()
         {
             if (labActive) { labDecisionArmedButton = null; PauseLab(); return; }
+            if (durationPicker != null)
+            {
+                // The picker already froze the attempt. Transfer it directly to the
+                // pause view so returning to the window cannot restart the clock.
+                DismissDurationPicker();
+                ShowPracticePause();
+                return;
+            }
             if (!active || paused || (page == HotkeysPage && LayoutStep)) return;
             if (systemTypingCapture != null) { PauseSession(); return; }
             // The Windows input picker may temporarily take the foreground. Stop the

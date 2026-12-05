@@ -37,7 +37,7 @@ def exercise_header_focus(self):
     yield from self.chord('Space')
     assert self.navigation_menu.get_popover().get_mapped()
     selected.grab_focus()
-    menu_body = self.navigation_menu.get_popover().get_child()
+    menu = self.navigation_menu.get_popover()
     frames = {}
     order = ((selected, 'selected'), (other, 'unselected'), (hotkeys, 'hotkeys'), (history, 'history'))
     for button, name in order:
@@ -48,7 +48,7 @@ def exercise_header_focus(self):
         for _ in range(25):
             yield
         path = out / ('home-light-focus-' + name + '.png')
-        self.capture_widget_png(path, menu_body)
+        self.capture_widget_png(path, menu)
         img = GdkPixbuf.Pixbuf.new_from_file(str(path))
         frames[name] = img.get_pixels(), img.get_rowstride(), img.get_n_channels()
     # Compare each tab against the same pixels when the other tab has
@@ -61,7 +61,7 @@ def exercise_header_focus(self):
     contrasts = []
     for button, name in order:
         off = 'unselected' if name == 'selected' else 'selected'
-        mapped, rect = button.compute_bounds(menu_body)
+        mapped, rect = button.compute_bounds(menu)
         assert mapped
         x = round(rect.get_x() + rect.get_width() / 2)
         y = round(rect.get_y())
@@ -94,8 +94,12 @@ def exercise_header_focus(self):
     yield from open_settings()
     theme_switch = self.aid_controls['lightTheme']
     for light in (True, False):
-        theme_switch.grab_focus()
+        assert theme_switch.grab_focus()
         yield from self.chord('Space')
+        for _ in range(50):
+            if self.window.has_css_class('reference-light') == light:
+                break
+            yield
         assert self.window.has_css_class('reference-light') == light
         assert self.call('library')['lightTheme'] == light
     control = self.aid_controls['liveKeys']

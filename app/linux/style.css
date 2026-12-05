@@ -1175,6 +1175,9 @@ window.reference-light .preset-command spinbutton:focus-within { outline: 2px so
   padding: 5px 10px; border-color: transparent; background: transparent; color: @graph_ink;
 }
 .studio-utility-popover button.studio-utility-item:hover { background: @graph_field; }
+.studio-utility-popover button.studio-utility-item:focus-visible {
+  outline: 2px solid #e1caff; outline-offset: -2px;
+}
 .studio-settings { padding: 19px 24px 24px; }
 .studio-settings-card { padding: 16px; background: @graph_card; border: 1px solid @graph_edge; border-radius: 12px; }
 .studio-field { font-weight: 500; }
@@ -1190,6 +1193,7 @@ window.reference-light .studio-utility-popover > contents,
 window.reference-light .studio-settings-card { background: #fff; color: #213c33; border-color: #a8beb3; }
 window.reference-light .studio-utility-popover button.studio-utility-item { color: #213c33; }
 window.reference-light .studio-utility-popover button.studio-utility-item:hover { background: #e4efe9; }
+window.reference-light .studio-utility-popover button.studio-utility-item:focus-visible { outline-color: #543383; }
 window.reference-light .studio-settings-card switch:not(:checked) { background: #dce6e2; border-color: #9cb5ab; }
 window.reference-light .studio-settings-card switch slider { background: #fff; }
 window.reference-light .reference-header .reference-more > button:focus-visible,

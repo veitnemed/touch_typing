@@ -1,8 +1,8 @@
-# Nabirashka 2.6.0
+# Nabirashka 2.6.1
 
 **От первых букв до целого рабочего маршрута с клавиатуры.** Наберите абзац, найдите отчёт в загрузках, переименуйте его и откройте в редакторе. В каждом упражнении вы видите результат своих действий прямо на экране.
 
-**[Сборка для Windows](packages/touch-typing-v2.6.0-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v2.6.0-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+**[Сборка для Windows](packages/touch-typing-v2.6.1-windows-x64.zip) · [Сборка для Linux](packages/touch-typing-v2.6.1-linux-x64.tar.gz)** · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 ![Карточки курса печати](docs/screenshots/nabirashka-windows-course.png)
 
@@ -125,8 +125,8 @@
 
 ## Установка
 
-- **Windows x64.** Распакуйте [архив для Windows](packages/touch-typing-v2.6.0-windows-x64.zip) целиком и откройте `Nabirashka-2.6.0.exe`. [Инструкция для Windows](windows/README.md).
-- **Ubuntu / Linux x64.** Распакуйте [архив для Linux](packages/touch-typing-v2.6.0-linux-x64.tar.gz) и запустите из его папки `./install.sh`. В меню приложений появится **«Nabirashka — Linux»**. Для запуска из распакованной папки откройте `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo. Среда .NET входит в архив. [Инструкция для Linux](linux/README.md).
+- **Windows x64.** Распакуйте [архив для Windows](packages/touch-typing-v2.6.1-windows-x64.zip) целиком и откройте `Nabirashka-2.6.1.exe`. [Инструкция для Windows](windows/README.md).
+- **Ubuntu / Linux x64.** Распакуйте [архив для Linux](packages/touch-typing-v2.6.1-linux-x64.tar.gz) и запустите из его папки `./install.sh`. В меню приложений появится **«Nabirashka — Linux»**. Для запуска из распакованной папки откройте `./touch_typing.py`. Нужны Python 3, GTK 4, PyGObject и Cairo. Среда .NET входит в архив. [Инструкция для Linux](linux/README.md).
 
 Устанавливайте сборку **для системы на компьютере**. Какой рабочий стол тренировать, выберете уже внутри Live. Прогресс хранится локально в профиле пользователя, отдельно от распакованной папки.
 

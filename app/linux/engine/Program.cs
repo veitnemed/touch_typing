@@ -307,10 +307,10 @@ internal sealed partial class PracticeService
                 CheckLabLimit(); lab?.TickNotebook(); lab?.TickTerminal(); FinishLabAutomatically(); CheckTerminalDraft(); return LabState();
             case "lab-hint":
                 CheckLabLimit();
-                if (lab?.AwaitingLimitChoice != true)
+                if (lab is { Paused: false, Finished: false } && !lab.AwaitingLimitChoice)
                 {
-                    lab?.Hint();
-                    if (lab?.LearningChanged == true) SaveLabCheckpoint();
+                    lab.Hint();
+                    if (lab.LearningChanged) SaveLabCheckpoint();
                 }
                 return LabState();
             case "lab-advance-scene":

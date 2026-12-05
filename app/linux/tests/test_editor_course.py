@@ -160,14 +160,14 @@ class EditorCourseTests(unittest.TestCase):
                 s = chord(e, key)
             self.assertEqual((active(s)["body"], s["task"]["id"], s["solved"]), (line, "save", count + 2))
 
-    def test_card_default_spans_original_work_and_saves_inside_notebook(self):
+    def test_limited_course_spans_original_work_and_saves_inside_notebook(self):
         for platform in ("linux", "windows"):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory, patch.dict(
                     os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": directory}):
                 e = Engine(verify=True)
                 try:
                     e.call("configure", platform=platform, layout="EN")
-                    state = begin(e, editorCourse=True, seed=0)
+                    state = begin(e, editorCourse=True, actionLimit=BUDGET, seed=0)
                     self.assertEqual((state["mission"], state["phase"], state["editorCourse"],
                                       state["timeLimit"], state["actionLimit"]),
                                      ("code-guide", "Открыть функции сохранения задач", True, 0, BUDGET))
@@ -228,7 +228,7 @@ class EditorCourseTests(unittest.TestCase):
                 self.assertTrue(e.call("lab-stop")["saved"])
                 self.assertEqual(e.call("lab-next-mission", app="code")["mission"], "code-first-fix")
                 fresh = begin(e, editorCourse=True, seed=0)
-                self.assertEqual((fresh["mission"], fresh["actionLimit"], fresh["solved"]), ("code-first-fix", BUDGET, 0))
+                self.assertEqual((fresh["mission"], fresh["actionLimit"], fresh["solved"]), ("code-first-fix", 0, 0))
                 advance(e, fresh)
                 self.assertTrue(e.call("lab-stop")["saved"])
                 previous = begin(e, **{"continue": True})

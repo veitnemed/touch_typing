@@ -24,7 +24,7 @@ class Recovery(QA):
         yield from self.chord("F5")
         assert self.workout == "typing"
         yield from self.chord("A")
-        yield from self.chord("Esc")
+        yield from self.chord("F10")
         assert self.result_kind == "typing"
         self.navigation["typing"].emit("clicked")
         assert not self.result_kind and not self.workout
@@ -71,7 +71,7 @@ class Recovery(QA):
                     break
                 yield
             assert self.lab and self.lab.active
-            assert self.lab.state["solved"] == 1 and self.lab.state["task"]["keys"] == "Ctrl+C"
+            assert self.lab.state["solved"] == 0 and self.lab.state["task"]["keys"] == "Ctrl+L"
             assert self.engine is not prior and prior.process.poll() is not None
         finally:
             if prior.process.poll() is None:

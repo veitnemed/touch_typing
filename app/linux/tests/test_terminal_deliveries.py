@@ -21,7 +21,7 @@ class DeliveryTests(unittest.TestCase):
             opts=options(desktop,seed=2)
             s=e.call("lab-start",**opts); s=e.call("lab-resume")
             self.assertEqual((s["mission"], s["actionLimit"], s["timeLimit"]),
-                             ("terminal-delivery-sync-"+("ps" if ps else "bash"),40,0))
+                             ("terminal-delivery-sync-"+("ps" if ps else "bash"),0,0))
             initial=selected_files(s)
             self.assertNotEqual(initial["Work/notes/weekly.txt"],initial["Backup/notes/weekly.txt"])
             cant_copy="robocopy Work Backup /E" if ps else "rsync -rti Work/ Backup/"

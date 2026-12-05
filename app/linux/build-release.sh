@@ -51,6 +51,7 @@ install -m 644 -- "$source_dir/tests/fixtures/preview9-original-terminal-course.
 install -m 644 -- "$source_dir/tests/fixtures/preview7-original-csv-context.xml.gz" "$target/qa/fixtures/"
 install -m 644 -- "$source_dir/tests/fixtures/preview7-original-quick-open-typo.xml.gz" "$target/qa/fixtures/"
 install -m 644 -- "$source_dir/tests/test_live_missions.py" "$source_dir/tests/test_practice.py" "$source_dir/tests/test_lab_window.py" "$source_dir/tests/test_source_note_window.py" "$source_dir/tests/test_wayland_window.py" "$source_dir/tests/test_ui_controls.py" "$target/qa/"
+install -m 644 -- "$source_dir/tests/test_live_options_wayland.py" "$target/qa/"
 install -m 644 -- "$source_dir/tests/test_chrome_tab_search.py" "$source_dir/tests/test_terminal_disk_space.py" "$target/qa/"
 install -m 644 -- "$source_dir/tests/test_editor_course.py" "$source_dir/tests/test_editor_notebooks.py" "$source_dir/tests/test_editor_guide_note.py" \
     "$source_dir/tests/test_notebook_advanced_routes.py" "$source_dir/tests/test_python_editor.py" "$source_dir/tests/test_project_file_practice.py" "$source_dir/tests/test_source_handoff.py" "$target/qa/"

@@ -143,7 +143,7 @@ internal sealed class ShortcutRun
 
     internal void Resume()
     {
-        if (Finished) return;
+        if (!Paused || Finished) return;
         Paused = false;
         UpdateSessionClock();
         ResetTiming();

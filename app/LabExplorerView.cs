@@ -67,8 +67,9 @@ namespace TouchTypingStudio
                 InvalidateVisual();
                 return true;
             }
-            if (!explorerMenuVisible || !explorerMenu) return false;
+            if (!explorerMenu) return false;
             if (key == "Esc") { explorerMenu = false; InvalidateVisual(); return true; }
+            if (!explorerMenuVisible) return true;
             if (key == "Up" || key == "Down")
             {
                 int step = key == "Up" ? -1 : 1, next = explorerMenuIndex;
@@ -77,7 +78,7 @@ namespace TouchTypingStudio
                 if (next >= 0 && next < explorerChoices.Length) { explorerMenuIndex = next; InvalidateVisual(); }
                 return true;
             }
-            if (key != "Enter" || explorerMenuIndex >= explorerChoices.Length || ExplorerCommand == null) return false;
+            if (key != "Enter" || explorerMenuIndex >= explorerChoices.Length || ExplorerCommand == null) return true;
             ExplorerChoice choice = explorerChoices[explorerMenuIndex];
             if (choice.Enabled)
             {

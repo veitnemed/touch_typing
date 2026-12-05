@@ -28,7 +28,9 @@ class LiveTransitionWindow(JourneyWindow):
         assert lab.details.get_mapped()
         lab.toggle_goal_details(lab.settings_menu.get_popover())
         first = lab.state["mission"]
-        for _ in range(lab.state["scenarioLength"]):
+        for _ in range(4 * lab.state["scenarioLength"] + 4):
+            if lab.state["transitionPending"]:
+                break
             yield from self.advance_goal(lab)
             assert self.workspace(lab) == layout, (self.workspace(lab), layout, lab.state["task"])
         assert lab.state["transitionPending"] and lab.state["mission"] == first

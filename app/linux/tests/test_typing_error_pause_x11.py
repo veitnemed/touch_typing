@@ -52,7 +52,7 @@ class ErrorPauseWindow(NativeMixed):
         yield from self.chord("1")
         recovery = self.typing_recovery_view
         assert recovery.get_mapped() and self.practice_content.get_sensitive()
-        assert not self.typing_controls.get_sensitive() and self.typing_text.get_mapped()
+        assert self.typing_pause_menu.get_sensitive() and self.typing_text.get_mapped()
         assert self.state["errors"] == 1 and self.state["progressDone"] == position
         assert recovery.status.get_prev_sibling().get_label() == "Усложнение"
         assert recovery.status.get_label().startswith("Осталось")

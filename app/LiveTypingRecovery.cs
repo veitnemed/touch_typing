@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -26,6 +28,8 @@ namespace TouchTypingStudio
         private int TypingErrorPauseMax { get { return library.I("maxTypingErrorPauseSeconds", StudioProfile.MaxTypingErrorPauseSeconds); } }
 
         private Border durationPicker;
+        private Key armedDurationKey;
+        private Button armedDurationOption;
 
         private Button BuildTypingErrorPauseControl()
         {
@@ -42,7 +46,7 @@ namespace TouchTypingStudio
             {
                 if (!active || paused || durationPicker != null) return;
                 if (!Request("practice-hold", "scope", "typing").Exists) return;
-                if (systemTypingCapture != null) systemTypingCapture.Suspend();
+                if (systemTypingCapture != null) systemTypingCapture.Suspend(suppressRepeats: true);
                 paused = true;
                 pressed.Clear();
                 DismissTypingRecovery();
@@ -86,12 +90,41 @@ namespace TouchTypingStudio
         private void CloseDurationPicker()
         {
             if (durationPicker == null) return;
-            practiceSurface.Children.Remove(durationPicker);
-            durationPicker = null;
+            DismissDurationPicker();
             practiceBody.IsEnabled = true;
             TogglePause();
             if (paused) ShowPracticePause();
             else practiceBody.Focus();
+        }
+
+        private void DismissDurationPicker()
+        {
+            if (durationPicker == null) return;
+            practiceSurface.Children.Remove(durationPicker);
+            durationPicker = null;
+            armedDurationKey = Key.None;
+            armedDurationOption = null;
+        }
+
+        private void RouteDurationPickerKey(KeyEventArgs e, Key input, bool down)
+        {
+            if (input != Key.Enter && input != Key.Space && input != Key.Escape) return;
+            e.Handled = true;
+            if (down)
+            {
+                if (e.IsRepeat || Keyboard.Modifiers != ModifierKeys.None) return;
+                armedDurationKey = input;
+                armedDurationOption = Keyboard.FocusedElement as Button;
+                return;
+            }
+            if (input != armedDurationKey) return;
+            var option = armedDurationOption;
+            armedDurationKey = Key.None;
+            armedDurationOption = null;
+            if (Keyboard.Modifiers != ModifierKeys.None) return;
+            if (input == Key.Escape) CloseDurationPicker();
+            else if (option != null && Keyboard.FocusedElement == option)
+                option.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         }
 
         private void SaveTypingErrorPause(int seconds)

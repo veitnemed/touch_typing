@@ -947,13 +947,11 @@ namespace TouchTypingStudio
                 ActionButton("Руки", delegate { ToggleHint(false); });
             mistakeControl = typing ? TypingControl("Ошибки", "⚠", ToggleMistakeHint, PracticeWhite) :
                 ActionButton("Ошибки", ToggleMistakeHint);
-            if (typing)
-            {
-                AutomationProperties.SetAutomationId(aids, "TypingAidActions");
-                AutomationProperties.SetAutomationId(keyboardControl, "TypingToggleKeyboard");
-                AutomationProperties.SetAutomationId(handsControl, "TypingToggleHands");
-                AutomationProperties.SetAutomationId(mistakeControl, "TypingToggleMistakes");
-            }
+            string aidPrefix = typing ? "Typing" : "Shortcut";
+            AutomationProperties.SetAutomationId(aids, aidPrefix + "AidActions");
+            AutomationProperties.SetAutomationId(keyboardControl, aidPrefix + "ToggleKeyboard");
+            AutomationProperties.SetAutomationId(handsControl, aidPrefix + "ToggleHands");
+            AutomationProperties.SetAutomationId(mistakeControl, aidPrefix + "ToggleMistakes");
             foreach (var button in new[] { keyboardControl, handsControl, mistakeControl })
                 aids.Children.Add(button);
             if (typing && !data.B("isExam")) aids.Children.Add(BuildTypingErrorPauseControl());
@@ -1377,7 +1375,7 @@ namespace TouchTypingStudio
             var next = page == HotkeysPage ? Request("shortcut-resume") :
                 Request("typing-resume", "layout", CurrentLayout(), "systemCapture", system);
             if (next.Exists) { paused = false; DismissPracticePause(); RenderState(next); }
-            else if (system && systemTypingCapture != null) systemTypingCapture.Suspend();
+            else if (systemTypingCapture != null) systemTypingCapture.Suspend(suppressRepeats: true);
         }
 
         private void PauseSession()
@@ -1385,7 +1383,7 @@ namespace TouchTypingStudio
             if (!active || (paused && focusPauseSession == null)) return;
             focusPauseSession = null;
             paused = true;
-            if (systemTypingCapture != null) systemTypingCapture.Suspend();
+            if (systemTypingCapture != null) systemTypingCapture.Suspend(suppressRepeats: true);
             pressed.Clear();
             var next = page == HotkeysPage ? Request("shortcut-pause") : Request("typing-pause", "layout", CurrentLayout());
             if (next.Exists) state = next;
@@ -1406,7 +1404,7 @@ namespace TouchTypingStudio
             DismissPracticePause();
             DismissTypingRecovery();
             typingRecoveryAnchor = null;
-            durationPicker = null;
+            DismissDurationPicker();
             practicePulse = null;
             practiceBody = null;
             practiceSurface = null;
@@ -1697,7 +1695,7 @@ namespace TouchTypingStudio
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
             if (durationPicker != null)
             {
-                if (input == Key.Escape) { e.Handled = true; CloseDurationPicker(); }
+                RouteDurationPickerKey(e, input, true);
                 return;
             }
             if (!active)
@@ -1818,7 +1816,11 @@ namespace TouchTypingStudio
         {
             if (!active) return;
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (durationPicker != null) return;
+            if (durationPicker != null)
+            {
+                RouteDurationPickerKey(e, input, false);
+                return;
+            }
             if (practicePause != null)
             {
                 e.Handled = true;

@@ -285,7 +285,6 @@ class ArcadeFeedback(Gtk.Widget):
                 pixel_rect(snapshot, ink, x, y, 4, 2)
 
     def draw_edge_trails(self, snapshot, width, height, tint, serial, progress, kind):
-        ctx = snapshot.append_cairo(Graphene.Rect().init(0, 0, width, height))
         accent = kind in ("milestone", "comic")
         count = 12 if accent else 7
         field = min(width * (.095 if self.edges_only else .25), 96 if self.edges_only else 240)
@@ -302,17 +301,17 @@ class ArcadeFeedback(Gtk.Widget):
                 if side:
                     x, dx = width - x, -dx
                 tail = 3 + (12 if accent else 7) * (1 - progress)
-                ink = tint if i % 4 else ("#393144" if self.light else "#d7d0de")
-                color(ctx, ink, .68 * (1 - progress))
-                ctx.set_line_width(2 if i % 3 == 0 else 1)
-                ctx.move_to(x - dx * tail, y - dy * tail)
-                ctx.line_to(x, y)
+                ink = rgba(tint if i % 4 else ("#393144" if self.light else "#d7d0de"))
+                ink.alpha = .68 * (1 - progress)
+                stroke = 2 if i % 3 == 0 else 1
+                snapshot.save()
+                snapshot.translate(Graphene.Point().init(x, y))
+                snapshot.rotate(math.degrees(math.atan2(dy, dx)))
+                snapshot.append_color(ink, Graphene.Rect().init(-tail, -stroke / 2, tail, stroke))
+                snapshot.restore()
                 if seed % 4 == 0:
-                    ctx.move_to(x - 3, y)
-                    ctx.line_to(x + 3, y)
-                    ctx.move_to(x, y - 3)
-                    ctx.line_to(x, y + 3)
-                ctx.stroke()
+                    snapshot.append_color(ink, Graphene.Rect().init(x - 3, y - stroke / 2, 6, stroke))
+                    snapshot.append_color(ink, Graphene.Rect().init(x - stroke / 2, y - 3, stroke, 6))
 
     def draw_desk(self, snapshot, width, height):
         left, rail, right = (arcade_icon("lesson-desk-" + name) for name in ("left", "rail", "right"))

@@ -12,6 +12,10 @@ class Point:
         self.x, self.y = x, y
 
 
+class Widget:
+    pass
+
+
 class Layout:
     def __init__(self, value):
         self.value = value
@@ -21,6 +25,9 @@ class Layout:
 
     def get_cursor_pos(self, index):
         return (SimpleNamespace(x=len(self.value.encode()[:index].decode()) * 10),)
+
+    def get_size(self):
+        return (len(self.value) * 10, 14)
 
 
 class Drawing:
@@ -38,7 +45,7 @@ def load_view():
 
     repo = SimpleNamespace(
         Gdk=None, GdkPixbuf=None, Gio=None, GLib=None, Gsk=None,
-        Gtk=SimpleNamespace(Widget=object),
+        Gtk=SimpleNamespace(Widget=Widget),
         Graphene=SimpleNamespace(Point=Point),
         Pango=SimpleNamespace(SCALE=1, FontDescription=SimpleNamespace(from_string=font),
                               Weight=SimpleNamespace(BOLD=700)),
@@ -58,8 +65,13 @@ class LiveVisualFields(unittest.TestCase):
         self.view = object.__new__(view)
         self.view.scene = {}
         self.view.reference_chrome = False
+        self.view.light_theme = False
         self.view.presentation_app = "ubuntu"
         self.view.field_scroll = {}
+        self.view.chrome_surface_command = self.view.browser_history_command = None
+        self.view.browser_tab_command = self.view.editor_surface_command = None
+        self.view.terminal_command = self.view.picker_command = None
+        self.view.notebook_command = self.view.explorer_command = None
         self.view.create_pango_layout = Layout
         self.view.rect = lambda *values: values
         self.view.snapshot = Drawing()
@@ -86,21 +98,18 @@ class LiveVisualFields(unittest.TestCase):
         assert self.view.field_scroll[key] == 0
 
     def test_chrome_find_draws_editable_selection(self):
-        for reference, background in ((False, "#202124"), (True, "#201d36")):
-            with self.subTest(reference=reference):
-                self.view.reference_chrome = reference
-                self.view.presentation_app = "chrome"
-                self.paints.clear()
-                self.view.snapshot.calls.clear()
-                self.view.chrome({"focus": "find", "url": "about:blank", "input": "abc",
-                                  "cursor": 2, "anchor": 0}, 0, 0, 520, 360)
-                assert self.paints[0][0] == background
-                assert any(p[0] == "#35629b" and p[4] > 0 for p in self.paints)
-                assert any(p[0] == "#ffffff" and p[3] == 1.5 for p in self.paints)
-                families = {args[0].value: args[0].font.family
-                            for method, args in self.view.snapshot.calls if method == "append_layout"}
-                family = "Roboto,Noto Sans,sans-serif" if reference else "Noto Sans"
-                assert families["abc"] == families["about:blank"] == family
+        url = "https://docs.example.test/report"
+        self.view.presentation_app = "chrome"
+        self.view.chrome({"focus": "find", "url": url, "input": "abc", "cursor": 2, "anchor": 0},
+                         0, 0, 520, 360)
+        selection, = [paint for paint in self.paints if paint[0] == "#35629b"]
+        caret, = [paint for paint in self.paints if paint[0] == "#f3f3f3" and paint[3] == 1.5]
+        self.assertGreater(selection[3], 0)
+        self.assertAlmostEqual(caret[1], selection[1] + selection[3])
+        families = {args[0].value: args[0].font.family
+                    for method, args in self.view.snapshot.calls if method == "append_layout"}
+        self.assertEqual(families["abc"], self.view.chrome_font)
+        self.assertIn(url.removeprefix("https://"), [args[0] for args in self.labels])
 
     def test_reference_browser_face_does_not_replace_monospace_fields(self):
         self.view.reference_chrome = True

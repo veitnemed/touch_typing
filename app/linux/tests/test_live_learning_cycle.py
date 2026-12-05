@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from platform_linux import Engine
 from test_live_route_policy import advance, begin
+from test_project_file_practice import active
 
 
 def start(engine, app="chrome", desktop="ubuntu", **settings):
@@ -109,6 +110,52 @@ class LearningCycleTests(unittest.TestCase):
             correct = [a for a in events if a.findtext("CoachStage") == "recall" and a.findtext("Correct") == "true"]
             self.assertEqual(len(correct), 1)
             self.assertEqual((correct[0].findtext("FirstTry"), correct[0].findtext("Assisted")), ("false", "true"))
+        self.profile(exercise)
+
+    def test_editor_picker_cannot_change_a_recall_answer_or_paused_feedback(self):
+        def exercise(engine):
+            state = start(engine, "code", routeKind="mission", mission="code-guide")
+            for _ in range(12):
+                if state["reviewingExample"] and state["task"]["id"] == "quick-next":
+                    break
+                state = advance(engine, state)
+            self.assertTrue(state["reviewingExample"])
+            self.assertEqual(state["task"]["id"], "quick-next")
+            window = active(state)
+            self.assertEqual(window["focus"], "quick-open")
+            self.assertGreater(len(window["entries"]), 1)
+            alternate = (window["optionIndex"] + 1) % len(window["entries"])
+            for action in ("select", "choose"):
+                with self.subTest(action=action):
+                    clicked = engine.call("lab-picker-action", action=action, index=alternate)
+                    self.assertEqual(active(clicked), window)
+                    self.assertEqual((clicked["solved"], clicked["errors"]), (state["solved"], state["errors"]))
+                    self.assertEqual(clicked["feedback"], "recovery")
+
+            engine.call("lab-pause")
+            engine.call("lab-resume")
+            paused = engine.call("lab-pause")
+            self.assertEqual(paused["feedback"], "ready")
+            self.assertFalse(paused["showGuide"])
+            for command, args in (
+                ("lab-picker-action", dict(action="select", index=alternate)),
+                ("lab-editor-surface-action", dict(owner=window["id"], action="tab", slot=0)),
+                ("lab-explorer-action", dict(action="select", path="README.md")),
+                ("lab-terminal-action", dict(action="kill", id="terminal-1")),
+                ("lab-notebook-action", dict(action="cell-select", cell=0, offset=0)),
+                ("lab-browser-history-focus", dict(action="search", path="")),
+                ("lab-browser-tab-search", dict(action="select", index="0")),
+                ("lab-browser-surface-action", dict(owner=window["id"], action="address", slot=-1)),
+            ):
+                with self.subTest(command=command):
+                    clicked = engine.call(command, **args)
+                    self.assertTrue(clicked["paused"])
+                    self.assertEqual(clicked["scene"], paused["scene"])
+                    self.assertEqual((clicked["status"], clicked["feedback"]), (paused["status"], paused["feedback"]))
+            self.assertFalse(engine.call("lab-hint")["showGuide"])
+            resumed = engine.call("lab-resume")
+            self.assertEqual(resumed["task"], state["task"])
+            self.assertEqual(advance(engine, resumed)["solved"], state["solved"] + 1)
         self.profile(exercise)
 
     def test_blocked_desktop_shortcut_can_be_demonstrated_without_mastery(self):
