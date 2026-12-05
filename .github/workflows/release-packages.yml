@@ -15,6 +15,10 @@ on:
         description: Existing desktop release tag to verify and publish
         required: true
         type: string
+      windows_only:
+        description: Run the Windows verifier against this tag without publishing
+        type: boolean
+        default: false
 
 env:
   DESKTOP_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -23,11 +27,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ inputs.release_tag || github.ref_name }}
+  group: desktop-release-${{ inputs.release_tag || github.ref_name }}-${{ inputs.windows_only && 'windows' || 'all' }}
   cancel-in-progress: false
 
 jobs:
   linux:
+    if: inputs.windows_only != true
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -206,7 +211,7 @@ jobs:
           if-no-files-found: ignore
 
   publish:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    if: inputs.windows_only != true && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
     needs: [linux, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

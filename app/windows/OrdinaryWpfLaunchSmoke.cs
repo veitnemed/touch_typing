@@ -144,8 +144,14 @@ internal static partial class LiveUiSmoke
         }
     }
 
-    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    private const uint SpiGetClientAreaAnimation = 0x1042;
+    private const uint SpiSetClientAreaAnimation = 0x1043;
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool GetAnimationPreference(uint action, uint parameter, out int enabled, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
     private static void CheckTypingThemePolicy()
     {
@@ -179,25 +185,21 @@ internal static partial class LiveUiSmoke
             Check(index >= 0, "Russian lesson presents Cyrillic glyphs");
             Send(Character(english[index]));
             Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "Russian key moves the ordinary ribbon");
-            int animation;
-            if (GetAnimationPreference(0x1042, 0, out animation, 0) && animation != 0)
+            CaptureReferenceFrame("ordinary-wpf-theme-ru-hit");
+            string before = Path.Combine(evidenceDirectory, "ordinary-wpf-theme-ru-desk.png");
+            string after = Path.Combine(evidenceDirectory, "ordinary-wpf-theme-ru-hit.png");
+            using (var idle = new Bitmap(before))
+            using (var hit = new Bitmap(after))
             {
-                CaptureReferenceFrame("ordinary-wpf-theme-ru-hit");
-                string before = Path.Combine(evidenceDirectory, "ordinary-wpf-theme-ru-desk.png");
-                string after = Path.Combine(evidenceDirectory, "ordinary-wpf-theme-ru-hit.png");
-                using (var idle = new Bitmap(before))
-                using (var hit = new Bitmap(after))
-                {
-                    int trailChanges = 0;
-                    for (int y = hit.Height * 3 / 10; y < hit.Height * 3 / 4; y++)
-                        for (int x = 8; x < hit.Width / 13; x++)
-                        {
-                            var a = idle.GetPixel(x, y);
-                            var b = hit.GetPixel(x, y);
-                            if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 30) trailChanges++;
-                        }
-                    Check(trailChanges > 6, "a real Russian keystroke changes the colored trails on the light lesson");
-                }
+                int trailChanges = 0;
+                for (int y = hit.Height * 3 / 10; y < hit.Height * 3 / 4; y++)
+                    for (int x = 8; x < hit.Width / 13; x++)
+                    {
+                        var a = idle.GetPixel(x, y);
+                        var b = hit.GetPixel(x, y);
+                        if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 30) trailChanges++;
+                    }
+                Check(trailChanges > 6, "a real Russian keystroke changes the colored trails on the light lesson");
             }
             SetNativeLessonLayout(thread, "00000409", 0x0409);
             ExpectTypingTheme("RU");
@@ -985,6 +987,7 @@ internal static partial class LiveUiSmoke
 
     internal static int RunOrdinaryWpfLaunch(string executable, string output)
     {
+        bool restoreReducedMotion = false;
         try
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
@@ -1011,6 +1014,22 @@ internal static partial class LiveUiSmoke
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             bool hasTypingThemes = applicationVersion.CompareTo(new Version(2, 6, 2)) >= 0;
+            if (hasTypingThemes)
+            {
+                int animation;
+                if (!GetAnimationPreference(SpiGetClientAreaAnimation, 0, out animation, 0))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                if (animation == 0)
+                {
+                    // This disposable desktop may start with reduced motion. Enable
+                    // animation for the test session without writing the profile.
+                    if (!SetAnimationPreference(SpiSetClientAreaAnimation, 0, new IntPtr(1), 0))
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    restoreReducedMotion = true;
+                }
+                Check(GetAnimationPreference(SpiGetClientAreaAnimation, 0, out animation, 0) && animation != 0,
+                    "the isolated desktop permits client-area animation before the application starts");
+            }
             AttachOrdinaryWpf(executable, hasTrainingHistory);
             CaptureReferenceFrame("ordinary-wpf-01-catalog");
             if (hasTrainingHistory)
@@ -1103,7 +1122,24 @@ internal static partial class LiveUiSmoke
             catch(Exception detail) { Console.Error.WriteLine(detail); }
             return 1;
         }
-        finally { if (app != null && !app.HasExited) { app.Kill(); app.WaitForExit(4000); } }
+        finally
+        {
+            try
+            {
+                if (app != null && !app.HasExited) { app.Kill(); app.WaitForExit(4000); }
+            }
+            finally
+            {
+                if (restoreReducedMotion)
+                {
+                    int animationEnabled;
+                    if (!SetAnimationPreference(SpiSetClientAreaAnimation, 0, IntPtr.Zero, 0)
+                        || !GetAnimationPreference(SpiGetClientAreaAnimation, 0, out animationEnabled, 0))
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    Check(animationEnabled == 0, "restored the hosted Windows client area animation preference");
+                }
+            }
+        }
     }
 }
 
