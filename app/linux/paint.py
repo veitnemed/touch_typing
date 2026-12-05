@@ -116,10 +116,15 @@ class PaintField:
         ctx.save()
         # Exclude interactive and instructional surfaces from every mark.
         ctx.rectangle(0, 0, width, height)
-        for x, y, w, h in protected:
-            ctx.rectangle(x - 9, y - 7, w + 18, h + 14)
-        ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
         ctx.clip()
+        ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+        for x, y, w, h in protected:
+            # Intersect complements one at a time. Nested controls and a label
+            # inside its toolbar must stay excluded instead of XORing each other.
+            ctx.new_path()
+            ctx.rectangle(0, 0, width, height)
+            ctx.rectangle(x - 9, y - 7, w + 18, h + 14)
+            ctx.clip()
         ctx.scale(width / self.WIDTH, height / self.HEIGHT)
         ctx.set_source_surface(self.surface)
         ctx.paint()

@@ -61,13 +61,19 @@ class PaintTests(unittest.TestCase):
             ctx.set_source_rgb(base, base, base)
             ctx.paint()
             before = bytes(canvas.get_data())
-            field.draw(ctx, 720, 480, 1_000_000, protected=((100, 150, 500, 60),))
-            after = bytes(canvas.get_data())
-            self.assertNotEqual(before, after)
-            stride = canvas.get_stride()
-            for y in range(150, 210):
-                self.assertEqual(before[y * stride + 400:y * stride + 2400],
-                                 after[y * stride + 400:y * stride + 2400])
+            for inner in ((), ((200, 160, 100, 20),), ((450, 180, 160, 40),), ((100, 150, 500, 60),)):
+                with self.subTest(light=light, overlapping=inner):
+                    ctx.set_source_rgb(base, base, base)
+                    ctx.paint()
+                    guards = ((100, 150, 500, 60), *inner)
+                    field.draw(ctx, 720, 480, 1_000_000, protected=guards)
+                    after = bytes(canvas.get_data())
+                    self.assertNotEqual(before, after)
+                    stride = canvas.get_stride()
+                    for x, top, width, height in guards:
+                        for y in range(top, top + height):
+                            self.assertEqual(before[y * stride + x * 4:y * stride + (x + width) * 4],
+                                             after[y * stride + x * 4:y * stride + (x + width) * 4])
 
 
 if __name__ == "__main__":
