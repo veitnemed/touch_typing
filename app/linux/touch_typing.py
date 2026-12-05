@@ -5533,6 +5533,14 @@ class LabPage(Gtk.Box):
         self.set_desktop_classes()
         for widget in (self.lesson_top, self.scene_row, self.footer, self.guide_scroll, self.details):
             widget.set_visible(False)
+        # Size-dependent styles must be present in the first rendered frame,
+        # before the slower engine poll can run. Surface layout notifications
+        # also cover resizes without keeping an animation/frame clock alive.
+        self.layout_surface = None
+        self.layout_handler = 0
+        self.connect("map", self.bind_window_layout)
+        self.connect("unmap", self.unbind_window_layout)
+        self.layout_guide()
         self.os_selector.grab_focus()
 
     def set_desktop_classes(self):
@@ -5629,11 +5637,31 @@ class LabPage(Gtk.Box):
         return dict(library, showKeys=library.get("liveShowKeys", False),
                     showHands=library.get("liveShowHands", False))
 
+    def bind_window_layout(self, *_):
+        self.unbind_window_layout()
+        self.layout_surface = self.host.window.get_surface()
+        if self.layout_surface:
+            self.layout_handler = self.layout_surface.connect_after("layout", lambda *_: self.layout_guide())
+        self.layout_guide()
+
+    def unbind_window_layout(self, *_):
+        if self.layout_surface and self.layout_handler:
+            self.layout_surface.disconnect(self.layout_handler)
+        self.layout_surface = None
+        self.layout_handler = 0
+
     def layout_guide(self):
+        window_width, window_height = self.host.window.get_width(), self.host.window.get_height()
+        compact_height = window_height <= 680
+        if compact_height != self.has_css_class("compact-height"):
+            if compact_height:
+                self.add_css_class("compact-height")
+            else:
+                self.remove_css_class("compact-height")
         visible = (self.active and not self.exam_mode and not self.transition_visible
                    and (self.guide.show_keys or self.guide.show_hands))
         self.guide_scroll.set_visible(visible)
-        short_window = self.host.window.get_height() <= 510
+        short_window = window_height <= 510
         if short_window != self.has_css_class("short-live-window"):
             self.task.set_lines(1 if short_window else 2)
             if short_window:
@@ -5649,8 +5677,8 @@ class LabPage(Gtk.Box):
                 self.guide.add_css_class("compact-guide")
             else:
                 self.guide.remove_css_class("compact-guide")
-        width = self.guide_scroll.get_width() if compact else self.host.window.get_width()
-        self.guide.reflow(width or self.host.window.get_width(), compact)
+        width = self.guide_scroll.get_width() if compact else window_width
+        self.guide.reflow(width or window_width, compact)
 
     def describe(self):
         index = self.picker.get_selected()
@@ -6563,10 +6591,6 @@ class LabPage(Gtk.Box):
 
     def tick(self):
         self.layout_guide()
-        if self.host.window.get_height() <= 680:
-            self.add_css_class("compact-height")
-        else:
-            self.remove_css_class("compact-height")
         if self.active and not self.save_pending and self.state and not self.state["paused"]:
             state = self.host.call("lab-state")
             if state:

@@ -6,8 +6,7 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
     paths:
       - 'app/packages/**'
-      - 'app/linux/tests/test_arcade_catalog_native.py'
-      - 'app/linux/tests/test_typing_records_gtk.py'
+      - 'app/linux/tests/test_*.py'
       - '.github/workflows/release-packages.yml'
   workflow_dispatch:
     inputs:

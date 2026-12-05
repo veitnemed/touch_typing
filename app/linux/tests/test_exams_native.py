@@ -1,10 +1,16 @@
 """Run the ordinary GTK client on a disposable X11 display with real keystrokes."""
+import ctypes as C
 import time
+from unittest.mock import patch
 
 from test_journey_native import JourneyWindow
 from test_typing_cycles_native import out
 from test_typing_mixed_native import NativeMixed
+from test_preview2_native import GdkX11, ptr, x
 from gi.repository import Gtk
+from touch_typing import LabPage
+
+x.XResizeWindow.argtypes = C.c_void_p, C.c_ulong, C.c_uint, C.c_uint
 
 
 def labels(container):
@@ -36,6 +42,47 @@ class ExamWindow(JourneyWindow):
         found, bounds = widget.compute_bounds(self.window)
         assert found
         return round(bounds.get_y(), 2), round(bounds.get_height(), 2)
+
+    def painted_bounds(self, widget):
+        """Measure allocated geometry in real frames, not a pending style update."""
+        clock = self.window.get_frame_clock()
+        frames = []
+
+        def after_paint(_clock):
+            if widget.get_mapped() and widget.get_height() > 0:
+                frames.append(self.vertical_bounds(widget))
+
+        signal = clock.connect("after-paint", after_paint)
+        try:
+            for _ in range(160):
+                if len(frames) >= 3 and frames[-3:] == [frames[-1]] * 3:
+                    return frames[-1]
+                self.window.queue_draw()
+                yield
+            raise AssertionError(("No stable rendered bounds", frames))
+        finally:
+            clock.disconnect(signal)
+
+    def resize_window(self, width, height):
+        # A bare Xvfb has no window manager to honor set_default_size after map.
+        surface = self.window.get_surface()
+        xid = GdkX11.X11Surface.get_xid(surface)
+        outer_width = width + surface.get_width() - self.window.get_width()
+        outer_height = height + surface.get_height() - self.window.get_height()
+        for attempt in range(90):
+            if (self.window.get_width(), self.window.get_height()) == (width, height):
+                return
+            if attempt % 8 == 0:
+                x.XResizeWindow(ptr, xid, outer_width, outer_height)
+                x.XFlush(ptr)
+            yield
+        raise AssertionError(("Live native resize", (width, height),
+                              (self.window.get_width(), self.window.get_height()),
+                              (surface.get_width(), surface.get_height())))
+
+    def unchanged_bounds(self, widget, expected):
+        actual = yield from self.painted_bounds(widget)
+        assert actual == expected, (widget.get_css_classes(), expected, actual)
 
     def exercise(self):
         self.focus_window()
@@ -135,27 +182,56 @@ class ExamWindow(JourneyWindow):
         content = self.recorded_practice_button.get_popover().get_child()
         control = content.get_first_child().get_next_sibling()
         assert control.get_label() == "Экзамен по записи"
-        yield from self.activate_button(control)
-        for _ in range(60):
-            if self.lab and self.lab.active and not self.lab.state["paused"]:
-                break
-            yield
-        lab = self.lab
-        assert lab.active and lab.state["routeKind"] == "recorded-loop" and lab.state["examMode"]
-        assert lab.stage.get_mapped() and not lab.exam_sheet.get_mapped()
-        assert lab.desktop.scene["examMode"] and not lab.state["task"]["keys"]
-        assert not any(control.get_mapped() for control in (lab.guide_scroll, lab.settings_menu, lab.hint_button, lab.gesture))
-        assert lab.task.get_tooltip_text() is None
-        self.capture_widget_png(out / "exam-recorded.png")
-        layout = self.vertical_bounds(lab.stage)
-        for _ in range(3):
-            yield from self.chord("F1")
-        assert lab.state["examHintsUsed"] == 1 and lab.gesture.get_mapped()
-        assert self.vertical_bounds(lab.stage) == layout
-        yield from self.chord("Ctrl+K")
-        yield from self.chord("Ctrl+O")
-        assert lab.state["solved"] == 1 and not lab.gesture.get_mapped()
-        assert self.vertical_bounds(lab.stage) == layout
+        # Delay polling deliberately: a slow poll must not shrink the footer
+        # and enlarge the stage after their first actual rendered frame.
+        poll = LabPage.tick
+        with patch.object(LabPage, "tick", lambda _lab: None):
+            yield from self.activate_button(control)
+            yield from self.await_ui(lambda: self.lab and self.lab.active and not self.lab.state["paused"],
+                                     "recorded exam did not start")
+            lab = self.lab
+            assert lab.state["routeKind"] == "recorded-loop" and lab.state["examMode"]
+            assert lab.stage.get_mapped() and not lab.exam_sheet.get_mapped()
+            assert lab.desktop.scene["examMode"] and not lab.state["task"]["keys"]
+            assert not any(control.get_mapped() for control in (lab.guide_scroll, lab.settings_menu, lab.hint_button, lab.gesture))
+            assert lab.task.get_tooltip_text() is None
+            original_size = self.window.get_width(), self.window.get_height()
+            layout = yield from self.painted_bounds(lab.stage)
+            footer = self.vertical_bounds(lab.footer)
+            self.capture_widget_png(out / "exam-recorded.png")
+            poll(lab)
+            yield from self.unchanged_bounds(lab.stage, layout)
+            assert self.vertical_bounds(lab.footer) == footer
+
+            # Native resize must select the right metrics without waiting for
+            # an engine poll, and polling must preserve that allocated scene.
+            yield from self.resize_window(original_size[0], 700)
+            tall_layout = yield from self.painted_bounds(lab.stage)
+            assert not lab.has_css_class("compact-height")
+            assert self.vertical_bounds(lab.footer)[1] > footer[1]
+            poll(lab)
+            yield from self.unchanged_bounds(lab.stage, tall_layout)
+            for height in (680, 681):
+                yield from self.resize_window(original_size[0], height)
+                boundary_layout = yield from self.painted_bounds(lab.stage)
+                assert lab.has_css_class("compact-height") == (height <= 680)
+                poll(lab)
+                yield from self.unchanged_bounds(lab.stage, boundary_layout)
+            yield from self.resize_window(*original_size)
+            yield from self.unchanged_bounds(lab.stage, layout)
+            assert self.vertical_bounds(lab.footer) == footer
+            for _ in range(3):
+                yield from self.chord("F1")
+            assert lab.state["examHintsUsed"] == 1 and lab.gesture.get_mapped()
+            yield from self.unchanged_bounds(lab.stage, layout)
+            assert self.vertical_bounds(lab.footer) == footer
+            self.capture_widget_png(out / "exam-recorded-hint.png")
+            yield from self.chord("Ctrl+K")
+            yield from self.chord("Ctrl+O")
+            assert lab.state["solved"] == 1 and not lab.gesture.get_mapped()
+            yield from self.unchanged_bounds(lab.stage, layout)
+            assert self.vertical_bounds(lab.footer) == footer
+            print("PASS rendered Live scene/footer stable before polling, after resizing, with hint and after answer", flush=True)
         self.return_live_catalog()
 
         self.focus_window()
