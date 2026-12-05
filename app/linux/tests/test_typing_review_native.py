@@ -47,11 +47,17 @@ class ReviewWindow(TypingCycles):
         assert any(item["key"] == "s" and item["medianMs"] >= 450
                    for item in self.state["slowKeys"]), self.state["slowKeys"]
         assert "Текущая клавиша · s" in (self.typing_counter.get_tooltip_text() or ""), self.typing_counter.get_tooltip_text()
-        # Real individual XTest presses, not a paste. The driver understands only lowercase US words.
-        if self.state["progressDone"] < total - 1:
-            yield from self.type_words(total - self.state["progressDone"] - 1)
-        final_char = self.state["after"][0]
-        yield from self.chord("Space" if final_char == " " else final_char.upper())
+        # Keep the slow key slow in the final rolling window as well. On fast
+        # CI machines, a long clean tail can correctly remove an early weakness.
+        if self.state["progressDone"] < total - 180:
+            yield from self.type_words(total - self.state["progressDone"] - 180)
+        while self.workout == "typing":
+            c = self.state["after"][0]
+            if c == "s":
+                deadline = time.monotonic() + .52
+                while time.monotonic() < deadline:
+                    yield
+            yield from self.chord("Space" if c == " " else c.upper())
         for _ in range(80):
             if self.result_kind == "typing":
                 break
