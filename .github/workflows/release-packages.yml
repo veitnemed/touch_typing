@@ -34,6 +34,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch' && hashFiles('app/docs/releases/v2.6.1.md') != ''
+        with:
+          ref: ${{ github.sha }}
+          path: verifier
+          sparse-checkout: |
+            app/linux/tests
+            app/qa/fixtures
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         if: hashFiles('app/linux/tests/AppUpdateTests.csproj') != ''
         with:
@@ -79,7 +88,11 @@ jobs:
           fi
           PYTHONPATH=app/linux:app/linux/tests python3 -m unittest -q "${suites[@]}"
           [[ -f app/linux/tests/test_live_retry_step.py ]] || exit 0
-          export PYTHONPATH="$(dirname "$entry"):$PWD/app/linux/tests" GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
+          native_tests="$PWD/app/linux/tests"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -f app/docs/releases/v2.6.1.md ]]; then
+            native_tests="$GITHUB_WORKSPACE/verifier/app/linux/tests"
+          fi
+          export PYTHONPATH="$(dirname "$entry"):$native_tests" GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none GSETTINGS_BACKEND=memory
           export TOUCH_TYPING_QA_OUTPUT="$RUNNER_TEMP/live-proof" TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/live-profile"
           export XDG_DATA_HOME="$RUNNER_TEMP/live-data" XDG_RUNTIME_DIR="$RUNNER_TEMP/live-runtime"
           mkdir -p -m 700 "$TOUCH_TYPING_QA_OUTPUT" "$TOUCH_TYPING_QA_DATA_ROOT" "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
@@ -91,25 +104,25 @@ jobs:
             dotnet run --no-build --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-linux-x64.tar.gz" "$version"
             NABIRASHKA_UPDATE_OFFLINE=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest -v test_app_update_gtk
           fi
-          timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_pause_focus_x11.py
-          if [[ -f app/linux/tests/test_practice_focus_x11.py ]]; then
+          timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_live_pause_focus_x11.py"
+          if [[ -f "$native_tests/test_practice_focus_x11.py" ]]; then
             for suite in test_practice_focus_x11 test_home_focus_x11 test_notebook_workbench_native test_live_transitions_native \
                 test_live_guide_layout_native test_menu_engine_recovery_x11 test_mode_options_native test_typing_error_pause_x11; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"
               mkdir -p "$profile/qa" "$profile/data" "$output"
               TOUCH_TYPING_QA_DATA_ROOT="$profile/qa" XDG_DATA_HOME="$profile/data" TOUCH_TYPING_QA_OUTPUT="$output" \
-                timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "app/linux/tests/$suite.py"
+                timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/$suite.py"
             done
           fi
           if [[ -f app/linux/tests/test_live_learning_cycle.py ]]; then
-            TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/coach-profile" timeout 120s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_live_coach_x11.py
+            TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/coach-profile" timeout 120s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_live_coach_x11.py"
           fi
           if [[ -f app/docs/releases/v2.2.4.md ]]; then
             export XDG_DATA_HOME="$RUNNER_TEMP/arcade-profile"
             result=0
-            timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_arcade_catalog_native.py || result=1
-            timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 app/linux/tests/test_typing_records_gtk.py || result=1
+            timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_arcade_catalog_native.py" || result=1
+            timeout 90s xvfb-run -a -s '-screen 0 1024x600x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_typing_records_gtk.py" || result=1
             exit "$result"
           fi
       - uses: actions/upload-artifact@v4

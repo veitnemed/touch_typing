@@ -3,6 +3,10 @@
 import ctypes as C
 import time
 
+import gi
+
+gi.require_version("Graphene", "1.0")
+gi.require_version("Gtk", "4.0")
 from gi.repository import Graphene, Gtk
 from test_preview2_native import QA, codes
 from test_typing_mixed_native import ptr, x, xt
@@ -17,24 +21,47 @@ class PracticeFocusWindow(QA):
             yield
         assert condition(), message
 
-    @staticmethod
-    def click(widget):
-        assert widget.get_mapped()
-        native = widget.get_native()
-        center = Graphene.Point().init(widget.get_width() / 2, widget.get_height() / 2)
-        okay, point = widget.compute_point(native, center)
-        assert okay
-        sx, sy = native.get_surface_transform()
-        root_x, root_y, child = C.c_int(), C.c_int(), C.c_ulong()
-        assert x.XTranslateCoordinates(ptr, native.get_surface().get_xid(), x.XDefaultRootWindow(ptr),
-                                       round(point.x - sx), round(point.y - sy),
-                                       C.byref(root_x), C.byref(root_y), C.byref(child))
-        assert xt.XTestFakeMotionEvent(ptr, -1, root_x.value, root_y.value, 0)
-        assert xt.XTestFakeButtonEvent(ptr, 1, 1, 0)
-        assert xt.XTestFakeButtonEvent(ptr, 1, 0, 0)
-        x.XSync(ptr, False)
-        for _ in range(10):
-            yield
+    def click(self, widget):
+        label = widget.get_label() or widget.__gtype__.name
+        yield from self.wait_for(lambda: widget.get_mapped() and widget.get_width() > 0 and widget.get_height() > 0,
+                                 f"«{label}» has no mapped allocation")
+        # A newly started course can move its footer during the first layout
+        # passes, especially with a different GTK/CSD version. Send the actual
+        # XTest click only once GTK observed the pointer over the intended widget.
+        motion = Gtk.EventControllerMotion()
+        widget.add_controller(motion)
+        try:
+            known_position = None
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                native = widget.get_native()
+                center = Graphene.Point().init(widget.get_width() / 2, widget.get_height() / 2)
+                okay, point = widget.compute_point(native, center)
+                assert okay, f"«{label}» has no position in its GTK surface"
+                sx, sy = native.get_surface_transform()
+                surface = native.get_surface()
+                scale = surface.get_scale_factor()
+                root_x, root_y, child = C.c_int(), C.c_int(), C.c_ulong()
+                assert x.XTranslateCoordinates(ptr, surface.get_xid(), x.XDefaultRootWindow(ptr),
+                                               round((point.x - sx) * scale), round((point.y - sy) * scale),
+                                               C.byref(root_x), C.byref(root_y), C.byref(child))
+                position = root_x.value, root_y.value
+                if position == known_position and motion.contains_pointer():
+                    break
+                known_position = position
+                assert xt.XTestFakeMotionEvent(ptr, -1, *position, 0)
+                x.XSync(ptr, False)
+                for _ in range(4):
+                    yield
+            else:
+                raise AssertionError(f"X11 pointer did not enter «{label}» at {known_position}")
+            assert xt.XTestFakeButtonEvent(ptr, 1, 1, 0)
+            assert xt.XTestFakeButtonEvent(ptr, 1, 0, 0)
+            x.XSync(ptr, False)
+            for _ in range(10):
+                yield
+        finally:
+            widget.remove_controller(motion)
 
     def hold_escape(self):
         code = codes["Esc"]
@@ -46,7 +73,8 @@ class PracticeFocusWindow(QA):
             yield
         assert xt.XTestFakeKeyEvent(ptr, code, 0, 0)
         x.XFlush(ptr)
-        yield from self.wait_for(lambda: code not in self.physical_keyboard.down, "Escape did not release")
+        yield from self.wait_for(lambda: code not in self.physical_keyboard.down and code not in self.control_keycodes,
+                                 "Escape did not release")
         assert self.received.get((code, True), 0) > repeats_before + 1, "X11 sent no key repeat"
 
     def outside_window(self, paused):
@@ -66,7 +94,11 @@ class PracticeFocusWindow(QA):
         position = lambda: (lab.state["solved"], lab.state["errors"], lab.state["task"]["id"])
         baseline = position()
         yield from self.click(lab.settings_menu)
-        assert lab.settings_menu.get_popover().get_mapped() and not lab.state["paused"] and not lab.modal_layer.get_visible()
+        popup = lab.settings_menu.get_popover()
+        yield from self.wait_for(lambda: popup.get_mapped() or lab.state["paused"],
+                                 "Click over «Ещё» produced neither the menu nor a pause")
+        assert popup.get_mapped() and not lab.state["paused"] and not lab.modal_layer.get_visible(), (
+            "Click over «Ещё» must keep Live running", popup.get_mapped(), lab.state["paused"], lab.pause_notice)
         assert self.window.get_focus() is lab.aids["keys"]
         yield from self.chord("Shift+Tab")
         assert inside_widget(self.window.get_focus(), lab.settings_menu.get_popover()), (
@@ -86,12 +118,12 @@ class PracticeFocusWindow(QA):
 
         assert lab.settings_menu.grab_focus()
         yield from self.chord("Enter")
-        assert lab.settings_menu.get_popover().get_mapped()
+        yield from self.wait_for(popup.get_mapped, "Keyboard activation did not open «Ещё»")
         # A first outside click dismisses the popover. It does not activate Pause.
         yield from self.click(lab.pause)
         assert not lab.settings_menu.get_popover().get_mapped() and not lab.state["paused"]
         yield from self.click(lab.settings_menu)
-        assert lab.settings_menu.get_popover().get_mapped()
+        yield from self.wait_for(popup.get_mapped, "Second click did not open «Ещё»")
         yield from self.outside_window(lambda: lab.state["paused"])
         assert not lab.settings_menu.get_popover().get_mapped()
         yield from self.chord("Space")
