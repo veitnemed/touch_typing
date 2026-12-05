@@ -110,7 +110,7 @@ class ChromeSurfaceX11(CourseCards):
         assert files["app"]=="files" and files["entries"][files["item"]]["path"]==download
         assert lab.state["solved"]==1
         self.capture_widget_png(out/"09-download-revealed.png")
-        print(f"PASS native X11 ordinary Chrome {lab.desktop.get_width()}×{lab.desktop.get_height()}: menu in both themes, real Back/Forward, tabs, saved bookmarks, download and reveal; only physical Ctrl+L earned credit.",flush=True)
+        print(f"PASS native X11 ordinary Chrome {lab.desktop.get_width()}×{lab.desktop.get_height()}: dark application menu, real Back/Forward, tabs, saved bookmarks, download and reveal; only physical Ctrl+L earned credit.",flush=True)
 
 
 if __name__=="__main__":

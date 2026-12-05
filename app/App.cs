@@ -21,6 +21,15 @@ namespace TouchTypingStudio
             WindowsAppUpdates.AcceptHandoff();
             if (!WindowsAppUpdates.IsHandoff && !WindowsAppUpdates.IsolatedStartup(verify) && WindowsAppUpdates.ForwardInstalled(args)) return;
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            if (!SystemParameters.HighContrast)
+            {
+                var tip = new Style(typeof(ToolTip));
+                tip.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Brush("#221D2D")));
+                tip.Setters.Add(new Setter(Control.ForegroundProperty, Ui.Brush("#FAF7FF")));
+                tip.Setters.Add(new Setter(Control.BorderBrushProperty, Ui.Brush("#55475E")));
+                tip.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 5, 8, 5)));
+                app.Resources[typeof(ToolTip)] = tip;
+            }
             var store = new ProfileStore(verify);
             bool errorPending = false;
             app.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e)

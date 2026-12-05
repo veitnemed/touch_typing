@@ -91,7 +91,7 @@ class ControlsTest(LabWindowTest):
             lab.describe()
 
     def exercise(self):
-        assert PracticeLine.printable(" ", current=True) == " "
+        assert PracticeLine.printable(" ") == " "
         assert display_chord("Alt+F4", {"keyboardProfile": "matebook-d16", "fnMode": "hotkeys"}) == "Fn + Alt + F4"
         assert display_chord("F11", {"keyboardProfile": "matebook-d16", "fnMode": "functions"}) == "F11"
         bus = Gio.bus_get_sync(Gio.BusType.SESSION)
@@ -118,6 +118,10 @@ class ControlsTest(LabWindowTest):
                 for level in (0, 1, 2):
                     self.lab.level.set_selected(level)
                     assert self.lab.level.get_selected() == level
+            # Exercise the actual hardware controls instead of relying on the
+            # current default Fn order or a hidden keyboard's stale labels.
+            self.lab.keyboard_profile.set_selected(0)
+            self.lab.fn_mode.set_selected(1)
             self.lab.picker.set_selected(0)
             self.lab.level.set_selected(0)
             self.lab.mode.set_selected(0)
@@ -147,8 +151,17 @@ class ControlsTest(LabWindowTest):
             task = self.lab.state["task"]["id"]
             self.lab.start()
             assert self.lab.state["task"]["id"] == task
+            self.lab.aids["keys"].set_active(True)
+            for _ in range(8):
+                yield
+            assert self.lab.guide.board.get_mapped()
             assert self.lab.guide.board.cells["F11"][0].get_label() == "F11\nPrtSc"
-            assert not self.lab.guide.board.cells["Print"][0].get_visible()
+            assert "Print" not in self.lab.guide.board.cells
+            self.lab.fn_mode.set_selected(0)
+            for _ in range(8):
+                yield
+            assert self.lab.guide.board.cells["F11"][0].get_label() == "PrtSc\nF11"
+            assert "Print" not in self.lab.guide.board.cells
             original = self.lab.state
             trial = dict(original, feedback="error", lastKey="Print")
             self.lab.render(trial)
@@ -256,9 +269,14 @@ class ControlsTest(LabWindowTest):
             yield from self.click("Сохранить набор")
             assert self.set_id
             self.navigate("typing")
-            self.typing_pick.set_selected(1)
-            yield from self.click("Начать · F5")
-            assert self.workout == "typing"
+            self.mark("activate the visible English lesson card")
+            self.show_typing_section("free")
+            card = self.typing_rows["English"]
+            card.grab_focus()
+            assert card.activate()
+            for _ in range(40):
+                yield
+            assert self.workout == "typing" and self.state["mode"] == "English"
             self.hint_key("keys");yield
             self.hint_key("hands");yield
             self.window.close()

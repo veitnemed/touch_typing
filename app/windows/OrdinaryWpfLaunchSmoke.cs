@@ -134,9 +134,19 @@ internal static partial class LiveUiSmoke
                 header.R < 48 && header.G < 48 && header.B < 48, "the native client paints the " + (light ? "light" : "dark") + " header");
             if (hasLockedShell)
             {
-                var canvas = frame.GetPixel(frame.Width - 5, frame.Height / 2);
-                Check(light ? canvas.R > 220 && canvas.G > 220 && canvas.B > 220 : canvas.R < 48 && canvas.G < 48 && canvas.B < 48,
-                    "the lesson canvas has the required alphabet palette while the header stays dark");
+                // Sample the left canvas gutter at multiple heights. The right edge
+                // can contain a scroll thumb in either palette.
+                int samples = 0, matched = 0;
+                for (int y = frame.Height / 4; y < frame.Height * 3 / 4; y += 7)
+                    for (int x = 4; x <= 12; x += 2)
+                    {
+                        var canvas = frame.GetPixel(x, y);
+                        bool expected = light ? canvas.R > 220 && canvas.G > 220 && canvas.B > 220 :
+                            canvas.R < 48 && canvas.G < 48 && canvas.B < 48;
+                        if (expected) matched++;
+                        samples++;
+                    }
+                Check(matched > samples * .8, "the native lesson canvas paints its expected alphabet palette");
             }
             if (!desk) return;
             int colors = 0;

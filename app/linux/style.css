@@ -1872,8 +1872,9 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window.reference-light progressbar.arcade-meter.challenge-meter progress { background-color: #a26420; }
 
 .arcade-window .terminal-heading {
-  font: bold 30px "DejaVu Sans Mono", monospace;
+  font: bold 39px "DejaVu Sans Mono", monospace;
   color: #d3b6ff;
+  margin-bottom: 16px;
 }
 .arcade-window.reference-light .terminal-heading { color: #5e4586; }
 .arcade-window .reference-header menubutton.reference-brand > button {
