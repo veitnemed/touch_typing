@@ -80,20 +80,45 @@ class PaintWindow(NativeMixed):
                 assert stage.paint_field.serial == 0
                 yield from self.activate_button(self.finish_button)
                 assert self.workout is None
-            # A visual setting survives finishing, but the accumulated painting does not.
+            # A mixed lesson keeps the same painting across real RU → EN → RU input.
+            self.library = self.call("settings", typingPaint=True, typingVisualEffects=False)
+            yield from self.os_layout("RU")
             self.navigate("typing")
-            yield from self.activate_button(self.typing_catalog_tabs["EN"])
-            yield from self.activate_button(self.true_type_buttons["lesson:reading-en-words"])
-            yield from self.activate_button(self.typing_paint_toggle)
+            yield from self.activate_button(self.typing_catalog_tabs["free"])
+            self.typing_cycles.set_selected(5)
+            yield from self.activate_button(self.true_type_buttons["Bilingual"])
             stage = self.typing_arcade
-            yield from self.chord(self.state["key"])
-            assert stage.paint_field.serial == 1
+            assert stage.paint_enabled and not stage.enabled
+            surfaces = stage.paint_field.surfaces
+            visited = []
+            typed = 0
+            for _ in range(900):
+                language = self.typing_glyph_language(self.state)
+                if language and (not visited or visited[-1] != language):
+                    visited.append(language)
+                    self.screenshot("paint-mixed-" + "-".join(visited).lower())
+                if visited == ["RU", "EN", "RU"]:
+                    break
+                if self.layout != self.state["wantedLayout"]:
+                    yield from self.os_layout(self.state["wantedLayout"])
+                key = "+".join(filter(None, (self.state.get("modifier"), self.state["key"])))
+                yield from self.chord(key)
+                typed += 1
+                assert stage.paint_field.serial == typed
+                assert stage.paint_field.surfaces is surfaces
+                assert not stage.enabled
+            assert visited == ["RU", "EN", "RU"], visited
+            assert self.state["errors"] == 0
+            assert all(any(surface.get_data()) for surface in surfaces)
+            assert bytes(surfaces[0].get_data())[3::4] == bytes(surfaces[1].get_data())[3::4]
+            # Finishing clears both pictures without changing the saved switch.
             yield from self.chord("F10")
             assert self.workout is None and not stage.paint_enabled and stage.paint_field.serial == 0
+            assert all(not any(surface.get_data()) for surface in stage.paint_field.surfaces)
             assert self.library["typingPaint"]
             self.navigate("settings")
             assert self.library["typingPaint"]
-            print("PASS optional paint: real text strokes, both palettes, masked text, settling, pause, reduced motion and disable", flush=True)
+            print("PASS optional paint: real text strokes, both palettes, masked text, settling, pause, reduced motion, RU/EN continuity and independent settings", flush=True)
         finally:
             settings.set_property("gtk-enable-animations", old_motion)
 

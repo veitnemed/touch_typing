@@ -18,13 +18,15 @@ class PaintSettings(unittest.TestCase):
             with closing(Engine(verify=True)) as engine:
                 before = engine.call("library")
                 self.assertFalse(before["typingPaint"])
-                enabled = engine.call("settings", typingPaint=True)
+                enabled = engine.call("settings", typingPaint=True, typingVisualEffects=False)
                 self.assertTrue(enabled["typingPaint"])
                 self.assertFalse(enabled["showKeys"])
                 self.assertTrue(enabled["typingSounds"])
+                self.assertFalse(enabled["typingVisualEffects"])
                 self.assertTrue(engine.call("library")["typingPaint"])
             with closing(Engine(verify=True)) as engine:
                 self.assertTrue(engine.call("library")["typingPaint"])
+                self.assertFalse(engine.call("library")["typingVisualEffects"])
                 gate = profile.with_suffix(".xml.writing")
                 gate.mkdir()
                 try:

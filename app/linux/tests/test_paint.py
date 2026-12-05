@@ -12,15 +12,15 @@ class PaintTests(unittest.TestCase):
         field.set_light(light)
         return field
 
-    def test_long_session_uses_one_fixed_raster_and_seven_live_marks(self):
+    def test_long_session_uses_fixed_rasters_and_seven_live_marks(self):
         field = self.field()
-        surface, frame = field.surface, field.frame
+        surfaces, frame = field.surfaces, field.frame
         for i in range(5000):
             self.assertTrue(field.stroke(i * 5000))
             self.assertLessEqual(len(field.active), PaintField.ACTIVE_LIMIT)
-        self.assertIs(field.surface, surface)
+        self.assertIs(field.surfaces, surfaces)
         self.assertIs(field.frame, frame)
-        self.assertEqual(len(surface.get_data()) + len(frame.get_data()), 720 * 480 * 4 * 2)
+        self.assertEqual(sum(len(s.get_data()) for s in (*surfaces, frame)), 720 * 480 * 4 * 3)
         self.assertEqual(field.serial, 5000)
         self.assertGreater(len({(m.x, m.y, m.radius, m.angle, m.ink) for m in field.active}), 1)
 
@@ -39,16 +39,27 @@ class PaintTests(unittest.TestCase):
         self.assertFalse(field.active)
         self.assertTrue(any(field.surface.get_data()))
 
-    def test_reduced_motion_is_immediately_static_and_a_new_theme_is_clean(self):
+    def test_reduced_motion_is_static_and_both_palettes_keep_the_same_painting(self):
         field = self.field()
         field.stroke(1, moving=False)
         self.assertEqual((len(field.active), field.serial), (0, 1))
         first = bytes(field.surface.get_data())
         field.settle(10_000_000)
         self.assertEqual(bytes(field.surface.get_data()), first)
+        field.stroke(11_000_000)
+        wet = tuple(field.active)
         field.set_light(True)
+        day = bytes(field.surface.get_data())
+        self.assertEqual((field.serial, tuple(field.active)), (2, wet))
+        self.assertTrue(any(day))
+        self.assertNotEqual(first, day)
+        self.assertEqual(first[3::4], day[3::4], "Paint coverage must be identical across palettes")
+        field.set_light(False)
+        self.assertEqual(bytes(field.surface.get_data()), first)
+        self.assertEqual(tuple(field.active), wet)
+        field.reset()
         self.assertEqual(field.serial, 0)
-        self.assertFalse(any(field.surface.get_data()))
+        self.assertTrue(all(not any(s.get_data()) for s in field.surfaces))
 
     def test_text_protected_regions_are_identical_to_the_clean_background(self):
         for light in (False, True):

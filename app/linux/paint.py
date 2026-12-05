@@ -32,20 +32,21 @@ class PaintField:
         self.paused_at = None
         self.light = False
         self.serial = 0
-        self.surface = None
         self.reset()
 
     def reset(self):
         self.active.clear()
         self.paused_at = None
         self.serial = 0
-        self.surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.WIDTH, self.HEIGHT)
+        self.surfaces = tuple(cairo.ImageSurface(cairo.FORMAT_ARGB32, self.WIDTH, self.HEIGHT) for _ in range(2))
         self.frame = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.WIDTH, self.HEIGHT)
 
+    @property
+    def surface(self):
+        return self.surfaces[int(self.light)]
+
     def set_light(self, light):
-        if light != self.light:
-            self.light = light
-            self.reset()
+        self.light = bool(light)
 
     def set_paused(self, paused, now):
         if paused and self.paused_at is None:
@@ -83,22 +84,25 @@ class PaintField:
             self._bake(self.active.popleft())
 
     def _bake(self, mark):
-        ctx = cairo.Context(self.surface)
-        # The fixed raster keeps a long session bounded. New strokes gently lift
-        # old pigment, so a busy lesson cannot turn the page into a solid fill.
-        ctx.set_operator(cairo.OPERATOR_DEST_IN)
-        ctx.set_source_rgba(1, 1, 1, .965)
-        ctx.paint()
-        ctx.set_operator(cairo.OPERATOR_OVER)
-        self._mark(ctx, mark, 1)
+        # Both fixed rasters retain the same stroke geometry. A language switch
+        # chooses its palette without erasing any part of the current painting.
+        for light, surface in enumerate(self.surfaces):
+            ctx = cairo.Context(surface)
+            # New strokes gently lift old pigment, bounding contrast as well as memory.
+            ctx.set_operator(cairo.OPERATOR_DEST_IN)
+            ctx.set_source_rgba(1, 1, 1, .965)
+            ctx.paint()
+            ctx.set_operator(cairo.OPERATOR_OVER)
+            self._mark(ctx, mark, 1, bool(light))
 
-    def _mark(self, ctx, mark, progress):
+    def _mark(self, ctx, mark, progress, light=None):
         ctx.save()
         ctx.translate(mark.x * self.WIDTH, mark.y * self.HEIGHT + 9 * progress)
         ctx.rotate(mark.angle)
         scale = .42 + .58 * (1 - (1 - progress) ** 3)
         ctx.scale(scale, scale * .66)
-        palette = self.DAY if self.light else self.NIGHT
+        light = self.light if light is None else light
+        palette = self.DAY if light else self.NIGHT
         red, green, blue = palette[mark.ink]
         # Several translucent lobes merge into an irregular wet brush imprint.
         for i in range(5):
@@ -106,7 +110,7 @@ class PaintField:
             distance = mark.radius * (.16 + .07 * math.sin(mark.seed + i))
             radius = mark.radius * (.61 + .13 * math.cos(mark.seed + i * 2))
             ctx.arc(math.cos(angle) * distance, math.sin(angle) * distance, radius, 0, math.tau)
-            ctx.set_source_rgba(red, green, blue, (.065 if self.light else .085) * min(1, progress * 4))
+            ctx.set_source_rgba(red, green, blue, .075 * min(1, progress * 4))
             ctx.fill()
         ctx.restore()
 
