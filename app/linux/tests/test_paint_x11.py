@@ -57,7 +57,7 @@ class PaintWindow(NativeMixed):
                 self.screenshot("paint-" + language.lower() + "-wet")
                 assert any(stage.paint_field.surface.get_data())
                 assert any(stage.paint_field.frame.get_data())
-                yield from self.delay(1050)
+                yield from self.delay(1350)
                 assert not stage.paint_field.active
                 self.screenshot("paint-" + language.lower() + "-settled")
                 before = stage.paint_field.serial
@@ -70,8 +70,10 @@ class PaintWindow(NativeMixed):
                 assert not self.paused and stage.paint_field.paused_at is None
                 settings.set_property("gtk-enable-animations", False)
                 yield from self.chord(self.state["key"])
+                assert stage.paint_field.active, "Paint is individually enabled, even if desktop motion is off"
+                self.screenshot("paint-" + language.lower() + "-desktop-motion-off")
+                yield from self.delay(1400)
                 assert not stage.paint_field.active
-                self.screenshot("paint-" + language.lower() + "-reduced-motion")
                 # Disabling clears pigment immediately and persists the setting.
                 yield from self.click_card(self.typing_paint_toggle)
                 assert not self.library["typingPaint"] and not stage.paint_enabled
@@ -125,6 +127,7 @@ class PaintWindow(NativeMixed):
                 assert not stage.enabled
             assert visited == ["RU", "EN", "RU"], visited
             assert self.state["errors"] == 0
+            yield from self.delay(1400)
             assert all(any(surface.get_data()) for surface in surfaces)
             assert bytes(surfaces[0].get_data())[3::4] == bytes(surfaces[1].get_data())[3::4]
             # Finishing clears both pictures without changing the saved switch.
@@ -134,7 +137,7 @@ class PaintWindow(NativeMixed):
             assert self.library["typingPaint"]
             self.navigate("settings")
             assert self.library["typingPaint"]
-            print("PASS optional paint: real text strokes, both palettes, masked text, settling, pause, reduced motion, RU/EN continuity and independent settings", flush=True)
+            print("PASS optional paint: real strokes, both palettes, precise masks, settling, pause, desktop motion off, RU/EN continuity and settings", flush=True)
         finally:
             settings.set_property("gtk-enable-animations", old_motion)
 

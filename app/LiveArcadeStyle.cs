@@ -42,6 +42,11 @@ namespace TouchTypingStudio
         internal static Brush TrueTypeAccent(double fraction)
         { return SystemParameters.HighContrast ? SystemColors.HighlightBrush : TrueTypeColors[Phase(fraction)]; }
 
+        internal static Brush TypingAccent(double fraction)
+        { return TrueTypeAccent(fraction); }
+
+        internal static readonly Brush ErrorRed = LivePalette.Paint("#FF5F78", "#C91F45");
+
         internal static int Phase(double fraction)
         { return Math.Min(4, (int)(Math.Max(0, Math.Min(1, fraction)) * 5)); }
 
@@ -163,9 +168,10 @@ namespace TouchTypingStudio
         private int accepted, errors, phase, streak;
         private bool hasSnapshot, suppressed, pendingCorrection;
         internal bool TrueType { get; set; }
+        internal bool TypingPalette { get; set; }
         internal bool AlarmOnly { get; set; }
         private int alarmCount;
-        private Brush PhaseInk { get { return TrueType ? LiveArcadeStyle.TrueTypeAccent(phase / 5.0) : LiveArcadeStyle.PhaseBrush(phase); } }
+        private Brush PhaseInk { get { return TrueType || TypingPalette ? LiveArcadeStyle.TypingAccent(phase / 5.0) : LiveArcadeStyle.PhaseBrush(phase); } }
         internal bool BackdropField { get; set; }
         internal bool ComicChords { get; set; }
         private const int ComicFrameCount = 7, ComicFps = 24;
@@ -365,7 +371,7 @@ namespace TouchTypingStudio
                 dc.DrawImage(frames[index], new Rect(x, Math.Round(ActualHeight * .43 - size / 2), size, size));
                 return;
             }
-            Brush tint = PhaseInk;
+            Brush tint = burst.Kind == Pattern.Miss ? LiveArcadeStyle.ErrorRed : PhaseInk;
             if (BackdropField)
             {
                 DrawBackdropBurst(dc, burst, tint, time);
@@ -409,7 +415,7 @@ namespace TouchTypingStudio
         {
             bool accent = burst.Kind == Pattern.Milestone || burst.Kind == Pattern.ComicChord;
             bool miss = burst.Kind == Pattern.Miss;
-            var ink = miss ? LiveArcadeStyle.Rose : PhaseInk;
+            var ink = miss ? LiveArcadeStyle.ErrorRed : PhaseInk;
             double field = Math.Min(ActualWidth * (BackdropField ? .25 : .095), BackdropField ? 240 : 96);
             double speed = time * (2 - time);
             int count = accent ? 12 : 7;

@@ -104,6 +104,7 @@ class ExamWindow(JourneyWindow):
         assert "Ctrl" not in " ".join(labels(lab.exam_sheet))
         yield from self.wait_for_timer_tick()
         assert lab.state["waitingForInput"] and lab.state["seconds"] == 0
+        assert lab.exam_feedback.get_label() == "Отсчёт начнётся с первого верного действия"
         layout = self.vertical_bounds(lab.exam_goal)
         self.capture_widget_png(out / "exam-live.png")
         yield from self.chord("Esc")

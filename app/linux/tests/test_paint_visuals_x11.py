@@ -40,7 +40,7 @@ class PaintVisuals(PaintWindow):
             clean = Picture(clean_path)
             yield from self.chord(self.state['key'])
             birth = stage.paint_field.active[-1].born
-            for index, milliseconds in enumerate((70, 180, 370, 650, 1020)):
+            for index, milliseconds in enumerate((70, 180, 370, 780, 1370)):
                 while GLib.get_monotonic_time() < birth + milliseconds * 1000:
                     yield
                 self.screenshot('paint-266-' + language.lower() + '-frame-' + str(index))

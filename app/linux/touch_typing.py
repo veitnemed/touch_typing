@@ -21,6 +21,7 @@ gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango, PangoCairo
 
 import app_update
+from paint import typing_paint_action
 
 from platform_linux import (
     APP_ID, ROOT, Engine, EngineError, FINGERS, FocusedX11Keyboard, InputSources, MODIFIERS, PhysicalKeyboard,
@@ -2794,7 +2795,7 @@ class Studio(Gtk.Application):
         self.finish_button.set_visible(True)
         feedback = "" if self.paused else state["status"]
         if not feedback and not self.paused and not waiting and state.get("waitingForInput"):
-            feedback = "Отсчёт начнётся с первого правильного символа"
+            feedback = "Отсчёт начнётся с первого верного действия"
         self.feedback.set_label(feedback.replace("LSuper", "⊞").replace("RSuper", "⊞ прав.").replace("Super", "⊞"))
         self.feedback.set_visible(bool(feedback))
         self.feedback.remove_css_class("bad")
@@ -3581,10 +3582,13 @@ class Studio(Gtk.Application):
                             and not (self.state.get("trueType") and typed == "\b")):
                         return True
                     if typed and (typed in ("\n", "\t", "\b") or typed.isprintable()):
+                        previous_typing = self.state
                         state = self.call("typing-key", text=typed, layout=self.layout)
                         if state:
                             self.render_typing_state(state, pressed_key=key)
-                            self.typing_arcade.paint_stroke()
+                            paint_action = typing_paint_action(previous_typing, state, typed)
+                            if paint_action:
+                                self.typing_arcade.paint_stroke(paint_action)
                             if state["finished"]:
                                 self.stop(completed=True)
             return True
@@ -3938,6 +3942,7 @@ class Studio(Gtk.Application):
         self.typing_paint_toggle.connect("toggled", toggle_paint)
         self.typing_hints.append(self.typing_paint_toggle)
         self.typing_progress = self.lesson_progress()
+        self.typing_progress.add_css_class("typing-meter")
         self.typing_recovery_prompt = text("Введите нужный знак", "typing-recovery-prompt")
         self.typing_recovery_prompt.set_visible(False)
         self.off_board_miss = text("", "off-board-miss")
@@ -4412,6 +4417,7 @@ class Studio(Gtk.Application):
         self.typing_arcade.paint_guards = (self.typing_text, self.typing_actions, self.typing_hints,
                                            self.typing_tag, self.typing_layout_hint, self.typing_detail,
                                            self.typing_progress, self.guide.label)
+        self.typing_arcade.paint_avoid = (self.guide.board, *self.guide.hands.values())
         self.typing_miss_key = None
         self.typing_miss_until = 0
         self.typing_prep.set_visible(False)
@@ -6440,7 +6446,7 @@ class LabPage(Gtk.Box):
             self.exam_step.set_label(f'{title}   /   Экзамен   ·   {state["scenarioStep"]} из {total}')
             self.exam_goal.set_label(task.get("title", ""))
             feedback = {"error": "Ответ не засчитан", "good": "Предыдущее действие выполнено"}
-            initial = ("Отсчёт начнётся с первого правильного символа" if state.get("waitingForInput")
+            initial = ("Отсчёт начнётся с первого верного действия" if state.get("waitingForInput")
                        else "Выполните действие")
             self.exam_feedback.set_label(feedback.get(state.get("feedback"), initial))
             hint = state.get("examHintKeys") or state.get("examHintText")
@@ -6539,7 +6545,7 @@ class LabPage(Gtk.Box):
         self.timer.set_visible(bool(budget))
         self.timer.set_label(" · ".join(budget))
         self.timer.set_tooltip_text(
-            ("Отсчёт начнётся с первого правильного символа" if state.get("waitingForInput") else "Оставшееся активное время")
+            ("Отсчёт начнётся с первого верного действия" if state.get("waitingForInput") else "Оставшееся активное время")
             if state.get("timeLimit") and not state.get("finishingMission") else None)
         status = state.get("status", "") or (task.get("hint", "") if guided else "")
         if exam:

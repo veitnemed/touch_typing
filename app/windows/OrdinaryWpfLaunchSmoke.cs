@@ -343,12 +343,27 @@ internal static partial class LiveUiSmoke
         Check(Name("TypingCount") == initialCount && Find("TypingTape").Current.ItemStatus == "",
             "keyboard activation of paint does not enter a space or create an error");
         CaptureReferenceFrame("ordinary-wpf-paint-before");
+        char opening = Name("TypingTape")[0];
+        Send(Character(opening == 'x' ? 'q' : 'x'));
+        Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 1 "); },
+            "a wrong opening key creates the first red mark");
+        Check(Name("PracticeClock") == "00:00" && Name("TypingCount") == initialCount,
+            "the red opening error does not start the session clock or advance the lesson");
+        CaptureReferenceFrame("ordinary-wpf-paint-opening-error");
+        for (int correction = 0; correction < 10 && Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "); correction++)
+            Key("Backspace");
+        Check(!Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "),
+            "the opening error can be corrected before starting the lesson");
+        Invoke("TypingPaintToggle");
+        Invoke("TypingPaintToggle");
+        Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 0 "),
+            "switching Paint off clears the opening error before the normal paint proof");
         for (int i = 0; i < 24; i++) Send(Character(Name("TypingTape")[0]));
         Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 24 "); }, "each actual typed symbol leaves one paint mark");
         string status = Find("TypingPaintCanvas").Current.ItemStatus;
         int moving = int.Parse(Regex.Match(status, @"В движении: (\d+)").Groups[1].Value);
         Check(moving <= 7, "paint has a bounded number of moving marks");
-        Wait(1650);
+        Wait(2300);
         Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"), "all paint marks settle into a fixed background raster");
         CaptureReferenceFrame("ordinary-wpf-paint-settled");
         int motion;
@@ -358,7 +373,14 @@ internal static partial class LiveUiSmoke
             Check(SetAnimationPreference(SpiSetClientAreaAnimation, 0, IntPtr.Zero, 2), "the isolated paint check enables reduced motion");
             Send(Character(Name("TypingTape")[0]));
             Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 25 ") &&
-                Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"); }, "reduced motion keeps new paint as static marks");
+                !Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"); },
+                "explicitly enabled paint animates even with desktop client animations disabled");
+            CaptureReferenceFrame("ordinary-wpf-paint-system-motion-off-start");
+            Wait(500);
+            CaptureReferenceFrame("ordinary-wpf-paint-system-motion-off-growing");
+            Wait(1700);
+            Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"),
+                "the paint animation eventually settles with desktop client animations disabled");
         }
         finally { SetAnimationPreference(SpiSetClientAreaAnimation, 0, new IntPtr(motion), 2); }
         Key("Esc");
@@ -375,12 +397,37 @@ internal static partial class LiveUiSmoke
         Wait(750);
         CaptureReferenceFrame("ordinary-wpf-paint-error");
         Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 26 "), "paint accepts the typo independently of the ordinary effects setting");
+        Send(Character(expected == 'x' ? 'q' : 'x'));
+        Check(Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: 26 "),
+            "mistypes inside one pending True Type correction do not trigger another red paint alarm");
         Invoke("TypingPaintToggle");
         Until(delegate { return !Visible("TypingPaintCanvas") && Find("TypingPaintToggle").Current.ItemStatus == "Выключено"; },
             "disabling paint immediately clears its layer without losing the lesson");
         Check(Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "), "paint controls preserve pending corrections");
-        Key("Backspace");
+        for (int correction = 0; correction < 10 && Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "); correction++)
+            Key("Backspace");
+        Check(!Find("TypingTape").Current.ItemStatus.StartsWith("На исправление: "),
+            "all wrong symbols in the pending True Type fragment can be deleted");
         Send(Character(expected));
+        Invoke("TypingPaintToggle");
+        int untilSpace = 0;
+        for (; untilSpace < 65 && Name("TypingTape")[0] != ' '; untilSpace++)
+            Send(Character(Name("TypingTape")[0]));
+        Check(untilSpace < 65, "the English lesson reaches a real Space target");
+        int paintBeforeSpace = int.Parse(Regex.Match(Find("TypingPaintCanvas").Current.ItemStatus, @"Следов: (\d+)").Groups[1].Value);
+        CaptureReferenceFrame("ordinary-wpf-paint-space-before");
+        Send(Character(' '));
+        Until(delegate { return Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: " + (paintBeforeSpace + 1) + " ") &&
+            !Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"); },
+            "accepted Space starts an animated local clearing rather than a normal paint mark");
+        CaptureReferenceFrame("ordinary-wpf-paint-space-start");
+        Wait(400);
+        CaptureReferenceFrame("ordinary-wpf-paint-space-growing");
+        Wait(1150);
+        Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"),
+            "the Space clearing finishes and returns to a bounded settled raster");
+        CaptureReferenceFrame("ordinary-wpf-paint-space-settled");
+        Invoke("TypingPaintToggle");
         Invoke("PracticeStop");
         Until(delegate { return Visible("TypingCatalog-free"); }, "paint returns through the ordinary source catalog");
         Invoke("ReferenceNav-settings");
@@ -457,7 +504,7 @@ internal static partial class LiveUiSmoke
             Check(Find("TypingPaintCanvas").Current.ItemStatus == frozen, "pausing freezes wet paint without settling or discarding it");
             Key("Space");
             Until(delegate { return !Visible("PracticePauseTitle"); }, "wet paint resumes without another typing key");
-            Wait(1650);
+            Wait(2300);
             Check(Find("TypingPaintCanvas").Current.ItemStatus.EndsWith("В движении: 0"), "varied paint profiles settle smoothly");
             CaptureReferenceFrame("ordinary-wpf-paint-ru-silhouette");
             ResizeOwnedEditorClient(900, 600, true);

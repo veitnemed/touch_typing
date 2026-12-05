@@ -5,10 +5,24 @@ from dataclasses import replace
 import unittest
 import cairo
 
-from paint import PaintField
+from paint import PaintField, typing_paint_action
 
 
 class PaintTests(unittest.TestCase):
+    def test_only_accepted_transitions_create_paint_actions(self):
+        before = dict(errors=0, progressDone=0, trueType=False, trueTypeInput="")
+        state = lambda **changes: {**before, "correct": True, **changes}
+        self.assertIsNone(typing_paint_action(before, state(), "x"))
+        self.assertEqual(typing_paint_action(before, state(errors=1, correct=False), "x"), "error")
+        self.assertEqual(typing_paint_action(before, state(progressDone=1), "x"), "ink")
+        self.assertEqual(typing_paint_action(before, state(progressDone=1), " "), "erase")
+        self.assertEqual(typing_paint_action(before, state(errors=1, correct=False), " "), "error")
+        self.assertIsNone(typing_paint_action(before, state(progressDone=1), "\b"))
+        self.assertIsNone(typing_paint_action(before, state(progressDone=1, correct=False), "x"))
+        pending = {**before, "errors": 1, "trueType": True, "trueTypeInput": "x"}
+        self.assertIsNone(typing_paint_action(pending, {**pending, "errors": 2}, "y"))
+        self.assertEqual(typing_paint_action(pending, {**pending, "progressDone": 1, "correct": True}, "z"), "ink")
+
     @staticmethod
     def render(field, now):
         canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, field.WIDTH, field.HEIGHT)
@@ -43,7 +57,7 @@ class PaintTests(unittest.TestCase):
         field.set_paused(False, 30_000_000)
         field.settle(30_000_001)
         self.assertEqual(len(field.active), 1)
-        field.settle(31_000_000)
+        field.settle(31_300_000)
         self.assertFalse(field.active)
         self.assertTrue(any(field.surface.get_data()))
 
@@ -124,6 +138,86 @@ class PaintTests(unittest.TestCase):
             after = self.render(field, now)
             self.assertLessEqual(max(abs(a - b) for a, b in zip(before, after)), 2)
             self.assertEqual(len(field.active), field.ACTIVE_LIMIT)
+
+    @staticmethod
+    def red_pixels(frame):
+        return sum(red > green * 1.7 and red > blue * 1.4 and alpha > 16
+                   for blue, green, red, alpha in zip(frame[0::4], frame[1::4], frame[2::4], frame[3::4]))
+
+    def test_only_error_uses_red_pigment_in_both_themes(self):
+        for light in (False, True):
+            with self.subTest(light=light):
+                correct = self.field(light)
+                for i in range(4):
+                    correct.stroke(i * 2_000_000, kind="ink")
+                    self.assertEqual(self.red_pixels(self.render(correct, i * 2_000_000 + correct.SETTLE_US)), 0)
+                error = self.field(light)
+                error.stroke(0, kind="error")
+                self.assertGreater(self.red_pixels(self.render(error, error.SETTLE_US)), 100)
+
+    def test_space_sweeps_a_random_painted_patch_without_wiping_the_rest(self):
+        for light in (False, True):
+            with self.subTest(light=light):
+                field = self.field(light)
+                for i in range(45):
+                    field.stroke(i, moving=False)
+                # The last native frame is the visible, control-clipped field.
+                # Use it to target actual pigment instead of a random blank.
+                ctx = cairo.Context(field.frame)
+                field.draw(ctx, field.WIDTH, field.HEIGHT, 1_000_000)
+                before = self.render(field, 1_000_000)
+                self.assertTrue(field.stroke(2_000_000, kind="erase"))
+                self.assertEqual(field.active[0].kind, "erase")
+                self.assertEqual(self.render(field, 2_000_000), before)
+                middle = self.render(field, 2_000_000 + field.SETTLE_US // 2)
+                final = self.render(field, 2_000_000 + field.SETTLE_US)
+                opacity = lambda frame: sum(frame[3::4])
+                self.assertLess(opacity(final), opacity(before) - 2000)
+                self.assertLess(opacity(middle), opacity(before))
+                self.assertEqual(final[:4], before[:4], "far corners must remain untouched")
+                self.assertEqual(self.red_pixels(final), 0)
+                self.assertEqual(bytes(field.surfaces[0].get_data())[3::4],
+                                 bytes(field.surfaces[1].get_data())[3::4])
+
+    def test_wipe_clears_older_wet_paint_and_pauses_in_place(self):
+        field = self.field()
+        field.stroke(0, kind="error")
+        painted = self.render(field, field.SETTLE_US - 1)
+        field.frame.flush()
+        field.stroke(120_000, kind="erase")
+        self.assertEqual([mark.kind for mark in field.active], ["error", "erase"])
+        before = self.render(field, 300_000)
+        field.set_paused(True, 300_000)
+        self.assertEqual(self.render(field, 20_000_000), before)
+        field.set_paused(False, 20_000_000)
+        self.assertEqual(self.render(field, 20_000_000), before)
+        field.settle(22_000_000)
+        self.assertFalse(field.active)
+        self.assertLess(sum(field.surface.get_data()[3::4]), sum(painted[3::4]))
+
+    def test_sparse_settled_pigment_is_found_and_blank_space_has_a_brief_blue_edge(self):
+        field = self.field()
+        field.stroke(0, moving=False)
+        field.draw(cairo.Context(field.frame), field.WIDTH, field.HEIGHT, 1_000_000)
+        x, y = field._erase_center(())
+        pixels = field.frame.get_data()
+        self.assertGreater(pixels[int(y * field.HEIGHT) * field.frame.get_stride() +
+                                  int(x * field.WIDTH) * 4 + 3], 16)
+        blank = self.field()
+        blank.stroke(0, kind="erase")
+        self.assertEqual(self.render(blank, 0), bytes(len(blank.frame.get_data())))
+        visible = self.render(blank, blank.SETTLE_US // 2)
+        self.assertGreater(sum(visible[3::4]), 0, "Space remains visible on a clean canvas")
+        self.assertEqual(self.red_pixels(visible), 0)
+        self.assertFalse(any(self.render(blank, blank.SETTLE_US)), "The blue edge must not become permanent paint")
+
+    def test_narrow_visible_strip_has_a_valid_fallback_center(self):
+        field = self.field()
+        guard = ((0, 48, field.WIDTH, field.HEIGHT - 48),)
+        field.stroke(0, protected=guard)
+        mark = field.active[0]
+        self.assertTrue(field._allowed(mark.x * field.WIDTH, mark.y * field.HEIGHT, guard))
+        self.assertLess(mark.y * field.HEIGHT, 33)
 
 
 if __name__ == "__main__":

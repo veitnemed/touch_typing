@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -201,6 +202,17 @@ namespace TouchTypingStudio
             { TypingPaintCanvas.Paint(dc, Mark, Time, true); }
         }
 
+        private sealed class ClearingStrokeProof : FrameworkElement
+        {
+            internal double Time;
+            internal bool Light;
+            protected override void OnRender(DrawingContext dc)
+            {
+                TypingPaintCanvas.DrawClearing(dc, new TypingPaintCanvas.Clearing {
+                    X = 180, Y = 140, Radius = 80, Width = 1, Height = .8 }, Time, Light);
+            }
+        }
+
         private static void CheckPaintMotionProfiles(string directory)
         {
             var finalFrames = new List<byte[]>();
@@ -210,7 +222,7 @@ namespace TouchTypingStudio
                     Pigment = 1, Angle = 24, Travel = 25 };
                 for (int i = 0; i < mark.Lobes.Length; i++) mark.Lobes[i] = new Point(i * .12 - .24, (i % 3 - 1) * .18);
                 long previousAlpha = -1;
-                foreach (double time in new[] { 0d, .08, .3, 1d })
+                foreach (double time in new[] { 0d, .12, .32, .6, 1d })
                 {
                     var view = new PaintStrokeProof { Mark = mark, Time = time };
                     var pixels = DrawView(directory, "paint-motion-" + shape + "-" + time, view, new Size(360, 280), 96);
@@ -224,17 +236,91 @@ namespace TouchTypingStudio
             }
             if (finalFrames[0].SequenceEqual(finalFrames[1]) || finalFrames[1].SequenceEqual(finalFrames[2]))
                 throw new InvalidOperationException("Paint must provide visibly different bloom, brush and pooling profiles.");
+
+            var error = new TypingPaintCanvas.Mark { X = 180, Y = 140, Radius = 48, Shape = 0,
+                Error = true, Angle = 24, Travel = 25 };
+            for (int i = 0; i < error.Lobes.Length; i++) error.Lobes[i] = new Point(i * .12 - .24, (i % 3 - 1) * .18);
+            byte[] wrong = DrawView(directory, "paint-motion-error", new PaintStrokeProof { Mark = error, Time = 1 },
+                new Size(360, 280), 96);
+            int redError = 0;
+            foreach (var correct in finalFrames)
+            {
+                int redCorrect = 0;
+                for (int i = 0; i < correct.Length; i += 4)
+                    if (correct[i + 3] > 4 && correct[i + 2] > correct[i + 1] * 1.5 &&
+                        correct[i + 2] > correct[i] * 1.5) redCorrect++;
+                if (redCorrect != 0) throw new InvalidOperationException("A correct paint mark must never use the error red.");
+            }
+            for (int i = 0; i < wrong.Length; i += 4)
+                if (wrong[i + 3] > 4 && wrong[i + 2] > wrong[i + 1] * 1.5 &&
+                    wrong[i + 2] > wrong[i] * 1.5) redError++;
+            if (redError < 100) throw new InvalidOperationException("A typing error must produce a visible red paint mark.");
+
+            foreach (bool light in new[] { false, true })
+            {
+                byte[] opening = DrawView(directory, "paint-space-empty-start-" + light,
+                    new ClearingStrokeProof { Time = 0, Light = light }, new Size(360, 280), 96);
+                byte[] sweep = DrawView(directory, "paint-space-empty-mid-" + light,
+                    new ClearingStrokeProof { Time = .5, Light = light }, new Size(360, 280), 96);
+                int teal = 0, red = 0;
+                for (int i = 0; i < sweep.Length; i += 4)
+                {
+                    if (sweep[i + 3] < 4) continue;
+                    if (sweep[i + 1] > sweep[i + 2] * 1.4 && sweep[i + 1] > sweep[i] * .95) teal++;
+                    if (sweep[i + 2] > sweep[i + 1] * 1.5 && sweep[i + 2] > sweep[i] * 1.5) red++;
+                }
+                if (opening.Any(value => value != 0) || teal < 100 || red != 0)
+                    throw new InvalidOperationException("Space needs a soft non-red cleaning sweep even on an empty canvas.");
+            }
         }
 
         private static void CheckPaintCanvas(string directory)
         {
             foreach (bool light in new[] { false, true })
             {
+                var sequence = new TypingPaintCanvas();
+                sequence.Configure(true, light, false);
+                sequence.StampAt(360, 240, TypingPaintCanvas.Gesture.Correct, false);
+                var first = DrawView(directory, "paint-space-old-" + light, sequence, new Size(720, 480), 96);
+                int centerOffset = (240 * 720 + 360) * 4 + 3;
+                if (first[centerOffset] < 8) throw new InvalidOperationException("The paint setup must cover the eraser center.");
+                sequence.StampAt(360, 240, TypingPaintCanvas.Gesture.Space, true);
+                sequence.EraseMask(400); // JIT and image-source warmup stay outside the frame budget.
+                var maskTime = Stopwatch.StartNew();
+                for (int frame = 0; frame < 25; frame++) sequence.EraseMask(400 + frame * 20);
+                maskTime.Stop();
+                if (maskTime.ElapsedMilliseconds > 600)
+                    throw new InvalidOperationException("The animated Space mask exceeds a smooth-frame budget over repeated redraws.");
+                sequence.StampAt(360, 240, TypingPaintCanvas.Gesture.Correct, false);
+                sequence.SettleFinished(5000);
+                var paintedAfterSpace = DrawView(directory, "paint-space-new-" + light, sequence, new Size(720, 480), 96);
+                if (paintedAfterSpace[centerOffset] < 8)
+                    throw new InvalidOperationException("A fresh correct mark after Space must survive the older clearing animation.");
+
+                var narrow = new TypingPaintCanvas();
+                narrow.Configure(true, light, false);
+                narrow.Measure(new Size(720, 480));
+                narrow.Arrange(new Rect(0, 0, 720, 480));
+                narrow.Exclude(new[] { new Rect(0, 0, 590, 480) });
+                narrow.Stamp(false);
+                var narrowFrame = DrawView(directory, "paint-narrow-margin-" + light, narrow, new Size(720, 480), 96);
+                int narrowVisible = 0;
+                for (int y = 0; y < 480; y++)
+                    for (int x = 0; x < 720; x++)
+                    {
+                        int alpha = narrowFrame[(y * 720 + x) * 4 + 3];
+                        if (x < 590 && alpha > 0) throw new InvalidOperationException("Paint crossed a protected control region.");
+                        if (x >= 590 && alpha > 0) narrowVisible++;
+                    }
+                if (narrowVisible < 50)
+                    throw new InvalidOperationException("A paint mark must still appear in the visible margin of a crowded lesson.");
+
                 var paint = new TypingPaintCanvas();
                 paint.Configure(true, light, false);
                 paint.Exclude(new[] { new Rect(180, 90, 360, 140), new Rect(200, 100, 300, 80),
                     new Rect(200, 100, 300, 80), new Rect(480, 160, 180, 100) });
                 for (int i = 0; i < 40; i++) paint.Stamp(false);
+                paint.StampAt(360, 240, TypingPaintCanvas.Gesture.Correct, false);
                 var image = DrawView(directory, "paint-masked-" + light, paint, new Size(720, 480), 96);
                 int visible = 0;
                 for (int y = 0; y < 480; y++)
@@ -248,17 +334,30 @@ namespace TouchTypingStudio
                     }
                 if (visible < 500) throw new InvalidOperationException("Paint stamps must leave a visible background in both themes.");
                 string status = System.Windows.Automation.AutomationProperties.GetItemStatus(paint);
-                if (!status.StartsWith("Следов: 40 ") || int.Parse(status.Substring(status.LastIndexOf(' ') + 1)) > 7)
+                if (!status.StartsWith("Следов: 41 ") || int.Parse(status.Substring(status.LastIndexOf(' ') + 1)) > 7)
                     throw new InvalidOperationException("Paint must bound its live marks while retaining accumulated strokes.");
                 paint.Configure(true, !light, false);
                 var switched = DrawView(directory, "paint-theme-switched-" + light, paint, new Size(720, 480), 96);
-                if (!System.Windows.Automation.AutomationProperties.GetItemStatus(paint).StartsWith("Следов: 40 ") ||
+                if (!System.Windows.Automation.AutomationProperties.GetItemStatus(paint).StartsWith("Следов: 41 ") ||
                     !switched.Any(value => value != 0) || image.SequenceEqual(switched))
                     throw new InvalidOperationException("Changing alphabets must preserve existing paint positions and use the new palette.");
                 paint.Configure(true, light, false);
                 var restored = DrawView(directory, "paint-theme-restored-" + light, paint, new Size(720, 480), 96);
                 if (!image.SequenceEqual(restored))
                     throw new InvalidOperationException("Returning to the original alphabet must recover the same accumulated canvas.");
+                paint.EraseAt(360, 240, false);
+                var clearedPatch = DrawView(directory, "paint-space-cleaned-" + light, paint, new Size(720, 480), 96);
+                long beforeInk = 0, afterInk = 0;
+                for (int i = 3; i < image.Length; i += 4)
+                { beforeInk += image[i]; afterInk += clearedPatch[i]; }
+                if (afterInk >= beforeInk - 500)
+                    throw new InvalidOperationException("An accepted Space must erase a local patch of accumulated paint.");
+                paint.Configure(true, !light, false);
+                var otherTheme = DrawView(directory, "paint-space-other-theme-" + light, paint, new Size(720, 480), 96);
+                paint.Configure(true, light, false);
+                var erasedRestored = DrawView(directory, "paint-space-restored-" + light, paint, new Size(720, 480), 96);
+                if (!clearedPatch.SequenceEqual(erasedRestored) || otherTheme.SequenceEqual(erasedRestored))
+                    throw new InvalidOperationException("The Space clearing must survive alphabet and theme changes at the same coordinates.");
                 paint.Configure(false, light, false);
                 var empty = DrawView(directory, "paint-cleared-" + light, paint, new Size(720, 480), 96);
                 if (empty.Any(value => value != 0)) throw new InvalidOperationException("Disabling paint must clear the old raster and all live marks.");

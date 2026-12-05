@@ -179,11 +179,15 @@ class LabWindowTest(Studio):
                 return
             if '--daily-use' in sys.argv:
                 def switch_preview(frame):
-                    event('LAlt', True); yield
-                    event('Tab', True); yield
-                    event('Tab', False); yield
+                    # Tab is typed with the left hand, so the training chord
+                    # expects the opposite Alt. Resolve the physical side just
+                    # like ordinary native chords, but hold it for the preview.
+                    modifier, trigger = practice_keys(self, 'Alt+Tab')
+                    event(modifier, True); yield
+                    event(trigger, True); yield
+                    event(trigger, False); yield
                     yield from frame('gnome-04a-switcher')
-                    event('LAlt', False)
+                    event(modifier, False)
                     for _ in range(10):
                         yield
                 yield from self.exercise_daily_use(chord, capture_png, Path(os.environ['TOUCH_TYPING_QA_OUTPUT']),
@@ -770,17 +774,27 @@ class LabWindowTest(Studio):
         yield from frame('search-04-saved')
 
         yield from start('code', 0, 'code-line-edit')
-        original = "import numpy as np\ndef ifft(x): return x\nprint('next')"
-        commented = "import numpy as np\n# def ifft(x): return x\nprint('next')"
-        deleted = "import numpy as np\nprint('next')"
+        # The GUI starts in the current task-list workspace; older profiles may
+        # still open the legacy scientific workspace for this same route.
+        original = window('code')['body']
+        assert original in (
+            "from tasks import add_task\ndef count_tasks(tasks): return len(tasks)\nprint('next')",
+            "import numpy as np\ndef ifft(x): return x\nprint('next')"), original
+        first, middle, last = original.splitlines()
+        commented = first + "\n# " + middle + "\n" + last
+        deleted = first + "\n" + last
+        start_of_line = len(first) + 1
+        end_of_line = start_of_line + len(middle) + 1
         def check_line(body, anchor, cursor):
             view = window('code')
             assert (view['body'], view['bodyAnchor'], view['bodyCursor']) == (body, anchor, cursor), view
-        check_line(original, 19, 19)
+        check_line(original, start_of_line, start_of_line)
         for gesture, body, anchor, caret in (
-            ('Ctrl+L', original, 19, 41), ('Ctrl+/', commented, 19, 43),
-            ('Ctrl+Z', original, 19, 41), ('Ctrl+Shift+K', deleted, 19, 19),
-            ('Ctrl+Z', original, 19, 41),
+            ('Ctrl+L', original, start_of_line, end_of_line),
+            ('Ctrl+/', commented, start_of_line, end_of_line + 2),
+            ('Ctrl+Z', original, start_of_line, end_of_line),
+            ('Ctrl+Shift+K', deleted, start_of_line, start_of_line),
+            ('Ctrl+Z', original, start_of_line, end_of_line),
         ):
             yield from chord(gesture)
             check_line(body, anchor, caret)
@@ -865,7 +879,9 @@ class LabWindowTest(Studio):
             yield from switch_preview(frame)
         else:
             yield from chord('Alt+Tab')
-        assert window('code')['state'] == 'right' and window('code')['active']
+        assert window('code')['state'] == 'right' and window('code')['active'], (
+            window('code')['state'], window('code')['active'], window('code')['restoreState'],
+            self.lab.state['task'], self.lab.state['status'])
         assert position() == origin, (position(), origin)
         yield from frame('gnome-05-restored')
         for key in 'GNOME':
@@ -974,7 +990,7 @@ class LabWindowTest(Studio):
             self.navigate("lab")
             for _ in range(8):
                 yield
-        for page in ("typing", "editor", "history"):
+        for page in ("shortcut-presets", "shortcuts", "typing", "editor", "settings"):
             self.navigate(page)
             for _ in range(10):
                 yield

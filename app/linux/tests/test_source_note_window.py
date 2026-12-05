@@ -14,13 +14,12 @@ from gi.repository import Gio, GLib
 from test_lab_window import LabWindowTest
 
 MISSION = 'workday-source-note'
-SOURCE = 'https://practice.local/spectrum'
+SOURCE = 'https://practice.local/task-list/guide'
 TARGET = '/home/student/project/notes.txt'
-ORIGINAL = 'spectrum\nsignal\nvector\nsignal\n'
-NOTE = ('Спектр сигнала\n'
-        'Прямое преобразование возвращает комплексный спектр.\n'
-        'Центрированный спектр позволяет сопоставить частоты.\n'
-        'Материалы и отчёт доступны ниже.')
+ORIGINAL = 'add\nfind\nsave\nfind\n'
+NOTE = ('Как вести список задач\n'
+        'Добавьте задачу с названием. Найдите её по названию и отметьте выполненной.\n'
+        'Сохраните список задач в JSON. Материалы и отчёт доступны ниже.')
 
 
 class SourceNoteWindow(LabWindowTest):
@@ -151,7 +150,8 @@ class SourceNoteWindow(LabWindowTest):
             elif task['id'] == 'command/cat notes.txt':
                 assert active(after).get('app') == 'terminal'
                 assert after['scene']['terminal']['lastSuccess']
-                assert after['scene']['terminal']['output'][-4:] == NOTE.splitlines()
+                lines = NOTE.splitlines()
+                assert after['scene']['terminal']['output'][-len(lines):] == lines
                 assert saved(after) == NOTE
                 seen.append('readback')
         assert lab.result and lab.state['finished'] and lab.state['saved'], lab.state

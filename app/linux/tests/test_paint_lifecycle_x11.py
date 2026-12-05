@@ -101,7 +101,7 @@ class PaintLifecycle(unittest.TestCase):
         pump(160)  # The intentionally soft entrance may initially quantize to transparent pixels.
         self.assertTrue(self.field_picture() != frozen, "Resumed pigment must change visibly")
         self.assertEqual(self.stage.paint_field.serial, 1)
-        pump(900)
+        pump(1300)
         self.assertFalse(self.stage.paint_field.active)
         self.assertEqual(self.stage.tick_id, 0)
         self.assertTrue(any(self.stage.paint_field.surface.get_data()))
@@ -200,29 +200,27 @@ class PaintLifecycle(unittest.TestCase):
                 self.assertIs(field.surfaces, surfaces)
                 self.assertEqual(field.serial, 80)
 
-    def test_reduced_motion_is_static_and_reenabling_motion_restores_frames(self):
+    def test_opted_in_paint_keeps_animating_when_desktop_disables_other_motion(self):
         self.settings.set_property("gtk-enable-animations", False)
         self.stage.paint_stroke()
-        pump(70)
-        self.assertFalse(self.stage.paint_field.active)
-        self.assertEqual(self.stage.tick_id, 0)
-        static = self.field_picture()
+        self.assertEqual(len(self.stage.paint_field.active), 1)
         frames = self.stage.snapshots
-        pump(140)
-        self.assertEqual(self.stage.snapshots, frames)
-        self.assertTrue(self.field_picture() == static, "Reduced motion must leave a static imprint")
+        self.assert_native_frames(frames)
+        early = self.field_picture()
+        pump(180)
+        self.assertNotEqual(self.field_picture(), early,
+                            "The enabled Paint effect must visibly develop under this desktop setting")
         self.settings.set_property("gtk-enable-animations", True)
         self.stage.paint_stroke()
         frames = self.stage.snapshots
         self.assert_native_frames(frames)
-        self.assertEqual(len(self.stage.paint_field.active), 1)
         self.settings.set_property("gtk-enable-animations", False)
-        pump(80)
+        pump(1300)
         self.assertFalse(self.stage.paint_field.active)
         self.assertEqual(self.stage.tick_id, 0)
         static = self.field_picture()
         pump(100)
-        self.assertTrue(self.field_picture() == static, "Stopping motion must leave a static imprint")
+        self.assertEqual(self.field_picture(), static, "Finished paint must remain stable")
 
 
 if __name__ == "__main__":

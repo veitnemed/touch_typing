@@ -1143,9 +1143,10 @@ namespace TouchTypingStudio
                 timeLimit > 0 ? (double)state.I("seconds") / timeLimit : (done % 40) / 40.0;
             int mistakes = hotkeys ? state.D("score").I("count") - state.D("score").I("correct") : state.I("errors");
             bool trueType = !hotkeys && state.B("trueType");
-            var accent = trueType ? LiveArcadeStyle.TrueTypeAccent(fraction) : LiveArcadeStyle.Accent(fraction);
+            var accent = hotkeys ? LiveArcadeStyle.Accent(fraction) : LiveArcadeStyle.TypingAccent(fraction);
             if (!hotkeys) tape.Accent = accent;
             practicePulse.TrueType = trueType;
+            practicePulse.TypingPalette = !hotkeys;
             UpdateTypingEffectAudio(done, mistakes, paused);
             bool suppressEffects = paused || !TypingVisualEffectsEnabled;
             bool hit = practicePulse.Refresh(done, mistakes, fraction, command, suppressEffects);
@@ -1209,7 +1210,7 @@ namespace TouchTypingStudio
             RefreshTypingPaint();
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshTypingPaint));
             LiveArcadeStyle.ApplyProgress(lessonProgress);
-            if (trueType) lessonProgress.Foreground = accent;
+            if (!hotkeys) lessonProgress.Foreground = accent;
         }
 
         private void PaintTyping()
@@ -1967,11 +1968,19 @@ namespace TouchTypingStudio
             bool correcting = value == "\b" && state.B("trueType");
             if (!correcting && (state.S("mode") == "Bilingual" || state.B("isExam")) &&
                 KnownNativeLessonLayout(KeyboardLayout(0)) == null) return;
+            int previousCount = state.I("count"), previousErrors = state.I("errors");
+            bool pendingTrueTypeError = state.B("trueType") && state.S("trueTypeInput").Length > 0;
             var answer = Request("typing-key", "text", value, "layout", CurrentLayout());
             if (answer.Exists)
             {
                 RenderState(answer);
-                if (typingPaint != null) typingPaint.Stamp();
+                if (typingPaint != null)
+                {
+                    if (answer.I("errors") > previousErrors && !pendingTrueTypeError)
+                        typingPaint.Stamp(TypingPaintCanvas.Gesture.Error);
+                    else if (answer.I("count") > previousCount) typingPaint.Stamp(
+                        value == " " ? TypingPaintCanvas.Gesture.Space : TypingPaintCanvas.Gesture.Correct);
+                }
             }
         }
 

@@ -1750,6 +1750,9 @@ window.arcade-window scrolledwindow.practice-content > viewport { background: tr
 .arcade-window.reference-light .arcade-meter.arcade-tone-2 progress { background-color: #856300; }
 .arcade-window.reference-light .arcade-meter.arcade-tone-3 progress { background-color: #16767f; }
 .arcade-window.reference-light .arcade-meter.arcade-tone-4 progress { background-color: #7046a8; }
+/* In typing, phase zero is an ordinary success color; crimson means error. */
+.arcade-window .arcade-meter.typing-meter:not(.true-type-meter).arcade-tone-0 progress { background-color: #70d6dd; }
+.arcade-window.reference-light .arcade-meter.typing-meter:not(.true-type-meter).arcade-tone-0 progress { background-color: #16767f; }
 window.arcade-window .lesson-page progressbar.arcade-meter.lesson-progress progress,
 window.arcade-window .reference-live progressbar.arcade-meter.reference-meter progress {
   background-image: repeating-linear-gradient(to right, transparent 0, transparent 10px, alpha(black,.28) 10px, alpha(black,.28) 12px);
