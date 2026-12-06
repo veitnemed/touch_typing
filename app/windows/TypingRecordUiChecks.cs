@@ -38,13 +38,13 @@ internal static class TypingRecordUiChecks
     private static void Assert(bool value, string why) { if (!value) throw new Exception(why); }
     private static void Own() { Assert(GetForegroundWindow() == window, "Trainer is not in foreground."); }
     private static void Key(byte vk, bool down) { Own(); keybd_event(vk, 0, down ? 0U : 2U, UIntPtr.Zero); }
-    private static void EnterCourse()
+    private static void EnterCourse(bool curatedPractice)
     {
         Key(0x12, true); Key(0x32, true); Key(0x32, false); Key(0x12, false); // Alt+2
         Until(delegate { return Find("TypingCatalog-free") != null; }, "practice tabs");
         var free = Find("TypingCatalog-free");
         ((InvokePattern)free.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-        Until(delegate { return Find("TypingRow-Russian") != null; }, "ordinary course row");
+        Until(delegate { return Find(curatedPractice ? "TypingRow-Bilingual" : "TypingRow-Russian") != null; }, "ordinary practice row");
     }
     private static bool ColorInCard(Bitmap image, int sx, int sy, AutomationElement element, Color expected)
     {
@@ -78,23 +78,24 @@ internal static class TypingRecordUiChecks
             SetForegroundWindow(window);
             Until(delegate { return window == GetForegroundWindow() && (Find("ReferenceNavigation") != null || Find("ReferenceNav-learn") != null); }, "active Live shell");
             TypingProofClient.Fit(trainer, window);
-            EnterCourse();
+            var fileVersion = FileVersionInfo.GetVersionInfo(args[0]);
+            var version = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
+            bool dedicatedShortcuts = version >= new Version(2, 7, 2), curatedPractice = version >= new Version(2, 7, 5);
+            EnterCourse(curatedPractice);
             // This seed is deliberately shared with GTK. The 4s English attempt lost
             // on accuracy; the 60s tied attempt lost on *active duration*.
             string[,] checks = {
                 {"Russian","89,99%","01:11","#39202B"}, {"English","98%","00:25","#142F28"},
                 {"WordsRU","98%","—","#142F28"}, {"WordsEN","97,49%","00:32","#142F28"},
                 {"Digits","97,5%","00:20","#142F28"}, {"TopRow","90%","00:40","#34271D"} };
-            var fileVersion = FileVersionInfo.GetVersionInfo(args[0]);
-            bool dedicatedShortcuts = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart)
-                .CompareTo(new Version(2, 7, 2)) >= 0;
             foreach (string retired in new[] { "Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys" })
                 Assert((Find("TypingRow-" + retired) == null) == dedicatedShortcuts, "versioned shortcut route: " + retired);
-            Until(delegate { var b = Find("TypingRow-English"); return b != null && b.Current.Name.Contains("00:25"); }, "paired record load");
+            if (!curatedPractice)
+                Until(delegate { var b = Find("TypingRow-English"); return b != null && b.Current.Name.Contains("00:25"); }, "paired record load");
             Thread.Sleep(300);
             Own();
             var frame = TypingProofClient.Visible(trainer, window);
-            using (var image = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppRgb))
+            if (!curatedPractice) using (var image = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppRgb))
             {
                 for (int i = 0; i < checks.GetLength(0); i++)
                 {
@@ -110,8 +111,9 @@ internal static class TypingRecordUiChecks
                     Assert(GetAncestor(WindowFromPoint(new Pt { X=(int)(box.Left + box.Width/2), Y=(int)(box.Top+box.Height/2) }),2) == window,
                         "Overlapped row " + mode);
                     var name = b.Current.Name;
-                    Assert(name.Contains("точность: " + checks[i,1] + ".") &&
-                                name.Contains("попытки: " + checks[i,2] + "."), name);
+                    bool time = checks[i,2] == "—" && version >= new Version(2, 7, 4) ? !name.Contains("Активное время") :
+                        name.Contains("попытки: " + checks[i,2] + ".");
+                    Assert(name.Contains("точность: " + checks[i,1] + ".") && time, name);
                     Assert(name.Contains("прежней версии") == (mode == "WordsRU"), name);
                     string surface = dedicatedShortcuts ? "#2B201C" : checks[i,3];
                     Assert(ColorInCard(image, frame.X, frame.Y, b, ColorTranslator.FromHtml(surface)),
@@ -149,6 +151,13 @@ internal static class TypingRecordUiChecks
                 Assert(Find(prefix + "28").Current.Name.Contains("Нет завершённых"), "New course lesson");
                 image.Save(Path.Combine(args[1], "course-lesson-records.png"), ImageFormat.Png);
                 const string readingPrefix = "lesson:reading-en-";
+                if (curatedPractice)
+                {
+                    Assert(Find("TypingGroup-reading") == null, "Course no longer displays the reading group.");
+                    ((InvokePattern)Find("TypingCatalog-free").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                    ((InvokePattern)Find("TypingPractice-EN").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                    Until(delegate { return Find("TypingRow-" + readingPrefix + "words") != null; }, "English authored reading in Practice");
+                }
                 var reading = Find("TypingRow-" + readingPrefix + "words");
                 Assert(reading != null && Find("TypingGroup-reading") != null, "Reading section must be its own group.");
                 reading.SetFocus();
@@ -175,8 +184,9 @@ internal static class TypingRecordUiChecks
                 image.Save(Path.Combine(args[1], "course-reading-panels.png"), ImageFormat.Png);
             }
             ((InvokePattern)Find("TypingCatalog-free").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-            Until(delegate { return Find("TypingRow-English") != null; }, "return to practice");
-            Find("TypingRow-English").SetFocus();
+            string start = curatedPractice ? "TypingRow-lesson:reading-en-words" : "TypingRow-English";
+            Until(delegate { return Find(start) != null; }, "return to practice");
+            Find(start).SetFocus();
             Key(0x0D,true); Key(0x0D,false);
             Until(delegate { return Find("TypingSessionBar") != null; }, "Enter starts the standard typing lesson");
             return 0;

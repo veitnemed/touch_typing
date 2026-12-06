@@ -18,8 +18,12 @@ class CodePracticeNative(NativeMixed):
         if self.typing_section != "free":
             assert self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")
-        assert self.typing_rows[mode].grab_focus()
-        yield from self.chord("Enter")
+        if mode in self.typing_rows:
+            assert self.typing_rows[mode].grab_focus()
+            yield from self.chord("Enter")
+        else:
+            self.typing_pick.set_selected(self.typing_indexes[mode])
+            yield from self.chord("F5")
         for _ in range(10):
             yield
         assert self.state["mode"] == mode and self.workout == "typing"
@@ -76,6 +80,7 @@ class CodePracticeNative(NativeMixed):
         top = int(pad)
         bottom = top + int(stride)
         muted = tuple(bytes.fromhex(view.PENDING[1:]))
+        partial = ()
         for pressed in ("DE", "F"):
             for key in pressed:
                 yield from self.chord(key)
@@ -85,9 +90,13 @@ class CodePracticeNative(NativeMixed):
             picture = Picture(out / ("viewport-" + name))
             assert any(pixel[:3] == accent for pixel in picture.region(x + 2, top, x + 2 * cell - 1, bottom))
             right = list(picture.region(x + int(2.35 * cell), top, x + int(2.9 * cell), bottom))
-            assert any(pixel[:3] == (muted if len(pressed) == 2 else accent) for pixel in right)
             if len(pressed) == 2:
-                assert all(pixel[:3] != accent for pixel in right)
+                partial = tuple(i for i, pixel in enumerate(right) if pixel[:3] == muted)
+                assert partial
+            else:
+                # The caret can share the accent inside this crop. Compare the
+                # same glyph pixels from before and after the final keystroke.
+                assert any(right[i][:3] == accent for i in partial)
 
     @staticmethod
     def code_chord(character):
@@ -219,7 +228,9 @@ class CodePracticeNative(NativeMixed):
               flush=True)
 
     def start_card_for_text(self):
-        assert self.typing_rows["WordsEN"].grab_focus()
+        assert self.practice_language_buttons["EN"].grab_focus()
+        yield from self.chord("Enter")
+        assert self.typing_rows["lesson:reading-en-words"].grab_focus()
         yield from self.chord("Enter")
         assert self.state["code"] is None and self.typing_tape_frame.get_mapped()
         assert not self.code_view.get_mapped() and self.typing_paint_toggle.get_mapped()

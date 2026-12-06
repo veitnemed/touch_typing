@@ -21,16 +21,22 @@ internal static class PracticeSetRotation
         lock (Recent) RememberCore(exercise, choice);
     }
 
-    internal static int Next(string exercise, int count, Random random, int previousLaunch = -1)
+    internal static int Next(string exercise, int count, Random random, int previousLaunch = -1, bool wholeRotation = false)
     {
         var choices = Enumerable.Range(0, count).ToArray();
         lock (Recent)
         {
             var recent = Recent.GetValueOrDefault(exercise);
             if (recent == null && previousLaunch >= 0) recent = [IndexId(previousLaunch)];
+            if (wholeRotation && recent?.Length >= count)
+            {
+                // Begin a new deck without replaying the last exercise at the seam.
+                Recent.Remove(exercise);
+                recent = [recent[0]];
+            }
             var fresh = PreferFresh(choices, IndexId, recent);
             int choice = fresh[random.Next(fresh.Length)];
-            RememberCore(exercise, IndexId(choice));
+            RememberCore(exercise, IndexId(choice), wholeRotation ? count : 2);
             return choice;
         }
     }
@@ -46,11 +52,11 @@ internal static class PracticeSetRotation
         return different.Length != 0 ? different : choices;
     }
 
-    private static void RememberCore(string exercise, string choice)
+    private static void RememberCore(string exercise, string choice, int limit = 2)
     {
         var previous = Recent.GetValueOrDefault(exercise);
         if (previous == null && Recent.Count == Capacity)
             Recent.Remove(Recent.Keys.First());
-        Recent[exercise] = previous == null ? [choice] : [choice, .. previous.Where(id => id != choice).Take(1)];
+        Recent[exercise] = previous == null ? [choice] : [choice, .. previous.Where(id => id != choice).Take(limit - 1)];
     }
 }

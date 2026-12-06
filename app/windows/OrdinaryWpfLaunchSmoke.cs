@@ -135,9 +135,10 @@ internal static partial class LiveUiSmoke
         Until(shown, "typing catalog viewport reaches " + id);
     }
 
-    private static void ExpectTypingTheme(string layout)
+    private static void ExpectTypingTheme(string layout, bool exam = false)
     {
-        string palette = "Печать · " + layout + (layout == "RU" ? " · светлая тема" : " · тёмная тема");
+        bool light = hasCuratedPractice ? exam : layout == "RU";
+        string palette = "Печать · " + layout + (light ? " · светлая тема" : " · тёмная тема");
         Until(delegate { return window.Current.ItemStatus == palette; }, "whole-window typing palette " + layout);
         Check(window.Current.ItemStatus == palette, layout + " controls the whole Typing window theme");
     }
@@ -188,7 +189,7 @@ internal static partial class LiveUiSmoke
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
-    private static bool hasTrueType, hasLockedShell, hasArcadePanels, hasDedicatedShortcuts, hasUpdatedCatalogs;
+    private static bool hasTrueType, hasLockedShell, hasArcadePanels, hasDedicatedShortcuts, hasUpdatedCatalogs, hasCuratedPractice;
 
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(CapturePoint point);
@@ -342,6 +343,12 @@ internal static partial class LiveUiSmoke
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingCatalog-free"); }, "classic explicit Finish returns to the catalog");
             const string reading = "lesson:reading-en-marks";
+            if (hasCuratedPractice)
+            {
+                Check(!Exists("TypingRow-" + reading), "authored readings no longer appear in Course");
+                Invoke("TypingCatalog-free");
+                Invoke("TypingPractice-EN");
+            }
             RevealTypingCatalogItem("TypingTrueType-" + reading, fullyVisible: hasArcadePanels);
             var card = Find("TypingRow-" + reading);
             var readingButton = Find("TypingTrueType-" + reading);
@@ -396,8 +403,10 @@ internal static partial class LiveUiSmoke
         if (restoreVisuals) visuals.Toggle();
         Chord("Alt+2");
         Invoke("TypingCatalog-free");
-        RevealTypingCatalogItem("TypingTrueType-English");
-        Invoke("TypingTrueType-English");
+        if (hasCuratedPractice) Invoke("TypingPractice-EN");
+        string typing = "TypingTrueType-" + (hasCuratedPractice ? "lesson:reading-en-words" : "English");
+        RevealTypingCatalogItem(typing);
+        Invoke(typing);
         Until(delegate { return Visible("TypingPaintToggle"); }, "paint experiment is available in the active lesson");
         Check(Find("TypingPaintToggle").Current.ItemStatus == "Выключено" && !Visible("TypingPaintCanvas"),
             "paint is off by default and creates no background layer");
@@ -538,14 +547,16 @@ internal static partial class LiveUiSmoke
         if (restore) effects.Toggle();
         Chord("Alt+2");
         Invoke("TypingCatalog-free");
-        RevealTypingCatalogItem("TypingTrueType-WordsRU");
+        if (hasCuratedPractice) Invoke("TypingPractice-RU");
+        string typing = "TypingTrueType-" + (hasCuratedPractice ? "lesson:reading-ru-words" : "WordsRU");
+        RevealTypingCatalogItem(typing);
         uint process;
         uint thread = GetWindowThreadProcessId(trainer, out process);
         IntPtr previous = GetKeyboardLayout(thread);
         try
         {
             SetNativeLessonLayout(thread, "00000419", 0x0419);
-            Invoke("TypingTrueType-WordsRU");
+            Invoke(typing);
             Until(delegate { return Visible("TypingPaintToggle"); }, "refined paint starts in a real Russian lesson");
             if (!Visible("TypingKeyboard")) Invoke("TypingToggleKeyboard");
             Invoke("TypingPaintToggle");
@@ -631,7 +642,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingRow-lesson:stamina-ru-1");
             Until(delegate { return Visible("TypingTape"); }, "Russian typing starts");
             ExpectTypingTheme("RU");
-            CaptureTypingPalette("ordinary-wpf-locked-russian-lesson", true, true);
+            CaptureTypingPalette("ordinary-wpf-locked-russian-lesson", !hasCuratedPractice, true);
             Invoke("ReferenceNavigation");
             Until(delegate { return FindNavigationItem("ReferenceNav-settings") != null; }, "dark main menu opens over Russian typing");
             CaptureReferenceFrame("ordinary-wpf-locked-russian-menu");
@@ -640,15 +651,18 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-RU"); }, "finish restores the dark catalog");
             CaptureTypingPalette("ordinary-wpf-locked-russian-return", false, false);
             Invoke("TypingCatalog-free");
-            RevealTypingCatalogItem("TypingRow-Digits");
-            Invoke("TypingRow-Digits");
-            Until(delegate { return Visible("TypingTape"); }, "neutral digit practice starts from the Russian course");
-            ExpectTypingTheme("EN");
-            Send(Character(Name("TypingTape")[0]));
-            ExpectTypingTheme("EN");
-            CaptureTypingPalette("ordinary-wpf-locked-digits", false, true);
-            Invoke("PracticeStop");
-            Until(delegate { return Visible("TypingCatalog-free"); }, "neutral practice returns to the catalog");
+            if (!hasCuratedPractice)
+            {
+                RevealTypingCatalogItem("TypingRow-Digits");
+                Invoke("TypingRow-Digits");
+                Until(delegate { return Visible("TypingTape"); }, "neutral digit practice starts from the Russian course");
+                ExpectTypingTheme("EN");
+                Send(Character(Name("TypingTape")[0]));
+                ExpectTypingTheme("EN");
+                CaptureTypingPalette("ordinary-wpf-locked-digits", false, true);
+                Invoke("PracticeStop");
+                Until(delegate { return Visible("TypingCatalog-free"); }, "neutral practice returns to the catalog");
+            }
             if (hasDedicatedShortcuts)
             {
                 CheckTextPracticeOnly();
@@ -787,7 +801,7 @@ internal static partial class LiveUiSmoke
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
             Invoke("TypingCatalog-free");
-            Until(delegate { return Visible("TypingRow-Bilingual") && Visible("TypingRow-English"); },
+            Until(delegate { return Exists("TypingRow-Bilingual") && Exists(hasCuratedPractice ? "TypingGroup-reading" : "TypingRow-English"); },
                 "the Practice catalog opens to bilingual typing and text");
             RevealTypingCatalogItem("TypingRow-Project");
             Check(Name("TypingRow-Project").Contains("Python"), "the same Practice catalog has a Python card");
@@ -866,7 +880,8 @@ internal static partial class LiveUiSmoke
             if (hasThemeTransitions)
             {
                 ExpectTypingTheme("RU");
-                CaptureTypingPalette("ordinary-wpf-theme-bilingual-light", true, true);
+                CaptureTypingPalette(hasCuratedPractice ? "ordinary-wpf-theme-bilingual-russian-dark" : "ordinary-wpf-theme-bilingual-light",
+                    !hasCuratedPractice, true);
             }
             string count = Name("TypingCount");
             Key("Esc");
@@ -991,6 +1006,71 @@ internal static partial class LiveUiSmoke
             Check(Name("TypingCount") == initial, "Right cannot skip ordinary source characters");
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingCatalog-free"); }, "the finish action restores the practice catalog");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
+    private static void CheckCuratedPractice()
+    {
+        Invoke("TypingCatalog-lessons");
+        Invoke("TypingCatalog-RU");
+        Check(!Exists("TypingGroup-reading"), "Course no longer includes authored reading panels");
+        Invoke("TypingCatalog-free");
+        Invoke("TypingPractice-EN");
+        string[] curated = { "Project", "CodeAssist", "CodeMixed", "GitBasics", "GitAdvanced",
+            "Bilingual", "BilingualDigits", "BilingualSymbols", "lesson:reading-en-words" };
+        Check(curated.All(id => Exists("TypingRow-" + id)) && !Exists("TypingRow-lesson:reading-ru-words") &&
+            !Exists("TypingRow-English") && !Exists("TypingMode"), "Practice contains its shared routes and only the selected readings");
+        Invoke("TypingCatalog-lessons");
+        Check(Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана", "Practice layout has not changed Course");
+        Invoke("TypingCatalog-free");
+        Check(Find("TypingPractice-EN").Current.ItemStatus == "Выбрана", "Practice retains its own layout");
+        Invoke("TypingPractice-RU");
+        Check(Exists("TypingRow-lesson:reading-ru-words") && !Exists("TypingRow-lesson:reading-en-words") &&
+            Exists("TypingRow-CodeMixed") && Exists("TypingRow-GitBasics"), "the Practice switch filters only authored readings");
+
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            RevealTypingCatalogItem("TypingRow-GitBasics");
+            Invoke("TypingRow-GitBasics");
+            Until(delegate { return Visible("CodePracticeTape") && Name("CodePracticeTitle").Contains("Git"); }, "Git has a shell viewport");
+            ExpectTypingTheme("EN");
+            string[] rows = Find("CodePracticeTape").Current.HelpText.Split('\n');
+            Check(rows.Length == 4 && rows[0].StartsWith("git ") && Name("CodePracticeHint").Length > 0,
+                "the terminal presents full Git commands and short context");
+            foreach (char character in rows[0]) Send(Character(character));
+            Key("Enter");
+            Until(delegate { return Find("CodePracticeTape").Current.ItemStatus.StartsWith("Строка 2,"); }, "Enter accepts a complete Git command");
+            CaptureReferenceFrame("ordinary-wpf-git-terminal");
+            Invoke("PracticeStop");
+
+            RevealTypingCatalogItem("TypingRow-CodeMixed");
+            Invoke("TypingRow-CodeMixed");
+            Until(delegate { return Visible("CodePracticeTape"); }, "mixed Python opens its terminal");
+            for (int step = 0; step < 300 && !Name("TypingLayoutCue").EndsWith("RU"); step++)
+            {
+                string hint = Name("CodePracticeTape");
+                if (hint.EndsWith("Enter")) Key("Enter");
+                else Send(Character(hint.EndsWith("Пробел") ? ' ' : hint[hint.Length - 1]));
+            }
+            Check(Name("TypingLayoutCue").EndsWith("RU"), "mixed Python asks for a real Russian layout in its own text");
+            ExpectTypingTheme("RU");
+            var terminal = Find("CodePracticeTape").Current.BoundingRectangle;
+            string counter = Name("TypingCount"), target = Name("CodePracticeTape");
+            const string ru = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+            const string en = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+            char glyph = target[target.Length - 1];
+            int physical = ru.IndexOf(char.ToLowerInvariant(glyph));
+            Check(physical >= 0, "first Russian Python target maps to a known Windows key");
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Send(Character(char.IsUpper(glyph) ? char.ToUpperInvariant(en[physical]) : en[physical]));
+            Until(delegate { return Name("TypingCount") != counter; }, "mixed Python accepts Russian text after switching");
+            Check(terminal.Equals(Find("CodePracticeTape").Current.BoundingRectangle), "layout switches preserve dark terminal geometry");
+            Invoke("PracticeStop");
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
@@ -1184,7 +1264,7 @@ internal static partial class LiveUiSmoke
             RevealTypingCatalogItem("TypingExam-exam:ru-letters");
             Invoke("TypingExam-exam:ru-letters");
             Until(delegate { return Visible("TypingCount"); }, "Russian exam starts inside Typing");
-            ExpectTypingTheme("RU");
+            ExpectTypingTheme("RU", exam: true);
             Key("Esc");
             Until(delegate { return Visible("PracticePauseFinish"); }, "pause the Russian exam");
             Invoke("PracticePauseFinish");
@@ -1206,7 +1286,7 @@ internal static partial class LiveUiSmoke
             SetNativeLessonLayout(thread, "00000409", 0x0409);
             Invoke("TypingExam-exam:en-letters");
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
-            if (hasTypingThemes) ExpectTypingTheme("EN");
+            if (hasTypingThemes) ExpectTypingTheme("EN", exam: true);
             string initialClock = Name("PracticeClock");
             Wait(1200);
             Check((Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) &&
@@ -1247,7 +1327,7 @@ internal static partial class LiveUiSmoke
 
     private static void CheckTextPracticeOnly()
     {
-        Until(delegate { return Exists("TypingRow-Bilingual") && Exists("TypingRow-WordsDigits"); },
+        Until(delegate { return Exists("TypingRow-Bilingual") && Exists(hasCuratedPractice ? "TypingRow-BilingualDigits" : "TypingRow-WordsDigits"); },
             "text and number practice remain available");
         foreach (string retired in new[] { "Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys" })
             Check(!Exists("TypingRow-" + retired), retired + " is absent from Typing Practice");
@@ -1726,6 +1806,7 @@ internal static partial class LiveUiSmoke
             hasArcadePanels = applicationVersion.CompareTo(new Version(2, 7, 1)) >= 0;
             hasDedicatedShortcuts = applicationVersion.CompareTo(new Version(2, 7, 2)) >= 0;
             hasUpdatedCatalogs = applicationVersion.CompareTo(new Version(2, 7, 4)) >= 0;
+            hasCuratedPractice = applicationVersion.CompareTo(new Version(2, 7, 5)) >= 0;
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;
@@ -1816,6 +1897,7 @@ internal static partial class LiveUiSmoke
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0));
             if (applicationVersion >= new Version(2, 7, 3)) CheckCodePractice();
+            if (hasCuratedPractice) CheckCuratedPractice();
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();

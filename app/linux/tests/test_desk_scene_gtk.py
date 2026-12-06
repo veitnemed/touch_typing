@@ -25,6 +25,7 @@ class DeskScene(VisualPractice):
 
     def exercise(self):
         self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
         choices = desk_references()
         assert len(choices) == len(set(choices)) == 100
         assert all(re.fullmatch(r"[A-Z0-9-]{2,8}", label) for label in choices)
@@ -37,7 +38,14 @@ class DeskScene(VisualPractice):
             light = locale == "RU"
             yield from self.os_layout(locale)
             settings.set_property("gtk-enable-animations", True)
-            yield from self.select(self.typing_rows["Words" + locale])
+            if light:
+                yield from self.select(self.typing_catalog_tabs["exams"])
+                yield from self.select(self.typing_catalog_tabs["RU"])
+                mode = "exam:ru-letters"
+            else:
+                yield from self.select(self.practice_language_buttons["EN"])
+                mode = "lesson:reading-en-words"
+            yield from self.select(self.typing_rows[mode])
             assert self.workout == "typing" and self.window.has_css_class("reference-light") == light
             stage = self.typing_arcade
             label = stage.desk_reference

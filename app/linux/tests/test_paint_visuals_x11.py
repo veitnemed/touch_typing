@@ -1,5 +1,6 @@
-"""Real GTK paint frames, daylight outlines and paint through guide gaps."""
+"""Real GTK paint frames and dark guide masks through both layouts."""
 import random
+import subprocess
 
 from gi.repository import GLib
 from test_paint_x11 import PaintWindow
@@ -20,17 +21,15 @@ class PaintVisuals(PaintWindow):
 
     def exercise(self):
         self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
         self.library = self.call('settings', typingVisualEffects=False, typingPaint=True,
                                  keys=True, hands=True)
         for language in ('RU', 'EN'):
             yield from self.os_layout(language)
             self.navigate('typing')
-            yield from self.activate_button(self.typing_catalog_tabs['course'])
-            yield from self.activate_button(self.typing_catalog_tabs[language])
-            lesson = 'lesson:reading-' + language.lower() + '-words'
-            yield from self.activate_button(self.true_type_buttons[lesson])
+            yield from self.select_reading(language)
             stage = self.typing_arcade
-            assert stage.paint_enabled and not stage.enabled
+            assert stage.paint_enabled and not stage.enabled and not stage.light
             assert self.guide.board.get_mapped() and all(h.get_mapped() for h in self.guide.hands.values())
             assert self.guide not in stage.paint_guards
             stage.paint_field.random = random.Random(17)
@@ -62,10 +61,7 @@ class PaintVisuals(PaintWindow):
                     changed += max(abs(a - b) for a, b in zip(clean.at(x, y)[:3], painted.at(x, y)[:3])) > 5
             assert changed > 500, ('guide background still cut out', language, changed)
             if language == 'RU':
-                bx, by, bw, bh = self.bounds(self.guide.board)
-                white = max(sum(min(painted.at(x, y)[:3]) > 245 for x in range(bx + 15, bx + bw - 15))
-                            for y in range(by, by + 7))
-                assert white > (bw - 30) * .8, ('missing single white deck border', white, bw)
+                assert self.guide.has_css_class('paint-outline')
                 yield from self.click_card(self.typing_paint_toggle)
                 assert not self.guide.has_css_class('paint-outline')
                 yield from self.delay(100)
@@ -74,11 +70,10 @@ class PaintVisuals(PaintWindow):
                 assert self.guide.has_css_class('paint-outline')
             print('PASS paint guide gaps', language, changed, 'actual scene', painted.width, painted.height, flush=True)
             yield from self.activate_button(self.finish_button)
-        print('PASS smooth native paint frames and daylight guide outlines', flush=True)
+        print('PASS smooth native paint frames and clear guide edges in dark RU and EN practice', flush=True)
 
 
 if __name__ == '__main__':
-    import subprocess
     subprocess.run(['setxkbmap', '-layout', 'us,ru', '-option', ''], check=True)
     app = PaintVisuals()
     status = app.run([])

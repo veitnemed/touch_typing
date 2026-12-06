@@ -36,6 +36,40 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("TypingCatalog-free"); }, "ordinary typing catalog");
     }
 
+    private static void StartReviewFixture(string set, bool curatedPractice)
+    {
+        string id = "set:" + set;
+        if (!curatedPractice)
+        {
+            Find("TypingRow-" + id).SetFocus();
+            Invoke("TypingRow-" + id);
+            return;
+        }
+
+        Check(!Exists("TypingRow-" + id), "private material lives in the exercise editor");
+        Invoke("ReferenceNav-editor");
+        Invoke("EditorTextSets");
+        if (Visible("EditorMaterials"))
+        {
+            var list = Find("EditorMaterials");
+            var item = list.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.NameProperty, "Practice: correction"));
+            Check(item != null, "the authored exercise appears in the exercise editor");
+            ((SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        }
+        else Select("EditorSetSelect", 1);
+
+        string launch = "TypingSetLaunch-" + id, trueType = "TypingSetTrueType-" + id;
+        Until(delegate { return Exists(launch) && Exists(trueType); }, "the editor offers both ways to type the authored text");
+        Find(trueType).SetFocus();
+        Invoke(trueType);
+        Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("True Type"); },
+            "the editor can launch the authored text in True Type mode");
+        Invoke("PracticeStop");
+        Until(delegate { return Visible(trueType) && Find(trueType).Current.HasKeyboardFocus; }, "True Type returns to the editor action");
+        Invoke(launch);
+    }
+
     // Batch native scan codes from known practice material; observe every batch at
     // the real visible counter. If focus moves off the EXE, Send aborts immediately.
     private static void EnterReviewedText(string value, int startingAt, int endingAt, int total)
@@ -73,6 +107,7 @@ internal static partial class LiveUiSmoke
             var version = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
             bool modern = version >= new Version(2, 6, 4);
             bool threeStages = version >= new Version(2, 6, 8);
+            bool curatedPractice = version >= new Version(2, 7, 5);
             evidenceDirectory = Directory.CreateDirectory(Path.GetFullPath(args[1])).FullName;
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero)
                 throw new InvalidOperationException("Cannot configure truthful per-monitor screenshots.");
@@ -86,9 +121,7 @@ internal static partial class LiveUiSmoke
             Check(text.Length == 391 && text[0] == 's', "Known 391-character source exercise authored by the engine");
             string set = fixture.SelectSingleNode("Id").InnerText;
             OpenReviewApp(path);
-            var custom = Find("TypingRow-set:" + set);
-            custom.SetFocus();
-            Invoke("TypingRow-set:" + set);
+            StartReviewFixture(set, curatedPractice);
             Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "0/391"; }, "known 391-character primary attempt");
             // Eight errors: 391/399 is 97.9949...%, below the 98% cutoff.
             if (modern) EnterReviewedText(text, 0, 1, 391);
@@ -138,8 +171,10 @@ internal static partial class LiveUiSmoke
                     Until(delegate { return Visible("PracticeResult"); }, "third correction round completes");
                 }
                 Check(!Exists("TypingHistory") && !Visible("TypingNextReview") && !Visible("TypingRepeat"), "completed correction has a single return route");
+                if (curatedPractice) Check(Name("TypingChoose") == "В редактор", "the result names its real return destination");
                 Invoke("TypingChoose");
-                Until(delegate { return Visible("TypingCatalog-free"); }, "correction returns to its originating practice catalog");
+                Until(delegate { return Visible(curatedPractice ? "TypingSetLaunch-set:" + set : "TypingCatalog-free"); },
+                    "correction returns to the originating editor or catalog");
                 var modernProfile = ReviewProfile();
                 var completed = modernProfile.SelectNodes("/StudioProfile/Results/TypingResult[ReviewOf='" + source + "' and Completed='true']");
                 Check(completed.Count == 1 && completed[0].SelectSingleNode("Errors").InnerText == "1", "completed correction records its own real mistake");

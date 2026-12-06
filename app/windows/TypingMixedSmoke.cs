@@ -169,6 +169,68 @@ internal static partial class LiveUiSmoke
         MixedLandmark("wpf-mixed-text-only");
     }
 
+    private static void CheckCuratedMixedModes(uint thread)
+    {
+        MixedChoose("BilingualDigits");
+        for (int step = 0; step < 80 && !char.IsDigit(MixedAtom()[0]); step++)
+            MixedStep(thread, MixedAtom(), Name("TypingLayoutCue").EndsWith("RU") ? "RU" : "EN");
+        int digit;
+        Check(int.TryParse(MixedAtom(), out digit), "the curated mixed numbers route offers a numeric target");
+        int baseline = MixedCount();
+        int[] keypad = { 0x52, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49 };
+        var numeral = new Stroke(keypad[digit], false);
+        MixedNumLock(false); Send(new[] { numeral.Down(), numeral.Up() });
+        Check(MixedCount() == baseline, "NumLock off keeps a numeric keypad key in navigation mode");
+        MixedNumLock(true); Send(new[] { numeral.Down(), numeral.Up() });
+        Until(delegate { return MixedCount() == baseline + 1; }, "NumLock on enters the numerical target");
+
+        MixedChoose("BilingualSymbols");
+        var scripts = new HashSet<string>();
+        bool symbol = false;
+        for (int step = 0; step < 100 && (scripts.Count < 2 || !symbol); step++)
+        {
+            string atom = MixedAtom();
+            string layout = Name("TypingLayoutCue").EndsWith("RU") ? "RU" : "EN";
+            MixedStep(thread, atom, layout);
+            if (char.IsLetter(atom[0])) scripts.Add(layout);
+            symbol |= !char.IsLetterOrDigit(atom[0]) && !char.IsWhiteSpace(atom[0]);
+        }
+        Check(symbol && scripts.SetEquals(new[] { "RU", "EN" }), "mixed symbols expose actual layout changes and punctuation");
+    }
+
+    private static void CheckLegacyNumberEntry(uint thread)
+    {
+        MixedChoose("Digits");
+        int digit = int.Parse(MixedAtom(), CultureInfo.InvariantCulture);
+        int[] keypad = { 0x52, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49 };
+        var numeral = new Stroke(keypad[digit], false);
+        MixedNumLock(false); Send(new[] { numeral.Down(), numeral.Up() });
+        Check(MixedCount() == 0, "NumLock off: keypad navigation is not a typed digit");
+        MixedNumLock(true); Send(new[] { numeral.Down(), numeral.Up() });
+        Until(delegate { return MixedCount() == 1; }, "NumLock on: same physical switch produces the expected digit");
+        foreach (bool ru in new[] { true, false })
+        {
+            MixedLayout(thread, ru); MixedChoose("TopRow");
+            string layout = ru ? "RU" : "EN", expected = ru ? "№" : "#";
+            Check(MixedLayoutTitle() == layout, "top-row exercise begins in active HKL " + layout);
+            for (int i = 0; i < 20 && MixedAtom() != expected; i++) MixedStep(thread, MixedAtom(), layout);
+            Check(MixedAtom() == expected, "visible Shift+3 target " + expected);
+            int before = MixedCount(); MixedLayout(thread, !ru);
+            var shift = Parse("LShift").Single(); var three = Parse("3").Single();
+            Send(new[] { shift.Down() });
+            try
+            {
+                Until(delegate { return Find("TypingKeyboard").Current.HelpText.Contains(expected + " (3)"); },
+                    "held Shift shows " + expected + " on the actual cap for physical 3");
+                Send(new[] { three.Down(), three.Up() });
+            }
+            finally { Send(new[] { shift.Up() }); }
+            Check(MixedCount() == before && MixedAtom() == expected, "wrong layout's same Shift+3 scan is not the requested character");
+            MixedLayout(thread, ru); WaitForTypingRecovery(); MixedStep(thread, expected, layout);
+            MixedLandmark("wpf-13-shift3-" + layout);
+        }
+    }
+
     private static void CheckDedicatedSystemShortcut()
     {
         Key("F10");
@@ -225,46 +287,19 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-free"); }, "practice tabs");
             Invoke("TypingCatalog-free");
             Until(delegate { return Visible("TypingCatalog-free"); }, "catalog through Alt+2");
-            foreach (string mode in new[] {"Digits","TopRow","WordsDigits"})
-                Check(Exists("TypingRow-"+mode), "visible catalog route: " + mode);
             var fileVersion = FileVersionInfo.GetVersionInfo(executable);
-            bool dedicatedShortcuts = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart)
-                .CompareTo(new Version(2, 7, 2)) >= 0;
+            var version = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
+            bool dedicatedShortcuts = version >= new Version(2, 7, 2), curatedPractice = version >= new Version(2, 7, 5);
+            foreach (string mode in curatedPractice ? new[] { "Bilingual", "BilingualDigits", "BilingualSymbols" } : new[] { "Digits", "TopRow", "WordsDigits" })
+                Check(Exists("TypingRow-" + mode), "visible catalog route: " + mode);
             foreach (string mode in new[] { "Hotkeys", "WordsDigitsHotkeys", "SystemHotkeys" })
                 Check(Exists("TypingRow-" + mode) != dedicatedShortcuts, "versioned shortcut route: " + mode);
             MixedLandmark("wpf-09-mode-list");
 
             if (dedicatedShortcuts) CheckTextOnlyMixedPractice(thread);
             else CheckLegacyTypingChords(thread);
-            MixedChoose("Digits");
-            int digit = int.Parse(MixedAtom(), CultureInfo.InvariantCulture);
-            int[] keypad = {0x52,0x4f,0x50,0x51,0x4b,0x4c,0x4d,0x47,0x48,0x49};
-            var k = new Stroke(keypad[digit], false);
-            MixedNumLock(false); Send(new[] {k.Down(),k.Up()});
-            Check(MixedCount()==0, "NumLock off: keypad navigation is not a typed digit");
-            MixedNumLock(true); Send(new[] {k.Down(),k.Up()});
-            Until(delegate { return MixedCount()==1; }, "NumLock on: same physical switch produces the expected digit");
-            foreach (bool ru in new[] {true,false})
-            {
-                MixedLayout(thread,ru); MixedChoose("TopRow");
-                string layout=ru?"RU":"EN", expected=ru?"№":"#";
-                Check(MixedLayoutTitle()==layout, "top-row exercise begins in active HKL " + layout);
-                for (int i=0; i<20 && MixedAtom()!=expected; i++) MixedStep(thread,MixedAtom(),layout);
-                Check(MixedAtom()==expected, "visible Shift+3 target " + expected);
-                int before=MixedCount(); MixedLayout(thread,!ru);
-                var shift = Parse("LShift").Single(); var three = Parse("3").Single();
-                Send(new[] {shift.Down()});
-                try
-                {
-                    Until(delegate { return Find("TypingKeyboard").Current.HelpText.Contains(expected+" (3)"); },
-                          "held Shift shows " + expected + " on the actual cap for physical 3");
-                    Send(new[] {three.Down(),three.Up()});
-                }
-                finally { Send(new[] {shift.Up()}); }
-                Check(MixedCount()==before && MixedAtom()==expected, "wrong layout's same Shift+3 scan is not the requested character");
-                MixedLayout(thread,ru); WaitForTypingRecovery(); MixedStep(thread,expected,layout);
-                MixedLandmark("wpf-13-shift3-"+layout);
-            }
+            if (curatedPractice) CheckCuratedMixedModes(thread);
+            else CheckLegacyNumberEntry(thread);
             MixedLayout(thread,false);
             if (dedicatedShortcuts) CheckDedicatedSystemShortcut();
             else CheckLegacyTypingSystemChords(thread);

@@ -65,7 +65,8 @@ class WaylandOptionsWindow(LabWindowTest):
             self.return_live_catalog()
             self.navigate("typing")
             self.show_typing_section("free")
-            self.typing_rows["WordsEN"].emit("clicked")
+            self.select_typing_language("EN")
+            self.typing_rows["lesson:reading-en-words"].emit("clicked")
             for _ in range(20):
                 yield
             assert self.workout == "typing" and self.window.is_active() and not self.paused

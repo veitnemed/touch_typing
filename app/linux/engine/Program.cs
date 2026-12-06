@@ -52,6 +52,7 @@ internal sealed partial class PracticeService
     private bool windows = OperatingSystem.IsWindows();
     private string rightAltMode = "alt";
     private string layout = "EN", forward = DefaultLayoutBinding, backward = "Super+Shift+Space";
+    private string initialTypingPracticeLayout;
     private ShortcutRun run;
     private readonly List<ShortcutAttempt> pendingShortcuts = [];
     private TypingRun typing;
@@ -139,7 +140,9 @@ internal sealed partial class PracticeService
                 return LearningJourney.State(profile, journeyEnvironment, layout);
             case "configure":
                 if (Flag(message, "freshAttempts")) freshAttempts = true;
-                layout = Text(message, "layout") == "RU" ? "RU" : "EN";
+                string observedLayout = Text(message, "layout");
+                layout = observedLayout == "RU" ? "RU" : "EN";
+                if (observedLayout is "RU" or "EN") initialTypingPracticeLayout ??= observedLayout;
                 string platform = Text(message, "platform");
                 if (platform is "windows" or "linux") windows = platform == "windows";
                 if (windows)
@@ -684,6 +687,7 @@ internal sealed partial class PracticeService
             profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
             profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds, profile.TypingPaint,
             profile.TypingCodeSplash,
+            typingPracticeLayout = profile.TypingPracticeLayout is "RU" or "EN" ? profile.TypingPracticeLayout : initialTypingPracticeLayout ?? "RU",
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
@@ -747,6 +751,13 @@ internal sealed partial class PracticeService
 
     private object Settings(JsonElement message)
     {
+        string practiceLayout = null;
+        if (message.TryGetProperty("typingPracticeLayout", out var requestedPracticeLayout))
+        {
+            if (requestedPracticeLayout.ValueKind != JsonValueKind.String ||
+                (practiceLayout = requestedPracticeLayout.GetString()) is not ("RU" or "EN"))
+                throw new ArgumentException("Выберите раскладку практики: RU или EN.");
+        }
         int? errorPauseSeconds = null;
         if (message.TryGetProperty("typingErrorPauseSeconds", out var pause))
         {
@@ -762,6 +773,8 @@ internal sealed partial class PracticeService
             ? WindowsLayoutBinding(Text(message, "backward")) : null;
         bool? previousPaint = null;
         bool? previousCodeSplash = null;
+        string previousPracticeLayout = null;
+        bool updatedPracticeLayout = false;
         Save(current =>
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
@@ -800,9 +813,16 @@ internal sealed partial class PracticeService
             if (savedEnvironment != null) current.LabDesktopEnvironment = savedEnvironment;
             if (savedForward != null) current.WindowsLayoutForward = savedForward;
             if (savedBackward != null) current.WindowsLayoutBackward = savedBackward;
+            if (practiceLayout != null)
+            {
+                previousPracticeLayout = current.TypingPracticeLayout;
+                current.TypingPracticeLayout = practiceLayout;
+                updatedPracticeLayout = true;
+            }
         });
         if (previousPaint.HasValue && store.Error != null) profile.TypingPaint = previousPaint.Value;
         if (previousCodeSplash.HasValue && store.Error != null) profile.TypingCodeSplash = previousCodeSplash.Value;
+        if (updatedPracticeLayout && store.Error != null) profile.TypingPracticeLayout = previousPracticeLayout;
         if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
         {
             typing?.ClearErrorPause();

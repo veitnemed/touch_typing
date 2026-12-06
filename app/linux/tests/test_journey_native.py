@@ -41,18 +41,20 @@ class JourneyWindow(TypingCycles):
         yield from NativeMixed.os_layout("EN")
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
+        yield from self.activate_button(self.practice_language_buttons["EN"])
+        mode = "lesson:reading-en-words"
         self.typing_level.set_selected(1)
-        yield from self.activate_button(self.typing_rows["WordsEN"])
+        yield from self.activate_button(self.typing_rows[mode])
         yield from self.type_words(self.state["progressTotal"])
         assert self.result_kind == "typing" and self.state["errors"] == 0
         record, = self.call("practice-history")
-        assert record["kind"] == "typing" and record["launch"]["mode"] == "WordsEN"
+        assert record["kind"] == "typing" and record["launch"]["mode"] == mode
         yield from self.chord("Esc")
         assert self.mode == "typing" and self.typing_section == "free"
-        assert self.window.get_focus() is self.typing_rows["WordsEN"]
+        assert self.window.get_focus() is self.typing_rows[mode]
         yield from self.chord("Alt+5")
         assert self.mode == "typing"
-        yield from self.activate_button(self.typing_rows["WordsEN"])
+        yield from self.activate_button(self.typing_rows[mode])
         assert self.state["waitingForInput"]
         assert (self.state["progressDone"], self.state["errors"], self.state["seconds"]) == (0, 0, 0)
         print("PASS completed lesson records, return to its catalog and fresh next attempt", flush=True)

@@ -11,7 +11,7 @@ class OptionsWindow(TypingCycles):
         self.typing_level.set_selected(2)
         self.typing_cycles.set_selected(3)
         self.typing_time.set_selected(1)
-        self.typing_pick.set_selected(self.typing_indexes["WordsEN"])
+        self.typing_pick.set_selected(self.typing_indexes["Project"])
         assert self.typing_level.get_selected() == self.typing_cycles.get_selected() == self.typing_time.get_selected() == 0
         self.navigate("shortcuts")
         group = self.group_picker.get_selected()

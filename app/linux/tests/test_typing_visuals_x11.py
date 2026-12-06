@@ -99,11 +99,20 @@ class VisualPractice(NativeMixed):
 
     def type_character(self):
         progress = self.state["progressDone"]
-        yield from self.chord(self.state["key"])
+        key = self.state["key"]
+        if not key:
+            char = self.state["after"][0]
+            language = self.state["wantedLayout"].lower()
+            key = "Space" if char == " " else next(
+                ("Shift+" if shift else "") + cap["key"]
+                for row in self.library["keyboard"] for cap in row
+                for shift in ("", "Shift") if cap[language + shift] == char)
+        yield from self.chord(key)
         assert self.state["progressDone"] == progress + 1
 
     def exercise(self):
         self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
         assert self.mode == "home" and not self.window.has_css_class("reference-light")
         yield from self.dark_popup(self.navigation_menu, tuple(self.navigation.values()), "262-dark-sections")
         yield from self.dark_popup(self.navigation_menu, tuple(self.utility_actions.values()), "264-dark-tools")
@@ -116,10 +125,16 @@ class VisualPractice(NativeMixed):
         assert not self.window.has_css_class("reference-light")
         yield from self.landmark("264-ru-switch")
         yield from self.select(self.typing_catalog_tabs["free"])
+        yield from self.select(self.practice_language_buttons["RU"])
         yield from self.os_layout("RU")
-        yield from self.select(self.typing_rows["WordsRU"])
-        assert self.workout == "typing" and self.window.has_css_class("reference-light")
+        yield from self.select(self.typing_rows["lesson:reading-ru-words"])
+        assert self.workout == "typing" and not self.window.has_css_class("reference-light")
         self.check_cyrillic_tape()
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        yield from self.select(self.typing_catalog_tabs["exams"])
+        yield from self.select(self.typing_rows["exam:ru-letters"])
+        assert self.state["examTimed"] and self.window.has_css_class("reference-light")
         settings = self.window.get_settings()
         settings.set_property("gtk-enable-animations", True)
         for _ in range(10):
@@ -149,7 +164,7 @@ class VisualPractice(NativeMixed):
         yield from self.type_character()
         assert self.typing_arcade.ambient_frame is None
         assert self.typing_arcade.events and not self.typing_arcade.events[-1][5]
-        print("PASS dark menu contrast, fixed Cyrillic and Latin font, light desk, multicolor milestone and reduced motion",
+        print("PASS dark menu contrast, Cyrillic font, light exam desk, multicolor milestone and reduced motion",
               flush=True)
 
 

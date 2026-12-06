@@ -39,13 +39,16 @@ class ThemeTransition(NativeMixed):
 
     def exercise(self):
         self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
         settings = self.window.get_settings()
         settings.set_property("gtk-enable-animations", True)
         yield from self.chord("Alt+2")
-        self.typing_catalog_tabs["free"].grab_focus()
+        self.typing_catalog_tabs["exams"].grab_focus()
         yield from self.chord("Enter")
-        yield from self.os_layout("RU")
-        self.typing_rows["WordsRU"].grab_focus()
+        self.typing_catalog_tabs["EN"].grab_focus()
+        yield from self.chord("Enter")
+        yield from self.os_layout("EN")
+        self.typing_rows["exam:en-letters"].grab_focus()
         for _ in range(10):
             yield
         dark = self.sample("dark")
@@ -55,15 +58,16 @@ class ThemeTransition(NativeMixed):
         self.moving(True)
         yield from self.midpoint()
         entering = self.sample("entering")
-        yield from self.chord(self.state["key"])
+        yield from self.chord(self.state["after"][0].upper())
         assert self.state["progressDone"] == 1
         yield from self.settle()
         light = self.sample("light")
         assert dark + 15 < entering < light - 15, (dark, entering, light)
         assert initial_size == (self.window.get_width(), self.window.get_height())
 
-        yield from self.chord("F10")
-        assert self.result_kind == "typing"
+        for _ in range(self.state["errorLimit"] + 1):
+            yield from self.chord("1")
+        assert self.result_kind == "typing" and self.state["examFailureReason"] == "errors"
         self.moving(False)
         yield from self.midpoint()
         leaving = self.sample("leaving")
@@ -71,10 +75,13 @@ class ThemeTransition(NativeMixed):
         result = self.sample("result")
         assert result + 15 < leaving < light - 15, (result, leaving, light)
 
-        self.result_default.grab_focus()
-        yield from self.chord("Enter")
+        yield from self.chord("Esc")
         settings.set_property("gtk-enable-animations", False)
-        yield from self.choose("WordsRU", "RU")
+        self.typing_catalog_tabs["RU"].grab_focus()
+        yield from self.chord("Enter")
+        yield from self.os_layout("RU")
+        self.typing_rows["exam:ru-letters"].grab_focus()
+        yield from self.chord("Enter")
         assert self.window.has_css_class("reference-light") and not self.theme_crossfade.tick_id
         yield from self.chord("Esc")
         yield from self.chord("Esc")
@@ -82,21 +89,21 @@ class ThemeTransition(NativeMixed):
         self.sample("reduced-motion")
 
         settings.set_property("gtk-enable-animations", True)
-        catalog = self.call("typing-save-set", title="Проверка смены темы", content="fваfва" * 48)
-        mixed_mode = catalog["typing"]["sets"][-1]["id"]
-        self.navigate("typing")
-        yield from self.choose(mixed_mode, "EN")
+        yield from self.choose("Bilingual")
         assert not self.theme_crossfade.tick_id
-        yield from self.chord(self.state["key"])
-        self.moving(True)
-        yield from self.os_layout("RU")
-        yield from self.chord(self.state["key"])
-        yield from self.chord(self.state["key"])
-        self.moving(False)
-        assert self.state["progressDone"] == 3
-        yield from self.settle()
-        assert not self.window.has_css_class("reference-light")
-        print("PASS GTK theme fade: both directions, mixed input, stable size and reduced motion", flush=True)
+        first_layout = self.state["wantedLayout"]
+        yield from self.os_layout(first_layout)
+        for _ in range(500):
+            yield from self.chord(self.state["key"])
+            assert not self.theme_crossfade.tick_id and not self.window.has_css_class("reference-light")
+            if self.state["wantedLayout"] != first_layout:
+                yield from self.os_layout(self.state["wantedLayout"])
+                yield from self.chord(self.state["key"])
+                break
+        else:
+            raise AssertionError("Mixed exercise did not switch language")
+        assert not self.theme_crossfade.tick_id and not self.window.has_css_class("reference-light")
+        print("PASS GTK exam fades in both directions, stable mixed theme and reduced motion", flush=True)
 
 
 if __name__ == "__main__":

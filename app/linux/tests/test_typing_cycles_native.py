@@ -69,8 +69,8 @@ class TypingCycles(QA):
             assert prior["done"] > 0 and not self.library["typing"].get("draft")
             self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")
-            self.typing_rows["WordsEN"].grab_focus()
-            yield from self.chord("Enter")
+            self.typing_pick.set_selected(self.typing_indexes["WordsEN"])
+            yield from self.chord("F5")
             assert self.workout == "typing" and self.state["progressDone"] == self.state["errors"] == 0
             assert self.state["before"] == "" and self.state["cycles"] == 2
             yield from self.type_words(1)
@@ -93,9 +93,10 @@ class TypingCycles(QA):
             return
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Space")
-        default = "Russian" if self.course_language == "RU" else "English"
+        default = f"lesson:reading-{self.practice_layout().lower()}-words"
         assert self.typing_choice == default and self.typing_cycles.get_selected() == 0
         assert self.typing_time.get_selected() == 0
+        self.typing_pick.set_selected(self.typing_indexes["WordsEN"])
         yield from self.chord("F5")
         assert self.workout == "typing" and self.typing_progress.get_mapped()
         assert not self.guide.board.get_mapped() and not any(h.get_mapped() for h in self.guide.hands.values())

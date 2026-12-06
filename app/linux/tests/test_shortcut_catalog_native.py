@@ -80,8 +80,10 @@ class ShortcutCatalogWindow(JourneyWindow):
             yield from self.activate_button(self.typing_catalog_tabs["free"])
             assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
             assert self.typing_prep.has_css_class("practice-theme")
-            yield from self.activate_button(self.typing_rows["WordsEN"])
-            assert self.workout == "typing" and self.state["mode"] == "WordsEN"
+            yield from self.activate_button(self.practice_language_buttons["EN"])
+            mode = "lesson:reading-en-words"
+            yield from self.activate_button(self.typing_rows[mode])
+            assert self.workout == "typing" and self.state["mode"] == mode
             yield from self.chord("F10")
             yield from self.chord("Esc")
             assert self.mode == "typing" and self.navigation["typing"].has_css_class("active")

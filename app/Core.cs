@@ -31,6 +31,7 @@ namespace TouchTypingStudio
         public bool TypingSounds;
         public bool TypingPaint;
         public bool TypingCodeSplash = true;
+        public string TypingPracticeLayout;
         public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
         public string KeyboardProfile = "matebook-d16";
         public string FnMode = "hotkeys";

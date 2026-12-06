@@ -1,0 +1,200 @@
+"""Practice catalog, typing layout, and multiline courses through the shared engine."""
+
+import ast
+from contextlib import closing
+import os
+from pathlib import Path
+import re
+import shlex
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from platform_linux import Engine, EngineError
+
+
+CYRILLIC = re.compile(r"[А-Яа-яЁё]")
+LATIN = re.compile(r"[A-Za-z]")
+
+
+class CuratedTypingPractice(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, XDG_DATA_HOME=str(self.root / "xdg"),
+                                     TOUCH_TYPING_QA_DATA_ROOT=str(self.root)))
+        self.engine = self.open()
+
+    def open(self, layout=None):
+        engine = self.enterContext(closing(Engine(verify=True)))
+        if layout is not None:
+            engine.call("configure", platform="linux", layout=layout)
+        return engine
+
+    def start(self, mode, *, layout="EN", level=0, seed=14, **options):
+        settings = {"seed": seed} if seed is not None else {}
+        return self.engine.call("typing-start", mode=mode, layout=layout, level=level, **settings, **options)
+
+    def type_next(self, state):
+        return self.engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
+
+    def test_practice_layout_is_independent_persisted_and_atomic(self):
+        self.assertEqual(self.engine.call("library")["typingPracticeLayout"], "RU")
+        self.assertEqual(self.engine.call("configure", layout="EN")["typingPracticeLayout"], "EN")
+        self.assertEqual(self.engine.call("configure", layout="RU")["typingPracticeLayout"], "EN")
+        saved = self.engine.call("settings", typingPracticeLayout="RU")
+        self.assertEqual(saved["typingPracticeLayout"], "RU")
+        self.assertEqual(self.start("BilingualDigits", layout="EN")["wantedLayout"], "EN")
+        for invalid in ("en", "JP", True, None, {}):
+            with self.subTest(invalid=invalid), self.assertRaises(EngineError):
+                self.engine.call("settings", typingPracticeLayout=invalid, typingPaint=True)
+        self.engine.close()
+        self.engine = self.open(layout="EN")
+        profile = self.root / "TouchTypingStudio-QA" / "progress.xml"
+        self.assertIn("<TypingPracticeLayout>RU</TypingPracticeLayout>", profile.read_text())
+        self.assertFalse(self.engine.call("library")["typingPaint"])
+        gate = profile.with_suffix(".xml.writing")
+        gate.mkdir()
+        try:
+            self.assertEqual(self.engine.call("settings", typingPracticeLayout="EN")["typingPracticeLayout"], "RU")
+            self.assertTrue(self.engine.storage_error)
+            self.assertEqual(self.engine.call("library")["typingPracticeLayout"], "RU")
+        finally:
+            gate.rmdir()
+        self.assertEqual(self.engine.call("settings", typingPracticeLayout="EN")["typingPracticeLayout"], "EN")
+        self.engine.close()
+        self.engine = self.open(layout="RU")
+        self.assertEqual(self.engine.call("library")["typingPracticeLayout"], "EN")
+
+    def test_all_new_modes_are_catalogued_and_all_mixed_variants_use_real_glyphs(self):
+        ids = {card["id"] for card in self.engine.call("library")["typing"]["modes"]}
+        self.assertTrue({"Project", "CodeAssist", "CodeMixed", "GitBasics", "GitAdvanced",
+                         "Bilingual", "BilingualDigits", "BilingualSymbols", "WordsDigits"} <= ids)
+        library = self.engine.call("library")
+        keyboard = {cap[k] for row in library["keyboard"] for cap in row
+                    for k in ("en", "ru", "enShift", "ruShift") if len(cap[k]) == 1} | {" ", "\n"}
+        for mode in ("Bilingual", "BilingualDigits", "BilingualSymbols"):
+            for level in range(3):
+                with self.subTest(mode=mode, level=level):
+                    variants = set()
+                    for seed in range(4):
+                        state = self.start(mode, level=level, seed=seed, layout="RU" if seed % 2 else "EN")
+                        text = state["after"]
+                        variants.add(text)
+                        self.assertTrue(state["bilingual"])
+                        self.assertIsNone(state["code"])
+                        self.assertTrue(CYRILLIC.search(text) and LATIN.search(text))
+                        self.assertLessEqual(set(text), keyboard)
+                        if mode == "BilingualDigits":
+                            self.assertTrue(any(c.isdigit() for c in text))
+                        if mode == "BilingualSymbols":
+                            self.assertTrue(any(c in "[]{}#@" for c in text))
+                    self.assertGreaterEqual(len(variants), 3)
+
+    def test_switch_required_for_layout_specific_symbols_but_not_digits(self):
+        state = self.start("BilingualSymbols")
+        while not state["finished"] and state["after"][0] != "№":
+            state = self.type_next(state)
+        self.assertFalse(state["finished"], "the selected symbol exercise must contain №")
+        self.assertEqual(state["wantedLayout"], "RU")
+        wrong = self.engine.call("typing-key", text="№", layout="EN")
+        self.assertTrue(wrong["wrongLayout"])
+        self.assertEqual((wrong["progressDone"], wrong["errors"]), (state["progressDone"], state["errors"]))
+        digit = self.type_next(state)
+        self.assertTrue(digit["after"][0].isdigit())
+        for layout in ("EN", "RU"):
+            self.assertFalse(self.engine.call("typing-state", layout=layout)["wrongLayout"])
+        self.assertEqual(self.engine.call("typing-key", text=digit["after"][0], layout="EN")["count"], digit["count"] + 1)
+
+    def test_mixed_python_variants_compile_and_require_switch_in_each_direction(self):
+        for level in range(3):
+            variants = set()
+            for seed in range(7):
+                state = self.start("CodeMixed", level=level, seed=seed)
+                target = state["after"]
+                tree = ast.parse(target)
+                self.assertTrue(any(isinstance(node, ast.Constant) and isinstance(node.value, str) and CYRILLIC.search(node.value)
+                                    for node in ast.walk(tree)))
+                self.assertTrue(any(line.lstrip().startswith("#") and CYRILLIC.search(line) for line in target.splitlines()))
+                self.assertEqual(state["code"]["syntax"], "python")
+                self.assertTrue(state["bilingual"])
+                self.assertFalse(state["code"]["assisted"])
+                self.assertEqual(len(state["code"]["rows"]), 4)
+                variants.add(target)
+            self.assertGreaterEqual(len(variants), 6)
+        state = self.start("CodeMixed", layout="RU")
+        switches = []
+        layout = "RU"
+        while len(switches) < 3:
+            key = state["after"][0]
+            state = self.engine.call("typing-state", layout=layout)
+            if state["wrongLayout"]:
+                wrong = self.engine.call("typing-key", text=key, layout=layout)
+                self.assertEqual((wrong["progressDone"], wrong["errors"]), (state["progressDone"], state["errors"]))
+                layout = state["wantedLayout"]
+                switches.append(layout)
+            state = self.engine.call("typing-key", text=key, layout=layout)
+        self.assertEqual(switches, ["EN", "RU", "EN"])
+
+    def test_shell_variants_rotate_each_workflow_without_replacement(self):
+        starters = {
+            "GitBasics": {"log", "status", "switch", "branch", "clone", "pull"},
+            "GitAdvanced": {"log", "stash", "reflog", "worktree", "switch"}
+        }
+        observed_commands = set()
+        for mode, expected in starters.items():
+            first = []
+            size = len(expected)
+            for _ in range(2 * size + 1):
+                state = self.start(mode, seed=None)
+                code = state["code"]
+                self.assertEqual((code["syntax"], code["assisted"], len(code["rows"])), ("shell", False, 4))
+                self.assertEqual(code["highlights"][0][0], {"start": 0, "end": 3, "kind": "keyword"})
+                self.assertTrue(code["help"])
+                first.append(shlex.split(code["rows"][0])[1])
+                self.assertTrue(state["after"].endswith("\n"))
+                for line in state["after"].splitlines():
+                    command = shlex.split(line)
+                    self.assertEqual(command[0], "git")
+                    observed_commands.add(command[3] if command[1] == "-C" else command[1])
+            self.assertEqual(set(first[:size]), expected)
+            self.assertEqual(set(first[size:2 * size]), expected)
+            self.assertNotEqual(first[size - 1], first[size])
+            self.assertNotEqual(first[2 * size - 1], first[2 * size])
+        self.assertTrue({"status", "diff", "add", "commit", "switch", "reflog", "stash", "worktree"} <= observed_commands)
+
+    def test_git_requires_final_enter_and_can_replay_a_completed_attempt(self):
+        records = {}
+        for mode in ("GitBasics", "GitAdvanced", "BilingualDigits", "BilingualSymbols"):
+            with self.subTest(mode=mode):
+                terminal = mode.startswith("Git")
+                state = self.start(mode, cycles=2, level=2)
+                total = state["progressTotal"]
+                while state["progressDone"] < total - 1:
+                    previous = state
+                    state = self.type_next(state)
+                    if terminal:
+                        enter = previous["after"][0] == "\n"
+                        self.assertEqual(state["code"]["line"], previous["code"]["line"] + enter)
+                        if enter:
+                            self.assertEqual(state["code"]["rows"][:3], previous["code"]["rows"][1:])
+                self.assertFalse(state["finished"])
+                if terminal:
+                    self.assertEqual((state["after"], state["key"]), ("\n", "Enter"))
+                    self.assertFalse(self.engine.call("typing-key", text="git status\n", layout="EN")["finished"])
+                end = self.type_next(state)
+                self.assertEqual((end["finished"], end["progressDone"], end["errors"]), (True, total, 0))
+                records[mode] = end["id"]
+        self.engine.close()
+        self.engine = self.open(layout="EN")
+        history = {entry["launch"]["mode"]: entry for entry in self.engine.call("practice-history")}
+        for mode, identifier in records.items():
+            launch = history[mode]["launch"]
+            self.assertEqual((launch["mode"], launch["level"], launch["cycles"]), (mode, 2, 2))
+            self.assertEqual(self.engine.call("typing-history-result", sourceId=identifier)["state"]["mode"], mode)
+            replay = self.engine.call("typing-start", **launch)
+            self.assertFalse(replay["finished"])
+            self.assertEqual((replay["progressDone"], replay["mode"]), (0, mode))
+
+
+if __name__ == "__main__":
+    unittest.main()

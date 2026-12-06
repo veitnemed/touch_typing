@@ -135,7 +135,8 @@ class PracticeFocusWindow(QA):
     def typing_duration(self):
         self.navigate("typing")
         self.show_typing_section("free")
-        assert self.typing_rows["WordsEN"].grab_focus()
+        self.select_typing_language("EN")
+        assert self.typing_rows["lesson:reading-en-words"].grab_focus()
         yield from self.chord("Enter")
         yield from self.wait_for(lambda: self.workout == "typing", "Enter did not start typing")
         assert self.workout == "typing" and self.state["progressDone"] == 0

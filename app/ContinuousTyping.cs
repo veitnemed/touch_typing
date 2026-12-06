@@ -36,6 +36,7 @@ namespace TouchTypingStudio
         private static readonly string[] CustomLevel = { "Свой набор" };
         private readonly Random random;
         private readonly int goal;
+        private readonly bool focusMistakes;
         private readonly string[] custom;
         private readonly Func<Random, string>[] generatedBlocks;
         private readonly Func<Random, int, string> generatedRound;
@@ -109,13 +110,15 @@ namespace TouchTypingStudio
 
         public ContinuousTyping(Random random, ContinuousKind kind, int level, int goal, IEnumerable<string> custom = null,
             bool autoAdvance = false, bool authored = false, int orderedRound = -1, Func<Random, string>[] generatedBlocks = null,
-            Func<Random, int, string> generatedRound = null, int firstBlock = -1, bool previewCode = false)
+            Func<Random, int, string> generatedRound = null, int firstBlock = -1, bool previewCode = false,
+            bool focusMistakes = true)
         {
             if (random == null) throw new ArgumentNullException("random");
             this.random = random;
             this.generatedBlocks = generatedBlocks;
             this.generatedRound = generatedRound;
             this.firstBlock = firstBlock;
+            this.focusMistakes = focusMistakes;
             if (previewCode) codeAhead = new Queue<string>();
             Kind = kind;
             AutoAdvance = autoAdvance && kind == ContinuousKind.Python;
@@ -152,7 +155,7 @@ namespace TouchTypingStudio
         {
             return new ContinuousTyping(random, Kind, Level, goal, custom, AutoAdvance,
                 authored: OrderedRound >= 0, orderedRound: OrderedRound, generatedBlocks: generatedBlocks,
-                generatedRound: generatedRound, previewCode: codeAhead != null);
+                generatedRound: generatedRound, previewCode: codeAhead != null, focusMistakes: focusMistakes);
         }
 
         private string CurrentRoundText()
@@ -187,7 +190,7 @@ namespace TouchTypingStudio
                 long missed;
                 totalMistakes.TryGetValue(expected, out missed);
                 totalMistakes[expected] = missed + 1;
-                if (OrderedRound < 0 && !wrongLayout && recordedMisses.Add(position)) RecordMiss(Attempt.Target, position);
+                if (focusMistakes && OrderedRound < 0 && !wrongLayout && recordedMisses.Add(position)) RecordMiss(Attempt.Target, position);
             }
             if (Attempt.Finished) NextFragment();
             return accepted;

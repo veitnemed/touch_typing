@@ -45,12 +45,14 @@ namespace TouchTypingStudio
             foreach (string section in new[] { "Сочетания", "Тексты и символы", "Раскладка Windows" })
             {
                 string choice = section;
-                tabs.Children.Add(ActionButton(choice, delegate
+                var tab = ActionButton(choice, delegate
                 {
                     editorSection = choice;
                     editorNotice = "";
                     ShowPage("Редактор");
-                }, choice == editorSection));
+                }, choice == editorSection);
+                if (choice == "Тексты и символы") AutomationProperties.SetAutomationId(tab, "EditorTextSets");
+                tabs.Children.Add(tab);
             }
             page.Children.Add(tabs);
             if (editorSection == "Тексты и символы") page.Children.Add(BuildTextSetEditor());
@@ -348,6 +350,7 @@ namespace TouchTypingStudio
             var items = library.D("typing").Items("sets").ToArray();
             panel.Children.Add(ReferenceLabel("Текст для печати", 21, ReferenceText, true));
             var selector = LibraryCombo("Набор", new[] { "Новый набор" }.Concat(items.Select(set => set.S("title"))));
+            AutomationProperties.SetAutomationId(selector, "EditorSetSelect");
             var title = LibraryInput("Название набора печати", 70);
             var kind = LibraryCombo("Тип набора", new[] { "Текст или код", "Символы" });
             panel.Children.Add(LibraryPair(LibraryField("Название", title), LibraryField("Тип", kind)));
@@ -385,7 +388,14 @@ namespace TouchTypingStudio
                 }, true));
                 if (id.Length > 0)
                 {
-                    actions.Children.Add(ActionButton("К упражнению", delegate { OpenTypingSet(id); }));
+                    var launch = ActionButton("Тренировать", delegate { OpenTypingSet(id); });
+                    AutomationProperties.SetAutomationId(launch, "TypingSetLaunch-" + id);
+                    actions.Children.Add(launch);
+                    var trueType = ActionButton("True Type", delegate { OpenTypingSet(id, true); });
+                    trueType.ToolTip = "Печатайте дальше после ошибки. Исправляйте символы клавишей Backspace.";
+                    AutomationProperties.SetAutomationId(trueType, "TypingSetTrueType-" + id);
+                    AutomationProperties.SetHelpText(trueType, (string)trueType.ToolTip);
+                    actions.Children.Add(trueType);
                     actions.Children.Add(ActionButton("Удалить", delegate
                     {
                         if (!ConfirmRemoval("Удалить набор «" + item.S("title") + "»?")) return;

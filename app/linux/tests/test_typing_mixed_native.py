@@ -132,20 +132,24 @@ class NativeMixed(TypingCycles):
         if self.typing_section != "free":
             self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")
-        b = self.typing_rows[mode]
+        b = self.typing_rows.get(mode)
         if layout:
             # Move focus with the *other* layout. Then switch OS group right
             # before activation, with no letter event to refresh the app's cache.
             yield from self.os_layout("RU" if layout == "EN" else "EN")
         # Find the real card via the keyboard chain, then use an actual activation
         # (Space or native mouse) rather than invoking its application handler.
-        modes = self.typing_section_modes["free"]
-        tab_stops = len(modes) + sum(mode in self.true_type_buttons for mode in modes) + 20
-        for _ in range(tab_stops):
-            if self.window.get_focus() is b:
-                break
-            yield from self.chord("Tab")
-        assert self.window.get_focus() is b, (mode, self.window.get_focus())
+        if b is None:
+            assert not pointer and self.typing_pick.get_parent() is None
+            self.typing_pick.set_selected(self.typing_indexes[mode])
+        else:
+            modes = self.typing_section_modes["free"]
+            tab_stops = len(modes) + sum(mode in self.true_type_buttons for mode in modes) + 20
+            for _ in range(tab_stops):
+                if self.window.get_focus() is b:
+                    break
+                yield from self.chord("Tab")
+            assert self.window.get_focus() is b, (mode, self.window.get_focus())
         old_layout = self.layout
         if layout:
             yield from self.os_layout(layout)
@@ -153,7 +157,7 @@ class NativeMixed(TypingCycles):
         if pointer:
             yield from self.click_card(b)
         else:
-            yield from self.chord("Space")
+            yield from self.chord("Space" if b else "F5")
         for _ in range(30):
             if self.workout == "typing":
                 break
@@ -163,13 +167,15 @@ class NativeMixed(TypingCycles):
         if layout:
             keyboard = self.window.get_display().get_default_seat().get_keyboard()
             get_index = getattr(keyboard, "get_active_layout_index", None)
-            row = dict(case="start-layout", mode=mode, activation="pointer" if pointer else "Space",
+            activation = "pointer" if pointer else "Space" if b else "F5"
+            row = dict(case="start-layout", mode=mode, activation=activation,
                        wanted=layout, cached_before_switch=old_layout, xkb_group=xkb_group(),
                        gtk=".".join(str(v()) for v in (Gtk.get_major_version, Gtk.get_minor_version, Gtk.get_micro_version)),
                        gdk_active=get_index() if get_index else None, activation_key=self.last_event,
                        app_layout=self.layout, exercise_layout=self.state["wantedLayout"])
             print("GTK start layout: " + json.dumps(row, ensure_ascii=False), flush=True)
-            assert self.last_event is None if pointer else self.last_event["keysym"] == "space", row
+            keysym = "space" if activation == "Space" else activation
+            assert self.last_event is None if pointer else self.last_event["keysym"] == keysym, row
             assert row["xkb_group"] == (layout == "RU"), row
             assert row["app_layout"] == row["exercise_layout"] == layout, row
             self.evidence.append(row)
@@ -228,7 +234,7 @@ class NativeMixed(TypingCycles):
         assert self.mode == "typing"
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Space")
-        required = ("Digits", "TopRow", "WordsDigits")
+        required = ("Bilingual", "BilingualDigits", "BilingualSymbols")
         assert all(key in self.typing_rows and self.typing_rows[key].get_visible() for key in required)
         assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
         yield from self.landmark("09-compact-mode-list")
@@ -273,7 +279,7 @@ class NativeMixed(TypingCycles):
         self.evidence.append(dict(case="numpad-numlock", expected=digit, off=event_off, on=event_on))
 
         for layout, sign, wrong in (("RU","№","#"),("EN","#","№")):
-            yield from self.choose("TopRow", layout=layout, pointer=layout == "RU")
+            yield from self.choose("TopRow", layout=layout)
             for _ in range(20):
                 if self.state["expected"] == sign:
                     break
@@ -292,7 +298,7 @@ class NativeMixed(TypingCycles):
             self.evidence.append(dict(case="shift-3", layout=layout, wrong=event_wrong, right=self.last_event.copy()))
         # Cover switching the other way immediately before Space on older GDK:
         # the Space event itself may still report a single effective group 0.
-        yield from self.choose("TopRow", layout="RU")
+        yield from self.choose("Bilingual", layout="RU", pointer=True)
 
         # On the same native RU layout the standalone shortcut trainer
         # highlights the physical V target and accepts only the required Ctrl.

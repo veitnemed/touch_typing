@@ -95,7 +95,7 @@ class BilingualPause(NativeMixed):
         assert self.window.get_focus() is self.practice_resume
         assert position == (self.state["progressDone"], self.state["errors"])
         yield from self.landmark("typing-pause-dark")
-        assert self.window.has_css_class("reference-light")
+        assert not self.window.has_css_class("reference-light")
         yield from self.chord("Space")
         assert not self.paused and not self.practice_pause_layer.get_mapped()
         assert self.window.get_focus() is self.typing_hero
@@ -107,7 +107,7 @@ class BilingualPause(NativeMixed):
         self.show_typing_section("free")
         self.typing_rows["Bilingual"].grab_focus()
         yield from self.chord("Enter")
-        assert self.workout == "typing" and self.window.has_css_class("reference-light")
+        assert self.workout == "typing" and not self.window.has_css_class("reference-light")
         yield from self.landmark("bilingual-active-light")
         yield from self.chord("Esc")
         yield from self.landmark("typing-pause-light")

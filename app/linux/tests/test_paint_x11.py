@@ -1,4 +1,4 @@
-"""Exercise the optional paint backdrop with real GTK keystrokes in both themes."""
+"""Exercise the optional dark paint backdrop with real RU and EN GTK keystrokes."""
 import subprocess
 
 from gi.repository import GLib, Gtk
@@ -23,8 +23,15 @@ class PaintWindow(NativeMixed):
     def screenshot(self, name):
         self.capture_widget_png(out / (name + ".png"))
 
+    def select_reading(self, language):
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
+        yield from self.activate_button(self.practice_language_buttons[language])
+        lesson = f"lesson:reading-{language.lower()}-words"
+        yield from self.activate_button(self.true_type_buttons[lesson])
+
     def exercise(self):
         self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
         assert not self.library["typingPaint"]
         settings = Gtk.Settings.get_default()
         old_motion = settings.get_property("gtk-enable-animations")
@@ -33,12 +40,9 @@ class PaintWindow(NativeMixed):
                 settings.set_property("gtk-enable-animations", True)
                 yield from self.os_layout(language)
                 self.navigate("typing")
-                yield from self.activate_button(self.typing_catalog_tabs["course"])
-                yield from self.activate_button(self.typing_catalog_tabs[language])
-                lesson = "lesson:reading-" + language.lower() + "-words"
-                yield from self.activate_button(self.true_type_buttons[lesson])
+                yield from self.select_reading(language)
                 stage = self.typing_arcade
-                assert stage.light == (language == "RU")
+                assert not stage.light
                 assert not stage.paint_enabled
                 # The actual visual toggle's keyboard activation cannot type a space.
                 old_count = self.state["progressDone"]
@@ -89,7 +93,8 @@ class PaintWindow(NativeMixed):
             yield from self.os_layout("EN")
             self.navigate("typing")
             yield from self.activate_button(self.typing_catalog_tabs["free"])
-            yield from self.activate_button(self.true_type_buttons[custom])
+            self.start_typing_card(None, custom, true_type=True)
+            assert self.workout == "typing" and self.state["mode"] == custom
             stage = self.typing_arcade
             yield from self.click_card(self.typing_paint_toggle)
             assert self.window.get_focus() is self.typing_hero
@@ -111,7 +116,7 @@ class PaintWindow(NativeMixed):
             visited = []
             typed = 0
             for _ in range(900):
-                language = self.typing_glyph_language(self.state)
+                language = self.state["wantedLayout"]
                 if language and (not visited or visited[-1] != language):
                     visited.append(language)
                     self.screenshot("paint-mixed-" + "-".join(visited).lower())
@@ -124,7 +129,7 @@ class PaintWindow(NativeMixed):
                 typed += 1
                 assert stage.paint_field.serial == typed
                 assert stage.paint_field.surfaces is surfaces
-                assert not stage.enabled
+                assert not stage.enabled and not stage.light
             assert visited == ["RU", "EN", "RU"], visited
             assert self.state["errors"] == 0
             yield from self.delay(1400)
@@ -137,7 +142,7 @@ class PaintWindow(NativeMixed):
             assert self.library["typingPaint"]
             self.navigate("settings")
             assert self.library["typingPaint"]
-            print("PASS optional paint: real strokes, both palettes, precise masks, settling, pause, desktop motion off, RU/EN continuity and settings", flush=True)
+            print("PASS optional paint: real strokes, dark theme, masks, settling, pause, reduced motion and RU/EN continuity", flush=True)
         finally:
             settings.set_property("gtk-enable-animations", old_motion)
 

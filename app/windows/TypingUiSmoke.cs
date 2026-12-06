@@ -10,6 +10,8 @@ using System.Windows.Automation;
 
 internal static partial class LiveUiSmoke
 {
+    private static bool curatedTyping;
+
     internal static int RunTypingSession(string application, string directory)
     {
         try
@@ -18,7 +20,10 @@ internal static partial class LiveUiSmoke
             if (Directory.Exists(ordinary)) throw new InvalidOperationException("Use a fresh disposable Windows user, not an existing learner profile.");
             if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) throw new InvalidOperationException("Cannot capture at native Windows DPI.");
             evidenceDirectory = Directory.CreateDirectory(directory).FullName;
+            var fileVersion = FileVersionInfo.GetVersionInfo(application);
+            curatedTyping = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart) >= new Version(2, 7, 5);
             OpenTypingNormally(application);
+            if (curatedTyping) Find("TypingRow-Bilingual").SetFocus();
             Key("F5");
             Until(delegate { return Visible("TypingSessionBar") && Exists("TypingTape"); }, "default finite bar plus visible ribbon");
             int total = TypingNumbers()[1];
@@ -57,7 +62,8 @@ internal static partial class LiveUiSmoke
             ReturnToTypingCards(); VolumeAndWords(5); Key("F5");
             Until(delegate { return Exists("TypingCount") && Name("TypingCount") == "Набрано: 0"; }, "explicit infinite mode");
             char upcoming = Name("TypingTape")[0];
-            Send(Character(upcoming));
+            if (curatedTyping) SendCuratedTyping(upcoming.ToString());
+            else Send(Character(upcoming));
             Until(delegate { return Name("TypingCount") == "Набрано: 1"; }, "infinite accepted counter");
             Check(!Exists("TypingSessionBar") || !Visible("TypingSessionBar"), "infinite removes bar instead of resetting its percentage");
             CaptureReferenceFrame("05-infinite-no-bar");
@@ -112,10 +118,37 @@ internal static partial class LiveUiSmoke
             // The peer publishes current token + a separating space + remaining visible text.
             string shown = tape[0] + tape.Substring(2);
             string batch = shown.Substring(0, Math.Min(10, Math.Min(target - start, shown.Length)));
-            Check(batch.All(c => c == ' ' || ('a' <= c && c <= 'z')), "actual English words on ribbon");
-            Send(batch.SelectMany(Character).ToArray());
+            if (curatedTyping)
+            {
+                const string russian = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+                bool ru = Name("TypingLayoutCue").EndsWith("RU");
+                batch = new string(batch.TakeWhile(glyph => glyph == ' ' || (russian.IndexOf(glyph) >= 0) == ru).ToArray());
+                Check(batch.Length > 0, "visible text matches the requested keyboard layout");
+                SendCuratedTyping(batch);
+            }
+            else
+            {
+                Check(batch.All(c => c == ' ' || ('a' <= c && c <= 'z')), "actual English words on ribbon");
+                Send(batch.SelectMany(Character).ToArray());
+            }
             Until(delegate { return TypingNumbers()[0] == start + batch.Length; }, "scan codes accepted " + batch.Length + " letters/spaces");
         }
+    }
+
+    private static void SendCuratedTyping(string text)
+    {
+        bool ru = Name("TypingLayoutCue").EndsWith("RU");
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        int language = ru ? 0x0419 : 0x0409;
+        if (NativeLanguage(thread) != language) SetNativeLessonLayout(thread, ru ? "00000419" : "00000409", language);
+        const string russian = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+        const string english = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+        Send(text.SelectMany(glyph =>
+        {
+            int mapped = russian.IndexOf(glyph);
+            return Character(mapped >= 0 ? english[mapped] : glyph);
+        }).ToArray());
     }
     private static void ReturnToTypingCards()
     {
@@ -124,8 +157,15 @@ internal static partial class LiveUiSmoke
     }
     private static void VolumeAndWords(int index)
     {
+        if (curatedTyping) Find("TypingRow-Bilingual").SetFocus();
         var settings = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
         if (settings.Current.ExpandCollapseState != ExpandCollapseState.Expanded) settings.Expand();
+        if (curatedTyping)
+        {
+            Select("TypingLevel", 1);
+            Select("TypingCycles", index);
+            return;
+        }
         var combo = Find("TypingMode");
         var dropdown = (ExpandCollapsePattern)combo.GetCurrentPattern(ExpandCollapsePattern.Pattern);
         dropdown.Expand();

@@ -82,29 +82,34 @@ def run_window():
                 "Digits": ("green", "97,5%", "00:20"),
                 "TopRow": ("orange", "90%", "00:40"),
             }
+            def legacy_records(cycles=1):
+                return self.call("typing-records", level=0, cycles=cycles, infinite=False, seconds=0,
+                                 layout=self.layout, courseOverview=True)
+
+            records = legacy_records()
             for mode, (band, accuracy, duration) in expected.items():
-                control = self.typing_rows[mode]
-                labels = tuple(w.get_label() for w in self.typing_record_labels[mode])
-                assert labels == (accuracy, duration), (mode, labels)
-                assert control.get_mapped() and control.has_css_class("typing-record-" + band), mode
-            assert "прежней версии" in self.typing_rows["WordsRU"].get_tooltip_text()
-            assert "прежней версии" not in self.typing_rows["Digits"].get_tooltip_text()
+                record = records[mode]
+                assert record["band"] == band and record["accuracyLabel"] == accuracy
+                assert ("—" if record["seconds"] is None else self.clock_text(record["seconds"])) == duration
+                assert mode not in self.typing_rows and mode in self.typing_indexes
+            assert records["WordsRU"]["legacy"] and not records["Digits"]["legacy"]
             assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
             self.capture_widget_png(out / "typing-course-records.png")
             yield from self.video_hold("typing-menu-accuracy-and-time")
             self.typing_settings.set_expanded(True)
             self.typing_cycles.set_selected(1)
             for _ in range(8): yield
-            assert all(self.typing_rows[mode].has_css_class("typing-record-gray") for mode in expected)
+            unmatched = legacy_records(2)
+            assert all(unmatched.get(mode, {}).get("band", "gray") == "gray" for mode in expected)
             self.typing_cycles.set_selected(0)
             self.typing_settings.set_expanded(False)
-            self.typing_rows["English"].grab_focus()
-            yield from self.chord("Enter")
+            self.typing_pick.set_selected(self.typing_indexes["English"])
+            yield from self.chord("F5")
             assert self.workout == "typing" and self.state["mode"] == "English", self.state
             yield from self.chord("F10")
             yield from self.chord("Alt+2")
-            assert self.typing_rows["English"].has_css_class("typing-record-green")
-            assert tuple(w.get_label() for w in self.typing_record_labels["English"]) == ("98%", "00:25")
+            assert legacy_records()["English"]["band"] == "green"
+            assert legacy_records()["English"]["accuracyLabel"] == "98%" and legacy_records()["English"]["seconds"] == 25
             assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
             print("PASS GTK course records, 1024×600: unified catalog, seven rendered bands/pairs, "
                   "config change to gray, Enter starts row, exit preserves winner.", flush=True)

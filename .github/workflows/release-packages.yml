@@ -85,6 +85,7 @@ jobs:
           suites=(test_fresh_attempts test_typing_variety test_typing_latency test_typing_confusions test_typing_dictionaries test_live_exams)
           if [[ -f app/docs/releases/v2.7.3.md ]]; then suites+=(test_code_practice); fi
           if [[ -f app/docs/releases/v2.7.4.md ]]; then suites+=(test_typing_exams test_practice_exam_rules test_shortcut_native_layout); fi
+          if [[ -f app/docs/releases/v2.7.5.md ]]; then suites+=(test_curated_typing_practice); fi
           if [[ -f app/linux/tests/test_practice_history.py ]]; then suites+=(test_practice_history); fi
           if [[ -f app/linux/tests/test_typing_review.py ]]; then suites+=(test_typing_review); fi
           if [[ -f app/linux/tests/test_shortcut_presets.py ]]; then suites+=(test_shortcut_presets); fi
@@ -124,6 +125,7 @@ jobs:
               baseline_archives=(app/packages/touch-typing-v2.6.0-linux-x64.tar.gz app/packages/touch-typing-v2.7.0-linux-x64.tar.gz)
             fi
             if [[ -f app/docs/releases/v2.7.4.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.3-linux-x64.tar.gz); fi
+            if [[ -f app/docs/releases/v2.7.5.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.4-linux-x64.tar.gz); fi
             dotnet run --no-build --project app/linux/tests/AppUpdateTests.csproj -c Release -- \
               --verify-package "app/packages/touch-typing-v$version-linux-x64.tar.gz" "$version" "${baseline_archives[@]}"
             NABIRASHKA_UPDATE_OFFLINE=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest -v test_app_update_gtk
@@ -146,6 +148,7 @@ jobs:
             if [[ -f app/docs/releases/v2.7.1.md ]]; then native_suites+=(test_arcade_surfaces_x11); fi
             if [[ -f app/docs/releases/v2.7.3.md ]]; then native_suites+=(test_code_practice_native); fi
             if [[ -f app/docs/releases/v2.7.4.md ]]; then native_suites+=(test_practice_exams_x11 test_layout_switch_focus_x11); fi
+            if [[ -f app/docs/releases/v2.7.5.md ]]; then native_suites+=(test_practice_catalog_x11); fi
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"
@@ -222,6 +225,9 @@ jobs:
             }
             if (Test-Path ./app/docs/releases/v2.7.4.md) {
               $baselines += 'app/packages/touch-typing-v2.7.3-windows-x64.zip'
+            }
+            if (Test-Path ./app/docs/releases/v2.7.5.md) {
+              $baselines += 'app/packages/touch-typing-v2.7.4-windows-x64.zip'
             }
             dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-windows-x64.zip" $version @baselines
             if ($LASTEXITCODE -ne 0) { throw 'Offline Windows update and relaunch test failed' }

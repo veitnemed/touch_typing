@@ -251,9 +251,12 @@ namespace TouchTypingStudio
         {
             if (mode == "CodeAssist") return "code-assist";
             if (IsCodeTypingMode(mode)) return "code-practice";
+            if (IsTerminalTypingMode(mode)) return "terminal";
             switch (mode)
             {
                 case "Bilingual": return "language";
+                case "BilingualDigits": return "digits";
+                case "BilingualSymbols": return "punctuation";
                 case "Digits": return "digits";
                 case "TopRow": return "number-row";
                 case "WordsDigits": return "words-digits";

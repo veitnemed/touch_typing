@@ -88,26 +88,26 @@ class ErrorPauseWindow(NativeMixed):
         yield from self.os_layout("RU")
         self.typing_pick.set_selected(self.typing_indexes["WordsRU"])
         yield from self.chord("F5")
-        assert self.workout == "typing" and self.window.has_css_class("reference-light")
+        assert self.workout == "typing" and not self.window.has_css_class("reference-light")
         recovery = self.typing_recovery_view
         self.window.get_settings().set_property("gtk-enable-animations", False)
         yield from self.chord("1")
         yield from self.wait(.3)
-        assert recovery.get_mapped() and recovery.gauge.light and recovery.gauge.lift == 0
-        self.capture_widget_png(out / "typing-challenge-light.png")
+        assert recovery.get_mapped() and not recovery.gauge.light and recovery.gauge.lift == 0
+        self.capture_widget_png(out / "typing-challenge-ru-dark.png")
         yield from self.chord("Esc")
         assert self.paused and self.practice_pause_layer.get_mapped() and not recovery.get_mapped()
         yield from self.chord("Space")
         assert not self.paused and recovery.get_mapped()
         yield from self.wait_for_error_recovery()
-        self.capture_widget_png(out / "typing-challenge-ready-light.png")
+        self.capture_widget_png(out / "typing-challenge-ready-ru-dark.png")
         yield from self.chord("F10")
         assert self.result_kind == "typing" and not recovery.get_mapped()
         yield from self.chord("Alt+2")
         yield from self.chord("F5")
         assert self.workout == "typing" and self.state["errorPause"] is None
         print("PASS GTK: inline challenge below a stable ribbon, held and modified input, RU/EN, "
-              "both themes, reduced motion, manual pause and a clean new attempt", flush=True)
+              "dark theme, reduced motion, manual pause and a clean new attempt", flush=True)
 
 
 if __name__ == "__main__":

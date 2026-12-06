@@ -49,6 +49,7 @@ class PaintBehavior(PaintWindow):
 
     def exercise(self):
         self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
         desktop_motion = Gtk.Settings.get_default()
         previous_motion = desktop_motion.get_property("gtk-enable-animations")
         desktop_motion.set_property("gtk-enable-animations", False)
@@ -63,8 +64,8 @@ class PaintBehavior(PaintWindow):
                     yield from self.os_layout(language)
                     self.navigate("typing")
                     yield from self.activate_button(self.typing_catalog_tabs["free"])
-                    card = self.true_type_buttons[mode] if true_type else self.typing_rows[mode]
-                    yield from self.activate_button(card)
+                    self.start_typing_card(None, mode, true_type=true_type)
+                    assert self.workout == "typing" and self.state["mode"] == mode
                     stage = self.typing_arcade
                     field = stage.paint_field
                     field.random = random.Random(23 + int(true_type) + (language == "RU") * 2)
@@ -158,7 +159,8 @@ class PaintBehavior(PaintWindow):
             yield from self.os_layout("EN")
             self.navigate("typing")
             yield from self.activate_button(self.typing_catalog_tabs["free"])
-            yield from self.activate_button(self.typing_rows[mode])
+            self.start_typing_card(None, mode)
+            assert self.workout == "typing" and self.state["mode"] == mode
             field = self.typing_arcade.paint_field
             assert self.state["waitingForInput"] and self.state["seconds"] == 0
             yield from self.chord("Z")
@@ -176,7 +178,8 @@ class PaintBehavior(PaintWindow):
             mode = self.library["typing"]["sets"][-1]["id"]
             self.navigate("typing")
             yield from self.activate_button(self.typing_catalog_tabs["free"])
-            yield from self.activate_button(self.typing_rows[mode])
+            self.start_typing_card(None, mode)
+            assert self.workout == "typing" and self.state["mode"] == mode
             field = self.typing_arcade.paint_field
             assert self.state["waitingForInput"] and self.state["after"].startswith(" a ")
             yield from self.delay(100)

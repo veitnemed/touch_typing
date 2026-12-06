@@ -864,12 +864,14 @@ class CodePracticeView(Gtk.Widget):
     """Draw four fixed rows, with paint and movement confined to the terminal."""
 
     ACCENTS = ((186, 135, 233), (212, 133, 234), (241, 146, 199))
+    SHELL_ACCENTS = ((122, 220, 193), (119, 222, 226), (177, 229, 255))
     ROW_COUNT = 4
     MOTION_US = 490_000
     PAIR_MOTION_US = 390_000
     PAIRED_TINT = "#b1ece2"
     PENDING = "#887d92"
-    SYNTAX = {"comment": "#c0adca", "string": "#bfdbca", "number": "#e7b5a2", "function": "#ebd8ef"}
+    SYNTAX = {"comment": "#c0adca", "string": "#bfdbca", "number": "#e7b5a2",
+              "function": "#ebd8ef", "operator": "#a7c7fc"}
 
     def __init__(self):
         super().__init__()
@@ -901,11 +903,12 @@ class CodePracticeView(Gtk.Widget):
         return (280, 1040, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (195, 295, -1, -1)
 
     @classmethod
-    def progress_color(cls, fraction):
+    def progress_color(cls, fraction, syntax=None):
         scale = max(0.0, min(1.0, fraction)) * 2
         index = 0 if scale <= 1 else 1
         amount = scale - index
-        start, end = cls.ACCENTS[index:index + 2]
+        palette = cls.SHELL_ACCENTS if syntax == "shell" else cls.ACCENTS
+        start, end = palette[index:index + 2]
         return "#" + "".join(f"{int(a + (b - a) * amount + .5):02x}" for a, b in zip(start, end))
 
     def reset(self):

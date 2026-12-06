@@ -58,16 +58,17 @@ class ArcadeCatalog(TypingCycles):
         yield from self.choose(self.typing_catalog_tabs["free"])
         assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
         assert all(self.typing_rows[mode].get_mapped() and self.typing_rows[mode].has_css_class("training-card")
-                   for mode in ("Bilingual", "Project", "WordsDigits"))
-        for mode in ("Bilingual", "Project", "WordsDigits"):
+                   for mode in ("Bilingual", "Project", "BilingualDigits"))
+        for mode in ("Bilingual", "Project", "BilingualDigits"):
             children = list(descendants(self.typing_rows[mode]))
             assert any(child.has_css_class("training-card-glyph") for child in children)
             assert any(child.has_css_class("typing-practice-title") for child in children)
             assert any(child.has_css_class("typing-card-footer") for child in children)
             assert all(not isinstance(child, Gtk.ProgressBar) for child in children)
-        assert not self.course_languages.get_mapped()
+        assert not self.course_languages.get_mapped() and self.practice_languages.get_mapped()
         yield from self.landmark(f"arcade-practice-{width}")
-        yield from self.choose(self.typing_rows["WordsEN"])
+        yield from self.choose(self.practice_language_buttons["EN"])
+        yield from self.choose(self.typing_rows["lesson:reading-en-words"])
         assert self.navigation["typing"].has_css_class("active")
         position = self.state["progressDone"]
         self.typing_pause_menu.emit("clicked")

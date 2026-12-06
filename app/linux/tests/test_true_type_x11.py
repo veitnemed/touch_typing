@@ -44,12 +44,11 @@ class TrueTypeWindow(NativeMixed):
         cards = [self.typing_rows[f"lesson:reading-{language.lower()}-{tier}"]
                  for tier in ("words", "sentences", "marks")]
         grid = cards[0].get_parent().get_parent()
-        section = grid.get_parent()
+        assert grid.get_parent() is self.practice_readings
+        section = self.practice_readings.get_parent()
         assert section.has_css_class("reading-course-section")
         assert section.get_first_child().get_label() == "Связный текст"
-        word_shelf = section.get_prev_sibling()
-        assert word_shelf.get_first_child().get_label() == "Набираем слова"
-        assert len(list(word_shelf.get_last_child())) == 4
+        assert section.get_prev_sibling() is None
         assert len(list(grid)) == 3
         assert all(card.has_css_class("reading-course-card") for card in cards)
         bounds = [card.compute_bounds(grid)[1] for card in cards]
@@ -61,6 +60,8 @@ class TrueTypeWindow(NativeMixed):
             assert title.has_css_class("catalog-key-title")
             preview = title.get_next_sibling()
             assert preview.has_css_class("reading-preview") and preview.get_label()
+            ink = preview.get_style_context().get_color()
+            assert tuple(round(part * 255) for part in (ink.red, ink.green, ink.blue)) == (249, 233, 239)
             overlay = card.get_parent()
             chip = self.true_type_buttons[f"lesson:reading-{language.lower()}-{tier}"]
             chip_bounds = chip.compute_bounds(overlay)[1]
@@ -77,11 +78,12 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
         self.header_layout()
-        modes = set(self.typing_indexes) - set(self.typing_exams) - {"CodeAssist"}
+        modes = set(self.typing_rows) - set(self.typing_exams) - {"CodeAssist"}
         assert modes == set(self.true_type_buttons)
         yield from self.landmark("263-course")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
-        mode = "WordsRU"
+        yield from self.activate_button(self.practice_language_buttons["RU"])
+        mode = "lesson:reading-ru-words"
         yield from self.activate_button(self.true_type_buttons[mode])
         assert self.workout == "typing" and self.state["trueType"] and not self.state["isExam"]
         assert not self.typing_pause_menu.get_visible()
@@ -135,11 +137,11 @@ class TrueTypeWindow(NativeMixed):
         # All six long-form cards launch both input styles. Each F10
         # summary's primary action restores the selected card or its chip.
         yield from self.chord("Alt+2")
-        yield from self.activate_button(self.typing_catalog_tabs["course"])
+        yield from self.activate_button(self.typing_catalog_tabs["free"])
         arcade_catalog = tuple(map(int, package_version().split("."))) >= (2, 7, 1)
         for lang in ("RU", "EN"):
             yield from self.os_layout(lang)
-            yield from self.activate_button(self.typing_catalog_tabs[lang])
+            yield from self.activate_button(self.practice_language_buttons[lang])
             if arcade_catalog:
                 for _ in range(4):
                     yield
@@ -173,7 +175,7 @@ class TrueTypeWindow(NativeMixed):
                     assert self.result_kind == "typing" and self.window.get_focus() is self.result_default
                     yield from self.chord("Enter")
                     cards = self.true_type_buttons if editable else self.typing_rows
-                    assert self.typing_section == lang
+                    assert self.typing_section == "free"
                     yield from self.until(lambda: self.window.get_focus() is cards[lesson],
                                           "lesson result did not restore the initiating card")
                 if tier == "sentences":
@@ -208,6 +210,11 @@ class TrueTypeWindow(NativeMixed):
                               "native Finish did not return to the initiating editor text set")
         yield from self.until(lambda: self.window.get_focus() is self.start_text_button,
                               "editor Finish did not restore the initiating start button")
+        yield from self.activate_button(self.start_text_true_type_button)
+        assert self.workout == "typing" and self.state["mode"] == selected and self.state["trueType"]
+        yield from self.click_card(self.finish_button)
+        yield from self.until(lambda: self.mode == "editor" and self.window.get_focus() is self.start_text_true_type_button,
+                              "editor Finish did not restore the initiating True Type button")
         print("PASS centered two-row controls, True Type cards, real red glyph, bounded input, editing, retry and finish origins",
               flush=True)
 

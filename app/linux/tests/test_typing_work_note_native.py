@@ -37,15 +37,9 @@ class Notes(NativeMixed):
         assert self.mode == "typing"
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Space")
-        card = self.typing_rows[MODE]
-        assert card.get_mapped()
-        for _ in range(100):
-            if self.window.get_focus() is card:
-                break
-            yield from self.chord("Tab")
-        assert self.window.get_focus() is card
-        yield from self.landmark("01-work-note-in-catalog")
-        yield from self.chord("Space")
+        assert MODE not in self.typing_rows
+        self.typing_pick.set_selected(self.typing_indexes[MODE])
+        yield from self.chord("F5")
         assert self.workout == "typing" and self.state["mode"] == MODE
 
     def wait_progress(self, want):

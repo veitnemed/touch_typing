@@ -2112,21 +2112,23 @@ window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
 .arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row.typing-record-green { border-color: #609783; }
 .arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row.typing-record-red { border-color: #aa6778; }
 .arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row.typing-record-orange { border-color: #ba8c51; }
-.arcade-window .lesson-page .practice-theme button.training-card:focus-visible { outline-color: @practice_spot; }
+.arcade-window .lesson-page .practice-theme button.training-card:not(.reading-course-card):focus-visible { outline-color: @practice_spot; }
 .arcade-window .practice-theme .typing-practice-title {
   color: #fff; font: bold 16px Roboto, sans-serif;
 }
-.arcade-window .lesson-page .practice-theme button.true-type-choice {
+.arcade-window .lesson-page .practice-theme button.true-type-choice:not(.reading-true-type) {
   color: #392414; background: #e8b981;
   border-color: #ecba82; border-bottom-color: #a26d3d;
 }
-.arcade-window .lesson-page .practice-theme button.true-type-choice:hover { background: #ffd3a0; }
-.arcade-window .lesson-page .practice-theme button.true-type-choice:active { background: #ce955e; }
+.arcade-window .lesson-page .practice-theme button.true-type-choice:not(.reading-true-type):hover { background: #ffd3a0; }
+.arcade-window .lesson-page .practice-theme button.true-type-choice:not(.reading-true-type):active { background: #ce955e; }
 .arcade-window .practice-theme .typing-section-title,
 .arcade-window .practice-theme .training-card-action,
 .arcade-window .practice-theme .terminal-heading { color: @practice_spot; }
 .arcade-window .practice-theme .training-card-glyph,
-.arcade-window .practice-theme .catalog-inset { background: @practice_inset; border-color: @practice_edge; color: @practice_spot; }
+.arcade-window .practice-theme .catalog-inset:not(.reading-preview) {
+  background: @practice_inset; border-color: @practice_edge; color: @practice_spot;
+}
 .arcade-window .practice-theme .training-card-specimen { color: @practice_spot; }
 .arcade-window .practice-theme .typing-section-tabs button.typing-section-tab.selected {
   color: #28170c; background: @practice_spot; border-color: @practice_spot;
@@ -2317,6 +2319,9 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
   background: #08080b;
 }
 .arcade-window .lesson-page .code-practice progressbar.typing-meter trough { background: #302333; }
+.arcade-window .lesson-page .terminal-practice .code-heading { color: #a7e4d7; }
+.arcade-window .lesson-page .terminal-practice .code-viewport { border-color: #437569; }
+.arcade-window .lesson-page .terminal-practice progressbar.typing-meter trough { background: #213d38; }
 .arcade-window .lesson-page.compact-height .typing-session.code-practice {
   margin-left: 6px;
   margin-right: 6px;

@@ -18,7 +18,7 @@ internal sealed class CodeAssist
     internal int Indent { get; private set; }
     private int previousIndent;
 
-    internal static bool IsCode(string mode) => mode is "Project" or Mode ||
+    internal static bool IsCode(string mode) => mode is "Project" or Mode or PythonTypingMaterial.MixedMode || GitTypingMaterial.IsMode(mode) ||
         mode?.StartsWith("project:", StringComparison.Ordinal) == true;
 
     internal static int LineStart(string source, int position) =>
@@ -159,7 +159,7 @@ internal static class CodeTypingView
     }
 
     internal static object Frame(TypingAttempt attempt, int priorLines, IEnumerable<string> next,
-        CodeAssist assist, int recommendedAdvance)
+        CodeAssist assist, int recommendedAdvance, bool shell)
     {
         string target = attempt.Target;
         int start = CodeAssist.LineStart(target, attempt.Position);
@@ -170,15 +170,16 @@ internal static class CodeTypingView
         bool first = true;
         foreach (string text in next.Prepend(target))
         {
-            var spans = PythonHighlight.For(text, "practice.py");
+            var spans = shell ? null : PythonHighlight.For(text, "practice.py");
             int offset = first ? start : 0;
             first = false;
             while (offset < text.Length && rows.Count < 4)
             {
                 int end = text.IndexOf('\n', offset);
                 if (end < 0) end = text.Length;
-                rows.Add(text[offset..end]);
-                paints.Add(spans.Where(span => span.End > offset && span.Start < end)
+                string row = text[offset..end];
+                rows.Add(row);
+                paints.Add(shell ? GitTypingMaterial.Highlight(row) : spans.Where(span => span.End > offset && span.Start < end)
                     .Select(span => new PythonHighlight.Span(Math.Max(0, span.Start - offset),
                         Math.Min(end, span.End) - offset, span.Kind)).ToArray());
                 offset = end + 1;
@@ -191,6 +192,7 @@ internal static class CodeTypingView
             paints.Add([]);
         }
         return new { rows, highlights = paints, line = priorLines + CountLines(target.AsSpan(0, start)), column,
+            syntax = shell ? "shell" : "python", help = shell ? GitTypingMaterial.Help(rows[0]) : null,
             cursorLine = CountLines(target.AsSpan(start, caretStart - start)), cursorColumn = attempt.Cursor - caretStart,
             actionColumn = attempt.Cursor - caretStart + recommendedAdvance,
             assisted = assist != null, closing = assist?.Closing(column) ?? [],

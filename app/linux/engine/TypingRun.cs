@@ -96,9 +96,12 @@ internal sealed partial class TypingRun
     [
         ("Russian", "Русские фразы"), ("English", "Английские фразы"),
         ("WordsRU", "Русские слова"), ("WordsEN", "Английские слова"), (BilingualPractice.Mode, BilingualPractice.Title),
+        (BilingualPractice.DigitsMode, BilingualPractice.DigitsTitle), (BilingualPractice.SymbolsMode, BilingualPractice.SymbolsTitle),
         .. MixedTypingRun.Modes.Where(item => !MixedTypingRun.IsRetiredCommandMode(item.Key))
             .Select(item => (item.Key, item.Value)),
-        ("Project", "Python · примеры кода"), (CodeAssist.Mode, CodeAssist.Title), ("Symbols", "Спецсимволы"),
+        ("Project", "Python · примеры кода"), (CodeAssist.Mode, CodeAssist.Title), (PythonTypingMaterial.MixedMode, PythonTypingMaterial.MixedTitle),
+        (GitTypingMaterial.BasicsMode, GitTypingMaterial.BasicsTitle), (GitTypingMaterial.AdvancedMode, GitTypingMaterial.AdvancedTitle),
+        ("Symbols", "Спецсимволы"),
         ("WeakRU", "Работа над промахами · RU"), ("WeakEN", "Работа над промахами · EN"),
     ];
 
@@ -182,7 +185,7 @@ internal sealed partial class TypingRun
         string[] snippets = null;
         Func<Random, string>[] material = null;
         Func<Random, int, string> lessonMaterial = null;
-        bool pythonMaterial = false;
+        bool rotateLaunch = false, wholeRotation = false;
         if (mode.StartsWith("lesson:"))
         {
             var course = TypingCurriculum.Find(mode[7..]);
@@ -206,9 +209,15 @@ internal sealed partial class TypingRun
             case "Russian": title = "Русские фразы"; kind = ContinuousKind.Russian; break;
             case "English": title = "Английские фразы"; kind = ContinuousKind.English; break;
             case BilingualPractice.Mode:
-                title = BilingualPractice.Title;
-                source = "Печатайте по образцу, переключая раскладку клавиатуры.";
-                material = BilingualPractice.Blocks(level, layout);
+            case BilingualPractice.DigitsMode:
+            case BilingualPractice.SymbolsMode:
+                (title, source) = mode switch {
+                    BilingualPractice.DigitsMode => (BilingualPractice.DigitsTitle, "Переключайте раскладку между словами, числами и временем."),
+                    BilingualPractice.SymbolsMode => (BilingualPractice.SymbolsTitle, "Печатайте знаки обеих раскладок в названиях, метках и адресах."),
+                    _ => (BilingualPractice.Title, "Печатайте по образцу, переключая раскладку клавиатуры.")
+                };
+                material = BilingualPractice.Blocks(mode, level, layout);
+                rotateLaunch = wholeRotation = true;
                 break;
             case "Digits":
             case "TopRow":
@@ -231,7 +240,22 @@ internal sealed partial class TypingRun
                 source = codeAssist == null ? "Разные программы на Python по уровню сложности" :
                     "Парные символы, автоматический отступ и переход через закрывающую скобку";
                 material = PythonTypingMaterial.General(level);
-                pythonMaterial = true;
+                rotateLaunch = true;
+                break;
+            case PythonTypingMaterial.MixedMode:
+                title = PythonTypingMaterial.MixedTitle;
+                source = "Печатайте Python, переключаясь на RU в комментариях и строках.";
+                material = PythonTypingMaterial.Mixed(level);
+                rotateLaunch = wholeRotation = true;
+                break;
+            case GitTypingMaterial.BasicsMode:
+            case GitTypingMaterial.AdvancedMode:
+                bool basics = mode == GitTypingMaterial.BasicsMode;
+                title = basics ? GitTypingMaterial.BasicsTitle : GitTypingMaterial.AdvancedTitle;
+                source = basics ? "Состояние, коммиты и ветки в учебном терминале." :
+                    "Сравнение веток, stash, rebase и worktree в учебном терминале.";
+                material = GitTypingMaterial.Blocks(mode, level);
+                rotateLaunch = wholeRotation = true;
                 break;
             case "WeakRU":
             case "WeakEN":
@@ -251,7 +275,7 @@ internal sealed partial class TypingRun
                     title = file.Title;
                     source = file.Source;
                     material = file.Blocks;
-                    pythonMaterial = true;
+                    rotateLaunch = true;
                 }
                 else if (mode.StartsWith("project:", StringComparison.Ordinal))
                 {
@@ -284,13 +308,14 @@ internal sealed partial class TypingRun
         }
         else
         {
-            int firstBlock = pythonMaterial && ReferenceEquals(random, Random.Shared)
-                ? PracticeSetRotation.Next("typing/" + mode + "/" + level, material.Length, random)
+            int firstBlock = rotateLaunch && ReferenceEquals(random, Random.Shared)
+                ? PracticeSetRotation.Next("typing/" + mode + "/" + level, material.Length, random, wholeRotation: wholeRotation)
                 : -1;
             var generator = new ContinuousTyping(random, kind, level, profile.Training.Goal, snippets,
                 authored: lesson != null, orderedRound: fixedRounds && infinite ? variant : -1,
                 generatedBlocks: material, generatedRound: lessonMaterial, firstBlock: firstBlock,
-                previewCode: infinite && CodeAssist.IsCode(tag));
+                previewCode: infinite && CodeAssist.IsCode(tag),
+                focusMistakes: mode is not (BilingualPractice.DigitsMode or BilingualPractice.SymbolsMode));
             if (infinite) continuous = generator;
             else
             {
@@ -316,12 +341,12 @@ internal sealed partial class TypingRun
 
     private bool NeedsLayoutSwitch(string layout, char character)
     {
-        if (!IsBilingual && codeAssist == null) return false;
-        Layout expected = CodeText.Language(character);
-        return expected != Layout.Neutral && CodeText.LanguageName(expected) != layout;
+        if (!IsBilingual && codeAssist == null && !GitTypingMaterial.IsMode(tag)) return false;
+        var current = layout == "RU" ? Layout.Russian : Layout.English;
+        return TypingKeyboard.Hint(character, current) is { } hint && hint.Layout != current;
     }
 
-    private bool IsBilingual => tag == BilingualPractice.Mode || exam?.Language == "RU+EN";
+    private bool IsBilingual => BilingualPractice.IsMode(tag) || tag == PythonTypingMaterial.MixedMode || exam?.Language == "RU+EN";
 
     internal void Enter(string text, string layout)
     {
@@ -684,7 +709,7 @@ internal sealed partial class TypingRun
             before = (classic?.Prefix ?? continuous?.Prefix ?? "") + target[..position], after = target[Attempt.Cursor..],
             code = CodeAssist.IsCode(tag)
                 ? CodeTypingView.Frame(Attempt, priorCodeLines, classic?.Upcoming() ?? continuous.UpcomingCode,
-                    codeAssist, recommended) : null,
+                    codeAssist, recommended, GitTypingMaterial.IsMode(tag)) : null,
             trueType, trueTypeInput = Attempt.PendingInput, trueTypeTarget = target[position..Attempt.Cursor],
             trueTypeBlocked = !waitingForInput && Attempt.CorrectionRequired,
             isExam = IsExam, examMode = IsExam, bilingual = IsBilingual, requiredAccuracy = TimedExam ? 0 : exam?.RequiredAccuracy ?? 0,

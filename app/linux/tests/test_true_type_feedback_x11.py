@@ -28,6 +28,7 @@ class FeedbackWindow(NativeMixed):
 
     def exercise(self):
         self.focus_window()
+        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
         self.library = self.call("settings", lightTheme=True)
         self.navigate("typing")
         self.focus_window()
@@ -35,13 +36,13 @@ class FeedbackWindow(NativeMixed):
         assert not self.window.has_css_class("reference-light")
         for lang in ("RU", "EN"):
             yield from self.os_layout(lang)
-            yield from self.activate_button(self.typing_catalog_tabs["course"])
-            yield from self.activate_button(self.typing_catalog_tabs[lang])
+            yield from self.activate_button(self.typing_catalog_tabs["free"])
+            yield from self.activate_button(self.practice_language_buttons[lang])
             assert not self.window.has_css_class("reference-light")
             self.screenshot("264-" + lang.lower() + "-catalog")
             mode = "lesson:reading-" + lang.lower() + "-words"
             yield from self.activate_button(self.true_type_buttons[mode])
-            assert self.window.has_css_class("reference-light") == (lang == "RU")
+            assert not self.window.has_css_class("reference-light")
             wanted = self.state["key"]
             wrong = "Q" if wanted != "Q" else "W"
             yield from self.chord(wrong)
@@ -66,7 +67,7 @@ class FeedbackWindow(NativeMixed):
                 yield from self.chord("F4")
                 yield from self.chord("F7")
                 yield from self.delay(180)
-                self.screenshot("264-reading-day")
+                self.screenshot("264-reading-ru-dark")
                 yield from self.chord("F7")
                 yield from self.chord("F4")
                 yield from self.delay(100)
@@ -134,14 +135,15 @@ class FeedbackWindow(NativeMixed):
             yield from QA.chord(self, "Esc")
             yield from self.activate_button(self.finish_button)
             assert self.workout is None and not self.window.has_css_class("reference-light")
-        yield from self.activate_button(self.typing_catalog_tabs["RU"])
-        # A Russian-selected catalog cannot tint a neutral numeric lesson white.
+        # A Russian-selected catalog remains dark while starting a mixed mode.
         yield from self.activate_button(self.typing_catalog_tabs["free"])
-        yield from self.activate_button(self.typing_rows["Digits"])
+        yield from self.activate_button(self.practice_language_buttons["RU"])
+        yield from self.activate_button(self.typing_rows["BilingualDigits"])
         assert not self.window.has_css_class("reference-light")
         yield from self.activate_button(self.finish_button)
         yield from self.os_layout("EN")
-        yield from self.activate_button(self.typing_rows["WordsEN"])
+        yield from self.activate_button(self.practice_language_buttons["EN"])
+        yield from self.activate_button(self.typing_rows["lesson:reading-en-words"])
         yield from self.chord(self.state["key"])
         wrong = "Q" if self.state["key"] != "Q" else "W"
         yield from self.chord(wrong)

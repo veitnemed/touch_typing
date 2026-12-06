@@ -18,8 +18,11 @@ namespace TouchTypingStudio
 
         private static bool IsCodeTypingMode(string mode)
         {
-            return mode == "Project" || mode == "CodeAssist" || mode.StartsWith("project:", StringComparison.Ordinal);
+            return mode == "Project" || mode == "CodeAssist" || mode == "CodeMixed" || mode.StartsWith("project:", StringComparison.Ordinal);
         }
+
+        private static bool IsTerminalTypingMode(string mode)
+        { return mode == "GitBasics" || mode == "GitAdvanced"; }
 
         private CheckBox BuildCodeSplashControl()
         {
@@ -48,15 +51,19 @@ namespace TouchTypingStudio
         private void PaintCodePractice(bool submittedLine, SolidColorBrush accent)
         {
             var code = state.D("code");
-            titleLabel.Text = state.S("title", "Python") + (state.B("trueType") ? "  ·  True Type" : "");
+            titleLabel.Text = state.S("title", code.S("syntax") == "shell" ? "Git" : "Python") + (state.B("trueType") ? "  ·  True Type" : "");
             titleLabel.ToolTip = titleLabel.Text;
             var expected = state.S("expected");
             string help = code.I("dedent") > 0 ? "Отступ применится при вводе первого символа" :
                 expected == "↵" ? "Enter · следующая строка" :
                 code.B("assisted") && code.Items("closing").Any(item => item.Integer(-1) == code.I("column")) ?
                 "Закрывающий символ уже вставлен · продолжайте набор" : "";
+            if (code.S("help").Length > 0) help = code.S("help");
             if (help.Length > 0 && !state.B("isExam"))
+            {
                 feedback.Text = help;
+                feedback.ToolTip = help;
+            }
             codeTape.Update(code, !state.B("correct", true), state.B("trueType"),
                 state.B("trueTypeBlocked"), state.S("trueTypeTarget").Length,
                 submittedLine, !paused && library.B("typingCodeSplash", true), accent,
@@ -90,24 +97,31 @@ namespace TouchTypingStudio
         private const double BurstSeconds = .67;
         private const double PairSeconds = .40;
         private static readonly Typeface Font = new Typeface("Consolas");
-        private static readonly Brush Background = Ui.Brush("#08080B");
-        private static readonly Brush Border = Ui.Brush("#634957");
-        private static readonly Brush Ink = Ui.Brush("#FFF5FF");
-        private static readonly Brush Muted = Ui.Brush("#A094A7");
-        private static readonly SolidColorBrush PreviewInk = Ui.Brush("#877A8C");
-        private static readonly Brush Guide = Ui.Brush("#463945");
-        private static readonly Brush Number = Ui.Brush("#8D818C");
-        private static readonly Color PlumStart = Color.FromRgb(186, 135, 233);
-        private static readonly Color PlumMiddle = Color.FromRgb(212, 133, 234);
-        private static readonly Color PlumEnd = Color.FromRgb(241, 146, 199);
-        private static readonly Brush Caret = Ui.Brush("#F3C084");
-        private static readonly Brush Added = Ui.Brush("#B1ECE2");
-        private static readonly Brush AddedBackground = Ui.Brush("#20372F");
-        private static readonly Brush Mistake = Ui.Brush("#FF9BAF");
-        private static readonly Brush Pending = Ui.Brush("#E8B4CA");
+        private static readonly Brush Background = LivePalette.Paint("#08080B", "#FDF8FE");
+        private static readonly Brush ShellBackground = LivePalette.Paint("#08100D", "#F4FBF8");
+        private static readonly Brush Border = LivePalette.Paint("#634957", "#C2AFC5");
+        private static readonly Brush ShellBorder = LivePalette.Paint("#38564B", "#87AA9C");
+        private static readonly Brush Ink = LivePalette.Paint("#FFF5FF", "#281D2C");
+        private static readonly Brush Muted = LivePalette.Paint("#A094A7", "#62566A");
+        private static readonly Brush PreviewInk = LivePalette.Paint("#877A8C", "#74677D");
+        private static readonly Brush Guide = LivePalette.Paint("#463945", "#DDD0DF");
+        private static readonly Brush ShellGuide = LivePalette.Paint("#334B44", "#BBD4CB");
+        private static readonly Brush Number = LivePalette.Paint("#8D818C", "#746577");
+        private static readonly Color[] PlumAccent = { Color.FromRgb(186, 135, 233), Color.FromRgb(212, 133, 234), Color.FromRgb(241, 146, 199) };
+        private static readonly Color[] ShellAccent = { Color.FromRgb(122, 220, 193), Color.FromRgb(119, 222, 226), Color.FromRgb(177, 229, 255) };
+        private static readonly Color[] PlumLightAccent = { Color.FromRgb(111, 59, 143), Color.FromRgb(135, 44, 132), Color.FromRgb(156, 37, 97) };
+        private static readonly Color[] ShellLightAccent = { Color.FromRgb(38, 104, 78), Color.FromRgb(41, 98, 125), Color.FromRgb(78, 105, 35) };
+        private static readonly Brush Caret = LivePalette.Paint("#F3C084", "#94531C");
+        private static readonly Brush Added = LivePalette.Paint("#B1ECE2", "#246954");
+        private static readonly Brush AddedBackground = LivePalette.Paint("#20372F", "#D6EEE4");
+        private static readonly Brush Mistake = LivePalette.Paint("#FF9BAF", "#A12743");
+        private static readonly Brush Pending = LivePalette.Paint("#E8B4CA", "#87516C");
         private static readonly Brush VioletPaint = Ui.Brush("#9D60DC");
         private static readonly Brush PinkPaint = Ui.Brush("#EB83B6");
         private static readonly Brush PeachPaint = Ui.Brush("#F6B081");
+        private static readonly Brush ShellBluePaint = Ui.Brush("#77DEE2");
+        private static readonly Brush ShellMintPaint = Ui.Brush("#7ADCC1");
+        private static readonly Brush ShellCloudPaint = Ui.Brush("#B1E5FF");
         private Data code = Data.Empty;
         private SolidColorBrush accent = ProgressAccent(0);
         private string[] rows = new string[0];
@@ -128,19 +142,20 @@ namespace TouchTypingStudio
             internal int Tint;
         }
 
-        internal static SolidColorBrush ProgressAccent(double fraction)
+        internal static SolidColorBrush ProgressAccent(double fraction, bool shell = false)
         {
             if (SystemParameters.HighContrast) return SystemColors.HighlightBrush;
             double position = Math.Max(0, Math.Min(1, fraction)) * 2;
-            return FrozenBrush(position <= 1 ? Mix(PlumStart, PlumMiddle, position) : Mix(PlumMiddle, PlumEnd, position - 1));
+            var colors = LivePalette.IsLight ? (shell ? ShellLightAccent : PlumLightAccent) : (shell ? ShellAccent : PlumAccent);
+            return FrozenBrush(position <= 1 ? Mix(colors[0], colors[1], position) : Mix(colors[1], colors[2], position - 1));
         }
 
         private static Color Mix(Color first, Color last, double fraction)
         {
             return Color.FromRgb(
-                (byte)Math.Round(first.R + (last.R - first.R) * fraction),
-                (byte)Math.Round(first.G + (last.G - first.G) * fraction),
-                (byte)Math.Round(first.B + (last.B - first.B) * fraction));
+                (byte)Math.Round(first.R + (last.R - first.R) * fraction, MidpointRounding.AwayFromZero),
+                (byte)Math.Round(first.G + (last.G - first.G) * fraction, MidpointRounding.AwayFromZero),
+                (byte)Math.Round(first.B + (last.B - first.B) * fraction, MidpointRounding.AwayFromZero));
         }
 
         private static SolidColorBrush FrozenBrush(Color color)
@@ -211,7 +226,7 @@ namespace TouchTypingStudio
             string remaining = current.Substring(nextBlank);
             string instruction = blocked ? "Исправьте ввод клавишей Backspace" :
                 remaining.Length == 0 ? "Enter" : remaining[0] == ' ' ? "Пробел" : remaining[0].ToString();
-            AutomationProperties.SetName(this, "Практика кода · " + instruction);
+            AutomationProperties.SetName(this, (code.S("syntax") == "shell" ? "Практика Git · " : "Практика кода · ") + instruction);
             AutomationProperties.SetHelpText(this, string.Join("\n", rows));
             AutomationProperties.SetItemStatus(this, "Строка " + (line + currentRow + 1) + ", столбец " +
                 (currentColumn + 1) + (code.B("assisted") ? " · автодополнение" : ""));
@@ -290,12 +305,13 @@ namespace TouchTypingStudio
             double width = ActualWidth, height = ActualHeight;
             if (width < 100 || height < 80) return;
             bool highContrast = SystemParameters.HighContrast;
+            bool shell = code.S("syntax") == "shell";
             Brush ink = highContrast ? SystemColors.WindowTextBrush : Ink;
             Brush muted = highContrast ? SystemColors.WindowTextBrush : Muted;
-            Brush divider = highContrast ? SystemColors.WindowTextBrush : Guide;
+            Brush divider = highContrast ? SystemColors.WindowTextBrush : shell ? ShellGuide : Guide;
             var bounds = new Rect(.5, .5, width - 1, height - 1);
-            dc.DrawRoundedRectangle(highContrast ? SystemColors.WindowBrush : Background,
-                new Pen(highContrast ? SystemColors.WindowTextBrush : Border, 1), bounds, 9, 9);
+            dc.DrawRoundedRectangle(highContrast ? SystemColors.WindowBrush : shell ? ShellBackground : Background,
+                new Pen(highContrast ? SystemColors.WindowTextBrush : shell ? ShellBorder : Border, 1), bounds, 9, 9);
             double padding = Math.Max(12, Math.Min(25, height * .075));
             double rowHeight = (height - padding * 2) / VisibleRows;
             double size = Math.Min(32, rowHeight * .65);
@@ -326,7 +342,7 @@ namespace TouchTypingStudio
 
             double left = codeX - scroll;
             if (motion)
-                DrawBurst(dc, codeX, codeY, contentWidth, rowHeight, size, cell, elapsed / BurstSeconds);
+                DrawBurst(dc, codeX, codeY, contentWidth, rowHeight, size, cell, elapsed / BurstSeconds, shell);
             var highlights = code.Items("highlights").ToArray();
             int pendingLeft = pending;
             for (int i = 0; i < rows.Length; i++)
@@ -343,6 +359,10 @@ namespace TouchTypingStudio
                     if (i == 0 && accepted > 0 && i < highlights.Length)
                         foreach (var span in highlights[i].Items().Where(span => span.S("kind") == "keyword"))
                             ColorSpan(rendered, raw, span.I("start"), Math.Min(span.I("end"), code.I("column")), accent);
+                    if (shell && i == 0 && accepted > 0 && i < highlights.Length)
+                        foreach (var span in highlights[i].Items().Where(span => span.S("kind") == "operator" || span.S("kind") == "string"))
+                            ColorSpan(rendered, raw, span.I("start"), Math.Min(span.I("end"), code.I("column")),
+                                span.S("kind") == "operator" ? Caret : Added);
                     if (trueType && pendingLeft > 0)
                     {
                         int first = i == 0 ? Math.Min(raw.Length, Math.Max(0, code.I("column"))) : 0;
@@ -382,7 +402,7 @@ namespace TouchTypingStudio
                 if (i == currentRow)
                 {
                     Brush caret = highContrast ? SystemColors.HighlightBrush :
-                        blocked || incorrect && !trueType ? Mistake : Caret;
+                        blocked || incorrect && !trueType ? Mistake : shell ? accent : Caret;
                     double cursorX = left + cell * column;
                     dc.DrawRoundedRectangle(caret, null,
                         new Rect(cursorX, center + 1, 2.5, Math.Max(3, rendered.Height - 2)), .75, .75);
@@ -416,7 +436,7 @@ namespace TouchTypingStudio
             dc.Pop();
         }
 
-        private void DrawBurst(DrawingContext dc, double x, double y, double width, double height, double size, double cell, double time)
+        private void DrawBurst(DrawingContext dc, double x, double y, double width, double height, double size, double cell, double time, bool shell)
         {
             if (time >= 1) return;
             double length = VisualColumn(outgoing, outgoing.Length) * cell;
@@ -447,8 +467,9 @@ namespace TouchTypingStudio
                 double position = x + particle.Position * extent + travel * (extent * .22 * particle.Fly + cell * 1.65);
                 double vertical = center + height * (particle.Lift * (.15 + travel * .57) + flight * flight * .20);
                 double radius = particle.Size * (1 - flight * .5);
-                Brush paint = highContrast || particle.Tint == 0 ? accent : particle.Tint == 1 ? VioletPaint :
-                    particle.Tint == 2 ? PinkPaint : PeachPaint;
+                Brush paint = highContrast || particle.Tint == 0 ? accent : shell ?
+                    (particle.Tint == 1 ? ShellBluePaint : particle.Tint == 2 ? ShellMintPaint : ShellCloudPaint) :
+                    (particle.Tint == 1 ? VioletPaint : particle.Tint == 2 ? PinkPaint : PeachPaint);
                 dc.PushOpacity(fade);
                 if (particle.Size > 2.6 && flight < .48)
                     dc.DrawLine(new Pen(paint, radius * .72), new Point(position, vertical),

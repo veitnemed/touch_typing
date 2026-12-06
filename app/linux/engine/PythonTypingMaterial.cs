@@ -6,6 +6,7 @@ namespace TouchTypingStudio;
 
 internal static class PythonTypingMaterial
 {
+    internal const string MixedMode = "CodeMixed", MixedTitle = "Python · RU / EN";
     internal sealed record FileLesson(string Id, string Title, string Source, Func<Random, string>[] Blocks);
 
     private static readonly string[] Names = ["oak", "fern", "iris", "sage", "mint", "basil", "thyme"];
@@ -96,6 +97,30 @@ internal static class PythonTypingMaterial
     ];
 
     internal static Func<Random, string>[] General(int level) => Levels[Math.Clamp(level, 0, Levels.Length - 1)];
+
+    private static readonly Func<Random, string>[][] MixedLevels =
+    [
+        [
+            r => $"distances = [{Values(r, 4)}]\n# Складываем расстояния по участкам\ntotal = sum(distances)\nprint(\"Длина маршрута:\", total)",
+            r => $"guests = {Sample(r)}\n# К каждой группе добавляем ведущего\nseats = guests + 1\nprint(\"Забронировано мест:\", seats)",
+            r => $"stock = {{\"груши\": {Sample(r)}, \"яблоки\": {Sample(r)}}}\n# Считаем общий остаток на складе\ncount = sum(stock.values())\nprint(\"Остаток:\", count)",
+            r => $"minutes = {r.Next(61, 321)}\n# Отделяем целые часы от минут\nhours, rest = divmod(minutes, 60)\nprint(f\"Время в пути: {{hours}} ч {{rest}} мин\")"
+        ],
+        [
+            r => $"def average(values):\n    # Среднее без набора данных не определено\n    if not values:\n        return None\n    return sum(values) / len(values)\n\nprint(\"Среднее значение:\", average([{Values(r, 4)}]))",
+            r => $"def label(count):\n    # Формируем подпись для витрины\n    if count == 0:\n        return \"Нет в наличии\"\n    return f\"Товаров в наличии: {{count}}\"\n\nprint(label({Sample(r)}))",
+            r => $"records = {{\"март\": {Sample(r)}, \"апрель\": {Sample(r)}, \"май\": {Sample(r)}}}\n# Сначала показываем месяцы с большим числом заявок\nfor month, count in sorted(records.items(), key=lambda row: -row[1]):\n    print(month, count)",
+            r => $"def clean(values):\n    # Не принимаем отрицательные показания\n    return [value for value in values if value >= 0]\n\nvalues = clean([-{Sample(r)}, 0, {Values(r, 3)}])\nprint(\"Проверенные данные:\", values)"
+        ],
+        [
+            r => $"from dataclasses import dataclass\n\n@dataclass\nclass Order:\n    client: str\n    units: int\n\n    def label(self):\n        # Подпись для наклейки на посылке\n        return f\"Получатель: {{self.client}}; мест: {{self.units}}\"\n\nprint(Order(\"{TypingPassageTheme.Name(r, true)}\", {Sample(r)}).label())",
+            r => $"import json\n\n# Не экранируем кириллицу в отчёте для оператора\nreport = {{\"станция\": \"{TypingPassageTheme.Any(r).Topic(true)}\", \"значения\": [{Values(r, 4)}]}}\nencoded = json.dumps(report, ensure_ascii=False, sort_keys=True)\nprint(f\"Отчёт: {{encoded}}\")",
+            r => $"def read_units(text):\n    try:\n        return int(text.strip())\n    except ValueError as error:\n        # Объясняем, какое значение ожидается\n        raise ValueError(\"Количество должно быть целым числом\") from error\n\nprint(\"Количество:\", read_units(\" {Sample(r)} \"))",
+            r => $"from collections import Counter\n\n# Собираем статистику по статусам заявок\nqueue = [\"новая\"] * {r.Next(2, 8)} + [\"готова\"] * {r.Next(2, 8)}\nfor status, count in Counter(queue).most_common():\n    print(f\"Статус: {{status}}; заявок: {{count}}\")"
+        ]
+    ];
+
+    internal static Func<Random, string>[] Mixed(int level) => MixedLevels[Math.Clamp(level, 0, MixedLevels.Length - 1)];
 
     // Keep saved card IDs while replacing the fixed samples. The Live
     // simulator continues using NeutralProject's exact, executable fixtures.

@@ -271,12 +271,14 @@ class ControlsTest(LabWindowTest):
             self.navigate("typing")
             self.mark("activate the visible English lesson card")
             self.show_typing_section("free")
-            card = self.typing_rows["English"]
+            self.select_typing_language("EN")
+            mode = "lesson:reading-en-words"
+            card = self.typing_rows[mode]
             card.grab_focus()
             assert card.activate()
             for _ in range(40):
                 yield
-            assert self.workout == "typing" and self.state["mode"] == "English"
+            assert self.workout == "typing" and self.state["mode"] == mode
             self.hint_key("keys");yield
             self.hint_key("hands");yield
             self.window.close()
