@@ -72,23 +72,31 @@ internal static partial class LiveUiSmoke
 
     private static void CheckReviewCursorAndRail(string screenshot, int rgb)
     {
-        CaptureReferenceFrame(screenshot);
         var client = new CapturePoint();
         if (!ClientToScreen(trainer, ref client)) throw new InvalidOperationException("Review viewport geometry is unavailable.");
-        using (var bitmap = new System.Drawing.Bitmap(Path.Combine(evidenceDirectory, screenshot + ".png")))
-            foreach (string id in new[] { "TypingTape", "TypingSessionBar" })
+        var ids = new[] { "TypingTape", "TypingSessionBar" };
+        // Automation sees the new state before the display compositor presents it.
+        // Require both colors in a single captured frame after that presentation.
+        Until(delegate
+        {
+            CaptureReferenceFrame(screenshot);
+            using (var bitmap = new System.Drawing.Bitmap(Path.Combine(evidenceDirectory, screenshot + ".png")))
             {
-                var area = Find(id).Current.BoundingRectangle;
-                bool found = false;
-                for (int y = Math.Max(0, (int)area.Top - client.Y); !found && y < Math.Min(bitmap.Height, area.Bottom - client.Y); y++)
-                    for (int x = Math.Max(0, (int)area.Left - client.X); x < Math.Min(bitmap.Width, area.Right - client.X); x++)
-                        if ((bitmap.GetPixel(x, y).ToArgb() & 0xFFFFFF) == rgb)
-                        {
-                            found = true;
-                            break;
-                        }
-                Check(found, id + " paints the shared recovery cursor and progress color");
+                foreach (string id in ids)
+                    if (!ReviewRegionHasColor(bitmap, Find(id).Current.BoundingRectangle, client, rgb))
+                        return false;
+                return true;
             }
+        }, "the presented review frame paints the same cursor and progress color", 1500);
+        Check(true, "the rendered review cursor and progress bar share color #" + rgb.ToString("X6"));
+    }
+
+    private static bool ReviewRegionHasColor(System.Drawing.Bitmap bitmap, System.Windows.Rect area, CapturePoint client, int rgb)
+    {
+        for (int y = Math.Max(0, (int)area.Top - client.Y); y < Math.Min(bitmap.Height, area.Bottom - client.Y); y++)
+            for (int x = Math.Max(0, (int)area.Left - client.X); x < Math.Min(bitmap.Width, area.Right - client.X); x++)
+                if ((bitmap.GetPixel(x, y).ToArgb() & 0xFFFFFF) == rgb) return true;
+        return false;
     }
 
     // Batch native scan codes from known practice material; observe every batch at
