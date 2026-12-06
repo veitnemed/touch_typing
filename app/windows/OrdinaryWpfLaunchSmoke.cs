@@ -188,7 +188,7 @@ internal static partial class LiveUiSmoke
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
-    private static bool hasTrueType, hasLockedShell, hasArcadePanels, hasDedicatedShortcuts;
+    private static bool hasTrueType, hasLockedShell, hasArcadePanels, hasDedicatedShortcuts, hasUpdatedCatalogs;
 
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(CapturePoint point);
@@ -600,8 +600,16 @@ internal static partial class LiveUiSmoke
         {
             var version = FindNavigationItem("ReferenceNav-version");
             Check(version != null && version.Current.Name == "Версия " + applicationVersion, "left menu shows the running version");
-            Check(FindNavigationItem("ReferenceNav-updates") != null, "updates are accessible from the left menu");
-            Invoke("ReferenceNav-components");
+            var updates = FindNavigationItem("ReferenceNav-updates");
+            Check(updates != null, "updates are accessible from the left menu");
+            if (hasUpdatedCatalogs)
+            {
+                Check(updates.Current.Name == "Обновления" && updates.Current.ItemStatus.Length > 0 &&
+                    FindNavigationItem("ReferenceNav-components") == null, "refresh has an accessible status and dictionaries are in Settings");
+                Invoke("ReferenceNav-settings");
+                Invoke("StudioDictionaries");
+            }
+            else Invoke("ReferenceNav-components");
             Until(delegate { return Visible("ReviewDictionaryInstall-RU") && Visible("ReviewDictionaryInstall-EN"); },
                 "both optional dictionaries have a local file action");
             Check(!Exists("ReviewDictionaryRemove-RU") && !Exists("ReviewDictionaryRemove-EN"),
@@ -1161,7 +1169,15 @@ internal static partial class LiveUiSmoke
             Check(Name("TypingCatalogHeading") == "Экзамены", "the CLI exam heading keeps a plain accessible label");
             CaptureReferenceFrame("ordinary-wpf-lilac-exams");
         }
-        foreach (string exam in new[] { "ru-symbols", "en-note", "mixed-note" })
+        if (hasUpdatedCatalogs)
+        {
+            Check(Visible("TypingCatalog-RU") && Visible("TypingCatalog-EN"), "dedicated exams use the centered course layout control");
+            Invoke("TypingCatalog-RU");
+            RevealTypingCatalogItem("TypingExam-exam:ru-symbols");
+            Check(!Exists("TypingExam-exam:en-letters") && !Exists("TypingExam-exam:mixed-note"),
+                "the catalog shows the selected layout without obsolete mixed exams");
+        }
+        else foreach (string exam in new[] { "ru-symbols", "en-note", "mixed-note" })
             RevealTypingCatalogItem("TypingExam-exam:" + exam);
         if (hasTypingThemes)
         {
@@ -1180,6 +1196,7 @@ internal static partial class LiveUiSmoke
                 Invoke("TypingChoose");
             }
         }
+        if (hasUpdatedCatalogs) Invoke("TypingCatalog-EN");
         RevealTypingCatalogItem("TypingExam-exam:en-letters");
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -1190,17 +1207,22 @@ internal static partial class LiveUiSmoke
             Invoke("TypingExam-exam:en-letters");
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
             if (hasTypingThemes) ExpectTypingTheme("EN");
+            string initialClock = Name("PracticeClock");
             Wait(1200);
-            Check((Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) && Name("PracticeClock") == "00:00", "exam reading time is excluded");
+            Check((Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) &&
+                Name("PracticeClock") == initialClock && (initialClock == "00:00") != hasUpdatedCatalogs, "exam reading time is excluded");
+            if (hasUpdatedCatalogs)
+                Check(Name("TypingExamCriteria").Contains("7 из 7") && Name("TypingExamCriteria").Contains("75 зн/мин"),
+                    "timed exam exposes its actual error allowance and minimum speed");
             Key("F4");
             Check(!Exists("TypingKeyboard") && Name("TypingCount").StartsWith("0/"), "function key cannot reveal a typing guide");
             int total = int.Parse(Name("TypingCount").Split('/')[1]);
-            Check(total > 0 && total < 300, "finite exam of a stated length");
+            Check(hasUpdatedCatalogs ? total >= 600 : total > 0 && total < 300, "finite exam of a stated length");
             for (int i = 0; i < total; i++)
             {
                 Send(Character(Name("TypingTape")[0]));
                 if (i < total - 1) Until(delegate { return Name("TypingCount").StartsWith((i + 1) + "/"); }, "accept physical input");
-                if (i == 0) Until(delegate { return !(Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) && Name("PracticeClock") != "00:00"; },
+                if (i == 0) Until(delegate { return !(Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) && Name("PracticeClock") != initialClock; },
                     "first character starts the timer");
             }
             Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен сдан"; }, "all letters accepted");
@@ -1518,8 +1540,20 @@ internal static partial class LiveUiSmoke
         Invoke("LabDesktopProfile-windows");
         Check(!Exists("RecordedMissions"), "the Ubuntu routine is scoped to its desktop");
         Invoke("LabDesktopProfile-ubuntu");
-        Until(delegate { return Visible("RecordedMissions"); }, "recorded workflows in Ubuntu");
-        ((ExpandCollapsePattern)Find("RecordedMissions").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        if (hasUpdatedCatalogs)
+        {
+            Check(!Exists("RecordedMissions") && !Exists("RecordedStart-code-recording-navigation"), "the Ubuntu home only shows the Live catalog");
+            var selector = Find("LabDesktopProfile-windows").Current.BoundingRectangle;
+            var tile = Find("HomeClass-code").Current.BoundingRectangle;
+            Check(selector.Top < tile.Top && selector.Right >= tile.Right, "the OS selector sits in the upper-right of Live");
+            Invoke("LiveConfigure-code");
+            Until(delegate { return Visible("RecordedStart-code-recording-navigation"); }, "the recorded route remains available in VS Code settings");
+        }
+        else
+        {
+            Until(delegate { return Visible("RecordedMissions"); }, "recorded workflows in Ubuntu");
+            ((ExpandCollapsePattern)Find("RecordedMissions").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+        }
         Invoke("RecordedStart-code-recording-navigation");
         Until(delegate { return Visible("LabDesktop") && Visible("RecordedLoopContext"); }, "recorded workflow opens the Live scene");
         Check(Name("RecordedLoopContext").Contains("Круг 1") && !Visible("LabClock"), "first lap with no time cap");
@@ -1642,7 +1676,7 @@ internal static partial class LiveUiSmoke
         Invoke("LabRepeat");
         Until(delegate { return !Visible("LabResult") && Visible("RecordedLoopContext"); }, "repeat the same routine");
         Invoke("LabBack");
-        Until(delegate { return Visible("RecordedMissions"); }, "back to catalog with recorded routines");
+        Until(delegate { return Visible(hasUpdatedCatalogs ? "HomeClass-code" : "RecordedMissions"); }, "back to Live catalog");
         if (previous == "windows") Invoke("LabDesktopProfile-windows");
     }
 
@@ -1691,6 +1725,7 @@ internal static partial class LiveUiSmoke
             hasLockedShell = applicationVersion.CompareTo(new Version(2, 6, 4)) >= 0;
             hasArcadePanels = applicationVersion.CompareTo(new Version(2, 7, 1)) >= 0;
             hasDedicatedShortcuts = applicationVersion.CompareTo(new Version(2, 7, 2)) >= 0;
+            hasUpdatedCatalogs = applicationVersion.CompareTo(new Version(2, 7, 4)) >= 0;
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;

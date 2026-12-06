@@ -79,7 +79,7 @@ namespace TouchTypingStudio
         private string typingCatalogSection;
         private string typingCourseLanguage;
         private string typingAttemptLanguage;
-        private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady;
+        private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady, typingExamCriteria;
         private bool typingSuppressText;
         private sealed class TypingRow
         {
@@ -553,38 +553,15 @@ namespace TouchTypingStudio
                 var control = ArcadeCard(delegate { typingSelect.SelectedItem = option; StartTyping(); });
                 entry.Button = control;
                 AutomationProperties.SetAutomationId(control, "TypingRow-" + entry.Mode);
-                control.MinHeight = 128;
-                var body = new DockPanel();
-                var metrics = Stack(true);
-                entry.Metrics = metrics;
-                entry.Accuracy = Label("", 15, ReferenceText, true);
-                entry.Accuracy.TextWrapping = TextWrapping.NoWrap;
-                entry.Seconds = Label("", 13, ReferenceMuted, true);
-                entry.Separator = Label("  │  ", 12, ReferenceMuted);
-                metrics.Children.Add(entry.Seconds);
-                metrics.Children.Add(entry.Separator);
-                metrics.Children.Add(entry.Accuracy);
-                var footer = new Viewbox { Child = metrics, StretchDirection = StretchDirection.DownOnly,
-                    Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left,
-                    Margin = new Thickness(0, 7, entry.Mode == "CodeAssist" ? 0 : 98, 0), Height = 31 };
-                DockPanel.SetDock(footer, Dock.Bottom);
-                body.Children.Add(footer);
-                var face = Stack();
-                face.Children.Add(ArcadeCardHeader(entry.Name, TypingCardIcon(entry.Mode), WarmAccent));
-                var sample = ReferenceLabel(TypingPreview(entry.Mode), 12, ReferenceMuted, false);
-                sample.FontFamily = LiveArcadeStyle.Mono;
-                sample.Margin = new Thickness(0, 7, 0, 0);
-                sample.TextWrapping = TextWrapping.NoWrap;
-                sample.TextTrimming = TextTrimming.CharacterEllipsis;
-                face.Children.Add(sample);
-                body.Children.Add(face);
-                control.Content = body;
+                control.MinHeight = 131;
+                control.Padding = new Thickness(15, 14, 15, 13);
+                var heading = ArcadeCardHeader(entry.Name, TypingCardIcon(entry.Mode), WarmAccent, titleColor: MenuCaption);
+                control.Content = TypingCardFace(heading, entry, false, entry.Mode != "CodeAssist");
                 control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
-                AutomationProperties.SetItemStatus(control, "Запуск · Enter");
-                grid.Children.Add(TypingCardWithMode(control, option));
+                grid.Children.Add(TypingCardWithMode(control, option, true));
                 typingRows.Add(entry);
             }
-            ArrangeTypingCards(grid, false);
+            ArrangeTypingCards(grid, true);
             return grid;
         }
 
@@ -612,26 +589,6 @@ namespace TouchTypingStudio
             grid.SizeChanged += delegate { arrange(grid.ActualWidth); };
         }
 
-        private static string TypingPreview(string mode)
-        {
-            switch (mode)
-            {
-                case "Russian": return "Пришла весна.";
-                case "English": return "The day begins.";
-                case "Bilingual": return "река  →  river";
-                case "WordsRU": return "река  ·  мост  ·  берег";
-                case "WordsEN": return "river  ·  bridge  ·  shore";
-                case "Digits": return "507  ·  128  ·  936";
-                case "TopRow": return "1!  ·  2@  ·  3#";
-                case "WordsDigits": return "page 12  ·  шаг 24";
-                case "Symbols": return "[ ]   ( )   { }";
-                case "CodeAssist": return "Парные символы и автоотступ";
-                case "WeakRU": case "WeakEN": return "По истории ошибок";
-                default: return mode == "Project" || mode.StartsWith("project:", StringComparison.Ordinal) ?
-                    "Код проекта" : "Практика по тексту";
-            }
-        }
-
         private void RefreshTypingRecords()
         {
             if (typingRows.Count == 0) return;
@@ -652,14 +609,15 @@ namespace TouchTypingStudio
                 row.Accuracy.Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush :
                     !known ? ReferenceMuted : typingCatalogSection != "free" ? ReferenceText :
                     row.Band == "green" ? WarmGoodInk : row.Band == "red" ? WarmRetryInk : WarmAccent;
-                row.Accuracy.Text = known ? record.S("accuracyLabel") : "—";
+                row.Accuracy.Text = known ? record.S("accuracyLabel") : "";
+                row.Accuracy.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
                 int secs = (int)record.N("seconds");
-                row.Seconds.Text = record.D("seconds").Exists ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "—";
-                if (row.Separator != null)
-                    row.Separator.Visibility = row.Seconds.Visibility = hasTime ?
-                        Visibility.Visible : Visibility.Collapsed;
-                string note = row.Name + ". " + (known ? "Лучшая точность: " + row.Accuracy.Text + ". Активное время этой попытки: " +
-                    row.Seconds.Text + "." : "Нет завершённых сопоставимых попыток.") +
+                row.Seconds.Text = hasTime ? (secs / 60).ToString("00") + ":" + (secs % 60).ToString("00") : "";
+                row.Seconds.Visibility = hasTime ? Visibility.Visible : Visibility.Collapsed;
+                row.Separator.Visibility = known && hasTime ? Visibility.Visible : Visibility.Collapsed;
+                string note = row.Name + "." + (known ? " Лучшая точность: " + row.Accuracy.Text + "." : "") +
+                    (hasTime ? " Активное время этой попытки: " + row.Seconds.Text + "." : "") +
+                    (!known && !hasTime ? " Нет завершённых сопоставимых попыток." : "") +
                     (record.B("legacy") ? " Из прежней версии, параметры не записаны." : "") +
                     (row.RoundProgress != null ? " " + row.RoundProgress : "");
                 row.Button.ToolTip = note;
@@ -941,6 +899,14 @@ namespace TouchTypingStudio
             if (page == TypingPage) AutomationProperties.SetAutomationId(lessonProgress, "TypingSessionBar");
             details.Children.Add(lessonProgress);
             topRows.Children.Add(details);
+            typingExamCriteria = null;
+            if (data.B("examTimed"))
+            {
+                typingExamCriteria = ReferenceLabel("", 14, ReferenceText, true);
+                typingExamCriteria.Margin = new Thickness(0, 3, 0, 5);
+                AutomationProperties.SetAutomationId(typingExamCriteria, "TypingExamCriteria");
+                topRows.Children.Add(typingExamCriteria);
+            }
             typingRecoveryAnchor = new ContentControl { Visibility = Visibility.Collapsed,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 7, 0, 0) };
             typingRecoveryReady = ReferenceLabel("Введите нужный знак", 13, ReferenceAccent, true);
@@ -1127,11 +1093,12 @@ namespace TouchTypingStudio
 
         private void RenderClock()
         {
-            int elapsed = state.I("seconds");
-            timerLabel.Text = (elapsed / 60).ToString("00") + ":" + (elapsed % 60).ToString("00");
+            bool countdown = state.B("examTimed");
+            int seconds = Math.Max(0, state.I(countdown ? "examRemainingSeconds" : "seconds"));
+            timerLabel.Text = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
             bool waiting = state.B("waitingForInput") && !paused;
             timerWaitingHint.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
-            timerLabel.ToolTip = waiting ? WaitingForInputHint : "Активное время";
+            timerLabel.ToolTip = waiting ? WaitingForInputHint : countdown ? "До конца экзамена" : "Активное время";
             AutomationProperties.SetHelpText(timerLabel, (string)timerLabel.ToolTip);
         }
 
@@ -1313,6 +1280,15 @@ namespace TouchTypingStudio
             feedback.Foreground = Dim;
             if (exam)
             {
+                if (typingExamCriteria != null)
+                {
+                    typingExamCriteria.Text = "Ошибок осталось " + state.I("examErrorsRemaining") + " из " + state.I("errorLimit") +
+                        "  ·  Темп от " + state.I("minimumCpm") + " зн/мин";
+                    feedback.Text = keyHints.Text = "";
+                    feedback.Visibility = Visibility.Collapsed;
+                    sceneLabel.Visibility = Visibility.Collapsed;
+                    return;
+                }
                 string hint = state.B("examHint") ? string.Join(" + ", state.Items("expectedKeys").Select(item => item.Value())) : "";
                 if (hint.Length == 0 && state.B("examHint"))
                     hint = string.Join(" + ", new[] { state.S("modifier"), state.S("key") }.Where(key => key.Length > 0));
@@ -1550,6 +1526,7 @@ namespace TouchTypingStudio
             DismissPracticePause();
             DismissTypingRecovery();
             typingRecoveryAnchor = null;
+            typingExamCriteria = null;
             DismissDurationPicker();
             practicePulse = practiceAlarm = null;
             codeTape = null;
@@ -1657,17 +1634,28 @@ namespace TouchTypingStudio
             }
             if (exam)
             {
-                name += "  ·  Подсказки: " + examState.I("examHintsUsed") + "/3";
-                if (examState.I("examHintsUsed") == 3) name += "  ·  Лимит подсказок исчерпан";
+                if (examState.B("examTimed"))
+                {
+                    string failure = examState.S("examFailureReason");
+                    if (failure == "time") name += "  ·  Время истекло";
+                    if (failure == "errors") name += "  ·  Превышен лимит ошибок";
+                }
+                else
+                {
+                    name += "  ·  Подсказки: " + examState.I("examHintsUsed") + "/3";
+                    if (examState.I("examHintsUsed") == 3) name += "  ·  Лимит подсказок исчерпан";
+                }
             }
             var subtitle = ReferenceLabel(name, 15, ReferenceMuted, false);
             subtitle.Margin = new Thickness(0, 3, 0, 14);
             card.Children.Add(subtitle);
             int threshold = score.I("requiredAccuracy");
-            if (exam && threshold > 0)
+            if (exam && (threshold > 0 || examState.B("examTimed")))
             {
                 double shortfall = Math.Max(0, threshold - score.N("accuracy"));
-                string comparison = "Точность " + score.S("accuracyLabel") + "  ·  Порог " + threshold + "%";
+                string comparison = examState.B("examTimed") ? "Темп от " + examState.I("minimumCpm") +
+                    " зн/мин  ·  Ошибок " + misses + " из " + examState.I("errorLimit") :
+                    "Точность " + score.S("accuracyLabel") + "  ·  Порог " + threshold + "%";
                 if (examState.B("finished") && shortfall > 0)
                     comparison += "  ·  Не хватило " + shortfall.ToString("0.##", CultureInfo.CurrentCulture) + " п. п.";
                 var text = ReferenceLabel(comparison, 17,

@@ -2,8 +2,10 @@
 import os
 import string
 import unittest
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
 from platform_linux import Engine
 from test_registered_keyboard import SETUP
@@ -11,8 +13,8 @@ from test_registered_keyboard import SETUP
 
 class TypingExams(unittest.TestCase):
     def setUp(self):
-        directory = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": directory}))
+        self.directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": self.directory}))
         self.open_engine()
         self.addCleanup(lambda: self.engine.close())
 
@@ -30,24 +32,38 @@ class TypingExams(unittest.TestCase):
 
     def type_rest(self, state):
         while not state["finished"]:
-            state = self.engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
+            state = self.type_next(state)
         return state
+
+    def type_next(self, state):
+        return self.engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
+
+    def change_clock(self, seconds):
+        self.assertEqual(self.engine.call("typing-exam-test-clock", seconds=seconds), "ok")
 
     def test_curriculum_on_each_layout_and_independent_grading(self):
         catalog = self.library["typing"]["exams"]
-        self.assertEqual(len(catalog), len({row["id"] for row in catalog}))
+        self.assertEqual((len(catalog), len({row["id"] for row in catalog})), (10, 10))
         for lang in ("EN", "RU"):
-            self.assertEqual([row["stage"] for row in catalog if row["language"] == lang], list(range(1, 7)))
+            rows = [row for row in catalog if row["language"] == lang]
+            self.assertEqual([row["stage"] for row in rows], list(range(1, 6)))
+            self.assertEqual([row["minimumCpm"] for row in rows], [75, 90, 110, 130, 150])
+            self.assertEqual([row["errorLimit"] for row in rows], [7, 7, 5, 5, 3])
         alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": string.ascii_lowercase}
         for exam in catalog:
             with self.subTest(exam=exam["id"]):
                 state = self.start(exam["id"], cycles=5, infinite=True, level=2, seconds=1)
-                self.assertTrue(state["isExam"])
-                self.assertEqual((state["timeLimit"], state["cycles"], state["infinite"]), (0, 1, False))
+                self.assertTrue(state["isExam"] and state["examTimed"])
+                self.assertEqual((state["cycles"], state["infinite"]), (1, False))
                 self.assertEqual((state["key"], state["modifier"], state.get("finger")), ("", "", None))
                 sample = state["after"]
                 self.assertEqual(state["progressTotal"], len(sample))
-                self.assertEqual(state["requiredAccuracy"], exam["requiredAccuracy"])
+                self.assertEqual((state["minimumLength"], exam["minimumLength"]), (600, 600))
+                self.assertGreaterEqual(len(sample), state["minimumLength"])
+                self.assertEqual(state["examTimeLimitSeconds"], len(sample) * 60 / exam["minimumCpm"])
+                self.assertEqual(state["examRemainingSeconds"], state["timeLimit"])
+                self.assertEqual(state["examErrorsRemaining"], exam["errorLimit"])
+                self.assertEqual((state["examHintLimit"], state["requiredAccuracy"]), (0, 0))
                 if exam["language"] in alphabets:
                     lang = exam["language"].lower()
                     supported = {" ", "\n"}
@@ -64,25 +80,33 @@ class TypingExams(unittest.TestCase):
                         self.assertTrue(any(c in string.punctuation for c in sample))
                     if exam["stage"] >= 4:
                         self.assertTrue(any(c.isdigit() for c in sample))
-                    if exam["stage"] == 6:
-                        self.assertIn("\n", sample)
                 end = self.type_rest(state)
                 self.assertTrue(end["examPassed"])
                 self.assertEqual((end["progressDone"], end["errors"]), (len(sample), 0))
         self.assertTrue(all(exam["attempts"] == 1 and exam["passed"] for exam in self.exams().values()))
 
-    def test_accuracy_boundary_retries_and_history_survive_restart(self):
+    def test_error_allowance_next_error_locks_and_history_survive_restart(self):
         mode = "exam:en-letters"
         for should_pass in (True, False):
-            initial = self.start(mode)
-            count, target = initial["progressTotal"], initial["requiredAccuracy"]
-            allowed_errors = count * (100 - target) // target
-            errors = allowed_errors + int(not should_pass)
-            for _ in range(errors):
-                self.engine.call("typing-key", text="/", layout="EN")
-            final = self.type_rest(initial)
+            state = self.start(mode)
+            allowed = state["errorLimit"]
+            for i in range(allowed):
+                state = self.engine.call("typing-key", text="/", layout="EN")
+                self.assertEqual((state["examErrorsRemaining"], state["errors"]), (allowed - i - 1, i + 1))
+                self.assertTrue(state["waitingForInput"] and not state["finished"])
+                self.assertFalse(state["examHint"] or state["examHintsUsed"] or state["errorPause"])
+            if should_pass:
+                final = self.type_rest(state)
+            else:
+                final = self.engine.call("typing-key", text="/", layout="EN")
+                self.assertEqual(final["examFailureReason"], "errors")
+                self.assertEqual(final["examRemainingSeconds"], final["timeLimit"])
+                self.assertEqual(final, self.type_next(final))
+                self.assertEqual(final, self.engine.call("typing-resume", layout="EN"))
+                self.assertIsNone(self.engine.call("library")["typing"]["draft"])
+            self.assertTrue(final["finished"])
             self.assertEqual(final["examPassed"], should_pass)
-            self.assertEqual(final["errors"], errors)
+            self.assertEqual(final["errors"], allowed + int(not should_pass))
             self.assertEqual(self.engine.call("typing-result")["state"]["examPassed"], should_pass)
             self.engine.call("typing-stop")
         self.engine.close()
@@ -93,8 +117,85 @@ class TypingExams(unittest.TestCase):
             self.assertTrue(attempt["isExam"])
             report = self.engine.call("typing-history-result", sourceId=attempt["sourceId"])["state"]
             self.assertEqual((report["mode"], report["isExam"], report["examPassed"]), (mode, True, success))
-            self.assertEqual((report["progressDone"], report["progressTotal"]), (attempt["count"], attempt["count"]))
+            self.assertEqual(report["progressDone"], attempt["count"])
+            self.assertGreaterEqual(report["progressTotal"], 600)
+            self.assertEqual((report["minimumCpm"], report["errorLimit"], report["examErrorsRemaining"]), (75, 7, 0))
+            self.assertEqual(report["examFailureReason"], "" if success else "errors")
             self.assertEqual((report["errors"], report["accuracyLabel"]), (attempt["errors"], attempt["accuracyLabel"]))
+
+    def test_countdown_starts_on_first_correct_key_and_freezes_when_paused(self):
+        initial = self.start("exam:en-punctuation", verifyExamClock=True)
+        full = initial["examTimeLimitSeconds"]
+        self.change_clock(400)
+        self.assertEqual(self.engine.call("typing-key", text="~")["errors"], 1)
+        self.change_clock(800)
+        waiting = self.engine.call("typing-state")
+        self.assertEqual((waiting["seconds"], waiting["examRemainingSeconds"]), (0, initial["timeLimit"]))
+        self.assertTrue(waiting["waitingForInput"])
+        self.assertFalse(self.type_next(waiting)["waitingForInput"])
+        self.change_clock(820)
+        paused = self.engine.call("typing-pause")
+        self.assertEqual((paused["seconds"], paused["examRemainingSeconds"]), (20, initial["timeLimit"] - 20))
+        self.change_clock(1200)
+        self.assertEqual(self.engine.call("typing-state"), paused)
+        self.assertEqual(self.type_next(paused), paused)
+        self.engine.call("typing-resume")
+        self.change_clock(1200 + full - 20 + .001)
+        expired = self.engine.call("typing-state")
+        self.assertTrue(expired["finished"] and expired["examFailed"] and not expired["running"])
+        self.assertEqual((expired["examRemainingSeconds"], expired["examFailureReason"], expired["progressDone"]), (0, "time", 1))
+        self.assertEqual(self.type_next(expired), expired)
+        result = self.engine.call("typing-result")["state"]
+        self.assertEqual(result["examFailureReason"], "time")
+        self.assertFalse(result["reviewAvailable"])
+        history = self.engine.call("library")["typingHistory"]
+        self.assertEqual(len(history), 1)
+        self.assertAlmostEqual(history[0]["seconds"], full)
+        report = self.engine.call("typing-history-result", sourceId=history[0]["sourceId"])["state"]
+        self.assertEqual((report["examFailureReason"], report["progressTotal"], report["examRemainingSeconds"]),
+                         ("time", initial["progressTotal"], 0))
+
+    def test_last_key_has_to_arrive_before_exact_deadline(self):
+        for offset in (-.001, .001):
+            with self.subTest(offset=offset):
+                state = self.start("exam:en-symbols", verifyExamClock=True)
+                budget = state["examTimeLimitSeconds"]
+                target = state["progressTotal"]
+                for _ in range(target - 1):
+                    state = self.type_next(state)
+                self.assertEqual(state["progressDone"], target - 1)
+                self.change_clock(budget + offset)
+                end = self.type_next(state)
+                self.assertTrue(end["finished"])
+                self.assertEqual(end["examPassed"], offset < 0)
+                self.assertEqual(end["progressDone"], target if offset < 0 else target - 1)
+                self.assertEqual(end["examFailureReason"], "" if offset < 0 else "time")
+                if offset < 0:
+                    self.assertGreaterEqual(end["cpm"], end["minimumCpm"])
+
+    def test_result_request_alone_saves_timeout_once(self):
+        begun = self.type_next(self.start("exam:en-letters", verifyExamClock=True))
+        self.change_clock(begun["examTimeLimitSeconds"] + 2)
+        for _ in range(2):
+            state = self.engine.call("typing-result")["state"]
+            self.assertTrue(state["examFailed"] and state["finished"])
+            self.assertEqual((state["examFailureReason"], state["examRemainingSeconds"]), ("time", 0))
+        self.assertEqual([row["sourceId"] for row in self.engine.call("library")["typingHistory"]], [begun["id"]])
+
+    def test_prior_same_id_report_retains_accuracy_rule_after_upgrade(self):
+        state = self.type_rest(self.start("exam:en-letters"))
+        self.engine.close()
+        profile = Path(self.directory) / "TouchTypingStudio-QA" / "progress.xml"
+        xml = ET.parse(profile)
+        record = next(row for row in xml.findall("./Results/TypingResult") if row.findtext("PracticeAttemptId") == state["id"])
+        for name in ("ExamMinimumCpm", "ExamErrorLimit", "ExamTargetLength", "ExamFailureReason"):
+            record.remove(record.find(name))
+        xml.write(profile, encoding="utf-8", xml_declaration=True)
+        self.open_engine()
+        history = self.engine.call("typing-history-result", sourceId=state["id"])["state"]
+        self.assertTrue(history["examPassed"] and not history["examTimed"])
+        self.assertEqual(history["requiredAccuracy"], 90)
+        self.assertEqual(self.exams()["exam:en-letters"]["attempts"], 1)
 
     def test_mixed_layout_pause_and_early_exit_preserve_ordinary_draft(self):
         ordinary = self.start("English")
@@ -117,7 +218,7 @@ class TypingExams(unittest.TestCase):
         self.engine.call("typing-stop")
         report = self.engine.call("typing-result")["state"]
         self.assertFalse(report["examPassed"] or report["finished"])
-        self.assertEqual(self.exams()[mode]["attempts"], 0)
+        self.assertNotIn(mode, self.exams())
         self.assertEqual(self.engine.call("library")["typing"]["draft"]["id"], ordinary["id"])
 
 

@@ -1,7 +1,7 @@
 """Verify the live four-line code viewport with physical input in an isolated GTK window."""
 import os
 
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 from test_typing_mixed_native import NativeMixed, out
 from test_typing_visuals_x11 import Picture
 from visuals import CodePracticeView
@@ -59,6 +59,35 @@ class CodePracticeNative(NativeMixed):
             region = picture.region(x0, y0, x0 + int(rect.get_width()), y0 + int(rect.get_height()))
             assert any(pixel[:3] == expected for pixel in region), (expected, canvas.get_css_classes())
         return accent
+
+    def assert_typed_keyword(self):
+        view = self.code_view
+        assert self.state["code"]["rows"][0].startswith("def ") and self.state["code"]["column"] == 0
+        width, height = view.get_width(), view.get_height()
+        pad = min(28, width * .035)
+        stride = (height - 2 * pad) / 4
+        font = Pango.FontDescription.from_string("DejaVu Sans Mono")
+        font.set_absolute_size(min(36, max(17, min(width / 34, stride * .61))) * Pango.SCALE)
+        probe = view.create_pango_layout("M")
+        probe.set_font_description(font)
+        cell = probe.get_pixel_size()[0]
+        gutter = cell * max(3, len(str(view.line + 4)) + 1)
+        x = int(pad + gutter)
+        top = int(pad)
+        bottom = top + int(stride)
+        muted = tuple(bytes.fromhex(view.PENDING[1:]))
+        for pressed in ("DE", "F"):
+            for key in pressed:
+                yield from self.chord(key)
+            name = "06-partial-keyword.png" if len(pressed) == 2 else "07-accepted-keyword.png"
+            accent = tuple(bytes.fromhex(self.assert_accent(name)[1:]))
+            self.capture_widget_png(out / ("viewport-" + name), view)
+            picture = Picture(out / ("viewport-" + name))
+            assert any(pixel[:3] == accent for pixel in picture.region(x + 2, top, x + 2 * cell - 1, bottom))
+            right = list(picture.region(x + int(2.35 * cell), top, x + int(2.9 * cell), bottom))
+            assert any(pixel[:3] == (muted if len(pressed) == 2 else accent) for pixel in right)
+            if len(pressed) == 2:
+                assert all(pixel[:3] != accent for pixel in right)
 
     @staticmethod
     def code_chord(character):
@@ -124,17 +153,28 @@ class CodePracticeNative(NativeMixed):
         assert self.typing_section == "free"
         assert "CodeAssist" not in self.true_type_buttons
 
+        yield from self.start_card("project:Поиск и изменение задач")
+        yield from self.assert_typed_keyword()
+        yield from self.chord("F10")
+        yield from self.chord("Esc")
+
         yield from self.start_card("CodeAssist")
+        view = self.code_view
         assert self.state["code"]["assisted"] and not self.state["isExam"]
         assert not self.typing_exam_toggle.get_visible()
         assert not self.code_splash_toggle.get_active()
         crossed = False
         moved_without_closer = False
         moved = False
+        captured_pair = False
         for _ in range(400):
             code = self.state["code"]
             if code.get("dedent", 0):
-                yield from self.chord("Shift+Tab")
+                assert "Начните строку" in self.typing_detail.get_label()
+                assert self.expected() != "Backspace"
+                yield from self.chord(self.expected())
+                updated = self.state["code"]
+                assert updated["line"] > code["line"] or updated["column"] > code["column"]
                 continue
             key = self.expected()
             if code["column"] in code["closing"]:
@@ -152,10 +192,24 @@ class CodePracticeNative(NativeMixed):
                     moved_without_closer = new_code["line"] > code["line"] or new_code["column"] > next_column
             else:
                 yield from self.chord(key)
-                moved |= self.state["code"]["line"] > code["line"]
+                updated = self.state["code"]
+                moved |= updated["line"] > code["line"]
+                if not captured_pair and updated["line"] == code["line"] and set(updated["closing"]) - set(code["closing"]):
+                    assert view.pair_tick_id and view.pair_trails
+                    assert view.pair_trails[-1][0] == updated["column"] - 1
+                    last_trail = view.pair_trails[-1]
+                    yield
+                    assert view.pair_trails[-1] == last_trail
+                    self.capture_widget_png(out / "05-code-autocomplete-arc.png")
+                    yield from self.chord("Esc")
+                    assert self.paused and not view.pair_tick_id and not view.pair_trails and view.closing
+                    yield from self.chord("Space")
+                    assert not self.paused and not view.pair_tick_id and view.closing
+                    captured_pair = True
             if crossed and moved_without_closer and moved:
                 break
         assert crossed and moved_without_closer and moved and self.state["errors"] == 0
+        assert captured_pair
         assert not self.code_view.tick_id and not self.code_view.outgoing
         self.capture_widget_png(out / "04-code-assisted.png")
         yield from self.chord("F10")

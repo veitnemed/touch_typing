@@ -39,8 +39,6 @@ class CodePractice(unittest.TestCase):
 
     def step(self, run):
         frame = run["code"]
-        if frame["dedent"]:
-            return self.edit("Backspace")
         row = frame["rows"][0]
         column = frame["actionColumn"]
         return self.key(row[column] if column < len(row) else "\n")
@@ -85,10 +83,10 @@ class CodePractice(unittest.TestCase):
         run = self.type("result = 0\nfor price in prices:\n")
         self.assertEqual((run["code"]["line"], run["code"]["column"], run["code"]["indent"]), (3, 8, 8))
         run = self.type("result += price\n")
-        self.assertEqual((run["code"]["dedent"], run["code"]["column"], run["key"]), (4, 4, "Backspace"))
-        self.assertEqual(self.key("r")["progressDone"], run["progressDone"])
+        self.assertEqual((run["code"]["dedent"], run["code"]["column"], run["key"]), (4, 4, "R"))
         self.engine.call("typing-pause")
         self.assertEqual(self.edit("Dedent")["code"]["dedent"], 4)
+        self.assertEqual(self.key("r")["progressDone"], run["progressDone"])
         self.engine.call("typing-resume")
         cleared = self.edit("Dedent")
         self.assertEqual((cleared["code"]["dedent"], cleared["count"]), (0, run["count"]))
@@ -96,6 +94,33 @@ class CodePractice(unittest.TestCase):
         self.assertEqual(run["code"]["line"], 6)
         self.assertEqual(run["code"]["dedent"], 4)
         self.assertEqual(self.edit("Backspace")["code"]["dedent"], 0)
+
+    def test_correct_visible_character_trims_inherited_indent_and_types_once(self):
+        self.begin()
+        run = self.type("def total(prices:\nresult = 0\nfor price in prices:\nresult += price\n")
+        self.assertEqual((run["code"]["dedent"], run["code"]["actionColumn"], run["expected"], run["key"]),
+                         (4, 4, "r", "R"))
+        wrong = self.key("x")
+        self.assertEqual((wrong["progressDone"], wrong["count"], wrong["errors"], wrong["code"]),
+                         (run["progressDone"], run["count"], run["errors"] + 1, run["code"]))
+        other_layout = self.engine.call("typing-key", text="r", layout="RU")
+        self.assertTrue(other_layout["wrongLayout"])
+        self.assertEqual((other_layout["progressDone"], other_layout["errors"], other_layout["code"]),
+                         (wrong["progressDone"], wrong["errors"], wrong["code"]))
+        accepted = self.key("r")
+        self.assertEqual((accepted["expected"], accepted["code"]["dedent"], accepted["code"]["column"]), ("e", 0, 5))
+        self.assertEqual((accepted["progressDone"], accepted["count"], accepted["errors"]),
+                         (run["progressDone"] + 1, run["count"] + 1, wrong["errors"]))
+
+    def test_enter_on_whitespace_line_trims_surplus_and_keeps_real_indent(self):
+        self.prepend_lesson("def marker():\n    if True:\n        pass\n    \n    return 1\n\n")
+        before = self.type("ef marker(:\nif True:\npass\n")
+        self.assertEqual((before["code"]["rows"][0], before["code"]["dedent"], before["expected"], before["key"]),
+                         ("    ", 4, "↵", "Enter"))
+        after = self.key("\n")
+        self.assertEqual((after["code"]["rows"][0], after["code"]["line"], after["code"]["dedent"], after["expected"]),
+                         ("    return 1", before["code"]["line"] + 1, 0, "r"))
+        self.assertEqual((after["count"], after["errors"]), (before["count"] + 1, before["errors"]))
 
     def test_nested_brackets_and_string_closers_resume_or_overtype(self):
         self.begin(seed=1)
@@ -177,19 +202,18 @@ class CodePractice(unittest.TestCase):
         self.assertEqual(colon["count"], first["count"] + 1)
         self.assertEqual(colon["errors"], first["errors"])
 
-    def test_correct_glyph_in_wrong_layout_cannot_pass_an_inserted_closer(self):
+    def prepend_lesson(self, prefix):
         run = self.begin()
         self.key("d")
         self.engine.call("typing-suspend")
         self.engine.close()
 
-        # A legal pair of adjacent Python string tokens provides an ASCII key
-        # directly after the generated quote without changing production lessons.
+        # Exercise specific valid Python shapes without changing production lessons.
+        compile(prefix, "test_prefix.py", "exec")
         path = self.profile / "TouchTypingStudio-QA" / "progress.xml"
         tree = ET.parse(path)
         node = tree.find("ClassicTypingDraft")
         draft = json.loads(node.text)
-        prefix = 'd = "a"f"{n}"\n'
         segment = draft["plan"]["cycles"][0]
         segment[0] = prefix + segment[0]
         draft["plan"]["attempts"][0]["target"] = segment[0]
@@ -198,7 +222,11 @@ class CodePractice(unittest.TestCase):
         tree.write(path, encoding="utf-8", xml_declaration=True)
 
         self.engine = self.open()
-        self.engine.call("typing-continue", id=run["id"], layout="EN")
+        return self.engine.call("typing-continue", id=run["id"], layout="EN")
+
+    def test_correct_glyph_in_wrong_layout_cannot_pass_an_inserted_closer(self):
+        # Adjacent Python string tokens provide an ASCII key after the generated quote.
+        self.prepend_lesson('d = "a"f"{n}"\n')
         run = self.type(' = "a')
         self.assertEqual((run["expected"], run["key"], run["code"]["closing"]), ("f", "F", [6]))
         wrong = self.engine.call("typing-key", text="f", layout="RU")

@@ -32,7 +32,7 @@ internal sealed class ClassicTypingPlan
     internal bool Finished => cycle == cycles.Length - 1 && fragment == cycles[cycle].Length - 1 && Attempt.Finished;
     internal IEnumerable<TypingAttempt> CompletedAttempts => Finished ? completed.Append(Attempt) : completed;
 
-    internal ClassicTypingPlan(string[][] material, bool wholeLesson = false, bool code = false)
+    internal ClassicTypingPlan(string[][] material, bool wholeLesson = false, bool code = false, Func<double> monotonicSeconds = null)
     {
         if (material == null || material.Length is < 1 or > MaxCycles) throw InvalidDraft();
         var bounds = CycleBounds(wholeLesson, code);
@@ -48,7 +48,7 @@ internal sealed class ClassicTypingPlan
         cycles = material;
         Lengths = material.Select(b => b.Sum(s => s.Length)).ToArray();
         Total = Lengths.Sum();
-        Attempt = new TypingAttempt(cycles[0][0], null);
+        Attempt = new TypingAttempt(cycles[0][0], null, monotonicSeconds: monotonicSeconds);
     }
 
     internal static ClassicTypingPlan Build(int count, Random random, Func<string> next,

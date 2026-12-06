@@ -73,12 +73,10 @@ namespace TouchTypingStudio
             var filters = Stack();
             filters.HorizontalAlignment = HorizontalAlignment.Center;
             var sectionGroup = FilterGroup(sections);
-            var languageGroup = FilterGroup(languages);
+            var languageGroup = FilterPill(languages, "Раскладка задания по печати");
             sectionGroup.CornerRadius = new CornerRadius(14);
             sectionGroup.HorizontalAlignment = languageGroup.HorizontalAlignment = HorizontalAlignment.Center;
             languageGroup.Margin = new Thickness(0, 7, 0, 0);
-            languageGroup.CornerRadius = new CornerRadius(19);
-            AutomationProperties.SetName(languageGroup, "Раскладка курса печати");
             filters.Children.Add(sectionGroup);
             filters.Children.Add(languageGroup);
             catalog.Children.Add(new Border { Child = filters, BorderBrush = ReferenceEdge,
@@ -100,7 +98,7 @@ namespace TouchTypingStudio
                     sectionGroup.Background = exams ? LilacPanel : practice ? WarmPanel : ArcadePanelFill;
                     sectionGroup.BorderBrush = exams ? LilacEdge : practice ? WarmEdge : ArcadePanelEdge;
                 }
-                languageGroup.Visibility = section == "lessons" ? Visibility.Visible : Visibility.Collapsed;
+                languageGroup.Visibility = practice ? Visibility.Collapsed : Visibility.Visible;
                 practiceOptions.Visibility = section == "exams" ? Visibility.Collapsed : Visibility.Visible;
                 foreach (var pair in buttons)
                 {
@@ -117,7 +115,7 @@ namespace TouchTypingStudio
                 if (section == "exams")
                 {
                     beginControl = null;
-                    content.Children.Add(BuildTypingExamCatalog());
+                    content.Children.Add(BuildTypingExamCatalog(typingCourseLanguage));
                     ApplyStudioTheme();
                     return;
                 }
@@ -174,19 +172,18 @@ namespace TouchTypingStudio
                 AddTypingTab("exams", "Экзамены", sections, buttons, delegate { typingCatalogSection = "exams"; redraw(); });
             foreach (string layout in new[] { "RU", "EN" })
             {
-                AddTypingTab(layout, layout, languages, languageButtons, delegate
+                var button = FilterPillButton(layout, delegate
                 {
                     if (typingCourseLanguage == layout) return;
                     typingCourseLanguage = layout;
                     redraw();
-                });
-                var option = languageButtons[layout];
-                option.MinWidth = 45;
-                option.MinHeight = 32;
-                option.Padding = new Thickness(8, 2, 8, 2);
+                }, 45);
+                AutomationProperties.SetAutomationId(button, "TypingCatalog-" + layout);
+                languageButtons.Add(layout, button);
+                languages.Children.Add(button);
                 string description = layout == "RU" ? "Русская раскладка · светлая тема" : "Английская раскладка · тёмная тема";
-                option.ToolTip = description;
-                AutomationProperties.SetHelpText(option, description);
+                button.ToolTip = description;
+                AutomationProperties.SetHelpText(button, description);
             }
             typingSelect.SelectionChanged += delegate
             {
@@ -330,7 +327,7 @@ namespace TouchTypingStudio
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         }
 
-        private FrameworkElement MakeTrueTypeControl(Option option, bool reading)
+        private FrameworkElement MakeTrueTypeControl(Option option, bool reading, bool practice)
         {
             var mode = ReferenceButton(delegate {
                 typingSelect.SelectedItem = option;
@@ -340,9 +337,9 @@ namespace TouchTypingStudio
             mode.FontFamily = LiveUiFont.ForWeight(FontWeights.Bold);
             mode.FontWeight = FontWeights.Bold;
             mode.FontSize = reading ? 15 : 13;
-            mode.Background = SystemParameters.HighContrast ? SystemColors.HighlightBrush : ArcadeMint;
-            mode.Foreground = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : ArcadeMintInk;
-            mode.BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : ArcadeMintStem;
+            mode.Background = SystemParameters.HighContrast ? SystemColors.HighlightBrush : practice ? WarmAction : ArcadeMint;
+            mode.Foreground = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : practice ? WarmActionInk : ArcadeMintInk;
+            mode.BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : practice ? WarmEdge : ArcadeMintStem;
             mode.BorderThickness = new Thickness(1, 1, 1, 3);
             mode.Padding = new Thickness(10, 3, 10, 4);
             mode.MinHeight = reading ? 36 : 32;
@@ -354,14 +351,14 @@ namespace TouchTypingStudio
             return mode;
         }
 
-        private Grid TypingCardWithMode(Button card, Option option)
+        private Grid TypingCardWithMode(Button card, Option option, bool practice = false)
         {
             var tile = new Grid();
             tile.Children.Add(card);
             if (option.Value == "CodeAssist") return tile;
             // The primary and secondary actions remain sibling controls for independent activation.
             bool reading = IsReadingCard(option.Value);
-            var mode = MakeTrueTypeControl(option, reading);
+            var mode = MakeTrueTypeControl(option, reading, practice);
             mode.Margin = new Thickness(0, 0, reading ? 0 : 13, 11);
             mode.HorizontalAlignment = reading ? HorizontalAlignment.Center : HorizontalAlignment.Right;
             mode.VerticalAlignment = VerticalAlignment.Bottom;
@@ -407,9 +404,6 @@ namespace TouchTypingStudio
             var row = new TypingRow { Button = card, Mode = option.Value, Name = name,
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
-            var body = new Grid();
-            body.RowDefinitions.Add(new RowDefinition());
-            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var groups = lesson.Items("keyGroups").ToArray();
             int sourceId = lesson.I("sourceLessonId");
             int tint = name.Length == 0 ? 0 : char.ToLowerInvariant(name[0]) % CardKeyColors.Length;
@@ -432,25 +426,7 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(inset, "TypingReadingSample-" + option.Value);
                 face.Children.Add(inset);
             }
-            body.Children.Add(face);
-            var metrics = Stack(true);
-            metrics.VerticalAlignment = VerticalAlignment.Center;
-            row.Metrics = metrics;
-            row.Seconds = Label("", 13, ReferenceMuted, true);
-            row.Seconds.TextWrapping = TextWrapping.NoWrap;
-            metrics.Children.Add(row.Seconds);
-            row.Separator = Label("  │  ", 12, ReferenceMuted);
-            metrics.Children.Add(row.Separator);
-            row.Accuracy = Label("", 16, ReferenceText, true);
-            row.Accuracy.TextWrapping = TextWrapping.NoWrap;
-            metrics.Children.Add(row.Accuracy);
-            var footer = new Viewbox { Child = metrics, StretchDirection = StretchDirection.DownOnly,
-                Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left,
-                Height = reading ? double.NaN : 31, MaxHeight = 31,
-                Margin = new Thickness(0, reading ? 4 : 0, reading ? 0 : 98, 0) };
-            Grid.SetRow(footer, 1);
-            body.Children.Add(footer);
-            card.Content = body;
+            card.Content = TypingCardFace(face, row, reading, true);
             var tile = TypingCardWithMode(card, option);
             if (sourceId <= 0) return tile;
             string url = "https://stamina-online.com/ru/workout/lesson/" + sourceId.ToString(CultureInfo.InvariantCulture);
@@ -477,6 +453,33 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(original, "TypingOriginal-" + option.Value);
             tile.Children.Insert(1, original);
             return tile;
+        }
+
+        private static Grid TypingCardFace(FrameworkElement face, TypingRow row, bool reading, bool hasAlternateMode)
+        {
+            var body = new Grid();
+            body.RowDefinitions.Add(new RowDefinition());
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            face.VerticalAlignment = VerticalAlignment.Center;
+            body.Children.Add(face);
+            var metrics = Stack(true);
+            metrics.VerticalAlignment = VerticalAlignment.Center;
+            row.Metrics = metrics;
+            row.Seconds = Label("", 13, ReferenceMuted, true);
+            row.Seconds.TextWrapping = TextWrapping.NoWrap;
+            metrics.Children.Add(row.Seconds);
+            row.Separator = Label("  │  ", 12, ReferenceMuted);
+            metrics.Children.Add(row.Separator);
+            row.Accuracy = Label("", 16, ReferenceText, true);
+            row.Accuracy.TextWrapping = TextWrapping.NoWrap;
+            metrics.Children.Add(row.Accuracy);
+            var footer = new Viewbox { Child = metrics, StretchDirection = StretchDirection.DownOnly,
+                Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left,
+                Height = reading ? double.NaN : 31, MaxHeight = 31,
+                Margin = new Thickness(0, reading ? 4 : 0, hasAlternateMode && !reading ? 98 : 0, 0) };
+            Grid.SetRow(footer, 1);
+            body.Children.Add(footer);
+            return body;
         }
 
     }

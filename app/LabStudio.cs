@@ -50,27 +50,23 @@ namespace TouchTypingStudio
 
         private FrameworkElement BuildDesktopProfileChoice(Action redraw)
         {
-            var group = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-            var title = ReferenceLabel("Учебная система", 14, ReferenceMuted, false);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            title.Margin = new Thickness(0, 0, 14, 0);
-            AutomationProperties.SetAutomationId(title, "LabDesktopProfileHeading");
-            group.Children.Add(title);
+            var group = new UniformGrid { Rows = 1 };
             labDesktopUbuntuChoice = DesktopProfileButton("Ubuntu", "ubuntu", redraw);
-            labDesktopWindowsChoice = DesktopProfileButton("Windows 10", "windows", redraw);
+            labDesktopWindowsChoice = DesktopProfileButton("Windows", "windows", redraw);
             group.Children.Add(labDesktopUbuntuChoice);
             group.Children.Add(labDesktopWindowsChoice);
-            const string detail = "Определяет сочетания клавиш и задания в симуляторе.";
-            group.ToolTip = detail;
-            AutomationProperties.SetHelpText(title, detail);
-            return group;
+            var selector = FilterPill(group, "Учебная система Live");
+            selector.HorizontalAlignment = HorizontalAlignment.Right;
+            selector.ToolTip = "Система симулятора определяет сочетания клавиш и задания Live.";
+            AutomationProperties.SetAutomationId(selector, "LabDesktopProfileSelector");
+            return selector;
         }
 
         private Button DesktopProfileButton(string label, string id, Action redraw)
         {
             bool selected = labDesktopProfile == id;
             Button button = null;
-            button = ReferenceButton(delegate
+            button = FilterPillButton(label, delegate
             {
                 if (labDesktopProfile == id) return;
                 var updated = Request("settings", "desktopProfile", id);
@@ -86,18 +82,11 @@ namespace TouchTypingStudio
                 redraw();
                 var next = id == "windows" ? labDesktopWindowsChoice : labDesktopUbuntuChoice;
                 if (next != null) next.Focus();
-            }, 8);
-            button.Content = label;
-            button.Foreground = selected ? Night : ReferenceText;
-            button.Background = selected ? ReferenceAccent : ReferenceField;
-            button.BorderBrush = selected ? ReferenceAccent : ReferenceEdge;
-            button.BorderThickness = new Thickness(1);
-            button.Padding = new Thickness(12, 6, 12, 6);
-            button.Margin = new Thickness(0, 0, 6, 0);
-            button.MinWidth = 90;
-            button.MinHeight = 34;
+            }, 83);
+            SetTypingLanguageState(button, selected);
             AutomationProperties.SetAutomationId(button, "LabDesktopProfile-" + id);
             AutomationProperties.SetName(button, label + (selected ? ", выбрано" : ", выбрать для практики"));
+            AutomationProperties.SetItemStatus(button, selected ? "Выбрано" : "");
             button.ToolTip = "Тренировать сочетания и рабочий стол " + label + " в симуляции";
             return button;
         }

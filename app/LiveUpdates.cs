@@ -532,7 +532,7 @@ namespace TouchTypingStudio
                     case "error": case "launch-error": action = "Подробнее"; break;
                 }
                 referenceUpdateItem.IsEnabled = !active;
-                referenceUpdateItem.InputGestureText = action;
+                referenceUpdateItem.ToolTip = action;
                 AutomationProperties.SetItemStatus(referenceUpdateItem, action);
             }
             if (updateBadge == null) return;

@@ -1195,6 +1195,7 @@ class Studio(Gtk.Application):
         self.typing_recovery_keys = set()
         self.pending_super = None
         self.layout_chord_source = None
+        self.shortcut_layout_prefix = None
         self.focus_loss = None
         self.capture_keys = []
         self.capture_surface = None
@@ -1317,8 +1318,8 @@ class Studio(Gtk.Application):
                 popup.popdown()
                 self.navigate(dest)
             nav = button("", open_section, "reference-nav", "studio-utility-item")
-            nav.set_child(add(row(9), ReferenceGlyph(glyph, 17), expand(text(title)), text("Alt+" + key, "muted")))
-            bind_name(nav, f"{title} Alt+{key}")
+            nav.set_child(add(row(9), ReferenceGlyph(glyph, 17), expand(text(title))))
+            bind_name(nav, title)
             nav.set_tooltip_text("Alt+" + key)
             items.append(nav)
             self.navigation[page] = nav
@@ -1330,22 +1331,20 @@ class Studio(Gtk.Application):
                 popup.popdown()
                 self.navigate(page)
             action = button("", open_page, "studio-utility-item")
-            action.set_child(add(row(9), expand(text(title)), text(shortcut, "muted")))
-            bind_name(action, title + (" " + shortcut if shortcut else ""))
+            action.set_child(text(title))
+            bind_name(action, title)
+            if shortcut:
+                action.set_tooltip_text(shortcut)
             items.append(action)
             self.utility_actions[target] = action
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        self.menu_update_hint = text("", "muted")
         menu_update = button("", lambda: self.open_menu_updates(popup), "studio-utility-item")
-        menu_update.set_child(add(row(9), expand(text("Обновления")), self.menu_update_hint))
+        update_icon = Gtk.Image.new_from_icon_name("view-refresh-symbolic")
+        update_icon.set_pixel_size(17)
+        menu_update.set_child(add(row(9), expand(text("Обновления")), update_icon))
         bind_name(menu_update, "Обновления")
         items.append(menu_update)
         self.utility_actions["updates"] = menu_update
-        components = button("", lambda: self.open_menu_components(popup), "studio-utility-item")
-        components.set_child(add(row(9), expand(text("Компоненты")), text("Словари", "muted")))
-        bind_name(components, "Компоненты · Словари")
-        items.append(components)
-        self.utility_actions["components"] = components
         self.menu_version = text(f"Версия {app_update.package_version()}", "studio-menu-version")
         items.append(self.menu_version)
         self.refresh_menu_update()
@@ -1400,11 +1399,6 @@ class Studio(Gtk.Application):
             if self.updater.state["state"] in ("idle", "current", "available", "ready"):
                 self.update_card.activate()
 
-    def open_menu_components(self, popup):
-        popup.popdown()
-        if self.update_can_navigate() and self.ensure_menu_engine():
-            self.navigate("components")
-
     def refresh_menu_update(self):
         caption = ""
         if self.updater:
@@ -1417,8 +1411,10 @@ class Studio(Gtk.Application):
                 "verifying": "Проверяем архив…", "installing": "Устанавливаем…",
                 "error": "Подробнее",
             }.get(phase, "")
-        self.menu_update_hint.set_label(caption)
-        bind_name(self.utility_actions["updates"], "Обновления" + (f" · {caption}" if caption else ""))
+        menu_update = self.utility_actions["updates"]
+        status = "Обновления" + (f" · {caption}" if caption else "")
+        bind_name(menu_update, status)
+        menu_update.set_tooltip_text(status)
 
     def refresh_update(self):
         state = self.updater.state["state"]
@@ -1566,84 +1562,38 @@ class Studio(Gtk.Application):
 
     def live_environment_selector(self):
         active = self.lab_desktop_profile()
-        choices = row(0, "reference-environment-choices")
+        choices = row(0, "typing-languages", "live-os-choices")
+        choices.set_accessible_role(Gtk.AccessibleRole.GROUP)
         bind_name(choices, "Система для тренировки")
         choices.set_valign(Gtk.Align.CENTER)
         controls = {}
         self.live_os_choices = controls
 
         def choose(chosen):
-            if chosen == self.lab_desktop_profile():
+            if chosen == active:
+                controls[active].set_active(True)
                 return
             updated = self.call("settings", desktopProfile=chosen)
             if updated and updated.get("desktopProfile") == chosen:
                 self.library = updated
                 self.navigate("home", manual=False)
                 self.live_os_choices[chosen].grab_focus()
+            else:
+                controls[active].set_active(True)
 
-        for key, title in (("ubuntu", "Ubuntu"), ("windows", "Windows 10")):
-            control = button(title, lambda profile=key: choose(profile), "reference-config-button")
-            bind_name(control, title + (", выбрано" if key == active else ", выбрать для тренировки"))
+        for key, title in (("ubuntu", "Ubuntu"), ("windows", "Windows")):
+            control = Gtk.ToggleButton(label=title)
+            control.add_css_class("typing-language-choice")
+            control.connect("clicked", lambda _, profile=key: choose(profile))
+            if controls:
+                control.set_group(controls["ubuntu"])
+            bind_name(control, title)
             if key == active:
                 control.add_css_class("selected")
-            control.set_tooltip_text("Учебная система; настройки компьютера не меняются.")
+                control.set_active(True)
             choices.append(control)
             controls[key] = control
         return choices
-
-    def live_exam_menu(self, classes, exams):
-        menu = Gtk.MenuButton(label="Экзамен")
-        menu.add_css_class("reference-config-button")
-        bind_name(menu, "Экзамен Live")
-        popup = Gtk.Popover()
-        menu.set_popover(popup)
-        form = box(Gtk.Orientation.VERTICAL, 10, "reference-config-content")
-        popup.set_child(form)
-        form.append(text("Экзамен Live", "reference-config-title"))
-        modules = [item for item in classes if any(exam["app"] == item["id"] for exam in exams)]
-        course = bind_name(dropdown([item["title"] for item in modules]), "Раздел экзамена")
-        level = bind_name(dropdown(["Основы", "Рабочие приёмы", "Сложный"]), "Уровень экзамена")
-        rule = text("", "reference-config-caption", wrap=True)
-        rule.set_max_width_chars(34)
-
-        def selected():
-            if not modules:
-                return None
-            module = modules[course.get_selected()]["id"]
-            return next((exam for exam in exams if exam["app"] == module and exam["level"] == level.get_selected()), None)
-
-        def launch(in_scene=False):
-            exam = selected()
-            if exam:
-                popup.popdown()
-                self.open_reference_module(exam["app"], {
-                    "exam": not in_scene, "exam_mode": in_scene, "level": exam["level"], "guidance": 1})
-
-        start = button("Начать экзамен", launch, "reference-primary")
-        simulation = button("Экзамен в симуляции", lambda: launch(True), "reference-quiet")
-        simulation.set_tooltip_text("Выполните весь маршрут выбранного уровня в учебном приложении.")
-        def update(*_):
-            exam = selected()
-            start.set_sensitive(bool(exam))
-            simulation.set_sensitive(bool(exam))
-            caption = "Уровень недоступен."
-            if exam:
-                caption = (f'Действий: {exam["total"]}. Для зачёта — {exam["required"]} верных. '
-                           'После трёх ошибок в одном задании появляется подсказка. Третья подсказка завершает экзамен.')
-                if exam.get("bestCorrect") is not None:
-                    caption += f'\nЛучший результат: {exam["bestCorrect"]} из {exam["total"]}.'
-                if (exam["app"] in ("windows", "ubuntu", "workday")
-                        and self.window.get_display().__gtype__.name == "GdkX11Display"):
-                    caption += "\nВ X11 часть сочетаний перехватывает рабочий стол. В Wayland можно передать их тренажёру."
-            rule.set_label(caption)
-        add(form, text("Раздел", "reference-config-caption"), course,
-            text("Уровень", "reference-config-caption"), level, rule, start, simulation)
-        for picker in (course, level):
-            picker.connect("notify::selected", update)
-        update()
-        self.live_exam_course, self.live_exam_level, self.live_exam_start = course, level, start
-        self.live_exam_simulation = simulation
-        return menu
 
     def build_updates(self):
         self.page.add_css_class("studio-settings")
@@ -1659,8 +1609,8 @@ class Studio(Gtk.Application):
 
     def build_components(self):
         self.page.add_css_class("studio-settings")
-        back = button("‹ Назад", lambda: self.navigate(self.utility_return), "reference-quiet")
-        self.page.append(catalog_heading("Компоненты", back=back))
+        back = button("‹ Настройки", lambda: self.navigate("settings"), "reference-quiet")
+        self.page.append(catalog_heading("Словари", back=back))
         self.page.append(text("Встроенные словари RU и EN готовы к работе. Добавьте свои слова для разбора ошибок.",
                               "journey-caption", wrap=True))
         status = self.call("typing-dictionaries")
@@ -1857,6 +1807,9 @@ class Studio(Gtk.Application):
             controls.append(button(label, lambda l=label, s=sound, n=steps: sample(l, s, n), "reference-quiet"))
         effects.append(columns(options, add(box(gap=6), stage, controls)))
         self.page.append(effects)
+        self.dictionary_settings = button("Словари", lambda: self.navigate("components"), "reference-quiet")
+        bind_name(self.dictionary_settings, "Словари для работы над ошибками")
+        self.page.append(add(box(gap=0), self.dictionary_settings))
         diagnostics = Gtk.Expander(label="Диагностика")
         check_status = text("", "reference-config-caption", wrap=True)
         check = button("Запустить автопроверку", lambda: self.run_checks(check, check_status), "reference-quiet")
@@ -1925,29 +1878,7 @@ class Studio(Gtk.Application):
             elif done > previous[0]:
                 self.play_effect("blip")
 
-    def recorded_practice_menu(self, missions):
-        menu = Gtk.MenuButton(label="По моей записи")
-        menu.add_css_class("reference-config-button")
-        popup = Gtk.Popover()
-        menu.set_popover(popup)
-        content = box(Gtk.Orientation.VERTICAL, 8, "reference-config-content")
-        content.append(text("Связки из вашей работы", "reference-config-title"))
-        for mission in missions:
-            def launch(mission=mission, exam=False):
-                popup.popdown()
-                self.open_reference_module(mission["app"], {"mission": mission["id"], "level": mission["level"],
-                                                            "route_kind": "recorded-loop", "exam_mode": exam})
-            exam_action = button("Экзамен по записи", lambda run=launch: run(exam=True), "reference-quiet")
-            bind_name(exam_action, "Экзамен · " + mission["title"])
-            content.append(exam_action)
-            control = button(mission["title"], launch, "reference-quiet")
-            if mission["app"] == "code":
-                control.set_tooltip_text("Открывайте папку проекта, управляйте проводником, создавайте файлы и запускайте код. Порядок этапов меняется.")
-            content.append(control)
-        popup.set_child(content)
-        return menu
-
-    def configure_live_card(self, module, title, missions):
+    def configure_live_card(self, module, title, missions, exams, recorded):
         if not self.ensure_menu_engine():
             return
         key = self.lab_desktop_profile() + "/" + module
@@ -2028,21 +1959,37 @@ class Studio(Gtk.Application):
             selected = mission.get_selected()
             if selected >= len(choices):
                 return
+            mission_id = choices[selected]["id"]
             self.open_reference_module(module, launch={"level": level.get_selected(),
                 "guidance": 1 if exam else mode.get_selected(),
                 "actions": 0 if exam else actions.get_selected(), "time": 0 if exam else timer.get_selected(),
-                "mission": choices[selected]["id"], "exam_mode": exam})
+                "mission": mission_id, "exam_mode": exam,
+                "route_kind": "recorded-loop" if mission_id in recorded else None})
 
         start = button("Начать", launch, "reference-primary")
-        exam_start = button("Экзамен", lambda: launch(True), "reference-quiet")
+        exam_start = button("Экзамен по маршруту", lambda: launch(True), "reference-quiet")
         exam_start.set_tooltip_text("Выбранный маршрут без ответов. Третья подсказка завершает экзамен.")
-        launch_actions = add(row(8), exam_start, start)
+        def start_knowledge_exam():
+            if level.get_selected() in exams:
+                self.open_reference_module(module, {"exam": True, "level": level.get_selected(), "guidance": 1})
+        knowledge = button("Проверка сочетаний", start_knowledge_exam, "reference-quiet")
+        knowledge.set_visible(bool(exams))
+        def show_knowledge_status():
+            info = exams.get(level.get_selected())
+            knowledge.set_sensitive(bool(info))
+            if info:
+                tip = f'Экзамен без симуляции · {info["total"]} заданий, для зачёта {info["required"]}.'
+                if info.get("bestCorrect") is not None:
+                    tip += f' Лучший результат: {info["bestCorrect"]} из {info["total"]}.'
+                knowledge.set_tooltip_text(tip)
+        launch_actions = add(row(8), knowledge, exam_start, start)
         launch_actions.set_halign(Gtk.Align.END)
         def populate(chosen=""):
             matching = [m for m in missions if m["app"] == module and m["level"] == level.get_selected()]
             choices[:] = [{"id": "", "title": "Последовательная практика"}] + matching
-            mission.set_model(Gtk.StringList.new([m["title"] for m in choices]))
+            mission.set_model(Gtk.StringList.new([recorded.get(m["id"], m["title"]) for m in choices]))
             mission.set_selected(next((i for i, m in enumerate(choices) if m["id"] == chosen), 0))
+            show_knowledge_status()
 
         def persist(*_):
             selected = mission.get_selected()
@@ -2066,6 +2013,7 @@ class Studio(Gtk.Application):
         populate()
         panel.append(launch_actions)
         self.home_configure_exam[module] = exam_start
+        self.home_configure_knowledge[module] = knowledge
 
         # Let a native dropdown consume Escape before the outer settings page
         # handles it. The second Escape, in the page itself, returns to the card.
@@ -2102,15 +2050,10 @@ class Studio(Gtk.Application):
         self.reference_catalog_board = board
         catalog = self.call("lab-catalog") or {}
         classes = catalog.get("classes", ())
-        self.live_exam_button = self.live_exam_menu(classes, catalog.get("exams", ()))
-        actions = add(row(8, "reference-catalog-actions"), self.live_exam_button)
-        self.recorded_practice_button = None
-        if recorded := catalog.get("recordedMissions"):
-            self.recorded_practice_button = self.recorded_practice_menu(recorded)
-            actions.append(self.recorded_practice_button)
-        actions.append(self.live_environment_selector())
-        actions.set_valign(Gtk.Align.CENTER)
-        commands = catalog_heading("Практика без мыши", actions)
+        recorded = {item["id"]: item["title"] for item in catalog.get("recordedMissions", ())}
+        commands = Gtk.CenterBox()
+        commands.set_center_widget(catalog_heading("Практика без мыши"))
+        commands.set_end_widget(self.live_environment_selector())
         commands.add_css_class("reference-catalog-head")
         board.append(commands)
         modules = catalog_grid(14, 14)
@@ -2119,13 +2062,13 @@ class Studio(Gtk.Application):
         self.home_cards = {}
         self.home_configure = {}
         self.home_configure_exam = {}
+        self.home_configure_knowledge = {}
         environment = self.lab_desktop_profile()
         available_missions = [m for m in catalog.get("missions", ())
                               if (m.get("desktopProfile") or environment) == environment]
         for index, course in enumerate(classes):
             module, title = course["id"], course["title"]
-            example = next((task for task in course["shortcuts"]
-                            if task["id"] == course.get("exampleShortcutId")), None)
+            exams = {exam["level"]: exam for exam in catalog.get("exams", ()) if exam["app"] == module}
             tile = button("", lambda dest=module: self.open_reference_module(dest), "reference-card", "training-card")
             tile.add_css_class("live-module-card")
             tile.set_tooltip_text(f'{course["description"]}. Открыть практику')
@@ -2135,17 +2078,15 @@ class Studio(Gtk.Application):
             detail = text(course["description"], wrap=True)
             detail.set_lines(2)
             detail.set_ellipsize(Pango.EllipsizeMode.END)
-            example_keys = self.catalog_shortcut_example(example["keys"], example["title"]) if example else None
             meter = ArcadeMeter()
             meter.set_valign(Gtk.Align.CENTER)
             meter.update(fraction, index % 3)
             status = row(8)
             add(status, expand(meter), text(f"{tally} из {total}" if tally else "Освоить сочетания", "training-card-label"))
-            tile.set_child(self.card_face(title, detail, self.card_glyph(module, large=True), status,
-                                          preview=example_keys))
+            tile.set_child(self.card_face(title, detail, self.card_glyph(module, large=True), status))
             self.home_cards[module] = tile
             card_group = Gtk.Overlay(child=tile)
-            settings = self.configure_live_card(module, title, available_missions)
+            settings = self.configure_live_card(module, title, available_missions, exams, recorded)
             settings.add_css_class("live-card-settings")
             settings.set_halign(Gtk.Align.END)
             settings.set_valign(Gtk.Align.START)
@@ -2282,7 +2223,7 @@ class Studio(Gtk.Application):
             self.theme_crossfade.finish()
         if page in ("home", "typing", "shortcuts", "shortcut-presets", "circle"):
             self.utility_return = page
-        self.focus_loss = self.pending_super = self.layout_chord_source = None
+        self.focus_loss = self.pending_super = self.layout_chord_source = self.shortcut_layout_prefix = None
         if not keep_typing_capture:
             self.release_system_typing_capture()
         if self.lab:
@@ -3098,7 +3039,9 @@ class Studio(Gtk.Application):
         elif waiting:
             label = self.capture_note
         elif mode == "substitute":
-            label = self.capture_note or f'Учебная замена для {chord_label(state["targetKeys"])}'
+            label = ("Win + Пробел сменит раскладку и засчитается. Можно выполнить и учебную замену."
+                     if self.verify_native_shortcut() else self.capture_note or
+                     f'Учебная замена для {chord_label(state["targetKeys"])}')
         self.substitute.set_label(label)
         self.substitute.set_visible(bool(label))
         if mode in ("substitute", "waiting"):
@@ -3317,6 +3260,7 @@ class Studio(Gtk.Application):
         if self.window.is_active():
             self.physical_keyboard.refresh()
             self.check_picker_return()
+            self.credit_native_shortcut()
             if self.focus_loss:
                 # Wayland can deliver the new keyboard group just after focus-in.
                 GLib.timeout_add(180, self.settle_focus_loss, self.focus_loss)
@@ -3379,6 +3323,32 @@ class Studio(Gtk.Application):
             self.check_picker_return()
         elif self.window.is_active() and (self.workout or self.lab and self.lab.active):
             self.update_layout(None, "")
+            self.credit_native_shortcut()
+
+    def verify_native_shortcut(self):
+        return (self.workout == "shortcuts" and not self.paused and self.state.get("canVerifyNativeLayout", False)
+                and "Super+Space" in self.sources.bindings())
+
+    def credit_native_shortcut(self):
+        prefix = self.shortcut_layout_prefix
+        if prefix is None or not self.window.is_active() or self.focus_loss:
+            return
+        token, modifier, keycode, before, deadline = prefix
+        if (GLib.get_monotonic_time() >= deadline or not self.verify_native_shortcut() or
+                self.state["stepToken"] != token):
+            self.shortcut_layout_prefix = None
+            return
+        after = self.native_layout()
+        if after not in ("EN", "RU") or after == before:
+            return
+        self.shortcut_layout_prefix = self.pending_super = None
+        self.physical_keyboard.down.pop(keycode, None)  # GNOME may own the release.
+        self.pressed.discard(modifier)
+        self.layout = after
+        self.show_layout()
+        state = self.call("shortcut-native-layout", stepToken=token, key=modifier, before=before, after=after)
+        if state:
+            self.render_shortcut_state(state)
 
     def check_picker_return(self):
         if not self.focus_loss or not self.window.is_active():
@@ -3407,6 +3377,7 @@ class Studio(Gtk.Application):
             if state:
                 self.render_shortcut_state(state)
                 self.capture_was_revoked()
+                self.credit_native_shortcut()
 
     def settle_focus_loss(self, loss):
         if self.focus_loss is not loss:
@@ -3453,7 +3424,7 @@ class Studio(Gtk.Application):
             self.typing_hero.grab_focus()
 
     def pause_live(self):
-        self.focus_loss = None
+        self.focus_loss = self.shortcut_layout_prefix = None
         if self.paused:
             state = self.call("shortcut-resume")
             if state:
@@ -3477,7 +3448,7 @@ class Studio(Gtk.Application):
         return f"{minutes:02}:{seconds:02}"
 
     def stop(self, completed=False, show_result=True, *, save_typing=False):
-        self.focus_loss = self.pending_super = self.layout_chord_source = None
+        self.focus_loss = self.pending_super = self.layout_chord_source = self.shortcut_layout_prefix = None
         previous = self.workout
         if completed and show_result and previous in ("typing", "shortcuts"):
             self.play_effect("fireworks")
@@ -3732,6 +3703,8 @@ class Studio(Gtk.Application):
             return True
         repeat = keycode in self.physical_keyboard.down
         key = self.physical_keyboard.press(keyval, keycode)
+        if self.shortcut_layout_prefix and key not in (self.shortcut_layout_prefix[1], "Space"):
+            self.shortcut_layout_prefix = None
         if self.workout == "typing" and self.typing_duration_layer.get_visible():
             self.control_keycodes.add(keycode)
             if key == "Esc":
@@ -3760,6 +3733,10 @@ class Studio(Gtk.Application):
                 # The compositor may consume Space and deliver only Super-up.
                 # Delay a standalone Win action until its use is known.
                 self.pending_super = (key, character, modifiers, keycode, self.layout)
+                other_modifiers = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK
+                if not modifiers & other_modifiers and self.verify_native_shortcut() and self.layout in ("EN", "RU"):
+                    self.shortcut_layout_prefix = (self.state["stepToken"], key, keycode, self.layout,
+                                                   GLib.get_monotonic_time() + 2_000_000)
                 return True
             super_down = bool(modifiers & Gdk.ModifierType.SUPER_MASK or self.pending_super or
                               any(k in ("LSuper", "RSuper") for k in self.physical_keyboard.down.values()))
@@ -3937,7 +3914,8 @@ class Studio(Gtk.Application):
             self.toggle_shortcut() if self.mode == "shortcuts" else self.start_typing()
             return True
         if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings", "updates", "components"):
-            self.navigate(self.utility_return if self.mode in ("settings", "updates", "components") else "shortcut-presets")
+            destination = {"components": "settings", "shortcut-preset-editor": "shortcut-presets"}
+            self.navigate(destination.get(self.mode, self.utility_return))
             return True
         if self.result_kind and key == "Esc":
             if self.result_kind == "typing":
@@ -4050,9 +4028,11 @@ class Studio(Gtk.Application):
             progress.set_margin_start(round(width * .093))
             progress.set_margin_end(round(width * .093))
         if self.workout == "shortcuts" and not self.paused and self.state["inputMode"] != "waiting":
-            state = self.call("shortcut-state")
-            if state:
-                self.live_timer.set_label(self.clock_text(state["seconds"]))
+            self.credit_native_shortcut()
+            if self.workout == "shortcuts":
+                state = self.call("shortcut-state")
+                if state:
+                    self.live_timer.set_label(self.clock_text(state["seconds"]))
         if self.workout == "typing" and not self.paused:
             if self.state.get("bilingual"):
                 active = active_keyboard_layout(Gdk, self.window.get_display(), self.physical_keyboard.layout_probe)
@@ -4071,7 +4051,7 @@ class Studio(Gtk.Application):
     def build_typing(self):
         catalog = self.library["typing"]
         self.typing_lessons = {item["id"]: item for item in catalog["lessons"] if item.get("group")}
-        self.typing_exams = {item["id"]: item for item in catalog.get("exams", ())}
+        self.typing_exams = {item["id"]: item for item in catalog.get("exams", ()) if item["language"] in ("RU", "EN")}
         self.typing_languages = {item["id"]: item["language"] for item in catalog["lessons"] + list(self.typing_exams.values())}
         self.typing_languages.update(Russian="RU", WordsRU="RU", WeakRU="RU", English="EN", WordsEN="EN", WeakEN="EN")
         self.typing_options = [(item["id"], item["title"]) for item in catalog["modes"]
@@ -4109,7 +4089,7 @@ class Studio(Gtk.Application):
             if mode in self.typing_exams:
                 exam = self.typing_exams[mode]
                 self.typing_settings.set_label("Условия экзамена")
-                self.typing_summary.set_label(f'До конца текста · точность от {exam["requiredAccuracy"]}%')
+                self.typing_summary.set_label(self.typing_exam_requirements(exam))
                 return
             standard = mode in self.typing_lessons or not mode.startswith("lesson:")
             size = ""
@@ -4143,23 +4123,8 @@ class Studio(Gtk.Application):
         self.typing_summary.set_visible(False)
         self.typing_settings.connect("notify::expanded", lambda exp, _: self.typing_summary.set_visible(exp.get_expanded()))
         self.typing_prep.append(self.typing_summary)
-        self.typing_rows, self.typing_record_labels, self.typing_examples, self.typing_card_meters = {}, {}, {}, {}
+        self.typing_rows, self.typing_record_labels, self.typing_card_stats = {}, {}, {}
         self.true_type_buttons = {}
-        examples = {
-            "Russian": "У окна спал кот, свернувшись клубком.", "English": "A small boat crossed the lake.",
-            "WordsRU": "начало  ·  свет  ·  яблони", "WordsEN": "red  ·  quiet  ·  crossed",
-            "Digits": "05873  ·  38605", "TopRow": "0%5@8(2#1$",
-            "WordsDigits": "draft 3  ·  задача 24",
-            "Project": "def  ·  with  ·  import", "CodeAssist": "Парные символы и автоматический отступ",
-            "Symbols": "( )   [ ]   { }   ;   %",
-            "Bilingual": "as  →  фы",
-            "WeakRU": "После занятия с промахами в RU", "WeakEN": "После занятия с промахами в EN",
-        }
-        examples.update((item["id"], item["source"]) for item in catalog["projects"])
-        examples.update((item["id"], "Раскладка " + item["language"]) for item in catalog["lessons"] if item.get("language"))
-        specimens = {"Russian": "Яя", "English": "Aa", "WordsRU": "абв", "WordsEN": "abc",
-                     "Digits": "123", "TopRow": "1!2", "WordsDigits": "a1", "Project": ".py", "CodeAssist": ".py",
-                     "Symbols": "{ }", "WeakRU": "РУ", "WeakEN": "EN"}
         self.typing_catalog_tabs, self.typing_section_modes = {}, {}
         self.typing_catalog_stack = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
         for section, label in (("course", "Курс"), ("free", "Практика"), ("exams", "Экзамены")):
@@ -4170,7 +4135,7 @@ class Studio(Gtk.Application):
         for lang, label in (("RU", "Русская раскладка"), ("EN", "Английская раскладка")):
             tab = Gtk.ToggleButton(label=lang)
             tab.add_css_class("typing-language-choice")
-            tab.connect("clicked", lambda _button, selected=lang: self.show_typing_section(selected))
+            tab.connect("clicked", lambda _button, selected=lang: self.select_typing_language(selected))
             if lang == "EN":
                 tab.set_group(self.typing_catalog_tabs["RU"])
             bind_name(tab, label)
@@ -4199,7 +4164,7 @@ class Studio(Gtk.Application):
                 heading = text("Связный текст" if reading else lessons[0]["groupTitle"], "typing-section-title")
                 section.append(heading)
                 items = [(lesson["id"], lesson["title"]) for lesson in lessons]
-                section.append(self.typing_card_grid(items, 3 if reading else 4, examples, specimens, key))
+                section.append(self.typing_card_grid(items, 3 if reading else 4, key))
                 content.append(section)
             self.typing_catalog_stack.add_named(content, lang)
             self.typing_catalog_tabs[lang].set_visible(bool(groups))
@@ -4209,7 +4174,7 @@ class Studio(Gtk.Application):
         practice = box(gap=18)
         self.typing_section_modes["free"] = [mode for mode, _ in self.typing_options
                                              if mode not in self.typing_lessons and mode not in self.typing_exams]
-        self.build_typing_practice(practice, catalog, examples, specimens)
+        self.build_typing_practice(practice, catalog)
         self.typing_catalog_stack.add_named(practice, "free")
         if self.typing_choice in self.typing_exams:
             initial_section = "exams"
@@ -4234,7 +4199,7 @@ class Studio(Gtk.Application):
             target_section = self.typing_lessons.get(mode, {}).get("language", "free")
             if mode in self.typing_exams:
                 target_section = "exams"
-                self.exam_language.set_selected(("RU", "EN", "RU+EN").index(self.typing_exams[mode]["language"]))
+                self.exam_levels.set_visible_child_name(self.typing_exams[mode]["language"])
             if self.typing_section != target_section:
                 self.show_typing_section(target_section)
         self.typing_pick.connect("notify::selected", show_selected_exercise)
@@ -4337,7 +4302,7 @@ class Studio(Gtk.Application):
         self.typing_hero.set_visible(False)
         self.guide.set_visible(False)
 
-    def build_typing_practice(self, content, catalog, examples, specimens):
+    def build_typing_practice(self, content, catalog):
         options = dict(self.typing_options)
         project_ids = [item["id"] for item in catalog["projects"]]
         custom_ids = [item["id"] for item in catalog["sets"]]
@@ -4356,23 +4321,22 @@ class Studio(Gtk.Application):
                 header.append(button("Свои тексты", lambda: self.navigate("editor", editor_section="text"), "reference-quiet"))
             content.append(header)
             items = [(mode, options[mode]) for mode in modes if mode in options]
-            content.append(self.typing_card_grid(items, 4, examples, specimens))
+            content.append(self.typing_card_grid(items, 4))
         if remaining:
             content.append(text("Другие упражнения", "typing-section-title"))
-            content.append(self.typing_card_grid([(mode, options[mode]) for mode in remaining], 4, examples, specimens))
+            content.append(self.typing_card_grid([(mode, options[mode]) for mode in remaining], 4))
+
+    @staticmethod
+    def typing_exam_requirements(exam):
+        if exam.get("minimumCpm"):
+            return f'От {exam["minimumCpm"]} зн/мин  ·  до {exam["errorLimit"]} ошибок'
+        return f'Точность от {exam["requiredAccuracy"]}%'
 
     def build_typing_exams(self):
-        page = box(Gtk.Orientation.VERTICAL, 12, "exam-catalog")
-        page.append(text("Наберите текст целиком с указанной точностью. Ограничения по времени нет.",
-                         "journey-description", wrap=True))
-        languages = ("RU", "EN", "RU+EN")
         preferred = self.typing_exams.get(self.typing_choice, {}).get("language") or self.course_language
-        selector = bind_name(dropdown(["Русский", "Английский", "Русский + английский"]), "Язык экзамена")
-        selector.set_selected(languages.index(preferred) if preferred in languages else 0)
-        page.append(add(row(10), expand(text("Уровни печати", "typing-section-title")), selector))
         stack = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
-        page.append(stack)
-        for language in languages:
+        stack.add_css_class("exam-catalog")
+        for language in ("RU", "EN"):
             grid = catalog_grid(row_gap=10)
             entries = sorted((item for item in self.typing_exams.values() if item["language"] == language),
                              key=lambda item: item["stage"])
@@ -4382,36 +4346,36 @@ class Studio(Gtk.Application):
                 description = text(item["description"], "journey-description", wrap=True)
                 description.set_lines(2)
                 description.set_ellipsize(Pango.EllipsizeMode.END)
-                metrics = add(row(8), expand(text(f'Точность от {item["requiredAccuracy"]}%', "training-card-label")),
+                conditions = self.typing_exam_requirements(item)
+                metrics = add(row(8), expand(text(conditions, "training-card-label")),
                               text(status, "exam-status"))
                 control.set_child(self.card_face(item["title"], description,
                                                  self.card_glyph("practice", str(item["stage"])), metrics))
                 control.add_css_class("exam-passed" if item["passed"] else
                                       "exam-retry" if item["attempts"] else "exam-new")
-                bind_name(control, f'{item["title"]}, {language}. Точность от {item["requiredAccuracy"]}%. {status}.')
+                bind_name(control, f'{item["title"]}, {language}. {conditions}. {status}.')
                 self.typing_rows[item["id"]] = control
                 grid.attach(control, i % 2, i // 2, 1, 1)
-            stack.add_named(grid, language)
-        def change_language(*_):
-            lang = languages[selector.get_selected()]
-            stack.set_visible_child_name(lang)
-            choices = [key for key, item in self.typing_exams.items() if item["language"] == lang]
-            if self.typing_section == "exams" and self.typing_choice not in choices and choices:
-                self.typing_choice = choices[0]
-                self.typing_pick.set_selected(self.typing_indexes[choices[0]])
-            if self.typing_section == "exams":
-                self.apply_reference_theme()
-        stack.set_visible_child_name(languages[selector.get_selected()])
-        selector.connect("notify::selected", change_language)
-        self.exam_language, self.exam_levels = selector, stack
-        return page
+            if entries:
+                stack.add_named(grid, language)
+        if stack.get_child_by_name(preferred):
+            stack.set_visible_child_name(preferred)
+        self.exam_levels = stack
+        return stack
+
+    def select_typing_language(self, language):
+        if self.typing_section != "exams":
+            self.show_typing_section(language)
+        elif self.exam_levels.get_child_by_name(language):
+            self.exam_levels.set_visible_child_name(language)
+            self.show_typing_section("exams")
 
     def typing_language_key(self, _controller, keyval, _keycode, modifiers):
         if modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK):
             return False
         target = {Gdk.KEY_Left: "RU", Gdk.KEY_Home: "RU", Gdk.KEY_Right: "EN", Gdk.KEY_End: "EN"}.get(keyval)
         if target and self.typing_catalog_tabs[target].get_visible():
-            self.show_typing_section(target)
+            self.select_typing_language(target)
             self.typing_catalog_tabs[target].grab_focus()
             return True
         return False
@@ -4440,12 +4404,18 @@ class Studio(Gtk.Application):
         course = section in ("RU", "EN")
         if course:
             self.course_language = section
-        self.course_languages.set_visible(course)
+        exam_catalog = section == "exams"
+        self.course_languages.set_visible(course or exam_catalog)
+        language = self.exam_levels.get_visible_child_name() if exam_catalog else section if course else None
+        bind_name(self.course_languages, "Раскладка экзамена" if exam_catalog else "Раскладка курса")
         self.typing_settings.set_visible(section != "exams")
         self.typing_summary.set_visible(section != "exams" and self.typing_settings.get_expanded())
         self.typing_catalog_stack.set_visible_child_name(section)
         for name, tab in self.typing_catalog_tabs.items():
-            active_tab = name == section or name == "course" and course
+            active_tab = name == section or name == language or name == "course" and course
+            if name in ("RU", "EN"):
+                tab.set_visible(bool(self.exam_levels.get_child_by_name(name)) if exam_catalog
+                                else bool(self.typing_section_modes[name]))
             if active_tab:
                 tab.add_css_class("selected")
             else:
@@ -4455,9 +4425,8 @@ class Studio(Gtk.Application):
             else:
                 set_pressed(tab, active_tab)
         visible = self.typing_section_modes[section]
-        if section == "exams":
-            lang = self.exam_levels.get_visible_child_name()
-            visible = [mode for mode in visible if self.typing_exams[mode]["language"] == lang]
+        if exam_catalog:
+            visible = [mode for mode in visible if self.typing_exams[mode]["language"] == language]
         if selected not in visible:
             practice_default = "Russian" if self.course_language == "RU" else "English"
             selected = practice_default if section == "free" and practice_default in visible else visible[0]
@@ -4466,11 +4435,14 @@ class Studio(Gtk.Application):
         self.typing_exam_toggle.set_visible(section != "exams" and selected != "CodeAssist")
         self.apply_reference_theme()
 
-    def typing_card_grid(self, items, columns, examples, specimens, group=None):
+    def typing_card_grid(self, items, columns, group=None):
         grid = catalog_grid()
         if len(items) < columns:
             grid.attach(Gtk.Box(), columns - 1, 0, 1, 1)
         reading = group == "reading"
+        specimens = {"Russian": "Яя", "English": "Aa", "WordsRU": "абв", "WordsEN": "abc",
+                     "Digits": "123", "TopRow": "1!2", "WordsDigits": "a1", "Project": ".py", "CodeAssist": "( )",
+                     "Symbols": "{ }", "WeakRU": "РУ", "WeakEN": "EN"}
         if group and items:
             language = self.typing_lessons[items[0][0]]["language"].lower()
             fingers = {cap[field]: cap["finger"] for keys in self.library["keyboard"] for cap in keys
@@ -4478,7 +4450,9 @@ class Studio(Gtk.Application):
         for i, (mode, name) in enumerate(items):
             control = Gtk.Button()
             control.add_css_class("training-card")
-            control.add_css_class("typing-course-card" if group else "typing-mode-row")
+            control.add_css_class("typing-course-card")
+            if not group:
+                control.add_css_class("typing-mode-row")
             if reading:
                 control.add_css_class("reading-course-card")
             accuracy, seconds = text("—", "typing-record-value"), text("—", "typing-record-time")
@@ -4501,29 +4475,6 @@ class Studio(Gtk.Application):
                         title.append(group_row)
                 else:
                     title = CatalogKeyTitle(name, (5, 4, 4) if reading else (i % 4, 4 if i < 3 else 1))
-                title.set_vexpand(not reading)
-                separator = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
-                seconds.connect("notify::visible", lambda label, _, line=separator: line.set_visible(label.get_visible()))
-                stats = add(row(6, "course-best"), seconds, separator, accuracy)
-                stats.set_visible(False)
-                face = add(box(gap=6), title)
-                if reading:
-                    lang, tier = mode.removeprefix("lesson:reading-").split("-", 1)
-                    snippet = READING_PREVIEWS.get((lang, tier), lesson["specimen"])
-                    preview = text(snippet, "reading-preview", "catalog-inset")
-                    preview.set_ellipsize(Pango.EllipsizeMode.END)
-                    preview.set_tooltip_text(snippet)
-                    face.append(preview)
-                else:
-                    title.set_margin_top(6)
-                    title.set_margin_bottom(4)
-                # Keep the action inside its card without changing the layout
-                # when a record appears. The chip remains a separate button.
-                footer = add(row(0, "typing-card-footer"), stats)
-                footer.set_valign(Gtk.Align.END)
-                face.append(footer)
-                control.set_child(face)
-                meter = None
                 if lesson.get("sourceLessonId"):
                     uri = f'https://stamina-online.com/ru/workout/lesson/{lesson["sourceLessonId"]}'
                     link = Gtk.LinkButton.new_with_label(uri, "↗")
@@ -4535,17 +4486,33 @@ class Studio(Gtk.Application):
                     link.connect("activate-link", self.open_stamina_lesson)
                     tile.add_overlay(link)
             else:
-                meter = ArcadeMeter()
-                meter.set_valign(Gtk.Align.CENTER)
-                stats = add(row(7, "typing-practice-stats"), accuracy, seconds)
-                stats.set_visible(False)
-                footer = add(row(8), expand(meter), stats)
-                example = text(examples.get(mode, "Свой материал"))
-                example.set_ellipsize(Pango.EllipsizeMode.END)
-                self.typing_examples[mode] = example
                 icon = "layout" if mode == "Bilingual" else None
-                badge = self.card_glyph("book", specimens.get(mode, ".py" if mode.startswith("project:") else "Aa"), icon)
-                control.set_child(self.card_face(name, example, badge, footer, action=False))
+                badge = self.card_glyph("book", specimens.get(mode, ".py" if mode.startswith("project:") else ""), icon)
+                name_label = text(name, "typing-practice-title", wrap=True)
+                name_label.set_lines(2)
+                name_label.set_ellipsize(Pango.EllipsizeMode.END)
+                title = add(row(10, "typing-practice-heading"), badge, expand(name_label))
+                title.set_valign(Gtk.Align.CENTER)
+            title.set_vexpand(not reading)
+            separator = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+            seconds.connect("notify::visible", lambda label, _, line=separator: line.set_visible(label.get_visible()))
+            stats = add(row(6, "course-best"), seconds, separator, accuracy)
+            stats.set_visible(False)
+            face = add(box(gap=6), title)
+            if reading:
+                lang, tier = mode.removeprefix("lesson:reading-").split("-", 1)
+                snippet = READING_PREVIEWS.get((lang, tier), lesson["specimen"])
+                preview = text(snippet, "reading-preview", "catalog-inset")
+                preview.set_ellipsize(Pango.EllipsizeMode.END)
+                preview.set_tooltip_text(snippet)
+                face.append(preview)
+            else:
+                title.set_margin_top(6)
+                title.set_margin_bottom(4)
+            footer = add(row(0, "typing-card-footer"), stats)
+            footer.set_valign(Gtk.Align.END)
+            face.append(footer)
+            control.set_child(face)
             if mode != "CodeAssist":
                 chip = button("True Type", lambda m=mode: self.start_typing_card(None, m, true_type=True),
                               "true-type-choice")
@@ -4575,7 +4542,7 @@ class Studio(Gtk.Application):
                     footer.set_margin_end(78)
                 tile.add_overlay(chip)
                 self.true_type_buttons[mode] = chip
-            self.typing_card_meters[mode] = (meter, stats)
+            self.typing_card_stats[mode] = stats
             self.typing_rows[mode], self.typing_record_labels[mode] = control, (accuracy, seconds)
             bind_name(control, f"Начать «{name}»")
             focus = Gtk.EventControllerFocus()
@@ -4642,10 +4609,6 @@ class Studio(Gtk.Application):
         self.return_from_typing()
 
     def refresh_typing_records(self, *_):
-        if sample := self.typing_examples.get("Bilingual"):
-            examples = (("as", "фы"), ("river", "река"), ("Read the note", "Прочти заметку"))
-            en, ru = examples[self.typing_level.get_selected()]
-            sample.set_label(f"{ru}  →  {en}" if self.layout == "RU" else f"{en}  →  {ru}")
         choice = self.typing_cycles.get_selected()
         values = self.call("typing-records", level=self.typing_level.get_selected(),
                            cycles=choice + 1 if choice < 5 else 0, infinite=choice == 5,
@@ -4670,12 +4633,8 @@ class Studio(Gtk.Application):
             duration = "—" if seconds is None else self.clock_text(seconds)
             labels[0].set_label(acc)
             labels[1].set_label(duration)
-            meter, stats = self.typing_card_meters[mode]
-            stats.set_visible(accuracy is not None)
-            if meter is None:
-                labels[1].set_visible(seconds is not None)
-            else:
-                meter.update((accuracy or 0) / 100, self.typing_level.get_selected())
+            self.typing_card_stats[mode].set_visible(accuracy is not None)
+            labels[1].set_visible(seconds is not None)
 
             note = (f"Лучшая точность: {acc}. Активное время этой попытки: {duration}." if accuracy is not None
                     else "Нет завершённых сопоставимых попыток.")
@@ -4831,7 +4790,7 @@ class Studio(Gtk.Application):
         self.code_heading.set_visible(code)
         self.code_view.set_visible(code)
         self.typing_tape_frame.set_visible(not code)
-        self.typing_paint_toggle.set_visible(not code)
+        self.typing_paint_toggle.set_visible(not code and not state.get("examTimed"))
         self.code_splash_toggle.set_visible(code)
         self.typing_status_area.set_size_request(-1, 27 if code and not self.typing_error_pause_seconds() else 76)
         self.code_view.reset()
@@ -4842,7 +4801,7 @@ class Studio(Gtk.Application):
             self.typing_hero.remove_css_class("code-practice")
             self.typing_progress.remove_css_class("code-meter")
         self.typing_arcade.reset()
-        self.typing_arcade.set_paint(not code and self.library.get("typingPaint", False))
+        self.typing_arcade.set_paint(not code and not state.get("examTimed") and self.library.get("typingPaint", False))
         self.guide.set_paint_outline(self.typing_arcade.paint_enabled)
         self.typing_arcade.paint_guards = (self.typing_text, self.typing_actions, self.typing_hints,
                                            self.typing_tag, self.typing_layout_hint, self.typing_detail,
@@ -4902,6 +4861,10 @@ class Studio(Gtk.Application):
             self.typing_tag.set_label(f"Разбор ошибок  /  Этап {review_stage}/{review_total}" +
                                       ("  /  " + group if group else ""))
             self.typing_tag.set_tooltip_text(state.get("title", "") + ("  /  " + group if group else ""))
+        elif state.get("examTimed"):
+            title = self.typing_exams.get(state["mode"], {}).get("title") or state["title"].removeprefix("Экзамен · ")
+            self.typing_tag.set_label(f'Экзамен  /  {title} · {state["wantedLayout"]}')
+            self.typing_tag.set_tooltip_text(self.typing_exam_requirements(state))
         elif code is not None:
             code_title = state["title"] + ("  ·  True Type" if state.get("trueType") else "")
             self.typing_tag.set_label(("Экзамен  /  " if exam else "") + code_title)
@@ -4963,7 +4926,8 @@ class Studio(Gtk.Application):
                     self.code_meter_style.load_from_data(css.encode())
             self.code_view.update(code, accent=accent, correct=state["correct"] or bool(state.get("trueType")),
                                   typed_tail=typed_tail, target_tail=target_tail, transition=line_enter,
-                                  moving=not self.paused and self.code_splash_toggle.get_active())
+                                  moving=not self.paused and self.code_splash_toggle.get_active(),
+                                  pair_motion=not self.paused and self.library.get("typingVisualEffects", True))
         else:
             phase = arcade_phase(fraction)
             if self.typing_text.phase != phase:
@@ -4973,12 +4937,18 @@ class Studio(Gtk.Application):
                                     token, command_keys=command_keys, typed_tail=typed_tail, target_tail=target_tail,
                                     blocked=state.get("trueTypeBlocked", False), true_type=state.get("trueType", False),
                                     waiting_first=state.get("waitingForInput", False))
-        timer = self.clock_text(state["seconds"])
-        if state["timeLimit"]:
+        exam_timed = state.get("examTimed", False)
+        remaining = state.get("examRemainingSeconds", 0)
+        timer = self.clock_text(remaining if exam_timed else state["seconds"])
+        if state["timeLimit"] and not exam_timed:
             timer += " / " + self.clock_text(state["timeLimit"])
         self.typing_timer.set_label(timer)
+        if exam_timed and remaining <= 10:
+            self.typing_timer.add_css_class("exam-timer-low")
+        else:
+            self.typing_timer.remove_css_class("exam-timer-low")
         self.typing_timer.set_tooltip_text("Отсчёт начнётся с первого правильного символа" if state.get("waitingForInput")
-                                           else "Активное время")
+                                           else "Время до конца экзамена" if exam_timed else "Активное время")
         wanted = state["wantedLayout"]
         show_layout_hint = bilingual or state.get("isReview", False)
         self.typing_layout_hint.set_visible(show_layout_hint)
@@ -5007,7 +4977,13 @@ class Studio(Gtk.Application):
             detail = "Повтор промаха: " + state["weak"]
         if not detail and command:
             detail = state.get("expectedNote", "")
-        if exam:
+        if exam_timed:
+            detail = "  ·  ".join(filter(None, (
+                "Смените раскладку на " + wanted if wanted != self.layout else "",
+                f'От {state["minimumCpm"]} зн/мин',
+                f'Ошибок {state["errors"]} из {state["errorLimit"]} допустимых',
+            )))
+        elif exam:
             task = state.get("examAction", "")
             hint = ""
             if state.get("examHint"):
@@ -5018,7 +4994,7 @@ class Studio(Gtk.Application):
             progress = self.exam_progress(state)
             detail = " · ".join(part for part in (task, hint or detail, accuracy, progress) if part)
         if code and code.get("dedent") and not switch:
-            detail = "Снимите отступ — Backspace или Shift+Tab"
+            detail = "Начните строку, чтобы принять отступ"
         elif code and code["column"] in code.get("closing", ()) and not switch:
             detail = "Закрывающий символ уже вставлен · продолжайте набор"
         if state.get("trueTypeBlocked"):
@@ -5516,7 +5492,10 @@ class Studio(Gtk.Application):
                 summary = f'{state["title"]}  ·  {state["progressDone"]} из {state["progressTotal"]} действий'
                 if state.get("requiredAccuracy"):
                     accuracy_detail = f'Порог {state["requiredAccuracy"]}%'
-            summary += f'  ·  Подсказки: {exam_state.get("examHintsUsed", 0)}/3'
+            if exam_state.get("examTimed"):
+                summary += "  ·  " + self.typing_exam_requirements(exam_state)
+            else:
+                summary += f'  ·  Подсказки: {exam_state.get("examHintsUsed", 0)}/3'
         panel = stamina_modal(title, summary, [
             ("◷", "Время", f'{seconds // 60:02}:{seconds % 60:02}', "tone-time"),
             ("⌨", count_label, count, "tone-count"),
@@ -5526,10 +5505,12 @@ class Studio(Gtk.Application):
         if exam:
             panel.add_css_class("result-passed" if exam_state["examPassed"] else
                                 "result-failed" if exam_state["finished"] else "result-interrupted")
-        completion = ("Лимит подсказок исчерпан" if exam_state.get("examHintsUsed") == 3 else
+        completion = ("Время закончилось" if exam_state.get("examFailureReason") == "time" else
+                      "Превышен лимит ошибок" if exam_state.get("examFailureReason") == "errors" else
+                      "Лимит подсказок исчерпан" if exam_state.get("examHintsUsed") == 3 else
                       "Упражнение завершено" if completed and not exam else "")
         error_summary = ("Ни одной ошибки" if kind == "typing" and completed and count and not errors else
-                         f"Ошибки · {errors}" if kind == "shortcuts" else "")
+                         f"Ошибки · {errors}" if kind == "shortcuts" or exam_state.get("examTimed") else "")
         summary_message = "  ·  ".join(part for part in (error_summary, completion) if part)
         if summary_message:
             summary_line = text(summary_message, "stamina-summary")

@@ -7,6 +7,14 @@ from test_typing_cycles_native import TypingCycles, out
 from visuals import arcade_phase
 
 
+def descendants(widget):
+    child = widget.get_first_child()
+    while child:
+        yield child
+        yield from descendants(child)
+        child = child.get_next_sibling()
+
+
 class ArcadeCatalog(TypingCycles):
     def __init__(self):
         super().__init__()
@@ -24,6 +32,12 @@ class ArcadeCatalog(TypingCycles):
     def exercise(self):
         self.focus_window()
         width, height = self.window_size
+        os_selector = self.live_os_choices["ubuntu"].get_parent()
+        assert self.live_os_choices["ubuntu"].get_active()
+        assert set(control.get_label() for control in self.live_os_choices.values()) == {"Ubuntu", "Windows"}
+        assert os_selector.compute_bounds(self.window)[1].get_x() > width * .65
+        assert all(not child.has_css_class("live-example") for tile in self.home_cards.values()
+                   for child in descendants(tile))
         yield from self.landmark(f"arcade-home-{width}")
         assert not self.navigation["typing"].get_mapped()
         self.navigation_menu.grab_focus()
@@ -45,6 +59,12 @@ class ArcadeCatalog(TypingCycles):
         assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
         assert all(self.typing_rows[mode].get_mapped() and self.typing_rows[mode].has_css_class("training-card")
                    for mode in ("Bilingual", "Project", "WordsDigits"))
+        for mode in ("Bilingual", "Project", "WordsDigits"):
+            children = list(descendants(self.typing_rows[mode]))
+            assert any(child.has_css_class("training-card-glyph") for child in children)
+            assert any(child.has_css_class("typing-practice-title") for child in children)
+            assert any(child.has_css_class("typing-card-footer") for child in children)
+            assert all(not isinstance(child, Gtk.ProgressBar) for child in children)
         assert not self.course_languages.get_mapped()
         yield from self.landmark(f"arcade-practice-{width}")
         yield from self.choose(self.typing_rows["WordsEN"])
@@ -123,10 +143,12 @@ class ArcadeCatalog(TypingCycles):
         assert self.typing_prep.has_css_class("exam-theme")
         assert self.typing_heading.get_label() == "› ЭКЗАМЕНЫ_"
         yield from self.landmark(f"arcade-exam-catalog-{width}")
-        self.exam_language.set_selected(1)
+        yield from self.choose(self.typing_catalog_tabs["EN"])
+        assert self.course_languages.get_mapped() and self.typing_catalog_tabs["EN"].get_active()
         yield from self.choose(self.typing_rows["exam:en-letters"])
         assert self.typing_hero.has_css_class("exam-theme") and self.workout == "typing"
-        assert "цель 90%" in self.typing_detail.get_label()
+        assert "75 зн/мин" in self.typing_detail.get_label()
+        assert self.typing_timer.get_label() == self.clock_text(self.state["examRemainingSeconds"])
         yield from self.landmark(f"arcade-exam-active-{width}")
         yield from self.type_words(self.state["progressTotal"])
         result = self.page.get_first_child().get_child()

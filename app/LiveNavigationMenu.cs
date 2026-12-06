@@ -16,9 +16,19 @@ namespace TouchTypingStudio
         private static readonly Brush MenuGesture = SystemParameters.HighContrast ? SystemColors.MenuTextBrush :
             Ui.Brush("#D5CDE1");
 
-        private static MenuItem MenuAction(ContextMenu menu, string title, string hotkey, Action click)
+        private static MenuItem MenuAction(ContextMenu menu, string title, Action click, string trailingIcon = null)
         {
-            var item = new MenuItem { Header = title, InputGestureText = hotkey, Style = StudioMenuItemStyle() };
+            var item = new MenuItem { Header = title, Style = StudioMenuItemStyle() };
+            if (trailingIcon != null)
+            {
+                var heading = new DockPanel { MinWidth = 148 };
+                var icon = ReferenceIcon(trailingIcon, 17, new Thickness(14, 0, 0, 0), MenuGesture);
+                DockPanel.SetDock(icon, Dock.Right);
+                heading.Children.Add(icon);
+                heading.Children.Add(ReferenceLabel(title, 14, MenuCaption, false));
+                item.Header = heading;
+            }
+            AutomationProperties.SetName(item, title);
             item.Click += delegate { click(); };
             menu.Items.Add(item);
             return item;
@@ -66,17 +76,9 @@ namespace TouchTypingStudio
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
             frame.SetValue(Border.PaddingProperty, new Thickness(11, 7, 11, 7));
             frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-            var row = new FrameworkElementFactory(typeof(DockPanel));
-            var shortcut = new FrameworkElementFactory(typeof(TextBlock));
-            shortcut.SetValue(TextBlock.TextProperty, new TemplateBindingExtension(MenuItem.InputGestureTextProperty));
-            shortcut.SetValue(TextBlock.ForegroundProperty, MenuGesture);
-            shortcut.SetValue(DockPanel.DockProperty, Dock.Right);
-            shortcut.SetValue(FrameworkElement.MarginProperty, new Thickness(18, 0, 0, 0));
-            row.AppendChild(shortcut);
             var caption = new FrameworkElementFactory(typeof(ContentPresenter));
             caption.SetValue(ContentPresenter.ContentSourceProperty, "Header");
-            row.AppendChild(caption);
-            frame.AppendChild(row);
+            frame.AppendChild(caption);
             template.VisualTree = frame;
             var highlight = new Trigger { Property = MenuItem.IsHighlightedProperty, Value = true };
             highlight.Setters.Add(new Setter(Border.BackgroundProperty,
@@ -163,6 +165,13 @@ namespace TouchTypingStudio
             top.Margin = new Thickness(0, 12, 0, 0);
             panel.Children.Add(top);
             panel.Children.Add(BuildTypingEffectsSettings());
+            var dictionaries = ArcadeCard(OpenComponents);
+            dictionaries.MinHeight = 58;
+            dictionaries.Margin = new Thickness(0, 11, 0, 0);
+            dictionaries.Content = ArcadeCardHeader("Словари", "learn", ReferenceAccent);
+            AutomationProperties.SetName(dictionaries, "Словари");
+            AutomationProperties.SetAutomationId(dictionaries, "StudioDictionaries");
+            panel.Children.Add(dictionaries);
             panel.Children.Add(NewUpdateCard());
             return Scroll(panel);
         }

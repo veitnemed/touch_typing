@@ -520,10 +520,38 @@ class LabWindowTest(Studio):
         assert self.state["solved"] == 2
         self.stop()
         assert self.result_kind == "shortcuts" and self.capture_surface is None
+        self.navigate("shortcuts")
+        self.set_group("window-layout")
+        self.start_button.emit("clicked")
+        yield from acquire()
+        yield from chord("RSuper+Space")
+        assert self.state["solved"] == 1 and inhibited()
+        self.window.get_surface().restore_system_shortcuts()
+        for _ in range(180):
+            if self.state.get("canVerifyNativeLayout"):
+                break
+            yield
+        assert self.state["canVerifyNativeLayout"] and self.state["inputMode"] == "substitute"
+        old_layout = self.native_layout()
+        yield from chord("LSuper+Shift+Space")
+        for _ in range(30):
+            yield
+        assert self.state["solved"] == 1, self.state
+        assert self.native_layout() != old_layout
+        old_layout = self.native_layout()
+        yield from chord("LSuper+Space")
+        for _ in range(120):
+            if self.state["solved"] == 2:
+                break
+            yield
+        assert self.native_layout() != old_layout and self.state["solved"] == 2 and not self.paused, self.state
+        assert (self.state["score"]["correct"], self.state["score"]["substituteCount"]) == (2, 0)
+        capture_png(output / "system-shortcut-native-layout.png")
+        self.stop()
         self.navigate("typing")
         self.show_typing_section("free")
         assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
-        print("PASS GTK Wayland hotkeys: capture, revocation, retry and release", flush=True)
+        print("PASS GTK Wayland hotkeys: original capture, revocation, native Win+Space verification, retry and release", flush=True)
 
     def await_lesson_capture(self, chord):
         """Acknowledge GNOME in this owned remote-desktop QA session only."""

@@ -68,6 +68,7 @@ internal sealed partial class PracticeService
     private long? terminalDraftDue;
     private string[] dock, desktopProfile;
     private bool freshAttempts;
+    private double? verifyExamTime;
     internal string StorageError => typingConflictNotice ?? store.Error;
 
     private readonly bool neutralProject, verifyInputs;
@@ -382,10 +383,13 @@ internal sealed partial class PracticeService
                 run.SetInputMode(Text(message, "mode"), Number(message, "stepToken", run.StepToken));
                 return ShortcutState();
             case "shortcut-key":
+            case "shortcut-native-layout":
                 if (run == null) throw new InvalidOperationException("Сначала начните тренировку.");
                 string key = Text(message, "key");
-                if (key.Length == 0) return ShortcutState();
-                var recorded = run.Input(key, Flag(message, "pressed"), Text(message, "text"), rightAltMode, profile.RightHandChord, ReadFingers(run.Skill.Fingers));
+                var recorded = command == "shortcut-native-layout"
+                    ? run.NativeLayout(Number(message, "stepToken"), key, Text(message, "before"), Text(message, "after"))
+                    : key.Length == 0 ? null : run.Input(key, Flag(message, "pressed"), Text(message, "text"), rightAltMode,
+                        profile.RightHandChord, ReadFingers(run.Skill.Fingers));
                 if (recorded != null)
                 {
                     recorded.ReplayTracked = shortcutReplay != null;
@@ -414,11 +418,12 @@ internal sealed partial class PracticeService
                 mixedTyping = null;
                 if (StartMixedTyping(message)) return TypingState(message);
                 string typingMode = Text(message, "mode");
+                verifyExamTime = verifyInputs && Flag(message, "verifyExamClock") && TypingExams.Find(typingMode)?.Timed == true ? 0 : null;
                 typing = new TypingRun(typingMode.Length == 0 ? "Russian" : typingMode, Number(message, "level"), Number(message, "round", -1),
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
                     Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),
-                    ErrorPauseSetting(message), Flag(message, "trueType"));
+                    ErrorPauseSetting(message), Flag(message, "trueType"), verifyExamTime.HasValue ? () => verifyExamTime.Value : null);
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":
@@ -445,6 +450,12 @@ internal sealed partial class PracticeService
                 verifyProfile = typing?.Finished == true;
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
+            case "typing-exam-test-clock" when verifyInputs && verifyExamTime.HasValue && mixedTyping == null && typing != null:
+                if (!message.TryGetProperty("seconds", out var clock) || clock.ValueKind != JsonValueKind.Number ||
+                    !clock.TryGetDouble(out double seconds) || !double.IsFinite(seconds) || seconds < verifyExamTime.Value || seconds > 7200)
+                    throw new ArgumentException("Некорректное время проверки экзамена.");
+                verifyExamTime = seconds;
+                return "ok";
             case "typing-pause": SuspendTyping(close: false); break;
             case "typing-suspend":
                 SuspendTyping();
@@ -712,7 +723,7 @@ internal sealed partial class PracticeService
             skill = run.VisibleSkill, run.Status, run.Feedback, run.Solved, run.Limit, run.Tier, run.LastKey, run.MistakeKey, run.Held, run.Finished,
             run.NeedsSystem, run.Activity, run.ExitKey, run.PreviewKey, scene = run.SceneRow, run.VerifiedScene, run.Step,
             run.StepToken, run.InputMode, targetKeys = run.ShowGuide ? run.TargetKeys : "", inputKeys = run.ShowGuide ? run.InputKeys : "",
-            acceptsNativeLayoutChord = run.AcceptsNativeLayoutChord, ownsSuper = run.OwnsSuper,
+            acceptsNativeLayoutChord = run.AcceptsNativeLayoutChord, ownsSuper = run.OwnsSuper, run.CanVerifyNativeLayout,
             substituteKeys = run.ExamMode ? "" : run.SubstituteKeys, run.Paused, run.Seconds, run.WaitingForInput,
             run.Preset, run.PresetTitle,
             run.ExamMode, examStepErrors = run.Exam?.StepErrors ?? 0, examHintsUsed = run.Exam?.HintsUsed ?? 0,

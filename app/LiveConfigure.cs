@@ -155,6 +155,22 @@ namespace TouchTypingStudio
             startRow.Children.Add(examButton);
             startRow.Children.Add(start);
             form.Children.Add(startRow);
+            foreach (var recorded in catalog.Items("recordedMissions").Where(item => item.S("app") == labApp))
+            {
+                var route = new WrapPanel { Margin = new Thickness(0, 9, 0, 0) };
+                string recordedTitle = recorded.S("title");
+                var run = ActionButton(recordedTitle, delegate { LaunchRecordedPractice(recorded, false); });
+                AutomationProperties.SetAutomationId(run, "RecordedStart-" + recorded.S("id"));
+                run.ToolTip = "Бесконечная практика с меняющимся порядком этапов";
+                route.Children.Add(run);
+                var test = ActionButton("Экзамен по циклу", delegate { LaunchRecordedPractice(recorded, true); });
+                AutomationProperties.SetName(test, "Экзамен · " + recordedTitle);
+                AutomationProperties.SetAutomationId(test, "RecordedExam-" + recorded.S("id"));
+                route.Children.Add(test);
+                var region = ArcadeCardPanel(route);
+                region.Margin = new Thickness(0, 12, 0, 0);
+                stack.Children.Add(region);
+            }
 
             var scroll = new ScrollViewer { Content = stack, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = ReferenceHomeSurface(), Focusable = false };
@@ -163,6 +179,14 @@ namespace TouchTypingStudio
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, scroll)) back.Focus(); }));
             return scroll;
+        }
+
+        private void LaunchRecordedPractice(Data mission, bool exam)
+        {
+            labApp = mission.S("app");
+            labLevel = mission.I("level");
+            labMode = "sandbox";
+            StartLabAttempt(mission.S("id"), "recorded-loop", actionOverride: 0, timeOverride: 0, examMode: exam);
         }
 
         private void SaveLiveOption(string key, string value)

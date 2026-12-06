@@ -117,6 +117,7 @@ internal sealed partial class PracticeService
         if (review == null)
         {
             if (command != "typing-result") return false;
+            if (typing?.TimedExam == true && typing.Finished) FinishTyping();
             if (StorageError != null) throw new InvalidOperationException(StorageError);
             var result = mixedTyping?.Result(lang) ?? typing?.Result(lang);
             // An I/O failure can leave a mutated in-memory profile; a second window may

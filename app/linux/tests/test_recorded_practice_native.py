@@ -7,6 +7,16 @@ from test_typing_cycles_native import out
 from test_typing_mixed_native import NativeMixed
 
 
+def select_recorded_route(host):
+    recorded, = host.call("lab-catalog")["recordedMissions"]
+    settings, mission, level, *_ = host.home_configure[recorded["app"]]
+    yield from host.activate_button(settings)
+    level.set_selected(recorded["level"])
+    model = mission.get_model()
+    mission.set_selected(next(i for i in range(model.get_n_items()) if model.get_string(i) == recorded["title"]))
+    return recorded["app"]
+
+
 class RecordedPracticeWindow(JourneyWindow):
     def workspace(self, lab):
         found, bounds = lab.stage.compute_bounds(self.window)
@@ -50,11 +60,8 @@ class RecordedPracticeWindow(JourneyWindow):
     def exercise(self):
         self.focus_window()
         yield from NativeMixed.os_layout("EN")
-        self.recorded_practice_button.popup()
-        for _ in range(10):
-            yield
-        popup = self.recorded_practice_button.get_popover()
-        yield from self.activate_button(popup.get_child().get_last_child())
+        module = yield from select_recorded_route(self)
+        yield from self.activate_button(self.home_configure[module][-1])
         for _ in range(60):
             if self.lab and self.lab.active and not self.lab.state["paused"]:
                 break

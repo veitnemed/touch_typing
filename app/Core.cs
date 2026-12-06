@@ -191,9 +191,14 @@ namespace TouchTypingStudio
         public bool Qualified;
         public bool IsExam, ExamFailed;
         public int ExamHintsUsed;
+        public int ExamMinimumCpm, ExamErrorLimit, ExamTargetLength;
+        public string ExamFailureReason;
         public bool ShouldSerializeIsExam() { return IsExam; }
         public bool ShouldSerializeExamFailed() { return ExamFailed; }
         public bool ShouldSerializeExamHintsUsed() { return ExamHintsUsed > 0; }
+        public bool ShouldSerializeExamMinimumCpm() { return ExamMinimumCpm > 0; }
+        public bool ShouldSerializeExamErrorLimit() { return ExamMinimumCpm > 0; }
+        public bool ShouldSerializeExamTargetLength() { return ExamTargetLength > 0; }
         public int FirstMs;
         public string Context;
         public TypingRecordConditions TypingConditions;
@@ -399,18 +404,20 @@ namespace TouchTypingStudio
 
     internal sealed class TypingAttempt
     {
-        private readonly Stopwatch clock = new Stopwatch();
+        private static readonly Func<double> SystemSeconds = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        private readonly Func<double> monotonicSeconds;
         private readonly Dictionary<int, int> mistakes = new Dictionary<int, int>();
         private readonly Dictionary<int, Stroke> strokes = new Dictionary<int, Stroke>();
         private readonly StringBuilder editedText;
         private double previousSeconds;
+        private double? started;
         private int lastMs = -1, startedAt;
 
         public readonly string Target;
         public int Position { get; private set; }
         internal int AutomaticUnits { get; private set; }
         public int Errors { get; private set; }
-        public bool Running { get { return clock.IsRunning; } }
+        public bool Running { get { return started.HasValue; } }
         public bool Finished { get { return Position == Target.Length; } }
         // Only the confirmed prefix contributes to progress. An uncorrected suffix
         // moves the caret without earning completion or committing a bad character.
@@ -424,13 +431,14 @@ namespace TouchTypingStudio
         public bool HasRepairs { get { return editedText != null; } }
         public string Written { get { return editedText == null ? Target.Substring(0, Position) : editedText.ToString(); } }
         public char LastWritten { get { return editedText == null || editedText.Length == 0 ? '\0' : editedText[editedText.Length - 1]; } }
-        public double Seconds { get { return previousSeconds + clock.Elapsed.TotalSeconds; } }
+        public double Seconds { get { return previousSeconds + (started.HasValue ? monotonicSeconds() - started.Value : 0); } }
         public double Accuracy { get { return Position + Errors == 0 ? 0 : (100.0 * Position) / (Position + Errors); } }
         public int FirstMs { get; private set; }
         public bool HintsUsed { get; private set; }
 
-        public TypingAttempt(string target, TypingDraft draft, bool allowCompletedDraft = false)
+        public TypingAttempt(string target, TypingDraft draft, bool allowCompletedDraft = false, Func<double> monotonicSeconds = null)
         {
+            this.monotonicSeconds = monotonicSeconds ?? SystemSeconds;
             Target = target;
             PendingInput = "";
             if (target.IndexOf(CodeText.Erase) >= 0) editedText = new StringBuilder();
@@ -454,10 +462,15 @@ namespace TouchTypingStudio
         {
             if (Finished || Running) return;
             lastMs = -1; // Ignore the pause in the next interval.
-            startedAt = (int)(Seconds * 1000);
-            clock.Start();
+            startedAt = (int)(previousSeconds * 1000);
+            started = monotonicSeconds();
         }
-        public void Pause() { clock.Stop(); }
+        public void Pause()
+        {
+            if (!Running) return;
+            previousSeconds = Seconds;
+            started = null;
+        }
         public void ShowGuidance() { HintsUsed = true; }
 
         public bool Enter(char value, string locale = null, bool trueType = false, bool beforeStart = false)

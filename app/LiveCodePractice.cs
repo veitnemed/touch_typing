@@ -51,7 +51,7 @@ namespace TouchTypingStudio
             titleLabel.Text = state.S("title", "Python") + (state.B("trueType") ? "  ·  True Type" : "");
             titleLabel.ToolTip = titleLabel.Text;
             var expected = state.S("expected");
-            string help = code.I("dedent") > 0 ? "Уменьшите отступ · Backspace или Shift+Tab" :
+            string help = code.I("dedent") > 0 ? "Отступ применится при вводе первого символа" :
                 expected == "↵" ? "Enter · следующая строка" :
                 code.B("assisted") && code.Items("closing").Any(item => item.Integer(-1) == code.I("column")) ?
                 "Закрывающий символ уже вставлен · продолжайте набор" : "";
@@ -59,7 +59,8 @@ namespace TouchTypingStudio
                 feedback.Text = help;
             codeTape.Update(code, !state.B("correct", true), state.B("trueType"),
                 state.B("trueTypeBlocked"), state.S("trueTypeTarget").Length,
-                submittedLine, !paused && library.B("typingCodeSplash", true), accent);
+                submittedLine, !paused && library.B("typingCodeSplash", true), accent,
+                !paused && TypingVisualEffectsEnabled);
         }
 
         private static ControlTemplate CodeProgressTemplate()
@@ -87,6 +88,7 @@ namespace TouchTypingStudio
         internal const int VisibleRows = 4;
         private const double SlideSeconds = .46;
         private const double BurstSeconds = .67;
+        private const double PairSeconds = .40;
         private static readonly Typeface Font = new Typeface("Consolas");
         private static readonly Brush Background = Ui.Brush("#08080B");
         private static readonly Brush Border = Ui.Brush("#634957");
@@ -99,22 +101,27 @@ namespace TouchTypingStudio
         private static readonly Color PlumMiddle = Color.FromRgb(212, 133, 234);
         private static readonly Color PlumEnd = Color.FromRgb(241, 146, 199);
         private static readonly Brush Caret = Ui.Brush("#F3C084");
-        private static readonly Brush Added = Ui.Brush("#CD98E0");
+        private static readonly Brush Added = Ui.Brush("#B1ECE2");
+        private static readonly Brush AddedBackground = Ui.Brush("#20372F");
         private static readonly Brush Mistake = Ui.Brush("#FF9BAF");
         private static readonly Brush Pending = Ui.Brush("#E8B4CA");
         private static readonly Brush VioletPaint = Ui.Brush("#9D60DC");
         private static readonly Brush PinkPaint = Ui.Brush("#EB83B6");
         private static readonly Brush PeachPaint = Ui.Brush("#F6B081");
         private Data code = Data.Empty;
-        private SolidColorBrush accent = ProgressAccent(0), previewAccent = FrozenBrush(Mix(PreviewInk.Color, PlumStart, .36));
+        private SolidColorBrush accent = ProgressAccent(0);
         private string[] rows = new string[0];
         private string outgoing = "";
         private int line = -1;
-        private bool motion, incorrect, trueType, blocked;
+        private bool motion, rendering, incorrect, trueType, blocked;
         private int pending;
+        private int[] closing = new int[0];
+        private int pairStart, pairEnd;
         private Particle[] particles = new Particle[0];
         private readonly Stopwatch slide = new Stopwatch();
+        private readonly Stopwatch pairReveal = new Stopwatch();
         internal bool IsTransitionActive { get { return motion; } }
+        internal bool IsPairRevealActive { get { return pairReveal.IsRunning; } }
         private struct Particle
         {
             internal double Position, Lift, Fly, Size, Delay;
@@ -148,14 +155,16 @@ namespace TouchTypingStudio
             IsHitTestVisible = false;
             ClipToBounds = true;
             AutomationProperties.SetAutomationId(this, "CodePracticeTape");
-            Unloaded += delegate { StopMotion(); };
+            Unloaded += delegate { StopMotion(); StopPair(); };
         }
 
         internal void Update(Data next, bool wrong, bool freeTyping, bool needsCorrection, int uncorrected,
-            bool submittedLine, bool effects, SolidColorBrush phase)
+            bool submittedLine, bool effects, SolidColorBrush phase, bool pairEffects = false)
         {
             int newLine = next.I("line");
             var nextRows = next.Items("rows").Take(VisibleRows).Select(item => item.Value()).ToArray();
+            var nextClosing = nextRows.Length == 0 ? new int[0] : next.Items("closing")
+                .Select(item => item.Integer(-1)).Where(index => index >= 0 && index < nextRows[0].Length).OrderBy(index => index).ToArray();
             if (!effects) StopMotion();
             else if (line >= 0 && newLine != line)
             {
@@ -167,34 +176,46 @@ namespace TouchTypingStudio
                 }
             }
 
+            if (!pairEffects || !next.B("assisted") || newLine != line || !nextClosing.Contains(pairEnd))
+                StopPair();
+            int nextColumn = next.I("column");
+            if (pairEffects && next.B("assisted") && !wrong && newLine == line && nextColumn > code.I("column") &&
+                rows.Length > 0 && nextRows.Length > 0 && nextRows[0] == rows[0])
+            {
+                int inserted = nextClosing.Except(closing).DefaultIfEmpty(-1).First();
+                if (inserted >= nextColumn)
+                {
+                    pairStart = nextColumn - 1;
+                    pairEnd = inserted;
+                    pairReveal.Restart();
+                    WatchMotion();
+                }
+            }
+
             code = next;
             rows = nextRows;
+            closing = nextClosing;
             line = newLine;
             incorrect = wrong;
             trueType = freeTyping;
             blocked = needsCorrection;
             pending = uncorrected;
-            if (accent.Color != phase.Color)
-            {
-                accent = phase;
-                previewAccent = FrozenBrush(Mix(PreviewInk.Color, phase.Color, .36));
-            }
+            accent = phase;
             int currentRow = Math.Max(0, Math.Min(rows.Length - 1, code.I("cursorLine")));
             string current = rows.Length > 0 ? rows[currentRow] : "";
             int currentColumn = Math.Max(0, Math.Min(current.Length, code.I("cursorColumn", code.I("column"))));
             int nextBlank = currentColumn;
             if (currentRow == 0)
-                foreach (int closer in code.Items("closing").Select(item => item.Integer(-1)).OrderBy(value => value))
+                foreach (int closer in closing)
                     if (closer == nextBlank && nextBlank < current.Length) nextBlank++;
             string remaining = current.Substring(nextBlank);
-            string instruction = blocked ? "Исправьте ввод клавишей Backspace" : code.I("dedent") > 0 ?
-                "Уменьшите отступ" : remaining.Length == 0 ? "Enter" : remaining[0] == ' ' ? "Пробел" : remaining[0].ToString();
+            string instruction = blocked ? "Исправьте ввод клавишей Backspace" :
+                remaining.Length == 0 ? "Enter" : remaining[0] == ' ' ? "Пробел" : remaining[0].ToString();
             AutomationProperties.SetName(this, "Практика кода · " + instruction);
             AutomationProperties.SetHelpText(this, string.Join("\n", rows));
             AutomationProperties.SetItemStatus(this, "Строка " + (line + currentRow + 1) + ", столбец " +
                 (currentColumn + 1) + (code.B("assisted") ? " · автодополнение" : ""));
-            AutomationProperties.SetAcceleratorKey(this, code.I("dedent") > 0 ? "Backspace" :
-                code.Items("closing").Any(item => item.Integer(-1) == currentColumn) ? "Right" : "");
+            AutomationProperties.SetAcceleratorKey(this, closing.Contains(currentColumn) ? "Right" : "");
             InvalidateVisual();
         }
 
@@ -208,6 +229,13 @@ namespace TouchTypingStudio
             }).ToArray();
             slide.Restart();
             motion = true;
+            WatchMotion();
+        }
+
+        private void WatchMotion()
+        {
+            if (rendering) return;
+            rendering = true;
             CompositionTarget.Rendering += Animate;
         }
 
@@ -216,6 +244,8 @@ namespace TouchTypingStudio
             // Do not leave a composition callback rooted after a page change.
             if (slide.Elapsed.TotalSeconds >= BurstSeconds || !IsVisible)
                 StopMotion();
+            if (pairReveal.Elapsed.TotalSeconds >= PairSeconds || !IsVisible)
+                StopPair();
             InvalidateVisual();
         }
 
@@ -227,10 +257,22 @@ namespace TouchTypingStudio
 
         private void StopMotion()
         {
-            if (!motion) return;
-            CompositionTarget.Rendering -= Animate;
             slide.Reset();
             motion = false;
+            DetachWhenStill();
+        }
+
+        private void StopPair()
+        {
+            pairReveal.Reset();
+            DetachWhenStill();
+        }
+
+        private void DetachWhenStill()
+        {
+            if (!rendering || motion || pairReveal.IsRunning) return;
+            CompositionTarget.Rendering -= Animate;
+            rendering = false;
         }
 
         protected override AutomationPeer OnCreateAutomationPeer()
@@ -263,7 +305,6 @@ namespace TouchTypingStudio
             int currentRow = Math.Max(0, Math.Min(rows.Length - 1, code.I("cursorLine")));
             string current = rows.Length > 0 ? rows[currentRow] : "";
             int rawColumn = code.I("cursorColumn", code.I("column"));
-            bool needsDedent = code.I("dedent") > 0;
             int column = VisualColumn(current, rawColumn);
             double scroll = Math.Max(0, cell * (column + 2) - contentWidth);
             double elapsed = motion ? slide.Elapsed.TotalSeconds : BurstSeconds;
@@ -299,15 +340,9 @@ namespace TouchTypingStudio
                 if (accepted > 0) rendered.SetForegroundBrush(ink, 0, accepted);
                 if (!highContrast)
                 {
-                    if (i < highlights.Length)
+                    if (i == 0 && accepted > 0 && i < highlights.Length)
                         foreach (var span in highlights[i].Items().Where(span => span.S("kind") == "keyword"))
-                            ColorSpan(rendered, raw, span.I("start"), span.I("end"), i == 0 ? accent : previewAccent);
-                    if (i == 0)
-                        foreach (int closer in code.Items("closing").Select(item => item.Integer(-1)).Where(index => index >= 0 && index < raw.Length))
-                        {
-                            ColorSpan(rendered, raw, closer, closer + 1, Added);
-                            rendered.SetTextDecorations(TextDecorations.Underline, VisualColumn(raw, closer), 1);
-                        }
+                            ColorSpan(rendered, raw, span.I("start"), Math.Min(span.I("end"), code.I("column")), accent);
                     if (trueType && pendingLeft > 0)
                     {
                         int first = i == 0 ? Math.Min(raw.Length, Math.Max(0, code.I("column"))) : 0;
@@ -321,6 +356,18 @@ namespace TouchTypingStudio
                 int indent = words.TakeWhile(c => c == ' ').Count();
                 bool entering = motion && i == VisibleRows - 1 && advance < 1;
                 if (entering) dc.PushOpacity(Math.Min(1, advance * 1.65));
+                if (i == 0)
+                    foreach (int closer in closing)
+                    {
+                        int visual = VisualColumn(raw, closer);
+                        if (!highContrast)
+                        {
+                            ColorSpan(rendered, raw, closer, closer + 1, Added);
+                            dc.DrawRoundedRectangle(AddedBackground, null,
+                                new Rect(left + cell * visual, center + 1, cell, rendered.Height - 1), 3, 3);
+                        }
+                        rendered.SetTextDecorations(TextDecorations.Underline, visual, 1);
+                    }
                 for (int slot = 0; slot < indent; slot += 4)
                 {
                     double guideX = left + slot * cell + 1;
@@ -328,8 +375,11 @@ namespace TouchTypingStudio
                         new Point(guideX, y + 3), new Point(guideX, y + rowHeight - 3));
                 }
                 dc.DrawText(rendered, new Point(left, center));
+                if (i == 0 && pairReveal.IsRunning && !highContrast)
+                    DrawPairReveal(dc, left + cell * (VisualColumn(raw, pairStart) + .5),
+                        left + cell * (VisualColumn(raw, pairEnd) + .5), center + size * .18, rowHeight);
                 if (entering) dc.Pop();
-                if (i == currentRow && !needsDedent)
+                if (i == currentRow)
                 {
                     Brush caret = highContrast ? SystemColors.HighlightBrush :
                         blocked || incorrect && !trueType ? Mistake : Caret;
@@ -343,6 +393,26 @@ namespace TouchTypingStudio
                     }
                 }
             }
+            dc.Pop();
+        }
+
+        private void DrawPairReveal(DrawingContext dc, double start, double end, double y, double height)
+        {
+            double elapsed = Math.Min(1, pairReveal.Elapsed.TotalSeconds / PairSeconds);
+            double head = Math.Min(1, elapsed * 1.5);
+            double tail = Math.Max(0, head - .40 + Math.Max(0, elapsed - .67));
+            double arch = Math.Min(height * .46, 8 + (end - start) * .14);
+            Func<double, Point> position = part => new Point(start + (end - start) * part, y - Math.Sin(part * Math.PI) * arch);
+            for (int step = 0; step < 10; step++)
+            {
+                double from = tail + (head - tail) * step / 10;
+                double to = tail + (head - tail) * (step + 1) / 10;
+                dc.PushOpacity((step + 1) * .10 * (1 - elapsed));
+                dc.DrawLine(new Pen(Added, 2), position(from), position(to));
+                dc.Pop();
+            }
+            dc.PushOpacity(1 - elapsed);
+            dc.DrawEllipse(Added, null, position(head), 3, 3);
             dc.Pop();
         }
 

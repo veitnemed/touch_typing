@@ -123,11 +123,10 @@ namespace TouchTypingStudio
             string[] keys = { LivePage, TypingPage, HotkeysPage };
             string[] titles = { "Live", "Печать", HotkeysPage };
             string[] icons = { "practice", "learn", "keys" };
-            string[] gestures = { "Alt+1", "Alt+2", "Alt+6" };
             for (int index = 0; index < keys.Length; index++)
             {
                 string target = keys[index];
-                var item = MenuAction(referenceNavigation, titles[index], gestures[index], delegate { NavigateReference(target); });
+                var item = MenuAction(referenceNavigation, titles[index], delegate { NavigateReference(target); });
                 string currentPage = page == TypingPage || page == HotkeysPage ? practiceCatalog : page;
                 if (page == EditorPage && shortcutEditorSource) currentPage = HotkeysPage;
                 bool selected = target == currentPage || target == LivePage &&
@@ -139,16 +138,13 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
             }
             referenceNavigation.Items.Add(StudioMenuSeparator());
-            var editor = MenuAction(referenceNavigation, "Редактор упражнений", "Alt+3", delegate { NavigateReference(EditorPage); });
+            var editor = MenuAction(referenceNavigation, "Редактор упражнений", delegate { NavigateReference(EditorPage); });
             AutomationProperties.SetAutomationId(editor, "ReferenceNav-editor");
-            var settings = MenuAction(referenceNavigation, "Настройки", "", delegate { NavigateReference(SettingsPage); });
+            var settings = MenuAction(referenceNavigation, "Настройки", delegate { NavigateReference(SettingsPage); });
             AutomationProperties.SetAutomationId(settings, "ReferenceNav-settings");
             referenceNavigation.Items.Add(StudioMenuSeparator());
-            referenceUpdateItem = MenuAction(referenceNavigation, UpdatesPage, "", OpenUpdatesFromMenu);
+            referenceUpdateItem = MenuAction(referenceNavigation, UpdatesPage, OpenUpdatesFromMenu, "refresh");
             AutomationProperties.SetAutomationId(referenceUpdateItem, "ReferenceNav-updates");
-            var components = MenuAction(referenceNavigation, ComponentsPage, "Словари", OpenComponents);
-            AutomationProperties.SetAutomationId(components, "ReferenceNav-components");
-            components.IsEnabled = !active;
             var version = new TextBlock {
                 Text = "Версия " + WindowsAppUpdates.Current, FontSize = 12,
                 Foreground = MenuGesture, Margin = new Thickness(11, 5, 11, 4)
@@ -198,60 +194,14 @@ namespace TouchTypingStudio
             referenceHome = main;
 
             var pageContent = Stack();
-            pageContent.Margin = new Thickness(32, 28, 32, 24);
+            pageContent.Margin = new Thickness(32, 20, 32, 24);
             pageContent.MaxWidth = 1120;
-            var hero = Stack();
-            hero.Margin = new Thickness(0, 0, 0, 12);
+            var profile = BuildDesktopProfileChoice(delegate { center.Content = BuildReferenceHome(); });
+            pageContent.Children.Add(profile);
             var headline = TerminalHeading("Практика без мыши");
             AutomationProperties.SetAutomationId(headline, "HomeTitle");
-            hero.Children.Add(headline);
-            var lead = ReferenceLabel("Выберите среду, чтобы начать тренировку горячих клавиш.", 16, ReferenceMuted, false);
-            lead.Margin = new Thickness(0, 8, 0, 0);
-            lead.MaxWidth = 600;
-            lead.HorizontalAlignment = HorizontalAlignment.Center;
-            lead.TextAlignment = TextAlignment.Center;
-            hero.Children.Add(lead);
-            pageContent.Children.Add(hero);
-            var setup = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 12) };
-            var profile = BuildDesktopProfileChoice(delegate { center.Content = BuildReferenceHome(); });
-            profile.Margin = new Thickness(0, 0, 0, 3);
-            setup.Children.Add(profile);
-            pageContent.Children.Add(setup);
-
-            var recorded = catalog.Items("recordedMissions").ToArray();
-            if (recorded.Length > 0)
-            {
-                var workouts = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                foreach (var mission in recorded)
-                {
-                    var start = ActionButton(mission.S("title"), delegate
-                    {
-                        labApp = mission.S("app");
-                        labLevel = mission.I("level");
-                        labMode = "sandbox";
-                        StartLabAttempt(mission.S("id"), "recorded-loop", actionOverride: 0, timeOverride: 0);
-                    });
-                    AutomationProperties.SetAutomationId(start, "RecordedStart-" + mission.S("id"));
-                    start.ToolTip = mission.S("app") == "code" ?
-                        "Открывайте папку проекта, управляйте проводником, создавайте файлы и запускайте код. Порядок этапов меняется." :
-                        "Повторять сценарий по кругу";
-                    workouts.Children.Add(start);
-                    var exam = ActionButton("Экзамен по записи", delegate
-                    {
-                        labApp = mission.S("app");
-                        labLevel = mission.I("level");
-                        labMode = "sandbox";
-                        StartLabAttempt(mission.S("id"), "recorded-loop", actionOverride: 0, timeOverride: 0, examMode: true);
-                    });
-                    AutomationProperties.SetName(exam, "Экзамен · " + mission.S("title"));
-                    AutomationProperties.SetAutomationId(exam, "RecordedExam-" + mission.S("id"));
-                    workouts.Children.Add(exam);
-                }
-                var plans = ArcadeSection(Label("По моей записи", 15, ReferenceText, true), workouts);
-                plans.Margin = new Thickness(0, 0, 0, 12);
-                AutomationProperties.SetAutomationId(plans, "RecordedMissions");
-                pageContent.Children.Add(plans);
-            }
+            headline.Margin = new Thickness(0, 0, 0, 15);
+            pageContent.Children.Add(headline);
 
             var grid = new Grid();
             pageContent.Children.Add(grid);
@@ -265,8 +215,7 @@ namespace TouchTypingStudio
                 int completed = shortcuts.Count(id => learned.Contains(id) || distinctConfirmed.Contains("lab/" + app + "/" + id));
                 int percent = shortcuts.Length > 0 ? (int)Math.Round(completed * 100.0 / shortcuts.Length) : 0;
                 Action<bool> applyDensity;
-                var example = item.Items("shortcuts").FirstOrDefault(task => task.S("id") == item.S("exampleShortcutId"));
-                var card = BuildReferenceCard(item, example, percent, completed, shortcuts.Length, app == labApp, out applyDensity);
+                var card = BuildReferenceCard(item, percent, completed, shortcuts.Length, app == labApp, out applyDensity);
                 density.Add(applyDensity);
                 var tile = new Grid();
                 tile.Children.Add(card);
@@ -333,16 +282,10 @@ namespace TouchTypingStudio
                     wasCompact = compact;
                     var focused = Keyboard.FocusedElement as FrameworkElement;
                     bool cardHadFocus = focused != null && cards.Any(tile => tile.IsAncestorOf(focused));
-                    pageContent.Margin = compact ? new Thickness(20, 15, 20, 12) : new Thickness(32, 28, 32, 24);
-                    hero.Margin = compact ? new Thickness(2, 0, 0, 7) : new Thickness(0, 0, 0, 12);
-
+                    pageContent.Margin = compact ? new Thickness(20, 11, 20, 12) : new Thickness(32, 20, 32, 24);
                     headline.FontSize = compact ? 27 : 34;
                     headline.LineHeight = headline.FontSize * 1.26;
-                    lead.FontSize = compact ? 14 : 16;
-                    lead.LineHeight = lead.FontSize * 1.26;
-                    lead.Margin = new Thickness(0, compact ? 3 : 8, 0, 0);
-                    lead.MaxWidth = compact ? 820 : 600;
-                    setup.Margin = new Thickness(0, 2, 0, compact ? 6 : 12);
+                    headline.Margin = new Thickness(0, 0, 0, compact ? 9 : 15);
                     foreach (var set in density) set(compact);
                     arrange(requested, compact);
                     if (cardHadFocus) focused.Focus();
@@ -366,23 +309,13 @@ namespace TouchTypingStudio
             return main;
         }
 
-        private Button BuildReferenceCard(Data course, Data example, int percent, int completed, int total, bool selected, out Action<bool> applyDensity)
+        private Button BuildReferenceCard(Data course, int percent, int completed, int total, bool selected, out Action<bool> applyDensity)
         {
             string app = course.S("id"), title = course.S("title"), summary = course.S("description");
             var heading = ArcadeCardHeader(title, app, large: true);
             heading.Margin = new Thickness(0, 0, 37, 0);
-            var description = Stack();
-            if (example != null)
-            {
-                var gesture = ArcadeGesture(DisplayLabGesture(example.S("keys")));
-                gesture.Margin = new Thickness(0, 0, 0, 4);
-                description.Children.Add(gesture);
-            }
-            var action = Label(example == null ? summary : example.S("title"), 13, ReferenceMuted);
-            action.VerticalAlignment = VerticalAlignment.Center;
-            action.TextWrapping = TextWrapping.Wrap;
-            description.Children.Add(action);
-            description.Margin = new Thickness(0, 7, 0, 0);
+            var description = ReferenceLabel(summary, 13, ReferenceMuted, false);
+            description.Margin = new Thickness(0, 8, 0, 7);
 
             var footer = Stack();
             var progress = Label(completed > 0 ? "Освоено " + completed + " из " + total : PresetCount(total), 12, ReferenceMuted);
@@ -524,10 +457,27 @@ namespace TouchTypingStudio
                 case "learn": stroke("M 24,13 Q 16,5 5,9 V 38 Q 17,34 24,42 Q 31,34 43,38 V 9 Q 32,5 24,13 Z M 24,13 V 42", white, 3.8); break;
                 case "clock":
                     stroke("M 24,5 A 19,19 0 1 1 23.9,5 Z M 24,14 V 25 L 31,29", white, 3.5); break;
+                case "refresh":
+                    stroke("M 40,20 A 16,16 0 1 0 38,33 M 40,9 V 20 H 29", white, 3.6); break;
                 case "history":
                     stroke("M 7,9 V 40 H 41 M 14,12 H 38 V 34 H 14 Z M 20,19 H 32 M 20,26 H 30", white, 3.2); break;
                 case "digits":
                     stroke("M 11,19 H 37 M 9,29 H 35 M 20,10 L 15,39 M 32,10 L 27,39", white, 3.2); break;
+                case "document":
+                    stroke("M 11,5 H 29 L 38,14 V 43 H 11 Z M 29,5 V 14 H 38 M 17,22 H 31 M 17,29 H 31 M 17,36 H 27", white, 3.2); break;
+                case "words":
+                    stroke("M 8,14 H 24 M 31,14 H 39 M 8,24 H 18 M 25,24 H 39 M 8,34 H 25 M 32,34 H 39", white, 3.4); break;
+                case "number-row":
+                    stroke("M 5,14 H 43 V 34 H 5 Z M 18,14 V 34 M 30,14 V 34 M 9,24 H 14 M 22,24 H 26 M 34,24 H 39", white, 3); break;
+                case "words-digits":
+                    stroke("M 9,29 L 15,15 L 21,29 M 12,24 H 18 M 30,17 Q 37,12 39,18 Q 41,21 31,28 H 40", white, 3.2); break;
+                case "punctuation":
+                    stroke("M 16,10 V 26 M 29,14 Q 32,7 38,11 Q 44,16 37,21 Q 34,23 34,26", white, 3.5);
+                    circle(16, 36, 2.2, white); circle(34, 36, 2.2, white); break;
+                case "code-practice":
+                    stroke("M 15,14 L 6,24 L 15,34 M 32,14 L 41,24 L 32,34 M 27,10 L 21,38", white, 3.5); break;
+                case "code-assist":
+                    stroke("M 16,10 H 13 V 18 Q 13,23 9,24 Q 13,25 13,30 V 38 H 16 M 32,10 H 35 V 18 Q 35,23 39,24 Q 35,25 35,30 V 38 H 32 M 20,24 H 28 M 24,20 V 28", white, 3.2); break;
                 case "language":
                     stroke("M 7,15 H 38 M 31,8 L 38,15 31,22 M 41,32 H 10 M 17,25 L 10,32 17,39", white, 3.2); break;
                 case "progress": stroke("M 10,40 V 29 M 22,40 V 19 M 34,40 V 7", white, 5.9); break;

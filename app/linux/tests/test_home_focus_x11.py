@@ -72,6 +72,13 @@ def exercise_menu_components(self):
     self.navigation_menu.grab_focus()
     yield from self.chord("Space")
     assert self.menu_version.get_mapped() and self.menu_version.get_label() == f"Версия {package_version()}"
+    assert "components" not in self.utility_actions
+    update = self.utility_actions["updates"]
+    icon = update.get_child().get_last_child()
+    assert isinstance(icon, Gtk.Image) and icon.get_icon_name() == "view-refresh-symbolic"
+    assert update.get_tooltip_text().startswith("Обновления")
+    for nav in self.navigation.values():
+        assert nav.get_child().get_first_child().get_next_sibling() is nav.get_child().get_last_child()
     self.utility_actions["updates"].grab_focus()
     yield from QA.chord(self, "Enter")
     assert self.mode == "updates"
@@ -79,7 +86,9 @@ def exercise_menu_components(self):
     assert self.mode == "shortcut-presets"
     self.navigation_menu.grab_focus()
     yield from self.chord("Space")
-    self.utility_actions["components"].grab_focus()
+    self.utility_actions["settings"].grab_focus()
+    yield from QA.chord(self, "Enter")
+    assert self.mode == "settings" and self.dictionary_settings.grab_focus()
     yield from QA.chord(self, "Enter")
     assert self.mode == "components"
     assert set(self.dictionary_controls) == {"RU", "EN"}
@@ -93,8 +102,10 @@ def exercise_menu_components(self):
     choose, remove = self.dictionary_controls["RU"]
     assert choose.get_label() == "Установить из файла" and not remove.get_visible()
     yield from QA.chord(self, "Esc")
+    assert self.mode == "settings"
+    yield from QA.chord(self, "Esc")
     assert self.mode == "shortcut-presets"
-    print("PASS version, updates and optional dictionaries in the accessible menu", flush=True)
+    print("PASS version, update icon and optional dictionaries in Settings", flush=True)
 
 
 class FocusTest(QA):

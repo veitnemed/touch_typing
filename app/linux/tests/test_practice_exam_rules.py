@@ -1,4 +1,4 @@
-"""Pure typing, mixed command lessons, and shortcut presets share exam limits."""
+"""Ad hoc typing, mixed command lessons, and shortcut presets retain the hint budget."""
 
 import os
 from tempfile import TemporaryDirectory
@@ -55,7 +55,7 @@ class PracticeExamTests(unittest.TestCase):
         self.assertEqual((route["targetKeys"], route["substituteKeys"], route["guide"]), ("", "", None))
 
     def test_typing_exam_counts_distinct_failed_units_and_never_leaves_a_draft(self):
-        for mode, extra in (("exam:en-letters", {}), ("English", {"examMode": True})):
+        for mode, extra in (("exam:en-note", {}), ("English", {"examMode": True})):
             with self.subTest(mode=mode):
                 options = dict(mode=mode, seed=3, layout="EN", **extra)
                 state = self.engine.call("typing-start", **options)

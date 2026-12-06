@@ -1,5 +1,7 @@
 """Check actual GTK controls, physical answers, and failure/restart in non-Live exams."""
 
+import time
+
 from test_typing_mixed_native import NativeMixed, out
 from gi.repository import Gtk
 
@@ -51,23 +53,37 @@ class ExamWindow(NativeMixed):
         assert self.result_kind == "shortcuts"
         yield from self.chord("Alt+2")
         yield from self.activate(self.typing_catalog_tabs["exams"])
-        self.exam_language.set_selected(1)
+        yield from self.activate(self.typing_catalog_tabs["EN"])
         yield from self.activate(self.typing_rows["exam:en-letters"])
-        assert self.workout == "typing" and self.state["examMode"]
-        for hints_used in range(3):
-            assert self.state["key"] == "" and not self.guide.board.get_mapped()
-            yield from self.miss_step("1", hints_used)
-            if hints_used < 2:
-                assert self.state["key"] and not self.guide.board.get_mapped()
-                char = self.state["after"][0]
-                yield from self.chord("Space" if char == " " else char.upper())
-                assert self.state["progressDone"] == hints_used + 1
+        assert self.workout == "typing" and self.state["examTimed"]
+        assert self.typing_tag.get_label() == "Экзамен  /  Буквы · EN"
+        assert self.state["key"] == "" and not self.guide.board.get_mapped()
+        budget = self.state["examRemainingSeconds"]
+        errors_allowed = self.state["errorLimit"]
+        yield from self.chord("1")
+        assert self.state["errors"] == 1 and self.state["examErrorsRemaining"] == errors_allowed - 1
+        assert self.state["waitingForInput"] and self.state["examRemainingSeconds"] == budget
+        char = self.state["after"][0]
+        yield from self.chord("Space" if char == " " else char.upper())
+        assert self.state["progressDone"] == 1 and not self.state["waitingForInput"]
+        deadline = time.monotonic() + 2.5
+        while self.state["examRemainingSeconds"] == budget:
+            assert time.monotonic() < deadline, self.state
+            yield
+        assert self.typing_timer.get_label() == self.clock_text(self.state["examRemainingSeconds"])
+        yield from self.landmark("typing-exam-countdown")
+        for miss in range(2, errors_allowed + 2):
+            yield from self.chord("1")
+            assert self.state["examHintsUsed"] == 0 and not self.state["examHint"]
+            if miss <= errors_allowed:
+                assert self.workout == "typing" and self.state["examErrorsRemaining"] == errors_allowed - miss
         assert self.result_kind == "typing" and self.state["examFailed"]
+        assert self.state["examFailureReason"] == "errors"
         assert self.result_default.get_label() == "Начать сначала"
         yield from self.landmark("typing-exam-failed")
         yield from self.activate(self.result_default)
         assert self.workout == "typing" and self.state["examHintsUsed"] == self.state["progressDone"] == 0
-        print("PASS GTK: shortcut and typing answers hidden, 3 errors per hint, terminal third hint, clean retry.", flush=True)
+        print("PASS GTK: shortcut hint limits and timed typing exams with no hints, bounded errors and clean retry.", flush=True)
 
 
 if __name__ == "__main__":

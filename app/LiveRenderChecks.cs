@@ -82,7 +82,8 @@ namespace TouchTypingStudio
                 quarter.Color != Color.FromRgb(199, 134, 234) || middle.Color != Color.FromRgb(212, 133, 234) ||
                 finish.Color != Color.FromRgb(241, 146, 199) || MatchingPixels(beginning, 186, 135, 233) < 10 ||
                 MatchingPixels(beginning, 8, 8, 11) < 50000 || MatchingPixels(beginning, 255, 245, 255) < 30 ||
-                MatchingPixels(untouched, 255, 245, 255) != 0 || MatchingPixels(untouched, 160, 148, 167) < 30))
+                MatchingPixels(untouched, 255, 245, 255) != 0 || MatchingPixels(untouched, 186, 135, 233) != 0 ||
+                MatchingPixels(untouched, 160, 148, 167) < 30))
                 throw new InvalidOperationException("The terminal and keyword colors diverged from the code practice palette.");
             tape.Update(before, false, false, false, 0, false, true, middle);
             var midProgress = DrawView(directory, "code-practice-mid-progress", tape, size, 96);
@@ -112,6 +113,25 @@ namespace TouchTypingStudio
             tape.CancelTransition();
             if (tape.IsTransitionActive)
                 throw new InvalidOperationException("The code splash control must cancel an in-progress animation immediately.");
+
+            var pairTape = new CodePracticeTape();
+            int opener = lines[0].IndexOf('('), closer = lines[0].IndexOf(')');
+            var pair = CodePracticeFrame(0, opener + 1, lines, closer);
+            pairTape.Update(CodePracticeFrame(0, opener, lines), false, false, false, 0, false, false, start, true);
+            pairTape.Update(pair, false, false, false, 0, false, false, start, true);
+            if (!pairTape.IsPairRevealActive || pairTape.IsTransitionActive)
+                throw new InvalidOperationException("A generated closer must have its own reveal independent of Enter splash.");
+            pairTape.Update(pair, false, false, false, 0, false, false, start);
+            if (pairTape.IsPairRevealActive)
+                throw new InvalidOperationException("No pending closer motion can remain after a pause.");
+            pairTape.Update(pair, false, false, false, 0, false, false, start, true);
+            var generated = DrawView(directory, "code-practice-generated-closer", pairTape, size, 96);
+            if (pairTape.IsPairRevealActive || !SystemParameters.HighContrast && MatchingPixels(generated, 32, 55, 47) < 20)
+                throw new InvalidOperationException("Already generated closers stay highlighted without replaying on polls or resume.");
+            pairTape.Update(CodePracticeFrame(0, closer + 1, lines), false, false, false, 0, false, false, start, true);
+            var consumed = DrawView(directory, "code-practice-consumed-closer", pairTape, size, 96);
+            if (!SystemParameters.HighContrast && MatchingPixels(consumed, 32, 55, 47) != 0)
+                throw new InvalidOperationException("The autocomplete highlight must clear when the caret passes the closer.");
         }
 
         private static void CheckLightAppearance(PracticeEngineClient engine, string directory)

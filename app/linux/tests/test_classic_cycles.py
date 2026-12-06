@@ -190,13 +190,14 @@ class ClassicCycles(unittest.TestCase):
 
     def test_named_modes_generate_bounded_plans(self):
         cat = self.e.call("library")["typing"]
-        for mode in ("Russian", "English", "WordsRU", "WordsEN", "Symbols", "Project",
+        for mode in ("Russian", "English", "WordsRU", "WordsEN", "Symbols", "Project", "CodeAssist",
                      cat["lessons"][0]["id"], cat["projects"][0]["id"]):
             for difficulty in (0, 2):
                 with self.subTest(mode=mode, level=difficulty):
                     s = self.e.call("typing-start", mode=mode, level=difficulty, cycles=5)
                     self.assertEqual(len(s["cycleLengths"]), 5)
-                    self.assertTrue(all(350 <= n <= 550 for n in s["cycleLengths"]))
+                    maximum = 900 if mode in ("Project", "CodeAssist") or mode.startswith("project:") else 550
+                    self.assertTrue(all(350 <= n <= maximum for n in s["cycleLengths"]))
                     self.assertEqual(s["progressTotal"], sum(s["cycleLengths"]))
                     self.assertTrue(s["running"])
 

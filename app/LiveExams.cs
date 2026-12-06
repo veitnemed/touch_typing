@@ -88,33 +88,22 @@ namespace TouchTypingStudio
             return Scroll(pageBody);
         }
 
-        private FrameworkElement BuildTypingExamCatalog()
+        private FrameworkElement BuildTypingExamCatalog(string language)
         {
-            var body = Stack();
-            var rule = ReferenceLabel("Наберите текст с указанной точностью. Ограничения по времени нет.", 14, ReferenceMuted, false);
-            rule.Margin = new Thickness(0, 13, 0, 0);
-            body.Children.Add(rule);
-            foreach (var group in library.D("typing").Items("exams").GroupBy(exam => exam.S("language")))
+            var grid = new Grid { Margin = new Thickness(0, 18, 0, 0) };
+            foreach (var exam in library.D("typing").Items("exams").Where(item => item.S("language") == language)
+                .OrderBy(item => item.I("stage")))
             {
-                string heading = group.Key == "RU" ? "Русская раскладка" :
-                    group.Key == "EN" ? "Английская раскладка" : "Смена раскладки · RU ⇄ EN";
-                var title = TypingSectionHeading(heading);
-                if (!SystemParameters.HighContrast) title.Foreground = LilacAccent;
-                body.Children.Add(title);
-                var grid = new Grid();
-                foreach (var exam in group.OrderBy(item => item.I("stage")))
-                {
-                    string mode = exam.S("id");
-                    string status = "Уровень " + exam.I("stage") +
-                        (exam.B("passed") ? "   ·   Сдан" : exam.I("attempts") > 0 ? "   ·   Повторить" : "   ·   Начать");
-                    grid.Children.Add(ExamCard(exam.S("title"), exam.S("description"),
-                        "Точность от " + exam.I("requiredAccuracy") + "%", status,
-                        "TypingExam-" + mode, delegate { StartTypingExam(mode); }, typing: true));
-                }
-                ArrangeTypingCards(grid, false, 3);
-                body.Children.Add(grid);
+                string mode = exam.S("id");
+                string status = "Уровень " + exam.I("stage") +
+                    (exam.B("passed") ? "   ·   Сдан" : exam.I("attempts") > 0 ? "   ·   Повторить" : "");
+                string rule = exam.I("minimumCpm") > 0 ? "От " + exam.I("minimumCpm") + " зн/мин  ·  до " +
+                    exam.I("errorLimit") + " ошибок" : "Точность от " + exam.I("requiredAccuracy") + "%";
+                grid.Children.Add(ExamCard(exam.S("title"), exam.S("description"), rule, status,
+                    "TypingExam-" + mode, delegate { StartTypingExam(mode); }, typing: true));
             }
-            return body;
+            ArrangeTypingCards(grid, true, 3);
+            return grid;
         }
 
         private void StartTypingExam(string mode)

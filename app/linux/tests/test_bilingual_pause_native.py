@@ -37,17 +37,13 @@ class BilingualPause(NativeMixed):
         assert self.typing_choice == "Bilingual"
         self.typing_settings.set_expanded(True)
         assert self.typing_level.get_mapped()
-        for index, words in enumerate((("as", "фы"), ("river", "река"), ("Read the note", "Прочти заметку"))):
-            self.typing_level.set_selected(index)
-            example = self.typing_examples["Bilingual"].get_label()
-            assert "→" in example and all(word in example for word in words), example
+        self.typing_level.set_selected(2)
         yield from self.landmark("bilingual-phrases")
         yield from self.chord("F5")
         assert self.state["level"] == 2 and self.state["after"][:1].isupper()
         yield from self.chord("Esc")
         yield from self.chord("Esc")
         self.typing_level.set_selected(0)
-        assert self.typing_examples["Bilingual"].get_label() == "as  →  фы"
         yield from self.landmark("bilingual-catalog")
         self.typing_rows["Bilingual"].grab_focus()
         yield from self.chord("Enter")

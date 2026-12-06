@@ -232,6 +232,8 @@ internal static class TypingReviewLedger
         latency.RestoreEvidence(row.TimingEvidence);
         var exam = TypingExams.Find(row.Task);
         bool isExam = row.IsExam || exam != null;
+        bool examTimed = row.ExamMinimumCpm > 0 && row.ExamTargetLength > 0;
+        double examBudget = examTimed ? 60d * row.ExamTargetLength / row.ExamMinimumCpm : 0;
         bool mightIncludeCommands = isReview || row.Task != null && MixedTypingRun.Modes.ContainsKey(row.Task) && !MixedTypingRun.IsTextMode(row.Task);
         int? textCount = row.TypedTextCount ?? (mightIncludeCommands ? (int?)null : row.Count);
         double? textRate = textCount.HasValue && (textCount > 0 || !mightIncludeCommands)
@@ -239,8 +241,14 @@ internal static class TypingReviewLedger
             : null;
         return new { state = new { title = row.Lesson, mode = row.Task, sourceMode,
             count = row.Count, errors = row.Errors, seconds = (int)row.Seconds,
-            isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed, requiredAccuracy = exam?.RequiredAccuracy ?? 0,
-            progressDone = row.Count, progressTotal = isExam && row.Completed ? (int?)row.Count : null,
+            isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed,
+            requiredAccuracy = examTimed ? 0 : exam?.RequiredAccuracy ?? 0,
+            examTimed, minimumCpm = row.ExamMinimumCpm, errorLimit = row.ExamErrorLimit,
+            minimumLength = examTimed ? TypingExam.MinimumLength : 0, examTimeLimitSeconds = examBudget,
+            examRemainingSeconds = examTimed ? (int)Math.Ceiling(Math.Max(0, examBudget - row.Seconds)) : 0,
+            examErrorsRemaining = examTimed ? Math.Max(0, row.ExamErrorLimit - row.Errors) : 0,
+            examFailureReason = row.ExamFailureReason ?? "", timeLimit = (int)Math.Ceiling(examBudget),
+            progressDone = row.Count, progressTotal = examTimed ? row.ExamTargetLength : isExam && row.Completed ? (int?)row.Count : null,
             cpm = row.Speed, accuracy = row.Accuracy, accuracyLabel = TypingPrecision.Label(row.Count, row.Errors), attemptId = id, isReview, isHistory = true,
             textCpm = textRate is double rate ? Math.Round(rate) : (double?)null,
             textWpm = textRate is double speed ? Math.Round(speed / 5) : (double?)null,

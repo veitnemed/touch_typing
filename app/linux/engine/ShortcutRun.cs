@@ -62,6 +62,8 @@ internal sealed class ShortcutRun
     internal string InputKeys => Chord?.Label ?? "";
     internal bool OwnsSuper => Chord?.Modifiers.Any(key => KeyChord.Family(key) == "Super") == true;
     internal bool AcceptsNativeLayoutChord => IsLayout || OwnsSuper && Chord?.Trigger == "Space";
+    internal bool CanVerifyNativeLayout => !Finished && !Paused && InputMode == "substitute" &&
+        TargetChord is { Trigger: "Space", Modifiers: [var modifier] } && KeyChord.Family(modifier) == "Super";
     internal string SubstituteKeys => NeedsSystem ? TargetChord.Substitute().Label : "";
     internal Gesture Guide => InputMode == "substitute" && Chord is { } replacement
         ? new Gesture(gesture.Chords.Select((chord, index) => index == step ? replacement : chord).ToArray())
@@ -207,14 +209,29 @@ internal sealed class ShortcutRun
             return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName);
         }
 
+        return CompleteChord(tracker.ReactionMs, InputMode == "substitute");
+    }
+
+    internal ShortcutAttempt NativeLayout(int token, string modifier, string before, string after)
+    {
+        if (!CanVerifyNativeLayout || token != StepToken || modifier is not ("LSuper" or "RSuper") ||
+            !TargetChord.FitsModifiers([modifier]) || before == after ||
+            before is not ("EN" or "RU") || after is not ("EN" or "RU")) return null;
+        int reaction = (int)Math.Clamp(clock() - started, 1, 60000);
+        ResetTiming(); // The compositor owns the key releases in this path.
+        return CompleteChord(reaction, false, $"{before} → {after}. Раскладка сменилась.");
+    }
+
+    private ShortcutAttempt CompleteChord(int reaction, bool substitute, string nativeLayout = null)
+    {
         StartOnCorrectInput();
-        elapsed += tracker.ReactionMs;
+        elapsed += reaction;
         scene.Apply(step);
         if (!scene.Verify(step))
             return Fail("Проверьте результат в учебной сцене.");
-        usedSubstitute |= InputMode == "substitute";
+        usedSubstitute |= substitute;
         step++;
-        string result = scene.Outcome;
+        string result = nativeLayout ?? scene.Outcome;
         if (step < gesture.Chords.Length)
         {
             Exam?.Advance();
@@ -223,7 +240,8 @@ internal sealed class ShortcutRun
             BeginStep();
             return null;
         }
-        return Pass(result.Length > 0 ? result : "Сочетание выполнено.", scene.HasResult ? "scene" : "keys", elapsed);
+        return Pass(result.Length > 0 ? result : "Сочетание выполнено.",
+            nativeLayout != null ? "layout" : scene.HasResult ? "scene" : "keys", elapsed);
     }
 
     private ShortcutAttempt CheckLayout(string key, string text)
@@ -338,7 +356,7 @@ internal sealed class ShortcutRun
         {
             Skill = Skill.Id, Session = Session, Date = DateTime.Now,
             Correct = correct, Verification = verification, Milliseconds = milliseconds, MistakeKey = mistake,
-            InputMode = usedSubstitute || InputMode == "substitute" ? "substitute" : "exact",
+            InputMode = usedSubstitute || InputMode == "substitute" && verification != "layout" ? "substitute" : "exact",
             Assisted = usedExamHint, Independent = ExamMode && !usedExamHint
         };
         Attempts.Add(attempt);

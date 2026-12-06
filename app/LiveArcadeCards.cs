@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -178,7 +179,29 @@ namespace TouchTypingStudio
             return frame;
         }
 
-        private static DockPanel ArcadeCardHeader(string title, string icon, Brush color = null, bool large = false)
+        private static Border FilterPill(Panel choices, string label)
+        {
+            var frame = FilterGroup(choices);
+            frame.CornerRadius = new CornerRadius(19);
+            AutomationProperties.SetName(frame, label);
+            return frame;
+        }
+
+        private static Button FilterPillButton(string caption, Action select, double minimumWidth)
+        {
+            var button = ReferenceButton(select, 15);
+            button.Content = caption;
+            button.FontFamily = LiveUiFont.ForWeight(FontWeights.Medium);
+            button.FontWeight = FontWeights.Medium;
+            button.FontSize = 13;
+            button.MinWidth = minimumWidth;
+            button.MinHeight = 32;
+            button.Padding = new Thickness(10, 2, 10, 2);
+            button.Margin = new Thickness(1, 0, 1, 0);
+            return button;
+        }
+
+        private static DockPanel ArcadeCardHeader(string title, string icon, Brush color = null, bool large = false, Brush titleColor = null)
         {
             var row = new DockPanel();
             var badge = new Border
@@ -191,7 +214,7 @@ namespace TouchTypingStudio
             };
             DockPanel.SetDock(badge, Dock.Left);
             row.Children.Add(badge);
-            var label = ReferenceLabel(title, large ? 21 : 17, ReferenceText, true);
+            var label = ReferenceLabel(title, large ? 21 : 17, titleColor ?? ReferenceText, true);
             label.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(label);
             return row;
@@ -226,10 +249,19 @@ namespace TouchTypingStudio
 
         private static string TypingCardIcon(string mode)
         {
-            if (IsCodeTypingMode(mode)) return "code";
-            if (mode == "Digits" || mode == "TopRow" || mode == "WordsDigits" || mode == "Symbols") return "digits";
-            if (mode == "Bilingual") return "language";
-            return "learn";
+            if (mode == "CodeAssist") return "code-assist";
+            if (IsCodeTypingMode(mode)) return "code-practice";
+            switch (mode)
+            {
+                case "Bilingual": return "language";
+                case "Digits": return "digits";
+                case "TopRow": return "number-row";
+                case "WordsDigits": return "words-digits";
+                case "Symbols": return "punctuation";
+                case "WordsRU": case "WordsEN": return "words";
+                case "WeakRU": case "WeakEN": return "practice";
+                default: return "document";
+            }
         }
 
         private static Grid ResponsiveColumns(FrameworkElement rail, FrameworkElement main, double breakpoint, double railWidth,

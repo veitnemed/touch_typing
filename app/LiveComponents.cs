@@ -11,7 +11,7 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private const string ComponentsPage = "Компоненты";
+        private const string ComponentsPage = "Словари";
         private string componentsReturn = LivePage;
 
         private void OpenComponents()

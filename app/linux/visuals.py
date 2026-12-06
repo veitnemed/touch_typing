@@ -866,9 +866,10 @@ class CodePracticeView(Gtk.Widget):
     ACCENTS = ((186, 135, 233), (212, 133, 234), (241, 146, 199))
     ROW_COUNT = 4
     MOTION_US = 490_000
+    PAIR_MOTION_US = 390_000
+    PAIRED_TINT = "#b1ece2"
     PENDING = "#887d92"
-    SYNTAX = {"comment": ("#8d8396", "#a99eaf"), "string": ("#778a80", "#bfdbca"),
-              "number": ("#927c77", "#e7b5a2"), "function": ("#95819e", "#ebd8ef")}
+    SYNTAX = {"comment": "#c0adca", "string": "#bfdbca", "number": "#e7b5a2", "function": "#ebd8ef"}
 
     def __init__(self):
         super().__init__()
@@ -893,6 +894,8 @@ class CodePracticeView(Gtk.Widget):
         self.slide_from = 0
         self.elapsed = 1
         self.particles = ()
+        self.pair_tick_id = 0
+        self.pair_trails = ()
 
     def do_measure(self, orientation, _for_size):
         return (280, 1040, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (195, 295, -1, -1)
@@ -916,9 +919,17 @@ class CodePracticeView(Gtk.Widget):
         self.outgoing = ()
         self.slide = 0
         self.elapsed = 1
+        self.clear_pair_trails()
         self.queue_draw()
 
-    def update(self, code, *, accent, correct, typed_tail="", target_tail="", transition=False, moving=True):
+    def clear_pair_trails(self):
+        if self.pair_tick_id:
+            self.remove_tick_callback(self.pair_tick_id)
+            self.pair_tick_id = 0
+        self.pair_trails = ()
+
+    def update(self, code, *, accent, correct, typed_tail="", target_tail="", transition=False,
+               moving=True, pair_motion=True):
         line = code["line"]
         rows = tuple(code["rows"][:self.ROW_COUNT])
         column = code["column"]
@@ -930,9 +941,25 @@ class CodePracticeView(Gtk.Widget):
         current = (self.line, self.rows, self.column, self.cursor_row, self.cursor_column,
                    self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors)
         if not moving and self.tick_id:
-            self.settle()
+            self.remove_tick_callback(self.tick_id)
+            self.tick_id = 0
+            self.outgoing = ()
+            self.slide, self.elapsed = 0, 1
+            self.queue_draw()
+        if self.pair_trails and (not pair_motion or line != self.line):
+            self.clear_pair_trails()
+            self.queue_draw()
         if values == current:
             return
+        if pair_motion and code["assisted"] and line == self.line and rows and rows == self.rows and self.get_mapped():
+            closing = values[5]
+            self.pair_trails = tuple(trail for trail in self.pair_trails if trail[1] in closing)
+            if column > self.column:
+                start = GLib.get_monotonic_time()
+                self.pair_trails += tuple((column - 1, position, start) for position in closing
+                                          if position not in self.closing)
+            if self.pair_trails and not self.pair_tick_id:
+                self.pair_tick_id = self.add_tick_callback(self.animate_pairs)
         animate = moving and transition and self.line is not None and line == self.line + 1 and self.rows and self.get_mapped()
         if animate:
             self.outgoing = (self.rows[0], self.line, self.highlights[0] if self.highlights else (), accent)
@@ -953,7 +980,7 @@ class CodePracticeView(Gtk.Widget):
          self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors) = values
         current_row = rows[self.cursor_row] if self.cursor_row < len(rows) else ""
         next_key = current_row[self.cursor_column:self.cursor_column + 1]
-        cue = "уменьшите отступ" if self.dedent else {" ": "Пробел", "\t": "Tab", "": "Enter"}.get(next_key, next_key)
+        cue = {" ": "Пробел", "\t": "Tab", "": "Enter"}.get(next_key, next_key)
         self.update_property([Gtk.AccessibleProperty.LABEL],
                              [f"Практика кода. Строка {line + self.cursor_row + 1}. Следующая клавиша — {cue}.\n"
                               + "\n".join(rows)])
@@ -986,6 +1013,42 @@ class CodePracticeView(Gtk.Widget):
             self.tick_id = 0
             return GLib.SOURCE_REMOVE
         return GLib.SOURCE_CONTINUE
+
+    def animate_pairs(self, _widget, _clock):
+        now = GLib.get_monotonic_time()
+        self.pair_trails = tuple(trail for trail in self.pair_trails if now - trail[2] < self.PAIR_MOTION_US)
+        self.queue_draw()
+        if not self.pair_trails:
+            self.pair_tick_id = 0
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def draw_pair_arcs(self, snapshot, source, start, cell, y, row_height):
+        now = GLib.get_monotonic_time()
+        tint = rgba(self.PAIRED_TINT)
+        for opener, closer, triggered in self.pair_trails:
+            phase = max(0, min(1, (now - triggered) / self.PAIR_MOTION_US))
+            tip = min(1, .08 + 1.65 * phase)
+            fade = max(0, 1 - max(0, (phase - .57) / .43))
+            left = start + (len(source[:opener].expandtabs(4)) + .5) * cell
+            distance = (len(source[:closer].expandtabs(4)) - len(source[:opener].expandtabs(4))) * cell
+            rise = min(row_height * .29, 6 + distance * .13)
+            resolution = 20
+            snapshot.push_opacity(fade)
+            for step in range(int(tip * resolution)):
+                a, b = step / resolution, (step + 1) / resolution
+                xa, xb = distance * a, distance * b
+                ya, yb = -rise * math.sin(math.pi * a), -rise * math.sin(math.pi * b)
+                snapshot.save()
+                snapshot.translate(Graphene.Point().init(left + xa, y + ya))
+                snapshot.rotate(math.degrees(math.atan2(yb - ya, xb - xa)))
+                snapshot.push_opacity(max(.16, 1 - (tip - a) * 1.23))
+                pixel_rect(snapshot, tint, 0, -1, math.hypot(xb - xa, yb - ya) + 1, 2)
+                snapshot.pop()
+                snapshot.restore()
+            head = Graphene.Rect().init(left + distance * tip - 6, y - rise * math.sin(math.pi * tip) - 6, 12, 12)
+            snapshot.append_texture(halo(self.PAIRED_TINT), head)
+            snapshot.pop()
 
     def do_snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
@@ -1035,18 +1098,13 @@ class CodePracticeView(Gtk.Widget):
             for first, last, kind in syntax:
                 start_cell = len(source[:first].expandtabs(4))
                 end_cell = len(source[:last].expandtabs(4))
-                if kind == "keyword":
-                    attr(start_cell, end_cell, self.accent)
-                elif scheme := self.SYNTAX.get(kind):
-                    if completed:
-                        attr(start_cell, end_cell, scheme[1])
-                    else:
-                        attr(start_cell, min(typed, end_cell), scheme[1])
-                        attr(max(typed, start_cell), end_cell, scheme[0])
+                ink = self.accent if kind == "keyword" else self.SYNTAX.get(kind)
+                if ink:
+                    attr(start_cell, end_cell if completed else min(typed, end_cell), ink)
             if index == 0 and not completed:
                 for position in self.closing:
                     edge = len(source[:position].expandtabs(4))
-                    attr(edge, edge + 1, "#b2a1be")
+                    attr(edge, edge + 1, self.PAIRED_TINT)
             if not completed:
                 for row_index, column in self.errors:
                     if row_index == index:
@@ -1063,6 +1121,11 @@ class CodePracticeView(Gtk.Widget):
             for indent in range(4, spaces + 1, 4):
                 ink = "#655171" if index == 0 and indent <= self.indent else "#372d3e"
                 pixel_rect(snapshot, rgba(ink), start + (indent - .5) * cell - offset, y + 3, 1, row_height - 6)
+            if index == 0 and not completed:
+                for position in self.closing:
+                    x = start - offset + len(source[:position].expandtabs(4)) * cell
+                    pixel_rect(snapshot, rgba("#20372f"), x + 1, vertical + 1, cell - 2, layout.get_pixel_size()[1] - 2)
+                    pixel_rect(snapshot, rgba("#599e8e"), x + 2, vertical + layout.get_pixel_size()[1] - 1, cell - 4, 1)
             draw_layout(layout, start - offset, vertical, "#f8f2f9" if completed else self.PENDING)
             if hovered:
                 x = start + caret_cell * cell - offset
@@ -1100,6 +1163,11 @@ class CodePracticeView(Gtk.Widget):
             paint_row(self.outgoing[0], -1, old_y, completed=True)
             snapshot.pop()
         snapshot.pop()
+        if self.pair_trails and self.rows:
+            y = pad + self.slide * row_height + (row_height - sample.get_pixel_size()[1]) / 2 + 3
+            snapshot.push_clip(rectangle(start - 3, 0, max(0, width - start - pad + 3), height))
+            self.draw_pair_arcs(snapshot, self.rows[0], start - offset, cell, y, row_height)
+            snapshot.pop()
         if self.outgoing:
             progress = self.elapsed
             # Pigment stays near the opening line while the text moves into

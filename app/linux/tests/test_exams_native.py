@@ -4,6 +4,7 @@ import time
 from unittest.mock import patch
 
 from test_journey_native import JourneyWindow
+from test_recorded_practice_native import select_recorded_route
 from test_typing_cycles_native import out
 from test_typing_mixed_native import NativeMixed
 from test_preview2_native import GdkX11, ptr, x
@@ -84,15 +85,15 @@ class ExamWindow(JourneyWindow):
         actual = yield from self.painted_bounds(widget)
         assert actual == expected, (widget.get_css_classes(), expected, actual)
 
+    def open_knowledge_exam(self):
+        settings, _mission, level, *_ = self.home_configure["chrome"]
+        yield from self.activate_button(settings)
+        level.set_selected(0)
+        yield from self.activate_button(self.home_configure_knowledge["chrome"])
+
     def exercise(self):
         self.focus_window()
-        self.live_exam_button.popup()
-        for _ in range(10):
-            yield
-        model = self.live_exam_course.get_model()
-        self.live_exam_course.set_selected(next(i for i in range(model.get_n_items())
-                                                if "Chrome" in model.get_string(i)))
-        yield from self.activate_button(self.live_exam_start)
+        yield from self.open_knowledge_exam()
         for _ in range(60):
             if self.lab and self.lab.active and not self.lab.state["paused"]:
                 break
@@ -130,12 +131,7 @@ class ExamWindow(JourneyWindow):
         assert self.call("lab-result")["examCorrect"] == 5
         self.return_live_catalog()
         assert self.mode == "home"
-        self.live_exam_button.popup()
-        for _ in range(10):
-            yield
-        self.live_exam_course.set_selected(next(i for i in range(model.get_n_items())
-                                               if "Chrome" in model.get_string(i)))
-        yield from self.activate_button(self.live_exam_start)
+        yield from self.open_knowledge_exam()
         for _ in range(60):
             if self.lab and self.lab.active and not self.lab.state["paused"]:
                 break
@@ -177,12 +173,8 @@ class ExamWindow(JourneyWindow):
 
         # A recorded exam retains its real simulated editor while masking the answer.
         self.focus_window()
-        self.recorded_practice_button.popup()
-        for _ in range(10):
-            yield
-        content = self.recorded_practice_button.get_popover().get_child()
-        control = content.get_first_child().get_next_sibling()
-        assert control.get_label() == "Экзамен по записи"
+        module = yield from select_recorded_route(self)
+        control = self.home_configure_exam[module]
         # Delay polling deliberately: a slow poll must not shrink the footer
         # and enlarge the stage after their first actual rendered frame.
         poll = LabPage.tick
@@ -257,9 +249,9 @@ class ExamWindow(JourneyWindow):
         self.navigation_menu.popup()
         yield from self.activate_button(self.navigation["typing"])
         yield from self.activate_button(self.typing_catalog_tabs["exams"])
-        self.exam_language.set_selected(1)
+        yield from self.activate_button(self.typing_catalog_tabs["EN"])
         self.capture_widget_png(out / "exam-typing.png")
-        assert len(self.typing_exams) == 13 and self.typing_choice == "exam:en-letters"
+        assert len(self.typing_exams) == 10 and self.typing_choice == "exam:en-letters"
         assert not self.typing_settings.get_visible()
         yield from NativeMixed.os_layout("EN")
         yield from self.activate_button(self.typing_rows[self.typing_choice])
@@ -269,18 +261,19 @@ class ExamWindow(JourneyWindow):
         assert not self.guide.get_mapped() and self.state["errors"] == 0
         yield from self.wait_for_timer_tick()
         assert self.state["waitingForInput"] and self.state["seconds"] == 0
+        assert self.state["examTimed"] and self.state["progressTotal"] >= 600
         yield from self.type_words(self.state["progressTotal"])
         assert "Экзамен сдан" in labels(self.page)
         yield from self.chord("Esc")
         assert self.typing_exams["exam:en-letters"]["passed"]
-        self.exam_language.set_selected(2)
-        yield from self.activate_button(self.typing_rows["exam:mixed-note"])
-        assert self.state["bilingual"] and self.typing_layout_hint.get_mapped()
+        yield from self.activate_button(self.typing_catalog_tabs["RU"])
+        yield from self.activate_button(self.typing_rows["exam:ru-letters"])
+        assert self.state["wantedLayout"] == "RU" and self.window.has_css_class("reference-light")
         yield from self.chord("Esc")
         yield from self.activate_button(self.practice_finish)
         assert self.workout is None and self.result_kind is None and self.typing_section == "exams"
-        assert self.window.get_focus() is self.typing_rows["exam:mixed-note"]
-        assert self.typing_exams["exam:mixed-note"]["attempts"] == 0
+        assert self.window.get_focus() is self.typing_rows["exam:ru-letters"]
+        assert self.typing_exams["exam:ru-letters"]["attempts"] == 0
         print("PASS keyboard-only Live and typing exams, pass boundary, pause, feedback, replay catalog and early exit.")
 
 

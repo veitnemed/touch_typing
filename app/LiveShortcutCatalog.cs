@@ -230,12 +230,12 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(more, "Действия · " + title);
             more.ToolTip = "Изменить, скрыть или удалить";
             var menu = StudioMenu(more);
-            MenuAction(menu, "Открыть в редакторе", "", delegate { OpenShortcutEditor(id); });
-            MenuAction(menu, hidden ? "Вернуть в занятия" : "Скрыть из занятий", "",
+            MenuAction(menu, "Открыть в редакторе", delegate { OpenShortcutEditor(id); });
+            MenuAction(menu, hidden ? "Вернуть в занятия" : "Скрыть из занятий",
                 delegate { UpdateShortcutCatalog(Request("shortcut-hide", "id", id, "hide", !hidden)); });
             if (!skill.B("builtIn"))
             {
-                MenuAction(menu, "Удалить сочетание", "", delegate
+                MenuAction(menu, "Удалить сочетание", delegate
                 {
                     if (ConfirmRemoval("Удалить сочетание «" + title + "»?"))
                         UpdateShortcutCatalog(Request("shortcut-delete", "id", id));

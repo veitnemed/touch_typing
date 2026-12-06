@@ -52,8 +52,16 @@ internal sealed class CodeAssist
     {
         if (Dedent == 0) return false;
         int step = (Indent + Dedent) % 4;
-        Dedent = Math.Max(0, Dedent - (step == 0 ? 4 : step));
+        int removed = Math.Min(Dedent, step == 0 ? 4 : step);
+        Dedent -= removed;
+        previousIndent = Math.Max(0, previousIndent - removed);
         return true;
+    }
+
+    internal void DiscardSurplusIndent()
+    {
+        previousIndent = Math.Max(0, previousIndent - Dedent);
+        Dedent = 0;
     }
 
     internal void Rewind(int column)
