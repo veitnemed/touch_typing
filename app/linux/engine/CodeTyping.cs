@@ -5,15 +5,26 @@ using System.Linq;
 namespace TouchTypingStudio;
 
 internal sealed record CodePair(int Open, int Close);
-internal sealed record CodeAssistCheckpoint(int Indent, int Dedent, int PreviousIndent, CodePair[] Pairs);
+internal sealed record CodeCompletionEffect(int Id, int Start, int Length);
+internal sealed record CodeCompletionError(int Start, int End, string Text);
+internal sealed record CodeAssistCheckpoint(int Indent, int Dedent, int PreviousIndent, CodePair[] Pairs,
+    string Library = null, CodeCompletionError WrongCompletion = null);
 
-internal sealed class CodeAssist
+internal sealed class CodeAssist(string library = "python")
 {
     internal const string Mode = "CodeAssist";
     internal const string Title = "Python · с автодополнением";
     private static readonly HashSet<string> Blocks = ["def", "class", "for", "if", "elif", "else", "while",
         "try", "with", "finally", "except", "async", "match", "case"];
     private readonly List<CodePair> pairs = [];
+    internal string Library { get; } = PythonCompletion.Library(library);
+    internal CodeCompletionEffect Completion { get; private set; }
+    internal CodeCompletionError WrongCompletion { get; private set; }
+    private int completionId;
+    private string suggestionSource;
+    private int suggestionPosition = -1;
+    private PythonCompletionMatch matches;
+    internal int Selection { get; private set; }
     internal int Dedent { get; private set; }
     internal int Indent { get; private set; }
     private int previousIndent;
@@ -29,6 +40,7 @@ internal sealed class CodeAssist
     internal int EnterLine(string previous, string current)
     {
         pairs.Clear();
+        Completion = null;
         int inherited = string.IsNullOrWhiteSpace(previous) ? previousIndent : Leading(previous);
         var trimmed = previous.Trim();
         var first = trimmed.Split([' ', '(', ':'], 2)[0];
@@ -66,36 +78,52 @@ internal sealed class CodeAssist
 
     internal void Rewind(int column)
     {
+        // Keep a pair after backing over its closer so it is still visible
+        // and can be crossed again. Backspacing the opener removes both.
         pairs.RemoveAll(pair => pair.Open >= column);
         Indent = Math.Min(Indent, column);
+        Completion = null;
     }
 
     internal bool CanSkip(int column) => pairs.Any(pair => pair.Close == column);
 
-    internal void Pass(int column, int count = 1) =>
-        pairs.RemoveAll(pair => pair.Close >= column && pair.Close - column < count);
-
-    internal int SkipFor(string source, int position, char input)
+    internal PythonCompletionMatch Suggestions(string source, int position)
     {
-        // An explicitly typed closer takes precedence. Otherwise follow only
-        // real, already-inserted closers, and commit nothing on an unmatched key.
-        if (position == source.Length || source[position] == input) return 0;
-        int column = position - LineStart(source, position);
-        for (int skipped = 0; CanSkip(column + skipped);)
+        if (WrongCompletion != null) return null;
+        if (!ReferenceEquals(suggestionSource, source) || suggestionPosition != position)
         {
-            skipped++;
-            if (position + skipped >= source.Length) return 0;
-            if (source[position + skipped] == input) return skipped;
+            suggestionSource = source;
+            suggestionPosition = position;
+            matches = PythonCompletion.At(source, position, Library);
+            Selection = 0;
         }
-        return 0;
+        return matches;
     }
 
-    internal int RecommendedAdvance(string source, int position)
+    internal void SelectSuggestion(string source, int position, int step)
     {
-        int column = position - LineStart(source, position);
-        int distance = 0;
-        while (position + distance < source.Length && CanSkip(column + distance)) distance++;
-        return position + distance < source.Length ? distance : 0;
+        if (Suggestions(source, position) is { } menu)
+            Selection = (Selection + step + menu.Items.Length) % menu.Items.Length;
+    }
+
+    internal void FlashCompletion(int column, int count) =>
+        Completion = new(++completionId, column, count);
+
+    internal void RejectCompletion(int start, int end, string name)
+    {
+        WrongCompletion = new(start, end, name);
+        Completion = null;
+        Selection = 0;
+    }
+
+    // Return true when Backspace also has to remove a previously typed
+    // character, as in accepting "min" when "minimum" was the target.
+    internal bool RemoveWrongCompletionCharacter(int column)
+    {
+        var wrong = WrongCompletion;
+        WrongCompletion = wrong.Start + wrong.Text.Length - 1 <= column
+            ? null : wrong with { Text = wrong.Text[..^1] };
+        return wrong.Start + wrong.Text.Length == column;
     }
 
     internal int[] Closing(int column) =>
@@ -131,7 +159,8 @@ internal sealed class CodeAssist
         }
     }
 
-    internal CodeAssistCheckpoint Checkpoint() => new(Indent, Dedent, previousIndent, [.. pairs]);
+    internal CodeAssistCheckpoint Checkpoint() =>
+        new(Indent, Dedent, previousIndent, [.. pairs], Library, WrongCompletion);
 
     internal void Restore(CodeAssistCheckpoint checkpoint, string row, int column)
     {
@@ -141,12 +170,21 @@ internal sealed class CodeAssist
             checkpoint.Dedent is < 0 or > 1000 || checkpoint.PreviousIndent is < 0 or > 1000 ||
             checkpoint.Pairs == null || checkpoint.Pairs.Length > row.Length ||
             checkpoint.Pairs.Any(pair => pair == null || pair.Open < 0 || pair.Open >= column ||
-                pair.Close < column || pair.Close >= row.Length))
+                pair.Close <= pair.Open || pair.Close >= row.Length))
             throw ClassicTypingPlan.InvalidDraft();
         Indent = checkpoint.Indent;
         Dedent = checkpoint.Dedent;
         previousIndent = checkpoint.PreviousIndent;
         pairs.AddRange(checkpoint.Pairs);
+        if (checkpoint.WrongCompletion is { } wrong)
+        {
+            if (wrong.Start < 0 || wrong.Start > column || wrong.End <= column || wrong.End > row.Length ||
+                string.IsNullOrEmpty(wrong.Text) || wrong.Text.Length > 256 || wrong.Start + wrong.Text.Length < column ||
+                wrong.Text.Any(character => !char.IsLetterOrDigit(character) && character != '_') ||
+                !wrong.Text.AsSpan(0, column - wrong.Start).SequenceEqual(row.AsSpan(wrong.Start, column - wrong.Start)))
+                throw ClassicTypingPlan.InvalidDraft();
+            WrongCompletion = wrong;
+        }
     }
 }
 
@@ -159,7 +197,7 @@ internal static class CodeTypingView
     }
 
     internal static object Frame(TypingAttempt attempt, int priorLines, IEnumerable<string> next,
-        CodeAssist assist, int recommendedAdvance, bool shell)
+        CodeAssist assist, bool shell)
     {
         string target = attempt.Target;
         int start = CodeAssist.LineStart(target, attempt.Position);
@@ -191,11 +229,18 @@ internal static class CodeTypingView
             rows.Add("");
             paints.Add([]);
         }
+        var suggestions = assist?.Suggestions(target, attempt.Position);
+        var wrong = assist?.WrongCompletion;
+        int cursorColumn = wrong == null ? attempt.Cursor - caretStart : wrong.Start + wrong.Text.Length;
         return new { rows, highlights = paints, line = priorLines + CountLines(target.AsSpan(0, start)), column,
             syntax = shell ? "shell" : "python", help = shell ? GitTypingMaterial.Help(rows[0]) : null,
-            cursorLine = CountLines(target.AsSpan(start, caretStart - start)), cursorColumn = attempt.Cursor - caretStart,
-            actionColumn = attempt.Cursor - caretStart + recommendedAdvance,
+            cursorLine = CountLines(target.AsSpan(start, caretStart - start)), cursorColumn,
+            actionColumn = attempt.Cursor - caretStart,
             assisted = assist != null, closing = assist?.Closing(column) ?? [],
+            library = assist?.Library, completion = assist?.Completion, wrongCompletion = wrong,
+            suggestions = suggestions?.Items ?? [], suggestionIndex = assist?.Selection ?? 0,
+            suggestionPrefix = suggestions?.Prefix ?? "", suggestionColumn = (suggestions?.Start ?? start) - start,
+            rightExit = wrong == null && assist?.CanSkip(column) == true,
             dedent = assist?.Dedent ?? 0, indent = assist?.Indent ?? 0 };
     }
 

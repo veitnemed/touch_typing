@@ -98,6 +98,65 @@ internal static class PythonTypingMaterial
 
     internal static Func<Random, string>[] General(int level) => Levels[Math.Clamp(level, 0, Levels.Length - 1)];
 
+    private static Func<Random, string> WithCount(Func<Random, string> block) => random =>
+        block(random) + $"\n\nsamples = [{Values(random, 3)}]\nprint(samples.count(samples[0]))";
+
+    private static string PriceTag(Random r) =>
+        $"class PriceTag:\n    def __init__(self, value):\n        self.value = value\n\n    def display(self):\n        return str(self.value)\n\n    def discounted(self):\n        return round(self.value * 0.9, 2)\n\ntag = PriceTag({Sample(r)})\nprint(tag.discounted())";
+
+    private static readonly Func<Random, string>[][] AssistedPython =
+    [
+        [
+            WithCount(TotalPrices),
+            r => Measurements(r) + "\nprint(readings.count(readings[0]))",
+            WithCount(Ticket), WithCount(Stock), WithCount(PathName), WithCount(Calendar)
+        ],
+        [NormalizeNames, IndexByName, MovingPairs, ReadNumber, JsonRecord, CsvTable, LogSummary, PriceTag],
+        [Triples, ConfigFile, EntryPoint, ArgumentParser, CommandMenu, TestsForRanges, TestsForIndex, TestsForSerialization,
+            TestsForGenerators, PriceTag]
+    ];
+
+    private static readonly Func<Random, string>[][] NumPy =
+    [
+        [
+            r => $"import numpy as np\n\nsamples = np.array([{Values(r, 5)}])\nprint(samples.mean())\nprint(samples.argmax())",
+            r => $"import numpy as np\n\nvalues = np.arange(0, {r.Next(8, 24)}, 2)\nprint(values.cumsum())\nprint(values.tolist())",
+            r => $"import numpy as np\n\nitems = np.array([{Values(r, 6)}])\nprint(np.sort(items))\nprint(np.unique(items))"
+        ],
+        [
+            r => $"import numpy as np\n\nvalues = np.array([{Values(r, 6)}])\nmatrix = values.reshape(2, 3)\nprint(matrix.sum(axis=0))\nprint(matrix.transpose())",
+            r => $"import numpy as np\n\npoints = np.linspace(0, np.pi, {r.Next(5, 16)})\nprint(np.sin(points))\nprint(np.gradient(points))\nprint(points.round(2))",
+            r => $"import numpy as np\n\nrng = np.random.default_rng({Sample(r)})\nrow = rng.integers(1, 100, size=6)\nprint(np.percentile(row, 75))\nprint(row.clip(20, 80))"
+        ],
+        [
+            r => $"import numpy as np\n\npoints = np.array([{Values(r, 6)}])\nmatrix = points.reshape(2, 3)\ncentered = matrix - matrix.mean(axis=1, keepdims=True)\nprint(np.linalg.norm(centered, axis=1))\nprint(np.linalg.svd(centered, compute_uv=False))",
+            r => $"import numpy as np\n\nweights = np.array([{Values(r, 4)}])\nrows = np.array([[{Values(r, 4)}], [{Values(r, 4)}]])\nprint(np.average(rows, weights=weights, axis=1))\nprint(np.concatenate([rows, rows], axis=0))",
+            r => $"import numpy as np\n\ntimes = np.linspace(0, 1, {r.Next(32, 96)})\nwave = np.cos(2 * np.pi * {Sample(r)} * times)\nspectrum = np.fft.rfft(wave)\nprint(np.abs(spectrum).argmax())"
+        ]
+    ];
+
+    private static readonly Func<Random, string>[][] Matplotlib =
+    [
+        [
+            r => $"import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots()\nax.plot([{Values(r, 4)}])\nax.set_title(\"Daily total\")\nplt.show()",
+            r => $"import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots()\nax.bar([1, 2, 3], [{Values(r, 3)}])\nax.set_ylabel(\"Units\")\nfig.tight_layout()",
+            r => $"import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots()\nax.scatter([1, 2, 3, 4], [{Values(r, 4)}])\nax.grid(True)\nplt.show()"
+        ],
+        [
+            r => $"import matplotlib.pyplot as plt\n\nvalues = [{Values(r, 9)}]\nfig, ax = plt.subplots()\nax.hist(values, bins=5, color=\"teal\")\nax.set_xlabel(\"Measurements\")\nax.set_title(\"Distribution\")\nfig.tight_layout()",
+            r => $"import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots()\nax.plot([{Values(r, 4)}], label=\"Samples\", marker=\"o\")\nax.axhline({Sample(r)}, color=\"gray\", linestyle=\"--\")\nax.legend(loc=\"upper left\")\nfig.tight_layout()",
+            r => $"import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots(figsize=(6, 4))\nax.step([1, 2, 3], [{Values(r, 3)}], where=\"mid\")\nax.set_xticks([1, 2, 3])\nax.set_xlim(0.5, 3.5)\nplt.show()"
+        ],
+        [
+            r => $"import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots(layout=\"constrained\")\npoints = [{Values(r, 5)}]\nax.plot(points, marker=\"o\", label=\"Series\")\nax.annotate(\"Peak\", xy=(points.index(max(points)), max(points)))\nax.legend(frameon=False)\nfig.savefig(\"series.png\", dpi=160)",
+            r => $"import matplotlib.pyplot as plt\n\nfig = plt.figure(layout=\"constrained\")\nax = fig.add_subplot()\nvalues = [[{Values(r, 3)}], [{Values(r, 3)}]]\nimage = ax.imshow(values, cmap=\"viridis\")\nfig.colorbar(image, ax=ax, label=\"Count\")\nax.set_title(\"Grid values\")",
+            r => $"import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots()\ntime = [0, 1, 2, 3]\nreadings = [{Values(r, 4)}]\nax.fill_between(time, readings, alpha=0.25)\nax.plot(time, readings, label=\"Readings\")\nax.tick_params(axis=\"both\", labelsize=10)\nax.legend()\nfig.savefig(\"readings.svg\")"
+        ]
+    ];
+
+    internal static Func<Random, string>[] Assisted(int level, string library) =>
+        (library switch { "numpy" => NumPy, "matplotlib" => Matplotlib, _ => AssistedPython })[level];
+
     private static readonly Func<Random, string>[][] MixedLevels =
     [
         [

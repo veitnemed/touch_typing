@@ -72,6 +72,17 @@ namespace TouchTypingStudio
         internal bool TypingRibbon { get; set; }
         internal bool OpeningCorrection { get; set; }
         internal Brush Accent { get; set; }
+        internal Brush CursorFill
+        {
+            get
+            {
+                if (SystemParameters.HighContrast) return SystemColors.HighlightBrush;
+                if (Incorrect) return Error;
+                if (IsCommand) return LiveArcadeStyle.Aqua;
+                if (PendingInput.Length > 0) return PendingCursor;
+                return Accent ?? LiveArcadeStyle.Violet;
+            }
+        }
         private void AutomationPropertiesText()
         {
             System.Windows.Automation.AutomationProperties.SetName(this, OpeningCorrection ? PendingTarget + " " + Current + Right : Current + " " + Right);
@@ -176,7 +187,7 @@ namespace TouchTypingStudio
             if (Current.Length > 0 && !commandCaps && !OpeningCorrection)
             {
                 var plate = new Rect(center - 2, top + 1, activeWidth + 4, Math.Max(1, active.Height - 2));
-                PixelPlate.Fill(dc, plate, highContrast ? SystemColors.HighlightBrush : Incorrect ? Error : IsCommand ? LiveArcadeStyle.Aqua : PendingInput.Length > 0 ? PendingCursor : color, 2);
+                PixelPlate.Fill(dc, plate, CursorFill, 2);
                 if (highContrast && Incorrect)
                     dc.DrawLine(new Pen(activeInk, 2), new Point(plate.Left + 3, plate.Bottom - 4),
                         new Point(plate.Right - 3, plate.Bottom - 4));

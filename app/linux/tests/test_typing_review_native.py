@@ -8,9 +8,20 @@ from app_update import package_version
 from test_typing_cycles_native import TypingCycles
 from test_typing_visuals_x11 import Picture
 from test_preview2_native import out
+from visuals import TYPING_COLORS, arcade_phase
 
 
 class ReviewWindow(TypingCycles):
+    def assert_review_tone(self, tone):
+        palette = TYPING_COLORS[tone]
+        expected = tuple(bytes.fromhex(palette[1:]))
+        for field in (self.typing_text, self.typing_progress):
+            name = out / f"review-{tone}-{field.__class__.__name__}.png"
+            self.capture_widget_png(name, field)
+            picture = Picture(name)
+            assert any(pixel[:3] == expected for pixel in picture.region(0, 0, picture.width, picture.height)), (
+                palette, field.get_css_classes(), self.state["progressFraction"])
+
     @staticmethod
     def visible_widgets(widget):
         if not widget.get_mapped():
@@ -124,9 +135,16 @@ class ReviewWindow(TypingCycles):
             c = self.state["after"][0]
             yield from self.chord("Space" if c == " " else c.upper())
         assert self.state["progressDone"] == 12 and self.state["errors"] == 1
+        seen_tones = set()
         while self.workout == "typing":
+            fraction = self.state["progressFraction"]
+            tone = arcade_phase(fraction)
+            if tone not in seen_tones and fraction >= tone * .2 + .03:
+                self.assert_review_tone(tone)
+                seen_tones.add(tone)
             c = self.state["after"][0]
             yield from self.chord("Space" if c == " " else c.upper())
+        assert seen_tones == set(range(5)), seen_tones
         assert self.result_kind == "typing" and self.correction_button.get_label().startswith("Раунд 2")
         self.correction_button.grab_focus()
         yield from self.chord("Enter")

@@ -568,7 +568,7 @@ namespace TouchTypingStudio
                 control.MinHeight = 131;
                 control.Padding = new Thickness(15, 14, 15, 13);
                 var heading = ArcadeCardHeader(entry.Name, TypingCardIcon(entry.Mode), WarmAccent, titleColor: MenuCaption);
-                control.Content = TypingCardFace(heading, entry, false, entry.Mode != "CodeAssist");
+                control.Content = TypingCardFace(heading, entry, false, true);
                 control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
                 grid.Children.Add(TypingCardWithMode(control, option, true));
                 typingRows.Add(entry);
@@ -749,7 +749,8 @@ namespace TouchTypingStudio
             string layout = CurrentLayout();
             var answer = Request("typing-start", "cycles", volume == 5 ? 0 : volume + 1,
                 "infinite", volume == 5, "mode", mode, "level", level,
-                "round", -1, "seconds", seconds, "layout", layout, "examMode", examMode, "trueType", trueType);
+                "round", -1, "seconds", seconds, "layout", layout, "examMode", examMode, "trueType", trueType,
+                "codeLibrary", library.S("typingCodeLibrary", "python"));
             if (answer.Exists)
             {
                 selectedTyping = mode;
@@ -1258,8 +1259,7 @@ namespace TouchTypingStudio
             }
             RefreshTypingPaint();
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshTypingPaint));
-            LiveArcadeStyle.ApplyProgress(lessonProgress);
-            lessonProgress.Foreground = accent;
+            lessonProgress.Foreground = state.B("isReview") && tape != null ? tape.CursorFill : accent;
         }
 
         private void PaintTyping()
@@ -2061,13 +2061,28 @@ namespace TouchTypingStudio
             if (!TypingWantsPhysical(key) && HandleControls(key, e.IsRepeat)) { e.Handled = true; return; }
             if (paused) { e.Handled = true; return; }
             var modifiers = Keyboard.Modifiers;
-            if (state.D("code").B("assisted"))
+            var code = state.D("code");
+            if (code.B("assisted"))
             {
-                string edit = modifiers == ModifierKeys.None && (key == "Right" || key == "Backspace") ? key :
+                bool selecting = code.Items("suggestions").Any();
+                if (modifiers == ModifierKeys.None && key == "Tab")
+                {
+                    e.Handled = true;
+                    if (!e.IsRepeat) Type("\t");
+                    return;
+                }
+                if (modifiers == ModifierKeys.None && !selecting && (key == "Up" || key == "Down"))
+                {
+                    e.Handled = true;
+                    return;
+                }
+                string edit = modifiers == ModifierKeys.None && (key == "Right" || key == "Backspace" ||
+                    selecting && (key == "Up" || key == "Down")) ? key :
                     modifiers == ModifierKeys.Shift && key == "Tab" ? "Dedent" : "";
                 if (edit.Length > 0)
                 {
                     e.Handled = true;
+                    if (e.IsRepeat && edit == "Right") return;
                     var reply = Request("typing-code-edit", "key", edit, "layout", CurrentLayout());
                     if (reply.Exists) RenderState(reply);
                     return;

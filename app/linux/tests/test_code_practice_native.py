@@ -5,12 +5,19 @@ from gi.repository import Gtk, Pango
 from test_typing_mixed_native import NativeMixed, out
 from test_typing_visuals_x11 import Picture
 from visuals import CodePracticeView
+from platform_linux import Engine
 
 
 class CodePracticeNative(NativeMixed):
     def __init__(self):
         super().__init__()
         self.window_size = (960, 600) if os.environ.get("NABIRASHKA_SMALL") == "1" else (1440, 900)
+        self.seed_completion = False
+
+    def call(self, operation, **payload):
+        if self.seed_completion and operation == "typing-start" and payload["mode"] == "CodeAssist":
+            payload["seed"] = 1
+        return super().call(operation, **payload)
 
     def start_card(self, mode):
         if self.mode != "typing":
@@ -64,9 +71,8 @@ class CodePracticeNative(NativeMixed):
             assert any(pixel[:3] == expected for pixel in region), (expected, canvas.get_css_classes())
         return accent
 
-    def assert_typed_keyword(self):
+    def viewport_cells(self):
         view = self.code_view
-        assert self.state["code"]["rows"][0].startswith("def ") and self.state["code"]["column"] == 0
         width, height = view.get_width(), view.get_height()
         pad = min(28, width * .035)
         stride = (height - 2 * pad) / 4
@@ -76,9 +82,12 @@ class CodePracticeNative(NativeMixed):
         probe.set_font_description(font)
         cell = probe.get_pixel_size()[0]
         gutter = cell * max(3, len(str(view.line + 4)) + 1)
-        x = int(pad + gutter)
-        top = int(pad)
-        bottom = top + int(stride)
+        return int(pad + gutter), cell, int(pad), int(pad + stride)
+
+    def assert_typed_keyword(self):
+        view = self.code_view
+        assert self.state["code"]["rows"][0].startswith("def ") and self.state["code"]["column"] == 0
+        x, cell, top, bottom = self.viewport_cells()
         muted = tuple(bytes.fromhex(view.PENDING[1:]))
         partial = ()
         for pressed in ("DE", "F"):
@@ -173,7 +182,7 @@ class CodePracticeNative(NativeMixed):
         assert not self.typing_exam_toggle.get_visible()
         assert not self.code_splash_toggle.get_active()
         crossed = False
-        moved_without_closer = False
+        crossed_by_typing = False
         moved = False
         captured_pair = False
         for _ in range(400):
@@ -193,12 +202,9 @@ class CodePracticeNative(NativeMixed):
                     assert self.state["code"]["column"] == code["column"] + 1
                     crossed = True
                 else:
-                    next_column = code["column"]
-                    while next_column in code["closing"]:
-                        next_column += 1
-                    yield from self.chord(self.code_chord(code["rows"][0][next_column:next_column + 1]))
-                    new_code = self.state["code"]
-                    moved_without_closer = new_code["line"] > code["line"] or new_code["column"] > next_column
+                    yield from self.chord(self.code_chord(code["rows"][0][code["column"]]))
+                    assert self.state["code"]["column"] == code["column"] + 1
+                    crossed_by_typing = True
             else:
                 yield from self.chord(key)
                 updated = self.state["code"]
@@ -215,17 +221,121 @@ class CodePracticeNative(NativeMixed):
                     yield from self.chord("Space")
                     assert not self.paused and not view.pair_tick_id and view.closing
                     captured_pair = True
-            if crossed and moved_without_closer and moved:
+            if crossed and crossed_by_typing and moved:
                 break
-        assert crossed and moved_without_closer and moved and self.state["errors"] == 0
+        assert crossed and crossed_by_typing and moved and self.state["errors"] == 0
         assert captured_pair
         assert not self.code_view.tick_id and not self.code_view.outgoing
         self.capture_widget_png(out / "04-code-assisted.png")
         yield from self.chord("F10")
         yield from self.chord("Esc")
+        yield from self.check_word_completion()
         yield from self.start_card_for_text()
-        print("PASS GTK code rows, synchronized progress and syntax, local motion switch with OS motion off, pause, automatic closers and plain text restoration.",
+        print("PASS GTK code rows, synchronized syntax and progress, motion, pause, library selection, "
+              "prefix suggestions, arrow selection, Tab insertion, red error repair, pair exit and plain text restoration.",
               flush=True)
+
+    def check_word_completion(self):
+        # Fix only the exercise rotation. Keys, widgets, profile transactions
+        # and completion responses all use the real engine and X11 window.
+        self.engine.close()
+        self.engine = Engine(verify=True)
+        assert self.refresh()
+        picker = self.code_library_selector
+        assert picker.get_mapped() and picker.get_selected() == 0
+        for index, library in ((1, "numpy"), (2, "matplotlib")):
+            picker.set_selected(index)
+            assert self.library["typingCodeLibrary"] == library
+            yield from self.start_card("CodeAssist")
+            assert self.state["code"]["library"] == library
+            yield from self.chord("Esc")
+            yield from self.chord("Esc")
+            picker = self.code_library_selector
+            assert picker.get_selected() == index
+        picker.set_selected(0)
+        assert self.library["typingCodeLibrary"] == "python"
+        self.seed_completion = True
+        yield from self.start_card("CodeAssist")
+        view = self.code_view
+        for _ in range(650):
+            code = self.state["code"]
+            names = [entry["name"] for entry in code["suggestions"]]
+            start = code["column"] - 1
+            if (code["suggestionPrefix"] == "c" and names[:3] == ["clear", "copy", "count"]
+                    and code["rows"][0][start:].startswith("count(")):
+                break
+            yield from self.chord(self.expected())
+        else:
+            raise AssertionError("The assisted lesson lacks the ambiguous list.count exercise")
+        assert not self.state["errors"] and view.suggestions[0][0] == "clear"
+        yield from self.chord("Down")
+        assert self.state["code"]["suggestionIndex"] == 1 and view.suggestion_index == 1
+        yield from self.chord("Up")
+        assert self.state["code"]["suggestionIndex"] == 0 and view.suggestion_index == 0
+        ambiguous = out / "completion-01-ambiguous.png"
+        self.capture_widget_png(ambiguous)
+        picture = Picture(ambiguous)
+        assert any(pixel[:3] == (60, 42, 73) for pixel in picture.region(0, 0, picture.width, picture.height)), (
+            "The suggestion menu selection color must be visible in the actual GTK render")
+        done = self.state["progressDone"]
+        yield from self.chord("Tab")
+        assert self.state["progressDone"] == done and self.state["errors"] == 1
+        assert self.state["code"]["wrongCompletion"]["text"] == "clear" and view.wrong_completion
+        assert "Backspace" in self.typing_detail.get_label()
+        self.capture_widget_png(out / "completion-02-wrong.png")
+        proof = out / "viewport-completion-wrong.png"
+        self.capture_widget_png(proof, view)
+        picture = Picture(proof)
+        x, cell, top, bottom = self.viewport_cells()
+        red = tuple(bytes.fromhex("ff8ba6"))
+        for column in range(start, start + len("clear")):
+            left = x + column * cell
+            assert any(pixel[:3] == red for pixel in picture.region(left, top, left + cell, bottom)), column
+        for remaining in ("clea", "cle", "cl", None):
+            yield from self.chord("Backspace")
+            wrong = self.state["code"]["wrongCompletion"]
+            assert (wrong["text"] if wrong else None) == remaining
+        assert self.state["progressDone"] == done and not view.wrong_completion
+        yield from self.chord("O")
+        yield from self.chord("U")
+        state = self.state["code"]
+        assert [item["name"] for item in state["suggestions"]] == ["count"]
+        self.capture_widget_png(out / "completion-03-prefix.png")
+        pending = self.state["progressDone"]
+        key = self.chord("Tab")
+        for _ in range(40):
+            if view.completion_tick_id:
+                break
+            try:
+                next(key)
+            except StopIteration:
+                break
+            yield
+        assert view.completion_tick_id and view.completion_span[:2] == (start + 3, start + 5)
+        assert self.state["progressDone"] == pending + 2 and self.state["errors"] == 1
+        yield
+        self.capture_widget_png(out / "completion-04-insertion.png")
+        yield from key
+        for _ in range(30):
+            if not view.completion_tick_id:
+                break
+            yield
+        assert not view.completion_tick_id and not view.completion_span
+        self.capture_widget_png(out / "completion-05-completed.png")
+        accepted = self.state["code"]
+        assert accepted["rows"][0][accepted["column"]] == "("
+        yield from self.chord(self.expected())
+        for _ in range(24):
+            if self.state["code"]["rightExit"]:
+                break
+            yield from self.chord(self.expected())
+        assert self.state["code"]["rightExit"]
+        self.capture_widget_png(out / "completion-06-pair.png")
+        column = self.state["code"]["column"]
+        yield from self.chord("Right")
+        assert self.state["code"]["column"] == column + 1 and self.state["errors"] == 1
+        yield from self.chord("F10")
+        yield from self.chord("Esc")
 
     def start_card_for_text(self):
         assert self.practice_language_buttons["EN"].grab_focus()

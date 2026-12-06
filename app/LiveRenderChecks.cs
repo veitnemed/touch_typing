@@ -46,6 +46,12 @@ namespace TouchTypingStudio
 
         private static Data CodePracticeFrame(int line, int column, string[] rows, params int[] closing)
         {
+            return CodePracticeFrame(line, column, rows, null, closing);
+        }
+
+        private static Data CodePracticeFrame(int line, int column, string[] rows,
+            Dictionary<string, object> extra, int[] closing)
+        {
             object[] colors = rows.Select(row =>
             {
                 string text = row.TrimStart();
@@ -56,10 +62,13 @@ namespace TouchTypingStudio
                     { "start", start }, { "end", start + word.Length }, { "kind", "keyword" }
                 } };
             }).ToArray();
-            return new Data(new Dictionary<string, object> {
+            var frame = new Dictionary<string, object> {
                 { "line", line }, { "column", column }, { "rows", rows.Cast<object>().ToArray() },
                 { "highlights", colors }, { "assisted", true }, { "closing", closing.Cast<object>().ToArray() }
-            });
+            };
+            if (extra != null)
+                foreach (var field in extra) frame.Add(field.Key, field.Value);
+            return new Data(frame);
         }
 
         private static void CheckCodePracticeViewport(string directory)
@@ -132,6 +141,45 @@ namespace TouchTypingStudio
             var consumed = DrawView(directory, "code-practice-consumed-closer", pairTape, size, 96);
             if (!SystemParameters.HighContrast && MatchingPixels(consumed, 32, 55, 47) != 0)
                 throw new InvalidOperationException("The autocomplete highlight must clear when the caret passes the closer.");
+            CheckWordSuggestions(directory, start);
+        }
+
+        private static void CheckWordSuggestions(string directory, SolidColorBrush accent)
+        {
+            var tape = new CodePracticeTape();
+            var rows = new[] { "total = values.count(2)", "print(total)", "print(values)", "return total" };
+            var before = CodePracticeFrame(0, 16, rows, new Dictionary<string, object> {
+                { "suggestions", new[] { "clear", "copy", "count" }.Select(name => (object)new Dictionary<string, object> {
+                    { "name", name }, { "kind", "method" }
+                }).ToArray() },
+                { "suggestionIndex", 2 }, { "suggestionPrefix", "c" }
+            }, new int[0]);
+            var accepted = CodePracticeFrame(0, 20, rows, new Dictionary<string, object> {
+                { "completion", new Dictionary<string, object> { { "id", 1 }, { "start", 16 }, { "length", 4 } } }
+            }, new int[0]);
+            var rejected = CodePracticeFrame(0, 16, rows, new Dictionary<string, object> {
+                { "wrongCompletion", new Dictionary<string, object> { { "start", 15 }, { "end", 20 }, { "text", "clear" } } },
+                { "cursorColumn", 20 }
+            }, new int[0]);
+            var size = new Size(740, 224);
+            tape.Update(before, false, false, false, 0, false, false, accent, true);
+            var popup = DrawView(directory, "code-word-suggestions", tape, size, 96);
+            if (!System.Windows.Automation.AutomationProperties.GetItemStatus(tape).Contains("Выбрано: count") ||
+                !SystemParameters.HighContrast && MatchingPixels(popup, 53, 40, 65) < 70)
+                throw new InvalidOperationException("The caret popup must display contextual suggestions and mark the active choice.");
+            tape.Update(accepted, false, false, false, 0, false, false, accent, true);
+            if (!tape.IsWordRevealActive || tape.IsPairRevealActive || tape.IsTransitionActive)
+                throw new InvalidOperationException("An accepted completion needs a brief independent highlight.");
+            DrawView(directory, "code-word-accepted", tape, size, 96);
+            tape.Update(accepted, false, false, false, 0, false, false, accent);
+            tape.Update(accepted, false, false, false, 0, false, false, accent, true);
+            if (tape.IsWordRevealActive)
+                throw new InvalidOperationException("Polling or resuming must not replay the same completion.");
+            tape.Update(rejected, true, false, false, 0, false, false, accent, true);
+            var wrong = DrawView(directory, "code-word-correction", tape, size, 96);
+            if (!System.Windows.Automation.AutomationProperties.GetName(tape).Contains("Backspace") ||
+                !SystemParameters.HighContrast && MatchingPixels(wrong, 64, 32, 45) < 500)
+                throw new InvalidOperationException("A wrong suggestion must color the entire replacement and cue Backspace.");
         }
 
         private static void CheckLightAppearance(PracticeEngineClient engine, string directory)
@@ -663,11 +711,17 @@ namespace TouchTypingStudio
             }
         }
 
-        internal static int Run(string executable, string directory)
+        internal static int Run(string executable, string directory, bool codeCompletionOnly = false)
         {
             Directory.CreateDirectory(directory);
             try
             {
+                if (codeCompletionOnly)
+                {
+                    CheckWordSuggestions(directory, CodePracticeTape.ProgressAccent(0));
+                    File.WriteAllText(Path.Combine(directory, "result.txt"), "PASS WPF code suggestions, insertion highlight and wrong replacement.");
+                    return 0;
+                }
                 CheckEditorNewlineSelection(directory);
                 CheckEditorDpiRenders(directory);
                 CheckCodePracticeViewport(directory);

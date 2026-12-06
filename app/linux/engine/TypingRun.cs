@@ -151,12 +151,12 @@ internal sealed partial class TypingRun
 
     internal TypingRun(string mode, int level, int requestedRound, int seconds, StudioProfile profile, Random random,
         int cycles = 1, bool infinite = false, string layout = "EN", bool examMode = false, Func<int> errorPauseSeconds = null,
-        bool trueType = false, Func<double> examClock = null)
+        bool trueType = false, Func<double> examClock = null, string codeLibrary = null)
     {
         tag = mode;
         exam = TypingExams.Find(mode);
         this.trueType = trueType && !examMode && exam == null && mode != CodeAssist.Mode;
-        if (mode == CodeAssist.Mode && !examMode) codeAssist = new();
+        if (mode == CodeAssist.Mode && !examMode) codeAssist = new(codeLibrary ?? profile.TypingCodeLibrary);
         if (!this.trueType && !examMode && exam == null && errorPauseSeconds != null)
             errorPause = new TypingErrorPause(errorPauseSeconds);
         if (examMode || exam != null)
@@ -238,8 +238,9 @@ internal sealed partial class TypingRun
             case CodeAssist.Mode:
                 title = mode == CodeAssist.Mode ? CodeAssist.Title : "Python · примеры кода";
                 source = codeAssist == null ? "Разные программы на Python по уровню сложности" :
-                    "Парные символы, автоматический отступ и переход через закрывающую скобку";
-                material = PythonTypingMaterial.General(level);
+                    "Tab принимает подсказку, ↑ и ↓ меняют выбор, → выводит за вставленную скобку.";
+                material = codeAssist == null ? PythonTypingMaterial.General(level) :
+                    PythonTypingMaterial.Assisted(level, codeAssist.Library);
                 rotateLaunch = true;
                 break;
             case PythonTypingMaterial.MixedMode:
@@ -309,7 +310,8 @@ internal sealed partial class TypingRun
         else
         {
             int firstBlock = rotateLaunch && ReferenceEquals(random, Random.Shared)
-                ? PracticeSetRotation.Next("typing/" + mode + "/" + level, material.Length, random, wholeRotation: wholeRotation)
+                ? PracticeSetRotation.Next("typing/" + mode + "/" + level + (codeAssist == null ? "" : "/" + codeAssist.Library),
+                    material.Length, random, wholeRotation: wholeRotation)
                 : -1;
             var generator = new ContinuousTyping(random, kind, level, profile.Training.Goal, snippets,
                 authored: lesson != null, orderedRound: fixedRounds && infinite ? variant : -1,
@@ -356,9 +358,10 @@ internal sealed partial class TypingRun
         if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return;
         if (codeAssist != null && character == '\b')
         {
-            CodeEdit("Backspace");
+            CodeEdit("Backspace", layout);
             return;
         }
+        if (codeAssist?.WrongCompletion != null) return;
         bool code = CodeAssist.IsCode(tag);
         if (code && trueType && character == '\b' && Attempt.PendingInput.Length == 0 &&
             Attempt.Position == CodeAssist.LineStart(Attempt.Target, Attempt.Position)) return;
@@ -371,16 +374,16 @@ internal sealed partial class TypingRun
             Attempt.ClearOpeningInput();
             if (character == '\b') { LastCorrect = true; return; }
         }
-        int skip = codeAssist?.SkipFor(Attempt.Target, Attempt.Position, character) ?? 0;
         bool switchRequired = NeedsLayoutSwitch(layout, character);
         if (errorPause?.Pending == true)
         {
-            if (!errorPause.Accept((skip > 0 || Attempt.Accepts(character)) && !switchRequired)) return;
+            if (!errorPause.Accept(Attempt.Accepts(character) && !switchRequired)) return;
             if (!waitingForInput) Attempt.Start();
         }
+        if (character == '\t' && TryCompleteCode()) return;
         // A composed glyph can match the target even on the other layout.
         // Require a native switch for this exercise. Spaces work on either layout.
-        if ((skip > 0 || character == Attempt.Expected) && switchRequired)
+        if (character == Attempt.Expected && switchRequired)
         {
             LastCorrect = false;
             return;
@@ -389,12 +392,6 @@ internal sealed partial class TypingRun
         {
             waitingForInput = false;
             Attempt.Start();
-        }
-        if (skip > 0)
-        {
-            int position = Attempt.Position;
-            codeAssist.Pass(position - CodeAssist.LineStart(Attempt.Target, position), skip);
-            AcceptAutomatic(skip);
         }
         var measuredAttempt = Attempt;
         int oldPosition = measuredAttempt.Position, oldCursor = measuredAttempt.Cursor, oldErrors = measuredAttempt.Errors;
@@ -443,11 +440,34 @@ internal sealed partial class TypingRun
             int indent = codeAssist.EnterLine(prior, line);
             if (indent > 0) AcceptAutomatic(indent);
         }
+        else if (ReferenceEquals(previous, Attempt)) codeAssist.AddPair(previous.Target, position);
+    }
+
+    private bool TryCompleteCode()
+    {
+        if (codeAssist == null || waitingForInput) return false;
+        var attempt = Attempt;
+        int position = attempt.Position;
+        if (codeAssist.Suggestions(attempt.Target, position) is not { } suggestions) return false;
+        string selected = suggestions.Items[codeAssist.Selection].Name;
+        int lineStart = CodeAssist.LineStart(attempt.Target, position);
+        if (attempt.Target.AsSpan(suggestions.Start, suggestions.End - suggestions.Start).SequenceEqual(selected))
+        {
+            int count = suggestions.End - position;
+            codeAssist.FlashCompletion(position - lineStart, count);
+            AcceptAutomatic(count);
+        }
         else
         {
-            codeAssist.Pass(position - CodeAssist.LineStart(previous.Target, position));
-            if (ReferenceEquals(previous, Attempt)) codeAssist.AddPair(previous.Target, position);
+            // A whole wrong completion is one input error. Keep it visible for
+            // editing without committing any of its suffix to the lesson.
+            if (classic != null) classic.Enter('\t', PreferredLayout);
+            else continuous.Enter('\t');
+            latency.RecordError(attempt, position);
+            codeAssist.RejectCompletion(suggestions.Start - lineStart, suggestions.End - lineStart, selected);
+            LastCorrect = false;
         }
+        return true;
     }
 
     private void AcceptAutomatic(int count)
@@ -459,23 +479,45 @@ internal sealed partial class TypingRun
         LastCorrect = true;
     }
 
-    internal void CodeEdit(string key)
+    internal void CodeEdit(string key, string layout)
     {
-        if (codeAssist == null || saved || paused || Finished || errorPause?.Pending == true) return;
+        if (codeAssist == null || saved || paused || Finished) return;
+        var attempt = Attempt;
+        int column = attempt.Position - CodeAssist.LineStart(attempt.Target, attempt.Position);
+        bool right = key == "Right" && codeAssist.Dedent == 0 && codeAssist.CanSkip(column);
+        if (errorPause?.Pending == true)
+        {
+            if (!errorPause.Accept(right)) return;
+            attempt.Start();
+        }
+        if (codeAssist.WrongCompletion != null)
+        {
+            if (key != "Backspace") return;
+            if (!codeAssist.RemoveWrongCompletionCharacter(column))
+            {
+                LastCorrect = codeAssist.WrongCompletion == null;
+                return;
+            }
+        }
+        if (key is "Up" or "Down")
+        {
+            codeAssist.SelectSuggestion(attempt.Target, attempt.Position, key == "Up" ? -1 : 1);
+            return;
+        }
+        if (key == "Tab")
+        {
+            Enter("\t", layout);
+            return;
+        }
         bool dedent = key is "Backspace" or "Dedent";
         if (dedent && codeAssist.RemoveIndent())
         {
             LastCorrect = true;
             return;
         }
-        var attempt = Attempt;
-        int column = attempt.Position - CodeAssist.LineStart(attempt.Target, attempt.Position);
-        if (key == "Right" && codeAssist.Dedent == 0 && codeAssist.CanSkip(column))
-        {
-            codeAssist.Pass(column);
+        if (right)
             AcceptAutomatic(1);
-        }
-        else if (dedent && column > 0)
+        else if (dedent && column > 0 && attempt.Running)
         {
             if (key == "Dedent" && attempt.Target.AsSpan(attempt.Position - column, column).IndexOfAnyExcept(' ') >= 0)
                 return;
@@ -624,7 +666,7 @@ internal sealed partial class TypingRun
             priorCodeLines = classic.CompletedAttempts.Sum(item => CodeTypingView.CountLines(item.Target));
             if (tag == CodeAssist.Mode)
             {
-                codeAssist = new();
+                codeAssist = new(d.CodeAssist?.Library);
                 int start = CodeAssist.LineStart(Attempt.Target, Attempt.Position);
                 codeAssist.Restore(d.CodeAssist, CodeTypingView.Row(Attempt.Target, start), Attempt.Position - start);
             }
@@ -686,16 +728,15 @@ internal sealed partial class TypingRun
         UpdateTimeline(score);
         var target = Attempt.Target;
         int position = Attempt.Position;
-        int recommended = codeAssist?.RecommendedAdvance(target, position) ?? 0;
-        char next = recommended > 0 ? target[position + recommended] :
-            waitingForInput ? target[position] : Attempt.Expected;
+        char next = waitingForInput ? target[position] : Attempt.Expected;
         Layout requested = CodeText.Language(next);
         if (requested == Layout.Neutral)
             requested = PreferredLayout;
         if (requested == Layout.Neutral || kind == ContinuousKind.Custom && lesson == null && exam == null)
             requested = CodeText.Language(next) == Layout.Neutral
                 ? (layout == "RU" ? Layout.Russian : Layout.English) : CodeText.Language(next);
-        var hint = TypingKeyboard.Hint(!waitingForInput && Attempt.CorrectionRequired ? CodeText.Erase : next, requested);
+        bool correcting = !waitingForInput && (Attempt.CorrectionRequired || codeAssist?.WrongCompletion != null);
+        var hint = TypingKeyboard.Hint(correcting ? CodeText.Erase : next, requested);
         var guide = !IsExam || examBudget?.Revealed == true ? hint : null;
         // At the first keystroke only a few clock ticks have elapsed.
         // Wait for a measurable interval before projecting a live rate.
@@ -709,7 +750,7 @@ internal sealed partial class TypingRun
             before = (classic?.Prefix ?? continuous?.Prefix ?? "") + target[..position], after = target[Attempt.Cursor..],
             code = CodeAssist.IsCode(tag)
                 ? CodeTypingView.Frame(Attempt, priorCodeLines, classic?.Upcoming() ?? continuous.UpcomingCode,
-                    codeAssist, recommended, GitTypingMaterial.IsMode(tag)) : null,
+                    codeAssist, GitTypingMaterial.IsMode(tag)) : null,
             trueType, trueTypeInput = Attempt.PendingInput, trueTypeTarget = target[position..Attempt.Cursor],
             trueTypeBlocked = !waitingForInput && Attempt.CorrectionRequired,
             isExam = IsExam, examMode = IsExam, bilingual = IsBilingual, requiredAccuracy = TimedExam ? 0 : exam?.RequiredAccuracy ?? 0,
@@ -729,7 +770,7 @@ internal sealed partial class TypingRun
             fragmentProgress = classic == null ? 0 : (double)classic.Count / classic.Total,
             expected = CodeText.Display(next),
             wantedLayout = hint == null ? layout : CodeText.LanguageName(hint.Layout),
-            wrongLayout = (waitingForInput || !Attempt.CorrectionRequired) && NeedsLayoutSwitch(layout, next),
+            wrongLayout = !correcting && NeedsLayoutSwitch(layout, next),
             key = guide == null ? "" : ShortcutCatalog.KeyName(guide.Cap),
             modifier = guide == null || guide.Modifier == LinuxKey.None ? "" : guide.Modifier == LinuxKey.LeftShift ? "LShift" : "RShift",
             finger = guide?.Cap.Finger, written = Attempt.HasRepairs ? Attempt.Written : "",

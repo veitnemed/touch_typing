@@ -3707,6 +3707,9 @@ class Studio(Gtk.Application):
             return True
         if self.workout == "typing" and repeat and (keycode in self.typing_recovery_keys or self.paused and key == "Space"):
             return True
+        if (self.workout == "typing" and repeat and not self.paused and
+                key in ("Tab", "Right") and (self.state.get("code") or {}).get("assisted")):
+            return True
         if repeat and key == "Esc" and (self.workout or self.lab and self.lab.active):
             return True
         character = chr(value) if (value := Gdk.keyval_to_unicode(keyval)) else ""
@@ -3872,7 +3875,7 @@ class Studio(Gtk.Application):
                 if not (modified & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
                                     Gdk.ModifierType.SUPER_MASK)):
                     edit = ("Dedent" if key == "Tab" and modified & Gdk.ModifierType.SHIFT_MASK else
-                            key if key in ("Right", "Backspace") and not modified else None)
+                            key if key in ("Right", "Backspace", "Up", "Down") and not modified else None)
                     if code.get("assisted") and edit:
                         state = self.call("typing-code-edit", key=edit, layout=self.layout)
                         if state is not None:
@@ -4514,7 +4517,11 @@ class Studio(Gtk.Application):
             footer.set_valign(Gtk.Align.END)
             face.append(footer)
             control.set_child(face)
-            if mode != "CodeAssist":
+            if mode == "CodeAssist":
+                self.code_library_selector = self.make_code_library_selector()
+                tile.add_overlay(self.code_library_selector)
+                footer.set_margin_end(148)
+            else:
                 chip = button("True Type", lambda m=mode: self.start_typing_card(None, m, true_type=True),
                               "true-type-choice")
                 chip.set_halign(Gtk.Align.END)
@@ -4552,6 +4559,32 @@ class Studio(Gtk.Application):
             control.connect("clicked", self.start_typing_card, mode)
             grid.attach(tile, i % columns, i // columns, 1, 1)
         return grid
+
+    def make_code_library_selector(self):
+        banks = ("python", "numpy", "matplotlib")
+        picker = bind_name(dropdown(["Python", "NumPy", "Matplotlib"]), "Библиотеки для подсказок кода")
+        picker.add_css_class("code-library-choice")
+        picker.set_halign(Gtk.Align.END)
+        picker.set_valign(Gtk.Align.END)
+        picker.set_tooltip_text("Выбрать библиотеку для следующего упражнения с автодополнением")
+
+        def saved_index():
+            saved = self.library.get("typingCodeLibrary", "python")
+            return banks.index(saved) if saved in banks else 0
+
+        def save(control, _param):
+            selection = control.get_selected()
+            if selection >= len(banks) or selection == saved_index():
+                return
+            updated = self.call("settings", typingCodeLibrary=banks[selection])
+            if updated and not self.engine.storage_error:
+                self.library = updated
+            else:
+                control.set_selected(saved_index())
+
+        picker.set_selected(saved_index())
+        picker.connect("notify::selected", save)
+        return picker
 
     def open_stamina_lesson(self, link):
         def launched(_, result):
@@ -4743,6 +4776,7 @@ class Studio(Gtk.Application):
                        layout=self.layout, examMode=exam_mode, trueType=true_type)
         options.update(replay or {})
         if mode == "CodeAssist":
+            options.setdefault("codeLibrary", self.library.get("typingCodeLibrary", "python"))
             options.update(examMode=False, trueType=False)
         self.release_system_typing_capture()
         state = self.call("typing-start", **options)
@@ -4825,7 +4859,7 @@ class Studio(Gtk.Application):
         self.typing_hero.remove_css_class("exam-theme")
         if state.get("isExam"):
             self.typing_hero.add_css_class("exam-theme")
-        elif self.typing_section == "free":
+        elif self.typing_section == "free" and not state.get("isReview"):
             self.typing_hero.add_css_class("practice-theme")
         self.guide.set_visible(True)
         self.guide.set_functions(bool(state.get("typedActions")))
@@ -4874,7 +4908,11 @@ class Studio(Gtk.Application):
         elif code is not None:
             code_title = state["title"] + ("  ·  True Type" if state.get("trueType") else "")
             self.typing_tag.set_label(("Экзамен  /  " if exam else "") + code_title)
-            self.typing_tag.set_tooltip_text("Автоматический отступ и парные символы" if code["assisted"] else heading)
+            bank = {"numpy": "NumPy", "matplotlib": "Matplotlib"}.get(code.get("library"))
+            if bank:
+                self.typing_tag.set_label(self.typing_tag.get_label() + "  ·  " + bank)
+            self.typing_tag.set_tooltip_text("Подсказки по имени, автоматические отступы и парные символы"
+                                            if code["assisted"] else heading)
         else:
             self.typing_tag.set_label(("Экзамен  /  " if exam else "Печать  /  ") +
                                       (heading if bilingual else language + "  /  " + heading))
@@ -4933,7 +4971,8 @@ class Studio(Gtk.Application):
             self.code_view.update(code, accent=accent, correct=state["correct"] or bool(state.get("trueType")),
                                   typed_tail=typed_tail, target_tail=target_tail, transition=line_enter,
                                   moving=not self.paused and self.code_splash_toggle.get_active(),
-                                  pair_motion=not self.paused and self.library.get("typingVisualEffects", True))
+                                  pair_motion=not self.paused and self.library.get("typingVisualEffects", True),
+                                  active=not self.paused)
         else:
             phase = arcade_phase(fraction)
             if self.typing_text.phase != phase:
@@ -4999,10 +5038,12 @@ class Studio(Gtk.Application):
             accuracy = f'Точность {state["accuracyLabel"]} · цель {target_accuracy}%' if target_accuracy else ""
             progress = self.exam_progress(state)
             detail = " · ".join(part for part in (task, hint or detail, accuracy, progress) if part)
-        if code and code.get("dedent") and not switch:
+        if code and code.get("wrongCompletion"):
+            detail = "Исправьте вставленное слово клавишей Backspace"
+        elif code and code.get("dedent") and not switch:
             detail = "Начните строку, чтобы принять отступ"
-        elif code and code["column"] in code.get("closing", ()) and not switch:
-            detail = "Закрывающий символ уже вставлен · продолжайте набор"
+        elif code and code.get("rightExit", code["column"] in code.get("closing", ())) and not switch:
+            detail = "Закрывающий символ уже вставлен · нажмите → или сам символ"
         elif code and code.get("help") and not switch and not exam:
             detail = code["help"]
         if state.get("trueTypeBlocked"):

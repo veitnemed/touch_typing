@@ -868,6 +868,8 @@ class CodePracticeView(Gtk.Widget):
     ROW_COUNT = 4
     MOTION_US = 490_000
     PAIR_MOTION_US = 390_000
+    COMPLETION_MOTION_US = 150_000
+    SUGGESTION_LIMIT = 4
     PAIRED_TINT = "#b1ece2"
     PENDING = "#887d92"
     SYNTAX = {"comment": "#c0adca", "string": "#bfdbca", "number": "#e7b5a2",
@@ -898,6 +900,13 @@ class CodePracticeView(Gtk.Widget):
         self.particles = ()
         self.pair_tick_id = 0
         self.pair_trails = ()
+        self.suggestions = ()
+        self.suggestion_index = 0
+        self.suggestion_prefix = ""
+        self.wrong_completion = None
+        self.completion_id = None
+        self.completion_span = None
+        self.completion_tick_id = 0
 
     def do_measure(self, orientation, _for_size):
         return (280, 1040, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (195, 295, -1, -1)
@@ -913,6 +922,7 @@ class CodePracticeView(Gtk.Widget):
 
     def reset(self):
         self.line = None
+        self.completion_id = None
         self.settle()
 
     def settle(self):
@@ -923,7 +933,15 @@ class CodePracticeView(Gtk.Widget):
         self.slide = 0
         self.elapsed = 1
         self.clear_pair_trails()
+        self.clear_completion_flash()
         self.queue_draw()
+
+    def clear_completion_flash(self):
+        if self.completion_tick_id:
+            self.remove_tick_callback(self.completion_tick_id)
+            self.completion_tick_id = 0
+            self.queue_draw()
+        self.completion_span = None
 
     def clear_pair_trails(self):
         if self.pair_tick_id:
@@ -932,17 +950,34 @@ class CodePracticeView(Gtk.Widget):
         self.pair_trails = ()
 
     def update(self, code, *, accent, correct, typed_tail="", target_tail="", transition=False,
-               moving=True, pair_motion=True):
+               moving=True, pair_motion=True, active=True):
         line = code["line"]
         rows = tuple(code["rows"][:self.ROW_COUNT])
         column = code["column"]
         highlights = tuple(tuple((span["start"], span["end"], span["kind"]) for span in row)
                            for row in code.get("highlights", ()))
+        suggestions = tuple((option["name"], option["kind"]) for option in code.get("suggestions", ())) if active else ()
+        wrong = code.get("wrongCompletion")
+        if not pair_motion:
+            self.clear_completion_flash()
+        elif self.completion_span and (wrong or column < self.completion_span[1]):
+            self.clear_completion_flash()
         values = (line, rows, column, code.get("cursorLine", 0), code.get("cursorColumn", column),
                   tuple(code.get("closing", ())), highlights, code.get("indent", 0), code.get("dedent", 0), accent, correct,
-                  self.wrong_positions(typed_tail, target_tail))
+                  self.wrong_positions(typed_tail, target_tail), suggestions,
+                  code.get("suggestionIndex", 0), code.get("suggestionPrefix", ""), wrong)
         current = (self.line, self.rows, self.column, self.cursor_row, self.cursor_column,
-                   self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors)
+                   self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors,
+                   self.suggestions, self.suggestion_index, self.suggestion_prefix, self.wrong_completion)
+        if completion := code.get("completion"):
+            if completion["id"] != self.completion_id:
+                self.completion_id = completion["id"]
+                if pair_motion and line == self.line and self.get_mapped():
+                    self.clear_completion_flash()
+                    start = completion["start"]
+                    self.completion_span = (start, start + completion["length"], GLib.get_monotonic_time())
+                    self.completion_tick_id = self.add_tick_callback(self.animate_completion)
+                    self.queue_draw()
         if not moving and self.tick_id:
             self.remove_tick_callback(self.tick_id)
             self.tick_id = 0
@@ -980,13 +1015,20 @@ class CodePracticeView(Gtk.Widget):
         elif line != self.line:
             self.settle()
         (self.line, self.rows, self.column, self.cursor_row, self.cursor_column,
-         self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors) = values
+         self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors,
+         self.suggestions, self.suggestion_index, self.suggestion_prefix, self.wrong_completion) = values
         current_row = rows[self.cursor_row] if self.cursor_row < len(rows) else ""
         next_key = current_row[self.cursor_column:self.cursor_column + 1]
         cue = {" ": "Пробел", "\t": "Tab", "": "Enter"}.get(next_key, next_key)
+        if wrong:
+            status = f"Вставлено «{wrong['text']}». Исправьте клавишей Backspace."
+        elif suggestions:
+            selected = suggestions[self.suggestion_index][0]
+            status = f"Подсказки. Выбрано «{selected}». Tab — вставить. Стрелки вверх и вниз — выбрать."
+        else:
+            status = f"Следующая клавиша — {cue}."
         self.update_property([Gtk.AccessibleProperty.LABEL],
-                             [f"Практика кода. Строка {line + self.cursor_row + 1}. Следующая клавиша — {cue}.\n"
-                              + "\n".join(rows)])
+                             [f"Практика кода. Строка {line + self.cursor_row + 1}. {status}\n" + "\n".join(rows)])
         self.queue_draw()
 
     @staticmethod
@@ -1026,6 +1068,14 @@ class CodePracticeView(Gtk.Widget):
             return GLib.SOURCE_REMOVE
         return GLib.SOURCE_CONTINUE
 
+    def animate_completion(self, _widget, _clock):
+        self.queue_draw()
+        if GLib.get_monotonic_time() - self.completion_span[2] >= self.COMPLETION_MOTION_US:
+            self.completion_span = None
+            self.completion_tick_id = 0
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
     def draw_pair_arcs(self, snapshot, source, start, cell, y, row_height):
         now = GLib.get_monotonic_time()
         tint = rgba(self.PAIRED_TINT)
@@ -1053,6 +1103,58 @@ class CodePracticeView(Gtk.Widget):
             snapshot.append_texture(halo(self.PAIRED_TINT), head)
             snapshot.pop()
 
+    def draw_suggestions(self, snapshot, draw_layout, caret_x, row_y, row_height, width, height):
+        prefix = self.suggestion_prefix
+        font = Pango.FontDescription.from_string("DejaVu Sans Mono 11")
+        first = max(0, self.suggestion_index - self.SUGGESTION_LIMIT + 1)
+        options = self.suggestions[first:first + self.SUGGESTION_LIMIT]
+
+        def label(value):
+            layout = self.create_pango_layout(value)
+            layout.set_font_description(font)
+            return layout
+
+        items = [label(name) for name, _ in options]
+        menu_width = min(width - 16, max(174, max(item.get_pixel_size()[0] for item in items) + 71))
+        stride = max(24, items[0].get_pixel_size()[1] + 8)
+        menu_height = stride * len(items) + 8
+        x = max(8, min(caret_x, width - menu_width - 8))
+        y = row_y + row_height - 2
+        if y + menu_height > height - 4:
+            y = max(4, row_y - menu_height + 2)
+        bounds = Graphene.Rect().init(x, y, menu_width, menu_height)
+        clip = Gsk.RoundedRect()
+        clip.init_from_rect(bounds, 6)
+        snapshot.push_rounded_clip(clip)
+        pixel_rect(snapshot, rgba("#211827"), x, y, menu_width, menu_height)
+        snapshot.append_border(clip, [1.] * 4, [rgba("#594267")] * 4)
+        for i, (item, (name, kind)) in enumerate(zip(items, options)):
+            top = y + 4 + i * stride
+            selected = i + first == self.suggestion_index
+            if selected:
+                pixel_rect(snapshot, rgba("#3c2a49"), x + 4, top, menu_width - 8, stride)
+            glyph = {"method": "ƒ", "function": "ƒ", "class": "◇", "module": "□",
+                     "property": "·", "attribute": "·"}.get(kind, "·")
+            icon = label(glyph)
+            draw_layout(icon, x + 11, top + (stride - icon.get_pixel_size()[1]) / 2, self.accent)
+            item.set_width(int(max(50, menu_width - (79 if selected else 36)) * Pango.SCALE))
+            item.set_ellipsize(Pango.EllipsizeMode.END)
+            if prefix and name.startswith(prefix):
+                highlight = Pango.attr_weight_new(Pango.Weight.BOLD)
+                highlight.start_index, highlight.end_index = 0, len(prefix.encode("utf-8"))
+                attrs = Pango.AttrList()
+                attrs.insert(highlight)
+                item.set_attributes(attrs)
+            draw_layout(item, x + 28, top + (stride - item.get_pixel_size()[1]) / 2,
+                        "#faf3fb" if selected else "#c1b2c8")
+            if selected:
+                tab = label("Tab")
+                tw, th = tab.get_pixel_size()
+                cap_x, cap_y = x + menu_width - tw - 18, top + (stride - th) / 2
+                pixel_rect(snapshot, rgba("#513a61"), cap_x - 5, cap_y - 1, tw + 10, th + 2)
+                draw_layout(tab, cap_x, cap_y, "#f5e8fb")
+        snapshot.pop()
+
     def do_snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
         if width <= 0 or height <= 0:
@@ -1068,7 +1170,14 @@ class CodePracticeView(Gtk.Widget):
         cell = sample.get_pixel_size()[0]
         gutter = cell * max(3, len(str((self.line or 0) + self.ROW_COUNT)) + 1)
         start = pad + gutter
+        def visible_source(source):
+            if wrong := self.wrong_completion:
+                return source[:wrong["start"]] + wrong["text"] + source[wrong["end"]:]
+            return source
+
         active = self.rows[self.cursor_row] if self.cursor_row < len(self.rows) else ""
+        if self.cursor_row == 0:
+            active = visible_source(active)
         caret_cell = len(active[:self.cursor_column].expandtabs(4))
         offset = max(0, caret_cell * cell - (width - start - pad - 4 * cell))
 
@@ -1082,6 +1191,12 @@ class CodePracticeView(Gtk.Widget):
             snapshot.restore()
 
         def paint_row(source, index, y, hovered=False, completed=False):
+            wrong = self.wrong_completion if index == 0 and not completed else None
+            closing = self.closing if index == 0 and not completed else ()
+            if wrong:
+                source = visible_source(source)
+                shift = len(wrong["text"]) - (wrong["end"] - wrong["start"])
+                closing = tuple(position + shift if position >= wrong["end"] else position for position in closing)
             shown = source.expandtabs(4)
             attrs = Pango.AttrList()
 
@@ -1104,10 +1219,12 @@ class CodePracticeView(Gtk.Widget):
                 ink = self.accent if kind == "keyword" else self.SYNTAX.get(kind)
                 if ink:
                     attr(start_cell, end_cell if completed else min(typed, end_cell), ink)
-            if index == 0 and not completed:
-                for position in self.closing:
-                    edge = len(source[:position].expandtabs(4))
-                    attr(edge, edge + 1, self.PAIRED_TINT)
+            for position in closing:
+                edge = len(source[:position].expandtabs(4))
+                attr(edge, edge + 1, self.PAIRED_TINT)
+            if wrong:
+                left = len(source[:wrong["start"]].expandtabs(4))
+                attr(left, left + len(wrong["text"]), "#ff8ba6")
             if not completed:
                 for row_index, column in self.errors:
                     if row_index == index:
@@ -1124,11 +1241,19 @@ class CodePracticeView(Gtk.Widget):
             for indent in range(4, spaces + 1, 4):
                 ink = "#655171" if index == 0 and indent <= self.indent else "#372d3e"
                 pixel_rect(snapshot, rgba(ink), start + (indent - .5) * cell - offset, y + 3, 1, row_height - 6)
-            if index == 0 and not completed:
-                for position in self.closing:
-                    x = start - offset + len(source[:position].expandtabs(4)) * cell
-                    pixel_rect(snapshot, rgba("#20372f"), x + 1, vertical + 1, cell - 2, layout.get_pixel_size()[1] - 2)
-                    pixel_rect(snapshot, rgba("#599e8e"), x + 2, vertical + layout.get_pixel_size()[1] - 1, cell - 4, 1)
+            for position in closing:
+                x = start - offset + len(source[:position].expandtabs(4)) * cell
+                pixel_rect(snapshot, rgba("#20372f"), x + 1, vertical + 1, cell - 2, layout.get_pixel_size()[1] - 2)
+                pixel_rect(snapshot, rgba("#599e8e"), x + 2, vertical + layout.get_pixel_size()[1] - 1, cell - 4, 1)
+            if index == 0 and not completed and self.completion_span:
+                first, end, began = self.completion_span
+                left = len(source[:first].expandtabs(4))
+                span = len(source[:end].expandtabs(4)) - left
+                opacity = max(0, 1 - (GLib.get_monotonic_time() - began) / self.COMPLETION_MOTION_US)
+                snapshot.push_opacity(opacity * .65)
+                pixel_rect(snapshot, rgba(self.accent), start - offset + left * cell, vertical + 1,
+                           span * cell, layout.get_pixel_size()[1] - 2)
+                snapshot.pop()
             draw_layout(layout, start - offset, vertical, "#f8f2f9" if completed else self.PENDING)
             if hovered:
                 x = start + caret_cell * cell - offset
@@ -1139,7 +1264,7 @@ class CodePracticeView(Gtk.Widget):
                 elif source[self.cursor_column] in (" ", "\t"):
                     pixel_rect(snapshot, rgba(self.accent), x + cell * .28, vertical + font.get_size() / Pango.SCALE,
                                cell * .44, 2)
-                pixel_rect(snapshot, rgba(self.accent if self.correct else "#ff8ba6"), x - 1, vertical + 2,
+                pixel_rect(snapshot, rgba(self.accent if self.correct and not wrong else "#ff8ba6"), x - 1, vertical + 2,
                            2, max(12, layout.get_pixel_size()[1] - 4))
             snapshot.pop()
             number = (self.line or 0) + index + 1
@@ -1193,6 +1318,9 @@ class CodePracticeView(Gtk.Widget):
                     pixel_rect(snapshot, rgba(shade), x + diameter * .42, y + diameter * .42, 2, 2)
             snapshot.pop()
             snapshot.pop()
+        if self.suggestions and not self.wrong_completion:
+            self.draw_suggestions(snapshot, draw_layout, start + caret_cell * cell - offset,
+                                  pad + (self.cursor_row + self.slide) * row_height, row_height, width, height)
         snapshot.pop()
 
 

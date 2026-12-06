@@ -70,6 +70,27 @@ internal static partial class LiveUiSmoke
         Invoke(launch);
     }
 
+    private static void CheckReviewCursorAndRail(string screenshot, int rgb)
+    {
+        CaptureReferenceFrame(screenshot);
+        var client = new CapturePoint();
+        if (!ClientToScreen(trainer, ref client)) throw new InvalidOperationException("Review viewport geometry is unavailable.");
+        using (var bitmap = new System.Drawing.Bitmap(Path.Combine(evidenceDirectory, screenshot + ".png")))
+            foreach (string id in new[] { "TypingTape", "TypingSessionBar" })
+            {
+                var area = Find(id).Current.BoundingRectangle;
+                bool found = false;
+                for (int y = Math.Max(0, (int)area.Top - client.Y); !found && y < Math.Min(bitmap.Height, area.Bottom - client.Y); y++)
+                    for (int x = Math.Max(0, (int)area.Left - client.X); x < Math.Min(bitmap.Width, area.Right - client.X); x++)
+                        if ((bitmap.GetPixel(x, y).ToArgb() & 0xFFFFFF) == rgb)
+                        {
+                            found = true;
+                            break;
+                        }
+                Check(found, id + " paints the shared recovery cursor and progress color");
+            }
+    }
+
     // Batch native scan codes from known practice material; observe every batch at
     // the real visible counter. If focus moves off the EXE, Send aborts immediately.
     private static void EnterReviewedText(string value, int startingAt, int endingAt, int total)
@@ -151,10 +172,14 @@ internal static partial class LiveUiSmoke
                 int modernTotal = int.Parse(Name("TypingCount").Split('/')[1]);
                 Check(modernTotal >= 150 && modernTotal <= 200, "current correction has a complete meaningful budget");
                 string source = ReviewProfile().SelectSingleNode("/StudioProfile/TypingReviews/TypingReviewTicket/SourceId").InnerText;
-                FollowCorrectionRibbon(0, 1, modernTotal);
+                bool checkSharedColor = version >= new Version(2, 7, 6);
+                int checkpoint = checkSharedColor ? 12 : 1;
+                FollowCorrectionRibbon(0, checkpoint, modernTotal);
+                if (checkSharedColor) CheckReviewCursorAndRail("review-wpf-synced-progress", 0x8DD9E0);
                 Send(Character(Name("TypingTape")[0] == '1' ? '2' : '1'));
+                if (checkSharedColor) CheckReviewCursorAndRail("review-wpf-synced-recovery", 0xFF91CE);
                 WaitForTypingRecovery();
-                FollowCorrectionRibbon(1, modernTotal, modernTotal);
+                FollowCorrectionRibbon(checkpoint, modernTotal, modernTotal);
                 Until(delegate { return Visible("PracticeResult") && Visible("TypingNextReview"); }, "correction completion offers the next round");
                 CaptureReferenceFrame("review-wpf-04-done");
                 Invoke("TypingNextReview");

@@ -381,7 +381,26 @@ namespace TouchTypingStudio
         {
             var tile = new Grid();
             tile.Children.Add(card);
-            if (option.Value == "CodeAssist") return tile;
+            if (option.Value == "CodeAssist")
+            {
+                var libraryChoice = Select("Библиотеки Python", CodeLibraries, library.S("typingCodeLibrary", "python"), 116);
+                libraryChoice.HorizontalAlignment = HorizontalAlignment.Right;
+                libraryChoice.VerticalAlignment = VerticalAlignment.Bottom;
+                libraryChoice.Margin = new Thickness(0, 0, 13, 11);
+                libraryChoice.ToolTip = "Библиотеки для подсказок в практике кода";
+                AutomationProperties.SetAutomationId(libraryChoice, "TypingCodeLibrary");
+                libraryChoice.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
+                libraryChoice.SelectionChanged += delegate
+                {
+                    string selected = Get(libraryChoice);
+                    if (selected == library.S("typingCodeLibrary", "python")) return;
+                    var saved = Request("settings", "typingCodeLibrary", selected);
+                    if (saved.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = saved;
+                    libraryChoice.SelectedIndex = Pick(CodeLibraries, library.S("typingCodeLibrary", "python"));
+                };
+                tile.Children.Add(libraryChoice);
+                return tile;
+            }
             // The primary and secondary actions remain sibling controls for independent activation.
             bool reading = IsReadingCard(option.Value);
             var mode = MakeTrueTypeControl(option, reading, practice);
@@ -502,7 +521,8 @@ namespace TouchTypingStudio
             var footer = new Viewbox { Child = metrics, StretchDirection = StretchDirection.DownOnly,
                 Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left,
                 Height = reading ? double.NaN : 31, MaxHeight = 31,
-                Margin = new Thickness(0, reading ? 4 : 0, hasAlternateMode && !reading ? 98 : 0, 0) };
+                Margin = new Thickness(0, reading ? 4 : 0, row.Mode == "CodeAssist" ? 132 :
+                    hasAlternateMode && !reading ? 98 : 0, 0) };
             Grid.SetRow(footer, 1);
             body.Children.Add(footer);
             return body;

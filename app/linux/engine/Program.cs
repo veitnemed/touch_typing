@@ -426,7 +426,8 @@ internal sealed partial class PracticeService
                     Number(message, "seconds"), profile,
                     verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared,
                     Number(message, "cycles", 1), Flag(message, "infinite"), TypingInputLayout(message), Flag(message, "examMode"),
-                    ErrorPauseSetting(message), Flag(message, "trueType"), verifyExamTime.HasValue ? () => verifyExamTime.Value : null);
+                    ErrorPauseSetting(message), Flag(message, "trueType"), verifyExamTime.HasValue ? () => verifyExamTime.Value : null,
+                    RequestedCodeLibrary(message, "codeLibrary"));
                 BeginTypingOwnership(profile.ClassicTypingDraft, false);
                 return TypingState(message);
             case "typing-continue":
@@ -449,7 +450,7 @@ internal sealed partial class PracticeService
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
             case "typing-code-edit":
-                typing?.CodeEdit(Text(message, "key"));
+                typing?.CodeEdit(Text(message, "key"), TypingInputLayout(message));
                 verifyProfile = typing?.Finished == true;
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
@@ -688,6 +689,7 @@ internal sealed partial class PracticeService
             profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds, profile.TypingPaint,
             profile.TypingCodeSplash,
             typingPracticeLayout = profile.TypingPracticeLayout is "RU" or "EN" ? profile.TypingPracticeLayout : initialTypingPracticeLayout ?? "RU",
+            typingCodeLibrary = PythonCompletion.Library(profile.TypingCodeLibrary),
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
@@ -749,6 +751,14 @@ internal sealed partial class PracticeService
         throw new ArgumentException("Выберите учебную среду Ubuntu или Windows 10.");
     }
 
+    private static string RequestedCodeLibrary(JsonElement message, string field)
+    {
+        if (!message.TryGetProperty(field, out var property)) return null;
+        if (property.ValueKind != JsonValueKind.String || !PythonCompletion.IsLibrary(property.GetString()))
+            throw new ArgumentException("Выберите Python, NumPy или Matplotlib.");
+        return property.GetString();
+    }
+
     private object Settings(JsonElement message)
     {
         string practiceLayout = null;
@@ -759,6 +769,7 @@ internal sealed partial class PracticeService
                 throw new ArgumentException("Выберите раскладку практики: RU или EN.");
         }
         int? errorPauseSeconds = null;
+        string codeLibrary = RequestedCodeLibrary(message, "typingCodeLibrary");
         if (message.TryGetProperty("typingErrorPauseSeconds", out var pause))
         {
             if (pause.ValueKind != JsonValueKind.Number || !pause.TryGetInt32(out int seconds) ||
@@ -775,6 +786,8 @@ internal sealed partial class PracticeService
         bool? previousCodeSplash = null;
         string previousPracticeLayout = null;
         bool updatedPracticeLayout = false;
+        string previousCodeLibrary = null;
+        bool updatedCodeLibrary = false;
         Save(current =>
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
@@ -819,10 +832,17 @@ internal sealed partial class PracticeService
                 current.TypingPracticeLayout = practiceLayout;
                 updatedPracticeLayout = true;
             }
+            if (codeLibrary != null)
+            {
+                previousCodeLibrary = current.TypingCodeLibrary;
+                current.TypingCodeLibrary = codeLibrary;
+                updatedCodeLibrary = true;
+            }
         });
         if (previousPaint.HasValue && store.Error != null) profile.TypingPaint = previousPaint.Value;
         if (previousCodeSplash.HasValue && store.Error != null) profile.TypingCodeSplash = previousCodeSplash.Value;
         if (updatedPracticeLayout && store.Error != null) profile.TypingPracticeLayout = previousPracticeLayout;
+        if (updatedCodeLibrary && store.Error != null) profile.TypingCodeLibrary = previousCodeLibrary;
         if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
         {
             typing?.ClearErrorPause();

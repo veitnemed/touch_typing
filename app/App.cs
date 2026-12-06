@@ -71,7 +71,8 @@ namespace TouchTypingStudio
             int liveRender = Array.IndexOf(args, "--check-live-render");
             if (verify && liveRender >= 0 && liveRender + 1 < args.Length)
             {
-                Environment.ExitCode = LiveRenderChecks.Run(engine, args[liveRender + 1]);
+                Environment.ExitCode = LiveRenderChecks.Run(engine, args[liveRender + 1],
+                    Array.IndexOf(args, "--code-completion-only") >= 0);
                 return;
             }
             bool legacy = workday || Array.IndexOf(args, "--legacy-typing") >= 0 ||

@@ -97,7 +97,7 @@ class CodePractice(unittest.TestCase):
 
     def test_correct_visible_character_trims_inherited_indent_and_types_once(self):
         self.begin()
-        run = self.type("def total(prices:\nresult = 0\nfor price in prices:\nresult += price\n")
+        run = self.type("def total(prices):\nresult = 0\nfor price in prices:\nresult += price\n")
         self.assertEqual((run["code"]["dedent"], run["code"]["actionColumn"], run["expected"], run["key"]),
                          (4, 4, "r", "R"))
         wrong = self.key("x")
@@ -114,7 +114,7 @@ class CodePractice(unittest.TestCase):
 
     def test_enter_on_whitespace_line_trims_surplus_and_keeps_real_indent(self):
         self.prepend_lesson("def marker():\n    if True:\n        pass\n    \n    return 1\n\n")
-        before = self.type("ef marker(:\nif True:\npass\n")
+        before = self.type("ef marker():\nif True:\npass\n")
         self.assertEqual((before["code"]["rows"][0], before["code"]["dedent"], before["expected"], before["key"]),
                          ("    ", 4, "↵", "Enter"))
         after = self.key("\n")
@@ -147,6 +147,11 @@ class CodePractice(unittest.TestCase):
         self.assertEqual((first["code"]["closing"], second["code"]["closing"]), ([23], []))
         self.assertEqual((second["count"], second["progressDone"]), (resumed["count"], resumed["progressDone"] + 2))
         run = self.key("\n")
+        for _ in range(120):
+            if run["code"]["rows"][0].startswith("zone = "):
+                break
+            run = self.step(run)
+        self.assertTrue(run["code"]["rows"][0].startswith("zone = "))
         run = self.type('zone = "')
         self.assertEqual(run["code"]["closing"], [len(run["code"]["rows"][0]) - 1])
         still_open = self.edit("Right")
@@ -160,34 +165,24 @@ class CodePractice(unittest.TestCase):
         row = run["code"]["rows"][0]
         self.assertEqual(run["code"]["closing"], [row.rindex('"'), row.rindex(")")])
 
-    def test_enter_and_punctuation_can_pass_generated_closers_without_extra_input(self):
+    def test_generated_closer_requires_right_or_its_own_key(self):
         self.begin()
         run = self.type("def total(prices")
         self.assertEqual(run["code"]["closing"], [16])
-        self.assertEqual((run["expected"], run["key"], run["code"]["column"], run["code"]["actionColumn"]),
-                         (":", ";", 16, 17))
-        wrong = self.key("!")
+        self.assertTrue(run["code"]["rightExit"])
+        self.assertEqual((run["expected"], run["code"]["column"], run["code"]["actionColumn"]), (")", 16, 16))
+        wrong = self.key(":")
         self.assertEqual((wrong["code"]["column"], wrong["count"], wrong["errors"], wrong["code"]["closing"]),
                          (16, run["count"], run["errors"] + 1, [16]))
-        colon = self.key(":")
-        self.assertEqual((colon["code"]["closing"], colon["code"]["column"]), ([], 18))
-        self.assertEqual((colon["count"], colon["progressDone"]), (run["count"] + 1, run["progressDone"] + 2))
-        self.assertEqual(self.key("\n")["code"]["line"], 1)
+        self.assertEqual(self.key("\n")["code"]["line"], 0)
+        crossed = self.edit("Right")
+        self.assertEqual((crossed["progressDone"], crossed["count"]), (run["progressDone"] + 1, run["count"]))
+        self.assertEqual(self.edit("Backspace")["code"]["closing"], [16])
+        crossed = self.key(")")
+        self.assertEqual((crossed["progressDone"], crossed["count"]), (run["progressDone"] + 1, run["count"] + 1))
+        self.assertEqual(self.type(":\n")["code"]["line"], 1)
 
-        run = self.begin(seed=1)
-        while run["code"]["line"] < 2:
-            run = self.step(run)
-        run = self.type("print(round(average, 1")
-        self.assertEqual(run["code"]["closing"], [22, 23])
-        self.assertEqual((run["expected"], run["key"], run["code"]["column"], run["code"]["actionColumn"]),
-                         ("↵", "Enter", 22, 24))
-        advanced = self.key("\n")
-        self.assertEqual((advanced["code"]["line"], advanced["code"]["column"]), (3, 0))
-        self.assertEqual(advanced["progressDone"], run["progressDone"] + 3)
-        self.assertEqual(advanced["count"], run["count"] + 1)
-        self.assertEqual(advanced["errors"], run["errors"])
-
-    def test_explicit_closer_takes_precedence_after_implicit_nested_skip(self):
+    def test_nested_f_string_closers_count_only_one_per_navigation_key(self):
         run = self.begin(seed=5)
         while run["code"]["line"] < 3:
             run = self.step(run)
@@ -197,10 +192,162 @@ class CodePractice(unittest.TestCase):
         first = self.key(")")
         self.assertEqual(first["progressDone"], run["progressDone"] + 1)
         self.assertEqual(first["count"], run["count"] + 1)
-        colon = self.key(":")
-        self.assertEqual(colon["progressDone"], first["progressDone"] + 2)
-        self.assertEqual(colon["count"], first["count"] + 1)
-        self.assertEqual(colon["errors"], first["errors"])
+        invalid = self.key(":")
+        self.assertEqual(invalid["progressDone"], first["progressDone"])
+        outside_brace = self.edit("Right")
+        self.assertEqual(outside_brace["progressDone"], first["progressDone"] + 1)
+        self.assertEqual(outside_brace["errors"], first["errors"] + 1)
+        self.assertEqual(self.key(":")["progressDone"], outside_brace["progressDone"] + 1)
+
+    def count_prefix(self):
+        run = self.begin(seed=1)
+        while not run["code"]["rows"][0].startswith("print(readings.count("):
+            run = self.step(run)
+        return self.type("print(readings.c")
+
+    def test_list_completion_can_be_filtered_or_navigated_and_uses_physical_score(self):
+        start = self.count_prefix()
+        frame = start["code"]
+        self.assertEqual([item["name"] for item in frame["suggestions"]], ["clear", "copy", "count"])
+        self.assertEqual((frame["suggestionIndex"], frame["suggestionPrefix"]), (0, "c"))
+        self.assertEqual(self.edit("Down")["code"]["suggestionIndex"], 1)
+        self.assertEqual(self.edit("Down")["code"]["suggestionIndex"], 2)
+        self.assertEqual(self.edit("Up")["code"]["suggestionIndex"], 1)
+        after_o = self.key("o")
+        self.assertEqual(after_o["code"]["suggestionIndex"], 0)
+        self.assertEqual([item["name"] for item in after_o["code"]["suggestions"]], ["copy", "count"])
+        prefix = self.key("u")
+        self.assertEqual([item["name"] for item in prefix["code"]["suggestions"]], ["count"])
+        accepted = self.edit("Tab")
+        self.assertEqual(accepted["code"]["completion"], {
+            "id": 1, "start": prefix["code"]["column"], "length": 2})
+        self.assertEqual(accepted["count"], prefix["count"])
+        self.assertEqual(accepted["errors"], prefix["errors"])
+        self.assertEqual(accepted["progressDone"], prefix["progressDone"] + 2)
+        self.assertEqual(accepted["code"]["suggestions"], [])
+        self.assertEqual(self.key("(")["code"]["completion"], accepted["code"]["completion"])
+
+        start = self.count_prefix()
+        self.edit("Up")
+        via_arrows = self.key("\t")
+        self.assertEqual(via_arrows["progressDone"], start["progressDone"] + 4)
+        self.assertEqual(via_arrows["count"], start["count"])
+
+        start = self.count_prefix()
+        manual = self.type("ount")
+        self.assertEqual(manual["count"], start["count"] + 4)
+        self.assertIsNone(manual["code"]["completion"])
+
+    def test_wrong_tab_is_one_error_and_repair_preserves_confirmed_prefix(self):
+        self.engine.call("settings", typingErrorPauseSeconds=3)
+        start = self.count_prefix()
+        wrong = self.edit("Tab")
+        self.assertEqual(wrong["errors"], start["errors"] + 1)
+        self.assertEqual(wrong["progressDone"], start["progressDone"])
+        self.assertIsNone(wrong["errorPause"])
+        self.assertEqual(wrong["key"], "Backspace")
+        frame = wrong["code"]
+        self.assertEqual(frame["wrongCompletion"], {"start": 15, "end": 20, "text": "clear"})
+        self.assertEqual(frame["cursorColumn"], 20)
+        self.assertEqual(frame["suggestions"], [])
+        self.assertEqual(self.key("o")["errors"], wrong["errors"])
+        self.assertEqual(self.edit("Tab")["errors"], wrong["errors"])
+
+        self.engine.call("typing-suspend")
+        self.engine = self.open()
+        restored = self.engine.call("typing-continue", id=start["id"], layout="EN")
+        self.assertEqual(restored["code"]["wrongCompletion"], frame["wrongCompletion"])
+        for word in ("clea", "cle", "cl"):
+            self.assertEqual(self.edit("Backspace")["code"]["wrongCompletion"]["text"], word)
+        repaired = self.key("\b")
+        self.assertIsNone(repaired["code"]["wrongCompletion"])
+        self.assertEqual(repaired["progressDone"], start["progressDone"])
+        self.type("ou")
+        completed = self.edit("Tab")
+        self.assertEqual(completed["errors"], wrong["errors"])
+        self.assertEqual(completed["progressDone"], start["progressDone"] + 4)
+
+    def test_numpy_matplotlib_preference_and_completions_are_contextual(self):
+        self.assertEqual(self.engine.call("library")["typingCodeLibrary"], "python")
+        saved = self.engine.call("settings", typingCodeLibrary="numpy")
+        self.assertEqual(saved["typingCodeLibrary"], "numpy")
+        self.engine = self.open()
+        self.assertEqual(self.engine.call("library")["typingCodeLibrary"], "numpy")
+        self.begin(seed=14)
+        run = self.type("import numpy as np\n\nsamples = np.a")
+        self.assertEqual(run["code"]["library"], "numpy")
+        names = {item["name"]: item["kind"] for item in run["code"]["suggestions"]}
+        self.assertTrue({"arange", "array", "argmax"}.issubset(names))
+        run = self.type("rray([")
+        for _ in range(120):
+            if run["code"]["rows"][0].startswith("print(samples.mean("):
+                break
+            run = self.step(run)
+        self.assertTrue(run["code"]["rows"][0].startswith("print(samples.mean("))
+        run = self.type("print(samples.m")
+        names = {item["name"] for item in run["code"]["suggestions"]}
+        self.assertTrue({"max", "mean", "min"}.issubset(names))
+        self.assertNotIn("matshow", names)
+
+        run = self.begin(codeLibrary="matplotlib", seed=14)
+        self.assertEqual(run["code"]["library"], "matplotlib")
+        for _ in range(150):
+            if run["code"]["rows"][0].startswith("fig, ax"):
+                break
+            run = self.step(run)
+        run = self.type("fig, ax = plt.s")
+        names = {item["name"] for item in run["code"]["suggestions"]}
+        self.assertTrue({"show", "subplots", "scatter"}.issubset(names))
+        self.assertNotIn("std", names)
+        for _ in range(150):
+            if run["code"]["rows"][0].startswith("ax."):
+                break
+            run = self.step(run)
+        self.assertTrue(run["code"]["rows"][0].startswith("ax."))
+        run = self.type("ax.")
+        names = {item["name"] for item in run["code"]["suggestions"]}
+        self.assertTrue({"plot", "scatter", "set_title"}.issubset(names))
+        self.assertNotIn("arange", names)
+
+    def test_literal_and_local_class_members_ignore_strings_and_comments(self):
+        self.prepend_lesson("d = [1, 2, 3].count(1)\nclass Box:\n    Field = 1\n"
+                           "    def copy(self):\n        return self.Field\n\n"
+                           "box = Box()\nprint(box.copy())\n"
+                           "line = 'box.copy'  # box.copy\n")
+        run = self.type(" = [1, 2, 3].c")
+        self.assertEqual([item["name"] for item in run["code"]["suggestions"]], ["clear", "copy", "count"])
+        while not run["code"]["rows"][0].startswith("print(box.copy"):
+            run = self.step(run)
+        run = self.type("print(box.")
+        self.assertEqual({(item["name"], item["kind"]) for item in run["code"]["suggestions"]},
+                         {("Field", "property"), ("copy", "method")})
+        while not run["code"]["rows"][0].startswith("line ="):
+            run = self.step(run)
+        run = self.type("line = 'box.c")
+        self.assertEqual(run["code"]["suggestions"], [])
+        run = self.type("opy'  # box.c")
+        self.assertEqual(run["code"]["suggestions"], [])
+
+    def test_selecting_an_exact_but_shorter_name_requires_removing_a_typed_character(self):
+        self.prepend_lesson("d = 0\nclass Box:\n    def copy(self):\n        return self\n"
+                           "    def copycat(self):\n        return self\n\n"
+                           "box = Box()\nbox.copycat()\n")
+        run = self.type(" = 0")
+        for _ in range(180):
+            if run["code"]["rows"][0] == "box.copycat()":
+                break
+            run = self.step(run)
+        self.assertEqual(run["code"]["rows"][0], "box.copycat()")
+        start = self.type("box.copy")
+        wrong = self.edit("Tab")
+        self.assertEqual(wrong["code"]["wrongCompletion"]["text"], "copy")
+        self.assertEqual(wrong["errors"], start["errors"] + 1)
+        repaired = self.edit("Backspace")
+        self.assertIsNone(repaired["code"]["wrongCompletion"])
+        self.assertEqual(repaired["code"]["suggestionPrefix"], "cop")
+        self.assertEqual(repaired["progressDone"], start["progressDone"] - 1)
+        self.type("yc")
+        self.assertEqual(self.edit("Tab")["code"]["completion"]["length"], 2)
 
     def prepend_lesson(self, prefix):
         run = self.begin()
@@ -228,11 +375,13 @@ class CodePractice(unittest.TestCase):
         # Adjacent Python string tokens provide an ASCII key after the generated quote.
         self.prepend_lesson('d = "a"f"{n}"\n')
         run = self.type(' = "a')
-        self.assertEqual((run["expected"], run["key"], run["code"]["closing"]), ("f", "F", [6]))
+        self.assertEqual((run["expected"], run["code"]["closing"]), ('"', [6]))
+        crossed = self.edit("Right")
+        self.assertEqual((crossed["expected"], crossed["code"]["closing"]), ("f", []))
         wrong = self.engine.call("typing-key", text="f", layout="RU")
         self.assertTrue(wrong["wrongLayout"])
         self.assertEqual((wrong["progressDone"], wrong["count"], wrong["errors"], wrong["code"]),
-                         (run["progressDone"], run["count"], run["errors"], run["code"]))
+                         (crossed["progressDone"], crossed["count"], crossed["errors"], crossed["code"]))
         correct = self.key("f")
         self.assertEqual((correct["progressDone"], correct["count"], correct["code"]["closing"]),
                          (run["progressDone"] + 2, run["count"] + 1, []))

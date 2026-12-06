@@ -2318,6 +2318,18 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
   border-radius: 8px;
   background: #08080b;
 }
+.arcade-window dropdown.code-library-choice { margin: 0 11px 9px 0; }
+.arcade-window dropdown.code-library-choice > button {
+    min-height: 23px;
+    padding: 2px 8px;
+    border: 1px solid #69503e;
+    border-radius: 6px;
+    background: #30241e;
+    color: #ffe4c5;
+    font-size: 13px;
+}
+.arcade-window dropdown.code-library-choice > button:hover,
+.arcade-window dropdown.code-library-choice > button:focus-visible { background: #483224; }
 .arcade-window .lesson-page .code-practice progressbar.typing-meter trough { background: #302333; }
 .arcade-window .lesson-page .terminal-practice .code-heading { color: #a7e4d7; }
 .arcade-window .lesson-page .terminal-practice .code-viewport { border-color: #437569; }

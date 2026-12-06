@@ -956,7 +956,7 @@ internal static partial class LiveUiSmoke
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
 
-    private static void CheckCodePractice()
+    private static void CheckCodePractice(bool hasWordCompletion)
     {
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -998,16 +998,92 @@ internal static partial class LiveUiSmoke
 
             RevealTypingCatalogItem("TypingRow-CodeAssist");
             Check(!Exists("TypingTrueType-CodeAssist"), "the assisted Python card has no conflicting True Type action");
+            if (hasWordCompletion)
+            {
+                RevealTypingCatalogItem("TypingCodeLibrary");
+                Select("TypingCodeLibrary", 1);
+                Invoke("TypingRow-CodeAssist");
+                Until(delegate { return Visible("CodePracticeTape") && Name("TypingLayoutLabel").Contains("NumPy"); },
+                    "the library selector starts the same code exercise with NumPy");
+                Invoke("PracticeStop");
+                Until(delegate { return Visible("TypingCatalog-free"); }, "NumPy returns to the practice catalog");
+                RevealTypingCatalogItem("TypingCodeLibrary");
+                Select("TypingCodeLibrary", 0);
+                Find("TypingRow-CodeAssist").SetFocus();
+                var parameters = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+                parameters.Expand();
+                Select("TypingLevel", 0);
+                parameters.Collapse();
+                RevealTypingCatalogItem("TypingRow-CodeAssist");
+            }
             Invoke("TypingRow-CodeAssist");
             Until(delegate { return Visible("CodePracticeTape") &&
                 Find("CodePracticeTape").Current.ItemStatus.Contains("автодополнение"); }, "the separate assisted mode opens");
             string initial = Name("TypingCount");
             Key("Right");
             Check(Name("TypingCount") == initial, "Right cannot skip ordinary source characters");
+            if (hasWordCompletion) CheckEditorSuggestions();
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingCatalog-free"); }, "the finish action restores the practice catalog");
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
+    private static int EditorColumn()
+    {
+        string status = Find("CodePracticeTape").Current.ItemStatus;
+        var column = Regex.Match(status, @"столбец (\d+)");
+        if (!column.Success) throw new InvalidOperationException("The terminal must expose its current column.");
+        return int.Parse(column.Groups[1].Value) - 1;
+    }
+
+    private static void CheckEditorSuggestions()
+    {
+        int dot = -1;
+        for (int line = 0; line < 12; line++)
+        {
+            string current = Find("CodePracticeTape").Current.HelpText.Split('\n')[0];
+            dot = current.IndexOf(".count(", StringComparison.Ordinal);
+            int limit = dot < 0 ? current.Length : dot + 2;
+            for (int column = EditorColumn(); column < limit; column++)
+                Send(Character(current[column]));
+            if (dot >= 0) break;
+            Key("Enter");
+        }
+        Check(dot >= 0, "the current exercise illustrates ambiguous list methods");
+        Func<string, bool> selected = item => Find("CodePracticeTape").Current.ItemStatus.EndsWith("Выбрано: " + item, StringComparison.Ordinal);
+        Until(delegate { return selected("clear"); }, "typing a single c lists clear, copy and count");
+        Check(Find("CodePracticeTape").Current.ItemStatus.Contains("clear, copy, count"), "all three matching methods are exposed");
+        CaptureReferenceFrame("ordinary-wpf-code-suggestions");
+        Key("Down");
+        Until(delegate { return selected("copy"); }, "Down chooses another candidate without typing");
+        Key("Up");
+        Until(delegate { return selected("clear"); }, "Up restores the first candidate");
+        string before = Name("TypingCount");
+        Key("Tab");
+        Until(delegate { return Name("CodePracticeTape").Contains("Backspace"); }, "an early Tab inserts a wrong word for correction");
+        Check(Name("TypingCount") == before && EditorColumn() == dot + 6, "the rejected word is drawn without accepting any new letters");
+        CaptureReferenceFrame("ordinary-wpf-code-completion-error");
+        for (int i = 0; i < 4; i++) Key("Backspace");
+        Until(delegate { return EditorColumn() == dot + 2 && selected("clear"); }, "Backspace preserves the manually typed c");
+        Send(Character('o'));
+        Send(Character('u'));
+        Until(delegate { return selected("count"); }, "typing cou narrows the popup without arrows");
+        Key("Tab");
+        Until(delegate { return EditorColumn() == dot + 6 && !selected("count"); }, "Tab inserts the remainder of count");
+
+        string row = Find("CodePracticeTape").Current.HelpText.Split('\n')[0];
+        for (int col = EditorColumn(); col < row.Length; col++)
+        {
+            if (Find("CodePracticeTape").Current.AcceleratorKey == "Right")
+            {
+                Key("Right");
+                Until(delegate { return EditorColumn() == col + 1; }, "Right crosses exactly one inserted closer");
+                return;
+            }
+            Send(Character(row[col]));
+        }
+        throw new InvalidOperationException("The count call failed to generate a matching closer.");
     }
 
     private static void CheckCuratedPractice()
@@ -1896,7 +1972,7 @@ internal static partial class LiveUiSmoke
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0));
-            if (applicationVersion >= new Version(2, 7, 3)) CheckCodePractice();
+            if (applicationVersion >= new Version(2, 7, 3)) CheckCodePractice(applicationVersion >= new Version(2, 7, 6));
             if (hasCuratedPractice) CheckCuratedPractice();
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");

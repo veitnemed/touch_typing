@@ -24,6 +24,15 @@ try{
         $renderProbe=Start-Process -FilePath $exe -ArgumentList '--qa','--check-live-render',('"{0}"' -f $render) -PassThru
         if (-not $renderProbe.WaitForExit(30000) -or $renderProbe.ExitCode -ne 0) { throw 'Packaged True Type expected-glyph render checks failed' }
     }
+    if ([version]$releaseVersion.FileVersion -ge [version]'2.7.6.0') {
+        $render=Join-Path $out 'code-completion-render'
+        $renderProbe=Start-Process -FilePath $exe -ArgumentList '--qa','--check-live-render',('"{0}"' -f $render),'--code-completion-only' -PassThru
+        if (-not $renderProbe.WaitForExit(30000) -or $renderProbe.ExitCode -ne 0) {
+            $result=Join-Path $render 'result.txt'
+            if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result }
+            throw 'Packaged code completion render checks failed'
+        }
+    }
     $ErrorActionPreference='Continue'
     & $probe $exe $out 2>&1 | Tee-Object -FilePath (Join-Path $out 'ordinary-wpf-launch.log')
     $exitCode=$LASTEXITCODE
