@@ -14,6 +14,11 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
+        private static readonly string[] PythonDifficultyNames = { "Базовый", "Средний", "Сложный" };
+        private const string PythonDifficultyGuide = "Базовый — слова, : и ()   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы";
+        private readonly Dictionary<string, ComboBox> pythonDifficulty = new Dictionary<string, ComboBox>();
+        private bool synchronizingPythonDifficulty;
+
         private string TypingCourseLayout()
         {
             if (typingCourseLanguage != "RU" && typingCourseLanguage != "EN") typingCourseLanguage = CurrentLayout();
@@ -103,9 +108,11 @@ namespace TouchTypingStudio
             Action show = delegate
             {
                 typingRows.Clear();
+                pythonDifficulty.Clear();
                 content.Children.Clear();
                 string section = typingCatalogSection;
                 bool practice = section == "free", exams = section == "exams";
+                wallpaper.SetScene(exams ? DeskSceneKind.ExamCatalog : DeskSceneKind.None);
                 title.Text = exams ? "› ЭКЗАМЕНЫ_" : typingHeading;
                 AutomationProperties.SetName(title, exams ? "Экзамены" : TypingPage);
                 if (!SystemParameters.HighContrast)
@@ -135,6 +142,8 @@ namespace TouchTypingStudio
                 {
                     beginControl = null;
                     content.Children.Add(BuildTypingExamCatalog(typingCourseLanguage));
+                    if (!SystemParameters.HighContrast)
+                        content.Children.Add(new Border { Height = 140, IsHitTestVisible = false });
                     ApplyStudioTheme();
                     return;
                 }
@@ -157,7 +166,14 @@ namespace TouchTypingStudio
                         AutomationProperties.SetAutomationId(heading, "TypingGroup-" + keys[i]);
                         if (!SystemParameters.HighContrast) heading.Foreground = WarmAccent;
                         content.Children.Add(heading);
-                        content.Children.Add(BuildTypingGrid(entries));
+                        bool python = keys[i] == "code";
+                        if (python)
+                        {
+                            var guide = Label(PythonDifficultyGuide, 13, ReferenceMuted);
+                            guide.Margin = new Thickness(0, 0, 0, 8);
+                            content.Children.Add(guide);
+                        }
+                        content.Children.Add(BuildTypingGrid(entries, python));
                     }
                     if (typingRows.Count > 0 && !typingRows.Any(row => row.Mode == Get(typingSelect)))
                         typingSelect.SelectedItem = options[typingRows[0].Mode];
@@ -222,6 +238,38 @@ namespace TouchTypingStudio
             };
             show();
             return catalog;
+        }
+
+        private FrameworkElement WithPythonDifficulty(FrameworkElement tile, Option option)
+        {
+            var stored = Request("mode-options", "scope", "typing", "mode", option.Value);
+            var row = Stack();
+            row.Children.Add(tile);
+            var level = Select("Сложность · " + option.Caption, PythonDifficultyNames, stored.I("level"), 132);
+            level.HorizontalAlignment = HorizontalAlignment.Left;
+            level.Margin = new Thickness(1, 5, 0, 0);
+            level.ToolTip = PythonDifficultyGuide;
+            AutomationProperties.SetAutomationId(level, "PythonDifficulty-" + option.Value);
+            pythonDifficulty.Add(option.Value, level);
+            level.SelectionChanged += delegate
+            {
+                if (synchronizingPythonDifficulty || level.SelectedIndex < 0) return;
+                int wanted = level.SelectedIndex;
+                typingSelect.SelectedItem = option;
+                typingLevel.SelectedIndex = wanted;
+                SynchronizePythonDifficulty();
+            };
+            row.Children.Add(level);
+            return row;
+        }
+
+        private void SynchronizePythonDifficulty()
+        {
+            ComboBox level;
+            if (!pythonDifficulty.TryGetValue(Get(typingSelect), out level)) return;
+            synchronizingPythonDifficulty = true;
+            try { level.SelectedIndex = typingLevel.SelectedIndex; }
+            finally { synchronizingPythonDifficulty = false; }
         }
 
         private void AddTypingCourseGroup(Panel content, IEnumerable<Data> lessons, Dictionary<string, Option> options,

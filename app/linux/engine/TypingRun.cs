@@ -241,7 +241,7 @@ internal sealed partial class TypingRun
                     "Tab принимает подсказку, ↑ и ↓ меняют выбор, → выводит за вставленную скобку.";
                 material = codeAssist == null ? PythonTypingMaterial.General(level) :
                     PythonTypingMaterial.Assisted(level, codeAssist.Library);
-                rotateLaunch = true;
+                rotateLaunch = wholeRotation = true;
                 break;
             case PythonTypingMaterial.MixedMode:
                 title = PythonTypingMaterial.MixedTitle;

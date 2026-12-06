@@ -962,7 +962,7 @@ internal static partial class LiveUiSmoke
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
 
-    private static void CheckCodePractice(bool hasWordCompletion)
+    private static void CheckCodePractice(bool hasWordCompletion, bool hasPythonLevels)
     {
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
@@ -971,6 +971,15 @@ internal static partial class LiveUiSmoke
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
             Invoke("TypingCatalog-free");
+            if (hasPythonLevels)
+            {
+                RevealTypingCatalogItem("PythonDifficulty-Project", fullyVisible: true);
+                Select("PythonDifficulty-Project", 0);
+                RevealTypingCatalogItem("PythonDifficulty-CodeMixed", fullyVisible: true);
+                Select("PythonDifficulty-CodeMixed", 2);
+                Check(PythonCardDifficulty("Project") == "Базовый" && PythonCardDifficulty("CodeMixed") == "Сложный",
+                    "each Python card keeps its own visible difficulty");
+            }
             RevealTypingCatalogItem("TypingRow-Project");
             Invoke("TypingRow-Project");
             Until(delegate { return Visible("CodePracticeTape") && Visible("CodePracticeTitle"); },
@@ -979,6 +988,10 @@ internal static partial class LiveUiSmoke
             string[] lines = terminal.Current.HelpText.Split('\n');
             Check(lines.Length == 4 && lines[0].Length > 0 && !Exists("TypingTape"),
                 "the terminal contains four physical source rows instead of the normal ribbon");
+            if (hasPythonLevels)
+                Check(Name("TypingLayoutLabel").Contains("Базовый") &&
+                    lines.All(line => Regex.IsMatch(line, @"^[A-Za-z :()]*$")),
+                    "the base Python card opens the level restricted to words, colon and parentheses");
             var area = terminal.Current.BoundingRectangle;
             if (!Name("TypingErrorPauseControl").Contains("выкл"))
             {
@@ -1015,24 +1028,81 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return Visible("TypingCatalog-free"); }, "NumPy returns to the practice catalog");
                 RevealTypingCatalogItem("TypingCodeLibrary");
                 Select("TypingCodeLibrary", 0);
-                Find("TypingRow-CodeAssist").SetFocus();
-                var parameters = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
-                parameters.Expand();
-                Select("TypingLevel", 0);
-                parameters.Collapse();
-                RevealTypingCatalogItem("TypingRow-CodeAssist");
+                if (hasPythonLevels)
+                {
+                    RevealTypingCatalogItem("PythonDifficulty-CodeAssist", fullyVisible: true);
+                    Select("PythonDifficulty-CodeAssist", 1);
+                    Check(PythonCardDifficulty("CodeAssist") == "Средний" && PythonCardDifficulty("Project") == "Базовый" &&
+                        PythonCardDifficulty("CodeMixed") == "Сложный", "the assisted Python level is independent of the other cards");
+                    var parameters = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+                    parameters.Expand();
+                    Check(SelectionName("TypingLevel") == "Средний", "the card and advanced options share one saved difficulty");
+                    parameters.Collapse();
+                }
+                else
+                {
+                    Find("TypingRow-CodeAssist").SetFocus();
+                    var parameters = (ExpandCollapsePattern)Find("TypingParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+                    parameters.Expand();
+                    Select("TypingLevel", 0);
+                    parameters.Collapse();
+                }
             }
-            Invoke("TypingRow-CodeAssist");
-            Until(delegate { return Visible("CodePracticeTape") &&
-                Find("CodePracticeTape").Current.ItemStatus.Contains("автодополнение"); }, "the separate assisted mode opens");
+            if (hasPythonLevels) OpenAssistedListExample();
+            else OpenAssistedPython();
             string initial = Name("TypingCount");
             Key("Right");
             Check(Name("TypingCount") == initial, "Right cannot skip ordinary source characters");
             if (hasWordCompletion) CheckEditorSuggestions();
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingCatalog-free"); }, "the finish action restores the practice catalog");
+            if (hasPythonLevels)
+            {
+                RevealTypingCatalogItem("TypingRow-CodeMixed");
+                Invoke("TypingRow-CodeMixed");
+                Until(delegate { return Visible("CodePracticeTape") && Name("TypingLayoutLabel").Contains("Сложный"); },
+                    "the bilingual Python card applies its saved advanced level");
+                Invoke("PracticeStop");
+                Until(delegate { return Visible("TypingCatalog-free"); }, "advanced Python returns to the practice catalog");
+                RevealTypingCatalogItem("PythonDifficulty-CodeMixed");
+                Select("PythonDifficulty-CodeMixed", 0);
+            }
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
+    private static string SelectionName(string id)
+    {
+        var selection = (SelectionPattern)Find(id).GetCurrentPattern(SelectionPattern.Pattern);
+        return selection.Current.GetSelection().Single().Current.Name;
+    }
+
+    private static string PythonCardDifficulty(string mode)
+    {
+        return SelectionName("PythonDifficulty-" + mode);
+    }
+
+    private static void OpenAssistedPython()
+    {
+        RevealTypingCatalogItem("TypingRow-CodeAssist");
+        Invoke("TypingRow-CodeAssist");
+        Until(delegate { return Visible("CodePracticeTape") &&
+            Find("CodePracticeTape").Current.ItemStatus.Contains("автодополнение"); }, "the separate assisted mode opens");
+    }
+
+    private static void OpenAssistedListExample()
+    {
+        // The intermediate bank contains several list exercises and the
+        // launcher rotates the first exercise so this search is bounded.
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            OpenAssistedPython();
+            Check(Name("TypingLayoutLabel").Contains("Средний"), "the assisted Python card applies its saved intermediate level");
+            if (Find("CodePracticeTape").Current.HelpText.Contains(".count(")) return;
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "a fresh example comes from the same Python card");
+        }
+        throw new InvalidOperationException("No list.count exercise was displayed during the intermediate rotation.");
     }
 
     private static int EditorColumn()
@@ -1978,7 +2048,8 @@ internal static partial class LiveUiSmoke
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0));
-            if (applicationVersion >= new Version(2, 7, 3)) CheckCodePractice(applicationVersion >= new Version(2, 7, 6));
+            if (applicationVersion >= new Version(2, 7, 3))
+                CheckCodePractice(applicationVersion >= new Version(2, 7, 6), applicationVersion >= new Version(2, 7, 7));
             if (hasCuratedPractice) CheckCuratedPractice();
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");

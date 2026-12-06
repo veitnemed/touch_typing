@@ -56,8 +56,10 @@ namespace TouchTypingStudio
             var code = state.D("code");
             var libraryName = CodeLibraries.FirstOrDefault(item => item.Value == code.S("library"));
             string extension = libraryName != null && libraryName.Value != "python" ? "  ·  " + libraryName.Caption : "";
+            string difficulty = state.S("mode") == "Project" || state.S("mode") == "CodeAssist" || state.S("mode") == "CodeMixed" ?
+                "  ·  " + PythonDifficultyNames[Math.Max(0, Math.Min(PythonDifficultyNames.Length - 1, state.I("level")))] : "";
             titleLabel.Text = state.S("title", code.S("syntax") == "shell" ? "Git" : "Python") + extension +
-                (state.B("trueType") ? "  ·  True Type" : "");
+                difficulty + (state.B("trueType") ? "  ·  True Type" : "");
             titleLabel.ToolTip = titleLabel.Text;
             var expected = state.S("expected");
             string help = code.D("wrongCompletion").Exists ? "Backspace · исправьте вставку" :

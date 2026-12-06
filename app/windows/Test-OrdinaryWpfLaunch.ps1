@@ -24,13 +24,18 @@ try{
         $renderProbe=Start-Process -FilePath $exe -ArgumentList '--qa','--check-live-render',('"{0}"' -f $render) -PassThru
         if (-not $renderProbe.WaitForExit(30000) -or $renderProbe.ExitCode -ne 0) { throw 'Packaged True Type expected-glyph render checks failed' }
     }
-    if ([version]$releaseVersion.FileVersion -ge [version]'2.7.6.0') {
+    $fileVersion=[version]$releaseVersion.FileVersion
+    if ($fileVersion -ge [version]'2.7.6.0') {
         $render=Join-Path $out 'code-completion-render'
         $renderProbe=Start-Process -FilePath $exe -ArgumentList '--qa','--check-live-render',('"{0}"' -f $render),'--code-completion-only' -PassThru
         if (-not $renderProbe.WaitForExit(30000) -or $renderProbe.ExitCode -ne 0) {
             $result=Join-Path $render 'result.txt'
             if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result }
-            throw 'Packaged code completion render checks failed'
+            throw 'Packaged code completion or practice wallpaper render checks failed'
+        }
+        if ($fileVersion -ge [version]'2.7.7.0' -and
+            -not (Test-Path -LiteralPath (Join-Path $render 'practice-wallpaper-Exam-1280.png'))) {
+            throw 'Packaged compact practice wallpaper render was skipped'
         }
     }
     $ErrorActionPreference='Continue'

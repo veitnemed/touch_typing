@@ -274,6 +274,8 @@ class ArcadeFeedback(Gtk.Widget):
     """Draw original pixel effects from accepted actions, never from input capture."""
 
     TONES = (PHASE_COLORS, DAY_PHASE_COLORS)
+    SCENE_REFERENCE_HEIGHT = 145
+    SCENE_TOP_TRIM = {"code": .45, "exam-active": .16, "exams": 0, "git": .49, "text": .38}
 
     def __init__(self, *, bezel=False, desk=False, edges_only=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
@@ -286,6 +288,7 @@ class ArcadeFeedback(Gtk.Widget):
         self.edges_only = edges_only
         self.bezel = bezel
         self.desk = desk
+        self.scene = None
         self.ambient_frame = None
         self.desk_reference = None
         self.desk_caption = None
@@ -333,6 +336,11 @@ class ArcadeFeedback(Gtk.Widget):
         if self.paint_field and not self.paint_enabled:
             self.paint_field.reset()
         self.queue_draw()
+
+    def set_scene(self, scene):
+        if self.scene != scene:
+            self.scene = scene
+            self.queue_draw()
 
     def paint_stroke(self, kind="ink"):
         if not self.paint_enabled:
@@ -445,10 +453,16 @@ class ArcadeFeedback(Gtk.Widget):
             return
         tones = ((TRUE_TYPE_COLORS, TRUE_TYPE_DAY_COLORS) if self.true_type else
                  (TYPING_COLORS, TYPING_DAY_COLORS) if self.desk else self.TONES)[int(self.light)]
-        if self.sample and self.desk:
-            bounds = Graphene.Rect().init(0, 0, width, height)
-            snapshot.append_color(rgba(LIGHT_DESK_BACKGROUND if self.light else "#000000"), bounds)
+        bounds = Graphene.Rect().init(0, 0, width, height)
+        background = LIGHT_DESK_BACKGROUND if self.light else "#0c0a10" if self.scene == "exams" else "#000000"
+        if self.scene or self.sample and self.desk:
+            snapshot.append_color(rgba(background), bounds)
+        scene = self.scene and arcade_icon("lesson-scene-" + self.scene)
+        if scene:
+            self.draw_lesson_scene(snapshot, scene, width, height, background)
+        elif self.sample and self.desk:
             self.draw_desk(snapshot, width, height)
+        if self.sample and self.desk:
             if self.paint_enabled:
                 self.paint_field.set_light(self.light)
                 field = self.paint_field
@@ -532,6 +546,61 @@ class ArcadeFeedback(Gtk.Widget):
                 if seed % 4 == 0:
                     snapshot.append_color(ink, Graphene.Rect().init(x - 3, y - stroke / 2, 6, stroke))
                     snapshot.append_color(ink, Graphene.Rect().init(x - stroke / 2, y - 3, stroke, 6))
+
+    def draw_lesson_scene(self, snapshot, sprite, width, height, background):
+        natural_width, natural_height = sprite.get_width(), sprite.get_height()
+        # Match the original desk height after removing each scene's sky margin.
+        # The foreground figures keep their proportions and sit on the two edges.
+        source_top = int(natural_height * self.SCENE_TOP_TRIM[self.scene])
+        draw_height = self.SCENE_REFERENCE_HEIGHT * min(width / 1280, height / 660)
+        scale = draw_height / (natural_height - source_top)
+        top = height - draw_height
+        edge = int(natural_width * .36)
+        far_edge = natural_width - edge
+        side_width = edge * scale
+        for source_left, source_right, left, right in (
+                (0, edge, 0, side_width),
+                (edge, far_edge, side_width, width - side_width),
+                (far_edge, natural_width, width - side_width, width)):
+            draw_width = right - left
+            scale_x = draw_width / (source_right - source_left)
+            snapshot.push_clip(Graphene.Rect().init(left, top, draw_width, draw_height))
+            snapshot.append_texture(sprite, Graphene.Rect().init(left - source_left * scale_x,
+                                    height - natural_height * scale, natural_width * scale_x, natural_height * scale))
+            snapshot.pop()
+        fade_end = top + draw_height * (.22 if self.light else .16)
+        stops = [Gsk.ColorStop(), Gsk.ColorStop()]
+        opaque, transparent = rgba(background), rgba(background)
+        transparent.alpha = 0
+        stops[0].offset, stops[0].color = 0, opaque
+        stops[1].offset, stops[1].color = 1, transparent
+        snapshot.append_linear_gradient(Graphene.Rect().init(0, top, width, fade_end - top),
+                                        Graphene.Point().init(0, top), Graphene.Point().init(0, fade_end), stops)
+        if self.desk_reference:
+            self.draw_scene_caption(snapshot, width, height)
+        if self.ambient_frame is not None:
+            pulse = .5 + .5 * math.sin(math.tau * self.ambient_frame / 120)
+            shade = "#fff2bc" if self.light else "#b1ecd4"
+            for x, y, opacity in ((.22, .90, .22 + .48 * pulse), (.82, .88, .18 + .45 * (1 - pulse))):
+                mark = rgba(shade)
+                mark.alpha = opacity
+                pixel_rect(snapshot, mark, width * x, height - draw_height * (1 - y), 5, 2)
+
+    def draw_scene_caption(self, snapshot, width, height):
+        key = ("scene", self.desk_reference)
+        if self.desk_caption is None or self.desk_caption[0] != key:
+            label = self.create_pango_layout(self.desk_reference)
+            font = Pango.FontDescription.from_string("DejaVu Sans Mono Bold 8")
+            label.set_font_description(font)
+            self.desk_caption = key, label, label.get_pixel_extents()[0]
+        _, label, ink = self.desk_caption
+        left, top = (width - ink.width) / 2, height - ink.height - 11
+        pixel_rect(snapshot, rgba("#424046" if self.light else "#1b1423"), left - 7, top - 4,
+                   ink.width + 14, ink.height + 8)
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(left - ink.x, top - ink.y))
+        snapshot.append_layout(label, rgba("#fff5d8" if self.light else "#e1edff"))
+        snapshot.restore()
 
     def draw_desk(self, snapshot, width, height):
         prefix = "lesson-day-" if self.light else "lesson-desk-"

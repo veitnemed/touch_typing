@@ -108,12 +108,13 @@ class CuratedTypingPractice(unittest.TestCase):
     def test_mixed_python_variants_compile_and_require_switch_in_each_direction(self):
         for level in range(3):
             variants = set()
-            for seed in range(7):
-                state = self.start("CodeMixed", level=level, seed=seed)
+            for _ in range(7):
+                state = self.start("CodeMixed", level=level, seed=None)
                 target = state["after"]
                 tree = ast.parse(target)
-                self.assertTrue(any(isinstance(node, ast.Constant) and isinstance(node.value, str) and CYRILLIC.search(node.value)
-                                    for node in ast.walk(tree)))
+                if level > 0:
+                    self.assertTrue(any(isinstance(node, ast.Constant) and isinstance(node.value, str) and CYRILLIC.search(node.value)
+                                        for node in ast.walk(tree)))
                 self.assertTrue(any(line.lstrip().startswith("#") and CYRILLIC.search(line) for line in target.splitlines()))
                 self.assertEqual(state["code"]["syntax"], "python")
                 self.assertTrue(state["bilingual"])

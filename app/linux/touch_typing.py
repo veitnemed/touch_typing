@@ -97,6 +97,9 @@ READING_PREVIEWS = {
     ("en", "sentences"): "Mara took the train, as usual.",
     ("en", "marks"): '“Last ferry, 6:15!”',
 }
+PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
+PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
+PYTHON_LEVEL_GUIDE = "Базовый — слова, : и ()   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
 
 
 def text(value="", *styles, wrap=False):
@@ -2941,6 +2944,7 @@ class Studio(Gtk.Application):
         self.capture_note = ""
         self.request_exact = bool(options.get("examMode")) or not self.smoke
         self.shortcut_arcade.reset()
+        self.shortcut_arcade.set_scene("exams")
         self.pressed.clear()
         self.paused = False
         self.preparation.set_visible(False)
@@ -3440,6 +3444,9 @@ class Studio(Gtk.Application):
         if previous == "typing":
             self.typing_arcade.set_paint(False)
             self.typing_duration_layer.set_visible(False)
+            self.typing_arcade.set_scene(None)
+        elif previous == "shortcuts":
+            self.shortcut_arcade.set_scene(None)
         self.workout = None
         self.paused = False
         if previous:
@@ -3463,6 +3470,7 @@ class Studio(Gtk.Application):
             else:
                 self.typing_exam_light = False
                 self.apply_reference_theme()
+                self.update_typing_catalog_scene()
                 self.typing_prep.set_visible(True)
                 self.typing_hero.set_visible(False)
                 self.typing_controls.set_visible(False)
@@ -4052,7 +4060,7 @@ class Studio(Gtk.Application):
         self.typing_indexes = {mode: index for index, (mode, _) in enumerate(self.typing_options)}
         self.typing_pick = bind_name(dropdown([item[1] for item in self.typing_options]), "Урок печати")
         self.typing_pick.set_selected(self.typing_indexes.get(self.typing_choice, 0))
-        self.typing_level = bind_name(dropdown(["Базовый", "Средний", "Сложный"]), "Сложность")
+        self.typing_level = bind_name(dropdown(PYTHON_LEVELS), "Сложность")
         self.typing_time = bind_name(dropdown(["Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут"]), "Длительность")
         self.typing_cycles = bind_name(dropdown(["1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов",
                                                       "Без конца"]), "Объём занятия")
@@ -4109,6 +4117,9 @@ class Studio(Gtk.Application):
         self.typing_prep.append(self.typing_summary)
         self.typing_rows, self.typing_record_labels, self.typing_card_stats = {}, {}, {}
         self.true_type_buttons = {}
+        self.python_level_pickers = {}
+        self.python_volume_options = {}
+        self.syncing_python_level = False
         self.typing_catalog_tabs, self.typing_section_modes = dict(course_choices), {}
         self.typing_catalog_stack = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
         for section, label in (("course", "Курс"), ("free", "Практика"), ("exams", "Экзамены")):
@@ -4159,8 +4170,11 @@ class Studio(Gtk.Application):
             if self.typing_section != target_section:
                 self.show_typing_section(target_section)
         self.typing_pick.connect("notify::selected", show_selected_exercise)
+        for selector in (self.typing_pick, self.typing_level, self.typing_cycles, self.typing_time):
+            selector.connect("notify::selected", self.reflect_python_options)
         show_selected_exercise(self.typing_pick, None)
         load_options()
+        self.reflect_python_options()
         for selector in (self.typing_level, self.typing_cycles, self.typing_time):
             selector.connect("notify::selected", self.refresh_typing_records)
         self.refresh_typing_records()
@@ -4305,13 +4319,15 @@ class Studio(Gtk.Application):
         content.append(add(box(Gtk.Orientation.VERTICAL, 7, "reading-course-section"),
                            text("Связный текст", "typing-section-title"), readings))
         for heading, modes in (
-                ("Код", ("Project", "CodeAssist", "CodeMixed")),
+                ("Код", PYTHON_PRACTICE_MODES),
                 ("Терминал", ("GitBasics", "GitAdvanced")),
                 ("Комбинирование", ("Bilingual", "BilingualDigits", "BilingualSymbols"))):
             items = [(mode, options[mode]) for mode in modes if mode in options]
             if items:
-                content.append(add(box(gap=7), text(heading, "typing-section-title"),
-                                   self.typing_card_grid(items, len(items))))
+                section = add(box(gap=7), text(heading, "typing-section-title"))
+                if modes == PYTHON_PRACTICE_MODES:
+                    section.append(text(PYTHON_LEVEL_GUIDE, "python-level-guide", wrap=True))
+                content.append(add(section, self.typing_card_grid(items, len(items))))
 
     @staticmethod
     def typing_exam_requirements(exam):
@@ -4348,7 +4364,18 @@ class Studio(Gtk.Application):
         if stack.get_child_by_name(preferred):
             stack.set_visible_child_name(preferred)
         self.exam_levels = stack
-        return stack
+        # Leave room to reveal the artwork in short windows where the cards
+        # initially occupy the entire viewport.
+        footer = Gtk.Box(height_request=140, can_target=False)
+        return add(box(gap=0), stack, footer)
+
+    def update_typing_catalog_scene(self):
+        if self.typing_section == "exams":
+            self.page.add_css_class("exam-scene")
+            self.typing_arcade.set_scene("exams")
+        else:
+            self.page.remove_css_class("exam-scene")
+            self.typing_arcade.set_scene(None)
 
     def select_typing_language(self, language):
         if self.typing_section == "free":
@@ -4385,6 +4412,8 @@ class Studio(Gtk.Application):
             # focus handler would overwrite a lesson just chosen in the picker.
             self.typing_catalog_tabs[section].grab_focus()
         self.typing_section = section
+        if not self.workout:
+            self.update_typing_catalog_scene()
         for style, applicable in (("practice-theme", section == "free"), ("exam-theme", section == "exams")):
             if applicable:
                 self.typing_prep.add_css_class(style)
@@ -4557,8 +4586,49 @@ class Studio(Gtk.Application):
             focus.connect("enter", lambda _focus, key=mode: self.typing_pick.set_selected(self.typing_indexes[key]))
             control.add_controller(focus)
             control.connect("clicked", self.start_typing_card, mode)
-            grid.attach(tile, i % columns, i // columns, 1, 1)
+            card = tile
+            if mode in PYTHON_PRACTICE_MODES:
+                card = add(box(gap=5), tile, self.make_python_level_picker(mode, name))
+            grid.attach(card, i % columns, i // columns, 1, 1)
         return grid
+
+    def make_python_level_picker(self, mode, name):
+        picker = bind_name(dropdown(PYTHON_LEVELS), "Сложность · " + name)
+        picker.add_css_class("code-level-choice")
+        picker.set_halign(Gtk.Align.END)
+        picker.set_tooltip_text(PYTHON_LEVEL_GUIDE)
+        saved = self.call("mode-options", scope="typing", mode=mode) or {}
+        picker.set_selected(saved.get("level", 0))
+        self.python_level_pickers[mode] = picker
+        self.python_volume_options[mode] = (saved.get("length", 0), saved.get("timer", 0))
+
+        def change(control, _param):
+            selected = control.get_selected()
+            if self.syncing_python_level or self.workout or selected == Gtk.INVALID_LIST_POSITION:
+                return
+            self.syncing_python_level = True
+            try:
+                self.typing_pick.set_selected(self.typing_indexes[mode])
+                self.typing_level.set_selected(selected)
+            finally:
+                self.syncing_python_level = False
+
+        picker.connect("notify::selected", change)
+        return picker
+
+    def reflect_python_options(self, *_):
+        mode = self.typing_options[self.typing_pick.get_selected()][0]
+        picker = self.python_level_pickers.get(mode)
+        if picker is None:
+            return
+        self.python_volume_options[mode] = (self.typing_cycles.get_selected(), self.typing_time.get_selected())
+        if self.syncing_python_level:
+            return
+        self.syncing_python_level = True
+        try:
+            picker.set_selected(self.typing_level.get_selected())
+        finally:
+            self.syncing_python_level = False
 
     def make_code_library_selector(self):
         banks = ("python", "numpy", "matplotlib")
@@ -4644,11 +4714,21 @@ class Studio(Gtk.Application):
         self.return_from_typing()
 
     def refresh_typing_records(self, *_):
-        choice = self.typing_cycles.get_selected()
-        values = self.call("typing-records", level=self.typing_level.get_selected(),
-                           cycles=choice + 1 if choice < 5 else 0, infinite=choice == 5,
-                           seconds=[0, 60, 180, 300, 600][self.typing_time.get_selected()], layout=self.layout,
-                           courseOverview=True) or {}
+        def records_for(level, volume, timer):
+            return self.call("typing-records", level=level, cycles=volume + 1 if volume < 5 else 0,
+                             infinite=volume == 5, seconds=[0, 60, 180, 300, 600][timer],
+                             layout=self.layout, courseOverview=True) or {}
+        choices = self.typing_level.get_selected(), self.typing_cycles.get_selected(), self.typing_time.get_selected()
+        records_by_options = {choices: records_for(*choices)}
+        values = dict(records_by_options[choices])
+        for mode, picker in self.python_level_pickers.items():
+            level = picker.get_selected()
+            if level == Gtk.INVALID_LIST_POSITION:
+                continue
+            options = (level, *self.python_volume_options[mode])
+            if options not in records_by_options:
+                records_by_options[options] = records_for(*options)
+            values[mode] = records_by_options[options].get(mode)
         for mode, name in self.typing_options:
             if mode in self.typing_exams or mode not in self.typing_rows:
                 continue
@@ -4845,6 +4925,9 @@ class Studio(Gtk.Application):
         else:
             self.typing_hero.remove_css_class("terminal-practice")
         self.typing_arcade.reset()
+        self.page.remove_css_class("exam-scene")
+        self.typing_arcade.set_scene("exam-active" if self.typing_exam_light else
+                                    "git" if terminal else "code" if code else "text")
         self.typing_arcade.set_paint(not code and not state.get("examTimed") and self.library.get("typingPaint", False))
         self.guide.set_paint_outline(self.typing_arcade.paint_enabled)
         self.typing_arcade.paint_guards = (self.typing_text, self.typing_actions, self.typing_hints,
@@ -4907,6 +4990,8 @@ class Studio(Gtk.Application):
             self.typing_tag.set_tooltip_text(self.typing_exam_requirements(state))
         elif code is not None:
             code_title = state["title"] + ("  ·  True Type" if state.get("trueType") else "")
+            if state["mode"] in PYTHON_PRACTICE_MODES:
+                code_title += "  ·  " + PYTHON_LEVELS[state.get("level", 0)]
             self.typing_tag.set_label(("Экзамен  /  " if exam else "") + code_title)
             bank = {"numpy": "NumPy", "matplotlib": "Matplotlib"}.get(code.get("library"))
             if bank:

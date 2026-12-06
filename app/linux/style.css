@@ -1655,7 +1655,8 @@ window.arcade-window.reference-light .reference-header {
   background: @arcade_day_panel; border-color: @arcade_day_edge;
   box-shadow: none;
 }
-window.arcade-window .lesson-page.engaged { background: transparent; }
+window.arcade-window .lesson-page.engaged,
+window.arcade-window .lesson-page.exam-scene { background: transparent; }
 window.arcade-window scrolledwindow.practice-content,
 window.arcade-window scrolledwindow.practice-content > viewport { background: transparent; }
 .arcade-window .lesson-timer,
@@ -2319,7 +2320,10 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
   background: #08080b;
 }
 .arcade-window dropdown.code-library-choice { margin: 0 11px 9px 0; }
-.arcade-window dropdown.code-library-choice > button {
+.arcade-window .python-level-guide { color: #dec7af; font-size: 13px; }
+.arcade-window dropdown.code-level-choice { margin: 0 1px 0 0; }
+.arcade-window dropdown.code-library-choice > button,
+.arcade-window dropdown.code-level-choice > button {
     min-height: 23px;
     padding: 2px 8px;
     border: 1px solid #69503e;
@@ -2329,7 +2333,9 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
     font-size: 13px;
 }
 .arcade-window dropdown.code-library-choice > button:hover,
-.arcade-window dropdown.code-library-choice > button:focus-visible { background: #483224; }
+.arcade-window dropdown.code-library-choice > button:focus-visible,
+.arcade-window dropdown.code-level-choice > button:hover,
+.arcade-window dropdown.code-level-choice > button:focus-visible { background: #483224; }
 .arcade-window .lesson-page .code-practice progressbar.typing-meter trough { background: #302333; }
 .arcade-window .lesson-page .terminal-practice .code-heading { color: #a7e4d7; }
 .arcade-window .lesson-page .terminal-practice .code-viewport { border-color: #437569; }

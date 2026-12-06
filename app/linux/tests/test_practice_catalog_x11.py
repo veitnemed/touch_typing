@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from test_typing_mixed_native import NativeMixed
+from test_preview2_native import QA
 
 
 class PracticeCatalogWindow(NativeMixed):
@@ -51,6 +52,44 @@ class PracticeCatalogWindow(NativeMixed):
             yield
         raise AssertionError(f"Lost focus on returning to {mode}")
 
+    def check_python_levels(self):
+        manual, assist, mixed = "Project", "CodeAssist", "CodeMixed"
+        pickers = self.python_level_pickers
+        assert set(pickers) == {manual, assist, mixed}
+        for mode, picker in pickers.items():
+            assert picker.get_mapped() and picker.get_selected() == 0
+            assert [picker.get_model().get_string(i) for i in range(3)] == ["Базовый", "Средний", "Сложный"]
+            frame = picker.get_parent()
+            measured, bounds = picker.compute_bounds(frame)
+            card = self.typing_rows[mode].get_parent()
+            assert measured and bounds.get_y() >= card.get_height() - 1
+            assert bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= frame.get_width() + 1
+        assert pickers[manual].grab_focus()
+        yield from self.chord("Space")
+        # The open GTK popover owns its arrow and Enter events.
+        yield from QA.chord(self, "Down")
+        yield from QA.chord(self, "Down")
+        yield from QA.chord(self, "Enter")
+        assert pickers[manual].get_selected() == 2 and not self.workout
+        pickers[assist].set_selected(1)
+        assert self.typing_level.get_selected() == 1
+        assert [pickers[mode].get_selected() for mode in (manual, assist, mixed)] == [2, 1, 0]
+        for mode, level, title in ((manual, 2, "Сложный"), (assist, 1, "Средний"), (mixed, 0, "Базовый")):
+            yield from self.start_card(mode)
+            assert self.state["level"] == level and title in self.typing_tag.get_label()
+            yield from self.return_from_card(mode)
+        assert [self.python_level_pickers[mode].get_selected() for mode in (manual, assist, mixed)] == [2, 1, 0]
+        picker = self.python_level_pickers[manual]
+        assert picker.grab_focus()
+        section = picker.get_parent().get_parent().get_parent()
+        measured, bounds = section.compute_bounds(self.page)
+        assert measured
+        self.typing_origin_scroller.get_vadjustment().set_value(max(0, bounds.get_y() - 45))
+        yield from self.landmark("python-levels")
+        self.typing_rows[manual].grab_focus()
+        self.typing_level.set_selected(0)
+        assert self.python_level_pickers[manual].get_selected() == 0
+
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
@@ -96,6 +135,8 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.os_layout("EN")
         yield from self.select(self.practice_language_buttons["EN"])
         yield from self.landmark("275-practice-en")
+        if hasattr(self, "python_level_pickers"):
+            yield from self.check_python_levels()
         for mode in ("GitBasics", "GitAdvanced"):
             yield from self.start_card(mode)
             code = self.state["code"]

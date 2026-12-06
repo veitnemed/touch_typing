@@ -317,11 +317,11 @@ namespace TouchTypingStudio
         private static void CheckDeskReferences(string directory)
         {
             var scene = new SceneWallpaper();
-            scene.SetLesson(true);
+            scene.SetScene(DeskSceneKind.Classic, true);
             var first = scene.ReferenceLabel;
             if (string.IsNullOrEmpty(first) || first.Length > 8 || first == "KALI")
                 throw new InvalidOperationException("The lesson must choose a short reference for the desk.");
-            scene.SetLesson(true);
+            scene.SetScene(DeskSceneKind.Classic, true);
             if (scene.ReferenceLabel != first)
                 throw new InvalidOperationException("A theme refresh must preserve the current lesson reference.");
             try
@@ -340,12 +340,76 @@ namespace TouchTypingStudio
             finally { LivePalette.SetLight(false); }
             for (int i = 0; i < 20; i++)
             {
-                scene.SetLesson(false);
-                scene.SetLesson(true);
+                scene.SetScene(DeskSceneKind.None);
+                scene.SetScene(DeskSceneKind.Classic, true);
                 if (scene.ReferenceLabel == first)
                     throw new InvalidOperationException("Two consecutive lessons must not use the same reference.");
                 first = scene.ReferenceLabel;
             }
+        }
+
+        private static void CheckPracticeWallpapers(string directory)
+        {
+            if (SystemParameters.HighContrast) return;
+            var scene = new SceneWallpaper();
+            var kinds = new[] { DeskSceneKind.Text, DeskSceneKind.Code, DeskSceneKind.Git, DeskSceneKind.Exam,
+                DeskSceneKind.ExamCatalog, DeskSceneKind.Shortcuts };
+            try
+            {
+                foreach (var size in new[] { new Size(960, 600), new Size(1440, 900), new Size(1280, 400) })
+                {
+                    int width = (int)size.Width, height = (int)size.Height;
+                    int artTop = (int)(height - 145 * Math.Min(size.Width / 1280, size.Height / 660));
+                    var frames = new Dictionary<DeskSceneKind, byte[]>();
+                    foreach (var kind in kinds)
+                    {
+                        bool exam = kind == DeskSceneKind.Exam;
+                        LivePalette.SetLight(exam);
+                        scene.SetScene(kind);
+                        var pixels = DrawView(directory, "practice-wallpaper-" + kind + "-" + width, scene, size, 96);
+                        var background = exam ? Color.FromRgb(245, 247, 252) : Colors.Black;
+                        for (int offset = 0; offset < width * artTop * 4; offset += 4)
+                            if (pixels[offset] != background.B || pixels[offset + 1] != background.G ||
+                                pixels[offset + 2] != background.R || pixels[offset + 3] != 255)
+                                throw new InvalidOperationException("The scene extends above the original desk height: " + kind);
+
+                        for (int side = 0; side < 2; side++)
+                        {
+                            int edge = width / 4;
+                            int left = side == 0 ? 0 : width - edge;
+                            int difference = 0;
+                            for (int y = (height + artTop) / 2; y < height; y += 3)
+                                for (int x = left; x < left + edge; x += 3)
+                                {
+                                    int offset = (y * width + x) * 4;
+                                    if (Math.Abs(pixels[offset] - background.B) > 20 ||
+                                        Math.Abs(pixels[offset + 1] - background.G) > 20 ||
+                                        Math.Abs(pixels[offset + 2] - background.R) > 20) difference++;
+                                }
+                            if (difference < 50)
+                                throw new InvalidOperationException("The compact scene must show artwork on both sides: " + kind);
+                        }
+                        frames.Add(kind, pixels);
+                    }
+                    if (!frames[DeskSceneKind.ExamCatalog].SequenceEqual(frames[DeskSceneKind.Shortcuts]) ||
+                        frames[DeskSceneKind.Code].SequenceEqual(frames[DeskSceneKind.Text]) ||
+                        frames[DeskSceneKind.Git].SequenceEqual(frames[DeskSceneKind.Code]))
+                        throw new InvalidOperationException("The correct images must be used for each practice category.");
+                }
+            }
+            finally { LivePalette.SetLight(false); }
+            scene.SetScene(DeskSceneKind.Text, true);
+            string reference = scene.ReferenceLabel;
+            scene.SetScene(DeskSceneKind.Text, true);
+            if (string.IsNullOrEmpty(reference) || scene.ReferenceLabel != reference)
+                throw new InvalidOperationException("The rotating caption must remain fixed through lesson updates.");
+            scene.SetScene(DeskSceneKind.None);
+            scene.SetScene(DeskSceneKind.Text, true);
+            if (scene.ReferenceLabel == reference)
+                throw new InvalidOperationException("Opening another lesson from the catalog must choose another caption.");
+            scene.SetScene(DeskSceneKind.None);
+            if (scene.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("Artwork must be hidden when leaving the training or exam catalog.");
         }
 
         private static void CheckTrueTypeRibbon(string directory)
@@ -719,7 +783,9 @@ namespace TouchTypingStudio
                 if (codeCompletionOnly)
                 {
                     CheckWordSuggestions(directory, CodePracticeTape.ProgressAccent(0));
-                    File.WriteAllText(Path.Combine(directory, "result.txt"), "PASS WPF code suggestions, insertion highlight and wrong replacement.");
+                    CheckPracticeWallpapers(directory);
+                    File.WriteAllText(Path.Combine(directory, "result.txt"),
+                        "PASS WPF code suggestions, insertion highlight, wrong replacement and compact practice wallpapers.");
                     return 0;
                 }
                 CheckEditorNewlineSelection(directory);
@@ -727,6 +793,7 @@ namespace TouchTypingStudio
                 CheckCodePracticeViewport(directory);
                 CheckTrueTypeRibbon(directory);
                 CheckDeskReferences(directory);
+                CheckPracticeWallpapers(directory);
                 CheckProtectedErrorWash(directory);
                 CheckThemeCrossfade(directory);
                 CheckPaintCanvas(directory);

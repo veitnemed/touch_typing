@@ -1,13 +1,19 @@
 """Read the actual GTK desk raster across sessions and motion settings."""
+import os
 import re
 import subprocess
 import time
 
-from test_typing_visuals_x11 import VisualPractice
-from visuals import desk_references
+from test_preview2_native import out
+from test_typing_visuals_x11 import Picture, VisualPractice
+from visuals import arcade_icon, desk_references
 
 
 class DeskScene(VisualPractice):
+    def __init__(self):
+        super().__init__()
+        self.window_size = (960, 600) if os.environ.get("NABIRASHKA_SMALL") == "1" else (1440, 900)
+
     @staticmethod
     def settle(seconds):
         deadline = time.monotonic() + seconds
@@ -15,13 +21,37 @@ class DeskScene(VisualPractice):
             yield
 
     @staticmethod
-    def caption_pixels(picture, light):
-        scale = min(picture.width / 1280, picture.height / 660)
-        x, y, width, height = (31, 72, 64, 13) if light else (58, 26, 63, 29)
-        top = picture.height - 145 * scale
-        return tuple(picture.region(
-            round(x * scale), round(top + y * scale), round((x + width) * scale),
-            round(top + (y + height) * scale)))
+    def caption_pixels(picture, light, authored):
+        if not authored:
+            scale = min(picture.width / 1280, picture.height / 660)
+            x, y, width, height = (31, 72, 64, 13) if light else (58, 26, 63, 29)
+            top = picture.height - 145 * scale
+            return tuple(picture.region(round(x * scale), round(top + y * scale),
+                                        round((x + width) * scale), round(top + (y + height) * scale)))
+        middle = picture.width // 2
+        return tuple(picture.region(middle - 45, picture.height - 30, middle + 45, picture.height - 6))
+
+    def verify_scene(self, label, stage, scene):
+        assert stage.scene == scene and arcade_icon("lesson-scene-" + scene)
+        path = out / (label + ".png")
+        self.capture_widget_png(path, stage)
+        picture = Picture(path)
+        if hasattr(stage, "SCENE_REFERENCE_HEIGHT"):
+            band_height = 145 * min(picture.width / 1280, picture.height / 660)
+            top = picture.height - round(band_height)
+            # The independent accent halo can tint the clear area by up to 17 RGB levels.
+            background = picture.at(0, 0)[:3]
+
+            def contains_artwork(pixels):
+                return any(max(abs(a - b) for a, b in zip(pixel[:3], background)) > 20 for pixel in pixels)
+
+            assert not contains_artwork(picture.region(0, top - 4, picture.width, top - 2)), label
+            assert contains_artwork(
+                picture.region(0, top + round(band_height / 3), picture.width, picture.height)), label
+        for left, right in ((0, picture.width // 4), (picture.width * 3 // 4, picture.width)):
+            pixels = picture.region(left, picture.height * 8 // 10, right, picture.height)
+            assert sum(max(color[:3]) - min(color[:3]) >= 22 for color in pixels) > 400, label
+        yield from self.landmark(label + "-window")
 
     def exercise(self):
         self.focus_window()
@@ -32,6 +62,7 @@ class DeskScene(VisualPractice):
         assert "KALI" not in choices
         yield from self.chord("Alt+2")
         yield from self.select(self.typing_catalog_tabs["free"])
+        authored = hasattr(self.typing_arcade, "scene")
         settings = self.window.get_settings()
         previous = None
         for locale in ("EN", "RU"):
@@ -40,6 +71,15 @@ class DeskScene(VisualPractice):
             settings.set_property("gtk-enable-animations", True)
             if light:
                 yield from self.select(self.typing_catalog_tabs["exams"])
+                assert not self.window.has_css_class("reference-light")
+                if authored:
+                    yield from self.verify_scene("desk-exams-catalog", self.typing_arcade, "exams")
+                    scroll = self.typing_origin_scroller.get_vadjustment()
+                    end = scroll.get_upper() - scroll.get_page_size()
+                    if end > 0:
+                        scroll.set_value(end)
+                        yield from self.landmark("desk-exams-catalog-footer")
+                        scroll.set_value(0)
                 yield from self.select(self.typing_catalog_tabs["RU"])
                 mode = "exam:ru-letters"
             else:
@@ -48,14 +88,18 @@ class DeskScene(VisualPractice):
             yield from self.select(self.typing_rows[mode])
             assert self.workout == "typing" and self.window.has_css_class("reference-light") == light
             stage = self.typing_arcade
+            if authored:
+                yield from self.verify_scene(f"desk-{locale.lower()}-workout", stage, "exam-active" if light else "text")
             label = stage.desk_reference
             assert label in choices and label != previous
             previous = label
             yield from self.settle(.3)
             static = self.captured_arcade(f"270-desk-{locale.lower()}-still")
-            caption = self.caption_pixels(static, light)
-            fill = (69, 94, 101) if light else (10, 11, 21)
-            assert sum(max(abs(x - y) for x, y in zip(pixel[:3], fill)) <= 4 for pixel in caption) > 100
+            caption = self.caption_pixels(static, light, authored)
+            day, night = ((66, 64, 70), (27, 20, 35)) if authored else ((69, 94, 101), (10, 11, 21))
+            fill = day if light else night
+            tolerance = 12 if authored else 4
+            assert sum(max(abs(x - y) for x, y in zip(pixel[:3], fill)) <= tolerance for pixel in caption) > 100
             assert sum(min(pixel[:3]) >= 185 for pixel in caption) > 8
             yield from self.type_character()
             yield from self.settle(.5)
@@ -80,7 +124,27 @@ class DeskScene(VisualPractice):
             yield from self.chord("Esc")
             yield from self.chord("Esc")
             assert self.workout is None
-        print("PASS two desk scenes, random session labels, isolated ambient motion and reduced motion", flush=True)
+            if authored:
+                assert stage.scene == ("exams" if light else None)
+
+        if not authored:
+            print("PASS original desk scenes, isolated ambient motion and reduced motion", flush=True)
+            return
+        yield from self.os_layout("EN")
+        yield from self.select(self.typing_catalog_tabs["free"])
+        for mode, scene in (("CodeAssist", "code"), ("GitBasics", "git")):
+            yield from self.select(self.typing_rows[mode])
+            assert self.workout == "typing"
+            yield from self.verify_scene(f"desk-{scene}", self.typing_arcade, scene)
+            yield from self.chord("Esc")
+            yield from self.chord("Esc")
+        assert self.typing_arcade.scene is None
+        self.navigate("shortcuts")
+        yield from self.chord("F5")
+        assert self.workout == "shortcuts"
+        yield from self.verify_scene("desk-hotkeys", self.shortcut_arcade, "exams")
+        print("PASS authored scene routing, clear mode transitions, lower artwork, ambient motion and reduced motion",
+              flush=True)
 
 
 if __name__ == "__main__":

@@ -269,8 +269,16 @@ namespace TouchTypingStudio
         {
             ApplyStudioTheme();
             UpdateReferenceHeader();
-            wallpaper.SetLesson(active && !labActive && page == TypingPage && !state.D("code").Exists);
-
+            if (!active || labActive) wallpaper.SetScene(DeskSceneKind.None);
+            else if (page == HotkeysPage) wallpaper.SetScene(DeskSceneKind.Shortcuts);
+            else if (page == TypingPage)
+            {
+                var code = state.D("code");
+                var scene = state.B("isExam") ? DeskSceneKind.Exam :
+                    !code.Exists ? DeskSceneKind.Text :
+                    code.S("syntax") == "shell" ? DeskSceneKind.Git : DeskSceneKind.Code;
+                wallpaper.SetScene(scene, !code.Exists);
+            }
         }
 
         private void SetNotice(string message)
@@ -490,7 +498,7 @@ namespace TouchTypingStudio
             items.AddRange(course.Concat(reading).Select(item => new Option(item.S("id"), item.S("title") + " · " + item.S("language"))));
             items = items.GroupBy(item => item.Value).Select(group => group.First()).ToList();
             typingSelect = Select("Урок", items.ToArray(), selectedTyping, 305);
-            typingLevel = Select("Сложность", new[] { "Базовый", "Средний", "Продвинутый" }, selectedTypingLevel, 145);
+            typingLevel = Select("Сложность", PythonDifficultyNames, selectedTypingLevel, 145);
             typingTime = Select("Таймер", new[] { "Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут" }, selectedTime, 135);
             string[] cycleOptions = { "1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Без конца" };
             typingCycles = Select("Объём занятия", cycleOptions, selectedCycleChoice, 140);
@@ -548,14 +556,18 @@ namespace TouchTypingStudio
                 { "level", typingLevel }, { "length", typingCycles }, { "timer", typingTime } });
             var allOptions = items.ToDictionary(item => item.Value);
             root.Children.Add(BuildTypingCatalog(course, reading, allOptions, practiceOptions));
-            typingLevel.SelectionChanged += delegate { RefreshTypingRecords(); };
+            typingLevel.SelectionChanged += delegate
+            {
+                SynchronizePythonDifficulty();
+                RefreshTypingRecords();
+            };
             typingTime.SelectionChanged += delegate { RefreshTypingRecords(); };
             typingCycles.SelectionChanged += delegate { RefreshTypingRecords(); };
             RefreshTypingRecords();
             return Scroll(root);
         }
 
-        private Grid BuildTypingGrid(IEnumerable<Option> options)
+        private Grid BuildTypingGrid(IEnumerable<Option> options, bool python = false)
         {
             var grid = new Grid();
             foreach (var item in options)
@@ -570,10 +582,11 @@ namespace TouchTypingStudio
                 var heading = ArcadeCardHeader(entry.Name, TypingCardIcon(entry.Mode), WarmAccent, titleColor: MenuCaption);
                 control.Content = TypingCardFace(heading, entry, false, true);
                 control.GotKeyboardFocus += delegate { typingSelect.SelectedItem = option; };
-                grid.Children.Add(TypingCardWithMode(control, option, true));
+                var tile = TypingCardWithMode(control, option, true);
+                grid.Children.Add(python ? WithPythonDifficulty(tile, option) : tile);
                 typingRows.Add(entry);
             }
-            ArrangeTypingCards(grid, true);
+            ArrangeTypingCards(grid, true, maximum: python ? 3 : 4);
             return grid;
         }
 
@@ -615,12 +628,29 @@ namespace TouchTypingStudio
         private void RefreshTypingRecords()
         {
             if (typingRows.Count == 0) return;
-            int volume = Math.Max(0, typingCycles.SelectedIndex);
-            var records = Request("typing-records", "level", Math.Max(0, typingLevel.SelectedIndex),
-                "cycles", volume == 5 ? 0 : volume + 1, "infinite", volume == 5,
-                "seconds", new[] { 0, 60, 180, 300, 600 }[Math.Max(0, typingTime.SelectedIndex)], "layout", CurrentLayout(), "courseOverview", true);
+            var selected = Tuple.Create(Math.Max(0, typingLevel.SelectedIndex), Math.Max(0, typingCycles.SelectedIndex),
+                Math.Max(0, typingTime.SelectedIndex));
+            var recordGroups = new Dictionary<Tuple<int, int, int>, Data>();
+            string layout = CurrentLayout(), selectedMode = Get(typingSelect);
+            var timerSeconds = new[] { 0, 60, 180, 300, 600 };
             foreach (var row in typingRows)
             {
+                var options = selected;
+                if (row.Mode != selectedMode && pythonDifficulty.ContainsKey(row.Mode))
+                {
+                    var stored = Request("mode-options", "scope", "typing", "mode", row.Mode);
+                    options = Tuple.Create(Math.Max(0, Math.Min(2, stored.I("level"))),
+                        Math.Max(0, Math.Min(5, stored.I("length"))),
+                        Math.Max(0, Math.Min(timerSeconds.Length - 1, stored.I("timer"))));
+                }
+                Data records;
+                if (!recordGroups.TryGetValue(options, out records))
+                {
+                    int volume = options.Item2;
+                    records = Request("typing-records", "level", options.Item1, "cycles", volume == 5 ? 0 : volume + 1,
+                        "infinite", volume == 5, "seconds", timerSeconds[options.Item3], "layout", layout, "courseOverview", true);
+                    recordGroups.Add(options, records);
+                }
                 var record = records.D(row.Mode);
                 bool known = record.D("accuracy").Exists;
                 bool hasTime = record.D("seconds").Exists;

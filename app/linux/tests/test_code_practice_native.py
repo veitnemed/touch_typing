@@ -12,11 +12,11 @@ class CodePracticeNative(NativeMixed):
     def __init__(self):
         super().__init__()
         self.window_size = (960, 600) if os.environ.get("NABIRASHKA_SMALL") == "1" else (1440, 900)
-        self.seed_completion = False
+        self.seed_completion = None
 
     def call(self, operation, **payload):
-        if self.seed_completion and operation == "typing-start" and payload["mode"] == "CodeAssist":
-            payload["seed"] = 1
+        if self.seed_completion is not None and operation == "typing-start" and payload["mode"] == "CodeAssist":
+            payload["seed"] = self.seed_completion
         return super().call(operation, **payload)
 
     def start_card(self, mode):
@@ -254,7 +254,18 @@ class CodePracticeNative(NativeMixed):
             assert picker.get_selected() == index
         picker.set_selected(0)
         assert self.library["typingCodeLibrary"] == "python"
-        self.seed_completion = True
+        levels = getattr(self, "python_level_pickers", {})
+        if "CodeAssist" in levels:
+            levels["CodeAssist"].set_selected(1)
+            for seed in range(60):
+                sample = self.engine.call("typing-start", mode="CodeAssist", level=1,
+                                          codeLibrary="python", layout="EN", seed=seed)
+                if "print(readings.count(" in sample["after"]:
+                    self.seed_completion = seed
+                    break
+            assert self.seed_completion is not None, "No seeded intermediate exercise contains readings.count."
+        else:
+            self.seed_completion = 1
         yield from self.start_card("CodeAssist")
         view = self.code_view
         for _ in range(650):
