@@ -28,7 +28,17 @@ class HeadingWindow(QA):
             assert 40 <= height <= 53, (page, heading.get_label(), width, height)
             group = heading.get_parent()
             _, title_page = heading.compute_bounds(self.window)
-            if group.has_css_class("utility-heading"):
+            if page == "home":
+                # The OS switch shares the header row. The first card is the
+                # next block beneath it, regardless of widget nesting.
+                card_ok, card = self.home_cards["chrome"].compute_bounds(self.window)
+                switch_ok, switch = self.live_os_choices["ubuntu"].get_parent().compute_bounds(self.window)
+                assert card_ok and switch_ok
+                gap = card.get_y() - title_page.get_y() - title_page.get_height()
+                assert gap >= 16, (page, gap)
+                assert switch.get_x() >= title_page.get_x() + title_page.get_width(), (page, switch.get_x())
+                assert switch.get_y() + switch.get_height() <= card.get_y(), (page, switch.get_y(), card.get_y())
+            elif group.has_css_class("utility-heading"):
                 # The Back button is now on the same row. Settings continue in
                 # the first panel and the editor continues with its tab strip.
                 title_block = group.get_parent()
