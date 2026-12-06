@@ -283,7 +283,13 @@ internal static partial class LiveUiSmoke
                     int changed = 0;
                     for (int y = (int)ribbon.Top - client.Y + 14; y < (int)ribbon.Bottom - client.Y - 14; y++)
                         for (int x = (int)ribbon.Left - client.X + 14; x < (int)ribbon.Right - client.X - 14; x++)
-                            if (clear.GetPixel(x, y) != overlay.GetPixel(x, y)) changed++;
+                        {
+                            var before = clear.GetPixel(x, y);
+                            var after = overlay.GetPixel(x, y);
+                            // Desktop compositing may round an 8-bit channel by one unit.
+                            if (Math.Abs(before.R - after.R) > 1 || Math.Abs(before.G - after.G) > 1 ||
+                                Math.Abs(before.B - after.B) > 1) changed++;
+                        }
                     Check(changed == 0, "the large alarm leaves the real ribbon pixels and red/pink glyph contrast untouched");
                 }
                 using (var idle = new Bitmap(Path.Combine(evidenceDirectory, "ordinary-wpf-true-type-idle.png")))
