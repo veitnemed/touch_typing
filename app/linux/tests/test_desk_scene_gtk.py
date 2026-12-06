@@ -7,6 +7,7 @@ import time
 from test_preview2_native import out
 from test_typing_visuals_x11 import Picture, VisualPractice
 from visuals import arcade_icon, desk_references
+from gi.repository import Gdk, Graphene, Gtk
 
 
 class DeskScene(VisualPractice):
@@ -32,25 +33,56 @@ class DeskScene(VisualPractice):
         return tuple(picture.region(middle - 45, picture.height - 30, middle + 45, picture.height - 6))
 
     def verify_scene(self, label, stage, scene):
-        assert stage.scene == scene and arcade_icon("lesson-scene-" + scene)
+        assert stage.scene == scene
+        atlas = Gdk.pixbuf_get_from_texture(arcade_icon("lesson-scene-" + scene))
+        assert (atlas.get_width(), atlas.get_height(), atlas.get_has_alpha()) == (320, 64, True), scene
+        pixels = atlas.get_pixels()
+        alpha_rows = [pixels[offset + 3:offset + 320 * 4:4]
+                      for offset in range(0, 64 * atlas.get_rowstride(), atlas.get_rowstride())]
+        assert all(not any(row[104:216]) for row in alpha_rows), scene
+        assert all(set(row) <= {0, 255} for row in alpha_rows), scene
+
+        # Render the whole widget allocation even when there is no opaque canvas.
         path = out / (label + ".png")
-        self.capture_widget_png(path, stage)
+        paintable = Gtk.WidgetPaintable.new(stage)
+        deadline = time.monotonic() + 1.25
+        while True:
+            width, height = stage.get_width(), stage.get_height()
+            snapshot = Gtk.Snapshot()
+            paintable.snapshot(snapshot, width, height)
+            node = snapshot.to_node()
+            if node or time.monotonic() >= deadline:
+                break
+            yield
+        viewport = Graphene.Rect().init(0, 0, width, height)
+        assert node and self.window.get_renderer().render_texture(node, viewport).save_to_png(str(path)), label
         picture = Picture(path)
-        if hasattr(stage, "SCENE_REFERENCE_HEIGHT"):
-            band_height = 145 * min(picture.width / 1280, picture.height / 660)
-            top = picture.height - round(band_height)
+        assert (picture.width, picture.height) == (width, height)
+        band_height = round(145 * min(width / 1280, height / 660))
+        edge_width = round(band_height * 104 / 64)
+        top = height - band_height
+
+        def rgba(pixel):
+            alpha = pixel[3] if len(pixel) == 4 else 255
+            return tuple(component * alpha // 255 for component in pixel[:3]) + (alpha,)
+
+        background = rgba(picture.at(0, 0))
+        assert background[3] == (255 if stage.desk and stage.sample else 0), label
+
+        def artwork_pixels(left, upper, right, lower):
             # The independent accent halo can tint the clear area by up to 17 RGB levels.
-            background = picture.at(0, 0)[:3]
+            return sum(max(abs(a - b) for a, b in zip(rgba(pixel), background)) > 20
+                       for pixel in picture.region(left, upper, right, lower))
 
-            def contains_artwork(pixels):
-                return any(max(abs(a - b) for a, b in zip(pixel[:3], background)) > 20 for pixel in pixels)
-
-            assert not contains_artwork(picture.region(0, top - 4, picture.width, top - 2)), label
-            assert contains_artwork(
-                picture.region(0, top + round(band_height / 3), picture.width, picture.height)), label
-        for left, right in ((0, picture.width // 4), (picture.width * 3 // 4, picture.width)):
-            pixels = picture.region(left, picture.height * 8 // 10, right, picture.height)
-            assert sum(max(color[:3]) - min(color[:3]) >= 22 for color in pixels) > 400, label
+        assert artwork_pixels(0, top - 4, width, top) == 0, label
+        assert artwork_pixels(edge_width + 1, top, width - edge_width - 1, height - 31) == 0, label
+        if stage.desk_reference:
+            assert artwork_pixels(edge_width + 1, height - 31, width // 2 - 48, height) == 0, label
+            assert artwork_pixels(width // 2 + 48, height - 31, width - edge_width - 1, height) == 0, label
+        else:
+            assert artwork_pixels(edge_width + 1, height - 31, width - edge_width - 1, height) == 0, label
+        assert artwork_pixels(0, top, edge_width, height) > 400, label
+        assert artwork_pixels(width - edge_width, top, width, height) > 400, label
         yield from self.landmark(label + "-window")
 
     def exercise(self):

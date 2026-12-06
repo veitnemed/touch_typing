@@ -32,17 +32,16 @@ namespace TouchTypingStudio
         private static readonly DeskArtwork NightDesk = new DeskArtwork("lesson-desk");
         private static readonly DeskArtwork DayDesk = new DeskArtwork("lesson-day");
         private static readonly Lazy<PracticeArtwork> ExamCatalogArt =
-            new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-exams", 0));
+            new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-exams"));
         private static readonly Dictionary<DeskSceneKind, Lazy<PracticeArtwork>> Artwork = new Dictionary<DeskSceneKind, Lazy<PracticeArtwork>>
         {
-            { DeskSceneKind.Text, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-text", .38)) },
-            { DeskSceneKind.Code, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-code", .45)) },
-            { DeskSceneKind.Git, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-git", .49)) },
-            { DeskSceneKind.Exam, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-exam-active", .16)) },
+            { DeskSceneKind.Text, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-text")) },
+            { DeskSceneKind.Code, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-code")) },
+            { DeskSceneKind.Git, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-git")) },
+            { DeskSceneKind.Exam, new Lazy<PracticeArtwork>(() => new PracticeArtwork("lesson-scene-exam-active")) },
             { DeskSceneKind.ExamCatalog, ExamCatalogArt },
             { DeskSceneKind.Shortcuts, ExamCatalogArt }
         };
-        private static readonly Brush DayArtBlend = ArtBlend(DayColor), NightArtBlend = ArtBlend(Colors.Black);
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
         private readonly Stopwatch ambientClock = new Stopwatch();
         private DeskSceneKind scene;
@@ -61,19 +60,6 @@ namespace TouchTypingStudio
             return brush;
         }
 
-        private static Brush ArtFade(Point start, Point end, params GradientStop[] stops)
-        {
-            var brush = new LinearGradientBrush(new GradientStopCollection(stops), start, end);
-            brush.Freeze();
-            return brush;
-        }
-
-        private static Brush ArtBlend(Color surface)
-        {
-            var clear = Color.FromArgb(0, surface.R, surface.G, surface.B);
-            return ArtFade(new Point(0, 0), new Point(0, 1), new GradientStop(surface, 0), new GradientStop(clear, 1));
-        }
-
         private sealed class DeskArtwork
         {
             internal readonly BitmapSource Left, Rail, Right, Steam, Chirp;
@@ -90,18 +76,15 @@ namespace TouchTypingStudio
 
         private sealed class PracticeArtwork
         {
-            internal readonly BitmapSource Left, Rail, Right;
+            private const int AtlasWidth = 320, AtlasHeight = 64, FigureWidth = 104;
+            internal readonly BitmapSource Left, Right;
 
-            internal PracticeArtwork(string name, double topTrim)
+            internal PracticeArtwork(string name)
             {
                 var image = Load(name);
-                if (image == null) return;
-                int top = (int)(image.PixelHeight * topTrim), height = image.PixelHeight - top;
-                int edge = (int)(image.PixelWidth * .36), farEdge = image.PixelWidth - edge;
-                // Keep the side artwork proportional. Only the quieter center stretches to fill the window.
-                Left = Crop(image, new Int32Rect(0, top, edge, height));
-                Rail = Crop(image, new Int32Rect(edge, top, farEdge - edge, height));
-                Right = Crop(image, new Int32Rect(farEdge, top, edge, height));
+                if (image == null || image.PixelWidth != AtlasWidth || image.PixelHeight != AtlasHeight) return;
+                Left = Crop(image, new Int32Rect(0, 0, FigureWidth, AtlasHeight));
+                Right = Crop(image, new Int32Rect(AtlasWidth - FigureWidth, 0, FigureWidth, AtlasHeight));
             }
         }
 
@@ -237,8 +220,6 @@ namespace TouchTypingStudio
             base.OnRender(dc);
             var view = new Rect(RenderSize);
             var day = LivePalette.IsLight;
-            var background = day ? DayBackdrop : Brushes.Black;
-            dc.DrawRectangle(background, null, view);
             if (view.Width <= 0 || view.Height <= 0) return;
 
             Lazy<PracticeArtwork> asset;
@@ -249,6 +230,8 @@ namespace TouchTypingStudio
             }
             if (!lesson) return;
 
+            var background = day ? DayBackdrop : Brushes.Black;
+            dc.DrawRectangle(background, null, view);
             var desk = day ? DayDesk : NightDesk;
             if (desk.Left == null || desk.Rail == null || desk.Right == null) return;
 
@@ -280,12 +263,9 @@ namespace TouchTypingStudio
             // Match the footprint of the original 1280 × 145 desk scene.
             double height = 145 * Math.Min(view.Width / 1280, view.Height / 660);
             double top = view.Bottom - height;
-            double edge = Math.Min(view.Width / 2, height * art.Left.PixelWidth / art.Left.PixelHeight);
+            double edge = height * art.Left.PixelWidth / art.Left.PixelHeight;
             dc.DrawImage(art.Left, new Rect(0, top, edge, height));
-            dc.DrawImage(art.Rail, new Rect(edge, top, view.Width - 2 * edge, height));
             dc.DrawImage(art.Right, new Rect(view.Right - edge, top, edge, height));
-            dc.DrawRectangle(day ? DayArtBlend : NightArtBlend, null,
-                new Rect(0, top, view.Width, height * (day ? .22 : .16)));
 
             if (!lesson || deskReference == null) return;
             double labelScale = Math.Min(1, view.Width / 1300);
@@ -296,8 +276,8 @@ namespace TouchTypingStudio
             {
                 double pulse = .5 + .5 * Math.Sin(ambientClock.Elapsed.TotalSeconds * Math.PI);
                 var tint = day ? Glint : ScreenCursor;
-                PaintDetail(dc, tint, .22 + .48 * pulse, 0, top, 1, view.Width * .22, height * .90, 5, 2);
-                PaintDetail(dc, tint, .18 + .45 * (1 - pulse), 0, top, 1, view.Width * .82, height * .88, 5, 2);
+                PaintDetail(dc, tint, .22 + .48 * pulse, 0, top, 1, edge * .68, height * .90, 5, 2);
+                PaintDetail(dc, tint, .18 + .45 * (1 - pulse), view.Right - edge, top, 1, edge * .33, height * .88, 5, 2);
             }
         }
 

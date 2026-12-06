@@ -359,42 +359,42 @@ namespace TouchTypingStudio
                 foreach (var size in new[] { new Size(960, 600), new Size(1440, 900), new Size(1280, 400) })
                 {
                     int width = (int)size.Width, height = (int)size.Height;
-                    int artTop = (int)(height - 145 * Math.Min(size.Width / 1280, size.Height / 660));
+                    double artHeight = 145 * Math.Min(size.Width / 1280, size.Height / 660);
+                    int artTop = (int)Math.Floor(height - artHeight);
+                    int edge = (int)Math.Ceiling(artHeight * 104 / 64);
                     var frames = new Dictionary<DeskSceneKind, byte[]>();
                     foreach (var kind in kinds)
                     {
-                        bool exam = kind == DeskSceneKind.Exam;
-                        LivePalette.SetLight(exam);
+                        LivePalette.SetLight(kind == DeskSceneKind.Exam);
                         scene.SetScene(kind);
                         var pixels = DrawView(directory, "practice-wallpaper-" + kind + "-" + width, scene, size, 96);
-                        var background = exam ? Color.FromRgb(245, 247, 252) : Colors.Black;
-                        for (int offset = 0; offset < width * artTop * 4; offset += 4)
-                            if (pixels[offset] != background.B || pixels[offset + 1] != background.G ||
-                                pixels[offset + 2] != background.R || pixels[offset + 3] != 255)
+                        for (int offset = 3; offset < width * artTop * 4; offset += 4)
+                            if (pixels[offset] != 0)
                                 throw new InvalidOperationException("The scene extends above the original desk height: " + kind);
+                        for (int y = artTop; y < height; y++)
+                            for (int x = edge; x < width - edge; x++)
+                                if (pixels[(y * width + x) * 4 + 3] != 0)
+                                    throw new InvalidOperationException("The scene must leave the middle of the canvas untouched: " + kind);
 
                         for (int side = 0; side < 2; side++)
                         {
-                            int edge = width / 4;
                             int left = side == 0 ? 0 : width - edge;
-                            int difference = 0;
-                            for (int y = (height + artTop) / 2; y < height; y += 3)
+                            int artPixels = 0, canvasPixels = 0;
+                            for (int y = artTop; y < height; y += 3)
                                 for (int x = left; x < left + edge; x += 3)
                                 {
-                                    int offset = (y * width + x) * 4;
-                                    if (Math.Abs(pixels[offset] - background.B) > 20 ||
-                                        Math.Abs(pixels[offset + 1] - background.G) > 20 ||
-                                        Math.Abs(pixels[offset + 2] - background.R) > 20) difference++;
+                                    byte alpha = pixels[(y * width + x) * 4 + 3];
+                                    if (alpha >= 128) artPixels++;
+                                    if (alpha == 0) canvasPixels++;
                                 }
-                            if (difference < 50)
-                                throw new InvalidOperationException("The compact scene must show artwork on both sides: " + kind);
+                            if (artPixels < 50 || canvasPixels < 50)
+                                throw new InvalidOperationException("Both sides must contain a pixel-art figure with a transparent surround: " + kind);
                         }
+                        if (kind == DeskSceneKind.Shortcuts ? !frames[DeskSceneKind.ExamCatalog].SequenceEqual(pixels) :
+                            frames.Values.Any(other => other.SequenceEqual(pixels)))
+                            throw new InvalidOperationException("The correct images must be used for each practice category: " + kind);
                         frames.Add(kind, pixels);
                     }
-                    if (!frames[DeskSceneKind.ExamCatalog].SequenceEqual(frames[DeskSceneKind.Shortcuts]) ||
-                        frames[DeskSceneKind.Code].SequenceEqual(frames[DeskSceneKind.Text]) ||
-                        frames[DeskSceneKind.Git].SequenceEqual(frames[DeskSceneKind.Code]))
-                        throw new InvalidOperationException("The correct images must be used for each practice category.");
                 }
             }
             finally { LivePalette.SetLight(false); }
@@ -785,7 +785,7 @@ namespace TouchTypingStudio
                     CheckWordSuggestions(directory, CodePracticeTape.ProgressAccent(0));
                     CheckPracticeWallpapers(directory);
                     File.WriteAllText(Path.Combine(directory, "result.txt"),
-                        "PASS WPF code suggestions, insertion highlight, wrong replacement and compact practice wallpapers.");
+                        "PASS WPF code suggestions, insertion highlight, wrong replacement and transparent practice sprites.");
                     return 0;
                 }
                 CheckEditorNewlineSelection(directory);

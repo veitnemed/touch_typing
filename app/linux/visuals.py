@@ -11,7 +11,8 @@ import gi
 
 from paint import PaintField
 
-from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Graphene, Gsk, Gtk, Pango
 from platform_linux import FINGERS, MODIFIERS, ROOT, key_label
 
 def color(ctx, value, alpha=1):
@@ -37,6 +38,8 @@ TRUE_TYPE_DAY_COLORS = ("#217c77", "#267b91", "#376fa0", "#5969a0", "#3e7d90")
 TYPING_COLORS = ("#70d6dd", *PHASE_COLORS[1:])
 TYPING_DAY_COLORS = ("#16767f", *DAY_PHASE_COLORS[1:])
 LIGHT_DESK_BACKGROUND = "#f6f3f9"
+SCENE_ATLAS_WIDTH, SCENE_ATLAS_HEIGHT = 320, 64
+SCENE_SPRITE_WIDTH = 104
 
 
 @lru_cache(maxsize=12)
@@ -199,6 +202,25 @@ def arcade_icon(name):
     return None
 
 
+@lru_cache(maxsize=5)
+def lesson_sprites(scene):
+    atlas = arcade_icon("lesson-scene-" + scene)
+    if not atlas or (atlas.get_width(), atlas.get_height()) != (SCENE_ATLAS_WIDTH, SCENE_ATLAS_HEIGHT):
+        return ()
+    pixels = Gdk.pixbuf_get_from_texture(atlas)
+    if pixels is None:
+        return ()
+    return tuple(pixels.new_subpixbuf(x, 0, SCENE_SPRITE_WIDTH, SCENE_ATLAS_HEIGHT)
+                 for x in (0, SCENE_ATLAS_WIDTH - SCENE_SPRITE_WIDTH))
+
+
+@lru_cache(maxsize=10)
+def scaled_lesson_sprites(scene, width, height):
+    # Pre-scale at device resolution without requiring GTK's newer texture filters.
+    return tuple(Gdk.Texture.new_for_pixbuf(sprite.scale_simple(width, height, GdkPixbuf.InterpType.NEAREST))
+                 for sprite in lesson_sprites(scene))
+
+
 @lru_cache(maxsize=1)
 def desk_references():
     for directory in (ROOT / "arcade", ROOT.parent / "assets" / "arcade"):
@@ -275,7 +297,6 @@ class ArcadeFeedback(Gtk.Widget):
 
     TONES = (PHASE_COLORS, DAY_PHASE_COLORS)
     SCENE_REFERENCE_HEIGHT = 145
-    SCENE_TOP_TRIM = {"code": .45, "exam-active": .16, "exams": 0, "git": .49, "text": .38}
 
     def __init__(self, *, bezel=False, desk=False, edges_only=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
@@ -454,15 +475,14 @@ class ArcadeFeedback(Gtk.Widget):
         tones = ((TRUE_TYPE_COLORS, TRUE_TYPE_DAY_COLORS) if self.true_type else
                  (TYPING_COLORS, TYPING_DAY_COLORS) if self.desk else self.TONES)[int(self.light)]
         bounds = Graphene.Rect().init(0, 0, width, height)
-        background = LIGHT_DESK_BACKGROUND if self.light else "#0c0a10" if self.scene == "exams" else "#000000"
-        if self.scene or self.sample and self.desk:
+        has_typing_canvas = self.sample and self.desk
+        if has_typing_canvas:
+            background = LIGHT_DESK_BACKGROUND if self.light else "#000000"
             snapshot.append_color(rgba(background), bounds)
-        scene = self.scene and arcade_icon("lesson-scene-" + self.scene)
-        if scene:
-            self.draw_lesson_scene(snapshot, scene, width, height, background)
-        elif self.sample and self.desk:
+        scene_drawn = self.scene and self.draw_lesson_scene(snapshot, width, height)
+        if has_typing_canvas and not scene_drawn:
             self.draw_desk(snapshot, width, height)
-        if self.sample and self.desk:
+        if has_typing_canvas:
             if self.paint_enabled:
                 self.paint_field.set_light(self.light)
                 field = self.paint_field
@@ -547,44 +567,28 @@ class ArcadeFeedback(Gtk.Widget):
                     snapshot.append_color(ink, Graphene.Rect().init(x - 3, y - stroke / 2, 6, stroke))
                     snapshot.append_color(ink, Graphene.Rect().init(x - stroke / 2, y - 3, stroke, 6))
 
-    def draw_lesson_scene(self, snapshot, sprite, width, height, background):
-        natural_width, natural_height = sprite.get_width(), sprite.get_height()
-        # Match the original desk height after removing each scene's sky margin.
-        # The foreground figures keep their proportions and sit on the two edges.
-        source_top = int(natural_height * self.SCENE_TOP_TRIM[self.scene])
-        draw_height = self.SCENE_REFERENCE_HEIGHT * min(width / 1280, height / 660)
-        scale = draw_height / (natural_height - source_top)
+    def draw_lesson_scene(self, snapshot, width, height):
+        draw_height = round(self.SCENE_REFERENCE_HEIGHT * min(width / 1280, height / 660))
+        draw_width = round(draw_height * SCENE_SPRITE_WIDTH / SCENE_ATLAS_HEIGHT)
+        density = self.get_scale_factor()
+        sprites = scaled_lesson_sprites(self.scene, draw_width * density, draw_height * density)
+        if not sprites:
+            return False
         top = height - draw_height
-        edge = int(natural_width * .36)
-        far_edge = natural_width - edge
-        side_width = edge * scale
-        for source_left, source_right, left, right in (
-                (0, edge, 0, side_width),
-                (edge, far_edge, side_width, width - side_width),
-                (far_edge, natural_width, width - side_width, width)):
-            draw_width = right - left
-            scale_x = draw_width / (source_right - source_left)
-            snapshot.push_clip(Graphene.Rect().init(left, top, draw_width, draw_height))
-            snapshot.append_texture(sprite, Graphene.Rect().init(left - source_left * scale_x,
-                                    height - natural_height * scale, natural_width * scale_x, natural_height * scale))
-            snapshot.pop()
-        fade_end = top + draw_height * (.22 if self.light else .16)
-        stops = [Gsk.ColorStop(), Gsk.ColorStop()]
-        opaque, transparent = rgba(background), rgba(background)
-        transparent.alpha = 0
-        stops[0].offset, stops[0].color = 0, opaque
-        stops[1].offset, stops[1].color = 1, transparent
-        snapshot.append_linear_gradient(Graphene.Rect().init(0, top, width, fade_end - top),
-                                        Graphene.Point().init(0, top), Graphene.Point().init(0, fade_end), stops)
+        for sprite, left in zip(sprites, (0, width - draw_width)):
+            snapshot.append_texture(sprite, Graphene.Rect().init(left, top, draw_width, draw_height))
         if self.desk_reference:
             self.draw_scene_caption(snapshot, width, height)
         if self.ambient_frame is not None:
             pulse = .5 + .5 * math.sin(math.tau * self.ambient_frame / 120)
             shade = "#fff2bc" if self.light else "#b1ecd4"
-            for x, y, opacity in ((.22, .90, .22 + .48 * pulse), (.82, .88, .18 + .45 * (1 - pulse))):
+            marks = ((draw_width * .68, .90, .22 + .48 * pulse),
+                     (width - draw_width * .67, .88, .18 + .45 * (1 - pulse)))
+            for x, y, opacity in marks:
                 mark = rgba(shade)
                 mark.alpha = opacity
-                pixel_rect(snapshot, mark, width * x, height - draw_height * (1 - y), 5, 2)
+                pixel_rect(snapshot, mark, x, top + draw_height * y, 5, 2)
+        return True
 
     def draw_scene_caption(self, snapshot, width, height):
         key = ("scene", self.desk_reference)
