@@ -188,7 +188,7 @@ internal static partial class LiveUiSmoke
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
-    private static bool hasTrueType, hasLockedShell, hasArcadePanels;
+    private static bool hasTrueType, hasLockedShell, hasArcadePanels, hasDedicatedShortcuts;
 
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(CapturePoint point);
@@ -641,24 +641,32 @@ internal static partial class LiveUiSmoke
             CaptureTypingPalette("ordinary-wpf-locked-digits", false, true);
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingCatalog-free"); }, "neutral practice returns to the catalog");
-            RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
-            Invoke("TypingRow-WordsDigitsHotkeys");
-            Until(delegate { return Visible("TypingTape"); }, "Russian text with command steps opens");
-            const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
-            const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
-            bool cyrillic = false;
-            for (int i = 0; i < 80 && !Name("TypingTape").StartsWith("⟦"); i++)
+            if (hasDedicatedShortcuts)
             {
-                char target = Name("TypingTape")[0];
-                int key = russian.IndexOf(target);
-                if (key >= 0) { ExpectTypingTheme("RU"); cyrillic = true; }
-                Send(Character(key >= 0 ? english[key] : target));
+                CheckTextPracticeOnly();
+                CaptureTypingPalette("ordinary-wpf-amber-practice", false, false);
             }
-            Check(cyrillic && Name("TypingTape").StartsWith("⟦"), "mixed typing reaches a command after actual Russian text");
-            ExpectTypingTheme("EN");
-            CaptureTypingPalette("ordinary-wpf-locked-command-after-russian", false, true);
-            Invoke("PracticeStop");
-            Until(delegate { return Visible("TypingCatalog-free"); }, "command practice returns to its dark catalog");
+            else
+            {
+                RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
+                Invoke("TypingRow-WordsDigitsHotkeys");
+                Until(delegate { return Visible("TypingTape"); }, "Russian text with command steps opens");
+                const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
+                const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+                bool cyrillic = false;
+                for (int i = 0; i < 80 && !Name("TypingTape").StartsWith("⟦"); i++)
+                {
+                    char target = Name("TypingTape")[0];
+                    int key = russian.IndexOf(target);
+                    if (key >= 0) { ExpectTypingTheme("RU"); cyrillic = true; }
+                    Send(Character(key >= 0 ? english[key] : target));
+                }
+                Check(cyrillic && Name("TypingTape").StartsWith("⟦"), "mixed typing reaches a command after actual Russian text");
+                ExpectTypingTheme("EN");
+                CaptureTypingPalette("ordinary-wpf-locked-command-after-russian", false, true);
+                Invoke("PracticeStop");
+                Until(delegate { return Visible("TypingCatalog-free"); }, "command practice returns to its dark catalog");
+            }
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
         Invoke("ReferenceNav-settings");
@@ -925,6 +933,60 @@ internal static partial class LiveUiSmoke
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
 
+    private static void CheckCodePractice()
+    {
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        try
+        {
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            Invoke("TypingCatalog-free");
+            RevealTypingCatalogItem("TypingRow-Project");
+            Invoke("TypingRow-Project");
+            Until(delegate { return Visible("CodePracticeTape") && Visible("CodePracticeTitle"); },
+                "Python opens in the four-row terminal");
+            var terminal = Find("CodePracticeTape");
+            string[] lines = terminal.Current.HelpText.Split('\n');
+            Check(lines.Length == 4 && lines[0].Length > 0 && !Exists("TypingTape"),
+                "the terminal contains four physical source rows instead of the normal ribbon");
+            var area = terminal.Current.BoundingRectangle;
+            if (!Name("TypingErrorPauseControl").Contains("выкл"))
+            {
+                Invoke("TypingErrorPauseControl");
+                Invoke("TypingDuration-0");
+            }
+            Key("Enter");
+            Check(Find("CodePracticeTape").Current.ItemStatus.StartsWith("Строка 1,"),
+                "an early Enter cannot move the viewport");
+            foreach (char character in lines[0]) Send(Character(character));
+            Until(delegate { return Name("CodePracticeTape").EndsWith("Enter"); }, "the complete row waits for Enter");
+            Key("Enter");
+            Until(delegate { return Find("CodePracticeTape").Current.ItemStatus.StartsWith("Строка 2,"); },
+                "Enter commits the line");
+            var advanced = Find("CodePracticeTape");
+            Check(advanced.Current.HelpText.Split('\n').Take(3).SequenceEqual(lines.Skip(1)) &&
+                area.Equals(advanced.Current.BoundingRectangle), "the code viewport slides while retaining its size and indentation");
+            CaptureReferenceFrame("ordinary-wpf-code-practice");
+            Key("Esc");
+            Until(delegate { return Visible("PracticePauseTitle"); }, "code practice can pause");
+            Key("Esc");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "code practice returns to its catalog");
+
+            RevealTypingCatalogItem("TypingRow-CodeAssist");
+            Check(!Exists("TypingTrueType-CodeAssist"), "the assisted Python card has no conflicting True Type action");
+            Invoke("TypingRow-CodeAssist");
+            Until(delegate { return Visible("CodePracticeTape") &&
+                Find("CodePracticeTape").Current.ItemStatus.Contains("автодополнение"); }, "the separate assisted mode opens");
+            string initial = Name("TypingCount");
+            Key("Right");
+            Check(Name("TypingCount") == initial, "Right cannot skip ordinary source characters");
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingCatalog-free"); }, "the finish action restores the practice catalog");
+        }
+        finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+    }
+
     private static void StopOwnedPracticeEngine()
     {
         int enginePid = 0;
@@ -1094,6 +1156,11 @@ internal static partial class LiveUiSmoke
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
         Invoke("TypingCatalog-exams");
+        if (hasDedicatedShortcuts)
+        {
+            Check(Name("TypingCatalogHeading") == "Экзамены", "the CLI exam heading keeps a plain accessible label");
+            CaptureReferenceFrame("ordinary-wpf-lilac-exams");
+        }
         foreach (string exam in new[] { "ru-symbols", "en-note", "mixed-note" })
             RevealTypingCatalogItem("TypingExam-exam:" + exam);
         if (hasTypingThemes)
@@ -1137,6 +1204,7 @@ internal static partial class LiveUiSmoke
                     "first character starts the timer");
             }
             Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен сдан"; }, "all letters accepted");
+            if (hasDedicatedShortcuts) CaptureReferenceFrame("ordinary-wpf-amber-exam-result");
             Invoke("TypingRepeat");
             Until(delegate { return !Visible("PracticeResult") && Visible("TypingCount") &&
                 Name("TypingCount").StartsWith("0/") && Name("TypingLayoutLabel").Contains("Экзамен"); }, "retry starts same exam");
@@ -1155,14 +1223,52 @@ internal static partial class LiveUiSmoke
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
 
+    private static void CheckTextPracticeOnly()
+    {
+        Until(delegate { return Exists("TypingRow-Bilingual") && Exists("TypingRow-WordsDigits"); },
+            "text and number practice remain available");
+        foreach (string retired in new[] { "Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys" })
+            Check(!Exists("TypingRow-" + retired), retired + " is absent from Typing Practice");
+        Check(!Exists("TypingContinue"), "the Practice catalog has no continuation for a retired drill");
+    }
+
+    private static void CheckShortcutKeyboardPaint()
+    {
+        const string shot = "ordinary-wpf-plum-shortcut-run";
+        if (!Visible("ShortcutKeyboard")) Invoke("ShortcutToggleKeyboard");
+        Until(delegate { return Visible("ShortcutKeyboard"); }, "the shortcut aid is visible");
+        Wait(180);
+        CaptureReferenceFrame(shot);
+        var client = new CapturePoint();
+        Check(ClientToScreen(trainer, ref client), "the shortcut board is in the captured client");
+        var board = Find("ShortcutKeyboard").Current.BoundingRectangle;
+        using (var frame = new Bitmap(Path.Combine(evidenceDirectory, shot + ".png")))
+        {
+            int neutral = 0, target = 0;
+            for (int y = Math.Max(0, (int)board.Top - client.Y); y < Math.Min(frame.Height, board.Bottom - client.Y); y += 3)
+                for (int x = Math.Max(0, (int)board.Left - client.X); x < Math.Min(frame.Width, board.Right - client.X); x += 3)
+                {
+                    var pixel = frame.GetPixel(x, y);
+                    if (Math.Abs(pixel.R - 0x37) < 8 && Math.Abs(pixel.G - 0x30) < 8 && Math.Abs(pixel.B - 0x39) < 8) neutral++;
+                    if (Math.Abs(pixel.R - 0xE9) < 8 && Math.Abs(pixel.G - 0xB5) < 8 && Math.Abs(pixel.B - 0xD0) < 8) target++;
+                }
+            Check(target > 8 && neutral > target * 5, "neutral shortcut keys dominate and the current chord is visibly highlighted");
+        }
+    }
+
     private static void CheckHotkeyCatalog()
     {
         Chord("Alt+2");
         Invoke("TypingCatalog-free");
-        foreach (string ribbon in new[] { "Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys" })
-            RevealTypingCatalogItem("TypingRow-" + ribbon);
+        if (hasDedicatedShortcuts) CheckTextPracticeOnly();
+        else
+            foreach (string ribbon in new[] { "Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys" })
+                RevealTypingCatalogItem("TypingRow-" + ribbon);
         Chord("Alt+6");
         Until(delegate { return Visible("ShortcutGroups"); }, "top-level Hotkeys via Alt+6");
+        if (hasDedicatedShortcuts)
+            Check(!Exists("ShortcutRibbon") && Visible("ShortcutPresetNew"),
+                "Hotkeys opens its own presets without linking back to Typing");
         Invoke("ShortcutGroups");
         var group = (SelectionPattern)Find("ShortcutGroup").GetCurrentPattern(SelectionPattern.Pattern);
         Check(group.Current.GetSelection()[0].Current.Name == "Все группы", "fresh catalog searches every group");
@@ -1201,22 +1307,30 @@ internal static partial class LiveUiSmoke
         var mode = (SelectionPattern)Find("ShortcutSelectionMode").GetCurrentPattern(SelectionPattern.Pattern);
         Check(mode.Current.GetSelection()[0].Current.Name == "Вся группа", "explicit training settings survive reentry");
         Select("ShortcutSelectionMode", 0);
-        Invoke("ShortcutRibbon");
-        Until(delegate { return Visible("TypingRow-Russian") && !Exists("ShortcutGroups"); },
-            "the Hotkeys link opens the unified Typing catalog");
-        RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
-        Find("TypingRow-WordsDigitsHotkeys").SetFocus();
-        Until(delegate { return Find("TypingRow-WordsDigitsHotkeys").Current.HasKeyboardFocus; }, "the mixed ribbon card receives focus");
-        Key("F5");
-        Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("Слова"); }, "F5 opens the selected series");
-        Key("F10");
-        Until(delegate { return Visible("TypingChoose"); }, "ribbon result offers a return to the catalog");
-        Invoke("TypingChoose");
-        Check(!Exists("TypingContinue"), "an ended ribbon leaves no catalog continuation");
-        Check(Exists("TypingCatalog-free") && !Exists("ShortcutGroup"), "ribbon result returns to Typing");
-        Chord("Alt+6");
-        Until(delegate { return Visible("ShortcutGroups"); }, "Hotkeys catalog after leaving the ribbon");
-        Invoke("ShortcutGroups");
+        if (hasDedicatedShortcuts)
+        {
+            Check(!Exists("ShortcutRibbon"), "the command library has no Typing link");
+            CaptureReferenceFrame("ordinary-wpf-plum-shortcut-library");
+        }
+        else
+        {
+            Invoke("ShortcutRibbon");
+            Until(delegate { return Visible("TypingRow-Russian") && !Exists("ShortcutGroups"); },
+                "the Hotkeys link opens the unified Typing catalog");
+            RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
+            Find("TypingRow-WordsDigitsHotkeys").SetFocus();
+            Until(delegate { return Find("TypingRow-WordsDigitsHotkeys").Current.HasKeyboardFocus; }, "the mixed ribbon card receives focus");
+            Key("F5");
+            Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("Слова"); }, "F5 opens the selected series");
+            Key("F10");
+            Until(delegate { return Visible("TypingChoose"); }, "ribbon result offers a return to the catalog");
+            Invoke("TypingChoose");
+            Check(!Exists("TypingContinue"), "an ended ribbon leaves no catalog continuation");
+            Check(Exists("TypingCatalog-free") && !Exists("ShortcutGroup"), "ribbon result returns to Typing");
+            Chord("Alt+6");
+            Until(delegate { return Visible("ShortcutGroups"); }, "Hotkeys catalog after leaving the ribbon");
+            Invoke("ShortcutGroups");
+        }
         Until(delegate { return Visible("ShortcutAdd"); }, "commands tab offers the new command action");
         Invoke("ShortcutAdd");
         Until(delegate { return Visible("ShortcutEditorTitle"); }, "new command editor");
@@ -1229,6 +1343,11 @@ internal static partial class LiveUiSmoke
             .Cast<AutomationElement>().Single(b => b.Current.AutomationId.StartsWith("ShortcutTrain-") && b.Current.Name.Contains("Повторить копирование"));
         ((InvokePattern)launch.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         Until(delegate { return Visible("ShortcutTape"); }, "direct custom shortcut practice");
+        if (hasDedicatedShortcuts)
+        {
+            Check(!Exists("TypingTape"), "shortcut input stays in the dedicated trainer");
+            CheckShortcutKeyboardPaint();
+        }
         for (int i = 0; i < 10; i++) Chord("RCtrl+C");
         Until(delegate { return Visible("ShortcutChoose"); }, "ten complete repetitions through physical input");
         Invoke("ShortcutRepeat");
@@ -1571,6 +1690,7 @@ internal static partial class LiveUiSmoke
             var applicationVersion = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart);
             hasLockedShell = applicationVersion.CompareTo(new Version(2, 6, 4)) >= 0;
             hasArcadePanels = applicationVersion.CompareTo(new Version(2, 7, 1)) >= 0;
+            hasDedicatedShortcuts = applicationVersion.CompareTo(new Version(2, 7, 2)) >= 0;
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;
@@ -1660,6 +1780,7 @@ internal static partial class LiveUiSmoke
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0));
+            if (applicationVersion >= new Version(2, 7, 3)) CheckCodePractice();
             Invoke("TypingCatalog-lessons");
             Invoke("TypingCatalog-EN");
             StopOwnedPracticeEngine();

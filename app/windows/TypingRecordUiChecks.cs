@@ -85,7 +85,11 @@ internal static class TypingRecordUiChecks
                 {"Russian","89,99%","01:11","#39202B"}, {"English","98%","00:25","#142F28"},
                 {"WordsRU","98%","—","#142F28"}, {"WordsEN","97,49%","00:32","#142F28"},
                 {"Digits","97,5%","00:20","#142F28"}, {"TopRow","90%","00:40","#34271D"} };
-            Assert(Find("TypingRow-Hotkeys") != null, "command ribbons belong to the unified Typing catalog");
+            var fileVersion = FileVersionInfo.GetVersionInfo(args[0]);
+            bool dedicatedShortcuts = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart)
+                .CompareTo(new Version(2, 7, 2)) >= 0;
+            foreach (string retired in new[] { "Hotkeys", "SystemHotkeys", "WordsDigitsHotkeys" })
+                Assert((Find("TypingRow-" + retired) == null) == dedicatedShortcuts, "versioned shortcut route: " + retired);
             Until(delegate { var b = Find("TypingRow-English"); return b != null && b.Current.Name.Contains("00:25"); }, "paired record load");
             Thread.Sleep(300);
             Own();
@@ -109,9 +113,10 @@ internal static class TypingRecordUiChecks
                     Assert(name.Contains("точность: " + checks[i,1] + ".") &&
                                 name.Contains("попытки: " + checks[i,2] + "."), name);
                     Assert(name.Contains("прежней версии") == (mode == "WordsRU"), name);
-                    Assert(ColorInCard(image, frame.X, frame.Y, b, ColorTranslator.FromHtml(checks[i,3])),
-                        "Expected card surface " + checks[i,3] + " not on " + mode);
-                    Console.WriteLine("PASS WPF " + mode + " " + checks[i,1] + " " + checks[i,2] + " " + checks[i,3]);
+                    string surface = dedicatedShortcuts ? "#2B201C" : checks[i,3];
+                    Assert(ColorInCard(image, frame.X, frame.Y, b, ColorTranslator.FromHtml(surface)),
+                        "Expected card surface " + surface + " not on " + mode);
+                    Console.WriteLine("PASS WPF " + mode + " " + checks[i,1] + " " + checks[i,2] + " " + surface);
                 }
                 Own();
                 image.Save(Path.Combine(args[1],"typing-course-records.png"),ImageFormat.Png);

@@ -44,6 +44,76 @@ namespace TouchTypingStudio
             return bytes;
         }
 
+        private static Data CodePracticeFrame(int line, int column, string[] rows, params int[] closing)
+        {
+            object[] colors = rows.Select(row =>
+            {
+                string text = row.TrimStart();
+                int start = row.Length - text.Length;
+                string word = text.Split(' ')[0];
+                if (word != "def" && word != "for" && word != "return") return (object)new object[0];
+                return (object)new object[] { new Dictionary<string, object> {
+                    { "start", start }, { "end", start + word.Length }, { "kind", "keyword" }
+                } };
+            }).ToArray();
+            return new Data(new Dictionary<string, object> {
+                { "line", line }, { "column", column }, { "rows", rows.Cast<object>().ToArray() },
+                { "highlights", colors }, { "assisted", true }, { "closing", closing.Cast<object>().ToArray() }
+            });
+        }
+
+        private static void CheckCodePracticeViewport(string directory)
+        {
+            var tape = new CodePracticeTape();
+            var lines = new[] { "def total(prices):", "    result = 0", "    for p in prices:", "        result += p" };
+            var before = CodePracticeFrame(0, lines[0].Length, lines);
+            var afterLines = lines.Skip(1).Concat(new[] { "    return result" }).ToArray();
+            var after = CodePracticeFrame(1, 4, afterLines);
+            var size = new Size(740, 224);
+            var start = CodePracticeTape.ProgressAccent(0);
+            var quarter = CodePracticeTape.ProgressAccent(.25);
+            var middle = CodePracticeTape.ProgressAccent(.5);
+            var finish = CodePracticeTape.ProgressAccent(1);
+            tape.Update(CodePracticeFrame(0, 0, lines), false, false, false, 0, false, true, start);
+            var untouched = DrawView(directory, "code-practice-awaiting-input", tape, size, 96);
+            tape.Update(before, false, false, false, 0, false, true, start);
+            var beginning = DrawView(directory, "code-practice-before-enter", tape, size, 96);
+            if (!SystemParameters.HighContrast && (start.Color != Color.FromRgb(186, 135, 233) ||
+                quarter.Color != Color.FromRgb(199, 134, 234) || middle.Color != Color.FromRgb(212, 133, 234) ||
+                finish.Color != Color.FromRgb(241, 146, 199) || MatchingPixels(beginning, 186, 135, 233) < 10 ||
+                MatchingPixels(beginning, 8, 8, 11) < 50000 || MatchingPixels(beginning, 255, 245, 255) < 30 ||
+                MatchingPixels(untouched, 255, 245, 255) != 0 || MatchingPixels(untouched, 160, 148, 167) < 30))
+                throw new InvalidOperationException("The terminal and keyword colors diverged from the code practice palette.");
+            tape.Update(before, false, false, false, 0, false, true, middle);
+            var midProgress = DrawView(directory, "code-practice-mid-progress", tape, size, 96);
+            if (!SystemParameters.HighContrast && MatchingPixels(midProgress, 212, 133, 234) < 10)
+                throw new InvalidOperationException("The active keyword must keep the same color as the changing progress rail.");
+            tape.Update(before, true, false, false, 0, true, true, middle);
+            if (tape.IsTransitionActive)
+                throw new InvalidOperationException("A rejected Enter must not move the code viewport.");
+            tape.Update(after, false, false, false, 0, true, true, middle);
+            if (!tape.IsTransitionActive)
+                throw new InvalidOperationException("An accepted Enter must animate whenever code splash is enabled.");
+            DrawView(directory, "code-practice-enter-transition", tape, size, 96);
+            tape.Update(after, false, false, false, 0, false, false, middle);
+            if (tape.IsTransitionActive)
+                throw new InvalidOperationException("Pausing must stop the code transition immediately.");
+            var ending = DrawView(directory, "code-practice-after-enter", tape, size, 96);
+            if (beginning.SequenceEqual(ending) ||
+                System.Windows.Automation.AutomationProperties.GetHelpText(tape) != string.Join("\n", afterLines))
+                throw new InvalidOperationException("Code practice must insert the fifth logical row at the bottom of the four-row viewport.");
+            var laterLines = afterLines.Skip(1).Concat(new[] { "print(total(prices))" }).ToArray();
+            tape.Update(CodePracticeFrame(2, 4, laterLines), false, false, false, 0, true, false, finish);
+            if (tape.IsTransitionActive ||
+                System.Windows.Automation.AutomationProperties.GetHelpText(tape) != string.Join("\n", laterLines))
+                throw new InvalidOperationException("Turning off code splash must show the next viewport immediately.");
+            tape.Update(CodePracticeFrame(3, 8, laterLines.Skip(1).Concat(new[] { "" }).ToArray()),
+                false, false, false, 0, true, true, finish);
+            tape.CancelTransition();
+            if (tape.IsTransitionActive)
+                throw new InvalidOperationException("The code splash control must cancel an in-progress animation immediately.");
+        }
+
         private static void CheckLightAppearance(PracticeEngineClient engine, string directory)
         {
             // Check real raster colors at the rail heights used in compact Windows lessons.
@@ -88,7 +158,7 @@ namespace TouchTypingStudio
                     int left = 0, right = 0;
                     for (int i = 0; i < raster.Length; i += 4)
                     {
-                        if (raster[i] != 0x7C || raster[i + 1] != 0x6C || raster[i + 2] != 0x61) continue;
+                        if (raster[i] != 0x6D || raster[i + 1] != 0x50 || raster[i + 2] != 0x76) continue;
                         if ((i / 4) % 1000 < 500) left++;
                         else right++;
                     }
@@ -100,13 +170,14 @@ namespace TouchTypingStudio
                     chordBoard.Update(library.Items("keyboard"), "EN", new[] { target }, new[] { "RCtrl" },
                         "", true, false, true, model, "hotkeys", true);
                     var mono = DrawView(directory, "keyboard-mono-" + model, chordBoard, new Size(1000, 260), 96);
-                    if (MatchingPixels(mono, 55, 55, 55) < 5000 || MatchingPixels(mono, 248, 135, 197) < 35 ||
-                        MatchingPixels(mono, 97, 108, 124) < 30 || MatchingPixels(mono, 117, 230, 231) != 0)
-                        throw new InvalidOperationException("Monochrome keyboard must show only the requested zone and a grey held key.");
+                    if (MatchingPixels(mono, 55, 48, 57) < 5000 || MatchingPixels(mono, 233, 181, 208) < 35 ||
+                        MatchingPixels(mono, 118, 80, 109) < 30 || MatchingPixels(mono, 117, 230, 231) != 0 ||
+                        MatchingPixels(mono, 248, 135, 197) != 0)
+                        throw new InvalidOperationException("The plum shortcut board must highlight only the target and held key.");
                     chordBoard.Update(library.Items("keyboard"), "EN", new Data[0], new string[0],
                         "", true, false, true, model, "hotkeys", true);
                     var hidden = DrawView(directory, "keyboard-mono-hidden-" + model, chordBoard, new Size(1000, 260), 96);
-                    if (MatchingPixels(hidden, 248, 135, 197) != 0 || MatchingPixels(hidden, 97, 108, 124) != 0)
+                    if (MatchingPixels(hidden, 233, 181, 208) != 0 || MatchingPixels(hidden, 118, 80, 109) != 0)
                         throw new InvalidOperationException("A hidden guide must clear the previous highlight and the held key.");
                 }
                 LivePalette.SetLight(true);
@@ -579,6 +650,7 @@ namespace TouchTypingStudio
             {
                 CheckEditorNewlineSelection(directory);
                 CheckEditorDpiRenders(directory);
+                CheckCodePracticeViewport(directory);
                 CheckTrueTypeRibbon(directory);
                 CheckDeskReferences(directory);
                 CheckProtectedErrorWash(directory);

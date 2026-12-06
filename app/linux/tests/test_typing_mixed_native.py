@@ -187,7 +187,7 @@ class NativeMixed(TypingCycles):
         assert self.state["progressDone"] == s["progressDone"] + 1, (value, label, self.last_event, self.state)
 
     def russian_shared_keys(self):
-        yield from self.choose("WordsDigitsHotkeys", layout="RU")
+        yield from self.choose("WordsDigits", layout="RU")
         # Follow one real on-screen Russian word. Do not touch XKB again
         # after activation; the user has not changed layout between letters,
         # the space and the following number.
@@ -230,96 +230,32 @@ class NativeMixed(TypingCycles):
         yield from self.chord("Space")
         required = ("Digits", "TopRow", "WordsDigits")
         assert all(key in self.typing_rows and self.typing_rows[key].get_visible() for key in required)
-        assert self.COMMAND_MODES <= self.typing_rows.keys()
+        assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
         yield from self.landmark("09-compact-mode-list")
         yield from self.russian_shared_keys()
         if os.environ.get("TOUCH_TYPING_QA_MIXED_BASE") == "1":
             (out / "mixed-native-base-results.json").write_text(json.dumps(self.evidence, ensure_ascii=False, indent=2))
             return
 
-        # Start on EN, switch the actual OS as required for composing words; the
-        # exercise chooses its cap legends independently. Cross both text/chord boundaries.
-        yield from self.choose("WordsDigitsHotkeys", layout="EN")
+        # Start on EN and switch the real OS layout with the exercise.
+        yield from self.choose("WordsDigits", layout="EN")
         assert not self.guide.board.get_mapped()
-        yield from self.chord("F4")  # explicit opt-in, not the clean-profile default
+        yield from self.chord("F4")
         assert self.guide.board.get_mapped()
         witnessed = set()
         for i in range(60):
-            s = self.state
-            target = (s["expectedKind"], s["wantedLayout"])
-            yield from self.os_layout(target[1])
-            if target not in witnessed:
-                witnessed.add(target)
-                if target[0] == "command":
-                    yield from self.landmark("10-mixed-chord-" + target[1])
-                elif target[1] == "RU":
-                    yield from self.landmark("11-mixed-cyrillic")
+            target = self.state["wantedLayout"]
+            assert self.state["expectedKind"] == "text"
+            yield from self.os_layout(target)
+            if target not in witnessed and target == "RU":
+                yield from self.landmark("11-mixed-cyrillic")
+            witnessed.add(target)
             yield from self.type_unit()
-            if i > 12 and witnessed == {("text", "RU"), ("text", "EN"), ("command", "RU"), ("command", "EN")}:
+            if i > 12 and witnessed == {"RU", "EN"}:
                 break
-        assert len(witnessed) == 4
-        self.evidence.append(dict(case="mixed-action-alternation", actions=self.state["progressDone"],
+        assert witnessed == {"RU", "EN"}
+        self.evidence.append(dict(case="mixed-layout-alternation", actions=self.state["progressDone"],
                                   targets=sorted(witnessed), errors=self.state["errors"]))
-
-        # The seven beginner chords run in both layouts. Target the actual RU
-        # V position and distinguish it from B even with the same right modifier.
-        yield from self.choose("Hotkeys")
-        for _ in range(14):
-            s = self.state
-            if s["expected"] == "Ctrl+V" and s["wantedLayout"] == "RU":
-                break
-            yield from self.type_unit()
-        s = self.state
-        assert s["expected"] == "Ctrl+V" and s["wantedLayout"] == "RU"
-        yield from self.os_layout("RU")
-        cells = self.guide.board.cells
-        assert "м" in cells["V"][0].get_label().lower() and "и" in cells["B"][0].get_label().lower()
-        assert cells["V"][0].has_css_class("target") and cells["RCtrl"][0].has_css_class("target"), (s["expectedTargets"], self.library["showKeys"], cells["RCtrl"][0].get_css_classes())
-        assert not cells["B"][0].has_css_class("target")
-        assert self.typing_text.command == "⟦Ctrl+V⟧"
-        before = s["progressDone"]
-        yield from self.chord("LCtrl+V")
-        assert self.state["progressDone"] == before and self.state["errors"] == s["errors"] + 1
-        assert self.state["handHint"] and self.typing_detail.get_label() == self.state["handHint"]
-        yield from self.chord("RCtrl+B")
-        assert self.state["progressDone"] == before and self.state["errors"] == s["errors"] + 2
-        # As on the physical ANSI board, XKB labels V with Cyrillic М and B with И.
-        yield from self.landmark("12-ctrl-v-not-b-russian")
-        yield from self.chord("RCtrl+V")
-        assert self.state["progressDone"] == before + 1 and self.last_event["code"] == 55
-        self.evidence.append(dict(case="right-ctrl-v-russian", physical=self.last_event.copy(),
-                                  before=before, after=self.state["progressDone"]))
-
-        # The ordinary card teaches both physical Alt positions without
-        # foreground capture. Keep native US in this part to exercise Alt_R.
-        yield from self.os_layout("EN")
-        assert self.physical_keyboard.right_alt_mode() == "alt"
-        while self.state["progressDone"] < 14:
-            yield from self.type_unit()
-        for label, wrong, finger in (("LAlt+Right", "RAlt+Right", 8), ("RAlt+D", "LAlt+D", 9)):
-            s = self.state
-            assert s["expected"] == label and s["expectedTargets"][0] == {
-                "key": label.split("+")[0], "finger": finger}
-            assert len({k["finger"] for k in s["expectedTargets"]}) == len(s["expectedTargets"])
-            assert "большим пальцем" in self.typing_detail.get_label()
-            yield from self.landmark("12-alt-" + label.split("+")[0])
-            yield from self.chord(wrong)
-            assert self.state["progressDone"] == s["progressDone"], (label, wrong)
-            yield from self.type_unit()
-        extra = set()
-        for _ in range(11):
-            extra.add(self.state["expected"])
-            yield from self.type_unit()
-        assert extra == {"Ctrl+F", "Ctrl+Y", "Ctrl+T", "Ctrl+W", "Ctrl+Shift+T",
-                         "Ctrl+Left", "Ctrl+Right", "Ctrl+Backspace", "Ctrl+Delete", "Shift+Home", "Shift+End"}
-        self.evidence.append(dict(case="physical-left-right-alt-and-everyday-chords", shortcuts=sorted(extra)))
-
-        added = []
-        for _ in range(8):
-            added.append(self.state["expected"])
-            yield from self.type_unit()
-        assert added == ["Alt+Home", "Alt+Right", "Shift+Left", "Shift+Right", "Shift+Tab", "Alt+Down", "F3", "Shift+F3"]
-        self.evidence.append(dict(case="foreground-selection-fields-and-find", shortcuts=added))
 
         # NumLock off: keypad navigation is not a typed digit. Turn it on and
         # use the same key; report the GDK key symbols that were actually delivered.
@@ -358,29 +294,29 @@ class NativeMixed(TypingCycles):
         # the Space event itself may still report a single effective group 0.
         yield from self.choose("TopRow", layout="RU")
 
-        # AltGr is now actually mapped on the disposable X server. It must
-        # reach the physical position lesson, but never drive an Alt command.
-        subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", "",
-                        "-option", "lv3:ralt_switch"], check=True)
-        yield from self.os_layout("EN")
-        assert self.physical_keyboard.right_alt_mode() == "altgr"
-        yield from self.choose("Hotkeys", layout="EN")
-        for _ in range(14):
-            yield from self.type_unit()
-        s = self.state
-        assert s["expected"] == "LAlt+Right"
-        yield from self.chord("RAlt+Right")
-        assert (self.state["progressDone"], self.state["errors"]) == (14, s["errors"])
-        yield from self.type_unit()
-        assert self.state["expected"] == "RAlt" and self.state["expectedTargets"] == [{"key":"RAlt","finger":9}]
-        assert "только положение" in self.typing_detail.get_label()
-        yield from self.landmark("14-altgr-position")
-        yield from self.chord("LAlt")
-        assert self.state["progressDone"] == 15
-        yield from self.type_unit()
-        assert self.state["progressDone"] == 16 and self.last_event["keysym"] == "ISO_Level3_Shift"
-        self.evidence.append(dict(case="altgr-is-position-only", physical=self.last_event,
-                                  after=self.state["progressDone"]))
+        # On the same native RU layout the standalone shortcut trainer
+        # highlights the physical V target and accepts only the required Ctrl.
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        self.navigate("shortcuts")
+        self.set_group("edit-paste")
+        yield from self.chord("F5")
+        cells = self.guide.board.cells
+        assert "м" in cells["V"][0].get_label().lower() and "и" in cells["B"][0].get_label().lower()
+        assert cells["V"][0].has_css_class("target") and cells["RCtrl"][0].has_css_class("target")
+        assert not cells["B"][0].has_css_class("target")
+        assert self.guide.board.has_css_class("monochrome")
+        yield from self.chord("LCtrl+V")
+        assert self.state["solved"] == 0 and self.state["score"]["count"] == 1
+        yield from self.chord("RCtrl+B")
+        assert self.state["solved"] == 0 and self.state["score"]["count"] == 2
+        yield from self.landmark("12-ctrl-v-not-b-russian")
+        mapped, board = self.guide.board.compute_bounds(self.window)
+        assert mapped and board.get_y() + board.get_height() <= self.window.get_height(), board
+        yield from self.chord("RCtrl+V")
+        assert self.state["solved"] == 1
+        self.evidence.append(dict(case="right-ctrl-v-russian", physical=self.last_event.copy(),
+                                  after=self.state["solved"]))
         (out / "mixed-native-results.json").write_text(json.dumps(self.evidence, ensure_ascii=False, indent=2))
         print("PASS GTK/XTest: native mixed RU/EN, physical Ctrl+V, NumLock off/on, RU № and EN #.", flush=True)
 

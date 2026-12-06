@@ -49,8 +49,9 @@ namespace TouchTypingStudio
 
             var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 17) };
             var badge = new Border { Width = 56, Height = 56,
-                CornerRadius = new CornerRadius(10), Background = ReferencePrimary,
-                Child = new TextBlock { Text = exam && !result.B("examPassed") ? "—" : "✓", FontSize = 30, Foreground = ReferenceAccent,
+                CornerRadius = new CornerRadius(10), Background = SystemParameters.HighContrast ? SystemColors.ControlBrush : WarmPanel,
+                Child = new TextBlock { Text = exam && !result.B("examPassed") ? "—" : "✓", FontSize = 30,
+                    Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : WarmAccent,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             badge.Margin = new Thickness(0, 0, 17, 0);
             badge.VerticalAlignment = VerticalAlignment.Center;
@@ -128,7 +129,7 @@ namespace TouchTypingStudio
                 // Do not attach hidden review metrics to the running or collapsed automation tree.
                 details.Expanded += delegate { details.Content = expanded; };
                 details.Collapsed += delegate { details.Content = null; };
-                var review = ReferenceLessonPanel(details, new Thickness(4, 6, 4, 6), 12);
+                var review = ArcadeCardPanel(details, new Thickness(4, 6, 4, 6), 12, WarmPanel, WarmEdge);
                 review.MinHeight = 56;
                 review.Margin = new Thickness(0, 1, 0, 17);
                 card.Children.Add(review);
@@ -140,21 +141,21 @@ namespace TouchTypingStudio
                 missed.Children.Add(ReferenceLabel("Что повторить", 16, ReferenceText, true));
                 foreach (var question in result.Items("weak"))
                     missed.Children.Add(Label(question.S("title"), 14, ReferenceMuted));
-                var review = ReferenceLessonPanel(missed, new Thickness(13), 10);
+                var review = ArcadeCardPanel(missed, new Thickness(13), 10, WarmPanel, WarmEdge);
                 review.Margin = new Thickness(0, 0, 0, 12);
                 card.Children.Add(review);
             }
 
             var actions = new UniformGrid { Columns = exam ? 2 : 3, Margin = new Thickness(0, 0, -8, 0) };
             string backTitle = LabBackTitle;
-            var exit = ReferenceResultAction(backTitle, ReturnToLabSelection, "LabChooseClass", 0);
-            var restart = ReferenceResultAction(exam ? "Сдать ещё раз" : "Начать сначала", RestartLab, "LabRepeat", 1);
+            var exit = ReferenceResultAction(backTitle, ReturnToLabSelection, "LabChooseClass", 0, true);
+            var restart = ReferenceResultAction(exam ? "Сдать ещё раз" : "Начать сначала", RestartLab, "LabRepeat", 1, true);
             beginControl = restart;
             actions.Children.Add(exit); actions.Children.Add(restart);
             actions.Columns = actions.Children.Count;
             card.Children.Add(actions);
 
-            var inner = ReferenceLessonPanel(card, new Thickness(20), 18);
+            var inner = ArcadeCardPanel(card, new Thickness(20), 12, WarmPanel, WarmEdge);
             var scroll = new ScrollViewer { Content = inner, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Stretch, MaxWidth = 614, Margin = new Thickness(16), Focusable = false };
@@ -177,7 +178,7 @@ namespace TouchTypingStudio
             heading.Children.Add(image);
             heading.Children.Add(ReferenceLabel(title, 13, ReferenceMuted, false));
             stack.Children.Add(heading);
-            var valueText = ReferenceLabel(value, 29, ReferenceText, true);
+            var valueText = ReferenceLabel(value, 29, SystemParameters.HighContrast ? SystemColors.WindowTextBrush : WarmAccent, true);
             valueText.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(valueText, "ResultMetric-" + icon);
             AutomationProperties.SetName(valueText, title + " " + value + (unit.Length == 0 ? "" : " " + unit));
@@ -188,24 +189,28 @@ namespace TouchTypingStudio
             unitText.MinHeight = unitText.LineHeight;
             unitText.TextAlignment = TextAlignment.Center;
             stack.Children.Add(unitText);
-            var frame = ArcadeCardPanel(stack);
+            var frame = ArcadeCardPanel(stack, fill: WarmPanel, edge: WarmEdge);
             frame.Padding = new Thickness(11);
             frame.MinHeight = 96;
             frame.Margin = new Thickness(0, 0, 9, 0);
             return frame;
         }
 
-        private static Button ReferenceResultAction(string title, Action action, string id, int role)
+        private static Button ReferenceResultAction(string title, Action action, string id, int role, bool result = false)
         {
             var button = ReferenceButton(action, 7);
-            var text = ReferenceLabel(title, 15, role == 2 ? PrimaryInk : ReferenceText, true);
+            bool warm = result && !SystemParameters.HighContrast;
+            bool emphasized = role == 2 || result && role == 1;
+            var ink = warm && emphasized ? WarmActionInk : role == 2 ? PrimaryInk : ReferenceText;
+            var text = ReferenceLabel(title, 15, ink, true);
             text.TextAlignment = TextAlignment.Center;
             button.Content = text;
             button.Margin = new Thickness(0, 0, 8, 0);
             button.Padding = new Thickness(6, 6, 6, 6);
             button.MinHeight = 51;
-            button.Background = role == 2 ? PrimaryFill : role == 1 ? ReferencePrimary : ReferencePanel;
-            button.BorderBrush = role == 2 ? PrimaryFill : ReferenceEdge;
+            button.Background = warm ? emphasized ? WarmAction : WarmPanel :
+                role == 2 ? PrimaryFill : role == 1 ? ReferencePrimary : ReferencePanel;
+            button.BorderBrush = warm ? emphasized ? WarmAction : WarmEdge : role == 2 ? PrimaryFill : ReferenceEdge;
             button.BorderThickness = new Thickness(1);
             AutomationProperties.SetAutomationId(button, id);
             AutomationProperties.SetName(button, title);

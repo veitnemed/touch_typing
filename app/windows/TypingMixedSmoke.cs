@@ -145,6 +145,62 @@ internal static partial class LiveUiSmoke
         Key("F8");
         Until(delegate { return !MixedPaused(); }, "resume typing after Num Lock probe");
     }
+
+    private static void CheckTextOnlyMixedPractice(uint thread)
+    {
+        MixedChoose("Bilingual");
+        CheckWindowsLayoutChord(thread);
+        Check(Visible("TypingKeyboard"), "fresh bilingual practice shows the physical keyboard");
+        Key("F4");
+        Until(delegate { return !Visible("TypingKeyboard"); }, "keyboard aid hidden explicitly");
+        Key("F4");
+        Until(delegate { return Visible("TypingKeyboard"); }, "keyboard aid enabled explicitly");
+        var scripts = new HashSet<string>();
+        for (int i = 0; i < 80 && scripts.Count < 2; i++)
+        {
+            string atom = MixedAtom(), cue = Name("TypingLayoutCue");
+            Check(!atom.StartsWith("⟦"), "bilingual typing asks for text");
+            string layout = cue.EndsWith("RU") ? "RU" : cue.EndsWith("EN") ? "EN" : "";
+            Check(layout.Length > 0, "bilingual text announces its layout");
+            MixedStep(thread, atom, layout);
+            if (char.IsLetter(atom[0])) scripts.Add(layout);
+        }
+        Check(scripts.SetEquals(new[] { "RU", "EN" }), "both alphabets remain available in Practice");
+        MixedLandmark("wpf-mixed-text-only");
+    }
+
+    private static void CheckDedicatedSystemShortcut()
+    {
+        Key("F10");
+        Until(delegate { return Visible("TypingChoose"); }, "the text exercise finishes normally");
+        Invoke("TypingChoose");
+        Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutGroups"); }, "dedicated Hotkeys route");
+        Check(!Exists("ShortcutRibbon"), "the dedicated Hotkeys screen has no Typing series link");
+        Invoke("ShortcutGroups");
+        var search = (ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern);
+        search.SetValue("Alt+Tab");
+        Until(delegate { return Exists("ShortcutTrain-window-switch"); }, "Alt+Tab is searchable as a hotkey");
+        Invoke("ShortcutTrain-window-switch");
+        Until(delegate { return Visible("ShortcutCount") && Visible("ShortcutTape"); }, "system hotkey exercise opens in Hotkeys");
+        Check(!Exists("TypingTape"), "native system gesture is trained outside Typing");
+        Chord("Alt+Tab");
+        Until(delegate { return Name("ShortcutCount").StartsWith("1/") && GetForegroundWindow() == trainer; },
+            "system shortcut is accepted without leaving the owned window");
+        FocusMixedNumLockProbe();
+        Until(MixedPaused, "foreground loss pauses system Hotkeys");
+        Focus();
+        Check(MixedPaused() && Name("ShortcutCount").StartsWith("1/"), "returning preserves the hotkey count and pause");
+        Key("Space");
+        Until(delegate { return !MixedPaused(); }, "explicit resume restores the system capture");
+        Chord("Alt+Tab");
+        Until(delegate { return Name("ShortcutCount").StartsWith("2/") && GetForegroundWindow() == trainer; },
+            "the resumed drill accepts the same physical gesture");
+        MixedLandmark("wpf-dedicated-system-hotkey");
+        Key("F10");
+        Until(delegate { return Visible("ShortcutChoose"); }, "system hotkey results stay in Hotkeys");
+    }
+
     internal static int RunTypingMixed(string executable, string target)
     {
         IntPtr previous = IntPtr.Zero;
@@ -171,97 +227,15 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-free"); }, "catalog through Alt+2");
             foreach (string mode in new[] {"Digits","TopRow","WordsDigits"})
                 Check(Exists("TypingRow-"+mode), "visible catalog route: " + mode);
-            Check(Exists("TypingRow-Hotkeys") && Exists("TypingRow-WordsDigitsHotkeys") && Exists("TypingRow-SystemHotkeys"),
-                "the Practice catalog contains text and command ribbons");
+            var fileVersion = FileVersionInfo.GetVersionInfo(executable);
+            bool dedicatedShortcuts = new Version(fileVersion.FileMajorPart, fileVersion.FileMinorPart, fileVersion.FileBuildPart)
+                .CompareTo(new Version(2, 7, 2)) >= 0;
+            foreach (string mode in new[] { "Hotkeys", "WordsDigitsHotkeys", "SystemHotkeys" })
+                Check(Exists("TypingRow-" + mode) != dedicatedShortcuts, "versioned shortcut route: " + mode);
             MixedLandmark("wpf-09-mode-list");
 
-            MixedChoose("WordsDigitsHotkeys");
-            CheckWindowsLayoutChord(thread);
-            Check(Visible("TypingKeyboard"), "Fresh Windows typing lessons show the physical keyboard");
-            Key("F4");
-            Until(delegate { return !Visible("TypingKeyboard"); }, "keyboard aid hidden explicitly");
-            Key("F4");
-            Until(delegate { return Visible("TypingKeyboard"); }, "keyboard aid enabled explicitly");
-            var combinations = new HashSet<string>();
-            for (int i=0; i<65 && combinations.Count<4; i++)
-            {
-                string atom = MixedAtom(), layout = MixedLayoutTitle();
-                Check(layout=="RU" || layout=="EN", "visible exercise layout in the header");
-                bool newPair = combinations.Add((atom[0]=='⟦' ? "command/" : "text/")+layout);
-                if (newPair && atom[0]=='⟦') MixedLandmark("wpf-10-mixed-chord-"+layout);
-                if (newPair && atom[0]!='⟦' && layout=="RU")
-                {
-                    // The very first character after the accepted physical shortcut.
-                    // Wrong language must not pass just because the scan position fits.
-                    int before = MixedCount();
-                    MixedLayout(thread, false);
-                    MixedGlyph(atom[0], true);
-                    Check(MixedCount()==before && MixedAtom()==atom,
-                        "wrong-layout glyph after chord does not advance the Russian exercise");
-                    WaitForTypingRecovery();
-                    MixedStep(thread, atom, layout);
-                    Check(MixedCount()==before+1, "first composed Russian character after chord is accepted once");
-                    MixedLandmark("wpf-11-mixed-russian");
-                }
-                else MixedStep(thread, atom, layout);
-            }
-            Check(combinations.Count==4, "Cyrillic and Latin compositions, digits and chords alternate without skipping the next unit");
-
-            MixedChoose("Hotkeys");
-            bool ruV=false, enV=false, f2=false;
-            for (int i=0; i<14; i++)
-            {
-                string atom = MixedAtom(), layout = MixedLayoutTitle();
-                if (atom=="⟦Ctrl+V⟧")
-                {
-                    // Deliberately use opposite OS layout for the EN target; the
-                    // trainer must retain the exercise alphabet and the English chord.
-                    MixedLayout(thread, true);
-                    string caps = Find("TypingKeyboard").Current.HelpText;
-                    Check(caps.IndexOf("Ctrl",StringComparison.OrdinalIgnoreCase)>=0 &&
-                        (layout=="RU" ? caps.IndexOf("м (V)",StringComparison.OrdinalIgnoreCase)>=0 :
-                         caps.EndsWith(" + v",StringComparison.OrdinalIgnoreCase)),
-                        "English chord and corresponding highlighted physical key on " + layout + ": " + caps);
-                    int before=MixedCount();
-                    Chord("LCtrl+V");
-                    Check(MixedCount() == before && MixedAtom() == "⟦Ctrl+V⟧", "one-handed Ctrl+V must not advance");
-                    Chord("RCtrl+B");
-                    Check(MixedCount()==before && MixedAtom()=="⟦Ctrl+V⟧", "RCtrl+B / И is not V / М");
-                    if(layout=="RU" && !ruV) MixedLandmark("wpf-12-ru-ctrl-v-not-b");
-                    Chord("RCtrl+V");
-                    Until(delegate { return MixedCount()==before+1; }, "physical right Ctrl+V on Russian HKL");
-                    ruV |= layout=="RU"; enV |= layout=="EN";
-                }
-                else { f2 |= atom=="⟦F2⟧"; MixedStep(thread, atom, layout); }
-            }
-            Check(ruV && enV && f2, "Ctrl+V is displayed/accepted in both exercise layouts; physical F2 also works");
-
-            MixedLayout(thread, false);
-            foreach (var pair in new[] { new[] {"LAlt+Right", "RAlt+Right"}, new[] {"RAlt+D", "LAlt+D"} })
-            {
-                string atom = "⟦" + pair[0] + "⟧";
-                Check(MixedAtom() == atom, "default course includes explicit " + pair[0]);
-                int before = MixedCount();
-                Chord(pair[1]);
-                Check(MixedCount() == before && MixedAtom() == atom, "opposite-side Alt cannot score " + pair[0]);
-                MixedStep(thread, atom, MixedLayoutTitle());
-            }
-            var everyday = new HashSet<string>(StringComparer.Ordinal);
-            for (int i=0; i<11; i++)
-            {
-                string atom = MixedAtom();
-                everyday.Add(atom.Trim('⟦','⟧'));
-                MixedStep(thread, atom, MixedLayoutTitle());
-            }
-            Check(everyday.SetEquals(new[] {"Ctrl+F","Ctrl+Y","Ctrl+T","Ctrl+W","Ctrl+Shift+T",
-                "Ctrl+Left","Ctrl+Right","Ctrl+Backspace","Ctrl+Delete","Shift+Home","Shift+End"}),
-                "ordinary Hotkeys card delivers the 11 everyday extensions");
-            foreach (string alt in new[] {"Alt+Home", "Alt+Right"})
-            {
-                Check(MixedAtom() == "⟦" + alt + "⟧", "ordinary Hotkeys includes " + alt);
-                MixedStep(thread, MixedAtom(), MixedLayoutTitle());
-            }
-
+            if (dedicatedShortcuts) CheckTextOnlyMixedPractice(thread);
+            else CheckLegacyTypingChords(thread);
             MixedChoose("Digits");
             int digit = int.Parse(MixedAtom(), CultureInfo.InvariantCulture);
             int[] keypad = {0x52,0x4f,0x50,0x51,0x4b,0x4c,0x4d,0x47,0x48,0x49};
@@ -292,49 +266,8 @@ internal static partial class LiveUiSmoke
                 MixedLandmark("wpf-13-shift3-"+layout);
             }
             MixedLayout(thread,false);
-            MixedChoose("SystemHotkeys");
-            MixedLandmark("wpf-system-typing-start");
-            var captured = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < 11; i++)
-            {
-                string atom = MixedAtom();
-                Check(atom.StartsWith("⟦", StringComparison.Ordinal), "system mode has only physical chords");
-                captured.Add(atom.Trim('⟦', '⟧'));
-                if (atom == "⟦Win+Alt+1⟧")
-                {
-                    int before = MixedCount();
-                    Chord("Alt+1"); Chord("Super+1"); Wait(100);
-                    Check(MixedCount() == before && GetForegroundWindow() == trainer,
-                        "partial taskbar gestures neither score nor leave the protected foreground");
-                }
-                MixedStep(thread, atom, MixedLayoutTitle());
-                Check(GetForegroundWindow() == trainer, "system gesture remains inside the trainer: " + atom);
-            }
-            Check(captured.Contains("Win+E") && captured.Contains("Win+Alt+1") && captured.Contains("Win+I") && captured.Contains("Alt+Tab") && !captured.Contains("Win+H"),
-                "native Windows typing recognizes Win+E and Alt+Tab and does not assign speech hotkey");
-            int beforeFocus = MixedCount();
-            FocusMixedNumLockProbe();
-            Until(MixedPaused, "system Typing pauses when the owned probe gets focus");
-            Focus();
-            Check(MixedPaused() && MixedCount() == beforeFocus, "system Typing does not auto-resume after focus loss");
-            Key("F8");
-            Until(delegate { return !MixedPaused(); }, "explicit F8 resumes system Typing");
-            MixedStep(thread, MixedAtom(), MixedLayoutTitle());
-            MixedLandmark("wpf-system-typing-credited");
-            while (MixedCount() < 43) MixedStep(thread, MixedAtom(), MixedLayoutTitle());
-            string finalSystem = MixedAtom().Trim('⟦', '⟧').Replace("Win+", "Super+");
-            Chord(finalSystem);
-            Until(delegate { return Visible("TypingStartReview"); }, "system errors offer a corrective exercise");
-            Invoke("TypingStartReview");
-            Until(delegate { return Visible("TypingCount"); }, "captured correction opened");
-            Check(MixedCount() == 0 && MixedAtom() == "⟦Win+Alt+1⟧", "only the missed gesture is in the generated exercise");
-            MixedStep(thread, MixedAtom(), MixedLayoutTitle());
-            FocusMixedNumLockProbe(); Until(MixedPaused, "captured correction pauses when focus leaves");
-            Focus(); Key("F8"); Until(delegate { return !MixedPaused(); }, "correction reacquires capture on resume");
-            MixedStep(thread, MixedAtom(), MixedLayoutTitle());
-            Check(MixedCount() == 2 && GetForegroundWindow() == trainer, "capture does not leak taskbar action");
-            Key("F10");
-            Until(delegate { return Visible("TypingChoose"); }, "captured corrective exercise can be suspended");
+            if (dedicatedShortcuts) CheckDedicatedSystemShortcut();
+            else CheckLegacyTypingSystemChords(thread);
             Console.WriteLine("PASS " + count + " real WPF mixed checks; isolated profile, real HKLs, SendInput scan codes (no claim of physical laptop test).");
             return 0;
         }
@@ -364,6 +297,143 @@ internal static partial class LiveUiSmoke
             }
             if (focusProbe != IntPtr.Zero) DestroyWindow(focusProbe);
         }
+    }
+
+    private static void CheckLegacyTypingChords(uint thread)
+    {
+        MixedChoose("WordsDigitsHotkeys");
+        CheckWindowsLayoutChord(thread);
+        Check(Visible("TypingKeyboard"), "Fresh Windows typing lessons show the physical keyboard");
+        Key("F4");
+        Until(delegate { return !Visible("TypingKeyboard"); }, "keyboard aid hidden explicitly");
+        Key("F4");
+        Until(delegate { return Visible("TypingKeyboard"); }, "keyboard aid enabled explicitly");
+        var combinations = new HashSet<string>();
+        for (int i=0; i<65 && combinations.Count<4; i++)
+        {
+            string atom = MixedAtom(), layout = MixedLayoutTitle();
+            Check(layout=="RU" || layout=="EN", "visible exercise layout in the header");
+            bool newPair = combinations.Add((atom[0]=='⟦' ? "command/" : "text/")+layout);
+            if (newPair && atom[0]=='⟦') MixedLandmark("wpf-10-mixed-chord-"+layout);
+            if (newPair && atom[0]!='⟦' && layout=="RU")
+            {
+                // The very first character after the accepted physical shortcut.
+                // Wrong language must not pass just because the scan position fits.
+                int before = MixedCount();
+                MixedLayout(thread, false);
+                MixedGlyph(atom[0], true);
+                Check(MixedCount()==before && MixedAtom()==atom,
+                    "wrong-layout glyph after chord does not advance the Russian exercise");
+                WaitForTypingRecovery();
+                MixedStep(thread, atom, layout);
+                Check(MixedCount()==before+1, "first composed Russian character after chord is accepted once");
+                MixedLandmark("wpf-11-mixed-russian");
+            }
+            else MixedStep(thread, atom, layout);
+        }
+        Check(combinations.Count==4, "Cyrillic and Latin compositions, digits and chords alternate without skipping the next unit");
+
+        MixedChoose("Hotkeys");
+        bool ruV=false, enV=false, f2=false;
+        for (int i=0; i<14; i++)
+        {
+            string atom = MixedAtom(), layout = MixedLayoutTitle();
+            if (atom=="⟦Ctrl+V⟧")
+            {
+                // Deliberately use opposite OS layout for the EN target; the
+                // trainer must retain the exercise alphabet and the English chord.
+                MixedLayout(thread, true);
+                string caps = Find("TypingKeyboard").Current.HelpText;
+                Check(caps.IndexOf("Ctrl",StringComparison.OrdinalIgnoreCase)>=0 &&
+                    (layout=="RU" ? caps.IndexOf("м (V)",StringComparison.OrdinalIgnoreCase)>=0 :
+                     caps.EndsWith(" + v",StringComparison.OrdinalIgnoreCase)),
+                    "English chord and corresponding highlighted physical key on " + layout + ": " + caps);
+                int before=MixedCount();
+                Chord("LCtrl+V");
+                Check(MixedCount() == before && MixedAtom() == "⟦Ctrl+V⟧", "one-handed Ctrl+V must not advance");
+                Chord("RCtrl+B");
+                Check(MixedCount()==before && MixedAtom()=="⟦Ctrl+V⟧", "RCtrl+B / И is not V / М");
+                if(layout=="RU" && !ruV) MixedLandmark("wpf-12-ru-ctrl-v-not-b");
+                Chord("RCtrl+V");
+                Until(delegate { return MixedCount()==before+1; }, "physical right Ctrl+V on Russian HKL");
+                ruV |= layout=="RU"; enV |= layout=="EN";
+            }
+            else { f2 |= atom=="⟦F2⟧"; MixedStep(thread, atom, layout); }
+        }
+        Check(ruV && enV && f2, "Ctrl+V is displayed/accepted in both exercise layouts; physical F2 also works");
+
+        MixedLayout(thread, false);
+        foreach (var pair in new[] { new[] {"LAlt+Right", "RAlt+Right"}, new[] {"RAlt+D", "LAlt+D"} })
+        {
+            string atom = "⟦" + pair[0] + "⟧";
+            Check(MixedAtom() == atom, "default course includes explicit " + pair[0]);
+            int before = MixedCount();
+            Chord(pair[1]);
+            Check(MixedCount() == before && MixedAtom() == atom, "opposite-side Alt cannot score " + pair[0]);
+            MixedStep(thread, atom, MixedLayoutTitle());
+        }
+        var everyday = new HashSet<string>(StringComparer.Ordinal);
+        for (int i=0; i<11; i++)
+        {
+            string atom = MixedAtom();
+            everyday.Add(atom.Trim('⟦','⟧'));
+            MixedStep(thread, atom, MixedLayoutTitle());
+        }
+        Check(everyday.SetEquals(new[] {"Ctrl+F","Ctrl+Y","Ctrl+T","Ctrl+W","Ctrl+Shift+T",
+            "Ctrl+Left","Ctrl+Right","Ctrl+Backspace","Ctrl+Delete","Shift+Home","Shift+End"}),
+            "ordinary Hotkeys card delivers the 11 everyday extensions");
+        foreach (string alt in new[] {"Alt+Home", "Alt+Right"})
+        {
+            Check(MixedAtom() == "⟦" + alt + "⟧", "ordinary Hotkeys includes " + alt);
+            MixedStep(thread, MixedAtom(), MixedLayoutTitle());
+        }
+    }
+
+    private static void CheckLegacyTypingSystemChords(uint thread)
+    {
+        MixedChoose("SystemHotkeys");
+        MixedLandmark("wpf-system-typing-start");
+        var captured = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < 11; i++)
+        {
+            string atom = MixedAtom();
+            Check(atom.StartsWith("⟦", StringComparison.Ordinal), "system mode has only physical chords");
+            captured.Add(atom.Trim('⟦', '⟧'));
+            if (atom == "⟦Win+Alt+1⟧")
+            {
+                int before = MixedCount();
+                Chord("Alt+1"); Chord("Super+1"); Wait(100);
+                Check(MixedCount() == before && GetForegroundWindow() == trainer,
+                    "partial taskbar gestures neither score nor leave the protected foreground");
+            }
+            MixedStep(thread, atom, MixedLayoutTitle());
+            Check(GetForegroundWindow() == trainer, "system gesture remains inside the trainer: " + atom);
+        }
+        Check(captured.Contains("Win+E") && captured.Contains("Win+Alt+1") && captured.Contains("Win+I") && captured.Contains("Alt+Tab") && !captured.Contains("Win+H"),
+            "native Windows typing recognizes Win+E and Alt+Tab and does not assign speech hotkey");
+        int beforeFocus = MixedCount();
+        FocusMixedNumLockProbe();
+        Until(MixedPaused, "system Typing pauses when the owned probe gets focus");
+        Focus();
+        Check(MixedPaused() && MixedCount() == beforeFocus, "system Typing does not auto-resume after focus loss");
+        Key("F8");
+        Until(delegate { return !MixedPaused(); }, "explicit F8 resumes system Typing");
+        MixedStep(thread, MixedAtom(), MixedLayoutTitle());
+        MixedLandmark("wpf-system-typing-credited");
+        while (MixedCount() < 43) MixedStep(thread, MixedAtom(), MixedLayoutTitle());
+        string finalSystem = MixedAtom().Trim('⟦', '⟧').Replace("Win+", "Super+");
+        Chord(finalSystem);
+        Until(delegate { return Visible("TypingStartReview"); }, "system errors offer a corrective exercise");
+        Invoke("TypingStartReview");
+        Until(delegate { return Visible("TypingCount"); }, "captured correction opened");
+        Check(MixedCount() == 0 && MixedAtom() == "⟦Win+Alt+1⟧", "only the missed gesture is in the generated exercise");
+        MixedStep(thread, MixedAtom(), MixedLayoutTitle());
+        FocusMixedNumLockProbe(); Until(MixedPaused, "captured correction pauses when focus leaves");
+        Focus(); Key("F8"); Until(delegate { return !MixedPaused(); }, "correction reacquires capture on resume");
+        MixedStep(thread, MixedAtom(), MixedLayoutTitle());
+        Check(MixedCount() == 2 && GetForegroundWindow() == trainer, "capture does not leak taskbar action");
+        Key("F10");
+        Until(delegate { return Visible("TypingChoose"); }, "captured corrective exercise can be suspended");
     }
 }
 internal static class MixedMain

@@ -11,29 +11,31 @@ namespace TouchTypingStudio;
 internal sealed class ClassicTypingPlan
 {
     internal const int MinUnits = 350, MaxUnits = 550, MaxCycles = 5;
+    internal const int MaxCodeUnits = 900;
     // Curriculum rounds have authored boundaries; free practice uses a character budget.
     internal const int MaxLessonUnits = 4000;
-    internal static (int Min, int Max) CycleBounds(bool wholeLesson) =>
-        wholeLesson ? (1, MaxLessonUnits) : (MinUnits, MaxUnits);
+    internal static (int Min, int Max) CycleBounds(bool wholeLesson, bool code = false) =>
+        wholeLesson ? (1, MaxLessonUnits) : (MinUnits, code ? MaxCodeUnits : MaxUnits);
     private readonly string[][] cycles;
     internal int[] Lengths { get; }
     internal int Total { get; }
-    private int cycle, fragment, previousCount, previousErrors;
+    private int cycle, fragment, previousCount, previousErrors, previousAutomaticUnits;
     private double previousSeconds;
     private readonly List<TypingAttempt> completed = [];
     private readonly Dictionary<char, long> mistakes = [];
     internal IReadOnlyDictionary<char, long> MistakeCounts => mistakes;
     internal int Count => previousCount + Attempt.Position;
+    internal int AutomaticUnits => previousAutomaticUnits + Attempt.AutomaticUnits;
     internal int Cycle => cycle + 1;
     internal string Prefix { get; private set; } = "";
     internal TypingAttempt Attempt { get; private set; }
     internal bool Finished => cycle == cycles.Length - 1 && fragment == cycles[cycle].Length - 1 && Attempt.Finished;
     internal IEnumerable<TypingAttempt> CompletedAttempts => Finished ? completed.Append(Attempt) : completed;
 
-    internal ClassicTypingPlan(string[][] material, bool wholeLesson = false)
+    internal ClassicTypingPlan(string[][] material, bool wholeLesson = false, bool code = false)
     {
         if (material == null || material.Length is < 1 or > MaxCycles) throw InvalidDraft();
-        var bounds = CycleBounds(wholeLesson);
+        var bounds = CycleBounds(wholeLesson, code);
         foreach (var segment in material)
         {
             if (segment == null || segment.Length is < 1 or > MaxUnits || (wholeLesson && segment.Length != 1) ||
@@ -49,7 +51,8 @@ internal sealed class ClassicTypingPlan
         Attempt = new TypingAttempt(cycles[0][0], null);
     }
 
-    internal static ClassicTypingPlan Build(int count, Random random, Func<string> next, bool joinFragments = false)
+    internal static ClassicTypingPlan Build(int count, Random random, Func<string> next,
+        bool joinFragments = false, bool code = false)
     {
         // Select complete material where possible. Do not drop the unconsumed tail
         // of a long custom passage when the cycle boundary falls inside it.
@@ -70,7 +73,9 @@ internal sealed class ClassicTypingPlan
                     carry = chunk;
                     break;
                 }
-                if (size + chunk.Length > MaxUnits)
+                // Python blocks are complete programs. Stopping at a line
+                // boundary can still end a cycle on an unpaired def or if.
+                if (!code && size + chunk.Length > MaxUnits)
                 {
                     int low = Math.Max(1, MinUnits + 1 - size), high = MaxUnits - size;
                     int cut = Math.Clamp(budget - size, low, high);
@@ -89,14 +94,14 @@ internal sealed class ClassicTypingPlan
             // StandardBlock inserts a separator between fragments. Do not make the
             // user type an invisible final space/newline just to finish a cycle.
             string last = chunks[^1];
-            if (size > MinUnits && char.IsWhiteSpace(last[^1]))
+            if (!code && size > MinUnits && char.IsWhiteSpace(last[^1]))
             {
                 if (last.Length == 1) chunks.RemoveAt(chunks.Count - 1);
                 else chunks[^1] = last[..^1];
             }
             material[c] = joinFragments ? [string.Concat(chunks)] : chunks.ToArray();
         }
-        return new ClassicTypingPlan(material);
+        return new ClassicTypingPlan(material, code: code);
     }
 
     internal bool Enter(char input, Layout preferred, bool trueType = false, bool beforeStart = false)
@@ -116,11 +121,31 @@ internal sealed class ClassicTypingPlan
         return accepted;
     }
 
+    internal IEnumerable<string> Upcoming()
+    {
+        for (int c = cycle; c < cycles.Length; c++)
+        {
+            int f = c == cycle ? fragment + 1 : 0;
+            for (; f < cycles[c].Length; f++) yield return cycles[c][f];
+        }
+    }
+
+    internal void AcceptAutomatic(int count)
+    {
+        Attempt.AcceptAutomatic(count);
+        if (Attempt.Finished && !Finished)
+        {
+            Advance();
+            Attempt.Start();
+        }
+    }
+
     private void Advance()
     {
         completed.Add(Attempt);
         previousCount += Attempt.Position;
         previousErrors += Attempt.Errors;
+        previousAutomaticUnits += Attempt.AutomaticUnits;
         previousSeconds += Attempt.Seconds;
         Prefix += Attempt.Written;
         if (Prefix.Length > 160) Prefix = Prefix[^160..];
@@ -146,10 +171,10 @@ internal sealed class ClassicTypingPlan
     internal ClassicPlanCheckpoint Checkpoint() => new(cycles,
         completed.Append(Attempt).Select(t => t.Draft(null, 0)).ToArray());
 
-    internal static ClassicTypingPlan Restore(ClassicPlanCheckpoint data, bool wholeLesson = false)
+    internal static ClassicTypingPlan Restore(ClassicPlanCheckpoint data, bool wholeLesson = false, bool code = false)
     {
         if (data == null) throw InvalidDraft();
-        var plan = new ClassicTypingPlan(data.Cycles, wholeLesson);
+        var plan = new ClassicTypingPlan(data.Cycles, wholeLesson, code);
         if (data.Attempts == null || data.Attempts.Length == 0 || data.Attempts.Length > data.Cycles.Sum(c => c.Length)) throw InvalidDraft();
         foreach (var (d, i) in data.Attempts.Select((d, i) => (d, i)))
         {
@@ -179,4 +204,5 @@ internal sealed record ClassicPlanCheckpoint(string[][] Cycles, TypingDraft[] At
 internal sealed record ClassicRunCheckpoint(string Format, string Id, string Mode, string Title, string Source,
     int Level, int Round, int TimeLimit, string Kind, int Cycle, int Cycles, int Done, int Total,
     ClassicPlanCheckpoint Plan, string RecordMaterial = null, int? GeneratedRoundLength = null, long ErrorPauseUntil = 0,
-    bool TrueType = false, string PendingInput = null, string RecordLayout = null, string ConfusionEvidence = null);
+    bool TrueType = false, string PendingInput = null, string RecordLayout = null, string ConfusionEvidence = null,
+    CodeAssistCheckpoint CodeAssist = null);

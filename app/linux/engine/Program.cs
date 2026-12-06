@@ -96,6 +96,8 @@ internal sealed partial class PracticeService
         string command = Text(message, "command");
         if (freshAttempts && command == "typing-continue")
             throw new InvalidOperationException("Откройте упражнение в разделе «Печать». Новая попытка начинается с первого задания.");
+        if (freshAttempts && command == "typing-start" && MixedTypingRun.IsRetiredCommandMode(Text(message, "mode")))
+            throw new InvalidOperationException(MixedTypingRun.CommandModeNotice);
         string alt = Text(message, "rightAltMode");
         if (alt is "alt" or "altgr" or "unknown")
         {
@@ -438,6 +440,10 @@ internal sealed partial class PracticeService
                 else typing?.Enter(Text(message, "text"), TypingInputLayout(message));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
+            case "typing-code-edit":
+                typing?.CodeEdit(Text(message, "key"));
+                verifyProfile = typing?.Finished == true;
+                break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
             case "typing-pause": SuspendTyping(close: false); break;
             case "typing-suspend":
@@ -666,6 +672,7 @@ internal sealed partial class PracticeService
             }),
             profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
             profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds, profile.TypingPaint,
+            profile.TypingCodeSplash,
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
@@ -743,6 +750,7 @@ internal sealed partial class PracticeService
         string savedBackward = windows && message.TryGetProperty("backward", out _)
             ? WindowsLayoutBinding(Text(message, "backward")) : null;
         bool? previousPaint = null;
+        bool? previousCodeSplash = null;
         Save(current =>
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
@@ -757,6 +765,11 @@ internal sealed partial class PracticeService
             {
                 previousPaint = current.TypingPaint;
                 current.TypingPaint = typingPaint.GetBoolean();
+            }
+            if (message.TryGetProperty("typingCodeSplash", out var codeSplash))
+            {
+                previousCodeSplash = current.TypingCodeSplash;
+                current.TypingCodeSplash = codeSplash.GetBoolean();
             }
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
@@ -778,6 +791,7 @@ internal sealed partial class PracticeService
             if (savedBackward != null) current.WindowsLayoutBackward = savedBackward;
         });
         if (previousPaint.HasValue && store.Error != null) profile.TypingPaint = previousPaint.Value;
+        if (previousCodeSplash.HasValue && store.Error != null) profile.TypingCodeSplash = previousCodeSplash.Value;
         if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
         {
             typing?.ClearErrorPause();

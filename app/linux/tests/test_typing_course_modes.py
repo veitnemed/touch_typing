@@ -11,7 +11,7 @@ from test_registered_keyboard import SETUP, transitions
 
 # Don't let deletion from the common roster quietly delete a user-visible route.
 PREVIOUS_PRIMARY = {"Russian", "English", "WordsRU", "WordsEN", "Symbols", "Project",
-                    "WeakRU", "WeakEN", "Digits", "TopRow", "Hotkeys", "WordsDigits", "WordsDigitsHotkeys"}
+                    "WeakRU", "WeakEN", "Digits", "TopRow", "WordsDigits"}
 
 
 class CourseModes(unittest.TestCase):
@@ -283,25 +283,6 @@ class CourseModes(unittest.TestCase):
                         self.assertEqual(len(sets), 2)
                         for mode in modes + arts + sets:
                             with self.subTest(client=self.platform, layout=self.layout, mode=mode):
-                                if mode == "SystemHotkeys":
-                                    # Explicitly opt-in, one fixed-length course. Ordinary
-                                    # finite/infinite options never claim systemic keys.
-                                    with self.assertRaisesRegex(EngineError, "[Зз]ахват системных"):
-                                        self.start(mode)
-                                    run = self.start(mode, infinite=True, cycles=2, seconds=180, level=2, systemCapture=True)
-                                    self.assertEqual((run["mode"], run["cycles"], run["timeLimit"], run["progressTotal"],
-                                                      run["progressVisible"], run["typedActions"]), (mode, 1, 0, 44, True, True))
-                                    keys = set()
-                                    for n in range(1, 45):
-                                        keys.add(run["expected"])
-                                        run = self.advance(run)
-                                        self.assertEqual(run["progressDone"], n)
-                                    self.assertTrue(run["finished"])
-                                    self.assertTrue({"Alt+Tab", "Super+Up", "Super+E" if self.platform == "windows"
-                                                     else "Super+PageUp"} <= keys)
-                                    self.assertNotIn("Super+H", keys)
-                                    self.engine.call("typing-stop", layout=self.layout)
-                                    continue
                                 finite = self.start(mode, cycles=2, level=2)
                                 self.assertEqual((finite["mode"], finite["cycles"], finite["progressDone"],
                                                   finite["progressVisible"]), (mode, 2, 0, True))
@@ -313,6 +294,9 @@ class CourseModes(unittest.TestCase):
                                     self.assertTrue(all(600 <= n <= 4000 for n in finite["cycleLengths"]))
                                 elif mode.startswith("lesson:stamina-"):
                                     self.assertTrue(all(1 <= n <= 4000 for n in finite["cycleLengths"]))
+                                elif mode in ("Project", "CodeAssist") or mode.startswith("project:"):
+                                    self.assertTrue(all(350 <= n <= 900 for n in finite["cycleLengths"]))
+                                    self.assertTrue(finite["after"].endswith("\n"))
                                 else:
                                     self.assertTrue(all(350 <= n <= 550 for n in finite["cycleLengths"]))
                                 for n in range(1, 21 if mode in modes else 3):
@@ -327,7 +311,7 @@ class CourseModes(unittest.TestCase):
                                 self.assertFalse(infinite["finished"])
                                 self.engine.call("typing-stop", layout=self.layout)
                         print(f"Typing {self.platform}/{self.layout}: {len(modes)} primary, {len(arts)} authored "
-                              f"and {len(sets)} custom routes, ordinary finite/infinite plus 44 captured system gestures.")
+                              f"and {len(sets)} custom routes with finite/infinite attempts.")
                     finally:
                         self.engine.close()
 

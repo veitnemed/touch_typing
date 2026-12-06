@@ -153,7 +153,8 @@ internal static class TypingReviewTests
                 "slow-only evidence never starts review for abandoned, exam, or review sessions");
         }
         var timedHistory = System.Text.Json.JsonSerializer.SerializeToNode(
-            TypingReviewLedger.HistoricalResult(slowProfile, "slow-source", false), Program.Json).AsObject()["state"].AsObject();
+            TypingReviewLedger.HistoricalResult(slowProfile, "slow-source", windows: false, allowLegacyCommandReview: false),
+            Program.Json).AsObject()["state"].AsObject();
         Check(timedHistory["keyTimings"].AsArray().Count == 1 &&
             timedHistory["slowKeys"].AsArray().Count == 0 && timedHistory["slowPairs"].AsArray().Count == 0,
             "history restores measured key timings without inventing a slow key from one sample");
@@ -215,7 +216,8 @@ internal static class TypingReviewTests
         TypingReviewLedger.Register(p, source, "s", "lesson", weights);
         Check(p.TypingReviews.Count == 1 && source.PracticeAttemptId == "s", "one ticket per completed source");
         var oldHistory = System.Text.Json.JsonSerializer.SerializeToNode(
-            TypingReviewLedger.HistoricalResult(p, "s", false), Program.Json).AsObject()["state"].AsObject();
+            TypingReviewLedger.HistoricalResult(p, "s", windows: false, allowLegacyCommandReview: false),
+            Program.Json).AsObject()["state"].AsObject();
         Check(oldHistory["keyTimings"].AsArray().Count == 0,
             "historical results without timing evidence remain readable");
         var t = TypingReviewLedger.Open(p, "s");

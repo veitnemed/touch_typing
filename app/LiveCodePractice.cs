@@ -1,0 +1,424 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace TouchTypingStudio
+{
+    internal sealed partial class LiveStudio
+    {
+        private CodePracticeTape codeTape;
+        private CheckBox codeSplashControl;
+
+        private static bool IsCodeTypingMode(string mode)
+        {
+            return mode == "Project" || mode == "CodeAssist" || mode.StartsWith("project:", StringComparison.Ordinal);
+        }
+
+        private CheckBox BuildCodeSplashControl()
+        {
+            const string preference = "typingCodeSplash";
+            var control = SettingsSwitch("Всплеск", library.B(preference, true));
+            control.VerticalAlignment = VerticalAlignment.Center;
+            control.Margin = new Thickness(14, 0, 0, 0);
+            control.ToolTip = "Брызги краски после Enter · F6";
+            AutomationProperties.SetAutomationId(control, "CodePracticeSplashToggle");
+            AutomationProperties.SetAcceleratorKey(control, "F6");
+            RoutedEventHandler change = delegate
+            {
+                bool enabled = control.IsChecked == true;
+                if (enabled == library.B(preference, true)) return;
+                var saved = Request("settings", preference, enabled);
+                if (saved.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = saved;
+                control.IsChecked = library.B(preference, true);
+                if (control.IsChecked != true && codeTape != null) codeTape.CancelTransition();
+                if (practiceBody != null) practiceBody.Focus();
+            };
+            control.Checked += change;
+            control.Unchecked += change;
+            return control;
+        }
+
+        private void PaintCodePractice(bool submittedLine, SolidColorBrush accent)
+        {
+            var code = state.D("code");
+            titleLabel.Text = state.S("title", "Python") + (state.B("trueType") ? "  ·  True Type" : "");
+            titleLabel.ToolTip = titleLabel.Text;
+            var expected = state.S("expected");
+            string help = code.I("dedent") > 0 ? "Уменьшите отступ · Backspace или Shift+Tab" :
+                expected == "↵" ? "Enter · следующая строка" :
+                code.B("assisted") && code.Items("closing").Any(item => item.Integer(-1) == code.I("column")) ?
+                "Закрывающий символ уже вставлен · продолжайте набор" : "";
+            if (help.Length > 0 && !state.B("isExam"))
+                feedback.Text = help;
+            codeTape.Update(code, !state.B("correct", true), state.B("trueType"),
+                state.B("trueTypeBlocked"), state.S("trueTypeTarget").Length,
+                submittedLine, !paused && library.B("typingCodeSplash", true), accent);
+        }
+
+        private static ControlTemplate CodeProgressTemplate()
+        {
+            var template = new ControlTemplate(typeof(ProgressBar));
+            var grid = new FrameworkElementFactory(typeof(Grid));
+            foreach (string part in new[] { "PART_Track", "PART_Indicator" })
+            {
+                bool track = part == "PART_Track";
+                var rail = new FrameworkElementFactory(typeof(Border), part);
+                rail.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+                rail.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(
+                    track ? Control.BackgroundProperty : Control.ForegroundProperty));
+                if (!track) rail.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+                grid.AppendChild(rail);
+            }
+            template.VisualTree = grid;
+            return template;
+        }
+    }
+
+    // The paint layer is clipped to the four-line viewport and never owns input focus.
+    internal sealed class CodePracticeTape : FrameworkElement
+    {
+        internal const int VisibleRows = 4;
+        private const double SlideSeconds = .46;
+        private const double BurstSeconds = .67;
+        private static readonly Typeface Font = new Typeface("Consolas");
+        private static readonly Brush Background = Ui.Brush("#08080B");
+        private static readonly Brush Border = Ui.Brush("#634957");
+        private static readonly Brush Ink = Ui.Brush("#FFF5FF");
+        private static readonly Brush Muted = Ui.Brush("#A094A7");
+        private static readonly SolidColorBrush PreviewInk = Ui.Brush("#877A8C");
+        private static readonly Brush Guide = Ui.Brush("#463945");
+        private static readonly Brush Number = Ui.Brush("#8D818C");
+        private static readonly Color PlumStart = Color.FromRgb(186, 135, 233);
+        private static readonly Color PlumMiddle = Color.FromRgb(212, 133, 234);
+        private static readonly Color PlumEnd = Color.FromRgb(241, 146, 199);
+        private static readonly Brush Caret = Ui.Brush("#F3C084");
+        private static readonly Brush Added = Ui.Brush("#CD98E0");
+        private static readonly Brush Mistake = Ui.Brush("#FF9BAF");
+        private static readonly Brush Pending = Ui.Brush("#E8B4CA");
+        private static readonly Brush VioletPaint = Ui.Brush("#9D60DC");
+        private static readonly Brush PinkPaint = Ui.Brush("#EB83B6");
+        private static readonly Brush PeachPaint = Ui.Brush("#F6B081");
+        private Data code = Data.Empty;
+        private SolidColorBrush accent = ProgressAccent(0), previewAccent = FrozenBrush(Mix(PreviewInk.Color, PlumStart, .36));
+        private string[] rows = new string[0];
+        private string outgoing = "";
+        private int line = -1;
+        private bool motion, incorrect, trueType, blocked;
+        private int pending;
+        private Particle[] particles = new Particle[0];
+        private readonly Stopwatch slide = new Stopwatch();
+        internal bool IsTransitionActive { get { return motion; } }
+        private struct Particle
+        {
+            internal double Position, Lift, Fly, Size, Delay;
+            internal int Tint;
+        }
+
+        internal static SolidColorBrush ProgressAccent(double fraction)
+        {
+            if (SystemParameters.HighContrast) return SystemColors.HighlightBrush;
+            double position = Math.Max(0, Math.Min(1, fraction)) * 2;
+            return FrozenBrush(position <= 1 ? Mix(PlumStart, PlumMiddle, position) : Mix(PlumMiddle, PlumEnd, position - 1));
+        }
+
+        private static Color Mix(Color first, Color last, double fraction)
+        {
+            return Color.FromRgb(
+                (byte)Math.Round(first.R + (last.R - first.R) * fraction),
+                (byte)Math.Round(first.G + (last.G - first.G) * fraction),
+                (byte)Math.Round(first.B + (last.B - first.B) * fraction));
+        }
+
+        private static SolidColorBrush FrozenBrush(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
+
+        internal CodePracticeTape()
+        {
+            IsHitTestVisible = false;
+            ClipToBounds = true;
+            AutomationProperties.SetAutomationId(this, "CodePracticeTape");
+            Unloaded += delegate { StopMotion(); };
+        }
+
+        internal void Update(Data next, bool wrong, bool freeTyping, bool needsCorrection, int uncorrected,
+            bool submittedLine, bool effects, SolidColorBrush phase)
+        {
+            int newLine = next.I("line");
+            var nextRows = next.Items("rows").Take(VisibleRows).Select(item => item.Value()).ToArray();
+            if (!effects) StopMotion();
+            else if (line >= 0 && newLine != line)
+            {
+                StopMotion();
+                if (submittedLine && newLine == line + 1 && rows.Length > 0 && nextRows.Length > 0)
+                {
+                    outgoing = rows[0];
+                    StartMotion(newLine);
+                }
+            }
+
+            code = next;
+            rows = nextRows;
+            line = newLine;
+            incorrect = wrong;
+            trueType = freeTyping;
+            blocked = needsCorrection;
+            pending = uncorrected;
+            if (accent.Color != phase.Color)
+            {
+                accent = phase;
+                previewAccent = FrozenBrush(Mix(PreviewInk.Color, phase.Color, .36));
+            }
+            int currentRow = Math.Max(0, Math.Min(rows.Length - 1, code.I("cursorLine")));
+            string current = rows.Length > 0 ? rows[currentRow] : "";
+            int currentColumn = Math.Max(0, Math.Min(current.Length, code.I("cursorColumn", code.I("column"))));
+            int nextBlank = currentColumn;
+            if (currentRow == 0)
+                foreach (int closer in code.Items("closing").Select(item => item.Integer(-1)).OrderBy(value => value))
+                    if (closer == nextBlank && nextBlank < current.Length) nextBlank++;
+            string remaining = current.Substring(nextBlank);
+            string instruction = blocked ? "Исправьте ввод клавишей Backspace" : code.I("dedent") > 0 ?
+                "Уменьшите отступ" : remaining.Length == 0 ? "Enter" : remaining[0] == ' ' ? "Пробел" : remaining[0].ToString();
+            AutomationProperties.SetName(this, "Практика кода · " + instruction);
+            AutomationProperties.SetHelpText(this, string.Join("\n", rows));
+            AutomationProperties.SetItemStatus(this, "Строка " + (line + currentRow + 1) + ", столбец " +
+                (currentColumn + 1) + (code.B("assisted") ? " · автодополнение" : ""));
+            AutomationProperties.SetAcceleratorKey(this, code.I("dedent") > 0 ? "Backspace" :
+                code.Items("closing").Any(item => item.Integer(-1) == currentColumn) ? "Right" : "");
+            InvalidateVisual();
+        }
+
+        private void StartMotion(int next)
+        {
+            var random = new Random(next);
+            particles = Enumerable.Range(0, 84).Select(i => new Particle {
+                Position = random.NextDouble(), Lift = random.NextDouble() * 2 - 1,
+                Fly = random.NextDouble() * 2 - 1, Size = random.NextDouble() * 3 + .8,
+                Delay = random.NextDouble() * .18, Tint = i % 4
+            }).ToArray();
+            slide.Restart();
+            motion = true;
+            CompositionTarget.Rendering += Animate;
+        }
+
+        private void Animate(object sender, EventArgs args)
+        {
+            // Do not leave a composition callback rooted after a page change.
+            if (slide.Elapsed.TotalSeconds >= BurstSeconds || !IsVisible)
+                StopMotion();
+            InvalidateVisual();
+        }
+
+        internal void CancelTransition()
+        {
+            StopMotion();
+            InvalidateVisual();
+        }
+
+        private void StopMotion()
+        {
+            if (!motion) return;
+            CompositionTarget.Rendering -= Animate;
+            slide.Reset();
+            motion = false;
+        }
+
+        protected override AutomationPeer OnCreateAutomationPeer()
+        {
+            return new FrameworkElementAutomationPeer(this);
+        }
+
+        protected override Size MeasureOverride(Size size)
+        {
+            return new Size(double.IsInfinity(size.Width) ? 640 : size.Width, 205);
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double width = ActualWidth, height = ActualHeight;
+            if (width < 100 || height < 80) return;
+            bool highContrast = SystemParameters.HighContrast;
+            Brush ink = highContrast ? SystemColors.WindowTextBrush : Ink;
+            Brush muted = highContrast ? SystemColors.WindowTextBrush : Muted;
+            Brush divider = highContrast ? SystemColors.WindowTextBrush : Guide;
+            var bounds = new Rect(.5, .5, width - 1, height - 1);
+            dc.DrawRoundedRectangle(highContrast ? SystemColors.WindowBrush : Background,
+                new Pen(highContrast ? SystemColors.WindowTextBrush : Border, 1), bounds, 9, 9);
+            double padding = Math.Max(12, Math.Min(25, height * .075));
+            double rowHeight = (height - padding * 2) / VisibleRows;
+            double size = Math.Min(32, rowHeight * .65);
+            double cell = LayoutText("M", size, ink).WidthIncludingTrailingWhitespace;
+            double codeX = 25 + 4 * cell;
+            double contentWidth = Math.Max(1, width - codeX - 18);
+            int currentRow = Math.Max(0, Math.Min(rows.Length - 1, code.I("cursorLine")));
+            string current = rows.Length > 0 ? rows[currentRow] : "";
+            int rawColumn = code.I("cursorColumn", code.I("column"));
+            bool needsDedent = code.I("dedent") > 0;
+            int column = VisualColumn(current, rawColumn);
+            double scroll = Math.Max(0, cell * (column + 2) - contentWidth);
+            double elapsed = motion ? slide.Elapsed.TotalSeconds : BurstSeconds;
+            double advance = Math.Min(1, elapsed / SlideSeconds);
+            double shift = rowHeight * Math.Pow(1 - advance, 2.6);
+            double codeY = padding;
+            dc.DrawLine(new Pen(divider, 1), new Point(codeX - 11, padding), new Point(codeX - 11, height - padding));
+
+            var numberClip = new RectangleGeometry(new Rect(8, codeY, codeX - 19, rowHeight * VisibleRows));
+            dc.PushClip(numberClip);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var number = LayoutText((line + i + 1).ToString(CultureInfo.InvariantCulture), size * .72,
+                    highContrast ? ink : Number);
+                dc.DrawText(number, new Point(codeX - 22 - number.Width, codeY + i * rowHeight + shift + (rowHeight - number.Height) / 2));
+            }
+            dc.Pop();
+            dc.PushClip(new RectangleGeometry(new Rect(codeX, codeY, contentWidth, rowHeight * VisibleRows)));
+
+            double left = codeX - scroll;
+            if (motion)
+                DrawBurst(dc, codeX, codeY, contentWidth, rowHeight, size, cell, elapsed / BurstSeconds);
+            var highlights = code.Items("highlights").ToArray();
+            int pendingLeft = pending;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                string raw = rows[i];
+                string words = ExpandIndent(raw);
+                double y = codeY + i * rowHeight + shift;
+                int accepted = i == 0 ? VisualColumn(raw, code.I("column")) : 0;
+                var rendered = LayoutText(words, size, i == 0 || highContrast ? muted : PreviewInk);
+                double center = y + (rowHeight - rendered.Height) / 2;
+                if (accepted > 0) rendered.SetForegroundBrush(ink, 0, accepted);
+                if (!highContrast)
+                {
+                    if (i < highlights.Length)
+                        foreach (var span in highlights[i].Items().Where(span => span.S("kind") == "keyword"))
+                            ColorSpan(rendered, raw, span.I("start"), span.I("end"), i == 0 ? accent : previewAccent);
+                    if (i == 0)
+                        foreach (int closer in code.Items("closing").Select(item => item.Integer(-1)).Where(index => index >= 0 && index < raw.Length))
+                        {
+                            ColorSpan(rendered, raw, closer, closer + 1, Added);
+                            rendered.SetTextDecorations(TextDecorations.Underline, VisualColumn(raw, closer), 1);
+                        }
+                    if (trueType && pendingLeft > 0)
+                    {
+                        int first = i == 0 ? Math.Min(raw.Length, Math.Max(0, code.I("column"))) : 0;
+                        int last = Math.Min(raw.Length, first + pendingLeft);
+                        ColorSpan(rendered, raw, first, last, Pending);
+                        if (i == 0)
+                            ColorSpan(rendered, raw, first, Math.Min(first + 1, raw.Length), Mistake);
+                        pendingLeft -= last - first + 1; // Enter is one typed action, outside the rendered line.
+                    }
+                }
+                int indent = words.TakeWhile(c => c == ' ').Count();
+                bool entering = motion && i == VisibleRows - 1 && advance < 1;
+                if (entering) dc.PushOpacity(Math.Min(1, advance * 1.65));
+                for (int slot = 0; slot < indent; slot += 4)
+                {
+                    double guideX = left + slot * cell + 1;
+                    dc.DrawLine(new Pen(divider, 1) { DashStyle = DashStyles.Dot },
+                        new Point(guideX, y + 3), new Point(guideX, y + rowHeight - 3));
+                }
+                dc.DrawText(rendered, new Point(left, center));
+                if (entering) dc.Pop();
+                if (i == currentRow && !needsDedent)
+                {
+                    Brush caret = highContrast ? SystemColors.HighlightBrush :
+                        blocked || incorrect && !trueType ? Mistake : Caret;
+                    double cursorX = left + cell * column;
+                    dc.DrawRoundedRectangle(caret, null,
+                        new Rect(cursorX, center + 1, 2.5, Math.Max(3, rendered.Height - 2)), .75, .75);
+                    if (column == words.Length && !blocked)
+                    {
+                        dc.DrawText(LayoutText("↵", Math.Max(10, size * .65), muted),
+                            new Point(cursorX + 6, y + rowHeight * .25));
+                    }
+                }
+            }
+            dc.Pop();
+        }
+
+        private void DrawBurst(DrawingContext dc, double x, double y, double width, double height, double size, double cell, double time)
+        {
+            if (time >= 1) return;
+            double length = VisualColumn(outgoing, outgoing.Length) * cell;
+            double extent = Math.Min(width, Math.Max(cell * 11, length + cell * 1.5));
+            double center = y + height * .48;
+            if (time < .24 && length > 0)
+            {
+                var type = LayoutText(ExpandIndent(outgoing), size, accent);
+                dc.PushOpacity(.62 * (1 - time / .24));
+                dc.DrawText(type, new Point(x - Math.Max(0, length + 2 * cell - width) + time * cell * .8,
+                    center - type.Height / 2 - time * height * .25));
+                dc.Pop();
+            }
+            bool highContrast = SystemParameters.HighContrast;
+            if (!highContrast)
+            {
+                double glow = Math.Min(1, time * 18) * Math.Pow(1 - time, 2);
+                var edge = Color.FromArgb(0, accent.Color.R, accent.Color.G, accent.Color.B);
+                var bloom = new RadialGradientBrush(Color.FromArgb((byte)(glow * 104), accent.Color.R, accent.Color.G, accent.Color.B), edge);
+                dc.DrawEllipse(bloom, null, new Point(x + extent * .51, center), extent * (.39 + time * .24), height * (.50 + time * .38));
+            }
+            foreach (var particle in particles)
+            {
+                double flight = (time - particle.Delay) / (1 - particle.Delay);
+                if (flight <= 0) continue;
+                double fade = Math.Min(1, flight * 16) * Math.Pow(1 - flight, 1.25);
+                double travel = 1 - Math.Pow(1 - flight, 2);
+                double position = x + particle.Position * extent + travel * (extent * .22 * particle.Fly + cell * 1.65);
+                double vertical = center + height * (particle.Lift * (.15 + travel * .57) + flight * flight * .20);
+                double radius = particle.Size * (1 - flight * .5);
+                Brush paint = highContrast || particle.Tint == 0 ? accent : particle.Tint == 1 ? VioletPaint :
+                    particle.Tint == 2 ? PinkPaint : PeachPaint;
+                dc.PushOpacity(fade);
+                if (particle.Size > 2.6 && flight < .48)
+                    dc.DrawLine(new Pen(paint, radius * .72), new Point(position, vertical),
+                        new Point(position - cell * particle.Fly * flight * 1.25, vertical - height * particle.Lift * flight * .3));
+                dc.DrawEllipse(paint, null, new Point(position, vertical), radius, radius * .78);
+                dc.Pop();
+            }
+        }
+
+        private FormattedText LayoutText(string text, double size, Brush color)
+        {
+            return new FormattedText(text.Length == 0 ? " " : text, CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, Font, size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        }
+
+        private static void ColorSpan(FormattedText text, string raw, int first, int end, Brush brush)
+        {
+            int start = VisualColumn(raw, first);
+            int length = VisualColumn(raw, end) - start;
+            if (length > 0) text.SetForegroundBrush(brush, start, length);
+        }
+
+        private static int VisualColumn(string text, int limit)
+        {
+            int position = 0;
+            for (int i = 0; i < Math.Min(text.Length, limit); i++)
+                position += text[i] == '\t' ? 4 - position % 4 : 1;
+            return position;
+        }
+
+        private static string ExpandIndent(string text)
+        {
+            if (text.IndexOf('\t') < 0) return text;
+            var result = new StringBuilder(text.Length);
+            foreach (char character in text)
+            {
+                if (character == '\t') result.Append(' ', 4 - result.Length % 4);
+                else result.Append(character);
+            }
+            return result.ToString();
+        }
+    }
+}

@@ -83,6 +83,7 @@ jobs:
           entry=$(python3 -c 'from pathlib import Path; import os, run; print(run.unpack(run.package_for_host(), Path(os.environ["XDG_CACHE_HOME"]) / "TouchTypingStudio" / run.VERSION))')
           export TOUCH_TYPING_ENGINE="$(dirname "$entry")/engine/TouchTyping.Engine"
           suites=(test_fresh_attempts test_typing_variety test_typing_latency test_typing_confusions test_typing_dictionaries test_live_exams)
+          if [[ -f app/docs/releases/v2.7.3.md ]]; then suites+=(test_code_practice); fi
           if [[ -f app/linux/tests/test_practice_history.py ]]; then suites+=(test_practice_history); fi
           if [[ -f app/linux/tests/test_typing_review.py ]]; then suites+=(test_typing_review); fi
           if [[ -f app/linux/tests/test_shortcut_presets.py ]]; then suites+=(test_shortcut_presets); fi
@@ -141,6 +142,7 @@ jobs:
             if [[ -f app/docs/releases/v2.6.7.md ]]; then native_suites+=(test_paint_behavior_x11); fi
             if [[ -f app/docs/releases/v2.7.0.md ]]; then native_suites+=(test_theme_transition_x11 test_desk_scene_gtk); fi
             if [[ -f app/docs/releases/v2.7.1.md ]]; then native_suites+=(test_arcade_surfaces_x11); fi
+            if [[ -f app/docs/releases/v2.7.3.md ]]; then native_suites+=(test_code_practice_native); fi
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"

@@ -23,14 +23,15 @@ namespace TouchTypingStudio
         }
 
         private static Button ExamCard(string name, string description, string rule, string status,
-            string id, Action start, string icon = "practice", double? progress = null)
+            string id, Action start, string icon = "practice", double? progress = null, bool typing = false)
         {
             var button = ArcadeCard(start);
             var body = Stack();
-            body.Children.Add(ArcadeCardHeader(name, icon));
+            if (typing) ModeCard(button, LilacPanel, LilacEdge);
+            body.Children.Add(ArcadeCardHeader(name, icon, typing ? LilacAccent : null));
             if (status.Length > 0)
             {
-                var label = Label(status, 12, ReferenceMuted);
+                var label = Label(status, 12, typing && !SystemParameters.HighContrast ? LilacAccent : ReferenceMuted, typing);
                 label.Margin = new Thickness(0, 6, 0, 0);
                 body.Children.Add(label);
             }
@@ -43,7 +44,7 @@ namespace TouchTypingStudio
             var details = Stack();
             details.Children.Add(Label(rule, 13, ReferenceText));
             if (progress.HasValue) details.Children.Add(new LiveArcadeRail { Progress = progress.Value,
-                Margin = new Thickness(0, 7, 0, 0), Tint = LiveArcadeStyle.Aqua });
+                Margin = new Thickness(0, 7, 0, 0), Tint = typing ? LilacAccent : LiveArcadeStyle.Aqua });
             body.Children.Add(ArcadeCardFooter(details));
             button.Content = body;
             AutomationProperties.SetAutomationId(button, id);
@@ -90,22 +91,27 @@ namespace TouchTypingStudio
         private FrameworkElement BuildTypingExamCatalog()
         {
             var body = Stack();
+            var rule = ReferenceLabel("Наберите текст с указанной точностью. Ограничения по времени нет.", 14, ReferenceMuted, false);
+            rule.Margin = new Thickness(0, 13, 0, 0);
+            body.Children.Add(rule);
             foreach (var group in library.D("typing").Items("exams").GroupBy(exam => exam.S("language")))
             {
                 string heading = group.Key == "RU" ? "Русская раскладка" :
                     group.Key == "EN" ? "Английская раскладка" : "Смена раскладки · RU ⇄ EN";
-                body.Children.Add(TypingSectionHeading(heading));
+                var title = TypingSectionHeading(heading);
+                if (!SystemParameters.HighContrast) title.Foreground = LilacAccent;
+                body.Children.Add(title);
                 var grid = new Grid();
                 foreach (var exam in group.OrderBy(item => item.I("stage")))
                 {
                     string mode = exam.S("id");
                     string status = "Уровень " + exam.I("stage") +
-                        (exam.B("passed") ? "   ·   Сдан" : exam.I("attempts") > 0 ? "   ·   Попыток " + exam.I("attempts") : "");
+                        (exam.B("passed") ? "   ·   Сдан" : exam.I("attempts") > 0 ? "   ·   Повторить" : "   ·   Начать");
                     grid.Children.Add(ExamCard(exam.S("title"), exam.S("description"),
                         "Точность от " + exam.I("requiredAccuracy") + "%", status,
-                        "TypingExam-" + mode, delegate { StartTypingExam(mode); }, progress: exam.B("passed") ? 1 : 0));
+                        "TypingExam-" + mode, delegate { StartTypingExam(mode); }, typing: true));
                 }
-                ArrangeTypingCards(grid, false);
+                ArrangeTypingCards(grid, false, 3);
                 body.Children.Add(grid);
             }
             return body;

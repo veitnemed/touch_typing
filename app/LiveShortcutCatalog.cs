@@ -46,7 +46,7 @@ namespace TouchTypingStudio
             tools.Children.Add(tabs);
             if (shortcutTab == ShortcutTab.Presets && shortcutPresetDraft == null)
             {
-                var create = ActionButton("+ Свой набор", delegate { OpenShortcutPreset(Data.Empty); }, true);
+                var create = PlumButton("+ Свой набор", delegate { OpenShortcutPreset(Data.Empty); }, true);
                 AutomationProperties.SetAutomationId(create, "ShortcutPresetNew");
                 create.VerticalAlignment = VerticalAlignment.Center;
                 tools.Children.Add(create);
@@ -54,22 +54,7 @@ namespace TouchTypingStudio
             var sections = Stack(true);
             sections.Children.Add(ShortcutTabButton("Наборы", ShortcutTab.Presets, "ShortcutPresets"));
             sections.Children.Add(ShortcutTabButton("Команды", ShortcutTab.Commands, "ShortcutGroups"));
-            tabs.Children.Add(FilterGroup(sections));
-            var typing = ReferenceButton(delegate
-            {
-                selectedTyping = "Hotkeys";
-                typingCatalogSection = "free";
-                ShowPage(TypingPage);
-            }, 5);
-            typing.Content = "Серии в разделе «Печать» →";
-            typing.Foreground = ReferenceAccent;
-            typing.Background = System.Windows.Media.Brushes.Transparent;
-            typing.BorderThickness = new Thickness(0);
-            typing.Padding = new Thickness(7, 5, 7, 5);
-            AutomationProperties.SetAutomationId(typing, "ShortcutRibbon");
-            typing.VerticalAlignment = VerticalAlignment.Center;
-            typing.Margin = new Thickness(9, 0, 0, 0);
-            tabs.Children.Add(typing);
+            tabs.Children.Add(FilterGroup(sections, PlumPanel, PlumEdge));
             root.Children.Add(tools);
             if (shortcutTab == ShortcutTab.Presets)
             {
@@ -91,12 +76,12 @@ namespace TouchTypingStudio
             levelSelect = Select("Сложность", new[] { "Авто", "Базовый", "Средний", "Продвинутый" }, selectedLiveLevel, 135);
             measureSelect = Select("Длина серии", new[] { "10 заданий", "20 заданий", "40 заданий" }, selectedMeasure, 125);
             var controls = new WrapPanel();
-            controls.Children.Add(groupSelect);
+
             shortcutExamToggle = PracticeExamOption("ShortcutExamMode");
-            beginControl = ActionButton("Начать серию · F5", StartLive, true);
+            beginControl = PlumButton("Начать серию · F5", StartLive, true);
             AutomationProperties.SetAutomationId(beginControl, "ShortcutStart");
-            controls.Children.Add(beginControl);
-            var add = ActionButton("+ Добавить сочетание", delegate { OpenShortcutEditor(""); });
+
+            var add = PlumButton("+ Добавить сочетание", delegate { OpenShortcutEditor(""); });
             AutomationProperties.SetAutomationId(add, "ShortcutAdd");
             controls.Children.Add(add);
             root.Children.Add(controls);
@@ -108,11 +93,9 @@ namespace TouchTypingStudio
                 ConfigureField(stack, AutomationProperties.GetName(field), field);
                 fields.Children.Add(stack);
             }
-            var settings = ArcadeSection("Параметры серии", fields);
-            settings.Margin = new Thickness(0, 10, 0, 12);
-            AutomationProperties.SetAutomationId(settings, "ShortcutParameters");
+
             Button technique = null;
-            technique = ActionButton(Technique(), delegate
+            technique = PlumButton(Technique(), delegate
             {
                 var changed = Request("settings", "paired", !library.B("rightHandChord", true));
                 if (changed.Exists) { library = changed; technique.Content = Technique(); }
@@ -121,7 +104,6 @@ namespace TouchTypingStudio
             fields.Children.Add(technique);
             shortcutExamToggle.VerticalAlignment = VerticalAlignment.Bottom;
             fields.Children.Add(shortcutExamToggle);
-            root.Children.Add(settings);
 
             var head = new DockPanel();
             var hidden = new CheckBox { Content = "Показывать скрытые", IsChecked = showHiddenShortcuts,
@@ -129,7 +111,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(hidden, "ShortcutShowHidden");
             DockPanel.SetDock(hidden, Dock.Right);
             head.Children.Add(hidden);
-            var heading = ReferenceLabel("", 20, ReferenceText, true);
+            var heading = ReferenceLabel("Библиотека команд", 20, ReferenceText, true);
             head.Children.Add(heading);
             var rows = Stack();
             var body = Stack();
@@ -137,8 +119,28 @@ namespace TouchTypingStudio
             var search = LibraryInput("Найти действие или сочетание", 120);
             AutomationProperties.SetAutomationId(search, "ShortcutSearch");
             body.Children.Add(LibraryField("Найти действие или сочетание", search));
-            body.Children.Add(rows);
-            root.Children.Add(LibraryCard(body));
+            body.Children.Add(LibraryField("Группа", groupSelect));
+            var rowScroll = Scroll(rows);
+            rowScroll.MaxHeight = 510;
+            rowScroll.Focusable = false;
+            body.Children.Add(rowScroll);
+            var options = Stack();
+            var selection = ReferenceLabel("", 21, ReferenceText, true);
+            selection.Margin = new Thickness(0, 0, 0, 12);
+            options.Children.Add(selection);
+            var settings = ArcadeSection("Параметры тренировки", fields);
+            if (!SystemParameters.HighContrast)
+            {
+                settings.Background = PlumPanel;
+                settings.BorderBrush = PlumEdge;
+            }
+            settings.IsExpanded = true;
+            AutomationProperties.SetAutomationId(settings, "ShortcutParameters");
+            options.Children.Add(settings);
+            beginControl.Margin = new Thickness(0, 12, 0, 0);
+            options.Children.Add(beginControl);
+            root.Children.Add(ResponsiveColumns(ArcadeCardPanel(options, fill: PlumPanel, edge: PlumEdge),
+                ArcadeCardPanel(body, fill: PlumPanel, edge: PlumEdge), 790, 352, railOnLeft: false));
 
             Data[] visible = new Data[0];
             bool updatingTasks = false;
@@ -146,7 +148,9 @@ namespace TouchTypingStudio
             {
                 rows.Children.Clear();
                 string group = Get(groupSelect);
-                heading.Text = group == AllShortcutGroups ? "Все сочетания" : group;
+                selection.Text = kindSelect.SelectedIndex == 2 ? "Изученные сочетания" :
+                    kindSelect.SelectedIndex == 1 ? group == AllShortcutGroups ? "Все группы" : group :
+                        taskSelect.SelectedItem == null ? "Выберите команду" : taskSelect.SelectedItem.ToString();
                 technique.Visibility = groupSkills.Any(s => s.S("id").StartsWith("terminal-", StringComparison.Ordinal)) ?
                     Visibility.Visible : Visibility.Collapsed;
                 foreach (var skill in visible) rows.Children.Add(ShortcutCatalogRow(skill));
@@ -189,7 +193,7 @@ namespace TouchTypingStudio
 
         private Button ShortcutTabButton(string title, ShortcutTab tab, string automationId)
         {
-            var button = ActionButton(title, delegate
+            var button = PlumButton(title, delegate
             {
                 shortcutTab = tab;
                 shortcutPresetDraft = null;
@@ -197,6 +201,12 @@ namespace TouchTypingStudio
             });
             button.Margin = new Thickness(1, 0, 1, 0);
             SetTypingTabState(button, shortcutTab == tab);
+            if (shortcutTab == tab && !SystemParameters.HighContrast)
+            {
+                button.Background = PlumAction;
+                button.BorderBrush = PlumAction;
+                button.Foreground = PlumActionInk;
+            }
             AutomationProperties.SetAutomationId(button, automationId);
             return button;
         }
@@ -213,7 +223,7 @@ namespace TouchTypingStudio
             string id = skill.S("id"), title = skill.S("title");
             bool hidden = skill.B("hidden");
             var row = new DockPanel { Margin = new Thickness(0, 7, 0, 7) };
-            var more = ActionButton("⋯", delegate { });
+            var more = PlumButton("⋯", delegate { });
             more.FontSize = 18;
             more.MinWidth = 38;
             AutomationProperties.SetAutomationId(more, "ShortcutActions-" + id);
@@ -242,6 +252,7 @@ namespace TouchTypingStudio
                 StartShortcutSeries(new[] { skill }, Math.Max(0, levelSelect.SelectedIndex - 1), levelSelect.SelectedIndex == 0,
                     false, new[] { 10, 20, 40 }[Math.Max(0, measureSelect.SelectedIndex)], shortcutExamToggle.IsChecked == true);
             }, selected);
+            ModeCard(launch, selected ? PlumSelection : PlumPanel, selected ? PlumAccent : PlumEdge);
             AutomationProperties.SetAutomationId(launch, "ShortcutTrain-" + id);
             string gesture = DisplayLabGesture(skill.S("keys"));
             AutomationProperties.SetName(launch, title + " · " + gesture);
@@ -256,7 +267,7 @@ namespace TouchTypingStudio
             var titleLabel = ReferenceLabel(title, 14, ReferenceText, true);
             titleLabel.TextWrapping = TextWrapping.Wrap;
             contents.Children.Add(titleLabel);
-            var keys = ArcadeGesture(gesture);
+            var keys = ArcadeGesture(gesture, PlumAccent);
             keys.HorizontalAlignment = HorizontalAlignment.Right;
             keys.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(keys, 1);

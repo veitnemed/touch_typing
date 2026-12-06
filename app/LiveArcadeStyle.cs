@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace TouchTypingStudio
@@ -153,7 +152,7 @@ namespace TouchTypingStudio
     // Bursts are visual output from scored actions. Multiple quick presses keep their own short trails.
     internal sealed class LiveArcadePulse : FrameworkElement
     {
-        private enum Pattern { Tap, Chord, ComicChord, Miss, Milestone, Alarm }
+        private enum Pattern { Tap, Chord, Miss, Milestone, Alarm }
 
         private struct Burst
         {
@@ -173,28 +172,6 @@ namespace TouchTypingStudio
         private int alarmCount;
         private Brush PhaseInk { get { return TrueType || TypingPalette ? LiveArcadeStyle.TypingAccent(phase / 5.0) : LiveArcadeStyle.PhaseBrush(phase); } }
         internal bool BackdropField { get; set; }
-        internal bool ComicChords { get; set; }
-        private const int ComicFrameCount = 7, ComicFps = 24;
-        private static readonly Lazy<BitmapSource[]> ComicFrames = new Lazy<BitmapSource[]>(LoadComicFrames);
-
-        private static BitmapSource[] LoadComicFrames()
-        {
-            // Ridiculous Coding's boom.tscn uses six 128px tiles across and one below.
-            using (var stream = typeof(LiveArcadePulse).Assembly.GetManifestResourceStream("TouchTyping.Arcade.comic-burst.png"))
-            {
-                if (stream == null) return new BitmapSource[0];
-                var sheet = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                var frames = new BitmapSource[ComicFrameCount];
-                for (int i = 0; i < frames.Length; i++)
-                {
-                    var frame = new CroppedBitmap(sheet, new Int32Rect(i % 6 * 128, i / 6 * 128, 128, 128));
-                    frame.Freeze();
-                    frames[i] = frame;
-                }
-                return frames;
-            }
-        }
-
         internal LiveArcadePulse()
         {
             IsHitTestVisible = false;
@@ -259,11 +236,6 @@ namespace TouchTypingStudio
                 InvalidateVisual();
             }
             if (AlarmOnly || !hit && (!miss || TrueType)) return false;
-            if (ComicChords && hit && !miss)
-            {
-                BeginComicBurst(successCount);
-                return true;
-            }
             if (bursts.Count == 7) bursts.RemoveAt(0);
             bursts.Add(new Burst
             {
@@ -275,18 +247,6 @@ namespace TouchTypingStudio
             timer.Start();
             InvalidateVisual();
             return hit && !miss;
-        }
-
-        internal void BeginComicBurst(int serial)
-        {
-            if (!LiveArcadeStyle.AnimationEnabled) return;
-            // Like the upstream decoration, a new accepted chord restarts this short animation.
-            bursts.RemoveAll(burst => burst.Kind == Pattern.ComicChord);
-            if (bursts.Count == 7) bursts.RemoveAt(0);
-            bursts.Add(new Burst { Kind = Pattern.ComicChord, Phase = serial, Start = Stopwatch.GetTimestamp(),
-                Lifetime = (double)ComicFrameCount / ComicFps });
-            timer.Start();
-            InvalidateVisual();
         }
 
         private void Stop()
@@ -361,16 +321,6 @@ namespace TouchTypingStudio
                 return;
             }
             DrawEdgeTrails(dc, burst, time);
-            if (burst.Kind == Pattern.ComicChord)
-            {
-                var frames = ComicFrames.Value;
-                if (frames.Length == 0) return;
-                int index = Math.Min(frames.Length - 1, (int)(time * ComicFrameCount));
-                double size = Math.Floor(Math.Min(120, ActualWidth * .115));
-                double x = (ActualWidth - size) / 2;
-                dc.DrawImage(frames[index], new Rect(x, Math.Round(ActualHeight * .43 - size / 2), size, size));
-                return;
-            }
             Brush tint = burst.Kind == Pattern.Miss ? LiveArcadeStyle.ErrorRed : PhaseInk;
             if (BackdropField)
             {
@@ -413,7 +363,7 @@ namespace TouchTypingStudio
         // come from the scored action, so redraws cannot make particles jitter.
         private void DrawEdgeTrails(DrawingContext dc, Burst burst, double time)
         {
-            bool accent = burst.Kind == Pattern.Milestone || burst.Kind == Pattern.ComicChord;
+            bool accent = burst.Kind == Pattern.Milestone;
             bool miss = burst.Kind == Pattern.Miss;
             var ink = miss ? LiveArcadeStyle.ErrorRed : PhaseInk;
             double field = Math.Min(ActualWidth * (BackdropField ? .25 : .095), BackdropField ? 240 : 96);

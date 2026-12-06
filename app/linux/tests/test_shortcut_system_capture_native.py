@@ -24,16 +24,10 @@ class SystemChords(JourneyWindow):
                 assert self.paused and not self.shortcut_x11_grab
                 yield from self.chord("Esc")
                 assert self.mode == "shortcuts" and self.workout is None
-            yield from self.activate_button(self.command_series_tab)
-            yield from self.activate_button(self.typing_rows["SystemHotkeys"])
-            assert self.typing_x11_grab and self.workout == "typing"
-            yield from self.chord("Esc")
-            assert self.paused and not self.typing_x11_grab
-            yield from self.chord("Space")
-            assert self.typing_x11_grab and not self.paused
-            yield from self.chord("Esc")
-            yield from self.chord("Esc")
-            assert not self.typing_x11_grab and self.mode == "typing"
+            yield from self.chord("Alt+2")
+            yield from self.activate_button(self.typing_catalog_tabs["free"])
+            assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
+            assert not self.shortcut_x11_grab and not self.typing_x11_grab
             print(f"PASS {len(targets)} physical system chords and capture release {attempt + 1}/10", flush=True)
 
 

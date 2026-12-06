@@ -63,7 +63,8 @@ internal sealed partial class PracticeService
         {
             profile = store.Read(); // including completions made by a second open window
             if (store.Error != null) throw new InvalidOperationException(store.Error);
-            response = TypingReviewLedger.HistoricalResult(profile, Text(m, "sourceId"), windows);
+            response = TypingReviewLedger.HistoricalResult(profile, Text(m, "sourceId"), windows,
+                allowLegacyCommandReview: !freshAttempts);
             return true;
         }
         if (command == "typing-review-start")
@@ -82,6 +83,8 @@ internal sealed partial class PracticeService
             if (store.Error != null) throw new InvalidOperationException(store.Error);
             var available = TypingReviewLedger.Find(current, id);
             if (available == null || available.Completed) throw new ArgumentException("Для этой попытки работа над ошибками недоступна.");
+            if (freshAttempts && MixedTypingRun.IsRetiredCommandMode(TypingReviewLedger.SourceMode(current, available)))
+                throw new InvalidOperationException(MixedTypingRun.CommandModeNotice);
             RequireReviewCapture(available.SystemCapture, m);
             if (review != null && !review.Conflict) PersistReview(pause: true, force: true);
             if (review == null && (typing != null || mixedTyping != null))

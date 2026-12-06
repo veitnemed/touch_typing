@@ -42,9 +42,9 @@ class ArcadeCatalog(TypingCycles):
         yield from self.landmark(f"arcade-course-{width}")
 
         yield from self.choose(self.typing_catalog_tabs["free"])
-        assert self.COMMAND_MODES <= self.typing_rows.keys()
+        assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
         assert all(self.typing_rows[mode].get_mapped() and self.typing_rows[mode].has_css_class("training-card")
-                   for mode in ("Bilingual", "Project", "Hotkeys"))
+                   for mode in ("Bilingual", "Project", "WordsDigits"))
         assert not self.course_languages.get_mapped()
         yield from self.landmark(f"arcade-practice-{width}")
         yield from self.choose(self.typing_rows["WordsEN"])
@@ -118,20 +118,23 @@ class ArcadeCatalog(TypingCycles):
         yield from self.choose(self.typing_catalog_tabs["free"])
         assert not self.window.has_css_class("reference-light")
         yield from self.landmark(f"arcade-practice-dark-{width}")
-        settings = Gtk.Settings.get_default()
-        animate = settings.get_property("gtk-enable-animations")
-        settings.set_property("gtk-enable-animations", False)
-        try:
-            yield from self.choose(self.typing_rows["Hotkeys"])
-            assert self.state["progressDone"] == 0 and self.state["expectedKind"] == "command"
-            yield from self.chord("+".join(self.state["expectedKeys"]))
-            assert self.state["progressDone"] == 1
-            assert self.typing_arcade.events[-1][0] == "command" and not self.typing_arcade.events[-1][5]
-            assert self.typing_arcade.ambient_frame is None
-            self.capture_widget_png(out / f"arcade-command-dark-{width}.png")
-        finally:
-            settings.set_property("gtk-enable-animations", animate)
-        print(f"PASS arcade GTK {width}×{height}: unified typing, meter phases, three effects and reduced motion", flush=True)
+        assert self.typing_prep.has_css_class("practice-theme")
+        yield from self.choose(self.typing_catalog_tabs["exams"])
+        assert self.typing_prep.has_css_class("exam-theme")
+        assert self.typing_heading.get_label() == "› ЭКЗАМЕНЫ_"
+        yield from self.landmark(f"arcade-exam-catalog-{width}")
+        self.exam_language.set_selected(1)
+        yield from self.choose(self.typing_rows["exam:en-letters"])
+        assert self.typing_hero.has_css_class("exam-theme") and self.workout == "typing"
+        assert "цель 90%" in self.typing_detail.get_label()
+        yield from self.landmark(f"arcade-exam-active-{width}")
+        yield from self.type_words(self.state["progressTotal"])
+        result = self.page.get_first_child().get_child()
+        if isinstance(result, Gtk.Viewport):
+            result = result.get_child()
+        assert result.has_css_class("amber-result") and result.has_css_class("result-passed")
+        yield from self.landmark(f"arcade-exam-result-{width}")
+        print(f"PASS arcade GTK {width}×{height}: separate catalogs, meter phases, results and exam accents", flush=True)
 
 
 if __name__ == "__main__":

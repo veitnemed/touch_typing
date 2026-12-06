@@ -65,6 +65,9 @@ namespace TouchTypingStudio
         private string PendingInput = "", PendingTarget = "";
         private bool Incorrect, IsCommand;
         internal bool Keycaps { get; set; }
+        internal bool PlainShortcut { get; set; }
+        internal Brush KeycapFace { get; set; }
+        internal Brush ChordSurface { get; set; }
         internal string[] PhysicalTargets { get; set; }
         internal bool TypingRibbon { get; set; }
         internal bool OpeningCorrection { get; set; }
@@ -74,13 +77,13 @@ namespace TouchTypingStudio
             System.Windows.Automation.AutomationProperties.SetName(this, OpeningCorrection ? PendingTarget + " " + Current + Right : Current + " " + Right);
             System.Windows.Automation.AutomationProperties.SetItemStatus(this, PendingInput.Length > 0 ?
                 "На исправление: " + PendingTarget : Incorrect ? "Ошибка" : "");
-            if (Keycaps || IsCommand)
+            if ((Keycaps && !PlainShortcut) || IsCommand)
             {
                 string physical = string.Join(" ", ShortcutKeycap.Parse(Current.Trim('⟦', '⟧'), PhysicalTargets).Select(key => key.Spoken));
                 System.Windows.Automation.AutomationProperties.SetHelpText(this, physical);
                 ToolTip = physical;
             }
-            else if (TypingRibbon)
+            else if (TypingRibbon || PlainShortcut)
             {
                 ToolTip = null;
                 System.Windows.Automation.AutomationProperties.SetHelpText(this, Current == " " ? "Следующая клавиша — пробел" : "");
@@ -116,8 +119,8 @@ namespace TouchTypingStudio
                 outer.Inflate(-1.5,-1.5);
                 PixelPlate.Frame(dc, outer, RibbonInk, RibbonFill,4.2,2);
             }
-            else PixelPlate.Frame(dc, bounds, highContrast ? SystemColors.WindowTextBrush : LiveArcadeStyle.Aqua,
-                highContrast ? SystemColors.WindowBrush : Fill, 4, 2);
+            else PixelPlate.Frame(dc, bounds, highContrast ? SystemColors.WindowTextBrush : Keycaps ? color : LiveArcadeStyle.Aqua,
+                highContrast ? SystemColors.WindowBrush : ChordSurface ?? Fill, 4, 2);
             if (Keycaps) { DrawKeycaps(dc); return; }
             double center = ActualWidth * (TypingRibbon ? .476 : .5);
             double size = Math.Min(54, Math.Max(41, ActualWidth / 19));
@@ -200,6 +203,14 @@ namespace TouchTypingStudio
         private void DrawKeycaps(DrawingContext dc)
         {
             var area = new Rect(12, 6, ActualWidth - 24, ActualHeight - 12);
+            if (PlainShortcut)
+            {
+                var instruction = Make(Current, 25, Ink, KeyFont);
+                if (instruction.Width > area.Width)
+                    instruction = Make(Current, Math.Max(10, 25 * area.Width / instruction.Width), Ink, KeyFont);
+                dc.DrawText(instruction, new Point((ActualWidth - instruction.Width) / 2, (ActualHeight - instruction.Height) / 2));
+                return;
+            }
             if (Right.Length > 0) area.Height = Math.Max(1, area.Height - 23);
             DrawShortcutLine(dc, Current, PhysicalTargets, area, 27, 70, true, Incorrect, true);
             if (Right.Length > 0)
@@ -231,7 +242,7 @@ namespace TouchTypingStudio
             for (int i = 0; i < keys.Count; i++)
             {
                 var label = labels[i];
-                if (!keys[i].Separator) keys[i].DrawFace(dc, new Rect(x, 0, widths[i], height), error);
+                if (!keys[i].Separator) keys[i].DrawFace(dc, new Rect(x, 0, widths[i], height), error, Keycaps ? KeycapFace : null);
                 dc.DrawText(label, new Point(x + (widths[i] - label.WidthIncludingTrailingWhitespace) / 2,
                     (height - label.Height) / 2 - (keys[i].Separator ? 0 : 1)));
                 x += widths[i] + gap;
@@ -262,6 +273,11 @@ namespace TouchTypingStudio
         private static readonly Brush MonoRim = Ui.Brush("#626262");
         private static readonly Brush MonoDepth = Ui.Brush("#222222");
         private static readonly Brush MonoLabel = Ui.Brush("#E7E7E7");
+        private static readonly Brush ShortcutFace = Ui.Brush("#373039");
+        private static readonly Brush ShortcutTarget = Ui.Brush("#E9B5D0");
+        private static readonly Brush ShortcutPressed = Ui.Brush("#76506D");
+        private static readonly Brush ShortcutRim = Ui.Brush("#796475");
+        private static readonly Brush ShortcutShell = Ui.Brush("#2C242C");
         private static readonly Brush HeldFace = Ui.Brush("#616C7C");
         private static readonly Brush HeldEdge = Ui.Brush("#333C49");
         private static readonly Brush GuideError = Ui.Brush("#A72A48");
@@ -577,11 +593,11 @@ namespace TouchTypingStudio
             if (keys)
             {
                 bool contrast = SystemParameters.HighContrast;
-                PixelPlate.Frame(dc,bounds,contrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#C18EF2","#674083"),
-                    contrast ? SystemColors.WindowBrush : LivePalette.Paint("#503765","#BD9ED0"),3.2,2);
+                PixelPlate.Frame(dc,bounds,contrast ? SystemColors.WindowTextBrush : ShortcutBoard ? ShortcutRim : LivePalette.Paint("#C18EF2","#674083"),
+                    contrast ? SystemColors.WindowBrush : ShortcutBoard ? ShortcutFace : LivePalette.Paint("#503765","#BD9ED0"),3.2,2);
                 var innerShell = bounds; innerShell.Inflate(-3.2,-3.2);
-                PixelPlate.Frame(dc,innerShell,contrast ? SystemColors.WindowTextBrush : LivePalette.Paint("#66467F","#8C6E9E"),
-                    contrast ? SystemColors.WindowBrush : Shell,2,1.3);
+                PixelPlate.Frame(dc,innerShell,contrast ? SystemColors.WindowTextBrush : ShortcutBoard ? ShortcutRim : LivePalette.Paint("#66467F","#8C6E9E"),
+                    contrast ? SystemColors.WindowBrush : ShortcutBoard ? ShortcutShell : Shell,2,1.3);
                 if (IsMateBook) DrawMateBookDeck(dc, bounds);
                 else DrawStandardDeck(dc, bounds);
             }
@@ -713,14 +729,20 @@ namespace TouchTypingStudio
                 finger < 0 ? (monochrome ? Zones[8] : Ui.Brush("#E8DFF9")) : anchor ? HomeFaces[finger] : Zone(finger);
             Brush outline = contrast ? SystemColors.WindowTextBrush : neutral ? (error || pressed ? Brushes.White : MonoRim) : error ? GuideError : heldShortcut ? HeldEdge :
                 pressed ? GuidePressed : target != null ? GuideHighlight : Edge;
+            if (ShortcutBoard && !contrast)
+            {
+                fill = error ? ErrorFace : heldShortcut ? ShortcutPressed : target != null ? ShortcutTarget : ShortcutFace;
+                text = error || !heldShortcut && target != null ? TextDark : MonoLabel;
+                outline = error ? GuideError : highlighted ? ShortcutTarget : ShortcutRim;
+            }
             int zone = finger >= 0 && finger < Zones.Length ? finger : 8;
             double depth = contrast ? 1 : Math.Min(3.2,rectangle.Height*.12);
-            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : heldShortcut ? HeldEdge : neutral ? MonoDepth : Depth[zone],1.6,1);
+            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : ShortcutBoard ? ShortcutShell : heldShortcut ? HeldEdge : neutral ? MonoDepth : Depth[zone],1.6,1);
             var face = new Rect(rectangle.X+.9, rectangle.Y+.6,
                 Math.Max(.1,rectangle.Width-1.8), Math.Max(.1,rectangle.Height-depth-1.4));
             PixelPlate.Fill(dc,face,fill,1.4);
             if (!contrast && !heldShortcut && face.Width > 7)
-                dc.DrawLine(new Pen(neutral ? MonoRim : Lip[zone],1.2),new Point(face.Left+2.7,face.Top+1),
+                dc.DrawLine(new Pen(ShortcutBoard ? ShortcutRim : neutral ? MonoRim : Lip[zone],1.2),new Point(face.Left+2.7,face.Top+1),
                     new Point(face.Right-2.7,face.Top+1));
             if ((target != null || error || pressed) && rectangle.Width > 8 && rectangle.Height > 8)
             {
@@ -733,8 +755,8 @@ namespace TouchTypingStudio
                 {
                     // Two solid ticks also identify the target in a very shallow function-key rail.
                     double y = Math.Round(rectangle.Top + 2), h = Math.Max(2,Math.Floor(rectangle.Height-4));
-                    dc.DrawRectangle(GuideHighlight,null,new Rect(Math.Round(rectangle.Left+2),y,2,h));
-                    dc.DrawRectangle(GuideHighlight,null,new Rect(Math.Round(rectangle.Right-4),y,2,h));
+                    dc.DrawRectangle(ShortcutBoard ? ShortcutPressed : GuideHighlight,null,new Rect(Math.Round(rectangle.Left+2),y,2,h));
+                    dc.DrawRectangle(ShortcutBoard ? ShortcutPressed : GuideHighlight,null,new Rect(Math.Round(rectangle.Right-4),y,2,h));
                 }
             }
             bool twoLines = label.Contains("\n");

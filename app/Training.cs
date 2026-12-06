@@ -30,6 +30,8 @@ namespace TouchTypingStudio
         public string Locale;
         public int ElapsedMs;
         public int IntervalMs;
+        public bool Automatic;
+        public bool ShouldSerializeAutomatic() { return Automatic; }
     }
 
     public class MotorSample
@@ -294,7 +296,8 @@ namespace TouchTypingStudio
             for (int i = 0; i < measured; i++)
             {
                 Stroke stroke = attempt.StrokeAt(i);
-                int correct = i < attempt.Position ? 1 : 0, errors = attempt.ErrorsAt(i);
+                int correct = i < attempt.Position && (stroke == null || !stroke.Automatic) ? 1 : 0;
+                int errors = attempt.ErrorsAt(i);
                 if (correct == 0 && errors == 0)
                 {
                     prior = null;
@@ -307,7 +310,7 @@ namespace TouchTypingStudio
                 add(locale, symbol, correct, errors, interval);
                 if (prior != null && locale == previousLocale && prior != "\n" && symbol != "\n")
                     add(locale, prior + symbol, correct, errors, interval);
-                prior = symbol;
+                prior = stroke != null && stroke.Automatic ? null : symbol;
                 previousLocale = locale;
             }
             p.Motor.AddRange(groups.Values);

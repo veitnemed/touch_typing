@@ -2125,3 +2125,235 @@ window.arcade-window.reference-light > .titlebar { background: #000; color: #fff
 window.arcade-window.reference-light .reference-header .reference-wordmark,
 window.arcade-window.reference-light .reference-header button,
 window.arcade-window.reference-light .reference-header .reference-layout { color: #fff; }
+
+/* Section accents sit below the shared chrome. The course and Settings retain the base palette. */
+@define-color practice_edge #82613e;
+@define-color practice_panel #2c2118;
+@define-color practice_inset #1c1713;
+@define-color practice_spot #f4c27f;
+@define-color exam_edge #735997;
+@define-color exam_panel #231a32;
+@define-color exam_spot #dac2ff;
+@define-color hotkey_edge #865570;
+@define-color hotkey_panel #321d2d;
+@define-color hotkey_inset #21151f;
+@define-color hotkey_spot #f2b1cb;
+
+window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
+.arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row {
+  background: @practice_panel; border-color: @practice_edge;
+}
+.arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row:hover {
+  background: #40301f; border-color: @practice_spot;
+}
+.arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row.typing-record-green { border-color: #609783; }
+.arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row.typing-record-red { border-color: #aa6778; }
+.arcade-window .lesson-page .practice-theme button.training-card.typing-mode-row.typing-record-orange { border-color: #ba8c51; }
+.arcade-window .lesson-page .practice-theme button.training-card:focus-visible { outline-color: @practice_spot; }
+.arcade-window .practice-theme .typing-section-title,
+.arcade-window .practice-theme .training-card-action,
+.arcade-window .practice-theme .terminal-heading { color: @practice_spot; }
+.arcade-window .practice-theme .training-card-glyph,
+.arcade-window .practice-theme .catalog-inset { background: @practice_inset; border-color: @practice_edge; color: @practice_spot; }
+.arcade-window .practice-theme .training-card-specimen { color: @practice_spot; }
+.arcade-window .practice-theme .training-card .arcade-meter trough { background: #503c2c; }
+.arcade-window .practice-theme .training-card .arcade-meter progress { background-color: @practice_spot; }
+.arcade-window .practice-theme .typing-section-tabs button.typing-section-tab.selected {
+  color: #28170c; background: @practice_spot; border-color: @practice_spot;
+}
+.arcade-window:not(.reference-light) .practice-theme .tape-frame {
+  background: #241e19; border-color: @practice_edge;
+}
+.arcade-window.reference-light .practice-theme .tape-frame { background: #fffbf5; border-color: #a77c51; }
+.arcade-window .lesson-page .practice-theme progressbar.typing-meter:not(.true-type-meter) progress { background-color: #dfa55f; }
+.arcade-window.reference-light .lesson-page .practice-theme progressbar.typing-meter:not(.true-type-meter) progress {
+  background-color: #88511d;
+}
+
+.arcade-window .exam-theme .typing-section-tabs {
+  background: @exam_panel; border-color: @exam_edge;
+}
+.arcade-window .exam-theme .typing-section-tabs button.typing-section-tab.selected {
+  color: #271737; background: @exam_spot; border-color: @exam_spot;
+}
+.arcade-window .exam-theme .terminal-heading,
+.arcade-window .exam-theme .typing-section-title { color: @exam_spot; }
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile {
+  background: @exam_panel; border-color: @exam_edge;
+}
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile:hover {
+  background: #342447; border-color: @exam_spot;
+}
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile:focus-visible { outline-color: @exam_spot; }
+.arcade-window .exam-catalog .training-card-glyph {
+  background: #38294b; border-color: @exam_edge; color: @exam_spot;
+}
+.arcade-window .exam-catalog .training-card-specimen { color: @exam_spot; }
+.arcade-window .exam-catalog .exam-status {
+  min-width: 76px; padding: 4px 9px; border: 1px solid @exam_edge; border-radius: 5px;
+  background: #38294b; color: #f0ddff;
+}
+.arcade-window .exam-catalog .exam-passed .exam-status { color: #b6eed2; background: #23392f; border-color: #547a65; }
+.arcade-window .exam-catalog .exam-retry .exam-status { color: #ffd499; background: #44311e; border-color: #866542; }
+.arcade-window:not(.reference-light) .exam-theme .tape-frame { border-color: @exam_edge; }
+.arcade-window .lesson-page .exam-theme progressbar.typing-meter:not(.true-type-meter) progress { background-color: #b995ef; }
+.arcade-window.reference-light .lesson-page .exam-theme progressbar.typing-meter:not(.true-type-meter) progress { background-color: #714c9d; }
+
+.arcade-window:not(.reference-light) .hotkey-theme .preset-card,
+.arcade-window:not(.reference-light) .hotkey-theme .command-library,
+.arcade-window:not(.reference-light) .hotkey-theme .command-session,
+.arcade-window:not(.reference-light) .hotkey-theme .editor-form,
+.arcade-window:not(.reference-light) .hotkey-theme .editor-library,
+.arcade-window:not(.reference-light) .hotkey-theme .studio-segments,
+.arcade-window:not(.reference-light) .hotkey-theme .command-strip {
+  background: @hotkey_panel; border-color: @hotkey_edge; border-radius: 8px;
+}
+.arcade-window .hotkey-theme .terminal-heading,
+.arcade-window .hotkey-theme .command-context,
+.arcade-window .hotkey-theme .training-card-action,
+.arcade-window .hotkey-theme .journey-inline { color: @hotkey_spot; }
+.arcade-window .hotkey-theme .training-card-glyph,
+.arcade-window .hotkey-theme .live-example {
+  background: @hotkey_inset; border-color: @hotkey_edge; color: @hotkey_spot;
+}
+.arcade-window .hotkey-theme .live-example-key {
+  background: #493045; border-color: #98718b; color: #ffedf5;
+}
+.arcade-window .hotkey-theme .preset-command { border-color: #64475c; }
+.arcade-window .hotkey-theme .preset-keys,
+.arcade-window .hotkey-theme .command-group,
+.arcade-window .hotkey-theme .command-binding { color: #dec3d3; }
+.arcade-window:not(.reference-light) .hotkey-theme entry,
+.arcade-window:not(.reference-light) .hotkey-theme searchentry,
+.arcade-window:not(.reference-light) .hotkey-theme spinbutton,
+.arcade-window:not(.reference-light) .hotkey-theme spinbutton button,
+.arcade-window:not(.reference-light) .hotkey-theme dropdown > button,
+.arcade-window:not(.reference-light) .hotkey-theme button.reference-quiet,
+.arcade-window:not(.reference-light) .hotkey-theme .editor-form button:not(.reference-primary) {
+  background: @hotkey_inset; color: #f9ecf4; border-color: @hotkey_edge;
+}
+.arcade-window .hotkey-theme .command-list row:hover,
+.arcade-window .hotkey-theme .editor-list row:hover,
+.arcade-window:not(.reference-light) .hotkey-theme button.reference-quiet:hover,
+.arcade-window:not(.reference-light) .hotkey-theme dropdown > button:hover,
+.arcade-window:not(.reference-light) .hotkey-theme .editor-form button:not(.reference-primary):hover {
+  background: #482d40; border-color: #ac7895;
+}
+.arcade-window .hotkey-theme .command-list row:selected,
+.arcade-window .hotkey-theme .editor-list row:selected,
+.arcade-window .hotkey-theme .editor-library button.editor-new.chosen,
+.arcade-window .hotkey-theme .studio-segments button.segment.selected {
+  color: #ffe6f1; background: #553247; border-color: #ab7390;
+}
+.arcade-window .hotkey-theme button:focus-visible,
+.arcade-window .hotkey-theme .command-list row:focus-visible,
+.arcade-window .hotkey-theme entry:focus-within { outline-color: @hotkey_spot; }
+.arcade-window .hotkey-theme .command-key-preview,
+.arcade-window:not(.reference-light) .hotkey-theme .lesson-timer {
+  background: @hotkey_inset; color: #ffe5f1; border-color: @hotkey_edge;
+}
+.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-progress trough { background: #43293c; }
+window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-progress progress { background-color: #dd93b6; }
+.arcade-window .lesson-page.hotkey-theme .command-practice .keytile {
+  background: #ecc4d9; color: #2b1826; border-color: #9c6c88;
+}
+.arcade-window .lesson-page.hotkey-theme .command-practice .shortcut-side-notch { background: #3d2031; }
+.arcade-window .lesson-page.hotkey-theme .command-practice .scene {
+  background: @hotkey_inset; border-color: #604458;
+}
+.arcade-window .lesson-page.hotkey-theme.engaged .shortcut-guide { padding-top: 12px; }
+.arcade-window .lesson-page.hotkey-theme.compact-height .practice-instruction { margin: 4px 0; }
+.arcade-window .lesson-page.hotkey-theme.compact-height .command-practice .command-strip {
+  min-height: 44px; padding: 4px 8px;
+}
+.arcade-window .lesson-page.hotkey-theme.compact-height .command-practice .keytile {
+  min-width: 52px; min-height: 44px;
+}
+.arcade-window .lesson-page.hotkey-theme .shortcut-guide .keyboard {
+  background: #1c1720; border-color: #695361;
+}
+.arcade-window .hotkey-theme .shortcut-guide .keyboard.monochrome .cap {
+  background: #303035; color: #dedbe2; border-color: #55535e;
+}
+.arcade-window .hotkey-theme .shortcut-guide .keyboard.monochrome .cap.target {
+  background: #e2dce4; color: #292430; border-color: #ffffff;
+  box-shadow: inset 0 0 0 1px #605667;
+}
+.arcade-window .hotkey-theme .shortcut-guide .keyboard.monochrome .cap.held {
+  background: #77727d; color: #ffffff; border-color: #f3edf6;
+  box-shadow: inset 0 -3px #4e4656;
+}
+.arcade-window .hotkey-theme .shortcut-guide .keyboard.monochrome .cap.target.held {
+  background: #f4eff4; color: #27212b; box-shadow: inset 0 -3px #928998;
+}
+.arcade-window .hotkey-theme .shortcut-guide .keyboard.monochrome .cap.miss {
+  border-color: #ffb1b8; box-shadow: inset 0 0 0 1px #ffb1b8;
+}
+.arcade-window .hotkey-theme.compact-height .shortcut-guide .keyboard.monochrome .cap {
+  min-height: 22px; font-size: 15px;
+}
+.arcade-window .hotkey-theme.compact-height .shortcut-guide .keyboard.monochrome .cap.special {
+  font-size: 10px;
+}
+/* The physical up/down caps each span two of the grid's 23 quarter-key rows. */
+.arcade-window .hotkey-theme.compact-height .shortcut-guide .keyboard.monochrome .cap.half-height {
+  min-height: 10px; font-size: 9px;
+}
+.arcade-window .hotkey-theme.compact-height .shortcut-guide .finger-caption {
+  margin: 0; font-size: 11px;
+}
+
+.arcade-window:not(.reference-light) .reference-modal-panel.amber-result {
+  background: #241b15; border-color: #947049; border-radius: 10px;
+}
+.arcade-window .amber-result .reference-modal-title { color: #ffdda9; }
+.arcade-window .amber-result.result-passed .reference-modal-title { color: #b7eed2; }
+.arcade-window .amber-result.result-failed .reference-modal-title { color: #ffb7bd; }
+.arcade-window .amber-result .reference-modal-subtitle,
+.arcade-window .amber-result .reference-stat-label,
+.arcade-window .amber-result .muted,
+.arcade-window .amber-result .stamina-summary { color: #e1cbb3; }
+.arcade-window .amber-result .reference-stat-value { color: #fff3e3; }
+.arcade-window:not(.reference-light) .amber-result .reference-stat,
+.arcade-window:not(.reference-light) .amber-result .reference-result-details,
+.arcade-window .amber-result .result-error-bars { background: #302319; border-color: #795a3c; }
+.arcade-window .amber-result .reference-stat-time,
+.arcade-window .amber-result .reference-stat-count,
+.arcade-window .amber-result .reference-stat-speed,
+.arcade-window .amber-result .reference-stat-accuracy,
+.arcade-window .amber-result .result-error-heading { color: @practice_spot; }
+.arcade-window .amber-result .result-error-bars { color: #ffede1; }
+.arcade-window:not(.reference-light) .amber-result button.reference-primary:not(:disabled) {
+  background: @practice_spot; color: #291a0d; border-color: #ba8747;
+}
+.arcade-window:not(.reference-light) .amber-result button.reference-primary:hover:not(:disabled) { background: #ffda9d; }
+.arcade-window .amber-result button:focus-visible { outline-color: #ffdfa9; }
+.arcade-window .lesson-page .typing-session.code-practice {
+  margin-left: 32px;
+  margin-right: 32px;
+}
+.arcade-window .lesson-page .code-practice .code-heading {
+  color: #b9a5c2;
+  margin: 0 0 15px;
+  font-size: 34px;
+}
+.arcade-window .lesson-page .code-practice .code-viewport {
+  margin-top: 12px;
+  margin-bottom: 12px;
+  border: 1px solid #69536f;
+  border-radius: 8px;
+  background: #08080b;
+}
+.arcade-window .lesson-page .code-practice progressbar.typing-meter trough { background: #302333; }
+.arcade-window .lesson-page.compact-height .typing-session.code-practice {
+  margin-left: 6px;
+  margin-right: 6px;
+}
+.arcade-window .lesson-page.compact-height .code-practice .code-heading {
+  font-size: 25px;
+  margin-bottom: 6px;
+}
+.arcade-window .lesson-page.compact-height .code-practice .code-viewport {
+  margin-top: 5px;
+  margin-bottom: 6px;
+}

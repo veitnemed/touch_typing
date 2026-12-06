@@ -29,6 +29,10 @@ internal sealed record TypingAtom(string Kind, string Value, string Layout)
 internal sealed partial class MixedTypingRun
 {
     internal const string SystemMode = "SystemHotkeys";
+    internal static bool IsRetiredCommandMode(string mode) =>
+        mode is "Hotkeys" or "WordsDigitsHotkeys" or SystemMode;
+
+    internal const string CommandModeNotice = "Тренируйте сочетания в разделе «Горячие клавиши».";
     private static readonly string[] SystemCommon = ["Super+Left", "Super+Right", "Super+Up",
         "Alt+Tab", "Alt+Left", "Alt+Right", "Alt+Home"];
     private static readonly string[] SystemWindows = ["Super+E", "Super+D", "Super+I", "Alt+Super+1"];

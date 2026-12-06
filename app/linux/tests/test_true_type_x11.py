@@ -77,7 +77,7 @@ class TrueTypeWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["RU"])
         self.header_layout()
-        modes = set(self.typing_indexes) - self.COMMAND_MODES - set(self.typing_exams)
+        modes = set(self.typing_indexes) - set(self.typing_exams) - {"CodeAssist"}
         assert modes == set(self.true_type_buttons)
         yield from self.landmark("263-course")
         yield from self.activate_button(self.typing_catalog_tabs["free"])

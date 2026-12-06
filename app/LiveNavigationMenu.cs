@@ -95,7 +95,7 @@ namespace TouchTypingStudio
             panel.Margin = new Thickness(28, 17, 28, 24);
             panel.Children.Add(TerminalHeading("Настройки"));
             var fields = Stack();
-            fields.Children.Add(ArcadeCardHeader("Клавиатура", "keyboard-aid", LivePalette.Paint("#C9A6FF", "#63449B")));
+            fields.Children.Add(ArcadeCardHeader("Клавиатура", "keyboard-aid", ReferenceAccent));
             var keyboardProfile = LiveSelect("Модель экранной клавиатуры", "LiveHardwareKeyboard", new[] { "HUAWEI MateBook D 16", "Стандартная" },
                 library.S("keyboardProfile") == "standard" ? 1 : 0);
             var fn = LiveSelect("Режим Fn", "LiveHardwareFn", new[] { "Мультимедиа без Fn", "F1–F12 без Fn" },
@@ -122,7 +122,7 @@ namespace TouchTypingStudio
             };
             fn.SelectionChanged += delegate { SaveLiveOption("fnMode", fn.SelectedIndex == 1 ? "functions" : "hotkeys"); };
             var aids = Stack();
-            aids.Children.Add(ArcadeCardHeader("Подсказки в занятии", "hand-aid", LivePalette.Paint("#81C6F8", "#265B86")));
+            aids.Children.Add(ArcadeCardHeader("Подсказки в занятии", "hand-aid", ReferenceAccent));
             var table = new Grid { Margin = new Thickness(0, 8, 0, 6) };
             table.ColumnDefinitions.Add(new ColumnDefinition());
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

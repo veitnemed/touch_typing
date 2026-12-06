@@ -43,6 +43,9 @@ class ShortcutCatalogWindow(JourneyWindow):
                 yield from self.landmark("hotkey-catalog-compact")
             yield from self.activate_button(self.start_button)
             assert self.state["waitingForInput"] and self.workout == "shortcuts"
+            assert self.page.has_css_class("hotkey-theme")
+            assert self.guide.board.has_css_class("monochrome")
+            assert self.guide.board.cells["RCtrl"][0].has_css_class("target")
             yield from self.chord("LCtrl+C")
             assert self.state["solved"] == 0 and self.state["score"]["count"] == 1
             yield from self.chord("RCtrl+C")
@@ -71,16 +74,18 @@ class ShortcutCatalogWindow(JourneyWindow):
             yield from self.activate_button(button_named(self.page, "← К командам"))
             assert self.mode == "shortcuts" and self.preparation.get_mapped()
 
-            yield from self.activate_button(self.command_series_tab)
-            assert self.typing_section == "free" and self.COMMAND_MODES <= self.typing_rows.keys()
-            yield from self.activate_button(self.typing_rows["Hotkeys"])
-            assert self.workout == "typing" and self.state["mode"] == "Hotkeys"
+            tabs = self.command_library_tab.get_parent()
+            assert [tab.get_label() for tab in tabs] == ["Наборы", "Команды"]
+            yield from self.chord("Alt+2")
+            yield from self.activate_button(self.typing_catalog_tabs["free"])
+            assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
+            assert self.typing_prep.has_css_class("practice-theme")
+            yield from self.activate_button(self.typing_rows["WordsEN"])
+            assert self.workout == "typing" and self.state["mode"] == "WordsEN"
             yield from self.chord("F10")
             yield from self.chord("Esc")
             assert self.mode == "typing" and self.navigation["typing"].has_css_class("active")
-            yield from self.chord("Alt+2")
-            assert self.mode == "typing" and self.COMMAND_MODES <= self.typing_rows.keys()
-            print(f"PASS catalog, search, physical copy, pause, create/delete, command series, typing {index+1}/{repeats}", flush=True)
+            print(f"PASS catalog, search, physical copy, pause, create/delete and separate typing {index+1}/{repeats}", flush=True)
         yield from self.chord("Alt+6")
         yield from self.activate_button(self.command_library_tab)
         self.group_picker.set_selected(0)

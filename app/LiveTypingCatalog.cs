@@ -23,8 +23,9 @@ namespace TouchTypingStudio
         private void ApplyStudioTheme()
         {
             bool locked = active && !labActive && page == TypingPage;
-            if (locked && state.S("expectedKind") == "command") typingAttemptLanguage = "EN";
-            if (locked && state.S("expectedKind") != "command")
+            bool code = locked && state.D("code").Exists;
+            if (locked && (code || state.S("expectedKind") == "command")) typingAttemptLanguage = "EN";
+            if (locked && !code && state.S("expectedKind") != "command")
             {
                 string target = state.S("trueTypeTarget");
                 if (target.Length == 0) target = state.S("expected");
@@ -66,6 +67,8 @@ namespace TouchTypingStudio
             var buttons = new Dictionary<string, Button>();
             var languageButtons = new Dictionary<string, Button>();
             var title = TerminalHeading(TypingPage);
+            AutomationProperties.SetAutomationId(title, "TypingCatalogHeading");
+            string typingHeading = title.Text;
             catalog.Children.Add(title);
             var filters = Stack();
             filters.HorizontalAlignment = HorizontalAlignment.Center;
@@ -88,9 +91,27 @@ namespace TouchTypingStudio
                 typingRows.Clear();
                 content.Children.Clear();
                 string section = typingCatalogSection;
+                bool practice = section == "free", exams = section == "exams";
+                title.Text = exams ? "› ЭКЗАМЕНЫ_" : typingHeading;
+                AutomationProperties.SetName(title, exams ? "Экзамены" : TypingPage);
+                if (!SystemParameters.HighContrast)
+                {
+                    title.Foreground = exams ? LilacAccent : practice ? WarmAccent : TerminalInk();
+                    sectionGroup.Background = exams ? LilacPanel : practice ? WarmPanel : ArcadePanelFill;
+                    sectionGroup.BorderBrush = exams ? LilacEdge : practice ? WarmEdge : ArcadePanelEdge;
+                }
                 languageGroup.Visibility = section == "lessons" ? Visibility.Visible : Visibility.Collapsed;
                 practiceOptions.Visibility = section == "exams" ? Visibility.Collapsed : Visibility.Visible;
-                foreach (var pair in buttons) SetTypingTabState(pair.Value, pair.Key == section);
+                foreach (var pair in buttons)
+                {
+                    SetTypingTabState(pair.Value, pair.Key == section);
+                    if (pair.Key == section && !SystemParameters.HighContrast)
+                    {
+                        pair.Value.Foreground = exams ? LilacAccent : practice ? WarmAccent : ReferenceAccent;
+                        pair.Value.BorderBrush = exams ? LilacEdge : practice ? WarmEdge : Brushes.Transparent;
+                        pair.Value.Background = exams ? LilacPanel : practice ? WarmPanel : ReferencePrimary;
+                    }
+                }
                 foreach (var pair in languageButtons) SetTypingLanguageState(pair.Value, pair.Key == typingCourseLanguage);
 
                 if (section == "exams")
@@ -104,10 +125,12 @@ namespace TouchTypingStudio
                 {
                     var groups = freeOptions.GroupBy(option => TypingPracticeGroup(option.Value))
                         .OrderBy(group => group.Key).ToArray();
-                    string[] titles = { "Тексты и раскладки", "Числа и символы", "Код и свои тексты", "Текст и горячие клавиши" };
+                    string[] titles = { "Тексты и раскладки", "Числа и символы", "Код и свои тексты" };
                     foreach (var group in groups)
                     {
-                        content.Children.Add(TypingSectionHeading(titles[group.Key]));
+                        var heading = TypingSectionHeading(titles[group.Key]);
+                        if (!SystemParameters.HighContrast) heading.Foreground = WarmAccent;
+                        content.Children.Add(heading);
                         content.Children.Add(BuildTypingGrid(group.OrderBy(option => option.Value == "Bilingual" ? 0 : 1)));
                     }
                     if (!freeOptions.Contains(typingSelect.SelectedItem))
@@ -189,8 +212,12 @@ namespace TouchTypingStudio
             beginControl = selectedRow == null ? null : selectedRow.Button;
             foreach (var row in typingRows)
             {
-                if (row.RoundProgress == null) continue;
                 bool selected = row.Mode == current;
+                if (row.RoundProgress == null)
+                {
+                    if (typingCatalogSection == "free") ModeCard(row.Button, WarmPanel, selected ? WarmAccent : WarmEdge);
+                    continue;
+                }
                 SetArcadeCardTone(row.Button, row.Band, IsReadingCard(row.Mode), selected);
                 AutomationProperties.SetItemStatus(row.Button, selected ? "Выбран" : "");
             }
@@ -199,9 +226,8 @@ namespace TouchTypingStudio
         private static int TypingPracticeGroup(string mode)
         {
             if (mode == "Digits" || mode == "TopRow" || mode == "WordsDigits" || mode == "Symbols") return 1;
-            if (mode == "Project" || mode.StartsWith("project:", StringComparison.Ordinal) ||
+            if (IsCodeTypingMode(mode) ||
                 mode.StartsWith("set:", StringComparison.Ordinal) || mode.StartsWith("lesson:", StringComparison.Ordinal)) return 2;
-            if (IsShortcutTypingMode(mode)) return 3;
             return 0;
         }
 
@@ -332,7 +358,7 @@ namespace TouchTypingStudio
         {
             var tile = new Grid();
             tile.Children.Add(card);
-            if (IsShortcutTypingMode(option.Value)) return tile;
+            if (option.Value == "CodeAssist") return tile;
             // The primary and secondary actions remain sibling controls for independent activation.
             bool reading = IsReadingCard(option.Value);
             var mode = MakeTrueTypeControl(option, reading);

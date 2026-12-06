@@ -83,7 +83,7 @@ internal sealed class TypingLatency
         if (attempt == null || position < 0 || position >= attempt.Target.Length ||
             attempt.ErrorsAt(position) != 0) return;
         var stroke = attempt.StrokeAt(position);
-        if (stroke == null || stroke.IntervalMs == 0) return;
+        if (stroke == null || stroke.Automatic || stroke.IntervalMs == 0) return;
         string layout = stroke.Locale ?? TrainingProgress.Locale(CodeText.Language(attempt.Target[position]));
         // A physical Tab can advance across four indentation spaces. It is one
         // measured key, not four fast spaces and not an invisible omission.
@@ -95,7 +95,7 @@ internal sealed class TypingLatency
         if (advance != 1) return;
         string previous = null;
         if (position > 0 && attempt.ErrorsAt(position - 1) == 0 &&
-            attempt.StrokeAt(position - 1) is { } prior && prior.Locale == stroke.Locale)
+            attempt.StrokeAt(position - 1) is { Automatic: false } prior && prior.Locale == stroke.Locale)
             previous = attempt.Target[position - 1].ToString();
         ObserveKey(attempt.Target[position].ToString(), layout, stroke.IntervalMs, previous);
     }

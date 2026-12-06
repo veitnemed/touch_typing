@@ -114,7 +114,7 @@ class TypingVariety(unittest.TestCase):
                 self.assertEqual(len(set(self.draw(course, round=0))), 1)
 
     def test_python_exercises_rotate_real_code_structures_without_relaunch_collision(self):
-        types = [("Project", level) for level in range(3)]
+        types = [(mode, level) for mode in ("Project", "CodeAssist") for level in range(3)]
         types.extend((project["id"], level) for project in self.catalog["projects"] for level in range(3))
 
         class StripValues(ast.NodeTransformer):
@@ -126,6 +126,7 @@ class TypingVariety(unittest.TestCase):
                 shapes = []
                 for _ in range(9):
                     target = self.engine.call("typing-start", mode=mode, level=level)["after"]
+                    self.assertTrue(target.endswith("\n"))
                     compile(target, f"{mode}.py", "exec")
                     shape = ast.dump(StripValues().visit(ast.parse(target)))
                     self.assertNotIn(shape, shapes[-2:])

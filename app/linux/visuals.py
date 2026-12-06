@@ -275,7 +275,7 @@ class ArcadeFeedback(Gtk.Widget):
 
     TONES = (PHASE_COLORS, DAY_PHASE_COLORS)
 
-    def __init__(self, *, bezel=False, comic_chords=False, desk=False, edges_only=False):
+    def __init__(self, *, bezel=False, desk=False, edges_only=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
         self.set_can_target(False)
         self.set_focusable(False)
@@ -285,7 +285,6 @@ class ArcadeFeedback(Gtk.Widget):
         self.connect("unmap", lambda *_: self.reset())
         self.edges_only = edges_only
         self.bezel = bezel
-        self.comic_chords = comic_chords
         self.desk = desk
         self.ambient_frame = None
         self.desk_reference = None
@@ -401,9 +400,6 @@ class ArcadeFeedback(Gtk.Widget):
             else:
                 kind = "miss"
         elif done > previous[0]:
-            if self.comic_chords:
-                self.begin_comic_burst(done)
-                return
             if phase != previous[2] or done // 12 != previous[0] // 12:
                 kind = "milestone"
             else:
@@ -413,15 +409,6 @@ class ArcadeFeedback(Gtk.Widget):
         now = GLib.get_monotonic_time()
         duration = 1800 if kind == "alarm" else (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
         self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
-        if not self.tick_id:
-            self.tick_id = self.add_tick_callback(self.animate)
-        self.queue_draw()
-
-    def begin_comic_burst(self, serial):
-        if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
-            return
-        self.events = deque((e for e in self.events if e[0] != "comic"), maxlen=7)
-        self.events.append(("comic", self.tone, serial, GLib.get_monotonic_time(), 7 * 1000000 / 24, True))
         if not self.tick_id:
             self.tick_id = self.add_tick_callback(self.animate)
         self.queue_draw()
@@ -503,21 +490,9 @@ class ArcadeFeedback(Gtk.Widget):
             cx, cy = width * .5, height * (.78 if not self.bezel else .54)
             radius = min(width * .36, 120 + progress * width * .22)
             intensity = .29 if self.light else .18
-            snapshot.push_opacity((intensity if kind in ("milestone", "comic") else intensity * .6) * (1 - progress))
+            snapshot.push_opacity((intensity if kind == "milestone" else intensity * .6) * (1 - progress))
             snapshot.append_texture(halo(ink_hex), Graphene.Rect().init(cx - radius, cy - radius * .26, radius * 2, radius * .52))
             snapshot.pop()
-            if kind == "comic":
-                sheet = arcade_icon("comic-burst")
-                if sheet and motion_allowed and progress < 1:
-                    frame = min(6, int(progress * 7))
-                    size = math.floor(min(140, width * .16, height - 4))
-                    x = round(cx - size / 2)
-                    y = max(2, round(cy - size / 2))
-                    snapshot.push_clip(Graphene.Rect().init(x, y, size, size))
-                    snapshot.append_texture(sheet, Graphene.Rect().init(
-                        x - frame % 6 * size, y - frame // 6 * size, size * 6, size * 2))
-                    snapshot.pop()
-                continue
             count = 11 if kind == "milestone" else 7
             for index in range(count):
                 ink = rgba(sparks[index % len(sparks)])
@@ -529,7 +504,7 @@ class ArcadeFeedback(Gtk.Widget):
                 pixel_rect(snapshot, ink, x, y, 5 if self.light else 4, 3 if self.light else 2)
 
     def draw_edge_trails(self, snapshot, width, height, tint, serial, progress, kind, *, sparks=()):
-        accent = kind in ("milestone", "comic")
+        accent = kind == "milestone"
         count = 12 if accent else 7
         field = min(width * (.095 if self.edges_only else .25), 96 if self.edges_only else 240)
         speed = progress * (2 - progress)
@@ -639,8 +614,8 @@ class ArcadeFeedback(Gtk.Widget):
             detail("#c0ffe8", .10 + .40 * pulse, 273 - 3 * swell, 34, 4, 2, right, right_y)
 
 
-def arcade_stage(content, *, bezel=False, comic_chords=False, desk=False):
-    effects = ArcadeFeedback(bezel=bezel, comic_chords=comic_chords, desk=desk)
+def arcade_stage(content, *, bezel=False, desk=False):
+    effects = ArcadeFeedback(bezel=bezel, desk=desk)
     stage = Gtk.Overlay(child=effects)
     stage.add_overlay(content)
     stage.set_measure_overlay(content, True)
@@ -883,6 +858,271 @@ def rgba(value):
     result = Gdk.RGBA()
     result.parse(value)
     return result
+
+
+class CodePracticeView(Gtk.Widget):
+    """Draw four fixed rows, with paint and movement confined to the terminal."""
+
+    ACCENTS = ((186, 135, 233), (212, 133, 234), (241, 146, 199))
+    ROW_COUNT = 4
+    MOTION_US = 490_000
+    PENDING = "#887d92"
+    SYNTAX = {"comment": ("#8d8396", "#a99eaf"), "string": ("#778a80", "#bfdbca"),
+              "number": ("#927c77", "#e7b5a2"), "function": ("#95819e", "#ebd8ef")}
+
+    def __init__(self):
+        super().__init__()
+        self.add_css_class("code-viewport")
+        self.set_hexpand(True)
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+        self.connect("unmap", lambda *_: self.settle())
+        self.line = None
+        self.rows = ()
+        self.column = self.cursor_row = self.cursor_column = 0
+        self.closing = ()
+        self.highlights = ()
+        self.indent = 0
+        self.errors = ()
+        self.correct = True
+        self.dedent = 0
+        self.accent = self.progress_color(0)
+        self.outgoing = ()
+        self.tick_id = 0
+        self.started_at = 0
+        self.slide = 0
+        self.slide_from = 0
+        self.elapsed = 1
+        self.particles = ()
+
+    def do_measure(self, orientation, _for_size):
+        return (280, 1040, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (195, 295, -1, -1)
+
+    @classmethod
+    def progress_color(cls, fraction):
+        scale = max(0.0, min(1.0, fraction)) * 2
+        index = 0 if scale <= 1 else 1
+        amount = scale - index
+        start, end = cls.ACCENTS[index:index + 2]
+        return "#" + "".join(f"{int(a + (b - a) * amount + .5):02x}" for a, b in zip(start, end))
+
+    def reset(self):
+        self.line = None
+        self.settle()
+
+    def settle(self):
+        if self.tick_id:
+            self.remove_tick_callback(self.tick_id)
+            self.tick_id = 0
+        self.outgoing = ()
+        self.slide = 0
+        self.elapsed = 1
+        self.queue_draw()
+
+    def update(self, code, *, accent, correct, typed_tail="", target_tail="", transition=False, moving=True):
+        line = code["line"]
+        rows = tuple(code["rows"][:self.ROW_COUNT])
+        column = code["column"]
+        highlights = tuple(tuple((span["start"], span["end"], span["kind"]) for span in row)
+                           for row in code.get("highlights", ()))
+        values = (line, rows, column, code.get("cursorLine", 0), code.get("cursorColumn", column),
+                  tuple(code.get("closing", ())), highlights, code.get("indent", 0), code.get("dedent", 0), accent, correct,
+                  self.wrong_positions(typed_tail, target_tail))
+        current = (self.line, self.rows, self.column, self.cursor_row, self.cursor_column,
+                   self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors)
+        if not moving and self.tick_id:
+            self.settle()
+        if values == current:
+            return
+        animate = moving and transition and self.line is not None and line == self.line + 1 and self.rows and self.get_mapped()
+        if animate:
+            self.outgoing = (self.rows[0], self.line, self.highlights[0] if self.highlights else (), accent)
+            self.started_at = GLib.get_monotonic_time()
+            self.slide = self.slide_from = min(1.7, self.slide + 1)
+            self.elapsed = 0
+            randomizer = random.Random(line)
+            self.particles = tuple((randomizer.random() ** .65, randomizer.uniform(-14, 14),
+                                    randomizer.uniform(-12, 104), randomizer.uniform(-26, 17),
+                                    randomizer.choice((1.5, 2, 2.5, 3.2, 4.2, 5.2)),
+                                    randomizer.choice((accent, accent, "#cf72ca", "#e992ac")))
+                                   for _ in range(66))
+            if not self.tick_id:
+                self.tick_id = self.add_tick_callback(self.animate)
+        elif line != self.line:
+            self.settle()
+        (self.line, self.rows, self.column, self.cursor_row, self.cursor_column,
+         self.closing, self.highlights, self.indent, self.dedent, self.accent, self.correct, self.errors) = values
+        current_row = rows[self.cursor_row] if self.cursor_row < len(rows) else ""
+        next_key = current_row[self.cursor_column:self.cursor_column + 1]
+        cue = "уменьшите отступ" if self.dedent else {" ": "Пробел", "\t": "Tab", "": "Enter"}.get(next_key, next_key)
+        self.update_property([Gtk.AccessibleProperty.LABEL],
+                             [f"Практика кода. Строка {line + self.cursor_row + 1}. Следующая клавиша — {cue}.\n"
+                              + "\n".join(rows)])
+        self.queue_draw()
+
+    @staticmethod
+    def wrong_positions(typed, target):
+        # This viewport may show the next line while True Type still has
+        # an error pending before the newline.
+        row = column = 0
+        errors = []
+        for actual, expected in zip(typed, target):
+            if actual != expected:
+                errors.append((row, column))
+            if expected == "\n":
+                row += 1
+                column = 0
+            else:
+                column += 1
+        return tuple(errors)
+
+    def animate(self, _widget, _clock):
+        self.elapsed = min(1, (GLib.get_monotonic_time() - self.started_at) / self.MOTION_US)
+        self.slide = self.slide_from * (1 - self.elapsed) ** 3
+        self.queue_draw()
+        if self.elapsed == 1:
+            self.slide = 0
+            self.elapsed = 1
+            self.outgoing = ()
+            self.tick_id = 0
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        if width <= 0 or height <= 0:
+            return
+        pad = min(28, width * .035)
+        row_height = (height - 2 * pad) / self.ROW_COUNT
+        if row_height <= 0:
+            return
+        font = Pango.FontDescription.from_string("DejaVu Sans Mono")
+        font.set_absolute_size(min(36, max(17, min(width / 34, row_height * .61))) * Pango.SCALE)
+        sample = self.create_pango_layout("M")
+        sample.set_font_description(font)
+        cell = sample.get_pixel_size()[0]
+        gutter = cell * max(3, len(str((self.line or 0) + self.ROW_COUNT)) + 1)
+        start = pad + gutter
+        active = self.rows[self.cursor_row] if self.cursor_row < len(self.rows) else ""
+        caret_cell = len(active[:self.cursor_column].expandtabs(4))
+        offset = max(0, caret_cell * cell - (width - start - pad - 4 * cell))
+
+        def rectangle(x, y, w, h):
+            return Graphene.Rect().init(x, y, w, h)
+
+        def draw_layout(layout, x, y, ink):
+            snapshot.save()
+            snapshot.translate(Graphene.Point().init(x, y))
+            snapshot.append_layout(layout, rgba(ink))
+            snapshot.restore()
+
+        def paint_row(source, index, y, hovered=False, completed=False):
+            shown = source.expandtabs(4)
+            attrs = Pango.AttrList()
+
+            def attr(start_index, end_index, shade):
+                if end_index <= start_index:
+                    return
+                rgb = tuple(int(shade[i:i + 2], 16) * 257 for i in (1, 3, 5))
+                attribute = Pango.attr_foreground_new(*rgb)
+                attribute.start_index = len(shown[:start_index].encode("utf-8"))
+                attribute.end_index = len(shown[:end_index].encode("utf-8"))
+                attrs.change(attribute)
+
+            typed = len(source[:self.column].expandtabs(4)) if index == 0 else 0
+            if index == 0:
+                attr(0, typed, "#f8f2f9")
+            syntax = self.outgoing[2] if completed else self.highlights[index] if index < len(self.highlights) else ()
+            for first, last, kind in syntax:
+                start_cell = len(source[:first].expandtabs(4))
+                end_cell = len(source[:last].expandtabs(4))
+                if kind == "keyword":
+                    attr(start_cell, end_cell, self.accent)
+                elif scheme := self.SYNTAX.get(kind):
+                    if completed:
+                        attr(start_cell, end_cell, scheme[1])
+                    else:
+                        attr(start_cell, min(typed, end_cell), scheme[1])
+                        attr(max(typed, start_cell), end_cell, scheme[0])
+            if index == 0 and not completed:
+                for position in self.closing:
+                    edge = len(source[:position].expandtabs(4))
+                    attr(edge, edge + 1, "#b2a1be")
+            if not completed:
+                for row_index, column in self.errors:
+                    if row_index == index:
+                        raw = column + self.column if row_index == 0 else column
+                        edge = len(source[:raw].expandtabs(4))
+                        attr(edge, edge + 1, "#ff8ba6")
+            layout = self.create_pango_layout(shown)
+            layout.set_font_description(font)
+            layout.set_single_paragraph_mode(True)
+            layout.set_attributes(attrs)
+            vertical = y + (row_height - layout.get_pixel_size()[1]) / 2
+            snapshot.push_clip(rectangle(start - 3, 0, max(0, width - start - pad + 3), height))
+            spaces = len(shown) - len(shown.lstrip(" "))
+            for indent in range(4, spaces + 1, 4):
+                ink = "#655171" if index == 0 and indent <= self.indent else "#372d3e"
+                pixel_rect(snapshot, rgba(ink), start + (indent - .5) * cell - offset, y + 3, 1, row_height - 6)
+            draw_layout(layout, start - offset, vertical, "#f8f2f9" if completed else self.PENDING)
+            if hovered:
+                x = start + caret_cell * cell - offset
+                if self.cursor_column >= len(source):
+                    icon = self.create_pango_layout("↵")
+                    icon.set_font_description(font)
+                    draw_layout(icon, x + 5, vertical, "#8f8296")
+                elif source[self.cursor_column] in (" ", "\t"):
+                    pixel_rect(snapshot, rgba(self.accent), x + cell * .28, vertical + font.get_size() / Pango.SCALE,
+                               cell * .44, 2)
+                pixel_rect(snapshot, rgba(self.accent if self.correct else "#ff8ba6"), x - 1, vertical + 2,
+                           2, max(12, layout.get_pixel_size()[1] - 4))
+            snapshot.pop()
+            number = (self.line or 0) + index + 1
+            if completed:
+                number = self.outgoing[1] + 1
+            label = self.create_pango_layout(str(number))
+            label.set_font_description(font)
+            draw_layout(label, start - cell - label.get_pixel_size()[0], vertical,
+                        self.accent if hovered else "#85798a")
+
+        snapshot.push_clip(rectangle(0, 0, width, height))
+        snapshot.append_color(rgba("#08080b"), rectangle(0, 0, width, height))
+        snapshot.push_clip(rectangle(0, pad, width, height - 2 * pad))
+        pixel_rect(snapshot, rgba("#332738"), start - cell * .46, pad + 2, 1, height - 2 * pad - 4)
+        for index, value in enumerate(self.rows):
+            y = pad + (index + self.slide) * row_height
+            active_row = index == self.cursor_row
+            if active_row:
+                snapshot.append_color(rgba("#171019"), rectangle(0, y, width, row_height))
+            paint_row(value, index, y, active_row)
+        if self.outgoing and self.elapsed < .72:
+            snapshot.push_opacity((1 - self.elapsed / .72) ** 2)
+            old_y = pad + (self.slide - 1) * row_height
+            paint_row(self.outgoing[0], -1, old_y, completed=True)
+            snapshot.pop()
+        snapshot.pop()
+        if self.outgoing:
+            progress = self.elapsed
+            # Pigment stays near the opening line while the text moves into
+            # place. Its drift follows the black panel's upper edge instead
+            # of disappearing immediately with the moving glyph baseline.
+            span = max(2 * cell, len(self.outgoing[0].expandtabs(4)) * cell)
+            opacity = min(1, .58 + progress * 8) * (1 - progress) ** 1.15
+            snapshot.push_clip(rectangle(0, 0, width, pad + row_height * .71))
+            snapshot.push_opacity(opacity * .57)
+            snapshot.append_texture(halo(self.outgoing[3]), rectangle(start - offset - 10, pad - row_height * .36,
+                                                                      span * 1.12, row_height * .93))
+            snapshot.pop()
+            snapshot.push_opacity(opacity)
+            for location, jitter, dx, dy, size, shade in self.particles:
+                x = start - offset + span * location + dx * progress
+                y = pad + row_height * .16 + jitter + dy * progress
+                diameter = 2 * size * (.92 + progress * .49)
+                snapshot.append_texture(halo(shade), rectangle(x, y, diameter, diameter))
+                if size > 3:
+                    pixel_rect(snapshot, rgba(shade), x + diameter * .42, y + diameter * .42, 2, 2)
+            snapshot.pop()
+            snapshot.pop()
+        snapshot.pop()
 
 
 class PracticeLine(Gtk.Widget):

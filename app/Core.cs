@@ -30,6 +30,7 @@ namespace TouchTypingStudio
         public bool TypingVisualEffects = true;
         public bool TypingSounds;
         public bool TypingPaint;
+        public bool TypingCodeSplash = true;
         public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
         public string KeyboardProfile = "matebook-d16";
         public string FnMode = "hotkeys";
@@ -407,6 +408,7 @@ namespace TouchTypingStudio
 
         public readonly string Target;
         public int Position { get; private set; }
+        internal int AutomaticUnits { get; private set; }
         public int Errors { get; private set; }
         public bool Running { get { return clock.IsRunning; } }
         public bool Finished { get { return Position == Target.Length; } }
@@ -445,6 +447,7 @@ namespace TouchTypingStudio
             foreach (var stroke in draft.Strokes)
                 if (stroke.Position >= 0 && (stroke.Position <= Position || mistakes.ContainsKey(stroke.Position)))
                     strokes[stroke.Position] = stroke;
+            AutomaticUnits = strokes.Values.Count(stroke => stroke.Automatic && stroke.Position < Position);
         }
 
         public void Start()
@@ -467,6 +470,8 @@ namespace TouchTypingStudio
                 else if (Position > 0)
                 {
                     Position--;
+                    var removed = StrokeAt(Position);
+                    if (removed != null && removed.Automatic) AutomaticUnits--;
                     strokes.Remove(Position);
                     if (editedText != null) { editedText.Clear(); AppendThrough(0, Position); }
                 }
@@ -486,8 +491,12 @@ namespace TouchTypingStudio
                 if (Position == 0) FirstMs = Math.Max(1, elapsed - startedAt);
                 int interval = lastMs < 0 ? 0 : Math.Max(1, elapsed - lastMs);
                 for (int offset = 0; offset < count; offset++)
+                {
+                    var prior = StrokeAt(Position + offset);
+                    if (prior != null && prior.Automatic) AutomaticUnits--;
                     strokes[Position + offset] = new Stroke { Position = Position + offset, Locale = locale,
                         ElapsedMs = elapsed, IntervalMs = offset == 0 ? interval : 0 };
+                }
                 lastMs = elapsed;
                 if (editedText != null) AppendThrough(Position, Position + count);
                 Position += count;
@@ -505,6 +514,29 @@ namespace TouchTypingStudio
         }
 
         internal void ClearOpeningInput() { PendingInput = ""; }
+
+        internal void MarkAutomatic(int start, int count)
+        {
+            for (int i = start; i < start + count; i++)
+            {
+                var stroke = StrokeAt(i);
+                if (stroke == null) strokes[i] = stroke = new Stroke { Position = i };
+                if (!stroke.Automatic)
+                {
+                    stroke.Automatic = true;
+                    AutomaticUnits++;
+                }
+            }
+        }
+
+        internal void AcceptAutomatic(int count)
+        {
+            if (!Running || PendingInput.Length != 0 || count <= 0 || count > Target.Length - Position)
+                throw new InvalidOperationException("Некорректное автодополнение.");
+            MarkAutomatic(Position, count);
+            Position += count;
+            if (Finished) Pause();
+        }
 
         internal bool RestorePendingInput(string pending)
         {

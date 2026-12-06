@@ -26,13 +26,13 @@ namespace TouchTypingStudio
         private FrameworkElement BuildEditor()
         {
             bool forPreset = CreatingShortcutForPreset;
-            var page = LibraryPage(forPreset ? "Новое сочетание" : "Редактор",
+            var page = LibraryPage(forPreset ? "Новое сочетание" : editorSection == "Сочетания" ? "Редактор сочетаний" : "Редактор",
                 forPreset ? "Запишите сочетание или введите клавиши вручную." : "Соберите свою коллекцию упражнений для клавиатуры.");
             page.MaxWidth = 1360;
             var tabs = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 13) };
             if (shortcutEditorSource)
             {
-                var back = ActionButton(forPreset ? "← В набор" : "← К сочетаниям", delegate { ShowPage(HotkeysPage); });
+                var back = PlumButton(forPreset ? "← В набор" : "← К сочетаниям", delegate { ShowPage(HotkeysPage); });
                 AutomationProperties.SetAutomationId(back, "ShortcutEditorBack");
                 tabs.Children.Add(back);
             }
@@ -59,7 +59,7 @@ namespace TouchTypingStudio
             return LibraryViewport(page);
         }
 
-        private FrameworkElement EditorWorkspace(string heading, ComboBox selector, FrameworkElement form)
+        private FrameworkElement EditorWorkspace(string heading, ComboBox selector, FrameworkElement form, bool shortcuts = false)
         {
             var rail = Stack();
             rail.Children.Add(ReferenceLabel(heading, 20, ReferenceText, true));
@@ -105,7 +105,7 @@ namespace TouchTypingStudio
             };
             selector.SelectionChanged += delegate { list.SelectedItem = choices.ElementAtOrDefault(selector.SelectedIndex - 1); };
             refresh();
-            var workspace = ResponsiveColumns(LibraryCard(rail), form, 850, 340);
+            var workspace = ResponsiveColumns(LibraryCard(rail, shortcuts), form, 850, 340);
             compact.Visibility = Visibility.Visible;
             libraryList.Visibility = Visibility.Collapsed;
             workspace.SizeChanged += delegate(object sender, SizeChangedEventArgs e)
@@ -182,7 +182,7 @@ namespace TouchTypingStudio
                     fingers.Children.Add(field);
                 }
             };
-            var recordButton = ActionButton("Записать нажатием", delegate
+            var recordButton = PlumButton("Записать нажатием", delegate
             {
                 recording = true;
                 recorded.Clear();
@@ -190,7 +190,7 @@ namespace TouchTypingStudio
                 notice.Text = "Нажмите сочетание и отпустите все клавиши. Win, PrtSc и Alt+F4 введите вручную.";
             });
             commandRow.Children.Add(recordButton);
-            commandRow.Children.Add(ActionButton("Настроить пальцы", delegate
+            commandRow.Children.Add(PlumButton("Настроить пальцы", delegate
             {
                 loadFingers(inspectedKeys == keys.Text ? assignmentsText() : "");
                 if (assignments.Count > 0) assignments.First().Value.Focus();
@@ -264,7 +264,7 @@ namespace TouchTypingStudio
                     notice.Text = "Встроенные сочетания можно скрыть или сохранить как личную копию.";
                 if (editable)
                 {
-                    var save = ActionButton(forPreset ? "Создать и добавить" : "Сохранить сочетание", delegate
+                    var save = PlumButton(forPreset ? "Создать и добавить" : "Сохранить сочетание", delegate
                     {
                         var changed = Request("shortcut-save", "id", copy ? "" : id, "title", title.Text, "group", group.Text,
                             "keys", keys.Text, "fingers", inspectedKeys == keys.Text ? assignmentsText() : "");
@@ -290,13 +290,13 @@ namespace TouchTypingStudio
                 if (id.Length > 0 && !copy)
                 {
                     bool hidden = skill.B("hidden");
-                    actions.Children.Add(ActionButton(hidden ? "Показать" : "Скрыть", delegate
+                    actions.Children.Add(PlumButton(hidden ? "Показать" : "Скрыть", delegate
                     {
                         var changed = Request("shortcut-hide", "id", id, "hide", !hidden);
                         UpdateEditor(changed, hidden ? "Сочетание снова видно в занятиях." : "Сочетание скрыто.");
                     }));
                     if (editable)
-                        actions.Children.Add(ActionButton("Удалить", delegate
+                        actions.Children.Add(PlumButton("Удалить", delegate
                         {
                             if (!ConfirmRemoval("Удалить сочетание «" + skill.S("title") + "»?")) return;
                             var changed = Request("shortcut-delete", "id", id);
@@ -304,7 +304,7 @@ namespace TouchTypingStudio
                             UpdateEditor(changed, "Сочетание удалено.");
                         }));
                     else if (keys.Text.Length > 0)
-                        actions.Children.Add(ActionButton("Сделать личную копию", delegate
+                        actions.Children.Add(PlumButton("Сделать личную копию", delegate
                         {
                             load(selector.SelectedIndex, true);
                             title.Focus();
@@ -317,10 +317,10 @@ namespace TouchTypingStudio
             if (forPreset)
             {
                 title.Loaded += delegate { title.Focus(); };
-                return LibraryCard(panel);
+                return LibraryCard(panel, true);
             }
             var wrapper = Stack();
-            wrapper.Children.Add(LibraryCard(panel));
+            wrapper.Children.Add(LibraryCard(panel, true));
             var previous = library.D("typing").Items("oldShortcuts").ToArray();
             if (previous.Length > 0)
             {
@@ -329,7 +329,7 @@ namespace TouchTypingStudio
                 foreach (var item in previous)
                 {
                     string id = item.S("id");
-                    imports.Children.Add(ActionButton("Импортировать «" + item.S("title") + "»", delegate
+                    imports.Children.Add(PlumButton("Импортировать «" + item.S("title") + "»", delegate
                     {
                         var changed = Request("shortcut-import", "id", id);
                         if (!changed.Exists) return;
@@ -337,9 +337,9 @@ namespace TouchTypingStudio
                         UpdateEditor(changed, "Набор добавлен в Live.");
                     }));
                 }
-                wrapper.Children.Add(LibraryCard(imports));
+                wrapper.Children.Add(LibraryCard(imports, true));
             }
-            return EditorWorkspace("Библиотека сочетаний", selector, wrapper);
+            return EditorWorkspace("Библиотека сочетаний", selector, wrapper, true);
         }
 
         private FrameworkElement BuildTextSetEditor()
@@ -466,9 +466,9 @@ namespace TouchTypingStudio
             return viewer;
         }
 
-        private Border LibraryCard(UIElement child)
+        private Border LibraryCard(UIElement child, bool shortcuts = false)
         {
-            var card = ArcadeCardPanel(child);
+            var card = ArcadeCardPanel(child, fill: shortcuts ? PlumPanel : null, edge: shortcuts ? PlumEdge : null);
             card.Margin = new Thickness(0, 0, 0, 10);
             return card;
         }

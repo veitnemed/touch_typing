@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from platform_linux import Engine, EngineError
 from test_project_file_practice import chord
+from test_registered_keyboard import transitions
 
 
 class FreshAttempts(unittest.TestCase):
@@ -19,6 +20,38 @@ class FreshAttempts(unittest.TestCase):
         engine = self.enterContext(closing(Engine(verify=True)))
         engine.call("configure", platform="linux", layout="EN", freshAttempts=fresh)
         return engine
+
+    def test_command_drills_are_separate_and_old_typing_results_open_read_only(self):
+        retired = {"Hotkeys", "WordsDigitsHotkeys", "SystemHotkeys"}
+        old = self.open(fresh=False)
+        run = old.call("typing-start", mode="Hotkeys", layout="EN", seed=7)
+        for _ in range(25):
+            old.call("typing-physical", key="F10", pressed=True, layout="EN")
+            old.call("typing-physical", key="F10", pressed=False, layout="EN")
+        for _ in range(run["progressTotal"]):
+            run = transitions("typing-physical", run["expected"],
+                              lambda operation, **args: old.call(operation, layout="EN", **args))
+        self.assertTrue(run["finished"])
+        original = old.call("typing-result", layout="EN")["state"]
+        self.assertTrue(original["reviewAvailable"])
+
+        for platform in ("linux", "windows"):
+            engine = self.open()
+            library = engine.call("configure", platform=platform, layout="EN")["typing"]
+            visible = {item["id"] for kind in ("modes", "actionModes") for item in library[kind]}
+            self.assertTrue(retired.isdisjoint(visible))
+            self.assertTrue({"WordsDigits", "TopRow", "Bilingual"} <= visible)
+            for mode in retired:
+                with self.assertRaisesRegex(EngineError, "Горячие клавиши"):
+                    engine.call("typing-start", mode=mode, systemCapture=True)
+            self.assertFalse(any(item["launch"].get("mode") in retired for item in engine.call("practice-history")))
+            result = engine.call("typing-history-result", sourceId=original["attemptId"])["state"]
+            self.assertEqual((result["mode"], result["count"], result["errors"]),
+                             ("Hotkeys", original["count"], original["errors"]))
+            self.assertFalse(result["reviewAvailable"])
+            with self.assertRaisesRegex(EngineError, "Горячие клавиши"):
+                engine.call("typing-review-start", sourceId=original["attemptId"])
+            self.assertTrue(engine.call("shortcut-presets")["presets"])
 
     def test_text_and_mixed_typing_restart_after_leaving(self):
         old = self.open(fresh=False)

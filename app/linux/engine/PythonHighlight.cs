@@ -11,7 +11,8 @@ namespace TouchTypingStudio;
 internal static class PythonHighlight
 {
     internal sealed record Span(int Start, int End, string Kind);
-    private sealed record Result(Span[] Spans);
+    internal sealed record Quoted(int Start, int End);
+    private sealed record Result(Span[] Spans, Quoted[] Quotes);
     private static readonly ConditionalWeakTable<string, Result> Cache = new();
     private static readonly HashSet<string> Keywords = new(("and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return try while with yield").Split(' '));
     private static readonly HashSet<string> Constants = ["True", "False", "None"];
@@ -19,11 +20,21 @@ internal static class PythonHighlight
     private static readonly Regex Number = new(@"\G(?:0[xX](?:_?[0-9A-Fa-f])+|0[bB](?:_?[01])+|0[oO](?:_?[0-7])+|(?:[0-9](?:_?[0-9])*(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?[jJ]?)", RegexOptions.CultureInvariant, System.TimeSpan.FromMilliseconds(100));
     internal static Span[] For(string body, string url) =>
         string.IsNullOrEmpty(body) || !url.EndsWith(".py", System.StringComparison.OrdinalIgnoreCase) ?
-        [] : Cache.GetValue(body, source => new(new Lexer(source).Read())).Spans;
+        [] : Analyze(body).Spans;
+
+    internal static int MatchingQuote(string body, int opener)
+    {
+        foreach (var pair in Analyze(body).Quotes)
+            if (pair.Start == opener) return pair.End;
+        return -1;
+    }
+
+    private static Result Analyze(string body) => Cache.GetValue(body, source => new Lexer(source).Read());
 
     private sealed class Lexer(string text)
     {
         private readonly List<Span> spans = [];
+        private readonly List<Quoted> quotes = [];
         private int i;
         private char At(int index) => index < text.Length ? text[index] : '\0';
         private bool AtQuote(int index) => At(index) is '\'' or '"';
@@ -43,10 +54,10 @@ internal static class PythonHighlight
         {
             if (end > start) spans.Add(new(start, end, kind));
         }
-        internal Span[] Read()
+        internal Result Read()
         {
             Code(false, 0);
-            return [.. spans];
+            return new([.. spans], [.. quotes]);
         }
         private void Code(bool expression, int recursion)
         {
@@ -116,12 +127,14 @@ internal static class PythonHighlight
             bool triple = At(i + 1) == delimiter && At(i + 2) == delimiter;
             int size = triple ? 3 : 1;
             int start = beginning;
+            int opener = i;
             i += size;
             while (i < text.Length)
             {
                 char current = At(i);
                 if (current == delimiter && (!triple || At(i + 1) == delimiter && At(i + 2) == delimiter))
                 {
+                    if (!triple) quotes.Add(new(opener, i));
                     i += size;
                     break;
                 }

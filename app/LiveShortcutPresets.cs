@@ -54,7 +54,7 @@ namespace TouchTypingStudio
             var response = Request("shortcut-presets");
             if (!response.Exists)
             {
-                root.Children.Add(ActionButton("Повторить загрузку наборов", delegate { ShowPage(HotkeysPage); }));
+                root.Children.Add(PlumButton("Повторить загрузку наборов", delegate { ShowPage(HotkeysPage); }));
                 return root;
             }
             var presets = response.Items("presets").ToArray();
@@ -117,17 +117,20 @@ namespace TouchTypingStudio
                 updateTotal();
                 totals.Add(updateTotal);
                 contents.Children.Add(total);
-                var line = ReferenceLabel(string.Join("   ·   ", sample), 12, ReferenceMuted, false);
-                line.TextTrimming = TextTrimming.CharacterEllipsis;
-                line.Margin = new Thickness(0, 5, 0, 11);
-                contents.Children.Add(line);
+                if (sample.Length > 0)
+                {
+                    var line = ArcadeGesture(sample[0], PlumAccent);
+                    line.Margin = new Thickness(0, 6, 0, 10);
+                    line.ToolTip = string.Join("   ·   ", sample);
+                    contents.Children.Add(line);
+                }
                 var actions = new WrapPanel();
-                var start = ActionButton("Начать", delegate { StartShortcutPreset(id, examMode: shortcutExamToggle.IsChecked == true); }, true);
+                var start = PlumButton("Начать", delegate { StartShortcutPreset(id, examMode: shortcutExamToggle.IsChecked == true); }, true);
                 start.IsEnabled = preset.I("count") > 0;
                 AutomationProperties.SetName(start, "Начать тренировку «" + title + "»");
                 AutomationProperties.SetAutomationId(start, "ShortcutPresetStart-" + id);
                 actions.Children.Add(start);
-                var edit = ActionButton("Настроить", delegate { OpenShortcutPreset(preset); });
+                var edit = PlumButton("Настроить", delegate { OpenShortcutPreset(preset); });
                 AutomationProperties.SetName(edit, "Настроить набор «" + title + "»");
                 AutomationProperties.SetAutomationId(edit, "ShortcutPresetEdit-" + id);
                 if (id == shortcutPresetFocus)
@@ -140,7 +143,7 @@ namespace TouchTypingStudio
                     };
                 }
                 actions.Children.Add(edit);
-                var card = ArcadeCardPanel(CatalogCardFace(ArcadeCardHeader(title, "keys"), contents, actions));
+                var card = ArcadeCardPanel(CatalogCardFace(ArcadeCardHeader(title, "keys", PlumAccent), contents, actions), fill: PlumPanel, edge: PlumEdge);
                 card.Margin = new Thickness(0, 0, 9, 9);
                 grid.Children.Add(card);
             }
@@ -170,7 +173,7 @@ namespace TouchTypingStudio
             var root = Stack();
             var title = ReferenceLabel(presetId.Length == 0 ? "Новый набор" : "Настройки набора", 22, ReferenceText, true);
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var back = ActionButton("К наборам", CloseShortcutPreset);
+            var back = PlumButton("К наборам", CloseShortcutPreset);
             DockPanel.SetDock(back, Dock.Right);
             header.Children.Add(back);
             header.Children.Add(title);
@@ -198,11 +201,11 @@ namespace TouchTypingStudio
             available.HorizontalAlignment = HorizontalAlignment.Stretch;
             AutomationProperties.SetAutomationId(available, "ShortcutPresetAvailable");
             tools.Children.Add(LibraryField("Подходящие сочетания", available));
-            var add = ActionButton("Добавить в набор", delegate { });
+            var add = PlumButton("Добавить в набор", delegate { });
             AutomationProperties.SetAutomationId(add, "ShortcutPresetAddItem");
-            var create = ActionButton("Создать сочетание", delegate { OpenShortcutEditor(""); });
+            var create = PlumButton("Создать сочетание", delegate { OpenShortcutEditor(""); });
             AutomationProperties.SetAutomationId(create, "ShortcutPresetCreateCommand");
-            var save = ActionButton("Сохранить набор", delegate
+            var save = PlumButton("Сохранить набор", delegate
             {
                 var items = draft.Items.Select(item => new { id = item.Id, weight = item.Weight }).ToArray();
                 SaveShortcutPreset("shortcut-preset-save", "id", presetId, "title", draft.Title.Trim(), "items", items);
@@ -216,7 +219,7 @@ namespace TouchTypingStudio
             actions.Children.Add(save);
             if (draft.Source.B("builtin") && draft.Source.B("modified"))
             {
-                actions.Children.Add(ActionButton("Восстановить исходный набор", delegate
+                actions.Children.Add(PlumButton("Восстановить исходный набор", delegate
                 {
                     if (ShowStudioDialog("Восстановить исходный набор?", "", "Восстановить", true))
                         SaveShortcutPreset("shortcut-preset-reset", "id", presetId);
@@ -224,7 +227,7 @@ namespace TouchTypingStudio
             }
             else if (presetId.Length > 0 && !draft.Source.B("builtin"))
             {
-                var delete = ActionButton("Удалить набор", delegate
+                var delete = PlumButton("Удалить набор", delegate
                 {
                     if (ConfirmRemoval("Удалить набор «" + draft.Source.S("title") + "»?"))
                         SaveShortcutPreset("shortcut-preset-delete", "id", presetId);
@@ -295,8 +298,8 @@ namespace TouchTypingStudio
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 260 });
-            var left = LibraryCard(listCard);
-            var right = LibraryCard(tools);
+            var left = ArcadeCardPanel(listCard, fill: PlumPanel, edge: PlumEdge);
+            var right = ArcadeCardPanel(tools, fill: PlumPanel, edge: PlumEdge);
             right.VerticalAlignment = VerticalAlignment.Top;
             columns.Children.Add(left);
             Grid.SetColumn(right, 2);
@@ -309,7 +312,7 @@ namespace TouchTypingStudio
         {
             string title = skill.S("title", item.Id);
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-            var delete = ActionButton("Удалить", remove);
+            var delete = PlumButton("Удалить", remove);
             AutomationProperties.SetName(delete, "Убрать «" + title + "» из набора");
             AutomationProperties.SetAutomationId(delete, "ShortcutPresetRemove-" + item.Id);
             delete.VerticalAlignment = VerticalAlignment.Center;

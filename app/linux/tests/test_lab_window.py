@@ -162,7 +162,7 @@ class LabWindowTest(Studio):
                 self.window.present()
                 yield
             if "--system-typing-native" in sys.argv:
-                yield from self.exercise_system_typing(chord, capture_png, Path(os.environ["TOUCH_TYPING_QA_OUTPUT"]))
+                yield from self.exercise_system_shortcut(chord, capture_png, Path(os.environ["TOUCH_TYPING_QA_OUTPUT"]))
                 return
             if "--layout-picker" in sys.argv:
                 yield from self.exercise_layout_picker(event, chord)
@@ -457,75 +457,73 @@ class LabWindowTest(Studio):
             decoy.close()
         print("PASS GNOME Win+Space while typing and paused, held picker, quick switch, Esc and genuine focus loss", flush=True)
 
-    def exercise_system_typing(self, chord, capture_png, output):
-        """Use GNOME's real shortcut inhibition; never mock its permission."""
+    def exercise_system_shortcut(self, chord, capture_png, output):
+        """Use GNOME's real shortcut inhibition in the standalone trainer."""
         from time import monotonic
         assert os.environ["WAYLAND_DISPLAY"] == "training-qa"
         assert self.window.get_display().__gtype__.name == "GdkWaylandDisplay"
+        self.smoke = None  # The ordinary trainer requests the exact shortcut first.
         self.navigate("shortcuts")
-        yield
-        self.command_series_tab.grab_focus()
-        yield from chord("Space")
-        assert self.typing_rows["SystemHotkeys"].grab_focus()
-        yield from chord("Enter")
+        self.set_group("window-left")
+        for _ in range(8):
+            yield
+        assert self.start_button.get_mapped() and self.start_button.get_sensitive()
+        self.start_button.emit("clicked")
+        assert self.workout == "shortcuts", self.banner.get_label()
+
+        def inhibited():
+            surface = self.capture_surface
+            return surface is not None and surface.get_property("shortcuts-inhibited")
 
         def acquire():
             acknowledged = False
             started = monotonic()
             while monotonic() - started < 13:
-                if self.system_typing_available() and self.workout == "typing" and not self.paused:
+                if inhibited() and self.state["inputMode"] == "exact" and self.workout == "shortcuts":
+                    assert not self.paused
                     return
-                if (not acknowledged and monotonic() - started > 0.4 and self.system_typing_pending
-                        and not self.window.is_active() and not self.system_typing_available()):
+                if (not acknowledged and monotonic() - started > .4 and self.capture_requested
+                        and not self.window.is_active() and not inhibited()):
                     yield from chord("Enter")
                     acknowledged = True
                 yield
-            raise AssertionError(("system typing capture not granted", self.banner.get_label()))
+            raise AssertionError(("system shortcut capture not granted", self.capture_note, self.state))
+
+        def physical_chord():
+            return "+".join(item["key"] for item in self.state["guide"]["steps"][0])
 
         yield from acquire()
-        assert (self.state["mode"], self.state["progressTotal"]) == ("SystemHotkeys", 44)
-        capture_png(output / "system-typing-native-captured.png")
-        seen = set()
-        for index in range(11):
-            chord_name = self.state["expected"]
-            assert self.state["expectedKind"] == "command"
-            if chord_name == "Shift+Super+PageDown":
-                yield from chord("Super+PageDown")  # wrong: switch instead of moving the window
-                assert self.state["progressDone"] == index and self.system_typing_available()
-            yield from chord("+".join(self.state["expectedKeys"]))
-            assert self.state["progressDone"] == index + 1 and self.system_typing_available(), chord_name
-            seen.add(chord_name)
-        assert {"Super+PageUp", "Super+PageDown", "Super+A", "Shift+Super+PageDown", "Super+Left", "Alt+Tab", "Alt+Home"} <= seen, seen
+        assert self.state["skill"]["id"] == "window-left"
+        assert self.guide.board.has_css_class("monochrome")
+        capture_png(output / "system-shortcut-native-captured.png")
+        yield from chord(physical_chord())
+        assert self.state["solved"] == 1 and inhibited()
 
-        # Revoke actual GDK permission while the window still owns the exercise.
+        # Revoking the real compositor permission keeps the current action
+        # and offers the existing training substitute. The button retries.
         self.window.get_surface().restore_system_shortcuts()
         for _ in range(180):
-            if self.paused:
+            if self.state["inputMode"] == "substitute":
                 break
             yield
-        assert self.paused and self.system_typing_capture is None and self.state["progressDone"] == 11
-        yield from chord("F8")
+        assert self.state["inputMode"] == "substitute" and self.state["solved"] == 1
+        self.switch_capture()
         yield from acquire()
-        assert self.state["progressDone"] == 11
-        yield from chord("+".join(self.state["expectedKeys"]))
-        assert self.state["progressDone"] == 12
-        capture_png(output / "system-typing-native-resumed.png")
-        while self.workout == "typing":
-            yield from chord("+".join(self.state["expectedKeys"]))
-        assert self.result_kind == "typing" and self.correction_button.get_mapped()
-        assert self.system_typing_capture is None
-        self.correction_button.grab_focus()
-        yield from chord("Enter")
+        assert self.state["solved"] == 1
+        yield from chord(physical_chord())
+        assert self.state["solved"] == 2
+        capture_png(output / "system-shortcut-native-resumed.png")
+        self.pause_live()
+        assert self.paused and self.capture_surface is None
+        self.pause_live()
         yield from acquire()
-        assert self.workout == "typing" and self.state["requiresSystemCapture"] and self.state["isReview"]
-        assert self.state["expected"] == "Shift+Super+PageDown"
-        yield from chord("+".join(self.state["expectedKeys"]))
-        assert self.state["progressDone"] == 1 and self.system_typing_available()
-        yield from chord("Esc")
-        assert self.paused and self.system_typing_capture is None
-        yield from chord("Esc")
-        assert self.workout is None and self.system_typing_capture is None
-        print("PASS GTK Wayland SystemHotkeys:", sorted(seen), "revocation pauses and explicit resume preserves progress", flush=True)
+        assert self.state["solved"] == 2
+        self.stop()
+        assert self.result_kind == "shortcuts" and self.capture_surface is None
+        self.navigate("typing")
+        self.show_typing_section("free")
+        assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
+        print("PASS GTK Wayland hotkeys: capture, revocation, retry and release", flush=True)
 
     def await_lesson_capture(self, chord):
         """Acknowledge GNOME in this owned remote-desktop QA session only."""

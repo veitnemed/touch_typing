@@ -30,7 +30,7 @@ def main():
     parser.add_argument("--daily-use", action="store_true", help="Пройти сценарии VS Code и GNOME и сохранить реальные кадры")
     parser.add_argument("--gnome-profile", action="store_true", help="Проверить учебные рабочие столы, окна и клавиши профиля GNOME")
     parser.add_argument("--debug-day", action="store_true", help="Пройти обе миссии отладки с реальным снимком учебного терминала")
-    parser.add_argument("--system-typing-native", action="store_true", help="Проверить реальный захват Win/Super в «Печати»")
+    parser.add_argument("--system-typing-native", action="store_true", help="Проверить реальный захват Win/Super в «Горячих клавишах»")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -153,8 +153,8 @@ def run_checks(args):
             time.sleep(.1)
         time.sleep(1)
         if args.system_typing_native:
-            report["coverage"] = ["GTK Wayland real SystemHotkeys capture, revocation and resume"]
-            ok = check("native-system-typing", [sys.executable, str(tests / "test_lab_window.py"), "--system-typing-native"])
+            report["coverage"] = ["GTK Wayland system shortcut capture, revocation and resume"]
+            ok = check("native-system-shortcut", [sys.executable, str(tests / "test_lab_window.py"), "--system-typing-native"])
             report["status"] = "passed" if ok else "failed"
             return 0 if ok else 1
         if args.reference_home:

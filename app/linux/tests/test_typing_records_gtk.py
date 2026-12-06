@@ -89,7 +89,7 @@ def run_window():
                 assert control.get_mapped() and control.has_css_class("typing-record-" + band), mode
             assert "прежней версии" in self.typing_rows["WordsRU"].get_tooltip_text()
             assert "прежней версии" not in self.typing_rows["Digits"].get_tooltip_text()
-            assert "Hotkeys" in self.typing_rows
+            assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
             self.capture_widget_png(out / "typing-course-records.png")
             yield from self.video_hold("typing-menu-accuracy-and-time")
             self.typing_settings.set_expanded(True)
@@ -105,12 +105,7 @@ def run_window():
             yield from self.chord("Alt+2")
             assert self.typing_rows["English"].has_css_class("typing-record-green")
             assert tuple(w.get_label() for w in self.typing_record_labels["English"]) == ("98%", "00:25")
-            yield from self.chord("Alt+6")
-            self.command_series_tab.grab_focus()
-            yield from self.chord("Enter")
-            assert self.typing_rows["Hotkeys"].get_mapped()
-            assert "Нет завершённых" in self.typing_rows["Hotkeys"].get_tooltip_text()
-            assert tuple(label.get_label() for label in self.typing_record_labels["Hotkeys"]) == ("—", "—")
+            assert self.RETIRED_TYPING_MODES.isdisjoint(self.typing_rows)
             print("PASS GTK course records, 1024×600: unified catalog, seven rendered bands/pairs, "
                   "config change to gray, Enter starts row, exit preserves winner.", flush=True)
 

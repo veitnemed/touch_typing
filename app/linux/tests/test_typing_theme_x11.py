@@ -56,22 +56,13 @@ class TypingTheme(NativeMixed):
         yield from self.chord("Esc")
         yield from self.chord("Esc")
         self.theme(False)
-        # Hybrid command steps are dark even when preceded by Russian text.
+        # Shortcut practice stays dark while a Russian layout is active.
         yield from self.os_layout("RU")
-        yield from self.option(self.typing_catalog_tabs["free"])
-        yield from self.option(self.typing_rows["WordsDigitsHotkeys"])
-        saw_russian = False
-        for _ in range(600):
-            if self.state.get("expectedKind") == "command":
-                self.theme(False)
-                if saw_russian:
-                    break
-            elif self.typing_glyph_language(self.state) == "RU":
-                saw_russian = True
-                self.theme(True)
-            yield from self.chord(self.state["key"])
-        else:
-            raise AssertionError("Hybrid did not transition Russian text to a command")
+        self.navigate("shortcuts")
+        self.set_group("edit-copy")
+        yield from self.option(self.start_button)
+        assert self.workout == "shortcuts" and self.guide.board.has_css_class("monochrome")
+        self.theme(False)
         yield from self.chord("Esc")
         yield from self.chord("Esc")
         self.theme(False)

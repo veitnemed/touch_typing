@@ -21,10 +21,11 @@ namespace TouchTypingStudio
 
         private void ProtectTypingRibbon()
         {
-            if (practiceAlarm == null || tape == null || !tape.IsVisible || tape.ActualWidth <= 0 || tape.ActualHeight <= 0) return;
+            FrameworkElement input = (FrameworkElement)codeTape ?? tape;
+            if (practiceAlarm == null || input == null || !input.IsVisible || input.ActualWidth <= 0 || input.ActualHeight <= 0) return;
             try
             {
-                var rectangle = tape.TransformToVisual(practiceAlarm).TransformBounds(new Rect(tape.RenderSize));
+                var rectangle = input.TransformToVisual(practiceAlarm).TransformBounds(new Rect(input.RenderSize));
                 rectangle.Inflate(10, 10);
                 practiceAlarm.ProtectRibbon(rectangle);
             }

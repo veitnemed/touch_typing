@@ -10,6 +10,29 @@ from platform_linux import Engine
 
 
 class PaintSettings(unittest.TestCase):
+    def test_code_splash_defaults_on_in_old_profiles_and_persists_independently(self):
+        with TemporaryDirectory() as root, patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=root):
+            profile = Path(root) / "TouchTypingStudio-QA" / "progress.xml"
+            profile.parent.mkdir()
+            profile.write_text('<StudioProfile><TypingVisualEffects>false</TypingVisualEffects></StudioProfile>')
+            with closing(Engine(verify=True)) as engine:
+                self.assertTrue(engine.call("library")["typingCodeSplash"])
+                self.assertFalse(engine.call("settings", typingCodeSplash=False, typingPaint=True)["typingCodeSplash"])
+            with closing(Engine(verify=True)) as engine:
+                live = engine.call("library")
+                self.assertFalse(live["typingCodeSplash"])
+                self.assertTrue(live["typingPaint"])
+                self.assertFalse(live["typingVisualEffects"])
+                gate = profile.with_suffix(".xml.writing")
+                gate.mkdir()
+                try:
+                    self.assertFalse(engine.call("settings", typingCodeSplash=True)["typingCodeSplash"])
+                    self.assertTrue(engine.storage_error)
+                    self.assertIn("<TypingCodeSplash>false</TypingCodeSplash>", profile.read_text())
+                finally:
+                    gate.rmdir()
+                self.assertTrue(engine.call("settings", typingCodeSplash=True)["typingCodeSplash"])
+
     def test_paint_defaults_off_and_persists_without_changing_training_options(self):
         with TemporaryDirectory() as root, patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=root):
             profile = Path(root) / "TouchTypingStudio-QA" / "progress.xml"

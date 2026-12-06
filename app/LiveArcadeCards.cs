@@ -25,6 +25,40 @@ namespace TouchTypingStudio
         private static readonly Brush ArcadeRetryFill = ReferenceGradient("#412230", "#2E1824", 115, "#FBE5EA", "#EDCED7");
         private static readonly Brush ArcadeRetryEdge = LivePalette.Paint("#A4667B", "#895267");
 
+        private static readonly Brush WarmPanel = ReferenceGradient("#35271E", "#21191A", 115, "#FFFDF7", "#F8EDD8");
+        private static readonly Brush WarmEdge = LivePalette.Paint("#826144", "#9B7755");
+        private static readonly Brush WarmAccent = LivePalette.Paint("#FFD291", "#754819");
+        private static readonly Brush WarmGoodInk = LivePalette.Paint("#9FE4BE", "#226640");
+        private static readonly Brush WarmRetryInk = LivePalette.Paint("#FFA7B8", "#8A2843");
+        private static readonly Brush WarmAction = LivePalette.Paint("#FFC880", "#8C531D");
+        private static readonly Brush WarmActionInk = LivePalette.Paint("#2B1B13", "#FFFFFF");
+        private static readonly Brush LilacPanel = ReferenceGradient("#332543", "#22192F", 115, "#FBF5FF", "#EFE6F6");
+        private static readonly Brush LilacEdge = LivePalette.Paint("#856EA1", "#88749D");
+        private static readonly Brush LilacAccent = LivePalette.Paint("#DDC1FF", "#674197");
+        private static readonly Brush PlumPanel = ReferenceGradient("#382331", "#251823", 115, "#FFF8FB", "#EDDCE5");
+        private static readonly Brush PlumEdge = LivePalette.Paint("#78536E", "#936981");
+        private static readonly Brush PlumAccent = LivePalette.Paint("#EDACCF", "#802B59");
+        private static readonly Brush PlumSelection = LivePalette.Paint("#533348", "#F4D6E4");
+        private static readonly Brush PlumAction = LivePalette.Paint("#E8A6CA", "#8A3E68");
+        private static readonly Brush PlumActionInk = LivePalette.Paint("#2E1625", "#FFFFFF");
+
+        private static void ModeCard(Button card, Brush fill, Brush edge)
+        {
+            if (SystemParameters.HighContrast) return;
+            card.Background = fill;
+            card.BorderBrush = edge;
+        }
+
+        private static Button PlumButton(string title, Action action, bool primary = false)
+        {
+            var button = ActionButton(title, action, primary);
+            if (SystemParameters.HighContrast) return button;
+            button.Background = primary ? PlumAction : PlumPanel;
+            button.BorderBrush = primary ? PlumAction : PlumEdge;
+            if (primary) button.Foreground = PlumActionInk;
+            return button;
+        }
+
         private static void SetArcadeCardTone(Button card, string band, bool reading, bool selected)
         {
             card.Background = SystemParameters.HighContrast ? SystemColors.WindowBrush :
@@ -60,11 +94,11 @@ namespace TouchTypingStudio
             return card;
         }
 
-        private static Border ArcadeCardPanel(UIElement body, Thickness? padding = null, double radius = 10)
+        private static Border ArcadeCardPanel(UIElement body, Thickness? padding = null, double radius = 10, Brush fill = null, Brush edge = null)
         {
             return new Border { Child = body, CornerRadius = new CornerRadius(radius),
-                Background = SystemParameters.HighContrast ? SystemColors.WindowBrush : ArcadePanelFill,
-                BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : ArcadePanelEdge,
+                Background = SystemParameters.HighContrast ? SystemColors.WindowBrush : fill ?? ArcadePanelFill,
+                BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : edge ?? ArcadePanelEdge,
                 BorderThickness = new Thickness(1), Padding = padding ?? new Thickness(16, 14, 16, 14),
                 SnapsToDevicePixels = true };
         }
@@ -72,11 +106,13 @@ namespace TouchTypingStudio
         private static Expander ArcadeSection(object header, UIElement content)
         {
             var expander = new Expander { Header = header, Content = content, Foreground = ReferenceText,
+                Background = SystemParameters.HighContrast ? SystemColors.WindowBrush : ArcadePanelFill,
+                BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : ArcadePanelEdge,
                 FontFamily = LiveUiFont.ForWeight(FontWeights.Medium), FontSize = 14 };
             var template = new ControlTemplate(typeof(Expander));
             var frame = new FrameworkElementFactory(typeof(Border));
-            frame.SetValue(Border.BackgroundProperty, SystemParameters.HighContrast ? SystemColors.WindowBrush : ArcadePanelFill);
-            frame.SetValue(Border.BorderBrushProperty, SystemParameters.HighContrast ? SystemColors.WindowTextBrush : ArcadePanelEdge);
+            frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            frame.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
             frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
             var stack = new FrameworkElementFactory(typeof(StackPanel));
@@ -134,9 +170,9 @@ namespace TouchTypingStudio
             return template;
         }
 
-        private static Border FilterGroup(UIElement choices)
+        private static Border FilterGroup(UIElement choices, Brush fill = null, Brush edge = null)
         {
-            var frame = ArcadeCardPanel(choices, new Thickness(3), 8);
+            var frame = ArcadeCardPanel(choices, new Thickness(3), 8, fill, edge);
             frame.HorizontalAlignment = HorizontalAlignment.Left;
             frame.VerticalAlignment = VerticalAlignment.Center;
             return frame;
@@ -151,7 +187,7 @@ namespace TouchTypingStudio
                 Background = SystemParameters.HighContrast ? SystemColors.ControlBrush : ArcadeInset,
                 BorderBrush = ReferenceEdge, BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 10, 0),
-                Child = ReferenceIcon(icon, large ? 29 : 19, color: color ?? ReferenceMuted)
+                Child = ReferenceIcon(icon, large ? 29 : 19, color: SystemParameters.HighContrast ? SystemColors.WindowTextBrush : color ?? ReferenceMuted)
             };
             DockPanel.SetDock(badge, Dock.Left);
             row.Children.Add(badge);
@@ -169,7 +205,7 @@ namespace TouchTypingStudio
             return footer;
         }
 
-        private static FrameworkElement ArcadeGesture(string gesture)
+        private static FrameworkElement ArcadeGesture(string gesture, Brush face = null)
         {
             var line = Stack(true);
             foreach (var key in ShortcutKeycap.Parse(gesture, null))
@@ -181,7 +217,7 @@ namespace TouchTypingStudio
                     sign.Margin = new Thickness(2, 0, 2, 0);
                     line.Children.Add(sign);
                 }
-                else line.Children.Add(new ShortcutLessonKey(key));
+                else line.Children.Add(new ShortcutLessonKey(key, face));
             }
             return new Viewbox { Child = line, StretchDirection = StretchDirection.DownOnly,
                 Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left,
@@ -190,33 +226,38 @@ namespace TouchTypingStudio
 
         private static string TypingCardIcon(string mode)
         {
-            if (mode == "Project" || mode.StartsWith("project:", StringComparison.Ordinal)) return "code";
+            if (IsCodeTypingMode(mode)) return "code";
             if (mode == "Digits" || mode == "TopRow" || mode == "WordsDigits" || mode == "Symbols") return "digits";
-            if (IsShortcutTypingMode(mode)) return "keys";
             if (mode == "Bilingual") return "language";
             return "learn";
         }
 
-        private static Grid ResponsiveColumns(FrameworkElement rail, FrameworkElement main, double breakpoint, double railWidth)
+        private static Grid ResponsiveColumns(FrameworkElement rail, FrameworkElement main, double breakpoint, double railWidth,
+            bool railOnLeft = true)
         {
             var grid = new Grid();
             var first = new ColumnDefinition();
+            var second = new ColumnDefinition();
             grid.ColumnDefinitions.Add(first);
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            grid.ColumnDefinitions.Add(second);
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             rail.VerticalAlignment = main.VerticalAlignment = railWidth > 0 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-            grid.Children.Add(rail);
-            grid.Children.Add(main);
+            grid.Children.Add(railOnLeft ? rail : main);
+            grid.Children.Add(railOnLeft ? main : rail);
             Action<bool> arrange = delegate(bool wide)
             {
                 var wideWidth = railWidth > 0 ? new GridLength(railWidth) : new GridLength(1, GridUnitType.Star);
-                first.Width = wide ? wideWidth : new GridLength(0);
+                first.Width = wide ? railOnLeft ? wideWidth : new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                second.Width = wide && !railOnLeft ? wideWidth : new GridLength(1, GridUnitType.Star);
+                Grid.SetColumn(rail, wide && !railOnLeft ? 1 : 0);
+                Grid.SetColumn(main, wide && railOnLeft ? 1 : 0);
                 Grid.SetColumnSpan(rail, wide ? 1 : 2);
-                Grid.SetColumn(main, wide ? 1 : 0);
                 Grid.SetColumnSpan(main, wide ? 1 : 2);
-                Grid.SetRow(main, wide ? 0 : 1);
-                rail.Margin = wide ? new Thickness(0, 0, 18, 0) : new Thickness(0, 0, 0, 15);
+                Grid.SetRow(rail, !wide && !railOnLeft ? 1 : 0);
+                Grid.SetRow(main, !wide && railOnLeft ? 1 : 0);
+                rail.Margin = wide ? railOnLeft ? new Thickness(0, 0, 18, 0) : new Thickness(18, 0, 0, 0) :
+                    railOnLeft ? new Thickness(0, 0, 0, 15) : new Thickness(0, 15, 0, 0);
             };
             arrange(false);
             grid.SizeChanged += delegate(object sender, SizeChangedEventArgs e)

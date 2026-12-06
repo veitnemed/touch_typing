@@ -19,6 +19,9 @@ internal static class PythonTypingMaterial
     private static string Measurements(Random r) =>
         $"readings = [{Values(r, 4)}]\naverage = sum(readings) / len(readings)\nprint(round(average, 1))";
 
+    private static string TotalPrices(Random r) =>
+        $"def total(prices):\n    result = 0\n    for price in prices:\n        result += price\n    return result\n\nprint(total([{Values(r, 4)}]))";
+
     private static string Ticket(Random r) =>
         $"zone = \"{Pick(r, Places)}\"\nprice = {Sample(r)}\nguests = {r.Next(2, 9)}\nprint(f\"{{zone.title()}}: {{price * guests}}\")";
 
@@ -87,7 +90,7 @@ internal static class PythonTypingMaterial
 
     private static readonly Func<Random, string>[][] Levels =
     [
-        [Measurements, Ticket, Stock, PathName, Calendar],
+        [TotalPrices, Measurements, Ticket, Stock, PathName, Calendar],
         [NormalizeNames, IndexByName, MovingPairs, ReadNumber, JsonRecord, CsvTable, LogSummary],
         [Triples, ConfigFile, EntryPoint, ArgumentParser, CommandMenu, TestsForRanges, TestsForIndex, TestsForSerialization, TestsForGenerators]
     ];

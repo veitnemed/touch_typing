@@ -217,13 +217,15 @@ internal static class TypingReviewLedger
             }).ToArray();
     }
 
-    internal static object HistoricalResult(StudioProfile p, string id, bool windows)
+    internal static object HistoricalResult(StudioProfile p, string id, bool windows, bool allowLegacyCommandReview)
     {
         var row = !string.IsNullOrEmpty(id) ? p.Results.LastOrDefault(t => HistoryId(t) == id) : null;
         if (row == null) throw new ArgumentException("Эта попытка не найдена в истории занятий.");
         bool isReview = row.Activity == "TypingMistakeReview";
         var ticket = Find(p, isReview ? row.ReviewOf : id);
-        var next = isReview ? NextRound(p, row.ReviewOf) : null;
+        var sourceMode = isReview ? SourceMode(p, ticket) : row.Task;
+        bool canTrain = allowLegacyCommandReview || !MixedTypingRun.IsRetiredCommandMode(sourceMode);
+        var next = isReview && canTrain ? NextRound(p, row.ReviewOf) : null;
         string evidence = isReview ? ticket?.Mistakes : row.ErrorEvidence ?? ticket?.Weights;
         var counts = string.IsNullOrEmpty(evidence) ? Array.Empty<ReviewMiss>() : TypingReviewPlan.Load<ReviewMiss[]>(evidence);
         var latency = new TypingLatency();
@@ -235,7 +237,7 @@ internal static class TypingReviewLedger
         double? textRate = textCount.HasValue && (textCount > 0 || !mightIncludeCommands)
             ? row.Seconds > 0 ? 60d * textCount.Value / row.Seconds : 0
             : null;
-        return new { state = new { title = row.Lesson, mode = row.Task, sourceMode = isReview ? SourceMode(p, ticket) : row.Task,
+        return new { state = new { title = row.Lesson, mode = row.Task, sourceMode,
             count = row.Count, errors = row.Errors, seconds = (int)row.Seconds,
             isExam, examPassed = isExam && row.Qualified, row.ExamFailed, row.ExamHintsUsed, requiredAccuracy = exam?.RequiredAccuracy ?? 0,
             progressDone = row.Count, progressTotal = isExam && row.Completed ? (int?)row.Count : null,
@@ -243,13 +245,13 @@ internal static class TypingReviewLedger
             textCpm = textRate is double rate ? Math.Round(rate) : (double?)null,
             textWpm = textRate is double speed ? Math.Round(speed / 5) : (double?)null,
             hasCommands = textCount.HasValue ? textCount < row.Count : mightIncludeCommands,
-            reviewRequiresCapture = !isReview && ticket is { Completed: false, SystemCapture: true },
+            reviewRequiresCapture = canTrain && !isReview && ticket is { Completed: false, SystemCapture: true },
             errorBars = ErrorBars(counts, row.Errors, windows),
             confusions = TypingConfusions.Display(TypingConfusions.Read(row.ConfusionEvidence)),
             keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
             reviewStage = isReview ? Stage(row.ReviewOf) : 0, reviewTotalStages = isReview ? 3 : 0,
             nextReviewId = next?.SourceId, nextReviewCaption = next == null ? null : FocusCaption(next), nextReviewLength = next == null ? (int?)null : PlannedLength(next), nextReviewRequiresCapture = next?.SystemCapture,
-            reviewAvailable = !isReview && !isExam && ticket is { Completed: false }, finished = row.Completed || row.ExamFailed,
+            reviewAvailable = canTrain && !isReview && !isExam && ticket is { Completed: false }, finished = row.Completed || row.ExamFailed,
             topMistakes = counts.GroupBy(m => new TypingAtom(m.Kind, m.Value, m.Layout).LabelFor(windows)).Select(g => new { key = g.Key, count = g.Sum(m => m.Count) })
                 .OrderByDescending(m => m.count).ThenBy(m => m.key, StringComparer.Ordinal).ToArray() }, series = Array.Empty<object>() };
     }
