@@ -177,7 +177,11 @@ internal static partial class LiveUiSmoke
                 FollowCorrectionRibbon(0, checkpoint, modernTotal);
                 if (checkSharedColor) CheckReviewCursorAndRail("review-wpf-synced-progress", 0x8DD9E0);
                 Send(Character(Name("TypingTape")[0] == '1' ? '2' : '1'));
-                if (checkSharedColor) CheckReviewCursorAndRail("review-wpf-synced-recovery", 0xFF91CE);
+                if (checkSharedColor)
+                {
+                    Until(delegate { return Visible("TypingRecoveryCountdown"); }, "the wrong key reaches the corrective countdown");
+                    CheckReviewCursorAndRail("review-wpf-synced-recovery", 0xFF91CE);
+                }
                 WaitForTypingRecovery();
                 FollowCorrectionRibbon(checkpoint, modernTotal, modernTotal);
                 Until(delegate { return Visible("PracticeResult") && Visible("TypingNextReview"); }, "correction completion offers the next round");

@@ -251,7 +251,7 @@ jobs:
           }
           if (Test-Path ./app/docs/releases/v2.5.0.md) {
             & ./app/windows/Test-Live-UI.ps1 -Application $app -LiveCoachHint -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/learning"
-            & ./app/windows/Test-TypingReview.ps1 -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/mistake-review"
+            & (Join-Path $driverRoot 'Test-TypingReview.ps1') -Application $app -OutputDirectory "$env:RUNNER_TEMP/ordinary-launch/mistake-review"
           }
           if (Test-Path ./app/docs/releases/v2.6.1.md) {
             $workbenchDriver = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $driverRoot } else { './app/windows' }
