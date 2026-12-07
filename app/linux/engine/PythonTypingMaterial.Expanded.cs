@@ -584,7 +584,7 @@ internal static partial class PythonTypingMaterial
             "from matplotlib import rcParamsDefault\n\nfor option in sorted(rcParamsDefault):\n    print(rcParamsDefault and option)\n    break",
             "from matplotlib import rcdefaults\nfrom matplotlib import rcParams\n\nrcdefaults()\nfor name in sorted(rcParams):\n    print(name)\n    break",
             "from matplotlib import colormaps\n\nassert bool(tuple(colormaps))\nprint(next(iter(colormaps)))",
-            "from matplotlib import cycler\n\nprint(callable(cycler))",
+            "from matplotlib import colormaps\n\nfor name in reversed(tuple(colormaps)):\n    if name:\n        print(name)\n        break",
             "from matplotlib import MatplotlibDeprecationWarning\n\ntry:\n    raise MatplotlibDeprecationWarning()\nexcept Warning as notice:\n    print(type(notice))",
             "from matplotlib import interactive\n\nif bool():\n    interactive(True)\nelse:\n    interactive(False)"
         ],

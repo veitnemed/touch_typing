@@ -412,7 +412,9 @@ class CodePractice(unittest.TestCase):
                                             for tree in trees))
                         self.assertLessEqual(set(punctuation), set(combined))
                     shapes = [ast.dump(StripValues().visit(tree)) for tree in trees]
-                    self.assertEqual(len(set(shapes[:6])), 6, "The first six fresh starts should use different programs.")
+                    distinct_starts = 16 if library == "matplotlib" and level == 0 else 6
+                    self.assertEqual(len(set(shapes[:distinct_starts])), distinct_starts,
+                                     "Fresh starts must rotate through distinct programs before repeating.")
                     minimum = 13 if mode == "CodeMixed" or library != "python" else 20
                     self.assertGreaterEqual(len(set(shapes)), minimum)
                     initial_views = {"\n".join(code.splitlines()[:4]) for code in texts}
