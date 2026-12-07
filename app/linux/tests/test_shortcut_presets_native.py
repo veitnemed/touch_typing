@@ -6,13 +6,14 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from app_update import newer, package_version
 from test_shortcut_catalog_native import ShortcutCatalogWindow, button_named
-from test_typing_cycles_native import out
 
 
 class PresetsWindow(ShortcutCatalogWindow):
     def exercise(self):
         self.focus_window()
+        updated_theme = not newer("2.8.0", package_version())
         yield from self.chord("Alt+6")
         assert self.mode == "shortcut-presets" and self.navigation["shortcuts"].has_css_class("active")
         assert len(self.preset_cards) == 8 and all(start.get_sensitive() for start, _ in self.preset_cards.values())
@@ -20,12 +21,32 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert all(start.get_label() == "Начать" and edit.get_label() == "⚙"
                    for start, edit in self.preset_cards.values())
         assert editing.get_parent().has_css_class("shortcut-set-card")
+        if updated_theme:
+            assert button_named(self.page, "Экзамен", Gtk.CheckButton) is None
+            icons = {name: start.get_parent().get_first_child().get_first_child().get_center_widget()
+                     for name, (start, _) in self.preset_cards.items()}
+            assert len({icon.name for icon in icons.values()}) == len(icons)
+            assert icons["browser"].name == "browser-tab" and icons["desktop"].name == "desktop-window"
+            icon_colors = {icon.get_style_context().get_color().to_string() for icon in icons.values()}
+            assert len(icon_colors) == 1, icon_colors
         yield from self.landmark("01-shortcut-presets")
         yield from self.activate_button(self.preset_cards["editing"][1])
         assert self.preset_items == {"edit-copy": 1, "edit-paste": 1, "edit-cut": 1, "edit-undo": 1}
         cut = self.preset_members.get_first_child().get_next_sibling()
         paste = cut.get_next_sibling()
-        paste.get_last_child().get_prev_sibling().set_value(5)
+        frequency = paste.get_last_child().get_prev_sibling()
+        if updated_theme:
+            assert frequency.has_css_class("preset-frequency")
+            assert frequency.get_alignment() == .5 and frequency.get_width_chars() == 2
+            assert frequency.grab_focus()
+            yield from self.chord("Up")
+            assert frequency.get_value() == 2 and self.preset_items["edit-paste"] == 2
+            yield from self.chord("Down")
+            assert frequency.get_value() == 1
+            for label in ("Сохранить набор", "Записать с клавиатуры"):
+                ink = button_named(self.page, label).get_style_context().get_color()
+                assert ink.red > ink.green, ink.to_string()
+        frequency.set_value(5)
         yield from self.activate_button(cut.get_last_child())
         assert self.preset_items == {"edit-copy": 1, "edit-paste": 5, "edit-undo": 1}
         yield from self.landmark("02-edit-shortcut-preset")
@@ -33,7 +54,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert self.mode == "shortcut-presets"
         expected_length = 60
         yield from self.activate_button(self.preset_cards["editing"][0])
-        assert self.state["limit"] == expected_length
+        assert self.state["limit"] == expected_length and not self.state["examMode"]
         seen = Counter()
         for _ in range(self.state["limit"]):
             assert self.state["preset"] == "editing"

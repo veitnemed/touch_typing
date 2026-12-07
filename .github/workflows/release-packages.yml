@@ -130,6 +130,7 @@ jobs:
             if [[ -f app/docs/releases/v2.7.7.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.6-linux-x64.tar.gz); fi
             if [[ -f app/docs/releases/v2.7.8.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.7-linux-x64.tar.gz); fi
             if [[ -f app/docs/releases/v2.7.9.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.8-linux-x64.tar.gz); fi
+            if [[ -f app/docs/releases/v2.8.0.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.9-linux-x64.tar.gz); fi
             dotnet run --no-build --project app/linux/tests/AppUpdateTests.csproj -c Release -- \
               --verify-package "app/packages/touch-typing-v$version-linux-x64.tar.gz" "$version" "${baseline_archives[@]}"
             NABIRASHKA_UPDATE_OFFLINE=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest -v test_app_update_gtk
@@ -246,6 +247,9 @@ jobs:
             }
             if (Test-Path ./app/docs/releases/v2.7.9.md) {
               $baselines += 'app/packages/touch-typing-v2.7.8-windows-x64.zip'
+            }
+            if (Test-Path ./app/docs/releases/v2.8.0.md) {
+              $baselines += 'app/packages/touch-typing-v2.7.9-windows-x64.zip'
             }
             dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-windows-x64.zip" $version @baselines
             if ($LASTEXITCODE -ne 0) { throw 'Offline Windows update and relaunch test failed' }

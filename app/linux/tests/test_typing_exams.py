@@ -1,5 +1,6 @@
 """Both desktop clients use this exam catalog, input path and durable report."""
 import os
+import re
 import string
 import unittest
 from pathlib import Path
@@ -72,18 +73,48 @@ class TypingExams(unittest.TestCase):
                             supported.update(cap[k] for k in (lang, lang + "Shift") if len(cap[k]) == 1)
                     self.assertLessEqual(set(sample), supported)
                     if exam["stage"] == 1:
+                        self.assertEqual(exam["title"], "Короткие слова")
                         self.assertEqual(set(sample), set(alphabets[exam["language"]] + " "))
+                        words = sample.split(" ")
+                        self.assertTrue(all(2 <= len(word) <= 5 for word in words))
+                        self.assertEqual(len(words), len(set(words)))
+                        self.assertLessEqual(len(sample), 605)
                     if exam["stage"] == 2:
                         self.assertTrue(any(c.isupper() for c in sample))
                         self.assertTrue(all(c.isalpha() or c == " " for c in sample))
                     if exam["stage"] >= 3:
                         self.assertTrue(any(c in string.punctuation for c in sample))
+                    if exam["stage"] == 3:
+                        self.assertFalse(any(c.isdigit() for c in sample))
                     if exam["stage"] >= 4:
                         self.assertTrue(any(c.isdigit() for c in sample))
+                    if exam["stage"] == 4:
+                        self.assertRegex(sample, r"\b[0-9]{2}[:][0-9]{2}\b")
+                        self.assertRegex(sample, r"\b[0-9]{2}[./][0-9]{2}\b")
+                    if exam["stage"] == 5:
+                        self.assertIn("№" if exam["language"] == "RU" else "#", sample)
+                        self.assertGreaterEqual(len(set(sample) & set("%+*-=/()[]{}<>_&@")), 6)
                 end = self.type_rest(state)
                 self.assertTrue(end["examPassed"])
                 self.assertEqual((end["progressDone"], end["errors"]), (len(sample), 0))
         self.assertTrue(all(exam["attempts"] == 1 and exam["passed"] for exam in self.exams().values()))
+
+    def test_new_attempts_change_word_selection_and_exam_situations(self):
+        for exam in self.library["typing"]["exams"]:
+            language = exam["language"]
+            with self.subTest(exam=exam["id"]):
+                samples = [self.engine.call("typing-start", mode=exam["id"], seed=seed, layout=language)["after"]
+                           for seed in range(10)]
+                vocabulary = {frozenset(re.findall(r"[^\W\d_]+", text.lower())) for text in samples}
+                # Shuffling the same words, or changing the figures inside the same exercises, is insufficient.
+                self.assertEqual(len(vocabulary), len(samples))
+                if exam["stage"] == 1:
+                    letter_set = set(samples[0])
+                    for text in samples:
+                        words = text.split(" ")
+                        self.assertEqual(set(text), letter_set)
+                        self.assertTrue(all(2 <= len(word) <= 5 and word.islower() for word in words))
+                        self.assertEqual(len(words), len(set(words)))
 
     def test_error_allowance_next_error_locks_and_history_survive_restart(self):
         mode = "exam:en-letters"

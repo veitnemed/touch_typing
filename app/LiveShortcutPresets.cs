@@ -61,14 +61,9 @@ namespace TouchTypingStudio
                 return root;
             }
             var presets = response.Items("presets").ToArray();
-            var control = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            shortcutExamToggle = PracticeExamOption("ShortcutPresetExamMode");
-            DockPanel.SetDock(shortcutExamToggle, Dock.Right);
-            control.Children.Add(shortcutExamToggle);
             var heading = ReferenceLabel("Готовые тренировки", 20, ReferenceText, true);
-            heading.VerticalAlignment = VerticalAlignment.Center;
-            control.Children.Add(heading);
-            root.Children.Add(control);
+            heading.Margin = new Thickness(0, 0, 0, 10);
+            root.Children.Add(heading);
             root.Children.Add(ShortcutPresetGrid(presets.Where(preset => preset.B("builtin"))));
             var personal = presets.Where(preset => !preset.B("builtin")).ToArray();
             if (personal.Length > 0)
@@ -88,9 +83,9 @@ namespace TouchTypingStudio
                 case "editing": return "document";
                 case "vscode": return "code-practice";
                 case "browser": return "browser-tabs";
-                case "desktop": return "home";
+                case "desktop": return "window-stack";
                 case "terminal": return "terminal";
-                case "taskbar": return "windows";
+                case "taskbar": return "taskbar";
                 case "navigation": return "direction";
                 case "digits": return "number-row";
                 default: return "keys";
@@ -109,8 +104,12 @@ namespace TouchTypingStudio
                 string id = preset.S("id"), title = preset.S("title");
                 var contents = Stack();
                 var edit = PlumButton("Настроить", delegate { OpenShortcutPreset(preset); });
+                edit.Content = ReferenceIcon("gear", 17, color: SystemParameters.HighContrast ? SystemColors.ControlTextBrush : PlumAccent);
+                edit.Width = 32;
+                edit.Padding = new Thickness(0);
                 edit.Margin = new Thickness(8, 0, 0, 0);
-                edit.VerticalAlignment = VerticalAlignment.Top;
+                edit.VerticalAlignment = VerticalAlignment.Center;
+                edit.ToolTip = "Настроить набор";
                 AutomationProperties.SetName(edit, "Настроить набор «" + title + "»");
                 AutomationProperties.SetAutomationId(edit, "ShortcutPresetEdit-" + id);
                 if (id == shortcutPresetFocus)
@@ -122,10 +121,10 @@ namespace TouchTypingStudio
                         shortcutPresetFocus = "";
                     };
                 }
-                var heading = new DockPanel();
+                var heading = new DockPanel { Height = 44 };
                 DockPanel.SetDock(edit, Dock.Right);
                 heading.Children.Add(edit);
-                heading.Children.Add(ArcadeCardHeader(title, ShortcutPresetIcon(id), PlumAccent));
+                heading.Children.Add(ArcadeCardHeader(title, ShortcutPresetIcon(id), PlumAccent, trimTitle: true));
                 contents.Children.Add(heading);
 
                 var sample = preset.Items("items").Where(item => item.B("available"))
@@ -141,7 +140,7 @@ namespace TouchTypingStudio
                 contents.Children.Add(preview);
                 contents.Children.Add(ShortcutPresetRecord(preset));
 
-                var start = PlumButton("Начать", delegate { StartShortcutPreset(id, examMode: shortcutExamToggle.IsChecked == true); }, true);
+                var start = PlumButton("Начать", delegate { StartShortcutPreset(id); }, true);
                 start.HorizontalAlignment = HorizontalAlignment.Stretch;
                 start.Margin = new Thickness(0, 7, 0, 0);
                 start.IsEnabled = preset.I("count") > 0;
@@ -228,6 +227,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(search, "ShortcutPresetSearch");
             tools.Children.Add(LibraryField("Найти сочетание", search));
             var available = Select("Подходящие сочетания", new Option[0], "", double.NaN);
+            ApplyShortcutPickerStyle(available);
             available.HorizontalAlignment = HorizontalAlignment.Stretch;
             AutomationProperties.SetAutomationId(available, "ShortcutPresetAvailable");
             tools.Children.Add(LibraryField("Подходящие сочетания", available));
@@ -345,7 +345,7 @@ namespace TouchTypingStudio
             columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 260 });
             var left = ArcadeCardPanel(listCard, fill: PlumPanel, edge: PlumEdge);
             var right = ArcadeCardPanel(tools, fill: PlumPanel, edge: PlumEdge);
-            right.VerticalAlignment = VerticalAlignment.Top;
+            left.VerticalAlignment = right.VerticalAlignment = VerticalAlignment.Top;
             columns.Children.Add(left);
             Grid.SetColumn(right, 2);
             columns.Children.Add(right);
@@ -475,14 +475,7 @@ namespace TouchTypingStudio
             delete.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(delete, Dock.Right);
             row.Children.Add(delete);
-            var frequency = Select("Частота для «" + title + "»", Enumerable.Range(1, 5)
-                .Select(weight => new Option(weight.ToString(), weight.ToString())).ToArray(), item.Weight.ToString(), 64);
-            AutomationProperties.SetAutomationId(frequency, "ShortcutPresetWeight-" + item.Id);
-            frequency.SelectionChanged += delegate
-            {
-                if (frequency.SelectedIndex >= 0) item.Weight = frequency.SelectedIndex + 1;
-            };
-            frequency.VerticalAlignment = VerticalAlignment.Center;
+            var frequency = ShortcutPresetFrequency(item, title);
             DockPanel.SetDock(frequency, Dock.Right);
             row.Children.Add(frequency);
             var labels = Stack();
@@ -492,9 +485,50 @@ namespace TouchTypingStudio
             labels.Children.Add(name);
             string keys = DisplayLabGesture(skill.S("keys"));
             string detail = enabled ? keys : keys + (keys.Length == 0 ? "" : "  ·  ") + "Сейчас недоступно";
-            if (detail.Length > 0) labels.Children.Add(LibraryNote(detail));
+            if (detail.Length > 0 && detail != title) labels.Children.Add(LibraryNote(detail));
             row.Children.Add(labels);
             return row;
+        }
+
+        private static FrameworkElement ShortcutPresetFrequency(ShortcutPresetItem item, string title)
+        {
+            var stepper = new UniformGrid { Rows = 1, Columns = 3, Width = 90, Margin = new Thickness(0, 0, 8, 0) };
+            var value = ReferenceLabel("", 14, ReferenceText, true);
+            value.TextAlignment = TextAlignment.Center;
+            value.VerticalAlignment = VerticalAlignment.Center;
+            value.ToolTip = "Частота для «" + title + "»";
+            AutomationProperties.SetAutomationId(value, "ShortcutPresetWeight-" + item.Id);
+
+            var decrease = PlumButton("−", null);
+            var increase = PlumButton("+", null);
+            foreach (var button in new[] { decrease, increase })
+            {
+                button.MinHeight = 32;
+                button.Padding = new Thickness(0);
+                button.Margin = new Thickness(0);
+                button.FontSize = 17;
+            }
+            AutomationProperties.SetName(decrease, "Уменьшить частоту для «" + title + "»");
+            AutomationProperties.SetName(increase, "Увеличить частоту для «" + title + "»");
+            AutomationProperties.SetAutomationId(decrease, "ShortcutPresetDecrease-" + item.Id);
+            AutomationProperties.SetAutomationId(increase, "ShortcutPresetIncrease-" + item.Id);
+            stepper.Children.Add(decrease);
+            stepper.Children.Add(value);
+            stepper.Children.Add(increase);
+
+            Action update = delegate
+            {
+                value.Text = item.Weight.ToString();
+                decrease.IsEnabled = item.Weight > 1;
+                increase.IsEnabled = item.Weight < 5;
+            };
+            decrease.Click += delegate { item.Weight--; update(); };
+            increase.Click += delegate { item.Weight++; update(); };
+            update();
+
+            var field = ArcadeCardPanel(stepper, new Thickness(1), 8, ShortcutPresetFill, PlumEdge);
+            field.VerticalAlignment = VerticalAlignment.Center;
+            return field;
         }
 
         private void SaveShortcutPreset(string command, params object[] fields)
@@ -511,13 +545,12 @@ namespace TouchTypingStudio
             ShowPage(HotkeysPage);
         }
 
-        private void StartShortcutPreset(string id, bool examMode = false)
+        private void StartShortcutPreset(string id)
         {
             if ((active && practicePause == null) || !EnsureMenuEngine()) return;
-            var answer = Request("shortcut-start", "preset", id, "fixedLength", true, "examMode", examMode);
+            var answer = Request("shortcut-start", "preset", id, "fixedLength", true);
             if (!answer.Exists) return;
             lastShortcutPreset = id;
-            lastShortcutExam = examMode;
             page = HotkeysPage;
             practiceCatalog = HotkeysPage;
             StartSession(answer);

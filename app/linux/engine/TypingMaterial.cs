@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Linq;
 
 namespace TouchTypingStudio;
@@ -8,67 +7,7 @@ internal static class TypingMaterial
 {
     private static string Pick(Random r, params string[] choices) => choices[r.Next(choices.Length)];
 
-    internal static string Exam(Random r, int stage, string lang)
-    {
-        bool ru = lang == "RU";
-        var scene = TypingPassageTheme.Any(r);
-        var name = TypingPassageTheme.Name(r, ru);
-        switch (stage)
-        {
-            case 1:
-                string alphabet = ru ? "абвгдеёжзийклмнопрстуфхцчшщъыьэюя" : "abcdefghijklmnopqrstuvwxyz";
-                var letters = (alphabet + alphabet + alphabet).ToCharArray();
-                r.Shuffle(letters);
-                return string.Join(" ", letters.Chunk(3).Select(chars => new string(chars)));
-            case 2:
-                var topics = TypingPassageTheme.All.ToArray();
-                r.Shuffle(topics);
-                return string.Join(" ", topics.Take(4).Select((topic, i) => {
-                    var a = topic.Instructions(r);
-                    string person = TypingPassageTheme.Name(r, ru);
-                    return i switch {
-                        0 => person + (ru ? " предлагает " + a[2] : " offers to " + a[1]),
-                        1 => person + (ru ? " поможет " + a[2] : " can help to " + a[1]),
-                        2 => person + (ru ? " успеет " + a[2] : " has time to " + a[1]),
-                        _ => person + (ru ? " хочет " + a[2] : " wants to " + a[1])
-                    };
-                }));
-            case 3:
-                var action = scene.Instructions(r);
-                string when = action[ru ? 3 : 4], what = action[ru ? 0 : 1];
-                return r.Next(3) switch {
-                    0 => ru ? $"Успеем до встречи? {name} отвечает: \"Да, конечно!\" Тогда {what} {when}." :
-                        $"Will we finish in time? {name} says, \"Yes, there's time!\" Please {what} {when}.",
-                    1 => ru ? $"{name}, вот что меня попросили передать: \"{TypingPassageTheme.Capital(what)} {when}!\" Поможешь?" :
-                        $"{name}, here's the message: \"Please {what} {when}!\" Can you help?",
-                    _ => ru ? $"О чём мы договорились? {name} напишет: \"{TypingPassageTheme.Capital(what)}, пожалуйста!\" Жду ответа." :
-                        $"What's the plan? {name} will write, \"Please {what}!\" I'll wait for a reply."
-                };
-            case 4:
-                string date = TypingPassageTheme.Date(r), clock = TypingPassageTheme.Clock(r);
-                int platform = r.Next(1, 20), reservation = r.Next(101, 999), room = r.Next(10, 120);
-                return r.Next(3) switch {
-                    0 => ru ? $"{name}, бронь {reservation} на {date} подтверждена. Встреча у платформы {platform} в {clock}, затем в зал {room}." :
-                        $"{name}, booking {reservation} for {date.Replace('.', '/')} is confirmed. Meet at platform {platform} at {clock}, then go to room {room}.",
-                    1 => ru ? $"В накладной {reservation} указано {room} мест. Партию заберут {date} в {clock} со склада {platform}." :
-                        $"Invoice {reservation} lists {room} packages. Collect them on {date.Replace('.', '/')} at {clock} from depot {platform}.",
-                    _ => ru ? $"На {date} в группе {room} записано {platform} человек. Начало в {clock}. Код для входа: {reservation}." :
-                        $"Group {room} has {platform} guests on {date.Replace('.', '/')}. Start at {clock}. Use entry code {reservation}."
-                };
-            case 5:
-                int units = r.Next(3, 15), price = r.Next(4, 28), discount = r.Next(1, 10) * 5;
-                string id = r.Next(120, 900).ToString(CultureInfo.InvariantCulture);
-                if (r.Next(2) == 0)
-                    return ru ? $"Открой запись №{id}: {scene.Topic(true)}. Заполни поле (итог) = {units}*{price}. В графе (резерв) укажи +{discount}%." :
-                        $"Open [{scene.Folder}_{id}]. Set total = {units}*{price} and add +{discount}% for reserve. Send the form to desk@example.test.";
-                return ru ? $"Заказ №{id} ({scene.Topic(true)}): {units}*{price}={units * price}. Скидка {discount}%. Метка: {Pick(r, "заказ", "чек", "счёт")}_{id}." :
-                    $"Order #{id} ({scene.Topic(false)}): {units}*{price}=\u0024{units * price}. Save {discount}%. Send [{scene.Folder}_{id}] to {Pick(r, "team", "desk", "accounts")}@example.test.";
-            default:
-                return Note(r, lang);
-        }
-    }
-
-    private static string Note(Random r, string lang)
+    internal static string ExamNote(Random r, string lang)
     {
         var scene = TypingPassageTheme.Any(r);
         var action = scene.Instructions(r);

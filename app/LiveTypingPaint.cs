@@ -57,9 +57,9 @@ namespace TouchTypingStudio
 
         private void WorkoutPaintLayoutUpdated(object sender, EventArgs args) { RefreshTypingPaint(); }
 
-        private Button BuildTypingPaintControl()
+        private Button BuildTypingPaintControl(bool shortcut = false)
         {
-            var button = TypingControl("Краска", "◒", ToggleTypingPaint, PracticeWhite);
+            var button = shortcut ? PlumButton("Краска", ToggleTypingPaint) : TypingControl("Краска", "◒", ToggleTypingPaint, PracticeWhite);
             AutomationProperties.SetAutomationId(button, "TypingPaintToggle");
             button.ToolTip = "Фоновая краска по нажатию";
             return button;

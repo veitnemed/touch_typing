@@ -75,9 +75,10 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(kindSelect, "ShortcutSelectionMode");
             levelSelect = Select("Сложность", new[] { "Авто", "Базовый", "Средний", "Продвинутый" }, selectedLiveLevel, 135);
             measureSelect = Select("Длина серии", new[] { "10 заданий", "20 заданий", "40 заданий" }, selectedMeasure, 125);
+            foreach (var picker in new[] { groupSelect, taskSelect, kindSelect, levelSelect, measureSelect })
+                ApplyShortcutPickerStyle(picker);
             var controls = new WrapPanel();
 
-            shortcutExamToggle = PracticeExamOption("ShortcutExamMode");
             beginControl = PlumButton("Начать серию · F5", StartLive, true);
             AutomationProperties.SetAutomationId(beginControl, "ShortcutStart");
 
@@ -102,8 +103,6 @@ namespace TouchTypingStudio
             });
             technique.VerticalAlignment = VerticalAlignment.Bottom;
             fields.Children.Add(technique);
-            shortcutExamToggle.VerticalAlignment = VerticalAlignment.Bottom;
-            fields.Children.Add(shortcutExamToggle);
 
             var head = new DockPanel();
             var hidden = new CheckBox { Content = "Показывать скрытые", IsChecked = showHiddenShortcuts,
@@ -250,7 +249,7 @@ namespace TouchTypingStudio
             {
                 selectedSkill = id;
                 StartShortcutSeries(new[] { skill }, Math.Max(0, levelSelect.SelectedIndex - 1), levelSelect.SelectedIndex == 0,
-                    false, new[] { 10, 20, 40 }[Math.Max(0, measureSelect.SelectedIndex)], shortcutExamToggle.IsChecked == true);
+                    false, new[] { 10, 20, 40 }[Math.Max(0, measureSelect.SelectedIndex)]);
             }, selected);
             ModeCard(launch, selected ? PlumSelection : PlumPanel, selected ? PlumAccent : PlumEdge);
             AutomationProperties.SetAutomationId(launch, "ShortcutTrain-" + id);

@@ -104,8 +104,8 @@ PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
 PYTHON_LEVEL_GUIDE = "Базовый — слова, : и ()   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
 SHORTCUT_PRESET_GLYPHS = {
-    "editing": "book", "vscode": "brackets", "browser": "chrome", "desktop": "windows",
-    "terminal": "terminal", "taskbar": "briefcase", "navigation": "route", "digits": "count",
+    "editing": "book", "vscode": "brackets", "browser": "browser-tab", "desktop": "desktop-window",
+    "terminal": "terminal-window", "taskbar": "briefcase", "navigation": "route", "digits": "count",
 }
 
 
@@ -922,6 +922,18 @@ class ReferenceGlyph(ReferenceCanvas):
             rgb(.99,.97,1)
             line((7,11),(19,24),(7,37))
             line((24,36),(42,36))
+        elif name == "browser-tab":
+            rounded(5, 8, 38, 32, 4); cr.stroke()
+            line((5, 19), (43, 19))
+            line((12, 14), (22, 14))
+        elif name == "desktop-window":
+            rounded(5, 7, 38, 27, 4); cr.stroke()
+            line((24, 34), (24, 41))
+            line((14, 41), (34, 41))
+        elif name == "terminal-window":
+            rounded(5, 8, 38, 32, 4); cr.stroke()
+            line((12, 17), (20, 24), (12, 31))
+            line((26, 31), (35, 31))
         elif name == "workday":
             rgb(.42,1,.51)
             cr.set_line_width(4)
@@ -2310,6 +2322,8 @@ class Studio(Gtk.Application):
             else:
                 self.shortcut_arcade = effects
             self.practice_pause_layer = box(Gtk.Orientation.VERTICAL, 0, "practice-pause-layer")
+            if page == "shortcuts":
+                self.practice_pause_layer.add_css_class("hotkey-theme")
             resume = self.toggle_typing_pause if page == "typing" else self.pause_live
             self.practice_resume = button("Продолжить", resume, "reference-primary")
             self.practice_restart = button("Начать сначала", self.restart_practice)
@@ -2482,11 +2496,9 @@ class Studio(Gtk.Application):
         self.preset_cards = {}
         heading = catalog_heading("Горячие клавиши", self.command_section_tabs("shortcut-presets"))
         self.page.append(heading)
-        self.shortcut_exam_toggle = self.exam_toggle()
-        options = add(row(10), self.shortcut_exam_toggle,
-                      button("＋ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet"))
-        options.set_halign(Gtk.Align.CENTER)
-        self.page.append(options)
+        new_preset = button("＋ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet")
+        new_preset.set_halign(Gtk.Align.CENTER)
+        self.page.append(new_preset)
         catalog = self.call("shortcut-presets") if self.ensure_menu_engine() else None
         if catalog is None:
             self.page.append(button("Загрузить наборы", lambda: self.navigate("shortcut-presets"), "reference-quiet"))
@@ -2667,7 +2679,16 @@ class Studio(Gtk.Application):
         capture.connect("notify::has-focus", lambda widget, *_: None if widget.has_focus() else self.end_preset_capture())
         sidebar = add(box(gap=8), text("Добавить команды", "journey-name"),
                       add(row(7), expand(capture), create), capture_note, self.preset_search, choice_scroll)
-        members = add(box(gap=8), add(row(8), expand(selected_heading), text("Частота", "journey-caption")),
+        frequency_heading = text("Частота", "journey-caption")
+        frequency_heading.set_xalign(.5)
+        frequency_column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        frequency_column.add_widget(frequency_heading)
+        remove_column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        remove_spacer = Gtk.Box()
+        remove_column.add_widget(remove_spacer)
+        member_heading = add(row(8), expand(selected_heading), frequency_heading, remove_spacer)
+        member_heading.set_margin_end(8)
+        members = add(box(gap=8), member_heading,
                       text("Чем выше частота от 1 до 5, тем чаще команда появится среди 60 заданий.",
                            "journey-caption", wrap=True), member_scroll)
         for panel in (members, sidebar):
@@ -2729,11 +2750,19 @@ class Studio(Gtk.Application):
                 skill = skills.get(item_id) or original.get(item_id) or {"title": item_id, "available": False}
                 spin = Gtk.SpinButton.new_with_range(1, 5, 1)
                 spin.set_numeric(True)
+                spin.set_alignment(.5)
+                spin.set_width_chars(2)
+                spin.set_max_width_chars(2)
+                spin.set_valign(Gtk.Align.CENTER)
+                spin.add_css_class("preset-frequency")
                 spin.set_value(weight)
                 spin.connect("value-changed", lambda value, i=item_id: self.preset_items.__setitem__(i, value.get_value_as_int()))
                 bind_name(spin, "Частота для «" + skill["title"] + "»")
-                remove = button("×", lambda i=item_id: remove_member(i), "reference-quiet")
+                frequency_column.add_widget(spin)
+                remove = button("×", lambda i=item_id: remove_member(i), "reference-quiet", "preset-member-remove")
+                remove.set_valign(Gtk.Align.CENTER)
                 bind_name(remove, "Убрать «" + skill["title"] + "» из набора")
+                remove_column.add_widget(remove)
                 self.preset_members.append(item_line(skill, spin, remove))
 
         self.preset_search.connect("changed", fill_choices)
@@ -2741,10 +2770,9 @@ class Studio(Gtk.Application):
         fill_choices()
         (self.preset_search if builtin else self.preset_title).grab_focus()
 
-    def start_shortcut_preset(self, preset, *, exam_mode=None):
-        exam_mode = self.shortcut_exam_toggle.get_active() if exam_mode is None else exam_mode
+    def start_shortcut_preset(self, preset):
         self.navigate("shortcuts")
-        if not self.begin_shortcut_run(preset=preset, fixedLength=True, examMode=exam_mode):
+        if not self.begin_shortcut_run(preset=preset, fixedLength=True):
             message = self.banner.get_label()
             self.navigate("shortcut-presets", manual=False)
             self.message(message)
@@ -2768,7 +2796,6 @@ class Studio(Gtk.Application):
         self.technique.set_tooltip_text("Выберите вариант, при котором кисть остаётся расслабленной.")
         self.technique.connect("notify::selected", lambda *_: self.change_technique())
         self.start_button = button("Начать · F5", self.toggle_shortcut, "primary")
-        self.shortcut_exam_toggle = self.exam_toggle()
         self.preparation = box(Gtk.Orientation.VERTICAL, 14, "hotkey-catalog")
         self.preparation.append(catalog_heading("Горячие клавиши", self.command_section_tabs("shortcuts"),
                                 button("＋ Добавить команду", lambda: self.navigate("editor", command_editor=""), "reference-quiet")))
@@ -2800,7 +2827,7 @@ class Studio(Gtk.Application):
                      self.command_keys, Gtk.Separator(), self.run_picker,
                      add(row(8), expand(add(box(gap=2), text("Сложность", "journey-caption"), self.tier_picker)),
                          add(box(gap=2), text("Объём", "journey-caption"), self.limit_picker)),
-                     self.command_details, self.shortcut_exam_toggle, self.start_button, self.command_edit)
+                     self.command_details, self.start_button, self.command_edit)
         config.set_valign(Gtk.Align.START)
         config.set_size_request(310, -1)
         self.preparation.append(add(row(14), expand(library), config))
@@ -3045,7 +3072,7 @@ class Studio(Gtk.Application):
         tier = self.tier_picker.get_selected()
         limit = [10, 20, 30][self.limit_picker.get_selected()]
         self.begin_shortcut_run(ids=ids, level=max(tier - 1, 0), auto=tier == 0,
-                                studied=choice == 2, limit=limit, examMode=self.shortcut_exam_toggle.get_active())
+                                studied=choice == 2, limit=limit)
 
     def begin_shortcut_run(self, **options):
         if not self.ensure_menu_engine() or not self.refresh():
@@ -5965,7 +5992,7 @@ class Studio(Gtk.Application):
             self.start_typing(replay=options)
             return
         if kind == "shortcuts" and self.shortcut_preset:
-            self.start_shortcut_preset(self.shortcut_preset, exam_mode=False)
+            self.start_shortcut_preset(self.shortcut_preset)
             return
         self.navigate(self.practice_page(kind))
         for widget, value in zip((self.run_picker, self.tier_picker, self.limit_picker), settings):

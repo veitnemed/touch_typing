@@ -8,6 +8,7 @@ import gi
 gi.require_version("Graphene", "1.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Graphene, Gtk
+from app_update import newer, package_version
 from test_preview2_native import QA, codes
 from test_typing_mixed_native import ptr, x, xt
 from touch_typing import inside_widget
@@ -155,10 +156,13 @@ class PracticeFocusWindow(QA):
         yield from self.chord("Esc")
         assert not self.workout
 
-    def chord_pause(self, exam):
+    def chord_pause(self, exam=False):
         self.navigate("shortcuts")
         self.set_group("edit-copy")
-        self.shortcut_exam_toggle.set_active(exam)
+        if newer("2.8.0", package_version()):
+            self.shortcut_exam_toggle.set_active(exam)
+        else:
+            assert not hasattr(self, "shortcut_exam_toggle")
         yield from self.chord("F5")
         yield from self.wait_for(lambda: self.workout == "shortcuts", "F5 did not start shortcuts")
         assert self.workout == "shortcuts" and bool(self.state["examMode"]) == exam
@@ -183,8 +187,9 @@ class PracticeFocusWindow(QA):
         try:
             yield from self.live_options()
             yield from self.typing_duration()
-            yield from self.chord_pause(exam=False)
-            yield from self.chord_pause(exam=True)
+            yield from self.chord_pause()
+            if newer("2.8.0", package_version()):
+                yield from self.chord_pause(exam=True)
         finally:
             x.XDestroyWindow(ptr, self.other)
             x.XSync(ptr, False)

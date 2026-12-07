@@ -1441,7 +1441,7 @@ internal static partial class LiveUiSmoke
         Check(Name("LiveExamLevel-0").Contains("Сдан"), "returning to level selection shows the earned result");
     }
 
-    private static void CheckOrdinaryTypingExam(bool hasTypingThemes)
+    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams)
     {
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
@@ -1464,9 +1464,11 @@ internal static partial class LiveUiSmoke
         if (hasTypingThemes)
         {
             RevealTypingCatalogItem("TypingExam-exam:ru-letters");
+            if (hasShortWordExams) Check(Name("TypingExam-exam:ru-letters").StartsWith("Короткие слова."), "first Russian exam is titled Short words");
             Invoke("TypingExam-exam:ru-letters");
             Until(delegate { return Visible("TypingCount"); }, "Russian exam starts inside Typing");
             ExpectTypingTheme("RU", exam: true);
+            if (hasShortWordExams) CheckShortWordTape("а-яё");
             Key("Esc");
             Until(delegate { return Visible("PracticePauseFinish"); }, "pause the Russian exam");
             Invoke("PracticePauseFinish");
@@ -1480,6 +1482,7 @@ internal static partial class LiveUiSmoke
         }
         if (hasUpdatedCatalogs) Invoke("TypingCatalog-EN");
         RevealTypingCatalogItem("TypingExam-exam:en-letters");
+        if (hasShortWordExams) Check(Name("TypingExam-exam:en-letters").StartsWith("Короткие слова."), "first English exam is titled Short words");
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
         IntPtr previous = GetKeyboardLayout(thread);
@@ -1489,6 +1492,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingExam-exam:en-letters");
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
             if (hasTypingThemes) ExpectTypingTheme("EN", exam: true);
+            if (hasShortWordExams) CheckShortWordTape("a-z");
             string initialClock = Name("PracticeClock");
             Wait(1200);
             Check((Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) &&
@@ -1533,6 +1537,15 @@ internal static partial class LiveUiSmoke
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
     }
 
+    private static void CheckShortWordTape(string alphabet)
+    {
+        string tape = Name("TypingTape");
+        // The automation name separates the current glyph from the remaining text.
+        string[] words = tape.Remove(1, 1).Split(' ');
+        Check(words.Length >= 8 && words.Take(8).All(word => Regex.IsMatch(word, "^[" + alphabet + "]{2,5}$")),
+            "the first exam renders words of two to five lowercase letters in its declared layout");
+    }
+
     private static void CheckTextPracticeOnly()
     {
         Until(delegate { return Exists("TypingRow-Bilingual") && Exists(hasCuratedPractice ? "TypingRow-BilingualDigits" : "TypingRow-WordsDigits"); },
@@ -1566,7 +1579,7 @@ internal static partial class LiveUiSmoke
         }
     }
 
-    private static void CheckHotkeyCatalog()
+    private static void CheckHotkeyCatalog(bool compactPresetControls)
     {
         Chord("Alt+2");
         Invoke("TypingCatalog-free");
@@ -1580,6 +1593,7 @@ internal static partial class LiveUiSmoke
             Check(!Exists("ShortcutRibbon") && Visible("ShortcutPresetNew"),
                 "Hotkeys opens its own presets without linking back to Typing");
         Invoke("ShortcutGroups");
+        if (compactPresetControls) Check(!Exists("ShortcutExamMode"), "command training has no exam option");
         var group = (SelectionPattern)Find("ShortcutGroup").GetCurrentPattern(SelectionPattern.Pattern);
         Check(group.Current.GetSelection()[0].Current.Name == "Все группы", "fresh catalog searches every group");
         var search = (ValuePattern)Find("ShortcutSearch").GetCurrentPattern(ValuePattern.Pattern);
@@ -1676,12 +1690,22 @@ internal static partial class LiveUiSmoke
         Check(Visible("ShortcutGroup") && Visible("ShortcutAdd"), "exercise result returns to Hotkeys");
     }
 
-    private static void CheckShortcutPresets(bool hasFocusRouting)
+    private static void CheckShortcutPresets(bool hasFocusRouting, bool compactPresetControls)
     {
         Chord("Alt+6");
         Until(delegate { return Visible("ShortcutPresetStart-editing") && Visible("ShortcutPresetNew"); },
             "ready preset cards are the Hotkeys landing page");
         Check(!Exists("ShortcutSearch"), "command library remains separate");
+        if (compactPresetControls)
+        {
+            Check(!Exists("ShortcutPresetExamMode"), "preset training has no exam option");
+            RevealTypingCatalogItem("ShortcutPresetStart-desktop");
+            var desktop = Find("ShortcutPresetStart-desktop").Current.BoundingRectangle;
+            var terminal = Find("ShortcutPresetStart-terminal").Current.BoundingRectangle;
+            Check(desktop.Right < terminal.Left && Math.Abs(desktop.Top - terminal.Top) <= 2,
+                "the longer desktop preset title keeps the Start button aligned with its neighbor");
+            RevealTypingCatalogItem("ShortcutPresetStart-editing");
+        }
         bool fixedLength = Exists("ShortcutPresetRecord-practice-editing");
         int sessionLength = fixedLength ? 60 : 16;
         string lessonTotal = "/" + sessionLength;
@@ -1770,7 +1794,21 @@ internal static partial class LiveUiSmoke
         Invoke("ShortcutPresetAddItem");
         search.SetValue("Вставить из буфера");
         Invoke("ShortcutPresetAddItem");
-        Select("ShortcutPresetWeight-edit-copy", 2);
+        if (compactPresetControls)
+        {
+            var lower = Find("ShortcutPresetDecrease-edit-copy").Current;
+            var higher = Find("ShortcutPresetIncrease-edit-copy").Current;
+            var digit = Find("ShortcutPresetWeight-edit-copy").Current.BoundingRectangle;
+            Check(!lower.IsEnabled && higher.IsEnabled && PresetFrequency("edit-copy") == 1,
+                "the frequency stepper starts at its lower bound");
+            Check(Math.Abs(lower.BoundingRectangle.Width - higher.BoundingRectangle.Width) <= 2 &&
+                Math.Abs(lower.BoundingRectangle.Right + higher.BoundingRectangle.Left - digit.Left - digit.Right) <= 4,
+                "the frequency value is centered between equally wide buttons");
+            ChangePresetFrequency("edit-copy", 5);
+            Check(!Find("ShortcutPresetIncrease-edit-copy").Current.IsEnabled && PresetFrequency("edit-copy") == 5,
+                "the frequency stepper stops at its upper bound");
+        }
+        ChangePresetFrequency("edit-copy", 3);
         Invoke("ShortcutPresetRemove-edit-paste");
         Check(!Exists("ShortcutPresetWeight-edit-paste"), "a removal applies to this preset");
         CaptureReferenceFrame("ordinary-wpf-shortcut-preset-editor");
@@ -1785,8 +1823,7 @@ internal static partial class LiveUiSmoke
         string personalId = personal.Current.AutomationId;
         ((InvokePattern)personal.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
         Until(delegate { return Visible("ShortcutPresetWeight-edit-copy"); }, "saved custom preset is reopened");
-        var weight = (SelectionPattern)Find("ShortcutPresetWeight-edit-copy").GetCurrentPattern(SelectionPattern.Pattern);
-        Check(weight.Current.GetSelection()[0].Current.Name == "3" && !Exists("ShortcutPresetWeight-edit-paste"),
+        Check(PresetFrequency("edit-copy") == 3 && !Exists("ShortcutPresetWeight-edit-paste"),
             "saved frequency and removal survive reopening");
         Invoke("ShortcutPresets");
         Check(Exists(personalId), "personal preset remains available");
@@ -1845,7 +1882,7 @@ internal static partial class LiveUiSmoke
         Key("Esc");
         Check(!Visible("ShortcutPresetCapture") && Exists("ShortcutPresetWeight-recorded/2"),
             "Escape ends recording without discarding the draft");
-        Select("ShortcutPresetWeight-recorded/1", 3);
+        ChangePresetFrequency("recorded/1", 4);
         Invoke("ShortcutPresetSave");
         Until(delegate { return Exists(personalId); }, "saving the recorded commands returns to the same preset");
         Invoke(personalId);
@@ -1856,9 +1893,28 @@ internal static partial class LiveUiSmoke
             "both recorded combinations survive reopening the saved preset");
         var recorded = saved.Single(button => button.Current.Name == "Убрать «RCtrl+U» из набора");
         string id = recorded.Current.AutomationId.Substring("ShortcutPresetRemove-".Length);
-        var weight = (SelectionPattern)Find("ShortcutPresetWeight-" + id).GetCurrentPattern(SelectionPattern.Pattern);
-        Check(weight.Current.GetSelection()[0].Current.Name == "4", "recorded commands retain their chosen frequency");
+        Check(PresetFrequency(id) == 4, "recorded commands retain their chosen frequency");
         Invoke("ShortcutPresets");
+    }
+
+    private static int PresetFrequency(string id)
+    {
+        var indicator = Find("ShortcutPresetWeight-" + id);
+        return int.Parse(Exists("ShortcutPresetIncrease-" + id) ? indicator.Current.Name :
+            ((SelectionPattern)indicator.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection()[0].Current.Name);
+    }
+
+    private static void ChangePresetFrequency(string id, int target)
+    {
+        if (!Exists("ShortcutPresetIncrease-" + id))
+        {
+            Select("ShortcutPresetWeight-" + id, target - 1);
+            return;
+        }
+        int current = PresetFrequency(id);
+        string action = current < target ? "ShortcutPresetIncrease-" : "ShortcutPresetDecrease-";
+        for (int click = 0; click < Math.Abs(target - current); click++) Invoke(action + id);
+        Check(PresetFrequency(id) == target, "stepper updates the displayed frequency");
     }
 
     private static void CheckOrdinaryHotkeyClose()
@@ -2091,6 +2147,7 @@ internal static partial class LiveUiSmoke
             hasUpdatedCatalogs = applicationVersion.CompareTo(new Version(2, 7, 4)) >= 0;
             hasCuratedPractice = applicationVersion.CompareTo(new Version(2, 7, 5)) >= 0;
             hasSharedWorkoutPaint = applicationVersion.CompareTo(new Version(2, 7, 8)) >= 0;
+            bool updatedPractice = applicationVersion.CompareTo(new Version(2, 8, 0)) >= 0;
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;
@@ -2193,12 +2250,12 @@ internal static partial class LiveUiSmoke
             Invoke("TypingChoose");
             CheckPersonalCircle(hasTrainingHistory);
             CheckOrdinaryLiveExam(hasFocusRouting);
-            CheckOrdinaryTypingExam(hasTypingThemes);
+            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice);
             if (hasTrainingHistory) CheckExamHistoryReplay(hasTypingThemes);
             CheckRecordedLoop();
-            CheckShortcutPresets(hasFocusRouting);
+            CheckShortcutPresets(hasFocusRouting, updatedPractice);
             if (hasTrainingHistory) CheckShortcutHistoryReplay();
-            CheckHotkeyCatalog();
+            CheckHotkeyCatalog(updatedPractice);
             CheckOrdinaryHotkeyClose();
             Console.WriteLine("PASS Windows exact EXE, no launch flags, clean profile -> course -> catalog -> fresh start -> typing.");
             return 0;

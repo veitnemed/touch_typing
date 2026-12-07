@@ -1,5 +1,6 @@
-"""Check actual GTK controls, physical answers, and failure/restart in non-Live exams."""
+"""Check the GTK practice entry points and timed typing exams with real keys."""
 
+import re
 import time
 
 from test_preview2_native import QA
@@ -20,15 +21,9 @@ class ExamWindow(NativeMixed):
             if self.workout == "typing":
                 assert self.state["errorPause"] is None
 
-    def exercise(self):
-        self.focus_window()
-        yield from self.os_layout("EN")
-        yield from self.chord("Alt+6")
-        assert self.mode == "shortcut-presets"
-        self.navigate("shortcuts")
-        self.set_group("edit-copy")
-        assert self.skill_id == "edit-copy"
-        yield from self.activate(self.shortcut_exam_toggle)
+    def check_legacy_shortcut_exam(self, toggle):
+        # Release verification can run this driver against an older package.
+        yield from self.activate(toggle)
         yield from self.activate(self.start_button)
         assert self.workout == "shortcuts" and self.state["examMode"]
         if hasattr(self, "practice_restart"):
@@ -60,12 +55,35 @@ class ExamWindow(NativeMixed):
         assert self.practice_finish.get_mapped() and self.practice_finish.grab_focus()
         yield from QA.chord(self, "Enter")
         assert self.result_kind == "shortcuts"
+
+    def exercise(self):
+        self.focus_window()
+        yield from self.os_layout("EN")
+        yield from self.chord("Alt+6")
+        assert self.mode == "shortcut-presets"
+        self.navigate("shortcuts")
+        self.set_group("edit-copy")
+        assert self.skill_id == "edit-copy"
+        legacy_toggle = getattr(self, "shortcut_exam_toggle", None)
+        if legacy_toggle is not None:
+            yield from self.check_legacy_shortcut_exam(legacy_toggle)
+        else:
+            yield from self.activate(self.start_button)
+            assert self.workout == "shortcuts" and not self.state["examMode"] and self.state["guide"]
+            yield from self.chord("Esc")
+            yield from self.chord("Esc")
+            assert self.mode == "shortcuts" and self.workout is None
+
         yield from self.chord("Alt+2")
         yield from self.activate(self.typing_catalog_tabs["exams"])
         yield from self.activate(self.typing_catalog_tabs["EN"])
         yield from self.activate(self.typing_rows["exam:en-letters"])
         assert self.workout == "typing" and self.state["examTimed"]
-        assert self.typing_tag.get_label() == "Экзамен  /  Буквы · EN"
+        title = "Буквы" if legacy_toggle is not None else "Короткие слова"
+        assert self.typing_tag.get_label() == f"Экзамен  /  {title} · EN"
+        if legacy_toggle is None:
+            sample = self.state["after"]
+            assert len(sample) >= 600 and re.fullmatch(r"[a-z]{2,5}(?: [a-z]{2,5})+", sample)
         assert self.state["key"] == "" and not self.guide.board.get_mapped()
         budget = self.state["examRemainingSeconds"]
         errors_allowed = self.state["errorLimit"]
@@ -92,7 +110,16 @@ class ExamWindow(NativeMixed):
         yield from self.landmark("typing-exam-failed")
         yield from self.activate(self.result_default)
         assert self.workout == "typing" and self.state["examHintsUsed"] == self.state["progressDone"] == 0
-        print("PASS GTK: shortcut hint limits and timed typing exams with no hints, bounded errors and clean retry.", flush=True)
+        if legacy_toggle is None:
+            yield from self.chord("Esc")
+            yield from self.chord("Esc")
+            yield from self.activate(self.typing_catalog_tabs["RU"])
+            yield from self.activate(self.typing_rows["exam:ru-letters"])
+            sample = self.state["after"]
+            assert self.window.has_css_class("reference-light") and self.state["wantedLayout"] == "RU"
+            assert len(sample) >= 600 and re.fullmatch(r"[а-яё]{2,5}(?: [а-яё]{2,5})+", sample)
+            yield from self.landmark("typing-exam-short-words-ru")
+        print("PASS GTK: practice routing, timed exams with no hints, bounded errors and clean retry.", flush=True)
 
 
 if __name__ == "__main__":

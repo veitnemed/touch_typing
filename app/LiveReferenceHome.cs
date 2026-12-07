@@ -448,6 +448,10 @@ namespace TouchTypingStudio
                 case "home": stroke("M 5,23 L 24,7 43,23 M 10,20 L 10,41 19,41 19,29 29,29 29,41 38,41 38,20", white, 3.8); break;
                 case "browser-tabs":
                     stroke("M6,9 H42 V39 H6 Z M6,19 H42 M20,9 V19 M31,9 V19 M15,28 H31", white, 3.2); break;
+                case "window-stack":
+                    stroke("M7,15 H33 V40 H7 Z M14,8 H41 V33 H33 M7,23 H33", white, 3.2); break;
+                case "taskbar":
+                    stroke("M6,12 H42 V36 H6 Z M13,24 H17 M22,24 H26 M31,24 H35", white, 3.2); break;
                 case "direction":
                     stroke("M24,8 V40 M8,24 H40 M18,14 L24,8 L30,14 M18,34 L24,40 L30,34 M14,18 L8,24 L14,30 M34,18 L40,24 L34,30", white, 3.2); break;
                 case "keys":

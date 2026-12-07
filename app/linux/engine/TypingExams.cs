@@ -10,15 +10,9 @@ internal sealed record TypingExam(string Id, string Language, int Stage, string 
     internal const int MinimumLength = 600;
     internal bool Timed => MinimumCpm != 0;
 
-    internal string Draw(Random random)
-    {
-        string first = TypingMaterial.Exam(random, Stage, Language);
-        if (!Timed) return first;
-        var target = new System.Text.StringBuilder(first);
-        while (target.Length < MinimumLength)
-            target.Append(' ').Append(TypingMaterial.Exam(random, Stage, Language));
-        return target.ToString();
-    }
+    internal string Draw(Random random) => Timed
+        ? TypingExamMaterial.Draw(random, Stage, Language == "RU", MinimumLength)
+        : TypingMaterial.ExamNote(random, Language);
 
     internal double TimeBudget(int length) => 60d * length / MinimumCpm;
 
@@ -42,17 +36,17 @@ internal static class TypingExams
 {
     private static readonly TypingExam[] All =
     [
-        new("exam:ru-letters", "RU", 1, "Буквы", "Наберите группы строчных букв со всех трёх рядов, включая ё и ъ.", 90, 75, 7),
-        new("exam:ru-words", "RU", 2, "Слова и регистр", "Чередуйте обычные слова и имена с заглавной буквы.", 92, 90, 7),
-        new("exam:ru-punctuation", "RU", 3, "Буквы и пунктуация", "Сохраните запятые, кавычки и знаки в конце реплик.", 93, 110, 5),
-        new("exam:ru-numbers", "RU", 4, "Числа в тексте", "Перепечатайте время, даты, стоимость и номера заказов.", 94, 130, 5),
-        new("exam:ru-symbols", "RU", 5, "Буквы и спецсимволы", "Проверьте набор скобок, процентов, знака номера и арифметических выражений.", 95, 150, 3),
+        new("exam:ru-letters", "RU", 1, "Короткие слова", "Наберите слова из 2–5 строчных букв через пробел.", 90, 75, 7),
+        new("exam:ru-words", "RU", 2, "Слова и регистр", "Наберите фразы и имена с заглавной буквы. Знаков препинания пока нет.", 92, 90, 7),
+        new("exam:ru-punctuation", "RU", 3, "Буквы и пунктуация", "Сохраните знаки в репликах, перечислениях и коротких заметках.", 93, 110, 5),
+        new("exam:ru-numbers", "RU", 4, "Числа в тексте", "Перепечатайте даты, время, диапазоны, номера и суммы внутри сообщений.", 94, 130, 5),
+        new("exam:ru-symbols", "RU", 5, "Буквы и спецсимволы", "Наберите формулы, метки и рабочие записи со скобками, процентами и знаком номера.", 95, 150, 3),
         new("exam:ru-note", "RU", 6, "Рабочая заметка", "Наберите записку из двух строк, сохранив регистр, числа и оформление.", 96),
-        new("exam:en-letters", "EN", 1, "Буквы", "Наберите группы строчных букв со всех трёх рядов, включая q, x и z.", 90, 75, 7),
-        new("exam:en-words", "EN", 2, "Слова и регистр", "Наберите короткие английские фразы с именами и заглавными буквами.", 92, 90, 7),
-        new("exam:en-punctuation", "EN", 3, "Буквы и пунктуация", "Сохраните кавычки, запятые и апострофы в коротком диалоге.", 93, 110, 5),
-        new("exam:en-numbers", "EN", 4, "Числа в тексте", "Перепечатайте даты, время, номера и цены внутри предложений.", 94, 130, 5),
-        new("exam:en-symbols", "EN", 5, "Буквы и спецсимволы", "Наберите короткие рабочие записи с адресом, скобками и операторами.", 95, 150, 3),
+        new("exam:en-letters", "EN", 1, "Короткие слова", "Наберите слова из 2–5 строчных букв через пробел.", 90, 75, 7),
+        new("exam:en-words", "EN", 2, "Слова и регистр", "Наберите фразы и имена с заглавной буквы. Знаков препинания пока нет.", 92, 90, 7),
+        new("exam:en-punctuation", "EN", 3, "Буквы и пунктуация", "Сохраните апострофы и другие знаки в репликах, перечислениях и заметках.", 93, 110, 5),
+        new("exam:en-numbers", "EN", 4, "Числа в тексте", "Перепечатайте даты, время, диапазоны, номера и суммы внутри сообщений.", 94, 130, 5),
+        new("exam:en-symbols", "EN", 5, "Буквы и спецсимволы", "Наберите формулы, метки и рабочие записи с адресами, скобками и операторами.", 95, 150, 3),
         new("exam:en-note", "EN", 6, "Рабочая заметка", "Перепечатайте две связанные строки с именами, числами и спецсимволами.", 96),
         new("exam:mixed-note", "RU+EN", 6, "Смена раскладки", "Переключайтесь между русским и английским при вводе имён файлов и рабочих сообщений.", 96)
     ];

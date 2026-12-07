@@ -201,7 +201,8 @@ namespace TouchTypingStudio
             return button;
         }
 
-        private static DockPanel ArcadeCardHeader(string title, string icon, Brush color = null, bool large = false, Brush titleColor = null)
+        private static DockPanel ArcadeCardHeader(string title, string icon, Brush color = null, bool large = false, Brush titleColor = null,
+            bool trimTitle = false)
         {
             var row = new DockPanel();
             var badge = new Border
@@ -216,6 +217,12 @@ namespace TouchTypingStudio
             row.Children.Add(badge);
             var label = ReferenceLabel(title, large ? 21 : 17, titleColor ?? ReferenceText, true);
             label.VerticalAlignment = VerticalAlignment.Center;
+            if (trimTitle)
+            {
+                label.MaxHeight = label.LineHeight * 2;
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                label.ToolTip = title;
+            }
             row.Children.Add(label);
             return row;
         }

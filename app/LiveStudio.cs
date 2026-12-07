@@ -71,8 +71,8 @@ namespace TouchTypingStudio
         private string lastTypedKey = "", lastMissedKey = "";
         private ComboBox groupSelect, taskSelect, kindSelect, levelSelect, measureSelect;
         private ComboBox typingSelect, typingLevel, typingTime, typingCycles;
-        private CheckBox shortcutExamToggle, typingExamToggle;
-        private bool lastShortcutExam, lastTypingExam, lastTrueType;
+        private CheckBox typingExamToggle;
+        private bool lastTypingExam, lastTrueType;
         private string typingReviewSource;
         private double practiceOriginScroll;
         private string practiceOriginButton;
@@ -714,20 +714,19 @@ namespace TouchTypingStudio
             var skills = selectedLiveKind == 2 ? library.Items("skills").Select(entry => entry.D("skill")).Where(entry => !entry.B("hidden"))
                 : selectedLiveKind == 1 ? groupSkills.AsEnumerable() : groupSkills.Where(entry => entry.S("id") == selectedSkill);
             StartShortcutSeries(skills, Math.Max(0, selectedLiveLevel - 1), selectedLiveLevel == 0, selectedLiveKind == 2,
-                new[] { 10, 20, 40 }[selectedMeasure], shortcutExamToggle.IsChecked == true);
+                new[] { 10, 20, 40 }[selectedMeasure]);
         }
 
-        private void StartShortcutSeries(IEnumerable<Data> skills, int level, bool adaptive, bool studied, int limit, bool examMode = false)
+        private void StartShortcutSeries(IEnumerable<Data> skills, int level, bool adaptive, bool studied, int limit)
         {
             var ids = skills.Select(entry => entry.S("id")).ToArray();
             var answer = Request("shortcut-start", "ids", ids,
-                "level", level, "auto", adaptive, "studied", studied, "limit", limit, "examMode", examMode);
+                "level", level, "auto", adaptive, "studied", studied, "limit", limit);
             if (answer.Exists)
             {
                 lastShortcutPreset = "";
                 lastShortcutIds = ids; lastShortcutLevel = level; lastShortcutAdaptive = adaptive;
                 lastShortcutStudied = studied; lastShortcutLimit = limit;
-                lastShortcutExam = examMode;
                 page = HotkeysPage;
                 practiceCatalog = HotkeysPage;
                 StartSession(answer);
@@ -1067,7 +1066,7 @@ namespace TouchTypingStudio
                 aids.Children.Add(button);
             if (typing && !data.B("isExam") && !data.B("trueType")) aids.Children.Add(BuildTypingErrorPauseControl());
             if (!data.B("isExam")) bottomRows.Children.Add(aids);
-            typingPaintControl = BuildTypingPaintControl();
+            typingPaintControl = BuildTypingPaintControl(shortcut: !typing);
             if (data.B("isExam")) operations.Children.Insert(0, typingPaintControl);
             else aids.Children.Add(typingPaintControl);
             if (typing && !coding) bottomRows.Children.Add(operations);
@@ -1676,11 +1675,11 @@ namespace TouchTypingStudio
             {
                 if (lastShortcutPreset.Length > 0)
                 {
-                    StartShortcutPreset(lastShortcutPreset, lastShortcutExam);
+                    StartShortcutPreset(lastShortcutPreset);
                     return;
                 }
                 var items = library.Items("skills").Select(entry => entry.D("skill")).Where(item => lastShortcutIds.Contains(item.S("id")));
-                StartShortcutSeries(items, lastShortcutLevel, lastShortcutAdaptive, lastShortcutStudied, lastShortcutLimit, lastShortcutExam);
+                StartShortcutSeries(items, lastShortcutLevel, lastShortcutAdaptive, lastShortcutStudied, lastShortcutLimit);
             }
             else StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice,
                 new[] { 0, 60, 180, 300, 600 }[selectedTime], lastTypingExam, trueType: lastTrueType);

@@ -5,16 +5,17 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from app_update import newer, package_version
 from test_journey_native import JourneyWindow
 from test_typing_cycles_native import out
 
 
-def button_named(root, title):
-    if isinstance(root, Gtk.Button) and root.get_label() == title:
+def button_named(root, title, control_type=Gtk.Button):
+    if isinstance(root, control_type) and root.get_label() == title:
         return root
     child = root.get_first_child()
     while child:
-        found = button_named(child, title)
+        found = button_named(child, title, control_type)
         if found:
             return found
         child = child.get_next_sibling()
@@ -25,11 +26,16 @@ class ShortcutCatalogWindow(JourneyWindow):
     def exercise(self):
         self.focus_window()
         repeats = int(os.environ.get("TT_CATALOG_REPEATS", "10"))
+        updated_theme = not newer("2.8.0", package_version())
         for index in range(repeats):
             yield from self.chord("Alt+6")
             yield from self.activate_button(self.command_library_tab)
             assert self.mode == "shortcuts" and self.navigation["shortcuts"].has_css_class("active")
             assert self.preparation.get_mapped() and not self.hero.get_mapped()
+            if updated_theme:
+                assert button_named(self.preparation, "Экзамен", Gtk.CheckButton) is None
+                ink = self.start_button.get_style_context().get_color()
+                assert ink.red > ink.green, ink.to_string()
             self.group_picker.set_selected(0)
             self.command_search.set_text("Win + 3")
             for _ in range(22): yield
@@ -43,6 +49,7 @@ class ShortcutCatalogWindow(JourneyWindow):
                 yield from self.landmark("hotkey-catalog-compact")
             yield from self.activate_button(self.start_button)
             assert self.state["waitingForInput"] and self.workout == "shortcuts"
+            assert not self.state["examMode"]
             assert self.page.has_css_class("hotkey-theme")
             assert self.guide.board.has_css_class("monochrome")
             assert self.guide.board.cells["RCtrl"][0].has_css_class("target")

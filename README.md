@@ -2,7 +2,7 @@
 
 **Тренажёр клавиатуры для Windows и Linux.** Научитесь печатать вслепую, набирать код и работать в привычных приложениях с клавиатуры. Выберите то, что хотите делать увереннее, и сразу начните занятие. Упражнения работают офлайн, а результаты хранятся на вашем компьютере.
 
-[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.7.9/touch-typing-v2.7.9-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.7.9/touch-typing-v2.7.9-linux-x64.tar.gz)
+[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.8.0/touch-typing-v2.8.0-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.8.0/touch-typing-v2.8.0-linux-x64.tar.gz)
 
 ![Каталог Набирашки с учебными средами Ubuntu и Windows](app/docs/screenshots/live-catalog-274.webp)
 
@@ -10,7 +10,7 @@
 
 ### Печать
 
-Освойте русскую и английскую раскладки: начните с небольших групп клавиш, перейдите к связному тексту и проверьте себя на экзамене. Если печатаете код, наберите программу Python с автодополнением или отработайте команды Git в учебном терминале.
+Освойте русскую и английскую раскладки. Начните с небольших групп клавиш, перейдите к связному тексту и проверьте себя на экзамене. Уровни идут от коротких слов до рабочих записей со спецсимволами. Для практики кода наберите программу Python с автодополнением или команды Git в учебном терминале.
 
 ![Автодополнение у курсора в практике Python](app/docs/media/python-completion.gif)
 
@@ -18,7 +18,7 @@
 
 Закрепите сочетания для браузера, редактора, терминала или рабочего стола. Запишите нужные команды с клавиатуры, соберите свой набор и чаще повторяйте то, что пока приходится вспоминать. Сравнивайте точность и время на карточке набора.
 
-![Наборы горячих клавиш с примерами сочетаний, точностью и временем](app/docs/screenshots/hotkey-presets-279.webp)
+![Наборы горячих клавиш с примерами сочетаний, точностью и временем](app/docs/screenshots/hotkey-presets.webp)
 
 ### Live
 
@@ -36,9 +36,9 @@
 
 ## Установка и обновление
 
-- **Windows x64.** Распакуйте ZIP и откройте `Nabirashka-2.7.9.exe`.
+- **Windows x64.** Распакуйте ZIP и откройте `Nabirashka-2.8.0.exe`.
 - **Linux x64.** Распакуйте архив и выполните `./install.sh`. Нужны Python 3, GTK 4, PyGObject и Cairo.
 - **Из проекта.** Запустите `python3 run.py` на Linux или `py run.py` на Windows.
 - **С 2.6.0 и новее.** Откройте **NABIRASHKA → Обновления**, установите выпуск и перезапустите тренажёр. Настройки, словари и рекорды сохраняются.
 
-[Руководство](app/README.md) · [Что нового в 2.7.9](app/docs/releases/v2.7.9.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+[Руководство](app/README.md) · [Что нового в 2.8.0](app/docs/releases/v2.8.0.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
