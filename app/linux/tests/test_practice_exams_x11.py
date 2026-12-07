@@ -2,6 +2,7 @@
 
 import time
 
+from test_preview2_native import QA
 from test_typing_mixed_native import NativeMixed, out
 from gi.repository import Gtk
 
@@ -30,6 +31,14 @@ class ExamWindow(NativeMixed):
         yield from self.activate(self.shortcut_exam_toggle)
         yield from self.activate(self.start_button)
         assert self.workout == "shortcuts" and self.state["examMode"]
+        if hasattr(self, "practice_restart"):
+            yield from self.miss_step("Q", 0)
+            assert self.state["examHintsUsed"] == 1
+            yield from self.chord("Esc")
+            assert self.practice_restart.grab_focus()
+            yield from QA.chord(self, "Space")
+            assert self.workout == "shortcuts" and not self.paused and self.state["examMode"]
+            assert self.state["examHintsUsed"] == self.state["solved"] == 0
         for hints_used in range(3):
             assert self.tiles.get_first_child().get_label() == "Нажмите по памяти"
             assert self.state["guide"] is None
@@ -49,7 +58,7 @@ class ExamWindow(NativeMixed):
 
         yield from self.chord("Esc")
         assert self.practice_finish.get_mapped() and self.practice_finish.grab_focus()
-        yield from self.chord("Enter")
+        yield from QA.chord(self, "Enter")
         assert self.result_kind == "shortcuts"
         yield from self.chord("Alt+2")
         yield from self.activate(self.typing_catalog_tabs["exams"])

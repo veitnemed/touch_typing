@@ -356,7 +356,7 @@ namespace TouchTypingStudio
 
         private void StartShortcutPreset(string id, int? repetitions = null, bool examMode = false)
         {
-            if (active || !EnsureMenuEngine()) return;
+            if ((active && practicePause == null) || !EnsureMenuEngine()) return;
             int selectedRepetitions = repetitions ?? shortcutPresetRepetitions;
             var answer = Request("shortcut-start", "preset", id, "repetitions", selectedRepetitions, "examMode", examMode);
             if (!answer.Exists) return;

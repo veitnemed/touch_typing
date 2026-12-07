@@ -73,6 +73,7 @@ namespace TouchTypingStudio
         private ComboBox typingSelect, typingLevel, typingTime, typingCycles;
         private CheckBox shortcutExamToggle, typingExamToggle;
         private bool lastShortcutExam, lastTypingExam, lastTrueType;
+        private string typingReviewSource;
         private double practiceOriginScroll;
         private string practiceOriginButton;
         private bool IsPracticeExam { get { return state.B("examMode") || state.B("isExam"); } }
@@ -830,10 +831,11 @@ namespace TouchTypingStudio
 
         private void StartMistakeReview(string sourceId, bool system)
         {
-            if (active || !EnsureMenuEngine()) return;
+            if ((active && practicePause == null) || !EnsureMenuEngine()) return;
             if (system && !AcquireSystemTypingCapture()) return;
             var response = Request("typing-review-start", "sourceId", sourceId, "layout", CurrentLayout(), "systemCapture", system);
             if (!response.Exists) { StopSystemTypingCapture(); return; }
+            typingReviewSource = sourceId;
             page = TypingPage;
             typingAttemptLanguage = "EN";
             StartSession(response);
@@ -844,6 +846,8 @@ namespace TouchTypingStudio
             bool typing = page == TypingPage;
             bool coding = typing && data.D("code").Exists;
             bool shell = coding && data.D("code").S("syntax") == "shell";
+            DismissPracticePause();
+            DismissTypingRecovery();
             ResetWorkoutPaint();
             ResetTypingEffectAudio();
             focusPauseSession = null;

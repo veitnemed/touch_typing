@@ -90,17 +90,34 @@ class BilingualPause(NativeMixed):
         position = self.state["progressDone"], self.state["errors"]
         yield from self.chord("A")
         yield from self.chord("Tab")
+        if hasattr(self, "practice_restart"):
+            assert self.window.get_focus() is self.practice_restart
+            yield from self.chord("Tab")
         assert self.window.get_focus() is self.practice_finish
         yield from self.chord("Shift+Tab")
+        if hasattr(self, "practice_restart"):
+            assert self.window.get_focus() is self.practice_restart
+            yield from self.chord("Shift+Tab")
         assert self.window.get_focus() is self.practice_resume
         assert position == (self.state["progressDone"], self.state["errors"])
         yield from self.landmark("typing-pause-dark")
         assert not self.window.has_css_class("reference-light")
-        yield from self.chord("Space")
+        yield from QA.chord(self, "Space")
         assert not self.paused and not self.practice_pause_layer.get_mapped()
         assert self.window.get_focus() is self.typing_hero
         yield from self.enter_next_key()
         yield from self.landmark("bilingual-active-dark")
+        if hasattr(self, "practice_restart"):
+            origin = self.typing_origin
+            options = self.typing_start_options.copy()
+            yield from self.chord("Esc")
+            yield from self.chord("Tab")
+            assert self.window.get_focus() is self.practice_restart
+            yield from QA.chord(self, "Enter")
+            assert self.workout == "typing" and not self.paused
+            assert self.state["progressDone"] == self.state["errors"] == 0
+            assert self.typing_start_options == options and self.typing_origin == origin
+            assert self.window.get_focus() is self.typing_hero
         yield from self.chord("Esc")
         yield from self.chord("Esc")
         self.show_typing_section("RU")
@@ -146,11 +163,11 @@ class BilingualPause(NativeMixed):
         yield from self.chord(self.shortcut_control_keys()[2])
         assert self.paused and self.practice_pause_layer.get_mapped()
         yield from self.landmark("shortcuts-pause-light")
-        yield from self.chord("Space")
+        yield from QA.chord(self, "Space")
         assert not self.paused and self.window.get_focus() is self.hero
         self.pause_live()
-        yield from self.chord("Tab")
-        yield from self.chord("Enter")
+        yield from self.chord("Shift+Tab")
+        yield from QA.chord(self, "Enter")
         assert self.result_kind == "shortcuts"
         print("PASS GTK stable keyboard layout cues in the bilingual and regular lessons, pause, resume and both themes", flush=True)
 

@@ -12,7 +12,7 @@ namespace TouchTypingStudio
     {
         // Keep the disabled lesson in place so the exact same tape, position and
         // hint controls are restored after a pause.
-        private static readonly Brush PauseWash = LivePalette.Paint("#EE120D1B", "#ECDFE7E4");
+        private static readonly Brush PauseWash = LivePalette.Paint("#E830353A", "#E8A7B0B2");
         private Grid practiceSurface, practicePause;
         private Grid focusPauseSession;
         private TextBlock labPauseNotice;
@@ -87,17 +87,18 @@ namespace TouchTypingStudio
             focusPauseSession = null;
         }
         private FrameworkElement practiceBody;
-        private Button practiceResume, practiceBack, practiceFinish, armedPauseAction;
+        private Button practiceResume, armedPauseAction;
         private Key armedPauseKey;
 
-        private static Button PauseAction(string title, Action action, string id, bool primary = false)
+        private static Button PauseAction(string title, Action action, string id, bool primary = false, bool quiet = false)
         {
             var button = ReferenceButton(action, 8);
             button.Content = ReferenceLabel(title, 14, primary ? PrimaryInk : ReferenceText, primary);
             button.Padding = new Thickness(10, 3, 10, 3);
-            button.MinHeight = primary ? 39 : 29;
-            button.Background = primary ? PrimaryFill : Brushes.Transparent;
-            button.BorderBrush = primary ? PrimaryFill : Brushes.Transparent;
+            button.MinHeight = primary || quiet ? 39 : 29;
+            button.Background = primary ? PrimaryFill : quiet ? ReferenceField : Brushes.Transparent;
+            button.BorderBrush = primary ? PrimaryFill : quiet ? ReferenceEdge : Brushes.Transparent;
+            if (quiet) button.Margin = new Thickness(0, 7, 0, 0);
             if (primary) button.ToolTip = "Продолжить · Пробел";
             AutomationProperties.SetAutomationId(button, id);
             AutomationProperties.SetName(button, title);
@@ -149,7 +150,7 @@ namespace TouchTypingStudio
             var back = PauseAction(LabBackTitle, BackFromLab, "LabPauseBack");
             var restart = PauseAction("Начать сначала", RestartLab, "LabPauseRestart");
             var finish = PauseAction("Завершить", FinishLab, "LabPauseFinish");
-            var retryStep = PauseAction("Повторить шаг", delegate { RetryLabStep(resume); }, "LabPauseRetryStep");
+            var retryStep = PauseAction("Повторить шаг", delegate { RetryLabStep(resume); }, "LabPauseRetryStep", quiet: true);
             retryStep.ToolTip = "Вернуться к началу текущего шага. Пройденные шаги сохранятся.";
             retryStep.Visibility = state.B("canRetryStep") ? Visibility.Visible : Visibility.Collapsed;
             overlay.Children.Add(BuildPausePanel("LabPauseResult", LabBackTitle.ToLowerInvariant(),
@@ -168,12 +169,21 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(practicePause, "PracticePauseSurface");
             practiceResume = PauseAction("Продолжить", TogglePause, "PracticePauseResume", true);
             string back = "В каталог";
-            practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
-            practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
+            var practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
+            var practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
+            var practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
             practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", back.ToLowerInvariant(),
-                practiceResume, null, null, practiceBack, practiceFinish));
+                practiceResume, null, null, practiceBack, practiceRestart, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();
+        }
+
+        private void RestartPausedPractice()
+        {
+            if (practicePause == null || !paused || !EnsureMenuEngine()) return;
+            if (page == TypingPage && state.B("isReview"))
+                StartMistakeReview(typingReviewSource, state.B("requiresSystemCapture"));
+            else RepeatStudioPractice();
         }
 
         private void DismissPracticePause()
@@ -182,7 +192,7 @@ namespace TouchTypingStudio
             practiceSurface.Children.Remove(practicePause);
             practicePause = null;
             wallpaper.Opacity = 1;
-            armedPauseAction = practiceResume = practiceBack = practiceFinish = null;
+            armedPauseAction = practiceResume = null;
             practiceBody.IsEnabled = true;
             practiceBody.Focus();
         }
@@ -197,8 +207,8 @@ namespace TouchTypingStudio
             if (key == EndKey()) { FinishSession(); return; }
             if (key == PracticePauseAlternate()) { TogglePause(); return; }
             if (input != Key.Enter && input != Key.Space) return;
-            var focused = Keyboard.FocusedElement;
-            armedPauseAction = focused == practiceFinish ? practiceFinish : focused == practiceBack ? practiceBack : practiceResume;
+            var focused = Keyboard.FocusedElement as Button;
+            armedPauseAction = focused != null && practicePause.IsAncestorOf(focused) ? focused : practiceResume;
             armedPauseKey = input;
         }
     }

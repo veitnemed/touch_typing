@@ -156,7 +156,7 @@ def scroll(widget, height=0):
     return scroller
 
 
-def pause_panel(resume, destination, *secondary, notice="", extra=None):
+def pause_panel(resume, destination, *secondary, notice="", extra=()):
     panel = box(gap=13)
     panel.add_css_class("practice-pause-panel")
     panel.set_size_request(360, -1)
@@ -173,8 +173,8 @@ def pause_panel(resume, destination, *secondary, notice="", extra=None):
         detail.set_max_width_chars(39)
         panel.append(detail)
     panel.append(resume)
-    if extra:
-        panel.append(extra)
+    for action in extra:
+        panel.append(action)
     actions = add(row(5, "pause-actions"), *secondary)
     actions.set_halign(Gtk.Align.CENTER)
     panel.append(actions)
@@ -1195,6 +1195,7 @@ class Studio(Gtk.Application):
         self.recording = False
         self.pressed = set()
         self.control_keycodes = set()
+        self.practice_pause_armed = None
         self.typing_recovery_keys = set()
         self.pending_super = None
         self.layout_chord_source = None
@@ -2303,9 +2304,10 @@ class Studio(Gtk.Application):
             self.practice_pause_layer = box(Gtk.Orientation.VERTICAL, 0, "practice-pause-layer")
             resume = self.toggle_typing_pause if page == "typing" else self.pause_live
             self.practice_resume = button("Продолжить", resume, "reference-primary")
+            self.practice_restart = button("Начать сначала", self.restart_practice)
             self.practice_finish = button("Завершить", self.finish_typing if page == "typing" else self.stop)
-            destination = "в каталог"
-            self.practice_pause_layer.append(pause_panel(self.practice_resume, destination, self.practice_finish))
+            self.practice_pause_layer.append(pause_panel(self.practice_resume, "в каталог",
+                                                         self.practice_restart, self.practice_finish))
             self.practice_pause_layer.set_visible(False)
             self.typing_recovery_view = TypingRecoveryView() if page == "typing" else None
             layout.add_overlay(self.practice_pause_layer)
@@ -3315,6 +3317,7 @@ class Studio(Gtk.Application):
         self.pending_super = self.layout_chord_source = None
         self.physical_keyboard.clear()
         self.control_keycodes.clear()
+        self.practice_pause_armed = None
         if self.recording:
             self.capture_keys = []
         if self.workout == "shortcuts" and self.state["inputMode"] == "waiting":
@@ -3443,6 +3446,8 @@ class Studio(Gtk.Application):
         elif self.workout == "shortcuts":
             self.shortcut_arcade.pause_paint(paused)
         self.practice_pause_layer.set_visible(paused)
+        if not paused:
+            self.practice_pause_armed = None
         if paused and not was_paused:
             self.practice_resume.grab_focus()
         elif counting and not was_recovering:
@@ -3451,6 +3456,37 @@ class Studio(Gtk.Application):
             view.grab_focus()
         elif was_recovering and not paused and self.workout == "typing":
             self.typing_hero.grab_focus()
+
+    def restart_practice(self):
+        if not self.paused:
+            return
+        if self.workout == "shortcuts":
+            if self.begin_shortcut_run(**self.shortcut_start_options):
+                self.hero.grab_focus()
+        elif self.workout == "typing":
+            review = self.state.get("isReview")
+            system = bool(self.state.get("requiresSystemCapture"))
+
+            def restart():
+                if self.workout != "typing" or not self.paused:
+                    self.release_system_typing_capture()
+                    return
+                if review:
+                    state = self.call("typing-review-start", sourceId=self.typing_review_source,
+                                      layout=self.layout, systemCapture=system)
+                else:
+                    state = self.call("typing-start", **(self.typing_start_options |
+                                                        dict(layout=self.layout, systemCapture=system)))
+                if state:
+                    self.accept_typing_run(state)
+                    self.typing_hero.grab_focus()
+                else:
+                    self.release_system_typing_capture()
+
+            if system:
+                self.request_system_typing_capture(restart)
+            else:
+                restart()
 
     def pause_live(self):
         self.focus_loss = self.shortcut_layout_prefix = None
@@ -3840,14 +3876,24 @@ class Studio(Gtk.Application):
                 else:
                     self.navigate(self.practice_page(self.workout))
                 return True
-            if key == "Tab":
-                target = (self.practice_finish if self.window.get_focus() is self.practice_resume
-                          else self.practice_resume)
+            if key == "Tab" and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
+                                                Gdk.ModifierType.SUPER_MASK):
+                actions = (self.practice_resume, self.practice_restart, self.practice_finish)
+                focused = self.window.get_focus()
+                backwards = bool(modifiers & Gdk.ModifierType.SHIFT_MASK)
+                target = (actions[(actions.index(focused) + (-1 if backwards else 1)) % len(actions)]
+                          if focused in actions else actions[-1 if backwards else 0])
                 self.window.set_focus_visible(True)
                 target.grab_focus()
                 return True
-            if key == "Enter":
-                return self.window.get_focus() is not self.practice_finish
+            if key in ("Enter", "NumEnter", "Space"):
+                focused = self.window.get_focus()
+                if bare and focused in (self.practice_restart, self.practice_finish):
+                    self.control_keycodes.add(keycode)
+                    self.practice_pause_armed = (keycode, focused)
+                    return True
+                if key != "Space":
+                    return True
         if self.workout == "shortcuts":
             exam = self.state.get("examMode", False)
             if key == "Esc" and self.state["exitKey"] == "Esc" and bare:
@@ -3991,6 +4037,14 @@ class Studio(Gtk.Application):
         key = self.physical_keyboard.release(keyval, keycode)
         self.control_keycodes.discard(keycode)
         self.typing_recovery_keys.discard(keycode)
+        if self.practice_pause_armed and self.practice_pause_armed[0] == keycode:
+            _, action = self.practice_pause_armed
+            self.practice_pause_armed = None
+            if self.paused and action is self.window.get_focus() and not modifiers & (
+                    Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
+                    Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK):
+                action.emit("clicked")
+            return
         if key in ("LSuper", "RSuper"):
             self.layout_chord_source = None
             self.keyboard_layout_changed()
@@ -4916,6 +4970,7 @@ class Studio(Gtk.Application):
             if state is None:
                 self.release_system_typing_capture()
                 return
+            self.typing_review_source = source_id
             self.navigate("typing", keep_typing_capture=system)
             self.accept_typing_run(state)
         if system:
@@ -6526,13 +6581,12 @@ class LabPage(Gtk.Box):
         finish = button("Завершить", self.stop)
         demo = button("Учебное переключение", self.demonstrate_window_switch, "reference-quiet") if can_demo else None
         retry = button("Повторить шаг", self.retry_step, "reference-quiet") if can_retry else None
-        primary = resume
         if retry:
             retry.set_tooltip_text("Восстановить начало текущего шага и сохранить пройденные шаги")
-            primary = add(row(7), expand(resume), expand(retry))
         self.pause_signature = signature
         self.pause_actions = tuple(action for action in (resume, retry, demo, back, restart, finish) if action)
-        self.modal_layer.append(pause_panel(primary, destination, back, restart, finish, notice=notice, extra=demo))
+        self.modal_layer.append(pause_panel(resume, destination, back, restart, finish, notice=notice,
+                                            extra=tuple(action for action in (retry, demo) if action)))
         self.modal_layer.set_visible(True)
         self.host.window.set_focus_visible(True)
         resume.grab_focus()

@@ -736,7 +736,6 @@ window.reference-light .typing-section-tabs button.typing-section-tab:focus-visi
 }
 .practice-pause-panel .pause-actions button:hover { background: #2c3944; color: #fff; }
 .practice-pause-panel button:focus-visible { outline: 2px solid #1e5246; outline-offset: -3px; }
-.practice-pause-panel .pause-actions button:focus-visible { outline-color: #a4d6c7; }
 window.reference-light .practice-pause-layer,
 window.reference-light .reference-live .lab-modal-layer.practice-pause-layer { background: alpha(#a7b0b2, .91); }
 window.reference-light .practice-pause-panel { background: #fcfdfc; border-color: #98aba4; color: #1c302b; }
@@ -745,7 +744,7 @@ window.reference-light .pause-hint, window.reference-light .pause-notice { color
 window.reference-light .pause-notice { background: #e7efea; }
 window.reference-light .practice-pause-panel .pause-actions button { color: #34574b; }
 window.reference-light .practice-pause-panel .pause-actions button:hover { background: #e2eee7; color: #1b3e32; }
-window.reference-light .practice-pause-panel .pause-actions button:focus-visible { outline-color: #285e4b; }
+window.reference-light .practice-pause-panel button:focus-visible { outline-color: #285e4b; }
 .typing-recovery-layer { background: alpha(#100c19, .80); }
 .typing-recovery-panel { padding: 20px 28px; }
 .typing-recovery-panel .pause-title { font-size: 22px; }
@@ -2034,10 +2033,19 @@ window.studio-dialog:not(.light-dialog) {
 .arcade-window .lab-modal-layer .reference-result-details { border-radius: 7px; border-color: @panel_edge; }
 .arcade-window:not(.reference-light) .lab-modal-layer .reference-stat { background: @panel_inset; }
 .arcade-window.reference-light .lab-modal-layer .reference-stat { border-color: #c5bacd; }
-.arcade-window .practice-pause-panel button.reference-primary:not(:disabled) {
+.arcade-window:not(.reference-light) .practice-pause-panel button.reference-primary:not(:disabled) {
+  background: @arcade_violet; color: #160c20; border-color: @arcade_violet;
+}
+.arcade-window:not(.reference-light) .practice-pause-panel button.reference-primary:hover:not(:disabled) {
+  background: #d3bfff;
+}
+.arcade-window:not(.reference-light) .practice-pause-panel button:focus-visible { outline-color: @arcade_violet; }
+.arcade-window:not(.reference-light) .practice-pause-panel button.reference-primary:focus-visible { outline-color: #51416c; }
+.arcade-window:not(.reference-light) .practice-pause-panel .pause-actions button:hover { background: @arcade_panel_high; }
+.arcade-window.reference-light .practice-pause-panel button.reference-primary:not(:disabled) {
   background: @mint_face; color: @mint_ink; border-color: @mint_base;
 }
-.arcade-window .practice-pause-panel button.reference-primary:hover:not(:disabled) { background: #b2f6db; }
+.arcade-window.reference-light .practice-pause-panel button.reference-primary:hover:not(:disabled) { background: #b2f6db; }
 .arcade-window:not(.reference-light) .practice-pause-panel .pause-notice { background: @panel_inset; }
 .arcade-window.reference-light .practice-pause-panel { border-radius: 10px; border-color: #aca3b6; }
 window.studio-dialog button { border-radius: 6px; }

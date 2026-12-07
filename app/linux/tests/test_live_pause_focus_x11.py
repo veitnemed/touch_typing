@@ -53,7 +53,10 @@ class PauseFocusWindow(QA):
         yield from self.wait_pause(True)
         self.focus_is("Продолжить")
         panel = lab.modal_layer.get_first_child()
-        assert panel.get_width() <= 400 and panel.get_height() <= 205, (panel.get_width(), panel.get_height())
+        assert panel.get_width() <= 400 and panel.get_height() <= 245, (panel.get_width(), panel.get_height())
+        if hasattr(self, "restart_practice"):
+            assert lab.pause_actions[0].get_width() == lab.pause_actions[1].get_width()
+            assert lab.pause_actions[0].get_width() >= panel.get_width() * .8
         self.capture_widget_png(out / "live-pause-01-resume-focus.png")
         for gesture, label in (
             ("Shift+Tab", "Завершить"), ("Shift+Tab", "Начать сначала"),

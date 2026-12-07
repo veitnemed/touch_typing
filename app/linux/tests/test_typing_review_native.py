@@ -6,6 +6,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 from app_update import package_version
 from test_typing_cycles_native import TypingCycles
+from test_typing_mixed_native import NativeMixed
 from test_typing_visuals_x11 import Picture
 from test_preview2_native import out
 from visuals import TYPING_COLORS, arcade_phase
@@ -143,6 +144,15 @@ class ReviewWindow(TypingCycles):
             c = self.state["after"][0]
             yield from self.chord("Space" if c == " " else c.upper())
         assert self.state["progressDone"] == 12 and self.state["errors"] == 1
+        if hasattr(self, "practice_restart"):
+            source = self.typing_review_source
+            yield from self.chord("Esc")
+            assert self.practice_restart.get_mapped()
+            yield from NativeMixed.click_card(self, self.practice_restart)
+            assert self.workout == "typing" and self.state["isReview"] and not self.paused
+            first_length = self.state["progressTotal"]
+            assert self.state["reviewStage"] == 1 and 150 <= first_length <= 200
+            assert self.state["progressDone"] == self.state["errors"] == 0 and self.typing_review_source == source
         seen_tones = set()
         while self.workout == "typing":
             fraction = self.state["progressFraction"]
