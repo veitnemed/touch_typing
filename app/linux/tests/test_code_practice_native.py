@@ -36,7 +36,8 @@ class CodePracticeNative(NativeMixed):
         assert self.state["mode"] == mode and self.workout == "typing"
         assert self.code_heading.get_mapped() and self.code_view.get_mapped()
         assert self.code_splash_toggle.get_mapped()
-        assert not self.typing_tape_frame.get_mapped() and not self.typing_paint_toggle.get_mapped()
+        assert not self.typing_tape_frame.get_mapped()
+        assert self.typing_paint_toggle.get_mapped() == hasattr(self.typing_arcade, "attack_name")
 
     def expected(self):
         key, modifier = self.state["key"], self.state["modifier"]
