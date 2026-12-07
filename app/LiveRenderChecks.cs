@@ -363,6 +363,9 @@ namespace TouchTypingStudio
                     double artHeight = 145 * Math.Min(size.Width / 1280, size.Height / 660);
                     int artTop = (int)Math.Floor(height - artHeight);
                     int edge = (int)Math.Ceiling(artHeight * 416 / 256);
+                    double artScale = artHeight / 256;
+                    var crt = new Rect(60 * artScale, height - artHeight + 57 * artScale,
+                        178 * artScale, 108 * artScale);
                     var frames = new Dictionary<DeskSceneKind, byte[]>();
                     foreach (var kind in kinds)
                     {
@@ -391,9 +394,16 @@ namespace TouchTypingStudio
                             if (artPixels < 50 || canvasPixels < 50)
                                 throw new InvalidOperationException("Both sides must contain a pixel-art figure with a transparent surround: " + kind);
                         }
-                        if (kind == DeskSceneKind.Shortcuts ? !SharedExamArtwork(frames[DeskSceneKind.ExamCatalog], pixels, width) :
-                            frames.Values.Any(other => other.SequenceEqual(pixels)))
-                            throw new InvalidOperationException("The correct images must be used for each practice category: " + kind);
+                        if (kind == DeskSceneKind.Shortcuts)
+                        {
+                            var examCatalog = frames[DeskSceneKind.ExamCatalog];
+                            if (!ArtworkMatchesOutside(examCatalog, pixels, width, crt))
+                                throw new InvalidOperationException("Exam catalog and shortcuts must share the same art outside the CRT.");
+                            if (examCatalog.SequenceEqual(pixels))
+                                throw new InvalidOperationException("Switching to the shortcut scene must visibly change the CRT name.");
+                        }
+                        else if (frames.Values.Any(other => ArtworkMatchesOutside(other, pixels, width, crt)))
+                            throw new InvalidOperationException("Each practice category must have distinct artwork outside the CRT: " + kind);
                         frames.Add(kind, pixels);
                     }
                 }
@@ -423,11 +433,17 @@ namespace TouchTypingStudio
             CheckSceneMotion(directory, kinds);
         }
 
-        private static bool SharedExamArtwork(byte[] first, byte[] second, int width)
+        private static bool ArtworkMatchesOutside(byte[] first, byte[] second, int width, Rect crt)
         {
             int stride = width * 4;
+            int left = (int)Math.Floor(crt.Left), right = (int)Math.Ceiling(crt.Right);
+            int top = (int)Math.Floor(crt.Top), bottom = (int)Math.Ceiling(crt.Bottom);
             for (int i = 0; i < first.Length; i++)
-                if ((i % stride >= stride / 2 || i % 4 == 3) && first[i] != second[i]) return false;
+                if (first[i] != second[i])
+                {
+                    int x = i % stride / 4, y = i / stride;
+                    if (x < left || x >= right || y < top || y >= bottom) return false;
+                }
             return true;
         }
 
