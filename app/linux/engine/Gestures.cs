@@ -124,6 +124,7 @@ internal sealed class GestureTracker
     private double reaction, started;
     internal string LastKey { get; private set; }
     internal string ErrorKey { get; private set; }
+    internal string PressedErrorKey { get; private set; }
     internal int ReactionMs => (int)Math.Clamp(reaction - started, 1, 60000);
     internal IReadOnlyCollection<string> Held => held;
 
@@ -133,7 +134,7 @@ internal sealed class GestureTracker
         matched = invalid = hasInput = false;
         suppressUntilTriggerReleased = keepHeld && held.Any(key => !KeyChord.IsModifier(key));
         started = reaction = now;
-        LastKey = ErrorKey = null;
+        LastKey = ErrorKey = PressedErrorKey = null;
     }
 
     internal StrokeOutcome Change(KeyChord chord, string key, bool pressed, bool characterMatches, double now, bool physicalSideMatches = true)
@@ -146,16 +147,16 @@ internal sealed class GestureTracker
             hasInput = true;
             if (!physicalSideMatches)
             {
-                Invalidate(key);
+                InvalidatePress(key);
                 return StrokeOutcome.Error;
             }
             if (matched)
-                Invalidate(key);
+                InvalidatePress(key);
             else if (KeyChord.IsModifier(key))
             {
                 if (!chord.Modifiers.Any(expected => KeyChord.Fits(expected, key)) ||
                     held.Count(active => KeyChord.Family(active) == KeyChord.Family(key)) > 1)
-                    Invalidate(key);
+                    InvalidatePress(key);
                 if (!invalid && chord.Trigger == null && chord.FitsModifiers(held))
                     Match(now);
             }
@@ -164,7 +165,7 @@ internal sealed class GestureTracker
                 held.All(active => active == key || KeyChord.IsModifier(active)) && !invalid)
                 Match(now);
             else
-                Invalidate(key);
+                InvalidatePress(key);
             if (matched && !invalid) return StrokeOutcome.Correct;
             return invalid && !KeyChord.IsModifier(key) ? StrokeOutcome.Error : StrokeOutcome.Pending;
         }
@@ -185,6 +186,12 @@ internal sealed class GestureTracker
     {
         invalid = true;
         ErrorKey ??= key;
+    }
+
+    private void InvalidatePress(string key)
+    {
+        PressedErrorKey ??= key;
+        Invalidate(key);
     }
 
     private void Match(double now)

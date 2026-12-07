@@ -2,6 +2,7 @@
 from collections import Counter
 import os
 from pathlib import Path
+from string import ascii_uppercase
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -66,7 +67,7 @@ class ShortcutPresetsTest(unittest.TestCase):
         return self.engine.call("shortcut-preset-save", id=preset_id, title=title,
                                 items=[dict(id=command, weight=weight) for command, weight in items])["selectedId"]
 
-    def finish_set(self, preset, **options):
+    def finish_set(self, preset, *, mistake=None, **options):
         engine = self.engine
         state = engine.call("shortcut-start", preset=preset, physicalHands=True, **options)
         self.assertEqual(state["preset"], preset)
@@ -74,6 +75,10 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual(state["tier"], 0)
         self.assertTrue(state["waitingForInput"])
         self.assertEqual(state["seconds"], 0)
+        if mistake:
+            engine.call("shortcut-key", key=mistake, pressed=True)
+            state = engine.call("shortcut-key", key=mistake, pressed=False)
+            self.assertEqual(state["feedback"], "error")
         seen = []
         while not state["finished"]:
             solved = state["solved"]
@@ -142,6 +147,110 @@ class ShortcutPresetsTest(unittest.TestCase):
                 self.assertEqual(set(seen[:6]), {"key-j", "key-t", "key-space"})
         with self.assertRaises(EngineError):
             self.engine.call("shortcut-start", preset=preset, repetitions=2)
+
+    def test_fixed_length_presets_run_sixty_weighted_and_varied_actions(self):
+        preset = self.save("", "Буфер", [("edit-copy", 5), ("edit-paste", 2), ("edit-undo", 1)])
+        self.assertTrue(all(card["fixedLength"] == 60 for card in self.presets().values()))
+        seen = self.finish_set(preset, fixedLength=True, seed=3, repetitions=2, limit=3)
+        counts = Counter(seen)
+        self.assertEqual(len(seen), 60)
+        self.assertGreater(counts["edit-copy"], counts["edit-paste"])
+        self.assertGreater(counts["edit-paste"], counts["edit-undo"])
+        self.assertGreater(counts["edit-undo"], 0)
+        another = self.finish_set(preset, fixedLength=True, seed=9)
+        self.assertNotEqual(seen, another)
+        self.assertEqual(counts, Counter(another))
+
+        preset = self.save(preset, "Одна клавиша", [("key-j", 1)])
+        self.assertEqual(self.finish_set(preset, fixedLength=True), ["key-j"] * 60)
+
+    def test_fixed_length_runs_all_sixty_unique_gestures_once(self):
+        gestures = [f"{modifier}+{key}" for modifier in ("Ctrl", "Alt", "Shift") for key in ascii_uppercase][:60]
+        result = self.engine.call("shortcut-preset-save", title="Большой набор",
+            recorded=[dict(id=f"recorded/{index}", keys=keys) for index, keys in enumerate(gestures)],
+            items=[dict(id=f"recorded/{index}", weight=index % 5 + 1) for index in range(len(gestures))])
+        preset = result["selectedId"]
+        rows = self.presets()[preset]["items"]
+        self.assertEqual(len(rows), 60)
+        self.assertEqual(Counter(self.finish_set(preset, fixedLength=True)), Counter(row["id"] for row in rows))
+
+    def test_fixed_length_best_uses_finished_attempt_and_current_preset_members(self):
+        preset = self.save("", "Одна клавиша", [("key-j", 1)])
+        fixed = dict(fixedLength=True)
+        self.engine.call("shortcut-start", preset=preset, **fixed)
+        self.engine.call("shortcut-key", key="J", pressed=True)
+        self.engine.call("shortcut-key", key="J", pressed=False)
+        self.assertIsNone(self.presets()[preset]["record"])
+        self.finish_set(preset, **fixed, mistake="K")
+        result = self.engine.call("shortcut-result")
+        expected = dict(accuracy=result["score"]["accuracy"], seconds=result["seconds"])
+        self.assertAlmostEqual(expected["accuracy"], 98.4)
+        self.assertEqual(self.presets(self.open_engine())[preset]["record"], expected)
+        launch = next(activity["launch"] for activity in self.engine.call("practice-history")
+                      if activity["launch"].get("preset") == preset)
+        self.assertTrue(launch["fixedLength"])
+        self.assertEqual(launch["limit"], 60)
+        self.finish_set(preset, **fixed)
+        best = self.presets()[preset]["record"]
+        self.assertEqual(best["accuracy"], 100)
+        self.finish_set(preset, **fixed, mistake="K")
+        self.assertEqual(self.presets()[preset]["record"], best)
+        self.save(preset, "Другой вес", [("key-j", 2)])
+        self.assertIsNone(self.presets()[preset]["record"])
+        self.save(preset, "Переименованный набор", [("key-j", 1)])
+        self.assertEqual(self.presets()[preset]["record"], best)
+        self.engine.call("configure", layout="RU")
+        self.assertIsNone(self.presets()[preset]["record"])
+
+    def test_recorded_gestures_use_existing_commands_and_commit_with_preset(self):
+        operations = dict(title="Записано с клавиатуры",
+            items=[dict(id="recorded/1", weight=3), dict(id="recorded/2", weight=1)],
+            recorded=[dict(id="recorded/1", keys="control+c"),
+                      dict(id="recorded/2", keys="LShift+F11", title="Новая команда"),
+                      dict(id="recorded/unused", keys="LShift+F12")])
+        before = self.profile.read_bytes()
+        write_path = self.profile.with_name("progress.xml.writing")
+        write_path.mkdir()
+        with self.assertRaises(EngineError):
+            self.engine.call("shortcut-preset-save", **operations)
+        self.assertEqual(self.profile.read_bytes(), before)
+        write_path.rmdir()
+        duplicate = [dict(id="edit-copy", weight=1), *operations["items"]]
+        with self.assertRaises(EngineError):
+            self.engine.call("shortcut-preset-save", **(operations | dict(items=duplicate)))
+        self.assertEqual(self.profile.read_bytes(), before)
+        result = self.engine.call("shortcut-preset-save", **operations)
+        preset = self.presets(self.open_engine())[result["selectedId"]]
+        first, second = preset["items"]
+        self.assertEqual((first["id"], first["keys"], first["weight"]), ("edit-copy", "Ctrl+C", 3))
+        self.assertTrue(second["id"].startswith("own/"))
+        self.assertEqual((second["keys"], second["title"]), ("LShift+F11", "Новая команда"))
+        self.assertNotIn("LShift+F12", self.profile.read_text())
+
+    def test_mistake_highlight_identifies_pressed_key_in_two_key_chord(self):
+        self.engine.call("shortcut-start", ids=["edit-copy"], physicalHands=True, limit=3)
+        key = self.engine.call
+        key("shortcut-key", key="RCtrl", pressed=True)
+        state = key("shortcut-key", key="X", pressed=True)
+        self.assertEqual((state["highlightMistakeKey"], state["feedback"], state["solved"]), ("X", "error", 0))
+        key("shortcut-key", key="X", pressed=False)
+        state = key("shortcut-key", key="C", pressed=True)
+        self.assertEqual((state["highlightMistakeKey"], state["feedback"], state["solved"]), (None, "good", 1))
+        key("shortcut-key", key="C", pressed=False)
+        key("shortcut-key", key="RCtrl", pressed=False)
+        key("shortcut-key", key="RCtrl", pressed=True)
+        state = key("shortcut-key", key="RCtrl", pressed=False)
+        self.assertEqual((state["mistakeKey"], state["highlightMistakeKey"]), ("RCtrl", None))
+        key("shortcut-key", key="LCtrl", pressed=True)
+        state = key("shortcut-key", key="C", pressed=True)
+        self.assertEqual((state["highlightMistakeKey"], state["solved"]), ("LCtrl", 1))
+
+    def test_mistake_highlight_does_not_expose_longer_or_hidden_chords(self):
+        for command, options in (("code-palette", {}), ("terminal-transfer", {}), ("edit-copy", dict(examMode=True))):
+            with self.subTest(command=command, options=options):
+                self.engine.call("shortcut-start", ids=[command], limit=3, **options)
+                state = self.engine.call("shortcut-key", key="X", pressed=True)
+                self.assertEqual((state["mistakeKey"], state["highlightMistakeKey"], state["solved"]), ("X", None, 0))
 
     def test_personal_and_edited_builtins_survive_restart(self):
         second = self.open_engine()

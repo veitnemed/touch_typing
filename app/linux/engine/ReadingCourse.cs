@@ -8,7 +8,7 @@ namespace TouchTypingStudio;
 
 internal static class ReadingCourse
 {
-    private sealed record Passage(string Language, string Title, string Author, string Text, bool Symbols);
+    private sealed record Passage(string Language, string Title, string Author, string Text, bool Symbols, bool LongWords = false);
     private static readonly Passage[] Passages = Load();
     private static readonly Dictionary<string, string[]> Credits = new();
     private static readonly Dictionary<string, List<int>> RecentRounds = new();
@@ -24,21 +24,24 @@ internal static class ReadingCourse
         foreach (var language in new[] { Layout.Russian, Layout.English })
         {
             bool ru = language == Layout.Russian;
-            foreach (string tier in new[] { "words", "sentences", "marks" })
+            foreach (string tier in new[] { "words", "sentences", "marks", "longwords" })
             {
                 bool marks = tier == "marks";
+                bool longWords = tier == "longwords";
                 var items = Passages.Where(p => p.Language == (ru ? "RU" : "EN") &&
-                    (p.Author.Length > 0 || p.Symbols) == marks).ToArray();
+                    p.LongWords == longWords && (p.Author.Length > 0 || p.Symbols) == marks).ToArray();
                 string title = tier switch
                 {
                     "words" => ru ? "Текст · слова" : "Text · words",
                     "sentences" => ru ? "Текст · предложения" : "Text · sentences",
+                    "longwords" => ru ? "Длинные слова" : "Long words",
                     _ => ru ? "Текст · знаки" : "Text · symbols"
                 };
                 string specimen = tier switch
                 {
                     "words" => ru ? "Рассказы строчными буквами" : "Lowercase stories",
                     "sentences" => ru ? "Прописные, точки и запятые" : "Capitals, commas and periods",
+                    "longwords" => ru ? "Сложные связки строчными буквами" : "Tricky finger transitions in lowercase",
                     _ => ru ? "Стихи и заметки со знаками" : "Poems and field notes"
                 };
                 var bodies = items.Select(p => tier == "words"

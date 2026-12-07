@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace TouchTypingStudio;
@@ -9,6 +10,7 @@ internal sealed partial class PracticeService
 {
     private const int MaxPresetCommands = 60;
     private const int DefaultPresetRepetitions = 6;
+    private const string RecordedShortcutPrefix = "recorded/";
     private static readonly int[] PresetRepetitionOptions = [4, DefaultPresetRepetitions, 10];
 
     private sealed record PresetDefinition(string Id, string Title, string Description, string[] Commands)
@@ -75,7 +77,7 @@ internal sealed partial class PracticeService
     private object ShortcutPresetSnapshot(string selectedId = "")
     {
         var skills = PresetSkills(profile);
-        var active = Skills().Where(skill => !skill.Hidden).Select(skill => skill.Id).ToHashSet();
+        var active = Skills().Where(skill => !skill.Hidden).ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         var presets = CurrentPresets().Select(row =>
         {
             var (preset, definition) = row;
@@ -83,24 +85,26 @@ internal sealed partial class PracticeService
             {
                 var skill = skills.GetValueOrDefault(item.Id);
                 return new { item.Id, item.Weight, title = skill?.Title ?? "Недоступная команда", keys = skill?.Keys ?? "",
-                    available = active.Contains(item.Id) };
+                    available = active.ContainsKey(item.Id) };
             }).ToArray();
+            var selection = items.Where(item => item.available)
+                .Select(item => (Skill: active[item.Id], item.Weight)).ToArray();
+            string signature = selection.Length > 0 ? PresetRecordSignature(selection) : null;
+            var record = profile.ShortcutPresetBests.FirstOrDefault(best =>
+                best.Preset == preset.Id && best.Signature == signature);
             return new
             {
                 preset.Id, preset.Title, items, builtin = definition != null,
                 description = definition?.Description ?? "",
                 modified = definition != null && (preset.Title != definition.Title || items.Any(item => item.Weight != 1) ||
                     !items.Select(item => item.Id).SequenceEqual(definition.Commands)),
-                count = items.Count(item => item.available),
+                count = selection.Length, fixedLength = MaxPresetCommands,
+                record = record == null ? null : new { record.Accuracy, record.Seconds },
                 sessionLengths = PresetRepetitionOptions.ToDictionary(
                     repetitions => repetitions,
-                    repetitions => items.Where(item => item.available).Sum(item => RepetitionCount(repetitions, item.Weight))),
-                needsSystem = items.Where(item => item.available).Any(item =>
-                {
-                    var skill = skills[item.Id];
-                    return skill.Action is not ("layout" or "layout-back") &&
-                        skill.Gesture?.Chords.Any(chord => chord.UsesSystem) == true;
-                })
+                    repetitions => selection.Sum(item => RepetitionCount(repetitions, item.Weight))),
+                needsSystem = selection.Any(item => item.Skill.Action is not ("layout" or "layout-back") &&
+                    item.Skill.Gesture?.Chords.Any(chord => chord.UsesSystem) == true)
             };
         }).ToArray();
         return new { presets, selectedId };
@@ -114,6 +118,7 @@ internal sealed partial class PracticeService
             items.GetArrayLength() > MaxPresetCommands)
             throw new ArgumentException($"В тренировке может быть до {MaxPresetCommands} команд.");
 
+        var recorded = ReadRecordedShortcutPresetCommands(message);
         var preset = new SavedShortcutPreset { Id = id.Length == 0 ? "preset/" + Guid.NewGuid().ToString("N") : id, Title = title };
         var seen = new HashSet<string>();
         foreach (var row in items.EnumerateArray())
@@ -132,12 +137,62 @@ internal sealed partial class PracticeService
             if (id.Length > 0 && index < 0 && !ShortcutPresetDefaults.Any(item => item.Id == id))
                 throw new ArgumentException("Тренировка не найдена.");
             var skills = PresetSkills(current);
-            if (preset.Items.Any(item => !skills.ContainsKey(item.Id)))
-                throw new ArgumentException("Одна из команд больше не доступна. Обновите набор.");
+            var added = ResolveRecordedShortcutPresetCommands(preset, skills, recorded);
+            current.Shortcuts.AddRange(added);
             if (index < 0) current.ShortcutPresets.Add(preset);
             else current.ShortcutPresets[index] = preset;
         });
         return ShortcutPresetSnapshot(preset.Id);
+    }
+
+    private static Dictionary<string, (string Keys, string Title)> ReadRecordedShortcutPresetCommands(JsonElement message)
+    {
+        var commands = new Dictionary<string, (string Keys, string Title)>(StringComparer.Ordinal);
+        if (!message.TryGetProperty("recorded", out var recorded)) return commands;
+        if (recorded.ValueKind != JsonValueKind.Array || recorded.GetArrayLength() > MaxPresetCommands)
+            throw new ArgumentException($"Можно записать до {MaxPresetCommands} команд.");
+        foreach (var row in recorded.EnumerateArray())
+        {
+            string id = Text(row, "id");
+            string keys = Gesture.Parse(Text(row, "keys")).Label;
+            string title = Text(row, "title");
+            title = Bounded(string.IsNullOrWhiteSpace(title) ? keys : title, 80, "Введите название до 80 символов.");
+            if (!id.StartsWith(RecordedShortcutPrefix, StringComparison.Ordinal) ||
+                id.Length == RecordedShortcutPrefix.Length || id.Length > 80 ||
+                !commands.TryAdd(id, (keys, title)))
+                throw new ArgumentException("Не удалось распознать записанные команды. Запишите их снова.");
+        }
+        return commands;
+    }
+
+    private static List<SavedShortcut> ResolveRecordedShortcutPresetCommands(SavedShortcutPreset preset,
+        Dictionary<string, Skill> skills, Dictionary<string, (string Keys, string Title)> recorded)
+    {
+        var added = new List<SavedShortcut>();
+        var gestureIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (recorded.Count > 0)
+            foreach (var skill in skills.Values.Where(skill => !skill.Hidden && skill.Keys.Length > 0))
+                gestureIds.TryAdd(skill.Gesture.Label, skill.Id);
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in preset.Items)
+        {
+            if (recorded.TryGetValue(item.Id, out var command))
+            {
+                if (!gestureIds.TryGetValue(command.Keys, out string id))
+                {
+                    id = "own/" + Guid.NewGuid().ToString("N");
+                    added.Add(new SavedShortcut { Id = id, Title = command.Title, Group = "Мои сочетания", Gesture = command.Keys });
+                    gestureIds.Add(command.Keys, id);
+                }
+                item.Id = id;
+            }
+            else if (!skills.ContainsKey(item.Id))
+                throw new ArgumentException("Одна из команд больше не доступна. Обновите набор.");
+
+            if (!seen.Add(item.Id)) throw new ArgumentException("Каждая команда может входить в набор один раз.");
+        }
+        return added;
     }
 
     private object ClearShortcutPreset(string id, bool reset)
@@ -149,6 +204,7 @@ internal sealed partial class PracticeService
         {
             if (current.ShortcutPresets.RemoveAll(item => item.Id == id) == 0 && !reset)
                 throw new ArgumentException("Тренировка не найдена.");
+            if (!reset) current.ShortcutPresetBests.RemoveAll(item => item.Preset == id);
         });
         return ShortcutPresetSnapshot(reset ? id : "");
     }
@@ -174,8 +230,13 @@ internal sealed partial class PracticeService
         if (selection.Length == 0)
             throw new ArgumentException("Добавьте в тренировку хотя бы одну доступную команду.");
         var random = verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared;
+        bool fixedLength = Flag(message, "fixedLength");
         int[] quota;
-        if (!message.TryGetProperty("repetitions", out _) && message.TryGetProperty("limit", out _))
+        if (fixedLength)
+        {
+            quota = PresetQuotaForLimit(selection, MaxPresetCommands, null);
+        }
+        else if (!message.TryGetProperty("repetitions", out _) && message.TryGetProperty("limit", out _))
         {
             // Older clients send a total task count.
             quota = PresetQuotaForLimit(selection, Number(message, "limit"), random);
@@ -188,13 +249,45 @@ internal sealed partial class PracticeService
             quota = selection.Select(item => RepetitionCount(repetitions, item.Weight)).ToArray();
         }
         string rotationScope = ReferenceEquals(random, Random.Shared) ? "shortcut-preset/" + preset.Id : null;
-        var route = InterleavePreset(selection, quota, random, rotationScope);
+        var route = InterleavePreset(selection, quota, random, rotationScope, fixedLength);
         run = new ShortcutRun(route, 0, false, false, route.Length, () => profile.ShortcutHistory,
-            random: random, preset: preset.Id, presetTitle: preset.Title, examMode: Flag(message, "examMode"));
+            random: random, preset: preset.Id, presetTitle: preset.Title, examMode: Flag(message, "examMode"),
+            presetRecordSignature: fixedLength ? PresetRecordSignature(selection) : null);
         shortcutReplay = new ShortcutReplayRecord { Preset = preset.Id, Limit = run.Limit,
-            Repetitions = Number(message, "repetitions", DefaultPresetRepetitions), ExamMode = run.ExamMode };
+            Repetitions = fixedLength ? 0 : Number(message, "repetitions", DefaultPresetRepetitions),
+            ExamMode = run.ExamMode, FixedLength = fixedLength };
         run.PhysicalHands = Flag(message, "physicalHands");
         return ShortcutState();
+    }
+
+    private string PresetRecordSignature((Skill Skill, int Weight)[] selection)
+    {
+        var items = selection.OrderBy(item => item.Skill.Id, StringComparer.Ordinal)
+            .Select(item => new { item.Skill.Id, item.Skill.Keys, item.Skill.Fingers, item.Weight });
+        var content = JsonSerializer.SerializeToUtf8Bytes(new { windows, layout, items });
+        return Convert.ToHexString(SHA256.HashData(content));
+    }
+
+    private void SaveShortcutPresetRecord(StudioProfile current)
+    {
+        if (run is not { Finished: true, ExamMode: false, PresetRecordSignature: string signature } ||
+            run.Solved != run.Limit || run.Attempts.Any(attempt => attempt.IsSubstitute)) return;
+        if (run.Preset.StartsWith("preset/", StringComparison.Ordinal) &&
+            !current.ShortcutPresets.Any(preset => preset.Id == run.Preset)) return;
+
+        var previous = current.ShortcutPresetBests.FirstOrDefault(item =>
+            item.Preset == run.Preset && item.Signature == signature);
+        double accuracy = ShortcutScore.AccuracyOf(run.Attempts);
+        int seconds = run.Seconds;
+        if (previous != null && (previous.Accuracy > accuracy || previous.Accuracy == accuracy && previous.Seconds <= seconds))
+            return;
+        if (previous != null) current.ShortcutPresetBests.Remove(previous);
+        current.ShortcutPresetBests.Add(new ShortcutPresetBest
+        {
+            Preset = run.Preset, Signature = signature, Accuracy = accuracy, Seconds = seconds, Date = run.Attempts[^1].Date
+        });
+        if (current.ShortcutPresetBests.Count > 200)
+            current.ShortcutPresetBests = current.ShortcutPresetBests.OrderByDescending(item => item.Date).Take(200).ToList();
     }
 
     private static int RepetitionCount(int repetitions, int weight) => repetitions + weight - 1;
@@ -206,7 +299,10 @@ internal sealed partial class PracticeService
         int minimum = mixedWeights ? Math.Min(MaxPresetCommands, count + Math.Max(2, count / 3)) : count;
         int length = Math.Clamp(requested, Math.Max(3, minimum), MaxPresetCommands);
         var order = Enumerable.Range(0, count).ToArray();
-        random.Shuffle(order);
+        if (random == null)
+            Array.Sort(order, (first, second) => string.CompareOrdinal(selection[first].Skill.Id, selection[second].Skill.Id));
+        else
+            random.Shuffle(order);
         var quota = Enumerable.Repeat(1, count).ToArray();
         int totalWeight = selection.Sum(item => item.Weight);
         for (int extra = count; extra < length; extra++)
@@ -217,7 +313,8 @@ internal sealed partial class PracticeService
         return quota;
     }
 
-    private static Skill[] InterleavePreset((Skill Skill, int Weight)[] selection, int[] quota, Random random, string rotationScope)
+    private static Skill[] InterleavePreset((Skill Skill, int Weight)[] selection, int[] quota,
+        Random random, string rotationScope, bool varied)
     {
         int length = quota.Sum();
         var order = Enumerable.Range(0, selection.Length).ToArray();
@@ -230,8 +327,11 @@ internal sealed partial class PracticeService
             var candidates = order.Where(index => used[index] < quota[index]);
             if (step == 0 && rotationScope != null)
                 candidates = PracticeSetRotation.PreferFresh(rotationScope, candidates.ToArray(), index => selection[index].Skill.Id);
-            int next = candidates
-                .MaxBy(index => ((step + 1) * quota[index] - used[index] * length, index != previous));
+            // Vary close choices without letting a frequent command dominate whole sections.
+            int jitter = varied ? length / 2 : 0;
+            int next = candidates.MaxBy(index =>
+                ((step + 1) * quota[index] - used[index] * length + (jitter > 0 ? random.Next(jitter + 1) : 0),
+                    index != previous));
             route[step] = selection[next].Skill;
             if (step == 0 && rotationScope != null)
                 PracticeSetRotation.Remember(rotationScope, route[step].Id);

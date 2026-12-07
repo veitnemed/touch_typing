@@ -41,20 +41,21 @@ class TrueTypeWindow(NativeMixed):
         assert abs(center(lang) - self.typing_prep.get_width() / 2) < 2
 
     def reading_catalog_layout(self, language):
+        tiers = ("words", "sentences", "marks", "longwords")
         cards = [self.typing_rows[f"lesson:reading-{language.lower()}-{tier}"]
-                 for tier in ("words", "sentences", "marks")]
+                 for tier in tiers]
         grid = cards[0].get_parent().get_parent()
         assert grid.get_parent() is self.practice_readings
         section = self.practice_readings.get_parent()
         assert section.has_css_class("reading-course-section")
         assert section.get_first_child().get_label() == "Связный текст"
         assert section.get_prev_sibling() is None
-        assert len(list(grid)) == 3
+        assert len(list(grid)) == len(tiers)
         assert all(card.has_css_class("reading-course-card") for card in cards)
         bounds = [card.compute_bounds(grid)[1] for card in cards]
         assert len({rect.get_y() for rect in bounds}) == 1
         assert max(rect.get_width() for rect in bounds) - min(rect.get_width() for rect in bounds) <= 1
-        for card, tier in zip(cards, ("words", "sentences", "marks"), strict=True):
+        for card, tier in zip(cards, tiers, strict=True):
             face = card.get_child()
             title = face.get_first_child()
             assert title.has_css_class("catalog-key-title")

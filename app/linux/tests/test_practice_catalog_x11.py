@@ -21,7 +21,7 @@ class PracticeCatalogWindow(NativeMixed):
 
     def expect_reading_layout(self, selected):
         for language in ("RU", "EN"):
-            for tier in ("words", "sentences", "marks"):
+            for tier in ("words", "sentences", "marks", "longwords"):
                 mode = f"lesson:reading-{language.lower()}-{tier}"
                 assert self.typing_rows[mode].has_css_class("reading-course-card")
                 assert self.typing_rows[mode].get_mapped() == (language == selected)
@@ -126,8 +126,9 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.landmark("275-practice-ru")
 
         yield from self.os_layout("RU")
-        mode = "lesson:reading-ru-words"
+        mode = "lesson:reading-ru-longwords"
         yield from self.start_card(mode)
+        assert self.state["progressTotal"] >= 600 and self.state["after"].islower()
         yield from self.enter_next_key()
         yield from self.return_from_card(mode)
         assert self.practice_language_buttons["RU"].get_active()

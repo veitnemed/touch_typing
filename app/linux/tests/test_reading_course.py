@@ -17,8 +17,8 @@ class ReadingCourse(unittest.TestCase):
         self.cards = [card for card in self.library["typing"]["lessons"]
                       if card["id"].startswith("lesson:reading-")]
 
-    def test_six_cards_and_every_complete_passage_on_its_keyboard(self):
-        self.assertEqual(len(self.cards), 6)
+    def test_four_cards_per_language_and_every_complete_passage_on_its_keyboard(self):
+        self.assertEqual(len(self.cards), 8)
         for card in self.cards:
             language = card["language"]
             tier = card["id"].split("-")[-1]
@@ -36,7 +36,7 @@ class ReadingCourse(unittest.TestCase):
                     self.assertEqual(set(body) - keys - {" "}, set())
                     self.assertEqual(body, body.strip())
                     self.assertNotIn("  ", body)
-                    if tier == "words":
+                    if tier in ("words", "longwords"):
                         self.assertRegex(body, r"^[а-яёa-z ]+$")
                     elif tier == "sentences":
                         self.assertRegex(body, r"^[А-ЯЁA-Z][а-яёА-ЯЁa-zA-Z ,.]+\.$")
@@ -45,6 +45,23 @@ class ReadingCourse(unittest.TestCase):
                     self.assertNotIn(body, bodies)
                     bodies.add(body)
             self.assertGreaterEqual(len(bodies), 10)
+
+    def test_long_word_passages_are_lowercase_and_practice_finger_transitions(self):
+        for language, alphabet in (("RU", r"^[а-яё ]+$"), ("EN", r"^[a-z ]+$")):
+            card = next(card for card in self.cards if card["id"].endswith("-longwords")
+                        and card["language"] == language)
+            fingers = {cap[language.lower()]: cap["finger"] for row in self.library["keyboard"] for cap in row
+                       if len(cap[language.lower()]) == 1}
+            for index in range(card["roundCount"]):
+                with self.subTest(language=language, round=index):
+                    state = self.engine.call("typing-start", mode=card["id"], layout=language, round=index)
+                    self.assertRegex(state["after"], alphabet)
+                    words = state["after"].split()
+                    long_words = {word for word in words if len(word) >= 10}
+                    self.assertGreaterEqual(len(long_words), 15)
+                    awkward_pairs = {first + second for word in long_words for first, second in zip(word, word[1:])
+                                     if first != second and fingers[first] == fingers[second]}
+                    self.assertGreaterEqual(len(awkward_pairs), 6)
 
     def test_whole_shelf_rotates_and_current_piece_has_its_own_credit(self):
         for card in self.cards:

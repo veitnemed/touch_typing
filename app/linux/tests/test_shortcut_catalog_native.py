@@ -46,8 +46,15 @@ class ShortcutCatalogWindow(JourneyWindow):
             assert self.page.has_css_class("hotkey-theme")
             assert self.guide.board.has_css_class("monochrome")
             assert self.guide.board.cells["RCtrl"][0].has_css_class("target")
+            yield from self.chord("RCtrl+J")
+            assert self.state.get("highlightMistakeKey") == "J", self.state
+            assert self.guide.board.cells["J"][0].has_css_class("miss")
+            self.hint_buttons["mistakes"].set_active(False)
+            assert not self.guide.board.cells["J"][0].has_css_class("miss")
+            self.hint_buttons["mistakes"].set_active(True)
             yield from self.chord("LCtrl+C")
-            assert self.state["solved"] == 0 and self.state["score"]["count"] == 1
+            assert self.state["solved"] == 0 and self.state["score"]["count"] == 2
+            assert self.guide.board.cells["LCtrl"][0].has_css_class("miss")
             yield from self.chord("RCtrl+C")
             assert self.state["solved"] == 1 and self.state["verifiedScene"]["clipboard"]
             yield from self.chord("Esc")

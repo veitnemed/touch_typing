@@ -129,6 +129,7 @@ jobs:
             if [[ -f app/docs/releases/v2.7.6.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.5-linux-x64.tar.gz); fi
             if [[ -f app/docs/releases/v2.7.7.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.6-linux-x64.tar.gz); fi
             if [[ -f app/docs/releases/v2.7.8.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.7-linux-x64.tar.gz); fi
+            if [[ -f app/docs/releases/v2.7.9.md ]]; then baseline_archives+=(app/packages/touch-typing-v2.7.8-linux-x64.tar.gz); fi
             dotnet run --no-build --project app/linux/tests/AppUpdateTests.csproj -c Release -- \
               --verify-package "app/packages/touch-typing-v$version-linux-x64.tar.gz" "$version" "${baseline_archives[@]}"
             NABIRASHKA_UPDATE_OFFLINE=1 xvfb-run -a dbus-run-session -- /usr/bin/python3 -B -m unittest -v test_app_update_gtk
@@ -153,12 +154,13 @@ jobs:
             if [[ -f app/docs/releases/v2.7.4.md ]]; then native_suites+=(test_practice_exams_x11 test_layout_switch_focus_x11); fi
             if [[ -f app/docs/releases/v2.7.5.md ]]; then native_suites+=(test_practice_catalog_x11); fi
             if [[ -f app/docs/releases/v2.7.8.md ]]; then native_suites+=(test_workout_effects_x11); fi
+            if [[ -f app/docs/releases/v2.7.9.md ]]; then native_suites+=(test_shortcut_presets_native test_shortcut_catalog_native); fi
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"
               mkdir -p "$profile/qa" "$profile/data" "$output"
               TOUCH_TYPING_QA_DATA_ROOT="$profile/qa" XDG_DATA_HOME="$profile/data" TOUCH_TYPING_QA_OUTPUT="$output" \
-                timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/$suite.py"
+                TT_CATALOG_REPEATS=1 timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/$suite.py"
             done
           fi
           if [[ -f app/linux/tests/test_live_learning_cycle.py ]]; then
@@ -241,6 +243,9 @@ jobs:
             }
             if (Test-Path ./app/docs/releases/v2.7.8.md) {
               $baselines += 'app/packages/touch-typing-v2.7.7-windows-x64.zip'
+            }
+            if (Test-Path ./app/docs/releases/v2.7.9.md) {
+              $baselines += 'app/packages/touch-typing-v2.7.8-windows-x64.zip'
             }
             dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package "app/packages/touch-typing-v$version-windows-x64.zip" $version @baselines
             if ($LASTEXITCODE -ne 0) { throw 'Offline Windows update and relaunch test failed' }

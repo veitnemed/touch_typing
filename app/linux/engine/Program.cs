@@ -731,7 +731,7 @@ internal sealed partial class PracticeService
             run.StepToken, run.InputMode, targetKeys = run.ShowGuide ? run.TargetKeys : "", inputKeys = run.ShowGuide ? run.InputKeys : "",
             acceptsNativeLayoutChord = run.AcceptsNativeLayoutChord, ownsSuper = run.OwnsSuper, run.CanVerifyNativeLayout,
             substituteKeys = run.ExamMode ? "" : run.SubstituteKeys, run.Paused, run.Seconds, run.WaitingForInput,
-            run.Preset, run.PresetTitle,
+            run.Preset, run.PresetTitle, run.HighlightMistakeKey,
             run.ExamMode, examStepErrors = run.Exam?.StepErrors ?? 0, examHintsUsed = run.Exam?.HintsUsed ?? 0,
             examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,
             examHint = run.Exam?.Revealed == true, examFailed = run.Exam?.Failed == true,
@@ -984,6 +984,7 @@ internal sealed partial class PracticeService
             current.ShortcutHistory.AddRange(pendingShortcuts);
             TrimShortcutHistory(current);
             SaveShortcutReplay(current);
+            SaveShortcutPresetRecord(current);
         });
         if (store.Error == null) pendingShortcuts.Clear();
         else profile = previousProfile;

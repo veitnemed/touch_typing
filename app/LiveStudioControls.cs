@@ -452,6 +452,7 @@ namespace TouchTypingStudio
                 string model = IsMateBook ? "HUAWEI MateBook D 16 · Fn · цифровой блок" : "Стандартная клавиатура";
                 string description = keys ? model + ". Раскладка: " + layout + ". Подсвечены: " + string.Join(" + ", shown) :
                     "Экранная клавиатура скрыта.";
+                if (keys && ShortcutBoard && !string.IsNullOrEmpty(incorrect)) description += ". Ошибка: " + Title(incorrect);
                 ReferenceAidDescription = description;
                 System.Windows.Automation.AutomationProperties.SetHelpText(this, description);
             }

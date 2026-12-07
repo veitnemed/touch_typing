@@ -5,16 +5,17 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
         private const int ShortcutPresetCapacity = 60;
-        private static readonly int[] ShortcutPresetRepetitionChoices = { 4, 6, 10 };
+        private static readonly Brush ShortcutPresetFill = LivePalette.Paint("#301E2E", "#FCF2F7");
         private ShortcutPresetDraft shortcutPresetDraft;
-        private int shortcutPresetRepetitions = 6;
-        private int lastShortcutPresetRepetitions;
+        private Action cancelShortcutPresetCapture;
         private string lastShortcutPreset = "";
         private string shortcutPresetFocus = "";
         private bool CreatingShortcutForPreset
@@ -38,6 +39,8 @@ namespace TouchTypingStudio
         {
             public readonly Data Source;
             public readonly List<ShortcutPresetItem> Items;
+            public readonly Dictionary<string, string> Recorded = new Dictionary<string, string>();
+            public int RecordSequence;
             public string Title;
 
             public ShortcutPresetDraft(Data preset)
@@ -58,13 +61,7 @@ namespace TouchTypingStudio
                 return root;
             }
             var presets = response.Items("presets").ToArray();
-            var repetitionsPicker = Select("Повторы каждого сочетания", ShortcutPresetRepetitionChoices
-                .Select(count => new Option(count.ToString(), PresetCount(count, "повтор", "повтора", "повторов") +
-                    " на команду")).ToArray(), shortcutPresetRepetitions.ToString(), 190);
-            AutomationProperties.SetAutomationId(repetitionsPicker, "ShortcutPresetRepetitions");
             var control = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            DockPanel.SetDock(repetitionsPicker, Dock.Right);
-            control.Children.Add(repetitionsPicker);
             shortcutExamToggle = PracticeExamOption("ShortcutPresetExamMode");
             DockPanel.SetDock(shortcutExamToggle, Dock.Right);
             control.Children.Add(shortcutExamToggle);
@@ -72,65 +69,48 @@ namespace TouchTypingStudio
             heading.VerticalAlignment = VerticalAlignment.Center;
             control.Children.Add(heading);
             root.Children.Add(control);
-            var totals = new List<Action>();
-            root.Children.Add(ShortcutPresetGrid(presets.Where(preset => preset.B("builtin")), totals));
+            root.Children.Add(ShortcutPresetGrid(presets.Where(preset => preset.B("builtin"))));
             var personal = presets.Where(preset => !preset.B("builtin")).ToArray();
             if (personal.Length > 0)
             {
                 var title = ReferenceLabel("Свои наборы", 20, ReferenceText, true);
                 title.Margin = new Thickness(0, 8, 0, 9);
                 root.Children.Add(title);
-                root.Children.Add(ShortcutPresetGrid(personal, totals));
+                root.Children.Add(ShortcutPresetGrid(personal));
             }
-            repetitionsPicker.SelectionChanged += delegate
-            {
-                if (repetitionsPicker.SelectedIndex < 0) return;
-                shortcutPresetRepetitions = ShortcutPresetRepetitionChoices[repetitionsPicker.SelectedIndex];
-                foreach (var update in totals) update();
-            };
             return root;
         }
 
-        private FrameworkElement ShortcutPresetGrid(IEnumerable<Data> presets, List<Action> totals)
+        private static string ShortcutPresetIcon(string id)
+        {
+            switch (id)
+            {
+                case "editing": return "document";
+                case "vscode": return "code-practice";
+                case "browser": return "browser-tabs";
+                case "desktop": return "home";
+                case "terminal": return "terminal";
+                case "taskbar": return "windows";
+                case "navigation": return "direction";
+                case "digits": return "number-row";
+                default: return "keys";
+            }
+        }
+
+        private FrameworkElement ShortcutPresetGrid(IEnumerable<Data> presets)
         {
             var grid = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, -9, 0) };
             grid.SizeChanged += delegate(object sender, SizeChangedEventArgs args)
             {
-                if (args.WidthChanged) grid.Columns = args.NewSize.Width >= 840 ? 3 : 2;
+                if (args.WidthChanged) grid.Columns = args.NewSize.Width >= 840 ? 3 : args.NewSize.Width >= 520 ? 2 : 1;
             };
             foreach (var preset in presets)
             {
                 string id = preset.S("id"), title = preset.S("title");
                 var contents = Stack();
-                var details = LibraryNote(preset.S("description"));
-                if (details.Text.Length > 0) contents.Children.Add(details);
-                var sample = preset.Items("items").Where(item => item.B("available")).Select(item => DisplayLabGesture(item.S("keys")))
-                    .Where(keys => keys.Length > 0).Take(3).ToArray();
-                var total = ReferenceLabel("", 13, ReferenceText, false);
-                AutomationProperties.SetAutomationId(total, "ShortcutPresetTotal-" + id);
-                Action updateTotal = delegate
-                {
-                    int count = preset.I("count");
-                    int length = preset.D("sessionLengths").I(shortcutPresetRepetitions.ToString(), count * shortcutPresetRepetitions);
-                    total.Text = PresetCount(count) + "  ·  " + PresetCount(length, "задание", "задания", "заданий");
-                };
-                updateTotal();
-                totals.Add(updateTotal);
-                contents.Children.Add(total);
-                if (sample.Length > 0)
-                {
-                    var line = ArcadeGesture(sample[0], PlumAccent);
-                    line.Margin = new Thickness(0, 6, 0, 10);
-                    line.ToolTip = string.Join("   ·   ", sample);
-                    contents.Children.Add(line);
-                }
-                var actions = new WrapPanel();
-                var start = PlumButton("Начать", delegate { StartShortcutPreset(id, examMode: shortcutExamToggle.IsChecked == true); }, true);
-                start.IsEnabled = preset.I("count") > 0;
-                AutomationProperties.SetName(start, "Начать тренировку «" + title + "»");
-                AutomationProperties.SetAutomationId(start, "ShortcutPresetStart-" + id);
-                actions.Children.Add(start);
                 var edit = PlumButton("Настроить", delegate { OpenShortcutPreset(preset); });
+                edit.Margin = new Thickness(8, 0, 0, 0);
+                edit.VerticalAlignment = VerticalAlignment.Top;
                 AutomationProperties.SetName(edit, "Настроить набор «" + title + "»");
                 AutomationProperties.SetAutomationId(edit, "ShortcutPresetEdit-" + id);
                 if (id == shortcutPresetFocus)
@@ -142,12 +122,62 @@ namespace TouchTypingStudio
                         shortcutPresetFocus = "";
                     };
                 }
-                actions.Children.Add(edit);
-                var card = ArcadeCardPanel(CatalogCardFace(ArcadeCardHeader(title, "keys", PlumAccent), contents, actions), fill: PlumPanel, edge: PlumEdge);
+                var heading = new DockPanel();
+                DockPanel.SetDock(edit, Dock.Right);
+                heading.Children.Add(edit);
+                heading.Children.Add(ArcadeCardHeader(title, ShortcutPresetIcon(id), PlumAccent));
+                contents.Children.Add(heading);
+
+                var sample = preset.Items("items").Where(item => item.B("available"))
+                    .Select(item => DisplayLabGesture(item.S("keys"))).Where(keys => keys.Length > 0).Take(3).ToArray();
+                var preview = new Grid { Height = 53, Margin = new Thickness(0, 4, 0, 2) };
+                if (sample.Length > 0)
+                {
+                    var keys = ArcadeGesture(sample[0], PlumAccent);
+                    keys.HorizontalAlignment = HorizontalAlignment.Center;
+                    keys.ToolTip = string.Join("   ·   ", sample);
+                    preview.Children.Add(keys);
+                }
+                contents.Children.Add(preview);
+                contents.Children.Add(ShortcutPresetRecord(preset));
+
+                var start = PlumButton("Начать", delegate { StartShortcutPreset(id, examMode: shortcutExamToggle.IsChecked == true); }, true);
+                start.HorizontalAlignment = HorizontalAlignment.Stretch;
+                start.Margin = new Thickness(0, 7, 0, 0);
+                start.IsEnabled = preset.I("count") > 0;
+                AutomationProperties.SetName(start, "Начать тренировку «" + title + "»");
+                AutomationProperties.SetAutomationId(start, "ShortcutPresetStart-" + id);
+                contents.Children.Add(start);
+                var card = ArcadeCardPanel(contents, fill: ShortcutPresetFill, edge: PlumEdge);
+                if (preset.S("description").Length > 0) card.ToolTip = preset.S("description");
                 card.Margin = new Thickness(0, 0, 9, 9);
                 grid.Children.Add(card);
             }
             return grid;
+        }
+
+        private static FrameworkElement ShortcutPresetRecord(Data preset)
+        {
+            var record = preset.D("record");
+            var row = new UniformGrid { Columns = 2, MinHeight = 24 };
+            double seconds = record.N("seconds");
+            string time = TimeSpan.FromSeconds(seconds).ToString(seconds < 3600 ? @"mm\:ss" : @"h\:mm\:ss");
+            foreach (var metric in new[] {
+                new[] { "practice", "Точность", record.Exists ? Format(record.N("accuracy")) + "%" : "—" },
+                new[] { "clock", "Время", record.Exists ? time : "—" }
+            })
+            {
+                var cell = Stack(true);
+                cell.HorizontalAlignment = HorizontalAlignment.Center;
+                cell.Children.Add(ReferenceIcon(metric[0], 14, new Thickness(0, 0, 5, 0), PlumAccent));
+                var value = ReferenceLabel(metric[2], 13, ReferenceMuted, true);
+                AutomationProperties.SetAutomationId(value, "ShortcutPresetRecord-" + metric[0] + "-" + preset.S("id"));
+                AutomationProperties.SetName(value, metric[1] + " " + metric[2]);
+                cell.Children.Add(value);
+                cell.ToolTip = record.Exists ? metric[1] + " лучшей завершённой тренировки" : "Появится после завершённой тренировки";
+                row.Children.Add(cell);
+            }
+            return row;
         }
 
         private static string PresetCount(int count, string one = "сочетание", string few = "сочетания", string many = "сочетаний")
@@ -183,7 +213,7 @@ namespace TouchTypingStudio
             var listCard = Stack();
             var count = ReferenceLabel("", 16, ReferenceText, true);
             listCard.Children.Add(count);
-            listCard.Children.Add(LibraryNote("Частота 1 оставляет базовое число повторов. Значения 2–5 добавляют от 1 до 4 повторов."));
+            listCard.Children.Add(LibraryNote("Частота 2–5 увеличивает долю команды в тренировке из 60 заданий."));
             var listView = Scroll(list);
             listView.MaxHeight = 300;
             listView.Focusable = false;
@@ -208,7 +238,8 @@ namespace TouchTypingStudio
             var save = PlumButton("Сохранить набор", delegate
             {
                 var items = draft.Items.Select(item => new { id = item.Id, weight = item.Weight }).ToArray();
-                SaveShortcutPreset("shortcut-preset-save", "id", presetId, "title", draft.Title.Trim(), "items", items);
+                var recorded = draft.Recorded.Select(item => new { id = item.Key, keys = item.Value }).ToArray();
+                SaveShortcutPreset("shortcut-preset-save", "id", presetId, "title", draft.Title.Trim(), "items", items, "recorded", recorded);
             }, true);
             AutomationProperties.SetAutomationId(save, "ShortcutPresetSave");
             var addActions = new WrapPanel { Margin = new Thickness(0, 8, 0, 10) };
@@ -237,6 +268,14 @@ namespace TouchTypingStudio
             }
             tools.Children.Add(actions);
 
+            Action redraw = null;
+            Button record;
+            tools.Children.Insert(1, ShortcutPresetRecorder(keys =>
+            {
+                string message = AddShortcutPresetRecording(draft, skills.Values, keys);
+                redraw();
+                return message;
+            }, out record));
             Action filter = delegate
             {
                 string previous = Get(available), query = ShortcutSearchText(search.Text);
@@ -254,23 +293,29 @@ namespace TouchTypingStudio
                     available.SelectedIndex = 0;
                 }
                 available.IsEnabled = matches.Length > 0;
-                create.IsEnabled = draft.Items.Count < ShortcutPresetCapacity;
+                record.IsEnabled = create.IsEnabled = draft.Items.Count < ShortcutPresetCapacity;
                 add.IsEnabled = matches.Length > 0 && create.IsEnabled;
-                add.ToolTip = create.ToolTip = create.IsEnabled ? null : "В наборе помещается до 60 сочетаний";
+                add.ToolTip = create.ToolTip = record.ToolTip = create.IsEnabled ? null : "В наборе помещается до 60 сочетаний";
             };
-            Action redraw = null;
             redraw = delegate
             {
                 list.Children.Clear();
                 count.Text = PresetCount(draft.Items.Count);
-                if (draft.Items.Count == 0) list.Children.Add(LibraryNote("Найдите сочетание и добавьте его в набор."));
+                if (draft.Items.Count == 0) list.Children.Add(LibraryNote("Запишите сочетание с клавиатуры или выберите его из библиотеки."));
                 foreach (var item in draft.Items)
                 {
                     Data skill;
                     bool enabled = skills.TryGetValue(item.Id, out skill) && !skill.B("hidden");
-                    if (skill == null) previousItems.TryGetValue(item.Id, out skill);
+                    string recording;
+                    if (draft.Recorded.TryGetValue(item.Id, out recording))
+                    {
+                        skill = new Data(new Dictionary<string, object> { { "title", DisplayLabGesture(recording) } });
+                        enabled = true;
+                    }
+                    else if (skill == null) previousItems.TryGetValue(item.Id, out skill);
                     list.Children.Add(ShortcutPresetItemRow(item, skill ?? Data.Empty, enabled, delegate
                     {
+                        draft.Recorded.Remove(item.Id);
                         draft.Items.Remove(item);
                         redraw();
                         search.Focus();
@@ -306,6 +351,118 @@ namespace TouchTypingStudio
             columns.Children.Add(right);
             root.Children.Add(columns);
             return root;
+        }
+
+        private string AddShortcutPresetRecording(ShortcutPresetDraft draft, IEnumerable<Data> skills, string gesture)
+        {
+            if (draft.Items.Count >= ShortcutPresetCapacity) return "В наборе уже 60 сочетаний.";
+            var result = Request("inspect", "keys", gesture, "fingers", "");
+            if (!result.Exists || !string.IsNullOrEmpty(engine.Notice)) return "Не удалось записать сочетание. Попробуйте ещё раз.";
+            string keys = result.S("keys", gesture);
+            Data existing = skills.FirstOrDefault(skill => !skill.B("hidden") && skill.S("keys") == keys);
+            string id = existing == null ? "" : existing.S("id");
+            if (draft.Recorded.ContainsValue(keys) || id.Length > 0 && draft.Items.Any(item => item.Id == id))
+                return DisplayLabGesture(keys) + " уже в наборе.";
+            if (id.Length == 0)
+            {
+                id = "recorded/" + ++draft.RecordSequence;
+                draft.Recorded.Add(id, keys);
+            }
+            draft.Items.Add(new ShortcutPresetItem(id, 1));
+            return "Добавлено · " + DisplayLabGesture(keys);
+        }
+
+        private FrameworkElement ShortcutPresetRecorder(Func<string, string> append, out Button record)
+        {
+            var panel = Stack();
+            panel.Margin = new Thickness(0, 0, 0, 12);
+            var capture = LibraryInput("Поле записи сочетаний", 250);
+            capture.Text = "Нажмите сочетание…";
+            capture.IsReadOnly = true;
+            capture.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetAutomationId(capture, "ShortcutPresetCapture");
+            var notice = LibraryNote("");
+            AutomationProperties.SetLiveSetting(notice, AutomationLiveSetting.Polite);
+            AutomationProperties.SetAutomationId(notice, "ShortcutPresetCaptureStatus");
+            var held = new HashSet<string>();
+            var chord = new List<string>();
+            bool releasing = false;
+            bool incomplete = false;
+            Button start = null, done = null;
+            Action stop = null;
+            stop = delegate
+            {
+                held.Clear();
+                chord.Clear();
+                releasing = incomplete = false;
+                if (cancelShortcutPresetCapture == stop) cancelShortcutPresetCapture = null;
+                capture.Visibility = done.Visibility = Visibility.Collapsed;
+                start.Visibility = Visibility.Visible;
+            };
+            start = PlumButton("Записать сочетания", delegate
+            {
+                cancelShortcutPresetCapture = stop;
+                capture.Visibility = done.Visibility = Visibility.Visible;
+                notice.Text = "Отпускайте все клавиши после каждого сочетания. Esc завершает запись.";
+                if (capture.Focus()) start.Visibility = Visibility.Collapsed;
+                else stop();
+            });
+            AutomationProperties.SetAutomationId(start, "ShortcutPresetRecordKeys");
+            done = PlumButton("Закончить запись", delegate
+            {
+                stop();
+                start.Focus();
+            });
+            done.Focusable = false;
+            done.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetAutomationId(done, "ShortcutPresetStopCapture");
+            capture.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                e.Handled = true;
+                if (e.IsRepeat) return;
+                Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+                if (key == Key.Escape && held.Count == 0)
+                {
+                    stop();
+                    start.Focus();
+                    return;
+                }
+                string physical = PhysicalKey(key);
+                bool reserved = key == Key.LWin || key == Key.RWin || key == Key.PrintScreen ||
+                    key == Key.F4 && (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+                if (reserved || physical.Length == 0)
+                {
+                    incomplete = true;
+                    notice.Text = "Введите системное сочетание через «Создать сочетание».";
+                }
+                if (held.Add(physical) && !releasing) chord.Add(physical);
+            };
+            capture.PreviewKeyUp += delegate(object sender, KeyEventArgs e)
+            {
+                e.Handled = true;
+                Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+                if (!held.Remove(PhysicalKey(key))) return;
+                releasing = held.Count > 0;
+                if (releasing) return;
+                if (!incomplete && chord.Count > 0)
+                    notice.Text = append(string.Join("+", chord.OrderBy(keyName => !IsModifier(keyName))));
+                chord.Clear();
+                incomplete = false;
+            };
+            capture.LostKeyboardFocus += delegate
+            {
+                if (cancelShortcutPresetCapture == stop) stop();
+            };
+            capture.Unloaded += delegate
+            {
+                if (cancelShortcutPresetCapture == stop) stop();
+            };
+            panel.Children.Add(start);
+            panel.Children.Add(capture);
+            panel.Children.Add(done);
+            panel.Children.Add(notice);
+            record = start;
+            return panel;
         }
 
         private FrameworkElement ShortcutPresetItemRow(ShortcutPresetItem item, Data skill, bool enabled, Action remove)
@@ -354,14 +511,12 @@ namespace TouchTypingStudio
             ShowPage(HotkeysPage);
         }
 
-        private void StartShortcutPreset(string id, int? repetitions = null, bool examMode = false)
+        private void StartShortcutPreset(string id, bool examMode = false)
         {
             if ((active && practicePause == null) || !EnsureMenuEngine()) return;
-            int selectedRepetitions = repetitions ?? shortcutPresetRepetitions;
-            var answer = Request("shortcut-start", "preset", id, "repetitions", selectedRepetitions, "examMode", examMode);
+            var answer = Request("shortcut-start", "preset", id, "fixedLength", true, "examMode", examMode);
             if (!answer.Exists) return;
             lastShortcutPreset = id;
-            lastShortcutPresetRepetitions = selectedRepetitions;
             lastShortcutExam = examMode;
             page = HotkeysPage;
             practiceCatalog = HotkeysPage;

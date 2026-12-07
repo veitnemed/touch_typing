@@ -18,6 +18,7 @@ internal sealed class ShortcutRun
     private Gesture gesture;
     private int step, elapsed;
     private string entry = "", beforeLayout = "";
+    private string highlightMistakeKey;
     private bool hadErrors, usedSubstitute, usedExamHint;
     private bool clockStarted;
     private double started, activeMilliseconds;
@@ -30,6 +31,7 @@ internal sealed class ShortcutRun
     internal int Tier => picker?.Tier ?? 0;
     internal string Preset { get; }
     internal string PresetTitle { get; }
+    internal string PresetRecordSignature { get; }
     internal ExamHintBudget Exam { get; }
     internal bool Finished => Solved >= Limit || Exam?.Failed == true;
     internal bool ShowGuide => Exam == null || Exam.Revealed;
@@ -71,6 +73,7 @@ internal sealed class ShortcutRun
     internal Gesture VisibleGuide => !ShowGuide ? null : !ExamMode ? Guide : Chord is { } current ? new Gesture([current]) : null;
     internal string LastKey => tracker.LastKey;
     internal string MistakeKey { get; private set; }
+    internal string HighlightMistakeKey => Feedback == "error" && ShowGuide ? highlightMistakeKey : null;
     internal string[] Held => tracker.Held.ToArray();
     internal object SceneRow => scene.Snapshot(entry);
     internal string ExitKey => Chord?.Trigger == "Esc" ? "F12" : "Esc";
@@ -79,7 +82,7 @@ internal sealed class ShortcutRun
 
     internal ShortcutRun(Skill[] skills, int tier, bool auto, bool studyOnly, int limit,
         Func<IEnumerable<ShortcutAttempt>> history, Random random = null, Func<double> clock = null,
-        string preset = "", string presetTitle = "", bool examMode = false)
+        string preset = "", string presetTitle = "", bool examMode = false, string presetRecordSignature = null)
     {
         if (skills.Length == 0) throw new ArgumentException("Выберите хотя бы одно упражнение.");
         this.random = random ?? Random.Shared;
@@ -87,6 +90,7 @@ internal sealed class ShortcutRun
         this.history = history;
         Preset = preset;
         PresetTitle = presetTitle;
+        PresetRecordSignature = presetRecordSignature;
         Exam = examMode ? new ExamHintBudget() : null;
         if (Preset.Length == 0)
         {
@@ -172,7 +176,7 @@ internal sealed class ShortcutRun
     private void ClearFeedback()
     {
         Feedback = "ready";
-        MistakeKey = null;
+        MistakeKey = highlightMistakeKey = null;
         Status = "";
     }
 
@@ -205,8 +209,15 @@ internal sealed class ShortcutRun
         if (outcome == StrokeOutcome.Error)
         {
             string keyName = tracker.ErrorKey ?? tracker.LastKey ?? key;
-            var hint = wrongHand || PhysicalHands && Chord.Trigger == null ? ShortcutCatalog.SideHint(ShortcutCatalog.PracticeChord(Chord, rightAltMode == "alt", overrides, paired)) : "";
-            return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName);
+            var practiceChord = wrongHand || PhysicalHands && Chord.Trigger == null
+                ? ShortcutCatalog.PracticeChord(Chord, rightAltMode == "alt", overrides, paired) : null;
+            string hint = practiceChord != null ? ShortcutCatalog.SideHint(practiceChord) : "";
+            string highlight = gesture.Chords.Length == 1 && TargetChord.Tokens.Count() == 2 && Chord.Tokens.Count() == 2
+                ? tracker.PressedErrorKey : null;
+            if (highlight != null && wrongHand)
+                highlight = tracker.Held.FirstOrDefault(candidate => KeyChord.IsModifier(candidate) &&
+                    !practiceChord.Modifiers.Contains(candidate)) ?? highlight;
+            return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName, highlight);
         }
 
         return CompleteChord(tracker.ReactionMs, InputMode == "substitute");
@@ -295,10 +306,11 @@ internal sealed class ShortcutRun
         started = clock();
     }
 
-    private ShortcutAttempt Fail(string message, string mistake = null)
+    private ShortcutAttempt Fail(string message, string mistake = null, string highlight = null)
     {
         hadErrors = true;
         MistakeKey = mistake;
+        highlightMistakeKey = highlight;
         Feedback = "error";
         if (Exam?.Reject() == true) usedExamHint = true;
         Status = ExamMode ? Exam.Failed ? "Экзамен не сдан. Использованы три подсказки." :

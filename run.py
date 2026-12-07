@@ -12,11 +12,11 @@ import tempfile
 import zipfile
 
 
-VERSION = "2.7.8"
+VERSION = "2.7.9"
 PACKAGES = Path(__file__).resolve().parent / "app" / "packages"
 CHECKSUMS = {
-    "linux-x64.tar.gz": "bcbb55a3cf609735767b2516793e0934c71f410418c34cb0c1e822e816beb7bb",
-    "windows-x64.zip": "e86a85aa12ea4da2e9ae03c222f0b0e13bf2548ad001138b0761db1f36cf24d6",
+    "linux-x64.tar.gz": "fbdc09e2e0c4d1975807d7fb31481839d0226186ac8a8c8e0e761fd1ca0a980b",
+    "windows-x64.zip": "c99774534d105a032087568f123195ba15e245e07715d069d3ab61293ee065fe",
 }
 
 

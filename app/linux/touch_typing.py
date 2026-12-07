@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import stat
 import sys
+from uuid import uuid4
 
 sys.dont_write_bytecode = True
 
@@ -93,13 +94,19 @@ READING_PREVIEWS = {
     ("ru", "words"): "у старой пристани",
     ("ru", "sentences"): "Пока двор был пуст, Лида ждала.",
     ("ru", "marks"): 'Запись: «Рейс № 7 — в 10:30».',
+    ("ru", "longwords"): "непредсказуемое",
     ("en", "words"): "over the door of the village shop",
     ("en", "sentences"): "Mara took the train, as usual.",
     ("en", "marks"): '“Last ferry, 6:15!”',
+    ("en", "longwords"): "interconnected",
 }
 PYTHON_PRACTICE_MODES = ("Project", "CodeAssist", "CodeMixed")
 PYTHON_LEVELS = ("Базовый", "Средний", "Сложный")
 PYTHON_LEVEL_GUIDE = "Базовый — слова, : и ()   ·   Средний — [] и {}   ·   Сложный — декораторы и спецсимволы"
+SHORTCUT_PRESET_GLYPHS = {
+    "editing": "book", "vscode": "brackets", "browser": "chrome", "desktop": "windows",
+    "terminal": "terminal", "taskbar": "briefcase", "navigation": "route", "digits": "count",
+}
 
 
 def text(value="", *styles, wrap=False):
@@ -1189,7 +1196,7 @@ class Studio(Gtk.Application):
         self.mode = "shortcuts"
         self.utility_return = "home"
         self.shortcut_preset = ""
-        self.preset_repetitions = 6
+        self.preset_capture = None
         self.group = "Терминал" if smoke else "Все группы"
         self.skill_id = "terminal-paste" if smoke else "edit-copy"
         self.recording = False
@@ -2237,6 +2244,7 @@ class Studio(Gtk.Application):
 
     def navigate(self, page, manual=True, *, keep_typing_capture=False, circle=False, lab_profile=None,
                  command_editor=None, preset_edit="", editor_section="shortcut", preset_draft=None):
+        self.end_preset_capture()
         if not self.workout and self.theme_crossfade:
             self.theme_crossfade.finish()
         if page in ("home", "typing", "shortcuts", "shortcut-presets", "circle"):
@@ -2474,55 +2482,68 @@ class Studio(Gtk.Application):
         self.preset_cards = {}
         heading = catalog_heading("Горячие клавиши", self.command_section_tabs("shortcut-presets"))
         self.page.append(heading)
-        repetitions = (4, 6, 10)
-        self.preset_repetition_picker = bind_name(dropdown([f"От {value}" for value in repetitions]),
-                                                  "Минимум повторов на команду")
-        self.preset_repetition_picker.set_selected(repetitions.index(self.preset_repetitions))
         self.shortcut_exam_toggle = self.exam_toggle()
-        options = add(row(10), self.shortcut_exam_toggle, text("Повторов на команду", "journey-caption"),
-                      self.preset_repetition_picker, button("＋ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet"))
+        options = add(row(10), self.shortcut_exam_toggle,
+                      button("＋ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet"))
         options.set_halign(Gtk.Align.CENTER)
         self.page.append(options)
         catalog = self.call("shortcut-presets") if self.ensure_menu_engine() else None
         if catalog is None:
             self.page.append(button("Загрузить наборы", lambda: self.navigate("shortcut-presets"), "reference-quiet"))
             return
-        def update_lengths(picker, *_):
-            selected = picker.get_selected()
-            if selected == Gtk.INVALID_LIST_POSITION:
-                return
-            self.preset_repetitions = repetitions[selected]
-            for preset in catalog["presets"]:
-                start, _ = self.preset_cards[preset["id"]]
-                total = preset["sessionLengths"][str(self.preset_repetitions)]
-                label = count_label(total, ("задание", "задания", "заданий"))
-                start.set_label("Начать · " + label if total else "Начать")
-                bind_name(start, f'Начать тренировку «{preset["title"]}», {label}')
-
         grid = catalog_grid()
         for index, preset in enumerate(catalog["presets"]):
             count = preset["count"]
             keys = [item["keys"] for item in preset["items"] if item["available"] and item["keys"]]
-            detail = text(count_label(count, ("команда", "команды", "команд")) if count else "Нет доступных команд")
-            preview = self.catalog_shortcut_example(keys[0], "") if keys else None
-            if preview:
+            preview = row(5, "preset-keycaps")
+            preview.set_halign(Gtk.Align.CENTER)
+            preview.set_valign(Gtk.Align.CENTER)
+            preview.set_vexpand(True)
+            if keys:
+                first = keys[0].split(" → ", 1)[0].split("+")
+                for position, key in enumerate(first):
+                    if position:
+                        preview.append(text("+", "training-card-label"))
+                    preview.append(shortcut_cap(key))
+                if " → " in keys[0]:
+                    preview.append(text("→ …", "training-card-label"))
                 preview.set_tooltip_text("  ·  ".join(map(chord_label, keys)))
+            else:
+                preview.append(text("Нет доступных команд", "training-card-detail"))
             start = button("Начать", lambda p=preset["id"]: self.start_shortcut_preset(p), "reference-primary")
             start.set_sensitive(bool(count))
-            edit = button("Настроить", lambda p=preset["id"]: self.navigate("shortcut-preset-editor", preset_edit=p),
-                          "reference-quiet")
+            bind_name(start, f'Начать тренировку «{preset["title"]}»')
+            edit = button("⚙", lambda p=preset["id"]: self.navigate("shortcut-preset-editor", preset_edit=p),
+                          "reference-quiet", "preset-settings-button")
+            edit.set_tooltip_text("Настроить набор")
+            edit.set_valign(Gtk.Align.START)
             bind_name(edit, "Настроить набор «" + preset["title"] + "»")
-            body = self.card_face(preset["title"], detail, self.card_glyph("count", icon="chords"),
-                                  add(row(8), expand(start), edit), action=False, preview=preview)
+            title = text(preset["title"], "training-card-title", wrap=True)
+            title.set_lines(2)
+            title.set_ellipsize(Pango.EllipsizeMode.END)
+            icon = SHORTCUT_PRESET_GLYPHS.get(preset["id"])
+            initials = "".join(word[0].upper() for word in preset["title"].split()[:2])
+            glyph = self.card_glyph(icon or "practice", specimen="" if icon else initials)
+            heading = add(row(9), glyph, expand(title), edit)
+            record = preset.get("record") or {}
+            accuracy = f'{record["accuracy"]:.1f}'.rstrip("0").rstrip(".").replace(".", ",") + "%" if record else "—"
+            elapsed = self.clock_text(record["seconds"]) if record else "—"
+            accuracy_label, elapsed_label = text(accuracy, "typing-record-value"), text(elapsed, "typing-record-time")
+            bind_name(accuracy_label, "Точность " + accuracy)
+            bind_name(elapsed_label, "Время " + elapsed)
+            metrics = add(row(5, "course-best"), ReferenceGlyph("practice", 14), accuracy_label,
+                          Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), ReferenceGlyph("time", 14), elapsed_label)
+            metrics.set_halign(Gtk.Align.CENTER)
+            metrics.set_tooltip_text("Точность и время лучшей завершённой тренировки")
+            body = add(box(gap=10), heading, preview, metrics, start)
             description = preset.get("description")
             if description:
                 body.set_tooltip_text(description)
             body.add_css_class("preset-card")
             body.add_css_class("training-card")
+            body.add_css_class("shortcut-set-card")
             grid.attach(body, index % 3, index // 3, 1, 1)
             self.preset_cards[preset["id"]] = (start, edit)
-        update_lengths(self.preset_repetition_picker)
-        self.preset_repetition_picker.connect("notify::selected", update_lengths)
         self.page.append(grid)
         first_start = next((start for start, _ in self.preset_cards.values() if start.get_sensitive()), None)
         if first_start:
@@ -2540,9 +2561,10 @@ class Studio(Gtk.Application):
             self.page.append(text("Этот набор был удалён.", "muted"))
             return
         original = {item["id"]: item for item in preset["items"]} if preset else {}
-        title, self.preset_items = self.preset_draft or (
-            preset["title"] if preset else "", {item_id: item["weight"] for item_id, item in original.items()})
+        title, self.preset_items, recorded = self.preset_draft or (
+            preset["title"] if preset else "", {item_id: item["weight"] for item_id, item in original.items()}, {})
         skills = {entry["skill"]["id"]: entry["skill"] for entry in self.visible_skills()}
+        skills.update((item_id, dict(item, group="Записанные сочетания")) for item_id, item in recorded.items())
         self.preset_title = bind_name(Gtk.Entry(), "Название набора")
         self.preset_title.set_max_length(80)
         self.preset_title.set_placeholder_text("Например, Навигация по коду")
@@ -2550,9 +2572,10 @@ class Studio(Gtk.Application):
         builtin = bool(preset and preset["builtin"])
         self.preset_title.set_editable(not builtin)
         actions = row(8)
-        save = button("Сохранить набор", lambda: apply("shortcut-preset-save", title=self.preset_title.get_text(),
-                      items=[{"id": item_id, "weight": weight} for item_id, weight in self.preset_items.items()]),
-                      "reference-primary")
+        save = button("Сохранить набор", lambda: apply(
+            "shortcut-preset-save", title=self.preset_title.get_text(),
+            items=[{"id": item_id, "weight": weight} for item_id, weight in self.preset_items.items()],
+            recorded=[recorded[item_id] for item_id in self.preset_items if item_id in recorded]), "reference-primary")
         self.preset_save = save
         self.preset_title.connect("changed", lambda *_: save.set_sensitive(bool(self.preset_title.get_text().strip())))
         save.set_sensitive(bool(self.preset_title.get_text().strip()))
@@ -2588,10 +2611,64 @@ class Studio(Gtk.Application):
         selected_heading = text("", "journey-name")
         create = button("Создать сочетание", lambda: self.navigate(
             "editor", command_editor="", preset_edit=self.preset_edit,
-            preset_draft=(self.preset_title.get_text(), self.preset_items)), "reference-quiet")
-        sidebar = add(box(gap=8), text("Добавить команды", "journey-name"), self.preset_search, choice_scroll, create)
+            preset_draft=(self.preset_title.get_text(), self.preset_items, recorded)), "reference-quiet")
+        capture_note = text("", "journey-caption", wrap=True)
+        capture_note.set_visible(False)
+
+        def capture_stopped():
+            capture.set_label("Записать с клавиатуры")
+            capture.set_sensitive(len(self.preset_items) < 60)
+            if capture_note.get_label().startswith("Нажимайте"):
+                capture_note.set_visible(False)
+            else:
+                capture_note.set_label(capture_note.get_label().removesuffix(" Можно записать следующее."))
+
+        def record_chord(keys):
+            if not self.ensure_menu_engine():
+                return
+            if None in keys:
+                capture_note.set_label("Клавиша не распознана. Попробуйте ещё раз или откройте редактор сочетаний.")
+                return
+            response = self.call("inspect", keys="+".join(keys), fingers="")
+            if not response:
+                capture_note.set_label("Отпускайте все клавиши после каждого сочетания и попробуйте ещё раз.")
+                return
+            canonical = response["keys"]
+            if any((skills.get(item_id) or original.get(item_id) or {}).get("keys") == canonical
+                   for item_id in self.preset_items):
+                capture_note.set_label(chord_label(canonical) + " уже есть в наборе.")
+                return
+            item_id = next((item_id for item_id, skill in skills.items()
+                            if skill["keys"] == canonical and skill.get("available", True)), None)
+            if item_id is None:
+                item_id = "recorded/" + uuid4().hex
+                recorded[item_id] = {"id": item_id, "keys": canonical, "title": chord_label(canonical)}
+                skills[item_id] = dict(recorded[item_id], group="Записанные сочетания")
+            self.preset_items[item_id] = 1
+            capture_note.set_label("Добавлено «" + chord_label(canonical) + "». Можно записать следующее.")
+            fill_members()
+            fill_choices()
+            if len(self.preset_items) == 60:
+                self.end_preset_capture()
+                capture_note.set_label("В наборе уже 60 команд.")
+
+        def toggle_capture():
+            if self.preset_capture:
+                self.end_preset_capture()
+                return
+            self.physical_keyboard.clear()
+            self.preset_capture = (set(), [], record_chord, capture_stopped)
+            capture.set_label("Готово")
+            capture_note.set_label("Нажимайте сочетания по очереди, отпуская все клавиши. Esc — закончить.")
+            capture_note.set_visible(True)
+            capture.grab_focus()
+
+        capture = button("Записать с клавиатуры", toggle_capture, "reference-primary")
+        capture.connect("notify::has-focus", lambda widget, *_: None if widget.has_focus() else self.end_preset_capture())
+        sidebar = add(box(gap=8), text("Добавить команды", "journey-name"),
+                      add(row(7), expand(capture), create), capture_note, self.preset_search, choice_scroll)
         members = add(box(gap=8), add(row(8), expand(selected_heading), text("Частота", "journey-caption")),
-                      text("1 — базовое число повторов, 2–5 — от одного до четырёх дополнительных повторов.",
+                      text("Чем выше частота от 1 до 5, тем чаще команда появится среди 60 заданий.",
                            "journey-caption", wrap=True), member_scroll)
         for panel in (members, sidebar):
             panel.add_css_class("preset-card")
@@ -2603,6 +2680,7 @@ class Studio(Gtk.Application):
             clear(self.preset_choices)
             query = self.normalize_shortcut_query(self.preset_search.get_text())
             create.set_sensitive(len(self.preset_items) < 60)
+            capture.set_sensitive(bool(self.preset_capture) or len(self.preset_items) < 60)
             for item_id, skill in skills.items():
                 if query not in self.normalize_shortcut_query(" ".join((skill["title"], skill["keys"], skill["group"]))):
                     continue
@@ -2621,9 +2699,12 @@ class Studio(Gtk.Application):
             binding = chord_label(skill.get("keys", "")) or "Ввод текста"
             if not skill.get("available", True):
                 binding += "  ·  Сейчас недоступно"
-            subtitle = text(binding, "preset-keys")
-            subtitle.set_ellipsize(Pango.EllipsizeMode.END)
-            return add(row(8, "preset-command"), expand(add(box(gap=2), name, subtitle)), *actions)
+            details = add(box(gap=2), name)
+            if binding != skill["title"]:
+                subtitle = text(binding, "preset-keys")
+                subtitle.set_ellipsize(Pango.EllipsizeMode.END)
+                details.append(subtitle)
+            return add(row(8, "preset-command"), expand(details), *actions)
 
         def add_member(item_id):
             if len(self.preset_items) >= 60:
@@ -2663,7 +2744,7 @@ class Studio(Gtk.Application):
     def start_shortcut_preset(self, preset, *, exam_mode=None):
         exam_mode = self.shortcut_exam_toggle.get_active() if exam_mode is None else exam_mode
         self.navigate("shortcuts")
-        if not self.begin_shortcut_run(preset=preset, repetitions=self.preset_repetitions, examMode=exam_mode):
+        if not self.begin_shortcut_run(preset=preset, fixedLength=True, examMode=exam_mode):
             message = self.banner.get_label()
             self.navigate("shortcut-presets", manual=False)
             self.message(message)
@@ -2750,6 +2831,8 @@ class Studio(Gtk.Application):
         self.live_status = self.live_timer
         self.hero_line.set_visible(False)
         self.live_controls = self.lesson_controls(self.pause_live, self.stop, self.prompt)
+        mistake_control = self.hint_buttons["mistakes"]
+        mistake_control.set_tooltip_text("Красная подсветка промаха в сочетаниях из двух клавиш")
         self.live_controls.append(self.exit_hint)
         self.live_controls.prepend(self.live_timer)
         self.live_progress = self.lesson_progress()
@@ -3048,8 +3131,8 @@ class Studio(Gtk.Application):
         held = self.pressed if text_step else state["held"]
         self.render_skill(state["skill"], state["guide"], state["step"],
                           held=() if self.paused else held,
-                          miss=(state["mistakeKey"] if state["feedback"] == "error" and
-                                                    self.library.get("showMistakeKey", True) else None),
+                          miss=(state.get("highlightMistakeKey") if not self.paused and not exam
+                                and self.library.get("showMistakeKey", True) else None),
                           blind=blind and not self.paused, waiting=waiting)
         if exam:
             self.detail.set_label(self.exam_progress(state))
@@ -3302,6 +3385,7 @@ class Studio(Gtk.Application):
                     GLib.timeout_add(250, self.capture_after_dialog, self.state["stepToken"])
             return
 
+        self.end_preset_capture()
         if popup := self.active_control_popup():
             popup.popdown()
         # A picker or the window manager can swallow Space and all releases.
@@ -3745,6 +3829,17 @@ class Studio(Gtk.Application):
     def key_pressed(self, controller, keyval, keycode, modifiers):
         if keycode in self.control_keycodes:
             return True
+        if self.preset_capture:
+            held, keys, _, _ = self.preset_capture
+            key = self.physical_keyboard.press(keyval, keycode)
+            if key == "Esc" and not held:
+                self.end_preset_capture()
+                self.control_keycodes.add(keycode)
+            elif keycode not in held:
+                held.add(keycode)
+                if (key or None) not in keys:
+                    keys.append(key or None)
+            return True
         if (self.running_practice() and not self.active_control_popup()
                 and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
                                      Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)):
@@ -4037,6 +4132,15 @@ class Studio(Gtk.Application):
         key = self.physical_keyboard.release(keyval, keycode)
         self.control_keycodes.discard(keycode)
         self.typing_recovery_keys.discard(keycode)
+        if self.preset_capture:
+            held, keys, record, _ = self.preset_capture
+            if keycode in held:
+                held.remove(keycode)
+                if not held and keys:
+                    chord = keys.copy()
+                    keys.clear()
+                    record(chord)
+            return
         if self.practice_pause_armed and self.practice_pause_armed[0] == keycode:
             _, action = self.practice_pause_armed
             self.practice_pause_armed = None
@@ -4409,7 +4513,7 @@ class Studio(Gtk.Application):
             items = [(mode, lesson["title"]) for mode, lesson in self.typing_lessons.items()
                      if mode.startswith("lesson:reading-") and lesson["language"] == language]
             self.practice_reading_modes[language] = [mode for mode, _ in items]
-            readings.add_named(self.typing_card_grid(items, 3, "reading"), language)
+            readings.add_named(self.typing_card_grid(items, 4, "reading"), language)
         content.append(add(box(Gtk.Orientation.VERTICAL, 7, "reading-course-section"),
                            text("Связный текст", "typing-section-title"), readings))
         for heading, modes in (
@@ -5520,6 +5624,13 @@ class Studio(Gtk.Application):
         self.pressed.clear()
         self.capture_keys = []
         self.editor_notice.set_label("Нажмите сочетание и отпустите все клавиши. Esc — отменить. Для серии можно дописать « → » и следующий шаг.")
+
+    def end_preset_capture(self):
+        if self.preset_capture:
+            _, _, _, stopped = self.preset_capture
+            self.preset_capture = None
+            self.physical_keyboard.clear()
+            stopped()
 
     def capture_press(self, key):
         if key == "Esc" and not self.capture_keys:

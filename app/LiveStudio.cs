@@ -131,6 +131,7 @@ namespace TouchTypingStudio
             };
             Deactivated += delegate
             {
+                if (cancelShortcutPresetCapture != null) cancelShortcutPresetCapture();
                 typingPaintArmedKey = Key.None;
                 PauseOnDeactivation();
                 RefreshTypingPaint();
@@ -1263,12 +1264,15 @@ namespace TouchTypingStudio
             RenderClock();
             keyboardControl.ToolTip = "Клавиатура · " + DisplayLabGesture(HintKey());
             handsControl.ToolTip = "Руки · " + DisplayLabGesture(HandKey());
-            mistakeControl.ToolTip = "Подсвечивать ошибочную клавишу красным";
+            mistakeControl.ToolTip = hotkeys ? "Подсвечивать ошибочную клавишу в сочетаниях из двух клавиш" :
+                "Подсвечивать ошибочную клавишу красным";
             bool keys = library.B("showKeys", true), keyAids = page != TypingPage || keys;
             keyboardControl.Opacity = keys ? 1 : .55;
             handsControl.IsEnabled = mistakeControl.IsEnabled = keyAids;
             handsControl.Opacity = keyAids && library.B("showHands", true) ? 1 : .55;
             mistakeControl.Opacity = keyAids && library.B("showMistakeKey", true) ? 1 : .55;
+            AutomationProperties.SetItemStatus(mistakeControl,
+                keyAids && library.B("showMistakeKey", true) ? "Включено" : "Выключено");
             string pauseCaption = paused ? "Продолжить" : "Пауза";
             if (hotkeys) pauseControl.Content = pauseCaption;
             else if (AutomationProperties.GetName(pauseControl) != pauseCaption)
@@ -1452,7 +1456,7 @@ namespace TouchTypingStudio
             IEnumerable<string> heldKeys = LayoutStep || skill.S("action") == "reboot" ?
                 pressed.AsEnumerable() : state.Items("held").Select(item => item.Value());
             keyboard.Update(library.Items("keyboard"), "EN", keys, paused ? Enumerable.Empty<string>() : heldKeys,
-                library.B("showMistakeKey", true) ? state.S("mistakeKey") : "",
+                !paused && !exam && library.B("showMistakeKey", true) ? state.S("highlightMistakeKey") : "",
                 library.B("showKeys", true), library.B("showHands", true), true,
                 library.S("keyboardProfile", "matebook-d16"), library.S("fnMode", "hotkeys"), true);
             keyHints.Text = LayoutStep ? "Проверка по символу с физической клавиши A" : "";
@@ -1672,7 +1676,7 @@ namespace TouchTypingStudio
             {
                 if (lastShortcutPreset.Length > 0)
                 {
-                    StartShortcutPreset(lastShortcutPreset, lastShortcutPresetRepetitions, lastShortcutExam);
+                    StartShortcutPreset(lastShortcutPreset, lastShortcutExam);
                     return;
                 }
                 var items = library.Items("skills").Select(entry => entry.D("skill")).Where(item => lastShortcutIds.Contains(item.S("id")));
@@ -1993,6 +1997,7 @@ namespace TouchTypingStudio
 
         private void OnKeyDown(object sender, KeyEventArgs e)
         {
+            if (cancelShortcutPresetCapture != null) return;
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
             if (durationPicker != null)
             {

@@ -70,7 +70,16 @@ namespace TouchTypingStudio
         public string Preset;
         public string[] Ids;
         public int Repetitions, Level, Limit;
-        public bool Auto, Studied, ExamMode;
+        public bool Auto, Studied, ExamMode, FixedLength;
+        public DateTime Date;
+        public bool ShouldSerializeFixedLength() { return FixedLength; }
+    }
+
+    public class ShortcutPresetBest
+    {
+        public string Preset, Signature;
+        public double Accuracy;
+        public int Seconds;
         public DateTime Date;
     }
 

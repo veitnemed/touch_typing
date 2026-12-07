@@ -395,7 +395,7 @@ class CodePractice(unittest.TestCase):
             for level in range(3):
                 with self.subTest(mode=mode, library=library, level=level):
                     texts = [self.engine.call("typing-start", mode=mode, level=level, layout="EN",
-                                              codeLibrary=library)["after"] for _ in range(18)]
+                                              codeLibrary=library)["after"] for _ in range(40)]
                     trees = [ast.parse(code) for code in texts]
                     for code in texts:
                         compile(code, "<typing exercise>", "exec")
@@ -413,8 +413,10 @@ class CodePractice(unittest.TestCase):
                         self.assertLessEqual(set(punctuation), set(combined))
                     shapes = [ast.dump(StripValues().visit(tree)) for tree in trees]
                     self.assertEqual(len(set(shapes[:6])), 6, "The first six fresh starts should use different programs.")
-                    minimum = 8 if mode == "CodeMixed" else 12 if library == "python" else 6
+                    minimum = 13 if mode == "CodeMixed" or library != "python" else 20
                     self.assertGreaterEqual(len(set(shapes)), minimum)
+                    initial_views = {"\n".join(code.splitlines()[:4]) for code in texts}
+                    self.assertGreaterEqual(len(initial_views), minimum - 2)
 
     def test_correct_glyph_in_wrong_layout_cannot_pass_an_inserted_closer(self):
         # Adjacent Python string tokens provide an ASCII key after the generated quote.

@@ -446,6 +446,10 @@ namespace TouchTypingStudio
                 case "terminal": stroke("M 7,12 L 20,24 7,36 M 24,36 L 41,36", white, 4.5); break;
                 case "workday": stroke("M 8,16 H 40 Q 42,16 42,19 V 35 Q 42,38 39,38 H 9 Q 6,38 6,35 V 19 Q 6,16 8,16 Z M 16,16 V 10 Q 16,7 19,7 H 29 Q 32,7 32,10 V 16", LivePalette.Paint("#FF91CE", "#236442"), 3.8); break;
                 case "home": stroke("M 5,23 L 24,7 43,23 M 10,20 L 10,41 19,41 19,29 29,29 29,41 38,41 38,20", white, 3.8); break;
+                case "browser-tabs":
+                    stroke("M6,9 H42 V39 H6 Z M6,19 H42 M20,9 V19 M31,9 V19 M15,28 H31", white, 3.2); break;
+                case "direction":
+                    stroke("M24,8 V40 M8,24 H40 M18,14 L24,8 L30,14 M18,34 L24,40 L30,34 M14,18 L8,24 L14,30 M34,18 L40,24 L34,30", white, 3.2); break;
                 case "keys":
                 case "keyboard-aid":
                     stroke("M7,12 H41 Q44,12 44,15 V33 Q44,36 41,36 H7 Q4,36 4,33 V15 Q4,12 7,12 Z M12,20 H14 M22,20 H24 M32,20 H34 M12,26 H14 M22,26 H24 M32,26 H34 M17,31 H29", white, 2.5);

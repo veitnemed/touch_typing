@@ -16,15 +16,11 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.chord("Alt+6")
         assert self.mode == "shortcut-presets" and self.navigation["shortcuts"].has_css_class("active")
         assert len(self.preset_cards) == 8 and all(start.get_sensitive() for start, _ in self.preset_cards.values())
-        assert self.preset_repetitions == 6
         editing = self.preset_cards["editing"][0]
-        assert editing.get_label() == "Начать · 24 задания"
-        assert self.preset_cards["vscode"][0].get_label() == "Начать · 72 задания"
+        assert all(start.get_label() == "Начать" and edit.get_label() == "⚙"
+                   for start, edit in self.preset_cards.values())
+        assert editing.get_parent().has_css_class("shortcut-set-card")
         yield from self.landmark("01-shortcut-presets")
-        self.preset_repetition_picker.set_selected(2)
-        assert editing.get_label() == "Начать · 40 заданий"
-        self.preset_repetition_picker.set_selected(0)
-        assert editing.get_label() == "Начать · 16 заданий"
         yield from self.activate_button(self.preset_cards["editing"][1])
         assert self.preset_items == {"edit-copy": 1, "edit-paste": 1, "edit-cut": 1, "edit-undo": 1}
         cut = self.preset_members.get_first_child().get_next_sibling()
@@ -35,8 +31,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.landmark("02-edit-shortcut-preset")
         yield from self.activate_button(self.preset_save)
         assert self.mode == "shortcut-presets"
-        assert self.preset_repetitions == 4 and self.preset_repetition_picker.get_selected() == 0
-        expected_length = int(self.preset_cards["editing"][0].get_label().split()[2])
+        expected_length = 60
         yield from self.activate_button(self.preset_cards["editing"][0])
         assert self.state["limit"] == expected_length
         seen = Counter()
@@ -46,7 +41,9 @@ class PresetsWindow(ShortcutCatalogWindow):
             keys = "+".join(key["key"] for key in self.state["guide"]["steps"][self.state["step"]])
             yield from self.chord(keys)
         assert self.result_kind == "shortcuts"
-        assert seen == {"edit-copy": 4, "edit-paste": 8, "edit-undo": 4}, seen
+        assert set(seen) == {"edit-copy", "edit-paste", "edit-undo"} and sum(seen.values()) == 60, seen
+        assert seen["edit-paste"] > max(seen["edit-copy"], seen["edit-undo"]) > 0, seen
+        assert abs(seen["edit-copy"] - seen["edit-undo"]) <= 1, seen
         assert button_named(self.page, "К наборам")
         yield from self.chord("Enter")
         assert self.workout == "shortcuts" and self.state["preset"] == "editing"
@@ -55,6 +52,9 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert self.paused
         yield from self.chord("Esc")
         assert self.mode == "shortcut-presets"
+        record = next(entry["record"] for entry in self.call("shortcut-presets")["presets"] if entry["id"] == "editing")
+        assert record["accuracy"] == 100 and record["seconds"] >= 0, record
+        yield from self.landmark("03-shortcut-record")
         yield from self.activate_button(self.preset_cards["editing"][1])
         assert self.preset_items["edit-paste"] == 5 and "edit-cut" not in self.preset_items
         yield from self.activate_button(button_named(self.page, "Сбросить"))
@@ -70,11 +70,23 @@ class PresetsWindow(ShortcutCatalogWindow):
                 yield
             yield from self.activate_button(self.preset_choices.get_first_child().get_last_child())
             assert wanted in self.preset_items
+        yield from self.activate_button(button_named(self.page, "Записать с клавиатуры"))
+        yield from self.chord("RCtrl+F8")
+        yield from self.chord("RCtrl+F8")
+        yield from self.chord("LAlt+F9")
+        yield from self.chord("Esc")
+        assert self.mode == "shortcut-preset-editor" and self.preset_capture is None
+        draft = {item for item in self.preset_items if item.startswith("recorded/")}
+        assert len(draft) == 2, self.preset_items
+        yield from self.activate_button(button_named(self.page, "Записать с клавиатуры"))
+        self.preset_title.grab_focus()
+        yield
+        assert self.preset_capture is None and draft <= self.preset_items.keys()
         yield from self.activate_button(button_named(self.page, "Создать сочетание"))
         assert self.mode == "editor"
         yield from self.activate_button(button_named(self.page, "← В набор"))
         assert self.preset_title.get_text() == "Навигация и правки"
-        assert set(self.preset_items) == {"edit-undo", "code-sidebar"}
+        assert set(self.preset_items) == {"edit-undo", "code-sidebar"} | draft
         yield from self.activate_button(button_named(self.page, "Создать сочетание"))
         self.edit_title.set_text("Новое действие")
         self.edit_keys.set_text("RCtrl+J")
@@ -86,7 +98,10 @@ class PresetsWindow(ShortcutCatalogWindow):
         own = next(key for key in self.preset_cards if key not in (
             "editing", "vscode", "browser", "desktop", "terminal", "taskbar", "navigation", "digits"))
         yield from self.activate_button(self.preset_cards[own][1])
-        assert set(self.preset_items) == {"edit-undo", "code-sidebar", new_id}
+        ids = set(self.preset_items)
+        assert {"edit-undo", "code-sidebar", new_id} <= ids and len(ids) == 5
+        keys = {item["skill"]["keys"] for item in self.library["skills"] if item["skill"]["id"] in ids}
+        assert {"RCtrl+F8", "LAlt+F9"} <= keys, keys
         yield from self.activate_button(button_named(self.page, "Удалить набор"))
         self.confirm()
         assert self.mode == "shortcut-presets" and own not in self.preset_cards
@@ -104,7 +119,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.chord("Esc")
         assert self.mode == "shortcut-presets"
         assert not self.window.has_css_class("reference-light")
-        print("PASS default shortcut groups, weighted drill and repeat, pause return, reset, custom set and deletion", flush=True)
+        print("PASS 60 hotkeys, record, weighted drill, keyboard capture, pause return, reset and deletion", flush=True)
 
     def confirm(self):
         dialog = next(window for window in Gtk.Window.list_toplevels()

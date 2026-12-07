@@ -100,11 +100,11 @@ internal sealed partial class PracticeService
 
     private static PlayableExercise BuildShortcutReplay(ShortcutReplayRecord replay, string title)
     {
-        string detail = replay.ExamMode ? "Экзамен" : string.IsNullOrEmpty(replay.Preset)
+        string detail = replay.ExamMode ? "Экзамен" : string.IsNullOrEmpty(replay.Preset) || replay.FixedLength
             ? $"Заданий: {replay.Limit}" : $"Повторов на команду: {replay.Repetitions}";
         return new(ShortcutReplayKey(replay), "shortcuts", title, detail, replay.Date,
             new { preset = replay.Preset ?? "", ids = replay.Ids ?? [], level = replay.Level, replay.Auto, replay.Studied,
-                replay.Limit, replay.Repetitions, replay.ExamMode });
+                replay.Limit, replay.Repetitions, replay.ExamMode, replay.FixedLength });
     }
 
     private void SaveShortcutReplay(StudioProfile current)

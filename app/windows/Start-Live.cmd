@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0Nabirashka-2.7.8.exe" --live
+start "" "%~dp0Nabirashka-2.7.9.exe" --live

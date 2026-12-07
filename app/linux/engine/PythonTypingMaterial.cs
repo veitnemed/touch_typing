@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-internal static class PythonTypingMaterial
+internal static partial class PythonTypingMaterial
 {
     internal const string MixedMode = "CodeMixed", MixedTitle = "Python · RU / EN";
     internal sealed record FileLesson(string Id, string Title, string Source, Func<Random, string>[] Blocks);
@@ -433,11 +433,11 @@ internal static class PythonTypingMaterial
         """"
     );
 
-    private static readonly Func<Random, string>[][] Levels = [Beginner, Intermediate, Advanced];
+    private static readonly Func<Random, string>[][] Levels = Extend([Beginner, Intermediate, Advanced], AdditionalPython());
 
     internal static Func<Random, string>[] General(int level) => Levels[Math.Clamp(level, 0, Levels.Length - 1)];
 
-    private static readonly Func<Random, string>[][] NumPy =
+    private static readonly Func<Random, string>[][] NumPy = Extend(
     [
         Fixed(
             "from numpy import isfinite\n\nprint(isfinite(float()))",
@@ -571,9 +571,9 @@ internal static class PythonTypingMaterial
             print(Channels.flags(values, 0b1000, 0b0010))
             """"
         )
-    ];
+    ], AdditionalNumPy());
 
-    private static readonly Func<Random, string>[][] Matplotlib =
+    private static readonly Func<Random, string>[][] Matplotlib = Extend(
     [
         Fixed(
             "from matplotlib import colormaps\n\nprint(len(colormaps))",
@@ -694,12 +694,12 @@ internal static class PythonTypingMaterial
             ax.set_title(f'`{target.stem}`: $20; estimate #4! Confirm?')
             """"
         )
-    ];
+    ], AdditionalMatplotlib());
 
     internal static Func<Random, string>[] Assisted(int level, string library) =>
         (library switch { "numpy" => NumPy, "matplotlib" => Matplotlib, _ => Levels })[Math.Clamp(level, 0, Levels.Length - 1)];
 
-    private static readonly Func<Random, string>[][] MixedLevels =
+    private static readonly Func<Random, string>[][] MixedLevels = Extend(
     [
         Fixed(
             "# Печатаем элементы по одному\ndef display(items):\n    for item in items:\n        print(item)",
@@ -864,7 +864,7 @@ internal static class PythonTypingMaterial
                 print(f"Маска датчика: {flags.value:04b}")
             """"
         )
-    ];
+    ], AdditionalMixed());
 
     internal static Func<Random, string>[] Mixed(int level) => MixedLevels[Math.Clamp(level, 0, MixedLevels.Length - 1)];
 

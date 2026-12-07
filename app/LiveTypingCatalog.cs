@@ -151,7 +151,7 @@ namespace TouchTypingStudio
                 if (section == "free")
                 {
                     var texts = reading.Where(item => item.S("language") == practiceLayout).ToArray();
-                    if (texts.Length > 0) AddTypingCourseGroup(content, texts, options, "reading", "Связный текст", 3);
+                    if (texts.Length > 0) AddTypingCourseGroup(content, texts, options, "reading", "Связный текст", 4);
                     string[] headings = { "Код", "Терминал", "Комбинирование" };
                     string[] keys = { "code", "terminal", "combining" };
                     string[][] groups = {
@@ -352,6 +352,8 @@ namespace TouchTypingStudio
                 return russian ? "лес река ветер тропа" : "forest river wind trail";
             if (mode.EndsWith("-sentences", StringComparison.Ordinal))
                 return russian ? "Ветер стих, и стало тихо." : "The wind fell, and all was quiet.";
+            if (mode.EndsWith("-longwords", StringComparison.Ordinal))
+                return russian ? "непредсказуемое" : "interconnected";
             return russian ? "«Море!» — Кто там?" : "“At last!” — Who’s there?";
         }
 
