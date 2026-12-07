@@ -350,6 +350,7 @@ namespace TouchTypingStudio
 
         private static void CheckPracticeWallpapers(string directory)
         {
+            CheckArtworkAtlases();
             if (SystemParameters.HighContrast) return;
             var scene = new SceneWallpaper();
             var kinds = new[] { DeskSceneKind.Text, DeskSceneKind.Code, DeskSceneKind.Git, DeskSceneKind.Exam,
@@ -361,7 +362,7 @@ namespace TouchTypingStudio
                     int width = (int)size.Width, height = (int)size.Height;
                     double artHeight = 145 * Math.Min(size.Width / 1280, size.Height / 660);
                     int artTop = (int)Math.Floor(height - artHeight);
-                    int edge = (int)Math.Ceiling(artHeight * 104 / 64);
+                    int edge = (int)Math.Ceiling(artHeight * 416 / 256);
                     var frames = new Dictionary<DeskSceneKind, byte[]>();
                     foreach (var kind in kinds)
                     {
@@ -390,7 +391,7 @@ namespace TouchTypingStudio
                             if (artPixels < 50 || canvasPixels < 50)
                                 throw new InvalidOperationException("Both sides must contain a pixel-art figure with a transparent surround: " + kind);
                         }
-                        if (kind == DeskSceneKind.Shortcuts ? !frames[DeskSceneKind.ExamCatalog].SequenceEqual(pixels) :
+                        if (kind == DeskSceneKind.Shortcuts ? !SharedExamArtwork(frames[DeskSceneKind.ExamCatalog], pixels, width) :
                             frames.Values.Any(other => other.SequenceEqual(pixels)))
                             throw new InvalidOperationException("The correct images must be used for each practice category: " + kind);
                         frames.Add(kind, pixels);
@@ -410,6 +411,108 @@ namespace TouchTypingStudio
             scene.SetScene(DeskSceneKind.None);
             if (scene.Visibility != Visibility.Collapsed)
                 throw new InvalidOperationException("Artwork must be hidden when leaving the training or exam catalog.");
+            scene.SetScene(DeskSceneKind.ExamCatalog);
+            string attack = scene.AttackReferenceLabel;
+            scene.SetScene(DeskSceneKind.ExamCatalog);
+            if (string.IsNullOrEmpty(attack) || attack != scene.AttackReferenceLabel)
+                throw new InvalidOperationException("The CRT must keep a stable attack name while the scene is open.");
+            scene.SetScene(DeskSceneKind.None);
+            scene.SetScene(DeskSceneKind.ExamCatalog);
+            if (scene.AttackReferenceLabel == attack)
+                throw new InvalidOperationException("The CRT must show a different attack on the next visit.");
+            CheckSceneMotion(directory, kinds);
+        }
+
+        private static bool SharedExamArtwork(byte[] first, byte[] second, int width)
+        {
+            int stride = width * 4;
+            for (int i = 0; i < first.Length; i++)
+                if ((i % stride >= stride / 2 || i % 4 == 3) && first[i] != second[i]) return false;
+            return true;
+        }
+
+        private static void CheckArtworkAtlases()
+        {
+            foreach (string name in new[] { "code", "exam-active", "exams", "git", "text" })
+                using (var stream = typeof(SceneWallpaper).Assembly.GetManifestResourceStream("TouchTyping.Arcade.lesson-scene-" + name + ".png"))
+                {
+                    if (stream == null) throw new InvalidOperationException("Missing practice sprite atlas: " + name);
+                    var source = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    if (source.PixelWidth != 1280 || source.PixelHeight != 256)
+                        throw new InvalidOperationException("Practice art requires a 1280 × 256 high-detail atlas: " + name);
+                    var pixels = new byte[1280 * 256 * 4];
+                    new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0).CopyPixels(pixels, 1280 * 4, 0);
+                    for (int y = 0; y < 256; y++)
+                        for (int x = 416; x < 864; x++)
+                            if (pixels[(y * 1280 + x) * 4 + 3] != 0)
+                                throw new InvalidOperationException("An authored scene may only put art along the edges: " + name);
+                }
+        }
+
+        private sealed class SceneMotionProof : FrameworkElement
+        {
+            internal DeskSceneKind Scene;
+            internal double Time;
+            protected override void OnRender(DrawingContext dc)
+            {
+                SceneWallpaper.DrawArtworkMotion(dc, Scene, 800, 0, .5, Time);
+            }
+        }
+
+        private static void CheckSceneMotion(string directory, IEnumerable<DeskSceneKind> kinds)
+        {
+            if (!SceneWallpaper.CanRunMotion(true, true, true, true, 0) ||
+                SceneWallpaper.CanRunMotion(true, true, true, true, 6000) ||
+                SceneWallpaper.CanRunMotion(false, true, true, true, 0) ||
+                SceneWallpaper.CanRunMotion(true, false, true, true, 0) ||
+                SceneWallpaper.CanRunMotion(true, true, false, true, 0) ||
+                SceneWallpaper.CanRunMotion(true, true, true, false, 0))
+                throw new InvalidOperationException("Scene motion must stop when idle, paused, hidden, blurred or reduced.");
+            foreach (var kind in kinds)
+            {
+                var view = new SceneMotionProof { Scene = kind };
+                var first = DrawView(directory, "practice-motion-" + kind + "-rest", view, new Size(1008, 128), 96);
+                view.Time = .9;
+                view.InvalidateVisual();
+                var next = DrawView(directory, "practice-motion-" + kind + "-active", view, new Size(1008, 128), 96);
+                if (first.SequenceEqual(next))
+                    throw new InvalidOperationException("The proof must show independent ambient motion for " + kind);
+                for (int y = 0; y < 128; y++)
+                    for (int x = 208; x < 800; x++)
+                        if (next[(y * 1008 + x) * 4 + 3] != 0)
+                            throw new InvalidOperationException("Ambient motion must stay within the scene figurines.");
+            }
+        }
+
+        private static Data WorkoutPaintState(int progress, int errors, int step = 0, bool correction = false)
+        {
+            return new Data(new Dictionary<string, object> {
+                { "progressDone", progress }, { "solved", progress }, { "errors", errors }, { "step", step },
+                { "trueType", correction }, { "trueTypeInput", correction ? "x" : "" },
+                { "score", new Dictionary<string, object> {
+                    { "count", progress }, { "correct", progress }, { "substituteCount", errors }, { "substituteCorrect", 0 }
+                } }
+            });
+        }
+
+        private static void CheckWorkoutPaintRouting()
+        {
+            var before = WorkoutPaintState(4, 0);
+            var accepted = WorkoutPaintState(5, 0);
+            var error = WorkoutPaintState(4, 1);
+            foreach (var kind in new[] { LiveStudio.WorkoutPaintInput.Typing, LiveStudio.WorkoutPaintInput.Shortcuts, LiveStudio.WorkoutPaintInput.Live })
+            {
+                if (LiveStudio.ScoredPaintGesture(before, before, kind, true) != null ||
+                    LiveStudio.ScoredPaintGesture(before, accepted, kind, false) != TypingPaintCanvas.Gesture.Correct ||
+                    LiveStudio.ScoredPaintGesture(before, accepted, kind, true) != TypingPaintCanvas.Gesture.Space ||
+                    LiveStudio.ScoredPaintGesture(before, error, kind, true) != TypingPaintCanvas.Gesture.Error)
+                    throw new InvalidOperationException("Paint must follow progress or scored errors and apply a clear only after accepted Space: " + kind);
+            }
+            if (LiveStudio.ScoredPaintGesture(before, WorkoutPaintState(4, 0, step: 1), LiveStudio.WorkoutPaintInput.Shortcuts, false) !=
+                    TypingPaintCanvas.Gesture.Correct ||
+                LiveStudio.ScoredPaintGesture(before, WorkoutPaintState(3, 0), LiveStudio.WorkoutPaintInput.Typing, false) != null ||
+                LiveStudio.ScoredPaintGesture(WorkoutPaintState(4, 0, correction: true), error, LiveStudio.WorkoutPaintInput.Typing, false) != null)
+                throw new InvalidOperationException("Intermediate shortcut steps add paint; rewinds and repeated True Type corrections leave it alone.");
         }
 
         private static void CheckTrueTypeRibbon(string directory)
@@ -784,8 +887,9 @@ namespace TouchTypingStudio
                 {
                     CheckWordSuggestions(directory, CodePracticeTape.ProgressAccent(0));
                     CheckPracticeWallpapers(directory);
+                    CheckWorkoutPaintRouting();
                     File.WriteAllText(Path.Combine(directory, "result.txt"),
-                        "PASS WPF code suggestions, insertion highlight, wrong replacement and transparent practice sprites.");
+                        "PASS WPF code suggestions, insertion highlight, wrong replacement, transparent scene sprites, ambient motion and workout paint routing.");
                     return 0;
                 }
                 CheckEditorNewlineSelection(directory);
@@ -794,6 +898,7 @@ namespace TouchTypingStudio
                 CheckTrueTypeRibbon(directory);
                 CheckDeskReferences(directory);
                 CheckPracticeWallpapers(directory);
+                CheckWorkoutPaintRouting();
                 CheckProtectedErrorWash(directory);
                 CheckThemeCrossfade(directory);
                 CheckPaintCanvas(directory);

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace TouchTypingStudio
 {
@@ -122,7 +123,7 @@ namespace TouchTypingStudio
             labDesktop = null;
             referenceHelpOpen = false;
             referenceErrorReview = null;
-            var root = new Grid { Focusable = true, Background = ReferenceHomeSurface() };
+            var root = new Grid { Focusable = true, Background = Brushes.Transparent };
             var box = Stack();
             var heading = new DockPanel();
             labPause = ActionButton("Пауза · Esc", ToggleLabPause);
@@ -156,8 +157,10 @@ namespace TouchTypingStudio
             var finish = ActionButton("Завершить", FinishLab);
             AutomationProperties.SetAutomationId(back, "LabBack");
             AutomationProperties.SetAutomationId(finish, "LabFinish");
+            typingPaintControl = BuildTypingPaintControl();
             actions.Children.Add(back);
             actions.Children.Add(finish);
+            actions.Children.Add(typingPaintControl);
             box.Children.Add(actions);
             var effects = new Grid();
             effects.Children.Add(box);
@@ -168,6 +171,7 @@ namespace TouchTypingStudio
             card.MaxWidth = 840;
             card.VerticalAlignment = VerticalAlignment.Center;
             root.Children.Add(card);
+            CreateWorkoutPaint(root, root, null, card);
             return root;
         }
 

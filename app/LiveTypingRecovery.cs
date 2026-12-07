@@ -53,6 +53,8 @@ namespace TouchTypingStudio
                 if (!Request("practice-hold", "scope", "typing").Exists) return;
                 if (systemTypingCapture != null) systemTypingCapture.Suspend(suppressRepeats: true);
                 paused = true;
+                wallpaper.SetMotion(false);
+                RefreshTypingPaint();
                 pressed.Clear();
                 DismissTypingRecovery();
                 var options = new WrapPanel { MaxWidth = 350 };

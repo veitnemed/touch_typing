@@ -6,13 +6,15 @@ mark must not leave it dependent on another keystroke to resume animation.
 import random
 import time
 import unittest
+import ctypes
 
 import cairo
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Graphene", "1.0")
-from gi.repository import GLib, Gtk
+gi.require_version("GdkX11", "4.0")
+from gi.repository import GdkX11, GLib, Gtk
 
 from visuals import ArcadeFeedback
 
@@ -40,6 +42,26 @@ class PaintLifecycle(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         Gtk.init()
+        cls.x11 = ctypes.CDLL("libX11.so.6")
+        cls.x11.XOpenDisplay.restype = ctypes.c_void_p
+        cls.x11.XSetInputFocus.argtypes = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong
+        cls.x11.XSync.argtypes = ctypes.c_void_p, ctypes.c_int
+        cls.x11.XCloseDisplay.argtypes = (ctypes.c_void_p,)
+        cls.display = cls.x11.XOpenDisplay(None)
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.display:
+            cls.x11.XCloseDisplay(cls.display)
+
+    def focus(self, window):
+        # Bare Xvfb has no window manager to honor an application request for focus.
+        self.assertTrue(self.display)
+        xid = GdkX11.X11Surface.get_xid(window.get_surface())
+        self.x11.XSetInputFocus(self.display, xid, 1, 0)
+        self.x11.XSync(self.display, 0)
+        pump(50)
+        self.assertTrue(window.is_active())
 
     def setUp(self):
         self.settings = Gtk.Settings.get_default()
@@ -50,7 +72,8 @@ class PaintLifecycle(unittest.TestCase):
         self.window = Gtk.Window(child=self.stage)
         self.window.set_default_size(720, 480)
         self.window.present()
-        pump(200)
+        pump(150)
+        self.focus(self.window)
         # A nonempty sample renders the desk, but observe() is deliberately
         # never called: model polling must not hide a missing frame callback.
         self.stage.sample = (1, 0, 0)
@@ -133,7 +156,8 @@ class PaintLifecycle(unittest.TestCase):
         self.assert_empty()
         self.assertEqual(self.stage.tick_id, 0)
         self.window.present()
-        pump(100)
+        pump(70)
+        self.focus(self.window)
         self.stage.sample = (1, 0, 0)
         self.stage.paint_stroke()
         frames = self.stage.snapshots
@@ -221,6 +245,27 @@ class PaintLifecycle(unittest.TestCase):
         static = self.field_picture()
         pump(100)
         self.assertEqual(self.field_picture(), static, "Finished paint must remain stable")
+
+    def test_focus_loss_freezes_animation_without_erasing_wet_paint(self):
+        if not hasattr(self.stage, "motion_focus"):
+            self.skipTest("The packaged GTK version predates focus-aware paint")
+        self.stage.paint_stroke()
+        pump(160)
+        other = Gtk.Window()
+        self.addCleanup(other.destroy)
+        other.present()
+        pump(50)
+        self.focus(other)
+        frozen = self.field_picture()
+        self.assertFalse(self.stage.tick_id)
+        self.stage.paint_stroke()
+        pump(120)
+        self.assertEqual(self.field_picture(), frozen)
+        self.assertEqual(self.stage.paint_field.serial, 1)
+        self.focus(self.window)
+        self.assertIsNone(self.stage.paint_field.paused_at)
+        self.assert_native_frames(self.stage.snapshots)
+        self.assertNotEqual(self.field_picture(), frozen)
 
 
 if __name__ == "__main__":

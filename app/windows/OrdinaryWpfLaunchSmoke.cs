@@ -189,7 +189,26 @@ internal static partial class LiveUiSmoke
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     private static extern bool SetAnimationPreference(uint action, uint parameter, IntPtr enabled, uint flags);
 
-    private static bool hasTrueType, hasLockedShell, hasArcadePanels, hasDedicatedShortcuts, hasUpdatedCatalogs, hasCuratedPractice;
+    private static bool hasTrueType, hasLockedShell, hasArcadePanels, hasDedicatedShortcuts, hasUpdatedCatalogs, hasCuratedPractice,
+        hasSharedWorkoutPaint;
+
+    private static void EnableWorkoutPaint(bool keyboard = false)
+    {
+        Until(delegate { return Visible("TypingPaintToggle"); }, "the workout has a Paint control");
+        if (keyboard)
+        {
+            Find("TypingPaintToggle").SetFocus();
+            Key("Space");
+        }
+        else Invoke("TypingPaintToggle");
+        ExpectWorkoutPaintMarks(0);
+    }
+
+    private static void ExpectWorkoutPaintMarks(int marks)
+    {
+        Until(delegate { return Visible("TypingPaintCanvas") && Find("TypingPaintCanvas").Current.ItemStatus.StartsWith("Следов: " + marks + " "); },
+            "the workout produced exactly " + marks + " paint marks");
+    }
 
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(CapturePoint point);
@@ -1001,11 +1020,17 @@ internal static partial class LiveUiSmoke
             Key("Enter");
             Check(Find("CodePracticeTape").Current.ItemStatus.StartsWith("Строка 1,"),
                 "an early Enter cannot move the viewport");
+            if (hasSharedWorkoutPaint) EnableWorkoutPaint();
             foreach (char character in lines[0]) Send(Character(character));
             Until(delegate { return Name("CodePracticeTape").EndsWith("Enter"); }, "the complete row waits for Enter");
             Key("Enter");
             Until(delegate { return Find("CodePracticeTape").Current.ItemStatus.StartsWith("Строка 2,"); },
                 "Enter commits the line");
+            if (hasSharedWorkoutPaint)
+            {
+                ExpectWorkoutPaintMarks(lines[0].Length + 1);
+                Invoke("TypingPaintToggle");
+            }
             var advanced = Find("CodePracticeTape");
             Check(advanced.Current.HelpText.Split('\n').Take(3).SequenceEqual(lines.Skip(1)) &&
                 area.Equals(advanced.Current.BoundingRectangle), "the code viewport slides while retaining its size and indentation");
@@ -1194,9 +1219,15 @@ internal static partial class LiveUiSmoke
             string[] rows = Find("CodePracticeTape").Current.HelpText.Split('\n');
             Check(rows.Length == 4 && rows[0].StartsWith("git ") && Name("CodePracticeHint").Length > 0,
                 "the terminal presents full Git commands and short context");
+            if (hasSharedWorkoutPaint) EnableWorkoutPaint();
             foreach (char character in rows[0]) Send(Character(character));
             Key("Enter");
             Until(delegate { return Find("CodePracticeTape").Current.ItemStatus.StartsWith("Строка 2,"); }, "Enter accepts a complete Git command");
+            if (hasSharedWorkoutPaint)
+            {
+                ExpectWorkoutPaintMarks(rows[0].Length + 1);
+                Invoke("TypingPaintToggle");
+            }
             CaptureReferenceFrame("ordinary-wpf-git-terminal");
             Invoke("PracticeStop");
 
@@ -1315,6 +1346,7 @@ internal static partial class LiveUiSmoke
     private static void CheckActiveLiveControls()
     {
         string prompt = Name("LabTask");
+        if (hasSharedWorkoutPaint) EnableWorkoutPaint(keyboard: true);
         foreach (string aid in new[] { "LabKeyboardAid", "LabHandAid", "LabMistakeHighlight" })
         {
             Invoke(aid);
@@ -1332,6 +1364,11 @@ internal static partial class LiveUiSmoke
         Key("Space");
         Until(delegate { return !Visible("LabPauseResult") && OrdinaryCourseValue() == 0; },
             "explicit resume restores the same Live lesson");
+        if (hasSharedWorkoutPaint)
+        {
+            ExpectWorkoutPaintMarks(0);
+            Invoke("TypingPaintToggle");
+        }
     }
 
     private static void CheckOrdinaryLiveExam(bool hasFocusRouting)
@@ -1348,6 +1385,7 @@ internal static partial class LiveUiSmoke
         Check(Name("LabStatus").Contains("Ошибки в задании: 0 из 3"), "fresh Live exam starts without errors");
         Check(!Exists("LabKeys") && !Exists("LabDesktop") && !Exists("LiveAidPanel") && !Exists("LabHint"),
             "exam exposes only an action, without keycaps, interactive scene or hint controls");
+        if (hasSharedWorkoutPaint) EnableWorkoutPaint();
         if (hasFocusRouting) CheckLiveHeldEscape("Live exam");
         else
         {
@@ -1365,6 +1403,7 @@ internal static partial class LiveUiSmoke
             Check(OrdinaryCourseValue() == 0 && Name("LabStatus").StartsWith("Подсказка:") == (miss == 3),
                 "F1 keeps the question and the third wrong answer opens its hint");
         }
+        if (hasSharedWorkoutPaint) ExpectWorkoutPaintMarks(3);
         for (int i = 0; i < 5; i++)
         {
             string prompt = Name("LabTask");
@@ -1381,6 +1420,11 @@ internal static partial class LiveUiSmoke
                 default: throw new InvalidOperationException("Unexpected Chrome objective " + prompt);
             }
             if (i < 4) Until(delegate { return OrdinaryCourseValue() == i + 1; }, "one chord advances one question");
+            if (i == 0 && hasSharedWorkoutPaint)
+            {
+                ExpectWorkoutPaintMarks(4);
+                Invoke("TypingPaintToggle");
+            }
         }
         Until(delegate { return Visible("LabResult") && Name("LabResult") == "Экзамен сдан"; }, "all five actions pass on the last release");
         Invoke("LabRepeat");
@@ -1448,6 +1492,7 @@ internal static partial class LiveUiSmoke
                     "timed exam exposes its actual error allowance and minimum speed");
             Key("F4");
             Check(!Exists("TypingKeyboard") && Name("TypingCount").StartsWith("0/"), "function key cannot reveal a typing guide");
+            if (hasSharedWorkoutPaint) EnableWorkoutPaint();
             int total = int.Parse(Name("TypingCount").Split('/')[1]);
             Check(hasUpdatedCatalogs ? total >= 600 : total > 0 && total < 300, "finite exam of a stated length");
             for (int i = 0; i < total; i++)
@@ -1456,6 +1501,11 @@ internal static partial class LiveUiSmoke
                 if (i < total - 1) Until(delegate { return Name("TypingCount").StartsWith((i + 1) + "/"); }, "accept physical input");
                 if (i == 0) Until(delegate { return !(Find("PracticeClock").Current.HelpText.Contains("первой клавиши") || Find("PracticeClock").Current.HelpText.Contains("первого верного")) && Name("PracticeClock") != initialClock; },
                     "first character starts the timer");
+                if (i == 0 && hasSharedWorkoutPaint)
+                {
+                    ExpectWorkoutPaintMarks(1);
+                    Invoke("TypingPaintToggle");
+                }
             }
             Until(delegate { return Visible("PracticeResult") && Name("PracticeResult") == "Экзамен сдан"; }, "all letters accepted");
             if (hasDedicatedShortcuts) CaptureReferenceFrame("ordinary-wpf-amber-exam-result");
@@ -1602,7 +1652,16 @@ internal static partial class LiveUiSmoke
             Check(!Exists("TypingTape"), "shortcut input stays in the dedicated trainer");
             CheckShortcutKeyboardPaint();
         }
-        for (int i = 0; i < 10; i++) Chord("RCtrl+C");
+        if (hasSharedWorkoutPaint) EnableWorkoutPaint();
+        for (int i = 0; i < 10; i++)
+        {
+            Chord("RCtrl+C");
+            if (i == 0 && hasSharedWorkoutPaint)
+            {
+                ExpectWorkoutPaintMarks(1);
+                Invoke("TypingPaintToggle");
+            }
+        }
         Until(delegate { return Visible("ShortcutChoose"); }, "ten complete repetitions through physical input");
         Invoke("ShortcutRepeat");
         Until(delegate { return Visible("ShortcutTape") && !Visible("ShortcutChoose"); }, "retry exact custom command");
@@ -1959,6 +2018,7 @@ internal static partial class LiveUiSmoke
             hasDedicatedShortcuts = applicationVersion.CompareTo(new Version(2, 7, 2)) >= 0;
             hasUpdatedCatalogs = applicationVersion.CompareTo(new Version(2, 7, 4)) >= 0;
             hasCuratedPractice = applicationVersion.CompareTo(new Version(2, 7, 5)) >= 0;
+            hasSharedWorkoutPaint = applicationVersion.CompareTo(new Version(2, 7, 8)) >= 0;
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;

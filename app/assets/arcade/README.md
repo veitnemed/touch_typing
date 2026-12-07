@@ -1,5 +1,15 @@
 # Пиксельные пиктограммы
 
+## Сцены занятий
+
+Пять `lesson-scene-*.png` содержат прозрачные пары иллюстраций в едином ретро-стиле. Атлас каждой пары занимает 1280 × 256 пикселей. Левый объект располагается в первых 416 пикселях, правый — в последних 416. Середина прозрачная. Размер сохраняет детали лиц и небольшие отсылки при отображении в компактной полосе высотой около 145 пикселей.
+
+Киноуголок используется для Python, радиостудия для текста, станция для Git. Пингвин на скамейке встречается в горячих клавишах и каталоге экзаменов, девушка с ноутбуком — на светлом экране экзамена. Надпись в пустом мониторе рисует приложение. Иллюстрации созданы встроенным ImageGen, движения отдельных деталей добавлены в отрисовке.
+
+Запрос к ImageGen включал следующие условия.
+
+> Five pairs of transparent retro game illustrations in one coherent refined high-resolution adventure-game style. Fine pixel clusters, expressive shaded faces, clean detailed outlines, plum, muted sage, cream and amber. Preserve film projector and director chair, woman with laptop and tea, sad penguin and blank CRT, station penguin and railway signal, radio hobbyist and cassette deck. Keep small white-rabbit, origami-unicorn, red-and-blue-pill, 1984 and 2600 references. Surroundings and gaps must be transparent. No connecting scenery or background panels.
+
 ## Нижняя рамка урока Windows
 
 Три фрагмента предоставленного референса собраны в нижнюю рамку экрана печати. `lesson-desk-left.png` содержит компьютер и пингвина, `lesson-desk-right.png` — книги, чашку и растение, `lesson-desk-rail.png` соединяет два угла.

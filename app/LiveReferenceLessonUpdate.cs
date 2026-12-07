@@ -160,6 +160,8 @@ namespace TouchTypingStudio
             if (referenceHelpOpen) { CloseReferenceLessonHelp(); return; }
             labDesktop.DismissWorkbenchMenu();
             referenceHelpOpen = true;
+            wallpaper.SetMotion(false);
+            RefreshTypingPaint();
             if (!state.B("showGuide", true))
             {
                 var next = Request("lab-hint");
@@ -182,6 +184,9 @@ namespace TouchTypingStudio
         private void CloseReferenceLessonHelp()
         {
             referenceHelpOpen = false;
+            wallpaper.SetMotion(!paused && !state.B("transitionPending") && !state.B("limitDecisionPending") &&
+                TypingVisualEffectsEnabled);
+            RefreshTypingPaint();
             referenceHintPanel.Visibility = Visibility.Collapsed;
             UpdateReferenceKeycaps(state.D("task"), state.I("scenarioLength"), state.I("scenarioStep"));
             UpdateReferenceGuideVisibility();

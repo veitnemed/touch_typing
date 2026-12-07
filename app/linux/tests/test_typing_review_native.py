@@ -127,9 +127,17 @@ class ReviewWindow(TypingCycles):
         assert 150 <= first_length <= 200 and "Этап 1/3" in self.typing_tag.get_label()
         assert not self.typing_pause_menu.get_sensitive()
         assert "минимум 2 с" in self.typing_pause_menu.get_tooltip_text()
+        stage = self.typing_arcade
+        review_has_paint = hasattr(stage, "attack_name")
+        if review_has_paint:
+            assert self.typing_paint_toggle.get_mapped() and self.typing_paint_toggle.grab_focus()
+            yield from self.chord("Space")
+            assert stage.paint_enabled and not stage.paint_field.serial and not self.state["progressDone"]
         yield from self.landmark("review-02-generated-drill")
         yield from self.chord("1")
         assert self.state["errorPause"]["durationMs"] == 2000, self.state["errorPause"]
+        if review_has_paint:
+            assert stage.paint_field.active[-1].kind == "error"
         yield from self.wait_for_error_recovery()
         for i in range(12):
             c = self.state["after"][0]

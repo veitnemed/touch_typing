@@ -113,6 +113,7 @@ namespace TouchTypingStudio
                 string section = typingCatalogSection;
                 bool practice = section == "free", exams = section == "exams";
                 wallpaper.SetScene(exams ? DeskSceneKind.ExamCatalog : DeskSceneKind.None);
+                wallpaper.SetMotion(exams && TypingVisualEffectsEnabled);
                 title.Text = exams ? "› ЭКЗАМЕНЫ_" : typingHeading;
                 AutomationProperties.SetName(title, exams ? "Экзамены" : TypingPage);
                 if (!SystemParameters.HighContrast)

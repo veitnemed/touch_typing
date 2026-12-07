@@ -38,8 +38,17 @@ TRUE_TYPE_DAY_COLORS = ("#217c77", "#267b91", "#376fa0", "#5969a0", "#3e7d90")
 TYPING_COLORS = ("#70d6dd", *PHASE_COLORS[1:])
 TYPING_DAY_COLORS = ("#16767f", *DAY_PHASE_COLORS[1:])
 LIGHT_DESK_BACKGROUND = "#f6f3f9"
-SCENE_ATLAS_WIDTH, SCENE_ATLAS_HEIGHT = 320, 64
-SCENE_SPRITE_WIDTH = 104
+SCENE_ATLAS_WIDTH, SCENE_ATLAS_HEIGHT = 1280, 256
+SCENE_SPRITE_WIDTH = 416
+SCENE_ATTACK_NAMES = ("DDoS", "SYN FLOOD", "BRUTE FORCE", "DNS SPOOF", "MITM", "SQLi", "XSS", "SLOWLORIS")
+# Each highlight is registered to a lit object in one edge of the source artwork.
+SCENE_LIGHTS = {
+    "code": ((0, 162, 155, 22, 23, "#bde975"), (1, 295, 122, 76, 51, "#9fe880")),
+    "exam-active": ((0, 309, 192, 34, 41, "#ffc878"),),
+    "exams": ((0, 155, 207, 32, 13, "#c6ef82"), (1, 304, 70, 53, 26, "#ffe8a0")),
+    "git": ((0, 206, 103, 47, 21, "#fff094"), (1, 272, 64, 46, 48, "#d0f18a")),
+    "text": ((0, 289, 180, 59, 32, "#f7de8b"), (1, 169, 178, 39, 19, "#d7f0a1")),
+}
 
 
 @lru_cache(maxsize=12)
@@ -53,6 +62,24 @@ def halo(ink):
         gradient.add_color_stop_rgba(stop, *rgb, alpha)
     ctx.set_source(gradient)
     ctx.paint()
+    return texture(surface)
+
+
+@lru_cache(maxsize=20)
+def tea_steam(frame):
+    """Two translucent wisps drawn in source-art coordinates."""
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 94, 61)
+    brush = cairo.Context(surface)
+    brush.set_line_width(3)
+    phase = frame * math.tau / 20
+    for index in (0, 1):
+        drift = 5 * math.sin(phase + index)
+        shade = .5 + .5 * math.sin(phase + index * 1.4)
+        brush.set_source_rgba(.49, .43, .48, .24 + .30 * shade)
+        x = 25 + index * 19
+        brush.move_to(x, 58)
+        brush.curve_to(x + 10, 44, x - 16 + drift, 32, x + drift, 13)
+        brush.stroke()
     return texture(surface)
 
 
@@ -216,8 +243,8 @@ def lesson_sprites(scene):
 
 @lru_cache(maxsize=10)
 def scaled_lesson_sprites(scene, width, height):
-    # Pre-scale at device resolution without requiring GTK's newer texture filters.
-    return tuple(Gdk.Texture.new_for_pixbuf(sprite.scale_simple(width, height, GdkPixbuf.InterpType.NEAREST))
+    # Filter the higher-density master at the actual device size to retain fine edges.
+    return tuple(Gdk.Texture.new_for_pixbuf(sprite.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR))
                  for sprite in lesson_sprites(scene))
 
 
@@ -236,6 +263,7 @@ def desk_references():
 
 
 _last_desk_reference = None
+_last_attack_name = None
 
 
 def next_desk_reference():
@@ -243,6 +271,12 @@ def next_desk_reference():
     choices = tuple(label for label in desk_references() if label != _last_desk_reference)
     _last_desk_reference = random.choice(choices or desk_references())
     return _last_desk_reference
+
+
+def next_scene_attack():
+    global _last_attack_name
+    _last_attack_name = random.choice(tuple(name for name in SCENE_ATTACK_NAMES if name != _last_attack_name))
+    return _last_attack_name
 
 
 class PixelMark(Gtk.Widget):
@@ -297,20 +331,27 @@ class ArcadeFeedback(Gtk.Widget):
 
     TONES = (PHASE_COLORS, DAY_PHASE_COLORS)
     SCENE_REFERENCE_HEIGHT = 145
+    MOTION_US = 3_900_000
 
-    def __init__(self, *, bezel=False, desk=False, edges_only=False):
+    def __init__(self, *, bezel=False, desk=False, edges_only=False, paint=False, paint_edges=False):
         super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
         self.set_can_target(False)
         self.set_focusable(False)
         self.set_overflow(Gtk.Overflow.HIDDEN)
         self.set_halign(Gtk.Align.FILL)
         self.set_valign(Gtk.Align.FILL)
-        self.connect("unmap", lambda *_: self.reset())
+        self.connect("map", self.bind_motion)
+        self.connect("unmap", self.unbind_motion)
         self.edges_only = edges_only
         self.bezel = bezel
         self.desk = desk
         self.scene = None
+        self.attack_name = None
+        self.attack_caption = None
         self.ambient_frame = None
+        self.ambient_until = 0
+        self.paused = False
+        self.motion_handlers = ()
         self.desk_reference = None
         self.desk_caption = None
         self.enabled = False
@@ -321,7 +362,8 @@ class ArcadeFeedback(Gtk.Widget):
         self.light = False
         self.true_type = False
         self.pending_error = False
-        self.paint_field = PaintField() if desk else None
+        self.paint_field = PaintField() if desk or paint else None
+        self.paint_edges = paint_edges
         self.paint_enabled = False
         self.paint_guards = ()
         self.paint_avoid = ()
@@ -331,7 +373,8 @@ class ArcadeFeedback(Gtk.Widget):
         width, height = self.get_width(), self.get_height()
         if not width or not height:
             return ()
-        bounds = []
+        bounds = ([(self.paint_field.WIDTH * .10, 0, self.paint_field.WIDTH * .80, self.paint_field.HEIGHT)]
+                  if self.paint_edges else [])
         for guard in widgets:
             if not guard.get_mapped():
                 continue
@@ -353,18 +396,27 @@ class ArcadeFeedback(Gtk.Widget):
         return tuple(bounds)
 
     def set_paint(self, enabled):
-        self.paint_enabled = bool(enabled and self.desk)
-        if self.paint_field and not self.paint_enabled:
+        enabled = bool(enabled and self.paint_field)
+        if self.paint_enabled == enabled:
+            return
+        self.paint_enabled = enabled
+        if not enabled:
             self.paint_field.reset()
+        self.update_motion()
         self.queue_draw()
 
-    def set_scene(self, scene):
+    def set_scene(self, scene, *, preview=False):
         if self.scene != scene:
             self.scene = scene
+            self.attack_name = next_scene_attack() if scene == "exams" else None
+            self.attack_caption = None
+            self.ambient_until = 0
+            if preview:
+                self.mark_activity()
             self.queue_draw()
 
     def paint_stroke(self, kind="ink"):
-        if not self.paint_enabled:
+        if not self.paint_enabled or not self.motion_focus():
             return
         self.paint_field.set_light(self.light)
         # Paint is individually opt-in. The desktop's broad GTK animation
@@ -372,16 +424,57 @@ class ArcadeFeedback(Gtk.Widget):
         # fully formed, despite the user explicitly enabling this effect.
         if self.paint_field.stroke(GLib.get_monotonic_time(), kind=kind,
                                    protected=self.paint_bounds((*self.paint_guards, *self.paint_avoid))):
-            if not self.tick_id:
-                self.tick_id = self.add_tick_callback(self.animate)
+            self.ensure_frame()
             self.queue_draw()
 
     def pause_paint(self, paused):
-        if self.paint_field:
-            self.paint_field.set_paused(paused, GLib.get_monotonic_time())
-            if not paused and self.paint_enabled and self.paint_field.active and not self.tick_id:
-                self.tick_id = self.add_tick_callback(self.animate)
+        if paused != self.paused:
+            self.paused = paused
+            self.update_motion()
             self.queue_draw()
+
+    def bind_motion(self, *_):
+        root = self.get_root()
+        if isinstance(root, Gtk.Window):
+            settings = self.get_settings()
+            self.motion_handlers = ((root, root.connect("notify::is-active", self.update_motion)),
+                                    (settings, settings.connect("notify::gtk-enable-animations", self.update_motion)))
+        self.update_motion()
+
+    def unbind_motion(self, *_):
+        for owner, handler in self.motion_handlers:
+            owner.disconnect(handler)
+        self.motion_handlers = ()
+        self.reset()
+
+    def motion_focus(self):
+        root = self.get_root()
+        return (not self.paused and self.get_mapped()
+                and isinstance(root, Gtk.Window) and root.is_active())
+
+    def update_motion(self, *_):
+        focused = self.motion_focus()
+        if self.paint_enabled:
+            self.paint_field.set_paused(not focused, GLib.get_monotonic_time())
+        if not focused:
+            self.events.clear()
+        ambient = self.refresh_ambient_frame()
+        if focused and (ambient or self.events or self.paint_enabled and self.paint_field.active):
+            self.ensure_frame()
+        elif self.tick_id:
+            self.remove_tick_callback(self.tick_id)
+            self.tick_id = 0
+        self.queue_draw()
+
+    def ensure_frame(self):
+        if not self.tick_id:
+            self.tick_id = self.add_tick_callback(self.animate)
+
+    def mark_activity(self):
+        if self.scene or self.desk:
+            self.ambient_until = GLib.get_monotonic_time() + self.MOTION_US
+            if self.refresh_ambient_frame():
+                self.ensure_frame()
 
     def reset(self):
         if self.tick_id:
@@ -393,6 +486,8 @@ class ArcadeFeedback(Gtk.Widget):
         self.pending_error = False
         self.sample = None
         self.ambient_frame = None
+        self.ambient_until = 0
+        self.paused = False
         self.desk_reference = None
         self.desk_caption = None
         self.enabled = False
@@ -412,8 +507,6 @@ class ArcadeFeedback(Gtk.Widget):
             if self.desk_reference is None:
                 self.desk_reference = next_desk_reference()
                 self.queue_draw()
-            if self.refresh_ambient_frame() and not self.tick_id:
-                self.tick_id = self.add_tick_callback(self.animate)
         if not enabled or previous and (done < previous[0] or errors < previous[1]):
             self.events.clear()
             self.queue_draw()
@@ -438,8 +531,7 @@ class ArcadeFeedback(Gtk.Widget):
         now = GLib.get_monotonic_time()
         duration = 1800 if kind == "alarm" else (460 if kind == "milestone" else 330 if kind in ("miss", "command") else 220) if moving else 150
         self.events.append((kind, self.tone, done + errors, now, duration * 1000, moving))
-        if not self.tick_id:
-            self.tick_id = self.add_tick_callback(self.animate)
+        self.ensure_frame()
         self.queue_draw()
 
     def animate(self, _widget, _clock):
@@ -458,11 +550,10 @@ class ArcadeFeedback(Gtk.Widget):
         return GLib.SOURCE_CONTINUE
 
     def refresh_ambient_frame(self):
-        root = self.get_root()
-        animate = (self.desk and self.enabled and self.sample and any(self.sample[:2]) and self.get_mapped()
-                   and isinstance(root, Gtk.Window) and root.is_active()
+        now = GLib.get_monotonic_time()
+        animate = (now < self.ambient_until and self.motion_focus()
                    and self.get_settings().get_property("gtk-enable-animations"))
-        frame = (GLib.get_monotonic_time() // 50_000) % 120 if animate else None
+        frame = (now // 50_000) % 120 if animate else None
         if frame != self.ambient_frame:
             self.ambient_frame = frame
             self.queue_draw()
@@ -482,21 +573,8 @@ class ArcadeFeedback(Gtk.Widget):
         scene_drawn = self.scene and self.draw_lesson_scene(snapshot, width, height)
         if has_typing_canvas and not scene_drawn:
             self.draw_desk(snapshot, width, height)
-        if has_typing_canvas:
-            if self.paint_enabled:
-                self.paint_field.set_light(self.light)
-                field = self.paint_field
-                brush = cairo.Context(field.frame)
-                brush.set_operator(cairo.OPERATOR_CLEAR)
-                brush.paint()
-                brush.set_operator(cairo.OPERATOR_OVER)
-                field.draw(brush, field.WIDTH, field.HEIGHT, GLib.get_monotonic_time(),
-                           self.paint_bounds(self.paint_guards))
-                field.frame.flush()
-                pigment = Gdk.MemoryTexture.new(field.WIDTH, field.HEIGHT,
-                    Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, GLib.Bytes.new(bytes(field.frame.get_data())),
-                    field.frame.get_stride())
-                snapshot.append_texture(pigment, bounds)
+        if self.paint_enabled and self.paint_field.serial:
+            self.draw_paint(snapshot, bounds)
         if self.enabled and not self.bezel:
             snapshot.push_opacity(.065)
             snapshot.append_texture(halo(tones[self.tone]), Graphene.Rect().init(0, height * .37, width, height * .85))
@@ -537,6 +615,21 @@ class ArcadeFeedback(Gtk.Widget):
                 y = cy - math.sin(angle) * spread * .42
                 pixel_rect(snapshot, ink, x, y, 5 if self.light else 4, 3 if self.light else 2)
 
+    def draw_paint(self, snapshot, bounds):
+        field = self.paint_field
+        field.set_light(self.light)
+        brush = cairo.Context(field.frame)
+        brush.set_operator(cairo.OPERATOR_CLEAR)
+        brush.paint()
+        brush.set_operator(cairo.OPERATOR_OVER)
+        field.draw(brush, field.WIDTH, field.HEIGHT, GLib.get_monotonic_time(),
+                   self.paint_bounds(self.paint_guards))
+        field.frame.flush()
+        pigment = Gdk.MemoryTexture.new(field.WIDTH, field.HEIGHT,
+            Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, GLib.Bytes.new(bytes(field.frame.get_data())),
+            field.frame.get_stride())
+        snapshot.append_texture(pigment, bounds)
+
     def draw_edge_trails(self, snapshot, width, height, tint, serial, progress, kind, *, sparks=()):
         accent = kind == "milestone"
         count = 12 if accent else 7
@@ -575,20 +668,50 @@ class ArcadeFeedback(Gtk.Widget):
         if not sprites:
             return False
         top = height - draw_height
-        for sprite, left in zip(sprites, (0, width - draw_width)):
+        origins = (0, width - draw_width)
+        for sprite, left in zip(sprites, origins):
             snapshot.append_texture(sprite, Graphene.Rect().init(left, top, draw_width, draw_height))
+        scale = draw_height / SCENE_ATLAS_HEIGHT
+        if self.attack_name:
+            self.draw_attack_caption(snapshot, top, scale)
         if self.desk_reference:
             self.draw_scene_caption(snapshot, width, height)
         if self.ambient_frame is not None:
-            pulse = .5 + .5 * math.sin(math.tau * self.ambient_frame / 120)
-            shade = "#fff2bc" if self.light else "#b1ecd4"
-            marks = ((draw_width * .68, .90, .22 + .48 * pulse),
-                     (width - draw_width * .67, .88, .18 + .45 * (1 - pulse)))
-            for x, y, opacity in marks:
-                mark = rgba(shade)
-                mark.alpha = opacity
-                pixel_rect(snapshot, mark, x, top + draw_height * y, 5, 2)
+            self.draw_scene_motion(snapshot, top, scale, origins)
         return True
+
+    def draw_attack_caption(self, snapshot, top, scale):
+        size = min(12, max(7, round(scale * 20)))
+        if self.attack_caption is None or self.attack_caption[0] != size:
+            label = self.create_pango_layout(self.attack_name)
+            font = Pango.FontDescription.from_string("Pixelify Sans Bold")
+            font.set_absolute_size(size * Pango.SCALE)
+            label.set_font_description(font)
+            self.attack_caption = size, label, label.get_pixel_extents()[0]
+        _, label, ink = self.attack_caption
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(149 * scale - ink.x - ink.width / 2,
+                                                  top + 110 * scale - ink.y - ink.height / 2))
+        snapshot.append_layout(label, rgba("#d0ef9d"))
+        snapshot.restore()
+
+    def draw_scene_motion(self, snapshot, top, scale, origins):
+        phase = self.ambient_frame * math.tau / 120
+        for side, x, y, width, height, tint in SCENE_LIGHTS[self.scene]:
+            pulse = .5 + .5 * math.sin(phase * 2 + side * 1.7)
+            snapshot.push_opacity(.12 + .47 * pulse)
+            snapshot.append_texture(halo(tint), Graphene.Rect().init(
+                origins[side] + (x - width / 2) * scale, top + (y - height / 2) * scale,
+                width * scale, height * scale))
+            snapshot.pop()
+        if self.scene == "exams":
+            scan = rgba("#9ede7a")
+            scan.alpha = .19
+            pixel_rect(snapshot, scan, 62 * scale, top + (64 + self.ambient_frame % 56) * scale,
+                       172 * scale, max(1, scale * 2))
+        if self.scene == "exam-active":
+            area = Graphene.Rect().init(origins[1] + 290 * scale, top + 103 * scale, 94 * scale, 61 * scale)
+            snapshot.append_texture(tea_steam(self.ambient_frame // 3 % 20), area)
 
     def draw_scene_caption(self, snapshot, width, height):
         key = ("scene", self.desk_reference)
@@ -687,8 +810,8 @@ class ArcadeFeedback(Gtk.Widget):
             detail("#c0ffe8", .10 + .40 * pulse, 273 - 3 * swell, 34, 4, 2, right, right_y)
 
 
-def arcade_stage(content, *, bezel=False, desk=False):
-    effects = ArcadeFeedback(bezel=bezel, desk=desk)
+def arcade_stage(content, *, bezel=False, desk=False, paint=False):
+    effects = ArcadeFeedback(bezel=bezel, desk=desk, paint=paint)
     stage = Gtk.Overlay(child=effects)
     stage.add_overlay(content)
     stage.set_measure_overlay(content, True)

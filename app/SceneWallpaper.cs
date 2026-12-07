@@ -26,9 +26,14 @@ namespace TouchTypingStudio
         private static readonly Brush Lamp = Ink("#fff3be"), Wake = Ink("#ecfbf8"), Ripple = Ink("#edfef6");
         private static readonly Brush Glint = Ink("#fff1bf"), ScreenCursor = Ink("#83efdb"), Led = Ink("#c3fbff");
         private static readonly Brush SecondLed = Ink("#eea5ff"), Leaf = Ink("#c0ffe8");
+        private static readonly Brush AttackText = Ink("#B8E99A"), ScreenSweep = Ink("#A8DF9A");
+        private static readonly Brush AmberGlow = Glow("#FFF0A2"), GreenGlow = Glow("#BEFF8C"),
+            PlumGlow = Glow("#FFB1DF"), SteamGlow = Glow("#DED6BC");
+        private static readonly string[] AttackReferences =
+            { "DDoS", "SYN FLOOD", "BRUTE FORCE", "DNS SPOOF", "MITM", "SQLi", "XSS", "SLOWLORIS" };
         private static readonly string[] DeskReferences = ReadReferences();
         private static readonly Random ReferencePicker = new Random();
-        private static string lastReference;
+        private static string lastReference, lastAttack;
         private static readonly DeskArtwork NightDesk = new DeskArtwork("lesson-desk");
         private static readonly DeskArtwork DayDesk = new DeskArtwork("lesson-day");
         private static readonly Lazy<PracticeArtwork> ExamCatalogArt =
@@ -43,19 +48,29 @@ namespace TouchTypingStudio
             { DeskSceneKind.Shortcuts, ExamCatalogArt }
         };
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
-        private readonly Stopwatch ambientClock = new Stopwatch();
+        private readonly Stopwatch ambientClock = new Stopwatch(), activityClock = new Stopwatch();
+        private const int MotionIdleMilliseconds = 6000;
         private DeskSceneKind scene;
         private bool lesson, motion;
         private Window owner;
-        private string deskReference;
-        private FormattedText caption;
-        private double captionScale, captionDpi;
+        private string deskReference, attackReference;
+        private FormattedText caption, attackCaption;
+        private double captionScale, captionDpi, attackCaptionScale, attackCaptionDpi;
         private bool captionDay;
         internal string ReferenceLabel { get { return deskReference; } }
+        internal string AttackReferenceLabel { get { return attackReference; } }
 
         private static Brush Ink(string color)
         {
             var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Brush Glow(string color)
+        {
+            var shade = (Color)ColorConverter.ConvertFromString(color);
+            var brush = new RadialGradientBrush(shade, Color.FromArgb(0, shade.R, shade.G, shade.B));
             brush.Freeze();
             return brush;
         }
@@ -76,7 +91,7 @@ namespace TouchTypingStudio
 
         private sealed class PracticeArtwork
         {
-            private const int AtlasWidth = 320, AtlasHeight = 64, FigureWidth = 104;
+            private const int AtlasWidth = 1280, AtlasHeight = 256, FigureWidth = 416;
             internal readonly BitmapSource Left, Right;
 
             internal PracticeArtwork(string name)
@@ -103,8 +118,12 @@ namespace TouchTypingStudio
             IsHitTestVisible = false;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
             AutomationProperties.SetAutomationId(this, "TypingDesk");
-            timer.Interval = TimeSpan.FromMilliseconds(50);
-            timer.Tick += delegate { InvalidateVisual(); };
+            timer.Interval = TimeSpan.FromMilliseconds(66);
+            timer.Tick += delegate
+            {
+                UpdateMotion();
+                if (timer.IsEnabled) InvalidateVisual();
+            };
             IsVisibleChanged += delegate { UpdateMotion(); };
             Loaded += delegate
             {
@@ -128,8 +147,7 @@ namespace TouchTypingStudio
                     owner.Deactivated -= OwnerChanged;
                 }
                 owner = null;
-                timer.Stop();
-                ambientClock.Reset();
+                StopMotion();
             };
         }
 
@@ -138,23 +156,56 @@ namespace TouchTypingStudio
             if (args.PropertyName == "HighContrast" || args.PropertyName == "ClientAreaAnimation") RefreshVisibility();
         }
 
-        private void OwnerChanged(object sender, EventArgs args) { UpdateMotion(); }
+        private void OwnerChanged(object sender, EventArgs args)
+        {
+            if (owner == null || !owner.IsActive || owner.WindowState == WindowState.Minimized) StopMotion();
+            else UpdateMotion();
+        }
 
         internal void SetMotion(bool enabled)
         {
             if (enabled == motion) return;
             motion = enabled;
+            if (enabled) WakeMotion();
+            else StopMotion();
+        }
+
+        internal void WakeMotion()
+        {
+            if (!motion || scene == DeskSceneKind.None || !LiveArcadeStyle.AnimationEnabled ||
+                owner != null && (!owner.IsActive || owner.WindowState == WindowState.Minimized)) return;
+            activityClock.Restart();
             UpdateMotion();
+        }
+
+        private void StopMotion()
+        {
+            activityClock.Reset();
+            if (!timer.IsEnabled) return;
+            timer.Stop();
+            ambientClock.Reset();
+            InvalidateVisual();
         }
 
         private void UpdateMotion()
         {
-            bool run = IsLoaded && IsVisible && motion && lesson && owner != null &&
-                owner.IsActive && owner.WindowState != WindowState.Minimized && LiveArcadeStyle.AnimationEnabled;
-            if (run == timer.IsEnabled) return;
-            if (run) { ambientClock.Restart(); timer.Start(); }
-            else { timer.Stop(); ambientClock.Reset(); InvalidateVisual(); }
+            if (!IsLoaded) return;
+            bool foreground = owner != null && owner.IsActive && owner.WindowState != WindowState.Minimized;
+            if (!CanRunMotion(motion && scene != DeskSceneKind.None, IsVisible, foreground,
+                LiveArcadeStyle.AnimationEnabled, activityClock.IsRunning ? activityClock.ElapsedMilliseconds : MotionIdleMilliseconds))
+            {
+                StopMotion();
+                return;
+            }
+            if (!timer.IsEnabled)
+            {
+                ambientClock.Restart();
+                timer.Start();
+            }
         }
+
+        internal static bool CanRunMotion(bool enabled, bool visible, bool foreground, bool animations, long millisecondsIdle)
+        { return enabled && visible && foreground && animations && millisecondsIdle < MotionIdleMilliseconds; }
 
         internal void RefreshVisibility()
         {
@@ -169,12 +220,18 @@ namespace TouchTypingStudio
             if (scene == kind && lesson == activeLesson) return;
             if (activeLesson)
             {
-                deskReference = NextReference();
+                deskReference = NextReference(DeskReferences, ref lastReference);
                 caption = null;
             }
+            attackReference = kind == DeskSceneKind.ExamCatalog || kind == DeskSceneKind.Shortcuts
+                ? NextReference(AttackReferences, ref lastAttack) : null;
+            attackCaption = null;
             scene = kind;
             lesson = activeLesson;
+            RenderOptions.SetBitmapScalingMode(this,
+                Artwork.ContainsKey(scene) ? BitmapScalingMode.HighQuality : BitmapScalingMode.NearestNeighbor);
             RefreshVisibility();
+            WakeMotion();
         }
 
         private static string[] ReadReferences()
@@ -193,14 +250,15 @@ namespace TouchTypingStudio
             return new[] { "TUX", "ELIZA" };
         }
 
-        private static string NextReference()
+        private static string NextReference(string[] references, ref string last)
         {
             lock (ReferencePicker)
             {
-                var choices = Array.FindAll(DeskReferences, label => label != lastReference);
-                if (choices.Length == 0) choices = DeskReferences;
-                lastReference = choices[ReferencePicker.Next(choices.Length)];
-                return lastReference;
+                var previous = last;
+                var choices = Array.FindAll(references, label => label != previous);
+                if (choices.Length == 0) choices = references;
+                last = choices[ReferencePicker.Next(choices.Length)];
+                return last;
             }
         }
 
@@ -263,22 +321,85 @@ namespace TouchTypingStudio
             // Match the footprint of the original 1280 × 145 desk scene.
             double height = 145 * Math.Min(view.Width / 1280, view.Height / 660);
             double top = view.Bottom - height;
-            double edge = height * art.Left.PixelWidth / art.Left.PixelHeight;
+            double scale = height / art.Left.PixelHeight, edge = scale * art.Left.PixelWidth;
             dc.DrawImage(art.Left, new Rect(0, top, edge, height));
             dc.DrawImage(art.Right, new Rect(view.Right - edge, top, edge, height));
 
-            if (!lesson || deskReference == null) return;
-            double labelScale = Math.Min(1, view.Width / 1300);
-            var label = new Rect(view.Width / 2 - 36 * labelScale, view.Bottom - 21 * labelScale,
-                72 * labelScale, 16 * labelScale);
-            DrawCaption(dc, day, top, labelScale, label);
-            if (timer.IsEnabled)
+            if (attackReference != null) DrawAttackCaption(dc, top, scale);
+            if (lesson && deskReference != null && attackReference == null)
             {
-                double pulse = .5 + .5 * Math.Sin(ambientClock.Elapsed.TotalSeconds * Math.PI);
-                var tint = day ? Glint : ScreenCursor;
-                PaintDetail(dc, tint, .22 + .48 * pulse, 0, top, 1, edge * .68, height * .90, 5, 2);
-                PaintDetail(dc, tint, .18 + .45 * (1 - pulse), view.Right - edge, top, 1, edge * .33, height * .88, 5, 2);
+                double labelScale = Math.Min(1, view.Width / 1300);
+                var label = new Rect(view.Width / 2 - 36 * labelScale, view.Bottom - 21 * labelScale,
+                    72 * labelScale, 16 * labelScale);
+                DrawCaption(dc, day, top, labelScale, label);
             }
+            if (timer.IsEnabled)
+                DrawArtworkMotion(dc, scene, view.Right - edge, top, scale, ambientClock.Elapsed.TotalSeconds);
+        }
+
+        private void DrawAttackCaption(DrawingContext dc, double top, double scale)
+        {
+            var area = new Rect(60 * scale, top + 57 * scale, 178 * scale, 108 * scale);
+            var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            if (attackCaption == null || attackCaptionScale != scale || attackCaptionDpi != dpi)
+            {
+                attackCaptionScale = scale;
+                attackCaptionDpi = dpi;
+                double size = Math.Min(12, 21 * scale);
+                attackCaption = new FormattedText(attackReference, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    LiveUiFont.TypingTypeface, size, AttackText, dpi);
+                double width = area.Width * .9;
+                if (attackCaption.Width > width) attackCaption.SetFontSize(size * width / attackCaption.Width);
+            }
+            dc.PushClip(new RectangleGeometry(area));
+            dc.DrawText(attackCaption, new Point(area.X + (area.Width - attackCaption.Width) / 2,
+                area.Y + (area.Height - attackCaption.Height) / 2));
+            dc.Pop();
+        }
+
+        internal static void DrawArtworkMotion(DrawingContext dc, DeskSceneKind kind, double right, double top,
+            double scale, double seconds)
+        {
+            double phase = seconds * (2 * Math.PI / 3.8);
+            double pulse = .5 + .5 * Math.Sin(phase), alternate = .5 + .5 * Math.Cos(phase * 2);
+            switch (kind)
+            {
+                case DeskSceneKind.Text:
+                    LightDetail(dc, AmberGlow, .1 + .26 * alternate, 0, top, scale, 289, 180, 34, 20);
+                    LightDetail(dc, GreenGlow, .08 + .48 * pulse, right, top, scale, 171, 181, 30, 14);
+                    break;
+                case DeskSceneKind.Code:
+                    LightDetail(dc, GreenGlow, .11 + .38 * pulse, 0, top, scale, 161, 154, 34, 28);
+                    PaintDetail(dc, ScreenSweep, .11 + .12 * alternate, right, top, scale, 274, 105 + 30 * pulse, 39, 2);
+                    break;
+                case DeskSceneKind.Git:
+                    LightDetail(dc, AmberGlow, .12 + .38 * alternate, 0, top, scale, 206, 103, 44, 27);
+                    LightDetail(dc, GreenGlow, .08 + .34 * pulse, right, top, scale, 274, 63, 39, 40);
+                    break;
+                case DeskSceneKind.Exam:
+                    LightDetail(dc, AmberGlow, .08 + .30 * alternate, 0, top, scale, 309, 193, 26, 34);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        double drift = (seconds * .46 + .25 * i) % 1;
+                        LightDetail(dc, SteamGlow, .44 * Math.Sin(Math.PI * drift), right, top, scale,
+                            325 + 8 * Math.Sin(phase + i), 146 - 46 * drift, 18 + 10 * drift, 33);
+                    }
+                    break;
+                case DeskSceneKind.ExamCatalog:
+                case DeskSceneKind.Shortcuts:
+                    PaintDetail(dc, ScreenSweep, .11 + .14 * alternate, 0, top, scale, 77, 66 + 84 * pulse, 145, 2);
+                    LightDetail(dc, AmberGlow, .08 + .34 * pulse, right, top, scale, 306, 68, 61, 35);
+                    LightDetail(dc, PlumGlow, .10 + .14 * alternate, 0, top, scale, 155, 204, 31, 14);
+                    break;
+            }
+        }
+
+        private static void LightDetail(DrawingContext dc, Brush ink, double opacity, double left, double top, double scale,
+            double x, double y, double width, double height)
+        {
+            dc.PushOpacity(opacity);
+            dc.DrawEllipse(ink, null, new Point(left + x * scale, top + y * scale), width * scale / 2, height * scale / 2);
+            dc.Pop();
         }
 
         private void DrawCaption(DrawingContext dc, bool day, double top, double scale, Rect? placement = null)

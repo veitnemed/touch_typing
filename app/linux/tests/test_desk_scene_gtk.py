@@ -35,12 +35,15 @@ class DeskScene(VisualPractice):
     def verify_scene(self, label, stage, scene):
         assert stage.scene == scene
         atlas = Gdk.pixbuf_get_from_texture(arcade_icon("lesson-scene-" + scene))
-        assert (atlas.get_width(), atlas.get_height(), atlas.get_has_alpha()) == (320, 64, True), scene
+        atlas_width, atlas_height = atlas.get_width(), atlas.get_height()
+        assert (atlas_width, atlas_height) in ((320, 64), (1280, 256)) and atlas.get_has_alpha(), scene
+        source_edge = atlas_width * 13 // 40
         pixels = atlas.get_pixels()
-        alpha_rows = [pixels[offset + 3:offset + 320 * 4:4]
-                      for offset in range(0, 64 * atlas.get_rowstride(), atlas.get_rowstride())]
-        assert all(not any(row[104:216]) for row in alpha_rows), scene
-        assert all(set(row) <= {0, 255} for row in alpha_rows), scene
+        alpha_rows = [pixels[offset + 3:offset + atlas_width * 4:4]
+                      for offset in range(0, atlas_height * atlas.get_rowstride(), atlas.get_rowstride())]
+        assert all(not any(row[source_edge:atlas_width - source_edge]) for row in alpha_rows), scene
+        if atlas_width == 1280:
+            assert any(row and set(row) - {0, 255} for row in alpha_rows), scene
 
         # Render the whole widget allocation even when there is no opaque canvas.
         path = out / (label + ".png")

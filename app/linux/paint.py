@@ -19,6 +19,15 @@ def typing_paint_action(before, after, typed):
     return None
 
 
+def command_paint_action(done, errors, previous_done, previous_errors, *, space=False):
+    """Classify a committed shortcut or Live action, excluding UI interactions."""
+    if errors > previous_errors:
+        return "error"
+    if done > previous_done:
+        return "erase" if space else "ink"
+    return None
+
+
 @dataclass(frozen=True)
 class PaintMark:
     x: float

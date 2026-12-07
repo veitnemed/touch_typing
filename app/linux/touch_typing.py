@@ -23,7 +23,7 @@ gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango, PangoCairo
 
 import app_update
-from paint import typing_paint_action
+from paint import command_paint_action, typing_paint_action
 
 from platform_linux import (
     APP_ID, ROOT, Engine, EngineError, FINGERS, FocusedX11Keyboard, InputSources, MODIFIERS, PhysicalKeyboard,
@@ -1866,6 +1866,35 @@ class Studio(Gtk.Application):
             elif done > previous[0]:
                 self.play_effect("blip")
 
+    def workout_feedback_action(self, stage, action):
+        if action:
+            if self.library.get("typingVisualEffects", True):
+                stage.mark_activity()
+            stage.paint_stroke(action)
+
+    def paint_control(self, stage, restore_focus, outline=None):
+        control = Gtk.ToggleButton(label="Краска")
+        control.add_css_class("reference-quiet")
+        control.set_active(self.library.get("typingPaint", False))
+        bind_name(control, "Краска во время занятия")
+        control.set_tooltip_text("Верный ввод оставляет краску, ошибка — красный след, пробел очищает участок")
+
+        def toggle(widget):
+            requested = widget.get_active()
+            if requested != self.library.get("typingPaint", False):
+                updated = self.call("settings", typingPaint=requested)
+                if updated and not self.engine.storage_error:
+                    self.library = updated
+                else:
+                    widget.set_active(self.library.get("typingPaint", False))
+            stage.set_paint(self.library.get("typingPaint", False))
+            if outline:
+                outline(stage.paint_enabled)
+            restore_focus()
+
+        control.connect("toggled", toggle)
+        return control
+
     def configure_live_card(self, module, title, missions, exams, recorded):
         if not self.ensure_menu_engine():
             return
@@ -2266,7 +2295,7 @@ class Studio(Gtk.Application):
         if practice:
             self.practice_content = layout
             self.practice_content.add_css_class("practice-content")
-            layout, effects = arcade_stage(self.practice_content, desk=page == "typing")
+            layout, effects = arcade_stage(self.practice_content, desk=page == "typing", paint=True)
             if page == "typing":
                 self.typing_arcade = effects
             else:
@@ -2727,6 +2756,8 @@ class Studio(Gtk.Application):
         self.live_timer.set_halign(Gtk.Align.CENTER)
         self.substitute_button = button("Учебная замена  ·  F6", self.switch_capture, "capture-button")
         self.live_controls.append(self.substitute_button)
+        self.shortcut_paint_toggle = self.paint_control(self.shortcut_arcade, self.hero.grab_focus)
+        self.live_controls.append(self.shortcut_paint_toggle)
         self.command_instruction = text("", "practice-instruction", wrap=True)
         self.command_instruction.set_xalign(.5)
         add(self.hero, self.live_controls, self.command_instruction, self.command_strip, self.live_progress,
@@ -2944,7 +2975,13 @@ class Studio(Gtk.Application):
         self.capture_note = ""
         self.request_exact = bool(options.get("examMode")) or not self.smoke
         self.shortcut_arcade.reset()
-        self.shortcut_arcade.set_scene("exams")
+        self.shortcut_arcade.set_scene("exams", preview=self.library.get("typingVisualEffects", True))
+        self.shortcut_paint_toggle.set_active(self.library.get("typingPaint", False))
+        self.shortcut_arcade.set_paint(self.shortcut_paint_toggle.get_active())
+        self.shortcut_arcade.paint_guards = (self.live_controls, self.command_instruction, self.command_strip,
+                                            self.live_progress, self.detail, self.substitute, self.scene_box,
+                                            self.feedback)
+        self.shortcut_arcade.paint_avoid = (self.guide.board, *self.guide.hands.values())
         self.pressed.clear()
         self.paused = False
         self.preparation.set_visible(False)
@@ -3337,6 +3374,7 @@ class Studio(Gtk.Application):
         self.show_layout()
         state = self.call("shortcut-native-layout", stepToken=token, key=modifier, before=before, after=after)
         if state:
+            self.shortcut_feedback_action(state)
             self.render_shortcut_state(state)
 
     def check_picker_return(self):
@@ -3402,6 +3440,8 @@ class Studio(Gtk.Application):
             self.typing_arcade.pause_paint(paused)
             # Keep the duration picker usable during the countdown.
             self.typing_pause_menu.set_sensitive(not paused and not self.state.get("isReview", False))
+        elif self.workout == "shortcuts":
+            self.shortcut_arcade.pause_paint(paused)
         self.practice_pause_layer.set_visible(paused)
         if paused and not was_paused:
             self.practice_resume.grab_focus()
@@ -3443,9 +3483,12 @@ class Studio(Gtk.Application):
             self.play_effect("fireworks")
         if previous == "typing":
             self.typing_arcade.set_paint(False)
+            self.typing_arcade.reset()
             self.typing_duration_layer.set_visible(False)
             self.typing_arcade.set_scene(None)
         elif previous == "shortcuts":
+            self.shortcut_arcade.set_paint(False)
+            self.shortcut_arcade.reset()
             self.shortcut_arcade.set_scene(None)
         self.workout = None
         self.paused = False
@@ -3612,6 +3655,7 @@ class Studio(Gtk.Application):
             if self.workout != "typing" or self.paused or not self.call("practice-hold", scope="typing"):
                 return
             self.paused = True
+            self.typing_arcade.pause_paint(True)
             self.pressed.clear()
             self.release_system_typing_capture()
             self.practice_content.set_sensitive(False)
@@ -3665,21 +3709,23 @@ class Studio(Gtk.Application):
     def key_pressed(self, controller, keyval, keycode, modifiers):
         if keycode in self.control_keycodes:
             return True
-        if (self.workout == "typing" and not self.paused and not self.active_control_popup()
-                and not self.typing_duration_layer.get_visible()
+        if (self.running_practice() and not self.active_control_popup()
                 and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
                                      Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)):
             focus = self.window.get_focus()
             control = None
-            if self.state.get("code") and keyval == Gdk.KEY_F6:
-                control = self.code_splash_toggle
-            elif (focus in (self.typing_paint_toggle, self.code_splash_toggle)
-                  and keyval in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter)):
+            activation = keyval in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+            if self.workout == "typing":
+                if self.state.get("code") and keyval == Gdk.KEY_F6:
+                    control = self.code_splash_toggle
+                elif activation and focus in (self.typing_paint_toggle, self.code_splash_toggle):
+                    control = focus
+            elif activation and ((self.workout == "shortcuts" and focus is self.shortcut_paint_toggle)
+                                 or (self.lab and focus is self.lab.paint_toggle)):
                 control = focus
             if control is not None:
                 self.control_keycodes.add(keycode)
                 control.set_active(not control.get_active())
-                self.typing_hero.grab_focus()
                 return True
         if popup := self.active_control_popup():
             # A native popover is its own GTK event target on X11. Its own
@@ -3832,7 +3878,8 @@ class Studio(Gtk.Application):
             if (self.state["activity"] in ("reboot", "layout", "layout-back", "layout-after")
                     and modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)):
                 character = ""
-            self.send_shortcut_key(key or "Неизвестная клавиша", True, character)
+            self.send_shortcut_key(key or "Неизвестная клавиша", True, character,
+                                   space=key == "Space" and bare and not self.pressed & MODIFIERS)
             return True
         if self.workout == "typing":
             exam = self.state.get("isExam", False)
@@ -3874,7 +3921,7 @@ class Studio(Gtk.Application):
                     if state is None:
                         return True
                     consumed = state["consumePhysical"]
-                    self.render_typing_state(state, pressed_key=key)
+                    self.render_typing_input(state, key, " " if key == "Space" and bare else "")
                     if state["finished"]:
                         self.stop(completed=True)
                         return True
@@ -3887,7 +3934,7 @@ class Studio(Gtk.Application):
                     if code.get("assisted") and edit:
                         state = self.call("typing-code-edit", key=edit, layout=self.layout)
                         if state is not None:
-                            self.render_typing_state(state, pressed_key=key)
+                            self.render_typing_input(state, key, "\b" if key == "Backspace" else "")
                             if state["finished"]:
                                 self.stop(completed=True)
                         return True
@@ -3896,13 +3943,9 @@ class Studio(Gtk.Application):
                             and not (self.state.get("trueType") and typed == "\b")):
                         return True
                     if typed and (typed in ("\n", "\t", "\b") or typed.isprintable()):
-                        previous_typing = self.state
                         state = self.call("typing-key", text=typed, layout=self.layout)
                         if state:
-                            self.render_typing_state(state, pressed_key=key, line_enter=typed == "\n")
-                            paint_action = None if code else typing_paint_action(previous_typing, state, typed)
-                            if paint_action:
-                                self.typing_arcade.paint_stroke(paint_action)
+                            self.render_typing_input(state, key, typed, bare_space=bare)
                             if state["finished"]:
                                 self.stop(completed=True)
             return True
@@ -3967,7 +4010,7 @@ class Studio(Gtk.Application):
             if not self.paused:
                 state = self.call("typing-physical", key=key, pressed=False, layout=self.layout)
                 if state:
-                    self.render_typing_state(state)
+                    self.render_typing_input(state, key)
         elif self.workout == "shortcuts" and key in self.pressed:
             self.pressed.remove(key)
             if not self.paused and not self.capture_was_revoked():
@@ -3980,10 +4023,23 @@ class Studio(Gtk.Application):
             return True
         return False
 
-    def send_shortcut_key(self, key, pressed, character):
+    def send_shortcut_key(self, key, pressed, character, *, space=False):
         state = self.call("shortcut-key", key=key, pressed=pressed, text=character)
         if state:
+            # The engine commits Space on key-down. A key release may report a
+            # mistake but can never convert a modified Space into an eraser.
+            self.shortcut_feedback_action(state, space=space)
             self.render_shortcut_state(state)
+
+    def shortcut_feedback_action(self, state, *, space=False):
+        score, before = state["score"], self.state["score"]
+        def mistakes(values):
+            return values["count"] - values["correct"] + values["substituteCount"] - values["substituteCorrect"]
+
+        solved = (state["solved"], state["step"])
+        previous = (self.state["solved"], self.state["step"])
+        action = command_paint_action(solved, mistakes(score), previous, mistakes(before), space=space)
+        self.workout_feedback_action(self.shortcut_arcade, action)
 
     def tick(self):
         if self.focus_loss:
@@ -4211,24 +4267,8 @@ class Studio(Gtk.Application):
         self.typing_controls = self.lesson_controls(self.toggle_typing_pause, self.finish_typing)
         self.typing_pause_menu = self.build_typing_pause_menu()
         self.typing_hints.append(self.typing_pause_menu)
-        self.typing_paint_toggle = Gtk.ToggleButton(label="Краска")
-        self.typing_paint_toggle.add_css_class("reference-quiet")
-        self.typing_paint_toggle.set_active(self.library.get("typingPaint", False))
-        bind_name(self.typing_paint_toggle, "Краска на фоне урока")
-        self.typing_paint_toggle.set_tooltip_text("Нажатия оставляют мягкие цветные следы на фоне урока")
-        def toggle_paint(control):
-            requested = control.get_active()
-            if requested != self.library.get("typingPaint", False):
-                updated = self.call("settings", typingPaint=requested)
-                if updated and not self.engine.storage_error:
-                    self.library = updated
-                else:
-                    control.set_active(self.library.get("typingPaint", False))
-            self.typing_arcade.set_paint(self.library.get("typingPaint", False))
-            self.guide.set_paint_outline(self.typing_arcade.paint_enabled)
-            if self.workout == "typing" and not self.paused:
-                self.typing_hero.grab_focus()
-        self.typing_paint_toggle.connect("toggled", toggle_paint)
+        self.typing_paint_toggle = self.paint_control(self.typing_arcade, self.typing_hero.grab_focus,
+                                                    lambda enabled: self.guide.set_paint_outline(enabled))
         self.typing_hints.append(self.typing_paint_toggle)
         self.code_splash_toggle = Gtk.ToggleButton(label="Всплеск")
         self.code_splash_toggle.add_css_class("reference-quiet")
@@ -4372,7 +4412,7 @@ class Studio(Gtk.Application):
     def update_typing_catalog_scene(self):
         if self.typing_section == "exams":
             self.page.add_css_class("exam-scene")
-            self.typing_arcade.set_scene("exams")
+            self.typing_arcade.set_scene("exams", preview=self.library.get("typingVisualEffects", True))
         else:
             self.page.remove_css_class("exam-scene")
             self.typing_arcade.set_scene(None)
@@ -4910,7 +4950,7 @@ class Studio(Gtk.Application):
         self.code_heading.set_visible(code)
         self.code_view.set_visible(code)
         self.typing_tape_frame.set_visible(not code)
-        self.typing_paint_toggle.set_visible(not code and not state.get("examTimed"))
+        self.typing_paint_toggle.set_visible(True)
         self.code_splash_toggle.set_visible(code)
         self.typing_status_area.set_size_request(-1, 27 if code and not self.typing_error_pause_seconds() else 76)
         self.code_view.reset()
@@ -4927,10 +4967,13 @@ class Studio(Gtk.Application):
         self.typing_arcade.reset()
         self.page.remove_css_class("exam-scene")
         self.typing_arcade.set_scene("exam-active" if self.typing_exam_light else
-                                    "git" if terminal else "code" if code else "text")
-        self.typing_arcade.set_paint(not code and not state.get("examTimed") and self.library.get("typingPaint", False))
+                                    "git" if terminal else "code" if code else "text",
+                                    preview=self.library.get("typingVisualEffects", True))
+        self.typing_paint_toggle.set_active(self.library.get("typingPaint", False))
+        self.typing_arcade.set_paint(self.typing_paint_toggle.get_active())
         self.guide.set_paint_outline(self.typing_arcade.paint_enabled)
-        self.typing_arcade.paint_guards = (self.typing_text, self.typing_actions, self.typing_hints,
+        self.typing_arcade.paint_guards = (self.typing_text, self.code_view, self.code_heading,
+                                           self.typing_actions, self.typing_hints,
                                            self.typing_tag, self.typing_layout_hint, self.typing_detail,
                                            self.typing_progress, self.guide.label)
         self.typing_arcade.paint_avoid = (self.guide.board, *self.guide.hands.values())
@@ -4957,6 +5000,11 @@ class Studio(Gtk.Application):
         self.finish_button.set_visible(True)
         self.typing_hero.grab_focus()
         self.render_typing_state(state)
+
+    def render_typing_input(self, state, key, typed="", *, bare_space=True):
+        action = typing_paint_action(self.state, state, typed)
+        self.render_typing_state(state, pressed_key=key, line_enter=typed == "\n")
+        self.workout_feedback_action(self.typing_arcade, "ink" if action == "erase" and not bare_space else action)
 
     def render_typing_state(self, state, pressed_key=None, *, line_enter=False):
         previous = self.state or {}
@@ -5033,6 +5081,8 @@ class Studio(Gtk.Application):
             self.practice_effect(self.typing_arcade, done, state["errors"], fraction, level,
                                  active=not self.paused, command=previous_command, true_type=state.get("trueType", False),
                                  pending=bool(state.get("trueTypeInput")))
+        else:
+            self.typing_arcade.light = self.window.has_css_class("reference-light")
         self.typing_counter.set_label(f'{done}/{state["progressTotal"]}' if finite else f"Набрано: {done}")
         self.typing_counter.set_visible(True)
         current_timing = None if exam else next((item for item in state.get("keyTimings", ())
@@ -5915,6 +5965,8 @@ class LabPage(Gtk.Box):
         self.append(self.canvas)
         self.content = box(Gtk.Orientation.VERTICAL, 3, "lab-content")
         self.canvas.set_child(self.content)
+        self.paint_stage = ArcadeFeedback(bezel=True, paint=True, paint_edges=True)
+        self.canvas.add_overlay(self.paint_stage)
         self.modal_layer = box(Gtk.Orientation.VERTICAL, 0, "lab-modal-layer")
         self.modal_layer.set_halign(Gtk.Align.FILL)
         self.modal_layer.set_valign(Gtk.Align.FILL)
@@ -6175,9 +6227,10 @@ class LabPage(Gtk.Box):
         self.window_switch_demo.set_visible(False)
         self.circle_progress = text("", "journey-caption")
         self.circle_progress.set_visible(False)
+        self.paint_toggle = host.paint_control(self.paint_stage, self.restore_work_area_focus)
         self.footer = add(row(8, "reference-lesson-footer"), back, self.circle_progress, progress,
                           self.window_switch_demo, self.timer, self.pause, self.restart,
-                          self.theory_button, self.settings_menu)
+                          self.theory_button, self.paint_toggle, self.settings_menu)
         self.content.append(self.footer)
         self.guide = LessonGuide(host.library["keyboard"])
         self.guide.add_css_class("lab-guide")
@@ -6186,6 +6239,8 @@ class LabPage(Gtk.Box):
         self.guide_scroll.set_propagate_natural_height(True)
         self.guide_scroll.set_child(self.guide)
         self.content.append(self.guide_scroll)
+        self.paint_stage.paint_guards = (self.lesson_top, self.footer, self.guide, self.details,
+                                         self.theory_rail, self.diagnostic)
         self.guide.paint(self.live_guide_profile(), "RU" if host.layout == "RU" else "EN")
         self.set_desktop_classes()
         for widget in (self.lesson_top, self.scene_row, self.footer, self.guide_scroll, self.details):
@@ -6247,7 +6302,7 @@ class LabPage(Gtk.Box):
         if (self.active and self.state and not self.state["paused"] and not self.transition_visible
                 and not self.state.get("limitDecisionPending") and not self.save_pending
                 and self.host.window.is_active()):
-            self.desktop.grab_focus()
+            (self.exam_sheet if self.exam_mode else self.desktop).grab_focus()
 
     def toggle_terminal_theory(self):
         if (self.active and self.state and self.state.get("commandTheory") and not self.state["paused"]
@@ -6601,6 +6656,9 @@ class LabPage(Gtk.Box):
             return
         self.active = True
         self.arcade.reset()
+        self.paint_stage.reset()
+        self.paint_toggle.set_active(self.host.library.get("typingPaint", False))
+        self.paint_stage.set_paint(self.paint_toggle.get_active())
         self.host.set_lesson_header(True)
         self.add_css_class("reference-live")
         self.action_icon.name = app
@@ -6973,7 +7031,7 @@ class LabPage(Gtk.Box):
         state = self.host.call("lab-key", key=key, pressed=True, text=character,
                                nativeLayout=self.host.layout)
         if state:
-            self.render(state)
+            self.render_input(state, space=key == "Space" and not has_modifiers)
         return True
 
     def key_up(self, key):
@@ -6983,7 +7041,13 @@ class LabPage(Gtk.Box):
             if not self.state["paused"]:
                 state = self.host.call("lab-key", key=key, pressed=False, text="")
                 if state:
-                    self.render(state)
+                    self.render_input(state)
+
+    def render_input(self, state, *, space=False):
+        action = command_paint_action(state["solved"], state["errors"], self.state["solved"],
+                                      self.state["errors"], space=space)
+        self.host.workout_feedback_action(self.paint_stage, action)
+        self.render(state)
 
     def aid(self, key, enabled):
         field = {"keys": "liveKeys", "hands": "liveHands", "mistakes": "mistakeKeys"}[key]
@@ -7022,6 +7086,9 @@ class LabPage(Gtk.Box):
 
     def render(self, state):
         self.state = state
+        self.paint_stage.pause_paint(bool(state["paused"] or state.get("transitionPending")
+                                         or state.get("limitDecisionPending") or self.save_pending
+                                         or self.limit_resume_wait))
         if state["paused"] or state["finished"] or state.get("transitionPending") or state.get("limitDecisionPending"):
             self.desktop.close_workspace_menus()
         if self.save_pending or self.limit_resume_wait:
@@ -7292,6 +7359,7 @@ class LabPage(Gtk.Box):
                                 not (self.state or {}).get("finished"))
         self.waiting_capture = False
         self.limit_resume_wait = False
+        self.paint_stage.pause_paint(True)
         self.release_capture()
         # Closing or navigating (show=False) checkpoints; only an explicit
         # Finish commits a result when waiting at the limit or extending.
@@ -7314,6 +7382,8 @@ class LabPage(Gtk.Box):
         self.save_pending = False
         self.retry_save = None
         self.active = False
+        self.paint_stage.set_paint(False)
+        self.paint_stage.reset()
         self.theory_button.set_visible(False)
         self.details.set_reveal_child(False)
         self.details.set_visible(False)

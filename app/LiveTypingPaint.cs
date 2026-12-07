@@ -17,8 +17,45 @@ namespace TouchTypingStudio
         private TypingPaintCanvas typingPaint;
         private Button typingPaintControl;
         private Key typingPaintArmedKey;
+        private Grid paintSurface;
+        private FrameworkElement paintFocus;
+        private FrameworkElement[] paintTargets;
+        private LiveKeyboard paintKeyboard;
+        private bool paintSpaceWasBare;
         private Geometry paintKeyboardOriginal, paintKeyboardPlaced;
         private Rect paintKeyboardBounds;
+
+        internal enum WorkoutPaintInput { Typing, Shortcuts, Live }
+
+        private void CreateWorkoutPaint(Grid surface, FrameworkElement focus, LiveKeyboard guide, params FrameworkElement[] targets)
+        {
+            paintSurface = surface;
+            paintFocus = focus;
+            paintKeyboard = guide;
+            paintTargets = targets;
+            typingPaint = new TypingPaintCanvas();
+            if (surface.RowDefinitions.Count > 1) Grid.SetRowSpan(typingPaint, surface.RowDefinitions.Count);
+            surface.Children.Insert(0, typingPaint);
+            surface.LayoutUpdated += WorkoutPaintLayoutUpdated;
+            RefreshTypingPaint();
+        }
+
+        private void ResetWorkoutPaint()
+        {
+            if (paintSurface != null) paintSurface.LayoutUpdated -= WorkoutPaintLayoutUpdated;
+            if (typingPaint != null) typingPaint.Configure(false, LivePalette.IsLight, true);
+            typingPaint = null;
+            typingPaintControl = null;
+            typingPaintArmedKey = Key.None;
+            paintSpaceWasBare = false;
+            paintSurface = null;
+            paintFocus = null;
+            paintTargets = null;
+            paintKeyboard = null;
+            paintKeyboardOriginal = paintKeyboardPlaced = null;
+        }
+
+        private void WorkoutPaintLayoutUpdated(object sender, EventArgs args) { RefreshTypingPaint(); }
 
         private Button BuildTypingPaintControl()
         {
@@ -33,24 +70,95 @@ namespace TouchTypingStudio
             var saved = Request("settings", "typingPaint", !library.B("typingPaint"));
             if (saved.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = saved;
             RefreshTypingPaint();
-            if (practiceBody != null) practiceBody.Focus();
+            if (paintFocus != null) paintFocus.Focus();
+        }
+
+        private static Key PaintActivationKey(string key)
+        {
+            return key == "Space" ? Key.Space : key == "Enter" || key == "NumEnter" ? Key.Enter : Key.None;
+        }
+
+        private bool WantsPaintActivation(Key key, bool bare)
+        {
+            return key != Key.None && (key == typingPaintArmedKey || bare &&
+                (key == Key.Enter || key == Key.Space) && typingPaintControl != null &&
+                Keyboard.FocusedElement == typingPaintControl);
+        }
+
+        private bool HandlePaintActivation(Key key, bool down, bool repeat, bool bare)
+        {
+            if (!WantsPaintActivation(key, bare)) return false;
+            if (down)
+            {
+                if (!repeat) typingPaintArmedKey = key;
+            }
+            else if (typingPaintArmedKey == key)
+            {
+                typingPaintArmedKey = Key.None;
+                if (!paused && bare && typingPaintControl != null && Keyboard.FocusedElement == typingPaintControl)
+                    ToggleTypingPaint();
+            }
+            return true;
+        }
+
+        private bool WorkoutBareSpace(string key, bool down)
+        {
+            if (key != "Space") return false;
+            if (down) paintSpaceWasBare = !pressed.Any(IsModifier);
+            return paintSpaceWasBare;
+        }
+
+        internal static TypingPaintCanvas.Gesture? ScoredPaintGesture(Data before, Data after, WorkoutPaintInput input, bool bareSpace)
+        {
+            if (!before.Exists || !after.Exists) return null;
+            if (input == WorkoutPaintInput.Shortcuts)
+            {
+                var previous = before.D("score");
+                var score = after.D("score");
+                if (ShortcutPaintErrors(score) > ShortcutPaintErrors(previous))
+                    return TypingPaintCanvas.Gesture.Error;
+                if (after.I("solved") <= before.I("solved") && after.I("step") <= before.I("step")) return null;
+            }
+            else
+            {
+                if (after.I("errors") > before.I("errors"))
+                    return input == WorkoutPaintInput.Typing && before.B("trueType") && before.S("trueTypeInput").Length > 0
+                        ? (TypingPaintCanvas.Gesture?)null : TypingPaintCanvas.Gesture.Error;
+                string progress = input == WorkoutPaintInput.Typing ? "progressDone" : "solved";
+                if (after.N(progress) <= before.N(progress)) return null;
+            }
+            return bareSpace ? TypingPaintCanvas.Gesture.Space : TypingPaintCanvas.Gesture.Correct;
+        }
+
+        private static int ShortcutPaintErrors(Data score)
+        {
+            return score.I("count") - score.I("correct") + score.I("substituteCount") - score.I("substituteCorrect");
+        }
+
+        private void RecordWorkoutPaint(Data next, WorkoutPaintInput input, bool bareSpace = false)
+        {
+            if (!active || paused || !IsActive) return;
+            var gesture = ScoredPaintGesture(state, next, input, bareSpace);
+            if (!gesture.HasValue) return;
+            wallpaper.WakeMotion();
+            if (typingPaint != null) typingPaint.Stamp(gesture.Value);
         }
 
         private void RefreshTypingPaint()
         {
             if (typingPaint == null) return;
             bool enabled = library.B("typingPaint");
-            typingPaint.Configure(enabled, LivePalette.IsLight, paused);
+            typingPaint.Configure(enabled, LivePalette.IsLight, paused || !IsActive || WindowState == WindowState.Minimized ||
+                labActive && (state.B("limitDecisionPending") || state.B("transitionPending") || referenceHelpOpen));
             if (typingPaintControl != null)
             {
                 typingPaintControl.Opacity = enabled ? 1 : .55;
                 AutomationProperties.SetItemStatus(typingPaintControl, enabled ? "Включено" : "Выключено");
             }
-            if (keyboard != null) keyboard.PaintHalo = enabled && LivePalette.IsLight;
+            if (paintKeyboard != null) paintKeyboard.PaintHalo = enabled && LivePalette.IsLight;
             if (!enabled || SystemParameters.HighContrast) return;
             var exclusions = new List<Rect>();
-            foreach (var target in new FrameworkElement[] { tape, titleLabel, timerLabel, typingCounter, typingLayoutCue,
-                feedback, keyHints, lessonProgress, keyboardControl, handsControl, mistakeControl, pauseControl, stopControl, typingPaintControl })
+            foreach (var target in paintTargets.Concat(new[] { typingPaintControl }))
             {
                 if (target == null || !target.IsVisible || target.ActualWidth <= 0 || target.ActualHeight <= 0) continue;
                 try
@@ -63,6 +171,7 @@ namespace TouchTypingStudio
                 catch (InvalidOperationException) { }
             }
             Geometry silhouette = null;
+            var keyboard = paintKeyboard;
             if (keyboard != null && keyboard.IsVisible && keyboard.ActualWidth > 0 && keyboard.ActualHeight > 0)
             {
                 try
@@ -137,8 +246,10 @@ namespace TouchTypingStudio
             ClipToBounds = true;
             AutomationProperties.SetAutomationId(this, "TypingPaintCanvas");
             AutomationProperties.SetName(this, "Фоновая краска");
+            UpdateStatus();
             timer.Interval = TimeSpan.FromMilliseconds(33);
             timer.Tick += delegate { SettleFinished(); InvalidateVisual(); UpdateTimer(); };
+            IsVisibleChanged += delegate { UpdateTimer(); };
             Loaded += delegate { UpdateTimer(); };
             Unloaded += delegate { timer.Stop(); clock.Stop(); };
         }

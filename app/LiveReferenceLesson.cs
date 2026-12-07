@@ -87,7 +87,7 @@ namespace TouchTypingStudio
             referenceErrorReview = null;
             referenceKeySignature = null;
 
-            var root = new Grid { Focusable = true, Background = ReferenceHomeSurface() };
+            var root = new Grid { Focusable = true, Background = Brushes.Transparent };
             for (int row = 0; row < 6; row++)
                 root.RowDefinitions.Add(new RowDefinition { Height = row == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             var prompt = new Grid();
@@ -198,8 +198,10 @@ namespace TouchTypingStudio
             actionCluster.VerticalAlignment = VerticalAlignment.Center;
             labPause = ReferenceLessonButton("Ⅱ", "Пауза", ToggleLabPause, "LabPause", 48);
             var restart = ReferenceLessonButton("⟳", "Начать сначала", RestartLab, "LabRestart", 48);
+            typingPaintControl = BuildTypingPaintControl();
             KeyboardNavigation.SetTabIndex(labPause, 4);
             KeyboardNavigation.SetTabIndex(restart, 5);
+            actionCluster.Children.Add(typingPaintControl);
             actionCluster.Children.Add(labPause);
             actionCluster.Children.Add(restart);
             DockPanel.SetDock(actionCluster, Dock.Right);
@@ -274,6 +276,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(labGuide, "LiveAidPanel");
             Grid.SetRow(labGuide, 5);
             root.Children.Add(labGuide);
+            CreateWorkoutPaint(root, root, keyboard, taskLayer, sceneRow, footerFrame, feedbackStrip);
             root.SizeChanged += delegate
             {
                 commandTheoryRail.Width = Math.Max(180, Math.Min(268, root.ActualWidth / 4));
