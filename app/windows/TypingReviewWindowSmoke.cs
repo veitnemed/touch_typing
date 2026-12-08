@@ -188,7 +188,14 @@ internal static partial class LiveUiSmoke
                 if (checkSharedColor)
                 {
                     Until(delegate { return Visible("TypingRecoveryCountdown"); }, "the wrong key reaches the corrective countdown");
-                    CheckReviewCursorAndRail("review-wpf-synced-recovery", 0xFF91CE);
+                    if (Visible("TypingRecoveryTitle"))
+                    {
+                        Check(!Find("TypingTape").Current.IsEnabled && !Find("TypingRecoveryResume").Current.IsEnabled &&
+                            Name("TypingCount") == checkpoint + "/" + modernTotal,
+                            "the modal countdown blocks correction and preserves its current position");
+                        CaptureReferenceFrame("review-wpf-recovery-dialog");
+                    }
+                    else CheckReviewCursorAndRail("review-wpf-synced-recovery", 0xFF91CE);
                 }
                 WaitForTypingRecovery();
                 FollowCorrectionRibbon(checkpoint, modernTotal, modernTotal);
