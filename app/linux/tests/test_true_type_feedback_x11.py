@@ -149,7 +149,12 @@ class FeedbackWindow(NativeMixed):
         yield from self.chord(wrong)
         assert not self.state["trueType"] and not any(event[0] == "alarm" for event in self.typing_arcade.events)
         assert not self.typing_text.typed_tail
-        yield from self.activate_button(self.finish_button)
+        if self.state.get("errorPause") and hasattr(self.typing_recovery_view, "resume"):
+            yield from self.chord("Esc")
+            assert self.paused and self.practice_pause_layer.get_mapped()
+            yield from self.activate_button(self.practice_finish)
+        else:
+            yield from self.activate_button(self.finish_button)
         for page in ("home", "shortcut-presets", "editor", "settings", "typing"):
             self.navigate(page)
             assert not self.window.has_css_class("reference-light")

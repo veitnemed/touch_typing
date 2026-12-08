@@ -160,13 +160,18 @@ jobs:
             if [[ -f app/docs/releases/v2.7.8.md ]]; then native_suites+=(test_workout_effects_x11); fi
             if [[ -f app/docs/releases/v2.7.9.md ]]; then native_suites+=(test_shortcut_presets_native test_shortcut_catalog_native); fi
             if [[ -f app/docs/releases/v2.8.1.md ]]; then native_suites+=(test_shortcut_review_native); fi
+            native_result=0
             for suite in "${native_suites[@]}"; do
               profile="$RUNNER_TEMP/native-$suite"
               output="$RUNNER_TEMP/live-proof/$suite"
               mkdir -p "$profile/qa" "$profile/data" "$output"
-              TOUCH_TYPING_QA_DATA_ROOT="$profile/qa" XDG_DATA_HOME="$profile/data" TOUCH_TYPING_QA_OUTPUT="$output" \
-                TT_CATALOG_REPEATS=1 timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/$suite.py"
+              if ! TOUCH_TYPING_QA_DATA_ROOT="$profile/qa" XDG_DATA_HOME="$profile/data" TOUCH_TYPING_QA_OUTPUT="$output" \
+                TT_CATALOG_REPEATS=1 timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/$suite.py"; then
+                echo "::error::GTK regression failed in $suite"
+                native_result=1
+              fi
             done
+            if [[ "$native_result" != 0 ]]; then exit "$native_result"; fi
           fi
           if [[ -f app/linux/tests/test_live_learning_cycle.py ]]; then
             TOUCH_TYPING_QA_DATA_ROOT="$RUNNER_TEMP/coach-profile" timeout 120s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- /usr/bin/python3 "$native_tests/test_live_coach_x11.py"
