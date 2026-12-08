@@ -40,7 +40,11 @@ class ArcadeSurfaces(QA):
         for _ in range(12):
             yield
         cards = [w for w in descendants(self.page) if w.has_css_class("studio-settings-card")]
-        assert len(cards) == 5
+        length_picker = getattr(self, "shortcut_length_picker", None)
+        assert len(cards) == 5 + (length_picker is not None)
+        if length_picker is not None:
+            assert length_picker.get_mapped()
+            assert length_picker.get_model().get_n_items() == 16
         for panel in cards:
             self.check_panel(panel)
         self.capture_widget_png(out / "arcade-settings.png")
