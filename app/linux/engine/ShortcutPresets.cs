@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace TouchTypingStudio;
 
@@ -17,6 +18,16 @@ internal sealed partial class PracticeService
     private const int DefaultPresetRepetitions = 6;
     private const string RecordedShortcutPrefix = "recorded/";
     private static readonly int[] PresetRepetitionOptions = [4, DefaultPresetRepetitions, 10];
+
+    // VS Code default keybindings not already in the application's shortcut catalog.
+    private static readonly Dictionary<string, string> CodePresetActions = new(StringComparer.Ordinal)
+    {
+        ["Ctrl+Shift+E"] = "Показать проводник или переключить фокус",
+        ["Ctrl+L"] = "Выделить текущую строку",
+        ["Ctrl+/"] = "Закомментировать или раскомментировать строку",
+        ["Ctrl+`"] = "Показать или скрыть встроенный терминал",
+        ["Ctrl+Q"] = "Быстро открыть представление"
+    };
 
     private sealed record PresetDefinition(string Id, string Title, string Description, string[] Commands)
     {
@@ -105,11 +116,13 @@ internal sealed partial class PracticeService
         var presets = CurrentPresets().Select(row =>
         {
             var (preset, definition) = row;
+            bool editorContext = IsCodePreset(preset.Id, preset.Title);
             var items = preset.Items.Select(item =>
             {
                 var skill = skills.GetValueOrDefault(item.Id);
-                return new { item.Id, weight = PresetFrequency(item.Weight), legacyWeight = item.Weight,
-                    title = skill?.Title ?? "Недоступная команда", keys = skill?.Keys ?? "",
+                return new { item.Id, item.CustomTitle, weight = PresetFrequency(item.Weight), legacyWeight = item.Weight,
+                    title = skill == null ? "Недоступная команда" : PresetActionTitle(skill, editorContext, active.Values),
+                    keys = skill?.Keys ?? "",
                     available = active.ContainsKey(item.Id) };
             }).ToArray();
             var selection = items.Where(item => item.available)
@@ -121,7 +134,8 @@ internal sealed partial class PracticeService
             {
                 preset.Id, preset.Title, items, builtin = definition != null,
                 description = definition?.Description ?? "",
-                modified = definition != null && (preset.Title != definition.Title || items.Any(item => item.weight != 1) ||
+                modified = definition != null && (preset.Title != definition.Title ||
+                    items.Any(item => item.weight != 1 || item.CustomTitle != null) ||
                     !items.Select(item => item.Id).SequenceEqual(definition.Commands)),
                 count = selection.Length, fixedLength = PresetLength,
                 record = record == null ? null : new { record.Accuracy, record.Seconds },
@@ -150,6 +164,7 @@ internal sealed partial class PracticeService
         int maxFrequency = newFrequency ? PresetFrequencyLevels : 5;
         var preset = new SavedShortcutPreset { Id = id.Length == 0 ? "preset/" + Guid.NewGuid().ToString("N") : id, Title = title };
         var seen = new HashSet<string>();
+        var explicitTitles = new HashSet<ShortcutPresetItem>();
         foreach (var row in items.EnumerateArray())
         {
             string skillId = Text(row, "id");
@@ -157,7 +172,19 @@ internal sealed partial class PracticeService
             if (!row.TryGetProperty("weight", out var weight) || weight.ValueKind != JsonValueKind.Number ||
                 !weight.TryGetInt32(out int frequency) || frequency < 1 || frequency > maxFrequency)
                 throw new ArgumentException($"Укажите частоту от 1 до {maxFrequency}.");
-            preset.Items.Add(new ShortcutPresetItem { Id = skillId, Weight = newFrequency ? 2 * frequency - 1 : frequency });
+            string customTitle = null;
+            bool titleSupplied = row.TryGetProperty("customTitle", out var suppliedTitle);
+            if (titleSupplied)
+            {
+                if (suppliedTitle.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                    throw new ArgumentException("Введите название действия до 80 символов.");
+                if (!string.IsNullOrWhiteSpace(suppliedTitle.GetString()))
+                    customTitle = Bounded(suppliedTitle.GetString(), 80, "Введите название действия до 80 символов.");
+            }
+            var item = new ShortcutPresetItem { Id = skillId, Weight = newFrequency ? 2 * frequency - 1 : frequency,
+                CustomTitle = customTitle };
+            if (titleSupplied) explicitTitles.Add(item);
+            preset.Items.Add(item);
         }
 
         UpdatePresetProfile(current =>
@@ -171,17 +198,60 @@ internal sealed partial class PracticeService
             if (index < 0) current.ShortcutPresets.Add(preset);
             else
             {
-                if (newFrequency)
+                var previous = current.ShortcutPresets[index].Items.ToDictionary(item => item.Id);
+                foreach (var item in preset.Items)
                 {
-                    var previous = current.ShortcutPresets[index].Items.ToDictionary(item => item.Id, item => item.Weight);
-                    foreach (var item in preset.Items)
-                        if (previous.TryGetValue(item.Id, out int weight) && PresetFrequency(weight) == PresetFrequency(item.Weight))
-                            item.Weight = weight;
+                    if (!previous.TryGetValue(item.Id, out var saved)) continue;
+                    if (newFrequency && PresetFrequency(saved.Weight) == PresetFrequency(item.Weight)) item.Weight = saved.Weight;
+                    if (!explicitTitles.Contains(item)) item.CustomTitle = saved.CustomTitle;
                 }
                 current.ShortcutPresets[index] = preset;
             }
         });
         return ShortcutPresetSnapshot(preset.Id);
+    }
+
+    private object InspectPresetShortcut(JsonElement message)
+    {
+        var gesture = Gesture.Parse(Text(message, "keys"));
+        bool editorContext = IsCodePreset(Text(message, "preset"), Text(message, "title"));
+        var (id, title) = RecognizePresetAction(gesture, editorContext, Skills());
+        return new { keys = gesture.Label, id, title };
+    }
+
+    private static bool IsCodePreset(string id, string title) => id == "vscode" ||
+        Regex.IsMatch(title, @"\b(?:VS\s*Code|Visual\s+Studio\s+Code)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private string PresetActionTitle(Skill skill, bool editorContext, IEnumerable<Skill> candidates)
+    {
+        if (skill.BuiltIn || skill.Keys.Length == 0 || skill.Title != skill.Keys) return skill.Title;
+        var named = RecognizePresetAction(skill.Gesture, editorContext, candidates);
+        return named.Title.Length > 0 ? named.Title : skill.Title;
+    }
+
+    private (string Id, string Title) RecognizePresetAction(Gesture gesture, bool editorContext, IEnumerable<Skill> skills)
+    {
+        var normalized = string.Join(" → ", gesture.Chords.Select(chord => string.Join("+", chord.Tokens.Select(KeyChord.Family))));
+        if (editorContext && (normalized != "Ctrl+Q" || windows) && CodePresetActions.TryGetValue(normalized, out string editorAction))
+            return ("", editorAction);
+
+        var candidates = skills.Where(skill => !skill.Hidden && skill.Keys.Length > 0 && (skill.BuiltIn || skill.Title != skill.Keys));
+        var matches = candidates.Where(skill =>
+        {
+            var chords = skill.Gesture.Chords;
+            return chords.Length == gesture.Chords.Length && chords.Zip(gesture.Chords).All(pair =>
+                pair.First.Trigger == pair.Second.Trigger && pair.First.Modifiers.Length == pair.Second.Modifiers.Length &&
+                pair.First.Modifiers.Zip(pair.Second.Modifiers).All(keys => KeyChord.Fits(keys.First, keys.Second)));
+        }).ToArray();
+        if (editorContext && matches.Any(skill => skill.Group == "VS Code"))
+            matches = matches.Where(skill => skill.Group == "VS Code").ToArray();
+        var exact = matches.Where(skill => skill.Keys == gesture.Label).ToArray();
+        if (exact.Length > 0) matches = exact;
+        if (matches.Length == 0 || matches.Any(skill => skill.Title != matches[0].Title)) return ("", "");
+        var match = matches[0];
+        // A generic catalog command supplies a name while the recording retains its exact keys.
+        return (match.Keys == gesture.Label ? match.Id : "", match.Title);
     }
 
     private static Dictionary<string, (string Keys, string Title)> ReadRecordedShortcutPresetCommands(JsonElement message)
@@ -264,8 +334,14 @@ internal sealed partial class PracticeService
         if (preset == null) throw new ArgumentException("Тренировка не найдена.");
 
         var skills = Skills().Where(skill => !skill.Hidden).ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        bool editorContext = IsCodePreset(preset.Id, preset.Title);
         var selection = preset.Items.Where(item => skills.ContainsKey(item.Id))
-            .Select(item => (Skill: skills[item.Id], Weight: item.Weight)).ToArray();
+            .Select(item =>
+            {
+                var skill = skills[item.Id];
+                string title = item.CustomTitle ?? PresetActionTitle(skill, editorContext, skills.Values);
+                return (Skill: title == skill.Title ? skill : skill with { Title = title }, Weight: item.Weight);
+            }).ToArray();
         if (selection.Length == 0)
             throw new ArgumentException("Добавьте в тренировку хотя бы одну доступную команду.");
         var random = verifyInputs && message.TryGetProperty("seed", out _) ? new Random(Number(message, "seed")) : Random.Shared;

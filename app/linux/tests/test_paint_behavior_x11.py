@@ -113,6 +113,9 @@ class PaintBehavior(PaintWindow):
                     elif self.state.get("errorPause"):
                         while self.typing_recovery_view.until > GLib.get_monotonic_time():
                             yield
+                        if hasattr(self.typing_recovery_view, "resume"):
+                            yield from self.chord("Space")
+                            assert self.state["progressDone"] == 1 and field.serial == 2
 
                     yield from self.delay(1400)
                     before = self.frame()
@@ -169,6 +172,9 @@ class PaintBehavior(PaintWindow):
             assert field.active[-1].kind == "error"
             while self.typing_recovery_view.until > GLib.get_monotonic_time():
                 yield
+            if hasattr(self.typing_recovery_view, "resume"):
+                yield from self.chord("Space")
+                assert self.state["waitingForInput"] and field.serial == 1
             yield from self.chord("A")
             assert not self.state["waitingForInput"] and self.state["progressDone"] == 1
             assert field.active[-1].kind == "ink"

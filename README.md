@@ -2,7 +2,7 @@
 
 **Тренажёр клавиатуры для Windows и Linux.** Научитесь печатать вслепую, набирать код и работать в привычных приложениях с клавиатуры. Выберите то, что хотите делать увереннее, и сразу начните занятие. Упражнения работают офлайн, а результаты хранятся на вашем компьютере.
 
-[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.8.1/touch-typing-v2.8.1-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.8.1/touch-typing-v2.8.1-linux-x64.tar.gz)
+[Скачать для Windows x64](https://github.com/veitnemed/touch_typing/releases/download/v2.8.2/touch-typing-v2.8.2-windows-x64.zip) · [Скачать для Linux x64](https://github.com/veitnemed/touch_typing/releases/download/v2.8.2/touch-typing-v2.8.2-linux-x64.tar.gz)
 
 ![Каталог Набирашки с учебными средами Ubuntu и Windows](app/docs/screenshots/live-catalog-274.webp)
 
@@ -36,9 +36,9 @@
 
 ## Установка и обновление
 
-- **Windows x64.** Распакуйте ZIP и откройте `Nabirashka-2.8.1.exe`.
+- **Windows x64.** Распакуйте ZIP и откройте `Nabirashka-2.8.2.exe`.
 - **Linux x64.** Распакуйте архив и выполните `./install.sh`. Нужны Python 3, GTK 4, PyGObject и Cairo.
 - **Из проекта.** Запустите `python3 run.py` на Linux или `py run.py` на Windows.
 - **С 2.6.0 и новее.** Откройте **NABIRASHKA → Обновления**, установите выпуск и перезапустите тренажёр. Настройки, словари и рекорды сохраняются.
 
-[Руководство](app/README.md) · [Что нового в 2.8.1](app/docs/releases/v2.8.1.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+[Руководство](app/README.md) · [Что нового в 2.8.2](app/docs/releases/v2.8.2.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)

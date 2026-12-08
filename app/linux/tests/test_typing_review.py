@@ -77,6 +77,7 @@ class TypingReviewProtocol(unittest.TestCase):
                 time.sleep((remaining + 40) / 1000)
             state = engine.call("typing-state", layout=state["wantedLayout"])
             self.assertEqual(state["errorPause"]["remainingMs"], 0)
+            state = engine.call("typing-recovery-resume", layout=state["wantedLayout"])
         if state["expectedKind"] == "command":
             return self.physical(state["expectedKeys"])
         return engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
@@ -434,7 +435,7 @@ class TypingReviewProtocol(unittest.TestCase):
                     first = self.eng.call("typing-physical", key="F13", pressed=False)
                 else:
                     first = self.eng.call("typing-key", text="?")
-                self.assertEqual((first["waitingForInput"], first["errors"]), (True, 1))
+                self.assertEqual((first["waitingForInput"], first["errors"]), (True, 0 if first["isExam"] else 1))
                 self.assertEqual(first["seconds"], 0)
                 if first.get("expectedKind") == "command":
                     self.physical(first["expectedKeys"])
@@ -582,6 +583,7 @@ class TypingReviewProtocol(unittest.TestCase):
         self.assertEqual((wrong["progressDone"], wrong["errors"], wrong["errorPause"]["durationMs"]), (0, 1, 2000))
         self.assertEqual(self.physical(["RCtrl", "V"])["progressDone"], 0)
         time.sleep((wrong["errorPause"]["remainingMs"] + 45) / 1000)
+        self.assertEqual(self.eng.call("typing-recovery-resume")["progressDone"], 0)
         self.assertEqual(self.physical(["RCtrl", "V"])["progressDone"], 1)
         self.eng.call("typing-suspend")
         self.reopen()

@@ -37,12 +37,5 @@ internal sealed class TypingErrorPause
         return true;
     }
 
-    internal bool Accept(bool matches)
-    {
-        if (!matches || !Ready) return false;
-        SavedDeadline = 0;
-        return true;
-    }
-
     internal object Snapshot() => Pending ? new { remainingMs = RemainingMs, durationMs } : null;
 }

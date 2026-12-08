@@ -7,7 +7,6 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace TouchTypingStudio
@@ -15,14 +14,12 @@ namespace TouchTypingStudio
     internal sealed partial class LiveStudio
     {
         private readonly HashSet<string> typingRecoveryKeys = new HashSet<string>();
-        private ContentControl typingRecoveryAnchor;
-        private FrameworkElement typingRecoveryLayer;
-        private LiveArcadeRail recoveryRail;
+        private Grid typingRecoveryLayer;
         private TextBlock recoveryStatus;
-        private TypingRecoveryGauge recoveryGauge;
+        private Button recoveryContinue;
         private DispatcherTimer recoveryFrames;
         private double recoveryDeadline;
-        private int recoveryDuration;
+        private bool recoverySpaceArmed;
 
         private int TypingErrorPauseSeconds { get { return library.I("typingErrorPauseSeconds", StudioProfile.DefaultTypingErrorPauseSeconds); } }
         private int TypingErrorPauseMax { get { return library.I("maxTypingErrorPauseSeconds", StudioProfile.MaxTypingErrorPauseSeconds); } }
@@ -139,19 +136,17 @@ namespace TouchTypingStudio
         }
 
         private bool InTypingRecovery { get { return page == TypingPage && !paused && state.D("errorPause").Exists; } }
-        private bool TypingRecoveryCounting { get { return InTypingRecovery && MonotonicMilliseconds < recoveryDeadline; } }
+        private bool TypingRecoveryCounting { get { return MonotonicMilliseconds < recoveryDeadline; } }
         private static double MonotonicMilliseconds { get { return 1000d * Stopwatch.GetTimestamp() / Stopwatch.Frequency; } }
 
         private void UpdateTypingRecovery()
         {
-            if (!InTypingRecovery || typingRecoveryAnchor == null)
+            if (!InTypingRecovery || practiceSurface == null)
             {
                 DismissTypingRecovery();
                 return;
             }
-            var recovery = state.D("errorPause");
-            double deadline = MonotonicMilliseconds + recovery.I("remainingMs");
-            recoveryDuration = recovery.I("durationMs");
+            double deadline = MonotonicMilliseconds + state.D("errorPause").I("remainingMs");
             if (typingRecoveryLayer == null)
             {
                 recoveryDeadline = deadline;
@@ -162,103 +157,74 @@ namespace TouchTypingStudio
                 BuildTypingRecovery();
             }
             else recoveryDeadline = Math.Min(recoveryDeadline, deadline);
-            PaintTypingRecovery();
-            if (recoveryDeadline > MonotonicMilliseconds) recoveryFrames.Start();
+            UpdateRecoveryCountdown();
+            if (TypingRecoveryCounting) recoveryFrames.Start();
         }
 
         private void BuildTypingRecovery()
         {
-            var row = new Grid { Focusable = true, Height = 28, Background = LiveArcadeStyle.Backdrop() };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
-            typingRecoveryLayer = row;
-            AutomationProperties.SetAutomationId(row, "TypingErrorPause");
-            AutomationProperties.SetName(row, "Усложнение после ошибки. Esc — меню паузы.");
-            recoveryGauge = new TypingRecoveryGauge();
-            row.Children.Add(new Viewbox { Child = recoveryGauge, Stretch = Stretch.Uniform });
-
-            var copy = Stack();
-            copy.VerticalAlignment = VerticalAlignment.Center;
-            copy.Margin = new Thickness(10, 0, 10, 0);
-            copy.Children.Add(ReferenceLabel("Усложнение · повторите через", 13, ReferenceMuted, false));
-            Grid.SetColumn(copy, 1);
-            row.Children.Add(copy);
-
-            var countdown = Stack();
-            countdown.VerticalAlignment = VerticalAlignment.Center;
-            recoveryStatus = ReferenceLabel("", 15, LiveArcadeStyle.Amber, true);
-            recoveryStatus.FontFamily = LiveArcadeStyle.Mono;
+            typingRecoveryLayer = new Grid { Background = PauseWash, Focusable = true };
+            AutomationProperties.SetAutomationId(typingRecoveryLayer, "TypingErrorPause");
+            AutomationProperties.SetName(typingRecoveryLayer, "Пауза после ошибки");
+            recoveryStatus = ReferenceLabel("", 15, ReferenceText, true);
             recoveryStatus.TextAlignment = TextAlignment.Center;
+            recoveryStatus.Margin = new Thickness(0, 0, 0, 10);
             AutomationProperties.SetAutomationId(recoveryStatus, "TypingRecoveryCountdown");
             AutomationProperties.SetLiveSetting(recoveryStatus, AutomationLiveSetting.Polite);
-            countdown.Children.Add(recoveryStatus);
-            recoveryRail = new LiveArcadeRail { Tint = LiveArcadeStyle.Amber, Height = 4,
-                Segments = Math.Max(1, recoveryDuration / 1000), Margin = new Thickness(9, 3, 9, 0) };
-            countdown.Children.Add(recoveryRail);
-            Grid.SetColumn(countdown, 2);
-            row.Children.Add(countdown);
-            typingRecoveryAnchor.Content = row;
-            typingRecoveryAnchor.Visibility = Visibility.Visible;
-            row.Focus();
+            recoveryContinue = PauseAction("Продолжить", ResumeTypingRecovery, "TypingRecoveryResume", true);
+            recoveryContinue.IsEnabled = false;
+            typingRecoveryLayer.Children.Add(BuildPausePanel("TypingRecoveryTitle",
+                "Пробел — продолжить  ·  Esc — меню паузы", recoveryContinue, recoveryStatus, null));
+            practiceBody.IsEnabled = false;
+            practiceSurface.Children.Add(typingRecoveryLayer);
+            typingRecoveryLayer.Focus();
             if (recoveryFrames == null)
             {
-                recoveryFrames = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(32) };
-                recoveryFrames.Tick += delegate { PaintTypingRecovery(); };
+                recoveryFrames = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+                recoveryFrames.Tick += delegate { UpdateRecoveryCountdown(); };
             }
         }
 
-        private void PaintTypingRecovery()
+        private void UpdateRecoveryCountdown()
         {
             if (typingRecoveryLayer == null) return;
-            double remaining = Math.Max(0, recoveryDeadline - MonotonicMilliseconds);
-            int seconds = (int)Math.Ceiling(remaining / 1000);
-            bool ready = seconds == 0;
-            if (ready)
+            int seconds = (int)Math.Ceiling(Math.Max(0, recoveryDeadline - MonotonicMilliseconds) / 1000);
+            string caption = seconds == 0 ? "Нажмите пробел, чтобы продолжить" : "Осталось " + seconds + " с";
+            if (recoveryStatus.Text != caption)
             {
-                recoveryFrames.Stop();
-                if (typingRecoveryLayer.Visibility != Visibility.Collapsed)
-                {
-                    typingRecoveryLayer.Visibility = Visibility.Collapsed;
-                    typingRecoveryAnchor.Visibility = Visibility.Collapsed;
-                    typingRecoveryReady.Visibility = Visibility.Visible;
-                    practiceBody.Focus();
-                    var readyPeer = UIElementAutomationPeer.FromElement(typingRecoveryReady);
-                    if (readyPeer != null) readyPeer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-                }
-                return;
-            }
-            string number = seconds.ToString();
-            if (recoveryStatus.Text != number)
-            {
-                recoveryStatus.Text = number;
-                AutomationProperties.SetName(recoveryStatus, "Осталось " + seconds + " с");
+                recoveryStatus.Text = caption;
+                AutomationProperties.SetName(recoveryStatus, caption);
                 var peer = UIElementAutomationPeer.FromElement(recoveryStatus);
                 if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }
-            bool animate = LiveArcadeStyle.AnimationEnabled;
-            double remainingFraction = Math.Min(1, (animate ? remaining : seconds * 1000d) / Math.Max(1, recoveryDuration));
-            if (recoveryRail.Progress != remainingFraction)
-            {
-                recoveryRail.Progress = remainingFraction;
-                recoveryRail.InvalidateVisual();
-            }
-            double elapsed = (recoveryDuration - remaining) / 1000;
-            recoveryGauge.Set(animate ? elapsed : 0, animate);
+            if (seconds != 0) return;
+            recoveryFrames.Stop();
+            if (recoveryContinue.IsEnabled) return;
+            recoveryContinue.IsEnabled = true;
+            if (typingRecoveryLayer.IsKeyboardFocusWithin) recoveryContinue.Focus();
         }
 
         private void DismissTypingRecovery()
         {
             if (typingRecoveryLayer == null) return;
             recoveryFrames.Stop();
-            typingRecoveryAnchor.Content = null;
-            typingRecoveryAnchor.Visibility = Visibility.Collapsed;
+            practiceSurface.Children.Remove(typingRecoveryLayer);
             typingRecoveryLayer = null;
             recoveryStatus = null;
-            typingRecoveryReady.Visibility = Visibility.Collapsed;
-            recoveryGauge = null;
-            recoveryRail = null;
-            if (!paused && active) practiceBody.Focus();
+            recoveryContinue = null;
+            recoverySpaceArmed = false;
+            if (!paused && active)
+            {
+                practiceBody.IsEnabled = true;
+                practiceBody.Focus();
+            }
+        }
+
+        private void ResumeTypingRecovery()
+        {
+            if (!InTypingRecovery || TypingRecoveryCounting) return;
+            var response = Request("typing-recovery-resume", "layout", CurrentLayout());
+            if (response.Exists) RenderState(response);
         }
 
         private bool SuppressTypingRecoveryRepeat(string key, bool repeat)
@@ -273,68 +239,20 @@ namespace TouchTypingStudio
             if (!down) typingRecoveryKeys.Remove(key);
             if (down && SuppressTypingRecoveryRepeat(key, repeat)) return true;
             if (!InTypingRecovery) return false;
-            if (!repeat && down && unmodified && key == "Esc") { PauseSession(); return true; }
-            if (!repeat && down && unmodified && key == EndKey() && !IsPracticeExam) { FinishSession(); return true; }
-            if (!TypingRecoveryCounting) return false;
+            if (key == "Space")
+            {
+                if (down && !repeat) recoverySpaceArmed = unmodified && !TypingRecoveryCounting;
+                if (!down)
+                {
+                    bool resume = recoverySpaceArmed && unmodified;
+                    recoverySpaceArmed = false;
+                    if (resume) ResumeTypingRecovery();
+                }
+            }
+            else if (!repeat && down && unmodified && key == "Esc") PauseSession();
+            else if (!repeat && down && unmodified && key == EndKey() && !IsPracticeExam) FinishSession();
             if (down) typingRecoveryKeys.Add(key);
             return true;
-        }
-    }
-
-    internal sealed class TypingRecoveryGauge : FrameworkElement
-    {
-        private static readonly Brush LightFacet = LivePalette.Paint("#FFF2BE", "#815015");
-        private static readonly Brush DarkFacet = LivePalette.Paint("#B97636", "#AE6A24");
-        private static readonly string[] Crystal =
-        {
-            ".......hh.", ".....hhhhd", "....haaadd", "...haaaadd",
-            "..haaaad..", ".haaaad...", ".haaad....", "..aad.....",
-            "..ad......"
-        };
-        private int frame;
-        private bool moving;
-
-        internal TypingRecoveryGauge()
-        {
-            Width = 62;
-            Height = 58;
-            HorizontalAlignment = HorizontalAlignment.Center;
-            VerticalAlignment = VerticalAlignment.Center;
-            IsHitTestVisible = false;
-        }
-
-        internal void Set(double elapsed, bool animated)
-        {
-            int next = animated ? Math.Max(0, (int)Math.Floor(elapsed * 12)) : 0;
-            if (frame == next && moving == animated) return;
-            frame = next;
-            moving = animated;
-            InvalidateVisual();
-        }
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            const int pixel = 4;
-            int lift = moving ? (int)Math.Round(Math.Sin(frame * .37) * 3) : 0;
-            int left = (int)Math.Round((ActualWidth - Crystal[0].Length * pixel) / 2);
-            int top = (int)Math.Round((ActualHeight - Crystal.Length * pixel) / 2) + lift;
-            var gold = SystemParameters.HighContrast ? SystemColors.HighlightBrush : LiveArcadeStyle.Amber;
-            for (int y = 0; y < Crystal.Length; y++)
-                for (int x = 0; x < Crystal[y].Length; x++)
-                {
-                    char facet = Crystal[y][x];
-                    if (facet == '.') continue;
-                    Brush tint = SystemParameters.HighContrast || facet == 'a' ? gold : facet == 'h' ? LightFacet : DarkFacet;
-                    dc.DrawRectangle(tint, null, new Rect(left + x * pixel, top + y * pixel, pixel, pixel));
-                }
-            if (!moving) return;
-            for (int i = 0; i < 4; i++)
-            {
-                int pulse = (frame + i * 3) % 10;
-                dc.PushOpacity(.65 * (1 - pulse / 10.0));
-                dc.DrawRectangle(gold, null, new Rect(3 + 15 * i, 49 - pulse * 2, 4, 4));
-                dc.Pop();
-            }
         }
     }
 }

@@ -36,6 +36,40 @@ class ErrorPauseWindow(NativeMixed):
         assert valid
         return rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()
 
+    def exercise_modal(self, recovery, position, ribbon):
+        assert recovery.get_mapped() and not self.practice_content.get_sensitive()
+        assert not recovery.resume.get_sensitive() and recovery.status.get_label().startswith("Осталось")
+        assert self.state["errors"] == 1 and self.state["progressDone"] == position
+        x, y, width, height = self.bounds(recovery.panel)
+        rx, ry, rw, rh = ribbon
+        assert x < rx + rw and x + width > rx and y < ry + rh + 100 and y + height > ry
+        self.capture_widget_png(out / "typing-challenge-dark.png")
+
+        yield from self.send_key_transition("Space", True)
+        yield from self.wait_for_error_recovery(resume=False)
+        yield from self.wait(.15)
+        assert recovery.resume.get_sensitive()
+        assert recovery.status.get_label() == "Нажмите пробел, чтобы продолжить"
+        yield from self.send_key_transition("Space", False)
+        assert recovery.get_mapped(), "a Space held before the deadline cannot resume"
+        yield from self.chord("Ctrl+Space")
+        assert recovery.get_mapped(), "modified Space cannot resume"
+        yield from self.chord("A")
+        assert recovery.get_mapped(), "ordinary keys cannot resume after the deadline"
+
+        yield from self.chord("Esc")
+        assert self.paused and self.practice_pause_layer.get_mapped() and not recovery.get_mapped()
+        yield from self.chord("Space")
+        assert not self.paused and recovery.get_mapped(), "ordinary pause resumes to the error pause"
+        yield from self.chord("Space")
+        assert not recovery.get_mapped() and self.practice_content.get_sensitive()
+        assert self.bounds(self.typing_text) == ribbon
+        assert (self.state["progressDone"], self.state["errors"]) == (position, 1)
+        assert self.window.get_focus() is self.typing_hero
+        yield from self.chord("Space")
+        assert (self.state["progressDone"], self.state["errors"]) == (position + 1, 1)
+        print("PASS GTK: centered recovery panel, held and modified input, manual pause, and consumed Space.", flush=True)
+
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
@@ -51,6 +85,9 @@ class ErrorPauseWindow(NativeMixed):
         self.window.get_settings().set_property("gtk-enable-animations", True)
         yield from self.chord("1")
         recovery = self.typing_recovery_view
+        if hasattr(recovery, "resume"):
+            yield from self.exercise_modal(recovery, position, ribbon)
+            return
         assert recovery.get_mapped() and self.practice_content.get_sensitive()
         assert self.typing_pause_menu.get_sensitive() and self.typing_text.get_mapped()
         assert self.state["errors"] == 1 and self.state["progressDone"] == position

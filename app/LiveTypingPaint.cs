@@ -207,7 +207,11 @@ namespace TouchTypingStudio
 
     internal sealed class TypingPaintCanvas : FrameworkElement
     {
-        private const int CanvasWidth = 720, CanvasHeight = 480, MaskWidth = 360, MaskHeight = 240, MaxLive = 7;
+        private const int CanvasWidth = 720, CanvasHeight = 480, MaxLive = 7;
+        // Settled pigment is a soft background. Keep its raster at half scale
+        // while leaving moving marks, protection geometry and the mask in DIPs.
+        private const int RasterWidth = CanvasWidth / 2, RasterHeight = CanvasHeight / 2, RasterDpi = 48;
+        private const double PigmentRetention = .965;
         internal enum Gesture { Correct, Error, Space }
         internal sealed class Mark
         {
@@ -230,6 +234,10 @@ namespace TouchTypingStudio
         private BitmapSource settledDay, settledNight, afterDay, afterNight;
         private Geometry exclusions;
         private Geometry lastSilhouette;
+        private Rect silhouetteBounds = Rect.Empty;
+        private Geometry paintClip;
+        private ScaleTransform paintScale;
+        private Size lastPaintSize;
         private Rect[] lastExclusions = new Rect[0];
         private bool enabled, light, paused;
         private int strokes, previousShape = -1;
@@ -272,12 +280,17 @@ namespace TouchTypingStudio
         internal void Exclude(IEnumerable<Rect> rectangles, Geometry silhouette = null)
         {
             if (ReferenceEquals(silhouette, lastSilhouette) && lastExclusions.SequenceEqual(rectangles)) return;
-            lastSilhouette = silhouette;
+            if (!ReferenceEquals(silhouette, lastSilhouette))
+            {
+                lastSilhouette = silhouette;
+                silhouetteBounds = silhouette == null ? Rect.Empty : silhouette.Bounds;
+            }
             lastExclusions = rectangles.ToArray();
             var holes = new GeometryGroup { FillRule = FillRule.Nonzero };
             foreach (var rectangle in rectangles) holes.Children.Add(new RectangleGeometry(rectangle));
             if (silhouette != null) holes.Children.Add(silhouette);
             exclusions = holes;
+            paintClip = null;
             InvalidateVisual();
         }
 
@@ -344,31 +357,44 @@ namespace TouchTypingStudio
             }
             // A narrow viewport can leave only one small margin. Cover it with
             // a deterministic fallback instead of yielding an invisible mark.
+            return FindMargin(radius, best, bestScore, false);
+        }
+
+        private Point FindMargin(double radius, Point best, int bestScore, bool checkSilhouetteGaps)
+        {
             for (int row = 1; row < 12; row++)
                 for (int column = 1; column < 20; column++)
                 {
                     var location = new Point(CanvasWidth * column / 20.0, CanvasHeight * row / 12.0);
-                    int score = VisibleSamples(location, radius);
+                    int score = VisibleSamples(location, radius, checkSilhouetteGaps);
                     if (score >= 4) return location;
                     if (score > bestScore) { best = location; bestScore = score; }
                 }
+            // Only inspect the detailed hand/keyboard outline if the rectangles
+            // and its outer bounds left no usable background at all.
+            if (bestScore <= 0 && !checkSilhouetteGaps && !silhouetteBounds.IsEmpty)
+                return FindMargin(radius, best, bestScore, true);
             return best;
         }
 
-        private int VisibleSamples(Point location, double radius)
+        private int VisibleSamples(Point location, double radius, bool checkSilhouetteGaps = false)
         {
             if (exclusions == null || ActualWidth <= 0 || ActualHeight <= 0) return 5;
-            int visible = 0;
-            var offsets = new[] { new Point(0, 0), new Point(radius * .55, 0), new Point(-radius * .55, 0),
-                new Point(0, radius * .55), new Point(0, -radius * .55) };
-            foreach (var offset in offsets)
-            {
-                double x = (location.X + offset.X) * ActualWidth / CanvasWidth;
-                double y = (location.Y + offset.Y) * ActualHeight / CanvasHeight;
-                if (x >= 0 && x < ActualWidth && y >= 0 && y < ActualHeight &&
-                    !exclusions.FillContains(new Point(x, y))) visible++;
-            }
-            return visible;
+            double sx = ActualWidth / CanvasWidth, sy = ActualHeight / CanvasHeight;
+            double x = location.X * sx, y = location.Y * sy, dx = radius * .55 * sx, dy = radius * .55 * sy;
+            return VisibleSample(x, y, checkSilhouetteGaps) + VisibleSample(x - dx, y, checkSilhouetteGaps) +
+                VisibleSample(x + dx, y, checkSilhouetteGaps) + VisibleSample(x, y - dy, checkSilhouetteGaps) +
+                VisibleSample(x, y + dy, checkSilhouetteGaps);
+        }
+
+        private int VisibleSample(double x, double y, bool checkSilhouetteGaps)
+        {
+            if (x < 0 || x >= ActualWidth || y < 0 || y >= ActualHeight) return 0;
+            var sample = new Point(x, y);
+            foreach (var rectangle in lastExclusions)
+                if (rectangle.Contains(sample)) return 0;
+            if (silhouetteBounds.Contains(sample) && (!checkSilhouetteGaps || lastSilhouette.FillContains(sample))) return 0;
+            return 1;
         }
 
         private void EraseRandomPatch(bool animate)
@@ -437,8 +463,9 @@ namespace TouchTypingStudio
 
         internal void SettleFinished(double now)
         {
-            while (marks.Count > 0 && now - marks[0].Born >= marks[0].Lifetime)
-            { Bake(marks[0]); marks.RemoveAt(0); }
+            int finished = 0;
+            while (finished < marks.Count && now - marks[finished].Born >= marks[finished].Lifetime) finished++;
+            BakeMarks(finished, double.PositiveInfinity);
             while (clearings.Count > 0 && now - clearings[0].Born >= clearings[0].Lifetime)
             { FinishClearing(clearings[0], 1); clearings.RemoveAt(0); }
             UpdateStatus();
@@ -479,9 +506,7 @@ namespace TouchTypingStudio
 
         private void BakeActiveMarks()
         {
-            double now = clock.Elapsed.TotalMilliseconds;
-            foreach (var mark in marks) Bake(mark, Math.Max(0, Math.Min(1, (now - mark.Born) / mark.Lifetime)));
-            marks.Clear();
+            BakeMarks(marks.Count, clock.Elapsed.TotalMilliseconds);
         }
 
         private void FinishClearing(Clearing clearing, double time)
@@ -503,7 +528,7 @@ namespace TouchTypingStudio
                 dc.DrawImage(older, new Rect(0, 0, CanvasWidth, CanvasHeight));
                 dc.DrawImage(newer, new Rect(0, 0, CanvasWidth, CanvasHeight));
             }
-            var merged = new RenderTargetBitmap(CanvasWidth, CanvasHeight, 96, 96, PixelFormats.Pbgra32);
+            var merged = new RenderTargetBitmap(RasterWidth, RasterHeight, RasterDpi, RasterDpi, PixelFormats.Pbgra32);
             merged.Render(picture);
             merged.Freeze();
             return merged;
@@ -512,35 +537,33 @@ namespace TouchTypingStudio
         private static BitmapSource ErasePalette(BitmapSource previous, Clearing clearing, double time)
         {
             if (previous == null || time <= 0) return previous;
-            var pixels = new byte[CanvasWidth * CanvasHeight * 4];
-            previous.CopyPixels(pixels, CanvasWidth * 4, 0);
-            VisitPatch(clearing, time, CanvasWidth, CanvasHeight, (x, y, keep) =>
+            var pixels = new byte[RasterWidth * RasterHeight * 4];
+            previous.CopyPixels(pixels, RasterWidth * 4, 0);
+            VisitPatch(clearing, time, RasterWidth, RasterHeight, (x, y, keep) =>
             {
-                int offset = (y * CanvasWidth + x) * 4;
+                int offset = (y * RasterWidth + x) * 4;
                 for (int channel = 0; channel < 4; channel++)
                     pixels[offset + channel] = (byte)Math.Round(pixels[offset + channel] * keep);
             });
-            var image = BitmapSource.Create(CanvasWidth, CanvasHeight, 96, 96, PixelFormats.Pbgra32,
-                null, pixels, CanvasWidth * 4);
+            var image = BitmapSource.Create(RasterWidth, RasterHeight, RasterDpi, RasterDpi, PixelFormats.Pbgra32,
+                null, pixels, RasterWidth * 4);
             image.Freeze();
             return image;
         }
 
         internal Brush EraseMask(double now)
         {
-            var pixels = new byte[MaskWidth * MaskHeight * 4];
-            for (int i = 0; i < pixels.Length; i++) pixels[i] = 255;
-            foreach (var clearing in clearings)
-                VisitPatch(clearing, Progress(clearing, now), MaskWidth, MaskHeight, (x, y, keep) =>
-                {
-                    int offset = (y * MaskWidth + x) * 4;
-                    byte opacity = (byte)Math.Round(pixels[offset + 3] * keep);
-                    for (int channel = 0; channel < 4; channel++) pixels[offset + channel] = opacity;
-                });
-            var image = BitmapSource.Create(MaskWidth, MaskHeight, 96, 96, PixelFormats.Pbgra32,
-                null, pixels, MaskWidth * 4);
-            image.Freeze();
-            var brush = new ImageBrush(image) { Stretch = Stretch.Fill };
+            if (clearings.Count == 0) return Brushes.White;
+            var clearing = clearings[0]; // EraseAt finishes the previous clearing before starting another.
+            double radius = clearing.Radius * Ease(Progress(clearing, now));
+            if (radius < .01) return Brushes.White;
+            var center = new Point(clearing.X, clearing.Y);
+            var brush = new RadialGradientBrush {
+                MappingMode = BrushMappingMode.Absolute, Center = center, GradientOrigin = center,
+                RadiusX = radius * clearing.Width, RadiusY = radius * clearing.Height
+            };
+            brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), .76));
+            brush.GradientStops.Add(new GradientStop(Colors.White, 1));
             brush.Freeze();
             return brush;
         }
@@ -561,32 +584,57 @@ namespace TouchTypingStudio
 
         private void Bake(Mark mark, double time = 1)
         {
+            BakePalettes(1, (dc, daylight) => Paint(dc, mark, time, daylight));
+        }
+
+        private void BakeMarks(int count, double now)
+        {
+            if (count == 0) return;
+            BakePalettes(count, (dc, daylight) =>
+            {
+                // Replay the fade that each mark would receive from later stamps.
+                for (int i = 0; i < count; i++)
+                {
+                    var mark = marks[i];
+                    bool fades = i < count - 1;
+                    if (fades) dc.PushOpacity(Math.Pow(PigmentRetention, count - i - 1));
+                    Paint(dc, mark, Math.Max(0, Math.Min(1, (now - mark.Born) / mark.Lifetime)), daylight);
+                    if (fades) dc.Pop();
+                }
+            });
+            marks.RemoveRange(0, count);
+        }
+
+        private void BakePalettes(int count, Action<DrawingContext, bool> drawNew)
+        {
+            double retention = Math.Pow(PigmentRetention, count);
             if (clearings.Count > 0)
             {
-                afterDay = BakePalette(mark, afterDay, true, time);
-                afterNight = BakePalette(mark, afterNight, false, time);
+                afterDay = BakePalette(afterDay, true, retention, drawNew);
+                afterNight = BakePalette(afterNight, false, retention, drawNew);
             }
             else
             {
-                settledDay = BakePalette(mark, settledDay, true, time);
-                settledNight = BakePalette(mark, settledNight, false, time);
+                settledDay = BakePalette(settledDay, true, retention, drawNew);
+                settledNight = BakePalette(settledNight, false, retention, drawNew);
             }
         }
 
-        private BitmapSource BakePalette(Mark mark, BitmapSource previous, bool daylight, double time)
+        private static BitmapSource BakePalette(BitmapSource previous, bool daylight, double retention,
+            Action<DrawingContext, bool> drawNew)
         {
             var picture = new DrawingVisual();
             using (var dc = picture.RenderOpen())
             {
                 if (previous != null)
                 {
-                    dc.PushOpacity(.965);
+                    dc.PushOpacity(retention);
                     dc.DrawImage(previous, new Rect(0, 0, CanvasWidth, CanvasHeight));
                     dc.Pop();
                 }
-                Paint(dc, mark, time, daylight);
+                drawNew(dc, daylight);
             }
-            var bitmap = new RenderTargetBitmap(CanvasWidth, CanvasHeight, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap(RasterWidth, RasterHeight, RasterDpi, RasterDpi, PixelFormats.Pbgra32);
             bitmap.Render(picture);
             bitmap.Freeze();
             return bitmap;
@@ -606,10 +654,10 @@ namespace TouchTypingStudio
             var center = new Point(mark.X - drift, mark.Y + fall);
             var tint = mark.Error ? daylight ? DayError : NightError : (daylight ? DayPaint : NightPaint)[mark.Pigment];
             var ink = new SolidColorBrush(Color.FromArgb((byte)(255 * (mark.Error ? daylight ? .105 : .12 : daylight ? .065 : .085) * reveal), tint.R, tint.G, tint.B));
+            double spread = mark.Shape == 2 ? 1 + .2 * Math.Sin(Math.PI * time) : 1;
             dc.PushTransform(new RotateTransform(mark.Angle, center.X, center.Y));
             foreach (var lobe in mark.Lobes)
             {
-                double spread = mark.Shape == 2 ? 1 + .2 * Math.Sin(Math.PI * time) : 1;
                 dc.DrawEllipse(ink, null, new Point(center.X + lobe.X * radius * spread, center.Y + lobe.Y * radius),
                     radius * width, radius * height);
             }
@@ -619,9 +667,17 @@ namespace TouchTypingStudio
         protected override void OnRender(DrawingContext dc)
         {
             if (!enabled || ActualWidth <= 0 || ActualHeight <= 0) return;
-            var visible = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight));
-            dc.PushClip(exclusions == null ? (Geometry)visible : new CombinedGeometry(GeometryCombineMode.Exclude, visible, exclusions));
-            dc.PushTransform(new ScaleTransform(ActualWidth / CanvasWidth, ActualHeight / CanvasHeight));
+            if (paintClip == null || lastPaintSize != RenderSize)
+            {
+                lastPaintSize = RenderSize;
+                var visible = new RectangleGeometry(new Rect(lastPaintSize));
+                paintClip = exclusions == null ? (Geometry)visible : new CombinedGeometry(GeometryCombineMode.Exclude, visible, exclusions);
+                paintClip.Freeze();
+                paintScale = new ScaleTransform(ActualWidth / CanvasWidth, ActualHeight / CanvasHeight);
+                paintScale.Freeze();
+            }
+            dc.PushClip(paintClip);
+            dc.PushTransform(paintScale);
             double now = clock.Elapsed.TotalMilliseconds;
             var settled = light ? settledDay : settledNight;
             if (settled != null)

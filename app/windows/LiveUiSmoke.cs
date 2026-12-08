@@ -2442,10 +2442,20 @@ internal static partial class LiveUiSmoke
         Check(true, "Native terminal text '" + text + "' at caret " + cursor);
     }
 
-    private static void WaitForTypingRecovery()
+    private static bool WaitForTypingRecovery(bool resume = true)
     {
-        Until(delegate { return Visible("TypingRecoveryReady") && Name("TypingRecoveryReady") == "Введите нужный знак"; },
+        Until(delegate { return Visible("TypingRecoveryResume") && Find("TypingRecoveryResume").Current.IsEnabled ||
+            Visible("TypingRecoveryReady") && Name("TypingRecoveryReady") == "Введите нужный знак"; },
             "typing error countdown reached zero");
+        bool modal = Visible("TypingRecoveryResume");
+        if (modal && resume)
+        {
+            string countBeforeResume = Name("TypingCount");
+            Key("Space");
+            Until(delegate { return !Visible("TypingErrorPause"); }, "Space closes the recovery pause");
+            Check(Name("TypingCount") == countBeforeResume, "Space resumes without typing the current symbol");
+        }
+        return modal;
     }
 
     private static bool Visible(string id)

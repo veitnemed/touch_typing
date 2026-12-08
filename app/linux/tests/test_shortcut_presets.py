@@ -286,6 +286,41 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertEqual((second["keys"], second["title"]), ("LShift+F11", "Новая команда"))
         self.assertNotIn("LShift+F12", self.profile.read_text())
 
+    def test_preset_action_names_are_optional_and_local_to_the_set(self):
+        def inspect(keys, **context):
+            return self.engine.call("shortcut-preset-inspect", keys=keys, **context)
+        self.assertEqual(inspect("Ctrl+C"), {"id": "edit-copy", "keys": "Ctrl+C", "title": "Скопировать выделение"})
+        self.assertEqual(inspect("RCtrl+C"), {"id": "", "keys": "RCtrl+C", "title": "Скопировать выделение"})
+        self.assertEqual(inspect("LAlt+F9"), {"id": "", "keys": "LAlt+F9", "title": ""})
+        self.assertEqual(inspect("RCtrl+T")["title"], "")
+        self.assertEqual(inspect("RCtrl+L")["title"], "Выделить адрес страницы")
+        self.assertEqual(inspect("RCtrl+L", title="vs code (мой набор)")["title"], "Выделить текущую строку")
+        self.assertEqual(inspect("RCtrl+RShift+E", preset="vscode")["title"], "Показать проводник или переключить фокус")
+        self.engine.call("configure", platform="windows")
+        self.assertEqual(inspect("RCtrl+Q", preset="vscode")["title"], "Быстро открыть представление")
+        self.engine.call("configure", platform="linux")
+        self.assertEqual(inspect("RCtrl+Q", preset="vscode")["title"], "")
+
+        def save(items, preset_id="", recorded=()):
+            return self.engine.call("shortcut-preset-save", id=preset_id, title="Действия",
+                                    items=items, recorded=list(recorded))["selectedId"]
+
+        named = save([dict(id="edit-copy", weight=1, customTitle="Копировать из отчёта")])
+        unnamed = save([dict(id="recorded/1", weight=1, customTitle=None)],
+                       recorded=[dict(id="recorded/1", keys="LAlt+F9")])
+        reopened = self.open_engine()
+        self.assertEqual(self.presets(reopened)[named]["items"][0]["customTitle"], "Копировать из отчёта")
+        self.assertEqual(reopened.call("shortcut-start", preset=named, fixedLength=True)["skill"]["title"], "Копировать из отчёта")
+        library_copy = next(item["skill"] for item in reopened.call("library")["skills"] if item["skill"]["id"] == "edit-copy")
+        self.assertEqual(library_copy["title"], "Скопировать выделение")
+        self.assertIsNone(self.presets(reopened)[unnamed]["items"][0]["customTitle"])
+        self.assertEqual(reopened.call("shortcut-start", preset=unnamed, fixedLength=True)["skill"]["keys"], "LAlt+F9")
+
+        self.save(named, "Старый клиент", [("edit-copy", 1)])
+        self.assertEqual(self.presets()[named]["items"][0]["customTitle"], "Копировать из отчёта")
+        save([dict(id="edit-copy", weight=1, customTitle=None)], preset_id=named)
+        self.assertIsNone(self.presets()[named]["items"][0]["customTitle"])
+
     def test_mistake_highlight_identifies_pressed_key_in_two_key_chord(self):
         self.engine.call("shortcut-start", ids=["edit-copy"], physicalHands=True, limit=3)
         key = self.engine.call

@@ -117,6 +117,7 @@ class FreshAttempts(unittest.TestCase):
         missed = legacy.call("typing-key", text="1", layout="EN")
         self.assertEqual(missed["errorPause"]["durationMs"], 2000)
         time.sleep((missed["errorPause"]["remainingMs"] + 40) / 1000)
+        legacy.call("typing-recovery-resume", layout="EN")
         legacy.call("typing-key", text=start_legacy["after"][0], layout="EN")
         legacy.call("typing-pause")
         self.assertEqual(legacy.call("library")["typing"]["reviewDrafts"][0]["position"], 1)

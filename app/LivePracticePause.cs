@@ -105,7 +105,7 @@ namespace TouchTypingStudio
             return button;
         }
 
-        private static Border BuildPausePanel(string titleId, string destination, Button resume, TextBlock notice, Button retryStep,
+        private static Border BuildPausePanel(string titleId, string hintText, Button resume, TextBlock notice, FrameworkElement extra,
                                               params Button[] secondary)
         {
             var content = Stack();
@@ -114,13 +114,13 @@ namespace TouchTypingStudio
             title.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(title, titleId);
             content.Children.Add(title);
-            var hint = ReferenceLabel("Пробел — продолжить  ·  Esc — " + destination, 13, ReferenceMuted, false);
+            var hint = ReferenceLabel(hintText, 13, ReferenceMuted, false);
             hint.TextAlignment = TextAlignment.Center;
             hint.Margin = new Thickness(0, 3, 0, 13);
             content.Children.Add(hint);
             if (notice != null) content.Children.Add(notice);
             content.Children.Add(resume);
-            if (retryStep != null) content.Children.Add(retryStep);
+            if (extra != null) content.Children.Add(extra);
             var actions = Stack(true);
             actions.Margin = new Thickness(0, 10, 0, 0);
             actions.HorizontalAlignment = HorizontalAlignment.Center;
@@ -153,8 +153,11 @@ namespace TouchTypingStudio
             var retryStep = PauseAction("Повторить шаг", delegate { RetryLabStep(resume); }, "LabPauseRetryStep", quiet: true);
             retryStep.ToolTip = "Вернуться к началу текущего шага. Пройденные шаги сохранятся.";
             retryStep.Visibility = state.B("canRetryStep") ? Visibility.Visible : Visibility.Collapsed;
-            overlay.Children.Add(BuildPausePanel("LabPauseResult", LabBackTitle.ToLowerInvariant(),
-                resume, labPauseNotice, retryStep, back, restart, finish));
+            var extra = Stack();
+            extra.Children.Add(retryStep);
+            extra.Children.Add(BuildPauseAnimationControl());
+            overlay.Children.Add(BuildPausePanel("LabPauseResult", "Пробел — продолжить  ·  Esc — " + LabBackTitle.ToLowerInvariant(),
+                resume, labPauseNotice, extra, back, restart, finish));
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, overlay)) resume.Focus(); }));
             return overlay;
@@ -172,8 +175,8 @@ namespace TouchTypingStudio
             var practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
             var practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
             var practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
-            practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", back.ToLowerInvariant(),
-                practiceResume, null, null, practiceBack, practiceRestart, practiceFinish));
+            practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", "Пробел — продолжить  ·  Esc — " + back.ToLowerInvariant(),
+                practiceResume, null, BuildPauseAnimationControl(), practiceBack, practiceRestart, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();
         }

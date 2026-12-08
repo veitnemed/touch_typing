@@ -476,6 +476,10 @@ class ArcadeFeedback(Gtk.Widget):
             if self.refresh_ambient_frame():
                 self.ensure_frame()
 
+    def stop_scene_motion(self):
+        self.ambient_until = 0
+        self.update_motion()
+
     def reset(self):
         if self.tick_id:
             self.remove_tick_callback(self.tick_id)
@@ -816,43 +820,6 @@ def arcade_stage(content, *, bezel=False, desk=False, paint=False):
     stage.add_overlay(content)
     stage.set_measure_overlay(content, True)
     return stage, effects
-
-
-class TypingRecoveryGauge(Gtk.Widget):
-    CRYSTAL = ("....x....", "...xxx...", "..xoxxx..", ".xoooxxx.", "xoooxxxxx", ".xoxxxxx.",
-               "..xxxxx..", "...xxx...", "....x....")
-
-    def __init__(self):
-        super().__init__(accessible_role=Gtk.AccessibleRole.PRESENTATION)
-        self.set_halign(Gtk.Align.CENTER)
-        self.set_valign(Gtk.Align.CENTER)
-        self.progress, self.lift, self.light = 0, 0, False
-
-    def do_measure(self, orientation, _for_size):
-        size = 56 if orientation == Gtk.Orientation.HORIZONTAL else 43
-        return size, size, -1, -1
-
-    def do_snapshot(self, snapshot):
-        width, height = self.get_width(), self.get_height()
-        if width <= 0 or height <= 0:
-            return
-        cell = 3
-        x = (width - cell * 9) // 2
-        y = (height - cell * 9) // 2 - round(self.lift)
-        amber, light, inactive = map(rgba, ("#a46012", "#d89a42", "#d8b27e") if self.light else
-                             ("#ffb84c", "#ffe1a0", "#62472f"))
-        filled = round(9 * self.progress)
-        for line, pattern in enumerate(self.CRYSTAL):
-            for col, value in enumerate(pattern):
-                if value != ".":
-                    ink = (light if value == "o" else amber) if line >= 9 - filled or value == "o" else inactive
-                    pixel_rect(snapshot, ink, x + col * cell, y + line * cell, cell, cell)
-        spark = amber.copy()
-        spark.alpha = .66
-        for side in (-1, 1):
-            drift = side * round(17 + self.lift * 1.5)
-            pixel_rect(snapshot, spark, width / 2 + drift, height * .38, 2, 4)
-            pixel_rect(snapshot, spark, width / 2 + drift - 1, height * .38 + 1, 4, 2)
 
 
 # Each tint matches the corresponding key zone in style.css.

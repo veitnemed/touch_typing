@@ -70,8 +70,9 @@ class FirstCorrectInput(unittest.TestCase):
                 self.key("~")
                 time.sleep(1.05)
                 state = self.engine.call("typing-state")
+                opening_errors = 0 if initial["isExam"] else 1
                 self.assertEqual((state["waitingForInput"], state["seconds"], state["errors"], state["finished"]),
-                                 (True, 0, 1, False))
+                                 (True, 0, opening_errors, False))
                 first = initial["after"][0]
                 state = self.key(first, initial.get("wantedLayout", "EN"))
                 self.assertEqual((state["waitingForInput"], state["progressDone"]), (False, 1))

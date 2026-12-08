@@ -43,9 +43,11 @@ internal static partial class LiveUiSmoke
             Key("Space");
             Check(Visible("TypingRecoveryCountdown") && TypingNumbers()[0] == 0, "early Space cannot continue or type");
             CaptureReferenceFrame("typing-error-pause");
-            WaitForTypingRecovery();
-            Key("Space");
-            Check(TypingNumbers()[0] == 0 && Visible("TypingRecoveryReady"), "an incorrect Space leaves recovery pending");
+            if (!WaitForTypingRecovery())
+            {
+                Key("Space");
+                Check(TypingNumbers()[0] == 0 && Visible("TypingRecoveryReady"), "legacy recovery waits for the intended symbol");
+            }
             ReachTyping(first); Check(TypingNumbers()[1] == total, "whole-session denominator at cycle boundary");
             Check(!Visible("TypingRecoveryReady"), "the first correct character continues typing");
             CaptureReferenceFrame("02-cycle-boundary");

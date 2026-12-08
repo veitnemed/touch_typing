@@ -372,6 +372,7 @@ internal sealed partial class PracticeService
             case "shortcut-presets": return ShortcutPresets();
             case "shortcut-preset-settings": return SaveShortcutPresetSettings(message);
             case "shortcut-preset-save": return SaveShortcutPreset(message);
+            case "shortcut-preset-inspect": return InspectPresetShortcut(message);
             case "shortcut-preset-delete": return ClearShortcutPreset(Text(message, "id"), false);
             case "shortcut-preset-reset": return ClearShortcutPreset(Text(message, "id"), true);
             case "shortcut-import": ImportShortcuts(Text(message, "id")); return Library();
@@ -450,6 +451,9 @@ internal sealed partial class PracticeService
                 if (mixedTyping != null) mixedTyping.Enter(Text(message, "text"), TypingInputLayout(message));
                 else typing?.Enter(Text(message, "text"), TypingInputLayout(message));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
+                break;
+            case "typing-recovery-resume":
+                if (mixedTyping != null) mixedTyping.ResumeAfterError(); else typing?.ResumeAfterError();
                 break;
             case "typing-code-edit":
                 typing?.CodeEdit(Text(message, "key"), TypingInputLayout(message));
@@ -688,7 +692,8 @@ internal sealed partial class PracticeService
                 sourceMode = item.Activity == "TypingMistakeReview" ? TypingReviewLedger.SourceMode(profile, TypingReviewLedger.Find(profile, item.ReviewOf)) : item.Task
             }),
             profile.ShowKeys, profile.ShowHands, profile.LiveShowKeys, profile.LiveShowHands, profile.LightTheme,
-            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSounds, profile.TypingPaint,
+            profile.ShowMistakeKey, profile.RightHandChord, profile.TypingVisualEffects, profile.TypingSideAnimation,
+            profile.TypingSounds, profile.TypingPaint,
             profile.TypingCodeSplash,
             typingPracticeLayout = profile.TypingPracticeLayout is "RU" or "EN" ? profile.TypingPracticeLayout : initialTypingPracticeLayout ?? "RU",
             typingCodeLibrary = PythonCompletion.Library(profile.TypingCodeLibrary),
@@ -784,6 +789,7 @@ internal sealed partial class PracticeService
             ? WindowsLayoutBinding(Text(message, "forward")) : null;
         string savedBackward = windows && message.TryGetProperty("backward", out _)
             ? WindowsLayoutBinding(Text(message, "backward")) : null;
+        bool? previousSideAnimation = null;
         bool? previousPaint = null;
         bool? previousCodeSplash = null;
         string previousPracticeLayout = null;
@@ -799,6 +805,11 @@ internal sealed partial class PracticeService
             if (message.TryGetProperty("liveHands", out var liveHands)) current.LiveShowHands = liveHands.GetBoolean();
             if (message.TryGetProperty("mistakeKeys", out var mistakeKeys)) current.ShowMistakeKey = mistakeKeys.GetBoolean();
             if (message.TryGetProperty("typingVisualEffects", out var typingEffects)) current.TypingVisualEffects = typingEffects.GetBoolean();
+            if (message.TryGetProperty("typingSideAnimation", out var sideAnimation))
+            {
+                previousSideAnimation = current.TypingSideAnimation;
+                current.TypingSideAnimation = sideAnimation.GetBoolean();
+            }
             if (message.TryGetProperty("typingSounds", out var typingSounds)) current.TypingSounds = typingSounds.GetBoolean();
             if (message.TryGetProperty("typingPaint", out var typingPaint))
             {
@@ -841,6 +852,7 @@ internal sealed partial class PracticeService
                 updatedCodeLibrary = true;
             }
         });
+        if (previousSideAnimation.HasValue && store.Error != null) profile.TypingSideAnimation = previousSideAnimation.Value;
         if (previousPaint.HasValue && store.Error != null) profile.TypingPaint = previousPaint.Value;
         if (previousCodeSplash.HasValue && store.Error != null) profile.TypingCodeSplash = previousCodeSplash.Value;
         if (updatedPracticeLayout && store.Error != null) profile.TypingPracticeLayout = previousPracticeLayout;
@@ -893,9 +905,11 @@ internal sealed partial class PracticeService
         string id = Text(message, "id");
         var existing = profile.Shortcuts.Find(item => item.Id == id && id.StartsWith("own/"));
         if (id.Length > 0 && existing == null) throw new ArgumentException("Доступно редактирование личных сочетаний.");
-        var title = Bounded(Text(message, "title"), 80, "Введите название до 80 символов.");
-        var group = Bounded(Text(message, "group"), 50, "Введите группу до 50 символов.");
         var gesture = Gesture.Parse(Text(message, "keys"));
+        string title = Text(message, "title");
+        title = id.Length == 0 && Flag(message, "presetCommand") && string.IsNullOrWhiteSpace(title)
+            ? gesture.Label : Bounded(title, 80, "Введите название до 80 символов.");
+        var group = Bounded(Text(message, "group"), 50, "Введите группу до 50 символов.");
         string fingers = Text(message, "fingers");
         var overrides = ReadFingers(fingers);
         if (overrides.Count > 36 || overrides.Keys.Any(key => !gesture.Chords.Any(chord =>

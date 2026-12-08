@@ -64,6 +64,19 @@ namespace TouchTypingStudio
 
         internal static IntPtr Handle(Window window) { return new WindowInteropHelper(window).Handle; }
 
+        internal static bool TryMonitorWorkArea(Window window, out Rect area)
+        {
+            var handle = Handle(window);
+            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            if (handle == IntPtr.Zero || !GetMonitorInfo(MonitorFromWindow(handle, 2), ref info))
+            {
+                area = Rect.Empty;
+                return false;
+            }
+            area = new Rect(new Point(info.Work.Left, info.Work.Top), new Point(info.Work.Right, info.Work.Bottom));
+            return true;
+        }
+
         internal static Layout ActiveLayout() { return Language(GetKeyboardLayout(0)); }
 
         internal static bool IsCapsLock() { return (GetKeyState(0x14) & 1) != 0; }

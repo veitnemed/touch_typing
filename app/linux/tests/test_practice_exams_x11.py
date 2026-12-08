@@ -87,8 +87,10 @@ class ExamWindow(NativeMixed):
         assert self.state["key"] == "" and not self.guide.board.get_mapped()
         budget = self.state["examRemainingSeconds"]
         errors_allowed = self.state["errorLimit"]
+        distinct_mistakes = hasattr(self.typing_recovery_view, "resume")
         yield from self.chord("1")
-        assert self.state["errors"] == 1 and self.state["examErrorsRemaining"] == errors_allowed - 1
+        opening_errors = 0 if distinct_mistakes else 1
+        assert self.state["errors"] == opening_errors and self.state["examErrorsRemaining"] == errors_allowed - opening_errors
         assert self.state["waitingForInput"] and self.state["examRemainingSeconds"] == budget
         char = self.state["after"][0]
         yield from self.chord("Space" if char == " " else char.upper())
@@ -99,11 +101,16 @@ class ExamWindow(NativeMixed):
             yield
         assert self.typing_timer.get_label() == self.clock_text(self.state["examRemainingSeconds"])
         yield from self.landmark("typing-exam-countdown")
-        for miss in range(2, errors_allowed + 2):
+        for miss in range(opening_errors + 1, errors_allowed + 2):
             yield from self.chord("1")
             assert self.state["examHintsUsed"] == 0 and not self.state["examHint"]
             if miss <= errors_allowed:
                 assert self.workout == "typing" and self.state["examErrorsRemaining"] == errors_allowed - miss
+                if distinct_mistakes:
+                    yield from self.chord("2")
+                    assert self.state["errors"] == miss
+                    char = self.state["after"][0]
+                    yield from self.chord("Space" if char == " " else char.upper())
         assert self.result_kind == "typing" and self.state["examFailed"]
         assert self.state["examFailureReason"] == "errors"
         assert self.result_default.get_label() == "Начать сначала"

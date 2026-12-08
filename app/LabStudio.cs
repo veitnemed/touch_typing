@@ -535,7 +535,7 @@ namespace TouchTypingStudio
             paused = state.B("paused");
             wallpaper.SetScene(LabArtworkScene(), true);
             wallpaper.SetMotion(!paused && !state.B("transitionPending") && !state.B("limitDecisionPending") &&
-                !referenceHelpOpen && TypingVisualEffectsEnabled);
+                !referenceHelpOpen && TypingSceneMotionEnabled);
             RefreshTypingPaint();
             if (state.S("routeKind") == "exam") { RenderLiveExam(); return; }
             bool sceneCompleted = state.B("transitionPending");

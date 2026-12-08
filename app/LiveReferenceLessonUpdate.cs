@@ -185,7 +185,7 @@ namespace TouchTypingStudio
         {
             referenceHelpOpen = false;
             wallpaper.SetMotion(!paused && !state.B("transitionPending") && !state.B("limitDecisionPending") &&
-                TypingVisualEffectsEnabled);
+                TypingSceneMotionEnabled);
             RefreshTypingPaint();
             referenceHintPanel.Visibility = Visibility.Collapsed;
             UpdateReferenceKeycaps(state.D("task"), state.I("scenarioLength"), state.I("scenarioStep"));

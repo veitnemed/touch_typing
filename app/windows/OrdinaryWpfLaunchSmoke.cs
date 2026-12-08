@@ -531,10 +531,35 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("TypingCatalog-free"); }, "paint returns through the ordinary source catalog");
         Invoke("ReferenceNav-settings");
         if (restoreVisuals) ((TogglePattern)Find("TypingEffectsVisual").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        bool restoreSideAnimation = false;
+        if (Visible("TypingEffectsSideAnimation"))
+        {
+            var sideAnimation = (TogglePattern)Find("TypingEffectsSideAnimation").GetCurrentPattern(TogglePattern.Pattern);
+            restoreSideAnimation = sideAnimation.Current.ToggleState == ToggleState.On;
+            if (restoreSideAnimation) sideAnimation.Toggle();
+            Until(delegate { return sideAnimation.Current.ToggleState == ToggleState.Off; }, "the side animation turns off");
+            Check(((TogglePattern)Find("TypingEffectsVisual").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState ==
+                (restoreVisuals ? ToggleState.On : ToggleState.Off),
+                "the side animation switch leaves general effects independent");
+        }
         Chord("Alt+2");
         RevealTypingCatalogItem("TypingTrueType-Bilingual");
         Invoke("TypingTrueType-Bilingual");
         Invoke("TypingPaintToggle");
+        if (restoreSideAnimation)
+        {
+            Invoke("PracticePause");
+            Until(delegate { return Visible("PracticeSideAnimation"); }, "side animation is available during a workout pause");
+            Check(Find("PracticeSideAnimation").Current.ItemStatus == "выключена", "the lesson uses the persisted setting");
+            Find("PracticeSideAnimation").SetFocus();
+            Key("Space");
+            Until(delegate { return Find("PracticeSideAnimation").Current.ItemStatus == "включена"; },
+                "the pause control can be activated with the keyboard without resuming the lesson");
+            Key("Space");
+            Until(delegate { return Find("PracticeSideAnimation").Current.ItemStatus == "выключена"; },
+                "the learner turns off side animation without leaving the lesson");
+            Invoke("PracticePauseResume");
+        }
         uint process;
         uint thread = GetWindowThreadProcessId(trainer, out process);
         IntPtr previous = GetKeyboardLayout(thread);
@@ -562,6 +587,15 @@ internal static partial class LiveUiSmoke
             Invoke("PracticeStop");
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
+        if (restoreSideAnimation)
+        {
+            Invoke("ReferenceNav-settings");
+            var sideAnimation = (TogglePattern)Find("TypingEffectsSideAnimation").GetCurrentPattern(TogglePattern.Pattern);
+            Check(sideAnimation.Current.ToggleState == ToggleState.Off,
+                "side animation stays off after the lesson while Paint continues to record strokes");
+            sideAnimation.Toggle();
+            Chord("Alt+2");
+        }
     }
 
     private static void CheckPaintRefinement()
@@ -929,9 +963,12 @@ internal static partial class LiveUiSmoke
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
             Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing challenge");
             if (hasTrainingHistory)
-                Check(Name("TypingErrorPauseControl").StartsWith("Усложнение") && Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
+                Check(Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
                       fieldBeforeMistake.Equals(Find("TypingTape").Current.BoundingRectangle),
-                    "the named inline challenge announces its time without moving the ribbon");
+                    "the countdown announces its time without moving the ribbon");
+            if (Visible("TypingRecoveryTitle"))
+                Check(!Find("TypingTape").Current.IsEnabled && !Find("TypingRecoveryResume").Current.IsEnabled,
+                    "the recovery panel gates input and the continue action during the countdown");
             var fieldBeforeSwitch = Find("TypingTape").Current.BoundingRectangle;
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
             SetNativeLessonLayout(thread, "00000419", 0x0419);
@@ -940,12 +977,14 @@ internal static partial class LiveUiSmoke
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
-            WaitForTypingRecovery();
-            Key("Space");
-            Check(Name("TypingCount") == count && Visible("TypingRecoveryReady"), "an incorrect Space keeps the recovery gate");
+            if (!WaitForTypingRecovery())
+            {
+                Key("Space");
+                Check(Name("TypingCount") == count && Visible("TypingRecoveryReady"), "legacy recovery waits for the intended symbol");
+            }
             Send(Character(english[index]));
             Until(delegate { return Name("TypingCount") != count; }, "Russian physical input accepted after the switch");
-            Check(!Visible("TypingRecoveryReady"), "the correct character clears recovery and counts immediately");
+            Check(!Visible("TypingErrorPause") && !Visible("TypingRecoveryReady"), "input continues after the recovery pause");
             if (hasThemeTransitions)
             {
                 for (int i = 0; i < 60 && !Name("TypingLayoutCue").StartsWith("Переключите"); i++)
@@ -1441,7 +1480,7 @@ internal static partial class LiveUiSmoke
         Check(Name("LiveExamLevel-0").Contains("Сдан"), "returning to level selection shows the earned result");
     }
 
-    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams)
+    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams, bool distinctMistakes)
     {
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
@@ -1522,6 +1561,21 @@ internal static partial class LiveUiSmoke
             Invoke("TypingRepeat");
             Until(delegate { return !Visible("PracticeResult") && Visible("TypingCount") &&
                 Name("TypingCount").StartsWith("0/") && Name("TypingLayoutLabel").Contains("Экзамен"); }, "retry starts same exam");
+            if (distinctMistakes)
+            {
+                Key("1"); Key("2");
+                Check(Name("TypingCount").StartsWith("0/") && Name("TypingExamCriteria").Contains("7 из 7"),
+                    "mistakes before the opening glyph leave the exam untouched");
+                Send(Character(Name("TypingTape")[0]));
+                Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the expected opening glyph starts the exam");
+                Key("1"); Key("2");
+                Check(Name("TypingCount").StartsWith("1/") && Name("TypingExamCriteria").Contains("6 из 7"),
+                    "two wrong keys at one position cost one mistake");
+                Send(Character(Name("TypingTape")[0]));
+                Until(delegate { return Name("TypingCount").StartsWith("2/"); }, "the next correct symbol advances");
+                Key("1");
+                Check(Name("TypingExamCriteria").Contains("5 из 7"), "the next position can count its own mistake");
+            }
             Key("Esc");
             Until(delegate { return Visible("PracticePauseFinish"); }, "an ordinary pause can end the typing exam");
             Invoke("PracticePauseFinish");
@@ -1935,6 +1989,16 @@ internal static partial class LiveUiSmoke
     private static void CheckShortcutPresetRecorder(string personalId, bool configurablePresets)
     {
         Invoke(personalId);
+        bool actionNames = Exists("ShortcutPresetActionTitle");
+        if (actionNames)
+        {
+            var add = Find("ShortcutPresetAddItem").Current.BoundingRectangle;
+            var create = Find("ShortcutPresetCreateCommand").Current.BoundingRectangle;
+            var save = Find("ShortcutPresetSave").Current.BoundingRectangle;
+            Check(Math.Abs(add.Top - create.Top) < 2 && Math.Abs(add.Width - create.Width) < 2 &&
+                Math.Abs((add.Left + create.Right) / 2 - (save.Left + save.Right) / 2) < 2,
+                "the two shortcut actions share a row evenly and save is centered below them");
+        }
         Invoke("ShortcutPresetRecordKeys");
         Until(delegate { return Visible("ShortcutPresetCapture") && Find("ShortcutPresetCapture").Current.HasKeyboardFocus; },
             "the recording field takes focus");
@@ -1949,6 +2013,14 @@ internal static partial class LiveUiSmoke
         Key("Esc");
         Check(!Visible("ShortcutPresetCapture") && Exists("ShortcutPresetWeight-recorded/2"),
             "Escape ends recording without discarding the draft");
+        if (actionNames)
+        {
+            var field = (ValuePattern)Find("ShortcutPresetActionTitle").GetCurrentPattern(ValuePattern.Pattern);
+            Check(field.Current.Value == "", "an unrecognized recording may be left without an action name");
+            Invoke("ShortcutPresetEditAction-edit-copy");
+            Check(field.Current.Value == "Скопировать выделение", "a known shortcut offers its catalog name");
+            field.SetValue("Копировать из подбора");
+        }
         int requestedFrequency = configurablePresets ? 2 : 4;
         ChangePresetFrequency("recorded/1", requestedFrequency);
         Invoke("ShortcutPresetSave");
@@ -1962,6 +2034,12 @@ internal static partial class LiveUiSmoke
         var recorded = saved.Single(button => button.Current.Name == "Убрать «RCtrl+U» из набора");
         string id = recorded.Current.AutomationId.Substring("ShortcutPresetRemove-".Length);
         Check(PresetFrequency(id) == requestedFrequency, "recorded commands retain their chosen frequency");
+        if (actionNames)
+        {
+            Invoke("ShortcutPresetEditAction-edit-copy");
+            var field = (ValuePattern)Find("ShortcutPresetActionTitle").GetCurrentPattern(ValuePattern.Pattern);
+            Check(field.Current.Value == "Копировать из подбора", "a preset action name survives saving and reopening");
+        }
         Invoke("ShortcutPresets");
     }
 
@@ -2326,7 +2404,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingChoose");
             CheckPersonalCircle(hasTrainingHistory);
             CheckOrdinaryLiveExam(hasFocusRouting);
-            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice);
+            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice, applicationVersion >= new Version(2, 8, 2));
             if (hasTrainingHistory) CheckExamHistoryReplay(hasTypingThemes);
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);

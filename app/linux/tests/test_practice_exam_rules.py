@@ -60,11 +60,16 @@ class PracticeExamTests(unittest.TestCase):
                 options = dict(mode=mode, seed=3, layout="EN", **extra)
                 state = self.engine.call("typing-start", **options)
                 self.assertTrue(state["isExam"])
+                wrong = "_" if state["after"][0] != "_" else "@"
+                state = self.engine.call("typing-key", text=wrong, layout="EN")
+                self.assertEqual((state["errors"], state["examStepErrors"], state["progressDone"]), (0, 0, 0))
+                state = self.engine.call("typing-key", text=state["after"][0], layout="EN")
                 for hints_used in range(3):
                     self.assertEqual((state["key"], state["modifier"], state["finger"]), ("", "", None))
                     for _ in range(3):
                         typo = "_" if state["after"][0] != "_" else "@"
                         state = self.engine.call("typing-key", text=typo, layout="EN")
+                        self.assertEqual(state["errors"], hints_used + 1)
                     self.assertEqual(state["examHintsUsed"], hints_used + 1)
                     if hints_used == 2:
                         break
@@ -72,7 +77,7 @@ class PracticeExamTests(unittest.TestCase):
                     state = self.engine.call("typing-key", text=state["after"][0], layout="EN")
                 self.assertTrue(state["finished"] and state["examFailed"])
                 self.assertFalse(self.engine.call("typing-resume", layout="EN")["running"])
-                self.assertEqual(self.engine.call("typing-key", text=state["after"][0], layout="EN")["progressDone"], 2)
+                self.assertEqual(self.engine.call("typing-key", text=state["after"][0], layout="EN")["progressDone"], 3)
                 catalog = self.engine.call("library")
                 self.assertIsNone(catalog["typing"]["draft"])
                 history = catalog["typingHistory"][0]

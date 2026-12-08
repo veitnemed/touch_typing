@@ -80,7 +80,7 @@ namespace TouchTypingStudio
         private string typingCatalogSection;
         private string typingCourseLanguage;
         private string typingAttemptLanguage;
-        private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady, typingExamCriteria, shortcutReviewStage;
+        private TextBlock typingCounter, typingLayoutCue, typingExamCriteria, shortcutReviewStage;
         private bool typingSuppressText;
         private sealed class TypingRow
         {
@@ -284,7 +284,7 @@ namespace TouchTypingStudio
             if (!active)
             {
                 wallpaper.SetScene(page == LiveExamPage ? DeskSceneKind.ExamCatalog : DeskSceneKind.None);
-                wallpaper.SetMotion(page == LiveExamPage && TypingVisualEffectsEnabled);
+                wallpaper.SetMotion(page == LiveExamPage && TypingSceneMotionEnabled);
             }
             else if (labActive) wallpaper.SetScene(LabArtworkScene(), true);
             else if (page == HotkeysPage) wallpaper.SetScene(DeskSceneKind.Shortcuts, true);
@@ -772,7 +772,7 @@ namespace TouchTypingStudio
             if (HandlePaintActivation(PaintActivationKey(key), down, repeat, !pressed.Any(IsModifier))) return;
             if (page == HotkeysPage) { HandleLiveKey(key, down, repeat, value); return; }
             if (page != TypingPage || !state.B("requiresSystemCapture")) return;
-            if (TypingRecoveryCounting && IsModifier(key))
+            if (InTypingRecovery && IsModifier(key))
             {
                 if (down) pressed.Add(key); else pressed.Remove(key);
             }
@@ -1008,27 +1008,9 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(typingExamCriteria, "TypingExamCriteria");
                 topRows.Children.Add(typingExamCriteria);
             }
-            typingRecoveryAnchor = new ContentControl { Visibility = Visibility.Collapsed,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 7, 0, 0) };
-            typingRecoveryReady = ReferenceLabel("Введите нужный знак", 13, ReferenceAccent, true);
-            typingRecoveryReady.Margin = new Thickness(0, 7, 0, 0);
-            typingRecoveryReady.HorizontalAlignment = HorizontalAlignment.Center;
-            typingRecoveryReady.Visibility = Visibility.Collapsed;
-            AutomationProperties.SetAutomationId(typingRecoveryReady, "TypingRecoveryReady");
-            AutomationProperties.SetLiveSetting(typingRecoveryReady, AutomationLiveSetting.Polite);
             if (page == TypingPage)
             {
                 var cueRow = new Grid { Height = 27 };
-                cueRow.ColumnDefinitions.Add(new ColumnDefinition());
-                cueRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(290) });
-                typingRecoveryAnchor.HorizontalAlignment = HorizontalAlignment.Right;
-                typingRecoveryAnchor.VerticalAlignment = VerticalAlignment.Center;
-                typingRecoveryAnchor.Margin = new Thickness(0);
-                typingRecoveryReady.HorizontalAlignment = HorizontalAlignment.Right;
-                typingRecoveryReady.VerticalAlignment = VerticalAlignment.Center;
-                typingRecoveryReady.Margin = new Thickness(0);
-                Grid.SetColumn(typingRecoveryAnchor, 1);
-                Grid.SetColumn(typingRecoveryReady, 1);
                 var layoutHint = new Grid { VerticalAlignment = VerticalAlignment.Center };
                 layoutHint.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 layoutHint.ColumnDefinitions.Add(new ColumnDefinition());
@@ -1036,8 +1018,6 @@ namespace TouchTypingStudio
                 Grid.SetColumn(typingLayoutCue, 1);
                 layoutHint.Children.Add(typingLayoutCue);
                 cueRow.Children.Add(layoutHint);
-                cueRow.Children.Add(typingRecoveryAnchor);
-                cueRow.Children.Add(typingRecoveryReady);
                 topRows.Children.Add(cueRow);
             }
             feedback = Label("", 13, Dim);
@@ -1269,7 +1249,7 @@ namespace TouchTypingStudio
                 ProtectTypingRibbon();
                 practiceAlarm.Refresh(done, mistakes, fraction, false, suppressEffects, state.S("trueTypeInput").Length > 0);
             }
-            wallpaper.SetMotion(!suppressEffects && durationPicker == null && !TypingRecoveryCounting);
+            wallpaper.SetMotion(!paused && TypingSceneMotionEnabled && durationPicker == null && !InTypingRecovery);
             if (hit && page == TypingPage) keyboard.Spark(previousKey, accent);
             else if (suppressEffects) keyboard.Spark(null);
             typingLayoutCue.Visibility = page == TypingPage ? Visibility.Visible : Visibility.Collapsed;
@@ -1625,7 +1605,6 @@ namespace TouchTypingStudio
             paused = false;
             DismissPracticePause();
             DismissTypingRecovery();
-            typingRecoveryAnchor = null;
             typingExamCriteria = null;
             shortcutReviewStage = null;
             DismissDurationPicker();
@@ -2140,7 +2119,8 @@ namespace TouchTypingStudio
                         string buttonId = button == null ? "" : AutomationProperties.GetAutomationId(button);
                         if ((key == "Space" || key == "Enter") &&
                             (buttonId == "LabPauseRetryStep" || buttonId == "LabPauseRestart" ||
-                             buttonId == "LabPauseFinish" || buttonId == "LabPauseBack"))
+                             buttonId == "LabPauseFinish" || buttonId == "LabPauseBack" ||
+                             buttonId == "PracticeSideAnimation"))
                         {
                             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                             return;
@@ -2274,7 +2254,7 @@ namespace TouchTypingStudio
 
         private void Type(string value)
         {
-            if (TypingRecoveryCounting) return;
+            if (InTypingRecovery) return;
             bool correcting = value == "\b" && state.B("trueType");
             if (!correcting && (state.B("bilingual") || state.S("mode") == "Bilingual" || state.B("isExam")) &&
                 KnownNativeLessonLayout(KeyboardLayout(0)) == null) return;
@@ -2356,7 +2336,7 @@ namespace TouchTypingStudio
         private void FilterTypingPhysical(ref MSG msg, ref bool handled)
         {
             if (handled || nativeWindow == null || nativeWindow.IsDisposed || msg.hwnd != nativeWindow.Handle ||
-                !IsActive || !active || labActive || page != TypingPage || paused || TypingRecoveryCounting || !state.B("typedActions"))
+                !IsActive || !active || labActive || page != TypingPage || paused || InTypingRecovery || !state.B("typedActions"))
                 return;
             int message = msg.message;
             if (message != 0x100 && message != 0x101 && message != 0x104 && message != 0x105) return;

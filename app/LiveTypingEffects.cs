@@ -17,7 +17,30 @@ namespace TouchTypingStudio
         private long previousBlip;
 
         private bool TypingVisualEffectsEnabled { get { return library.B("typingVisualEffects", true); } }
+        private bool TypingSideAnimationEnabled { get { return library.B("typingSideAnimation", true); } }
+        private bool TypingSceneMotionEnabled { get { return TypingVisualEffectsEnabled && TypingSideAnimationEnabled; } }
         private bool TypingSoundsEnabled { get { return library.B("typingSounds"); } }
+
+        private Button BuildPauseAnimationControl()
+        {
+            const string label = "Анимация по краям";
+            Button control = null;
+            Action update = delegate
+            {
+                string text = TypingSideAnimationEnabled ? "включена" : "выключена";
+                control.Content = ReferenceLabel(label + " " + text, 14, ReferenceText, false);
+                AutomationProperties.SetItemStatus(control, text);
+            };
+            control = PauseAction(label, delegate
+            {
+                var updated = Request("settings", "typingSideAnimation", !TypingSideAnimationEnabled);
+                if (updated.Exists && string.IsNullOrWhiteSpace(engine.Notice)) library = updated;
+                if (!TypingSceneMotionEnabled) wallpaper.SetMotion(false);
+                update();
+            }, "PracticeSideAnimation", quiet: true);
+            update();
+            return control;
+        }
 
         private void ProtectTypingRibbon()
         {
@@ -137,6 +160,7 @@ namespace TouchTypingStudio
                 return check;
             };
             options.Children.Add(option("Эффекты в занятиях", "TypingEffectsVisual", TypingVisualEffectsEnabled, "typingVisualEffects"));
+            options.Children.Add(option("Анимация по краям", "TypingEffectsSideAnimation", TypingSideAnimationEnabled, "typingSideAnimation"));
             options.Children.Add(option("Краска", "TypingEffectsPaint", library.B("typingPaint"), "typingPaint"));
             options.Children.Add(option("Звук", "TypingEffectsSound", TypingSoundsEnabled, "typingSounds"));
             var preview = Stack();

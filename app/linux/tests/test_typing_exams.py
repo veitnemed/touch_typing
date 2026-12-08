@@ -121,17 +121,25 @@ class TypingExams(unittest.TestCase):
         for should_pass in (True, False):
             state = self.start(mode)
             allowed = state["errorLimit"]
+            for typo in ("/", "1", "/"):
+                state = self.engine.call("typing-key", text=typo, layout="EN")
+                self.assertEqual((state["progressDone"], state["errors"], state["seconds"]), (0, 0, 0))
+                self.assertTrue(state["waitingForInput"])
+            state = self.type_next(state)
             for i in range(allowed):
-                state = self.engine.call("typing-key", text="/", layout="EN")
-                self.assertEqual((state["examErrorsRemaining"], state["errors"]), (allowed - i - 1, i + 1))
-                self.assertTrue(state["waitingForInput"] and not state["finished"])
-                self.assertFalse(state["examHint"] or state["examHintsUsed"] or state["errorPause"])
+                for typo in ("/", "1", "/"):
+                    state = self.engine.call("typing-key", text=typo, layout="EN")
+                    self.assertEqual((state["progressDone"], state["examErrorsRemaining"], state["errors"]),
+                                     (i + 1, allowed - i - 1, i + 1))
+                    self.assertFalse(state["waitingForInput"] or state["finished"])
+                    self.assertFalse(state["examHint"] or state["examHintsUsed"] or state["errorPause"])
+                state = self.type_next(state)
             if should_pass:
                 final = self.type_rest(state)
             else:
                 final = self.engine.call("typing-key", text="/", layout="EN")
                 self.assertEqual(final["examFailureReason"], "errors")
-                self.assertEqual(final["examRemainingSeconds"], final["timeLimit"])
+                self.assertEqual(final["progressDone"], allowed + 1)
                 self.assertEqual(final, self.type_next(final))
                 self.assertEqual(final, self.engine.call("typing-resume", layout="EN"))
                 self.assertIsNone(self.engine.call("library")["typing"]["draft"])
@@ -158,7 +166,7 @@ class TypingExams(unittest.TestCase):
         initial = self.start("exam:en-punctuation", verifyExamClock=True)
         full = initial["examTimeLimitSeconds"]
         self.change_clock(400)
-        self.assertEqual(self.engine.call("typing-key", text="~")["errors"], 1)
+        self.assertEqual(self.engine.call("typing-key", text="~")["errors"], 0)
         self.change_clock(800)
         waiting = self.engine.call("typing-state")
         self.assertEqual((waiting["seconds"], waiting["examRemainingSeconds"]), (0, initial["timeLimit"]))

@@ -28,6 +28,7 @@ namespace TouchTypingStudio
         public bool LiveShowHands;
         public bool ShowMistakeKey = true;
         public bool TypingVisualEffects = true;
+        public bool TypingSideAnimation = true;
         public bool TypingSounds;
         public bool TypingPaint;
         public bool TypingCodeSplash = true;

@@ -95,6 +95,11 @@ internal sealed partial class MixedTypingRun
         errorPause.Clear();
         if (Active && !WaitingForInput) watch.Start();
     }
+
+    internal void ResumeAfterError()
+    {
+        if (Active && errorPause?.Ready == true) ClearErrorPause();
+    }
     internal long ErrorPauseUntil => errorPause?.SavedDeadline ?? 0;
     internal bool IsInfinite => Cycles == 0;
     internal int? PlannedUnits => IsInfinite ? null : plan.Count;
@@ -260,7 +265,7 @@ internal sealed partial class MixedTypingRun
 
     internal void Enter(string text, string layout = null)
     {
-        if (!Active || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
+        if (!Running || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
         if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return;
         if (Exam != null && text[0] == '\b') return;
         if (consumedTriggers.Count > 0 || held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super")) return;
@@ -268,16 +273,11 @@ internal sealed partial class MixedTypingRun
         // Physical events are the only way to enter or miss a command. Its
         // accompanying text notification must never count the same strike twice.
         if (target.Command) return;
-        if (errorPause?.Pending == true)
-        {
-            if (!errorPause.Accept(text == target.Value)) return;
-            watch.Start();
-        }
         if (text == target.Value) Advance();
         else
         {
-            if (layout == null || layout == target.Layout) Confusions.Record(target.Value, text, target.Layout);
-            Miss();
+            if (Miss() && (layout == null || layout == target.Layout))
+                Confusions.Record(target.Value, text, target.Layout);
         }
     }
 
@@ -286,7 +286,7 @@ internal sealed partial class MixedTypingRun
         ConsumePhysical = false;
         if (string.IsNullOrEmpty(key)) return false;
         if (!pressed) { held.Remove(key); consumedTriggers.Remove(key); return false; }
-        if (!Active || errorPause?.Pending == true && !errorPause.Ready) return false;
+        if (!Running) return false;
         var chord = Expected.Command ? Expected.Chord : null;
         bool modifier = KeyChord.IsModifier(key);
         bool blockedText = held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super");
@@ -322,13 +322,6 @@ internal sealed partial class MixedTypingRun
             // A mapped AltGr can arrive as physical RAlt alone (GTK) or
             // with a synthetic Ctrl (Windows). It is not a system Alt in either case.
             bool unavailable = rightAltMode != "alt" && chord.Trigger != null && held.Contains("RAlt");
-            if (errorPause?.Pending == true)
-            {
-                // In corrective rounds a wrong physical chord has the same
-                // cooldown as a wrong letter. Only the exact chord releases it.
-                if (!matches || unavailable || !errorPause.Accept(true)) return ConsumePhysical;
-                watch.Start();
-            }
             if (matches && !unavailable) Advance();
             else if ((!modifier || PhysicalHands && targetPressed) && !unavailable)
             {
@@ -343,11 +336,20 @@ internal sealed partial class MixedTypingRun
         return ConsumePhysical;
     }
 
-    private void Miss()
+    private bool Miss()
     {
-        if (errorPause?.Pending == true) return;
-        handHint = "";
+        if (errorPause?.Pending == true) return false;
         var atom = Expected;
+        if (Exam != null && !atom.Command)
+        {
+            if (WaitingForInput) return false;
+            if (mistakeAtCurrent)
+            {
+                if (Exam.Reject() && Exam.Failed) watch.Stop();
+                return false;
+            }
+        }
+        handHint = "";
         mistakes[atom] = mistakes.GetValueOrDefault(atom) + 1;
         Latency.MissKey(atom.Value, atom.Layout,
             !atom.Command && previousLayout == atom.Layout ? previousTextKey : null);
@@ -361,6 +363,7 @@ internal sealed partial class MixedTypingRun
             consumedTriggers.Clear();
         }
         if (Finished) watch.Stop();
+        return true;
     }
     private void Advance()
     {

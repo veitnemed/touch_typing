@@ -53,6 +53,8 @@ namespace TouchTypingStudio
         private DeskSceneKind scene;
         private bool lesson, motion;
         private Window owner;
+        private Rect? artworkViewport;
+        private Size artworkViewportSize;
         private string deskReference, attackReference;
         private FormattedText caption, attackCaption;
         private double captionScale, captionDpi, attackCaptionScale, attackCaptionDpi;
@@ -129,11 +131,13 @@ namespace TouchTypingStudio
             {
                 SystemParameters.StaticPropertyChanged += ParametersChanged;
                 owner = Window.GetWindow(this);
+                artworkViewport = null;
                 if (owner != null)
                 {
                     owner.StateChanged += OwnerChanged;
                     owner.Activated += OwnerChanged;
                     owner.Deactivated += OwnerChanged;
+                    owner.LocationChanged += SceneViewportChanged;
                 }
                 RefreshVisibility();
             };
@@ -145,8 +149,10 @@ namespace TouchTypingStudio
                     owner.StateChanged -= OwnerChanged;
                     owner.Activated -= OwnerChanged;
                     owner.Deactivated -= OwnerChanged;
+                    owner.LocationChanged -= SceneViewportChanged;
                 }
                 owner = null;
+                artworkViewport = null;
                 StopMotion();
             };
         }
@@ -154,12 +160,20 @@ namespace TouchTypingStudio
         private void ParametersChanged(object sender, PropertyChangedEventArgs args)
         {
             if (args.PropertyName == "HighContrast" || args.PropertyName == "ClientAreaAnimation") RefreshVisibility();
+            if (args.PropertyName == "WorkArea") SceneViewportChanged(sender, args);
         }
 
         private void OwnerChanged(object sender, EventArgs args)
         {
+            SceneViewportChanged(sender, args);
             if (owner == null || !owner.IsActive || owner.WindowState == WindowState.Minimized) StopMotion();
             else UpdateMotion();
+        }
+
+        private void SceneViewportChanged(object sender, EventArgs args)
+        {
+            artworkViewport = null;
+            InvalidateVisual();
         }
 
         internal void SetMotion(bool enabled)
@@ -276,10 +290,34 @@ namespace TouchTypingStudio
         protected override void OnRender(DrawingContext dc)
         {
             base.OnRender(dc);
-            var view = new Rect(RenderSize);
-            var day = LivePalette.IsLight;
+            var view = ArtworkViewport();
             if (view.Width <= 0 || view.Height <= 0) return;
+            bool shifted = view.TopLeft != new Point();
+            if (shifted) dc.PushTransform(new TranslateTransform(view.X, view.Y));
+            RenderScene(dc, new Rect(view.Size), LivePalette.IsLight);
+            if (shifted) dc.Pop();
+        }
 
+        private Rect ArtworkViewport()
+        {
+            if (artworkViewport.HasValue && artworkViewportSize == RenderSize) return artworkViewport.Value;
+            var view = new Rect(RenderSize);
+            Rect workArea;
+            if (owner != null && owner.WindowState == WindowState.Maximized &&
+                PresentationSource.FromVisual(this) != null && Native.TryMonitorWorkArea(owner, out workArea))
+            {
+                // A custom maximized client can extend past the monitor's work area at scaled DPI.
+                // Convert the native bounds to this surface before anchoring the artwork.
+                var inside = Rect.Intersect(view, new Rect(PointFromScreen(workArea.TopLeft), PointFromScreen(workArea.BottomRight)));
+                if (!inside.IsEmpty) view = inside;
+            }
+            artworkViewport = view;
+            artworkViewportSize = RenderSize;
+            return view;
+        }
+
+        private void RenderScene(DrawingContext dc, Rect view, bool day)
+        {
             Lazy<PracticeArtwork> asset;
             if (Artwork.TryGetValue(scene, out asset) && asset.Value.Left != null)
             {

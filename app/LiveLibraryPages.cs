@@ -141,7 +141,8 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(title, "ShortcutEditorTitle");
             AutomationProperties.SetAutomationId(group, "ShortcutEditorGroup");
             AutomationProperties.SetAutomationId(keys, "ShortcutEditorKeys");
-            form.Children.Add(LibraryPair(LibraryField("Название", title), LibraryField("Группа", group)));
+            form.Children.Add(LibraryPair(LibraryField(forPreset ? "Название в наборе (необязательно)" : "Название", title),
+                LibraryField("Группа", group)));
             CollectionField(form, "Клавиши");
             form.Children.Add(keys);
             form.Children.Add(LibraryNote("Например, RCtrl+Shift+V или Ctrl+T → Ctrl+W."));
@@ -268,14 +269,18 @@ namespace TouchTypingStudio
                 {
                     var save = PlumButton(forPreset ? "Создать и добавить" : "Сохранить сочетание", delegate
                     {
-                        var changed = Request("shortcut-save", "id", copy ? "" : id, "title", title.Text, "group", group.Text,
-                            "keys", keys.Text, "fingers", inspectedKeys == keys.Text ? assignmentsText() : "");
+                        var changed = Request("shortcut-save", "id", copy ? "" : id, "title", forPreset ? "" : title.Text,
+                            "presetCommand", forPreset, "group", group.Text, "keys", keys.Text,
+                            "fingers", inspectedKeys == keys.Text ? assignmentsText() : "");
                         if (!changed.Exists || !String.IsNullOrEmpty(engine.Notice)) return;
                         editorShortcutId = changed.S("selectedId", id);
                         if (forPreset)
                         {
                             if (editorShortcutId.Length == 0) return;
-                            shortcutPresetDraft.Items.Add(new ShortcutPresetItem(editorShortcutId, 1));
+                            string commandTitle = title.Text.Trim();
+                            shortcutPresetDraft.Selected = new ShortcutPresetItem(editorShortcutId, 1,
+                                commandTitle.Length > 0 ? commandTitle : null);
+                            shortcutPresetDraft.Items.Add(shortcutPresetDraft.Selected);
                             UpdateShortcutCatalog(changed);
                         }
                         else if (shortcutEditorSource)
