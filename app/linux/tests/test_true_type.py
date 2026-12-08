@@ -127,7 +127,7 @@ class TrueTypeTests(unittest.TestCase):
                 self.assertEqual(self.key(wrong, layout)["trueTypeInput"], wrong)
                 self.assertEqual(self.key("\b", layout)["after"], state["after"])
 
-    def test_exams_and_ordinary_training_retain_existing_error_rules(self):
+    def test_ordinary_training_counts_errors_and_exams_wait_for_correct_input(self):
         state = self.start(trueType=False)
         self.assertFalse(state["trueType"])
         self.assertIsNotNone(self.key("!")["errorPause"])
@@ -136,8 +136,12 @@ class TrueTypeTests(unittest.TestCase):
                 state = self.start(mode, examMode=True)
                 self.assertTrue(state["isExam"])
                 self.assertFalse(state["trueType"])
-                state = self.key("!")
-                self.assertEqual((state["trueTypeInput"], state["progressDone"], state["errors"]), ("", 0, 1))
+                state = self.key("!" if state["after"][0] != "!" else "#")
+                self.assertEqual((state["trueTypeInput"], state["progressDone"], state["errors"]), ("", 0, 0))
+                state = self.key(state["after"][0])
+                self.assertEqual((state["progressDone"], state["errors"]), (1, 0))
+                state = self.key("!" if state["after"][0] != "!" else "#")
+                self.assertEqual((state["trueTypeInput"], state["progressDone"], state["errors"]), ("", 1, 1))
                 self.assertIsNone(state["errorPause"])
 
     def test_ending_with_pending_typos_records_each_missed_key_for_practice(self):

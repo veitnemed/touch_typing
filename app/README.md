@@ -1,8 +1,8 @@
-# Nabirashka 2.8.2
+# Nabirashka 2.8.3
 
 Освойте печать и привычные действия за компьютером. Курс с русскими и английскими буквами, настраиваемые наборы горячих клавиш и учебные рабочие окна помогают тренироваться без подключения к сети.
 
-[Скачать для Windows x64](packages/touch-typing-v2.8.2-windows-x64.zip) · [Скачать для Linux x64](packages/touch-typing-v2.8.2-linux-x64.tar.gz) · [Опубликованные выпуски](https://github.com/veitnemed/touch_typing/releases)
+[Скачать для Windows x64](packages/touch-typing-v2.8.3-windows-x64.zip) · [Скачать для Linux x64](packages/touch-typing-v2.8.3-linux-x64.tar.gz) · [Опубликованные выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 ![Русский урок с экранной клавиатурой](docs/screenshots/reading-day.webp)
 
@@ -118,8 +118,8 @@
 
 Начиная с версии **2.6.0**, откройте **NABIRASHKA → Обновления**, нажмите **«Обновить»** и дождитесь проверки файлов. Затем нажмите **«Перезапустить»**. Настройки и рекорды хранятся отдельно от программы.
 
-- **Windows x64.** Распакуйте архив целиком и откройте `Nabirashka-2.8.2.exe`. [Инструкция](windows/README.md)
+- **Windows x64.** Распакуйте архив целиком и откройте `Nabirashka-2.8.3.exe`. [Инструкция](windows/README.md)
 - **Linux x64.** Распакуйте архив и выполните `./install.sh`. Для запуска нужны Python 3, GTK 4, PyGObject и Cairo. [Инструкция](linux/README.md)
 - **Из проекта.** Выполните `python3 run.py` на Linux или `py run.py` на Windows.
 
-[Что нового в 2.8.2](docs/releases/v2.8.2.md) · [Звуки и лицензии](assets/sound/README.md)
+[Что нового в 2.8.3](docs/releases/v2.8.3.md) · [Звуки и лицензии](assets/sound/README.md)

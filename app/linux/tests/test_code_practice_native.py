@@ -136,6 +136,8 @@ class CodePracticeNative(NativeMixed):
         yield from self.chord("Enter")
         assert self.state["progressDone"] == 0 and self.state["waitingForInput"]
         assert self.state["code"]["line"] == initial["line"] and not view.tick_id
+        if self.state.get("errorPause"):
+            yield from self.wait_for_error_recovery()
         yield from self.type_to_enter()
         previous_accent = self.assert_accent("01-code-before-enter.png")
         yield from self.chord("Enter")

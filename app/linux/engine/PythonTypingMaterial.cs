@@ -90,7 +90,7 @@ internal static partial class PythonTypingMaterial
     }
 
     private static Func<Random, string>[] Fixed(params string[] blocks) =>
-        blocks.Select(block => new Func<Random, string>(_ => block)).ToArray();
+        blocks.Select(CodeText.Normalize).Select(block => new Func<Random, string>(_ => block)).ToArray();
 
     // Keep the first level to letters, spacing and the three keys needed to
     // write blocks and calls. The programs are valid Python even without data

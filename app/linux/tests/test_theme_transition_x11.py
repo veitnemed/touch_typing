@@ -65,8 +65,13 @@ class ThemeTransition(NativeMixed):
         assert dark + 15 < entering < light - 15, (dark, entering, light)
         assert initial_size == (self.window.get_width(), self.window.get_height())
 
-        for _ in range(self.state["errorLimit"] + 1):
+        error_limit = self.state["errorLimit"]
+        distinct_mistakes = hasattr(self.typing_recovery_view, "resume")
+        for miss in range(error_limit + 1):
             yield from self.chord("1")
+            if distinct_mistakes and miss < error_limit:
+                char = self.state["after"][0]
+                yield from self.chord("Space" if char == " " else char.upper())
         assert self.result_kind == "typing" and self.state["examFailureReason"] == "errors"
         self.moving(False)
         yield from self.midpoint()

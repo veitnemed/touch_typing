@@ -45,6 +45,17 @@ class CodePractice(unittest.TestCase):
     def edit(self, key):
         return self.engine.call("typing-code-edit", key=key)
 
+    def test_authored_python_lesson_uses_one_enter_per_source_line(self):
+        run = self.begin(mode="Project", level=0, seed=0)
+        self.assertNotIn("\r", run["after"])
+        first = run["code"]["rows"][0]
+        self.assertTrue(first.endswith(":"))
+        run = self.type(first)
+        self.assertEqual(run["expected"], "↵")
+        run = self.key("\n")
+        self.assertEqual((run["code"]["line"], run["code"]["column"]), (1, 0))
+        self.assertEqual((run["progressDone"], run["errors"]), (len(first) + 1, 0))
+
     def step(self, run):
         frame = run["code"]
         row = frame["rows"][0]

@@ -1914,8 +1914,9 @@ internal static partial class LiveUiSmoke
         ((ValuePattern)Find("ShortcutEditorTitle").GetCurrentPattern(ValuePattern.Pattern)).SetValue("Действие из набора QA");
         ((ValuePattern)Find("ShortcutEditorKeys").GetCurrentPattern(ValuePattern.Pattern)).SetValue("RCtrl+J");
         Invoke("ShortcutEditorSave");
-        Until(delegate { return Exists("ShortcutPresetWeight-edit-copy") && Visible("ShortcutPresetSave"); },
+        Until(delegate { return Exists("ShortcutPresetWeight-edit-copy") && Exists("ShortcutPresetSave"); },
             "new command returns to the same draft");
+        RevealShortcutPresetFooter();
         CaptureReferenceFrame("ordinary-wpf-shortcut-preset-added-command");
         Invoke("ShortcutPresetSave");
         Until(delegate { return fixedLength ? Exists("ShortcutPresetStart-" + presetId) :
@@ -1986,16 +1987,39 @@ internal static partial class LiveUiSmoke
         Check(!Exists("ShortcutStartReview"), "review results do not offer a nested review");
     }
 
+    private static void RevealShortcutPresetFooter()
+    {
+        var save = Find("ShortcutPresetSave");
+        for (var parent = TreeWalker.RawViewWalker.GetParent(save); parent != null && parent.Current.ProcessId == app.Id;
+            parent = TreeWalker.RawViewWalker.GetParent(parent))
+        {
+            object pattern;
+            if (!parent.TryGetCurrentPattern(ScrollPattern.Pattern, out pattern)) continue;
+            var scroll = (ScrollPattern)pattern;
+            if (!scroll.Current.VerticallyScrollable) continue;
+            scroll.SetScrollPercent(ScrollPattern.NoScroll, 100);
+            break;
+        }
+        Until(delegate
+        {
+            var bounds = save.Current.BoundingRectangle;
+            return !save.Current.IsOffscreen && !bounds.IsEmpty && window.Current.BoundingRectangle.Contains(bounds);
+        }, "the preset footer fits in the visible window");
+    }
+
     private static void CheckShortcutPresetRecorder(string personalId, bool configurablePresets)
     {
         Invoke(personalId);
         bool actionNames = Exists("ShortcutPresetActionTitle");
         if (actionNames)
         {
+            RevealShortcutPresetFooter();
             var add = Find("ShortcutPresetAddItem").Current.BoundingRectangle;
             var create = Find("ShortcutPresetCreateCommand").Current.BoundingRectangle;
             var save = Find("ShortcutPresetSave").Current.BoundingRectangle;
-            Check(Math.Abs(add.Top - create.Top) < 2 && Math.Abs(add.Width - create.Width) < 2 &&
+            var frame = window.Current.BoundingRectangle;
+            Check(!add.IsEmpty && !create.IsEmpty && frame.Contains(add) && frame.Contains(create) &&
+                Math.Abs(add.Top - create.Top) < 2 && Math.Abs(add.Width - create.Width) < 2 &&
                 Math.Abs((add.Left + create.Right) / 2 - (save.Left + save.Right) / 2) < 2,
                 "the two shortcut actions share a row evenly and save is centered below them");
         }
