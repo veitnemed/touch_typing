@@ -1,2 +1,3 @@
 *.sh text eol=lf
 app/linux/*.py text eol=lf
+app/linux/VERSION text eol=lf

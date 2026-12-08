@@ -65,3 +65,4 @@ install -m 644 -- "$source_dir/tests/fixtures/v1.7.0-workday-report.xml.gz" "$so
 # Linux launches the executable scripts through their shebangs even when the
 # archive is assembled from a Windows checkout.
 find "$target" -type f \( -name '*.sh' -o -name '*.py' \) -exec sed -i 's/\r$//' {} +
+sed -i 's/\r$//' "$target/VERSION"
