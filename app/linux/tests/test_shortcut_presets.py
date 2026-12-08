@@ -63,9 +63,10 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.assertFalse(resumed["paused"])
         self.assertEqual((resumed["solved"], resumed["held"]), (1, []))
 
-    def save(self, preset_id, title, items):
+    def save(self, preset_id, title, items, *, frequencies=5):
         return self.engine.call("shortcut-preset-save", id=preset_id, title=title,
-                                items=[dict(id=command, weight=weight) for command, weight in items])["selectedId"]
+                                items=[dict(id=command, weight=weight) for command, weight in items],
+                                **({"frequencyLevels": frequencies} if frequencies != 5 else {}))["selectedId"]
 
     def finish_set(self, preset, *, mistake=None, **options):
         engine = self.engine
@@ -148,21 +149,65 @@ class ShortcutPresetsTest(unittest.TestCase):
         with self.assertRaises(EngineError):
             self.engine.call("shortcut-start", preset=preset, repetitions=2)
 
-    def test_fixed_length_presets_run_sixty_weighted_and_varied_actions(self):
-        preset = self.save("", "Буфер", [("edit-copy", 5), ("edit-paste", 2), ("edit-undo", 1)])
-        self.assertTrue(all(card["fixedLength"] == 60 for card in self.presets().values()))
-        seen = self.finish_set(preset, fixedLength=True, seed=3, repetitions=2, limit=3)
-        counts = Counter(seen)
-        self.assertEqual(len(seen), 60)
-        self.assertGreater(counts["edit-copy"], counts["edit-paste"])
-        self.assertGreater(counts["edit-paste"], counts["edit-undo"])
-        self.assertGreater(counts["edit-undo"], 0)
-        another = self.finish_set(preset, fixedLength=True, seed=9)
-        self.assertNotEqual(seen, another)
-        self.assertEqual(counts, Counter(another))
+    def test_fixed_length_presets_run_configured_weighted_and_varied_actions(self):
+        preset = self.save("", "Буфер", [("edit-copy", 3), ("edit-paste", 2), ("edit-undo", 1)], frequencies=3)
+        self.assertTrue(all(card["fixedLength"] == 100 for card in self.presets().values()))
+        sessions = [self.finish_set(preset, fixedLength=True, seed=seed, repetitions=2, limit=3) for seed in range(6)]
+        for route in sessions:
+            counts = Counter(route)
+            self.assertEqual(len(route), 100)
+            self.assertGreater(counts["edit-copy"], counts["edit-paste"])
+            self.assertGreater(counts["edit-paste"], counts["edit-undo"])
+            self.assertGreater(counts["edit-undo"], 0)
+            self.assertTrue(all(left != right for left, right in zip(route, route[1:])))
+        self.assertEqual(len({tuple(order) for order in sessions}), len(sessions))
+        self.assertGreater(len({tuple(order[:6]) for order in sessions}), 3)
 
-        preset = self.save(preset, "Одна клавиша", [("key-j", 1)])
-        self.assertEqual(self.finish_set(preset, fixedLength=True), ["key-j"] * 60)
+        started = [self.engine.call("shortcut-start", preset=preset, fixedLength=True)["skill"]["id"] for _ in range(8)]
+        self.assertTrue(all(left != right for left, right in zip(started, started[1:])))
+
+        preset = self.save(preset, "Одна клавиша", [("key-j", 1)], frequencies=3)
+        self.assertEqual(self.finish_set(preset, fixedLength=True), ["key-j"] * 100)
+
+    def test_global_length_validation_persistence_and_active_run_snapshot(self):
+        start = self.engine.call("shortcut-presets")
+        self.assertEqual([start[key] for key in ("sessionLength", "minimumLength", "maximumLength", "lengthStep",
+                                                "defaultLength", "frequencyLevels")], [100, 50, 200, 10, 100, 3])
+        before = self.profile.read_bytes()
+        for length in (0, 49, 51, 65, 201, True, 130.4, "120"):
+            with self.subTest(length=length), self.assertRaises(EngineError):
+                self.engine.call("shortcut-preset-settings", sessionLength=length)
+        self.assertEqual(self.profile.read_bytes(), before)
+        self.engine.call("shortcut-preset-settings", sessionLength=50)
+        running = self.engine.call("shortcut-start", preset="editing", fixedLength=True)
+        self.assertEqual(running["limit"], 50)
+        other = self.open_engine()
+        saved = other.call("shortcut-preset-settings", sessionLength=200)
+        self.assertEqual(saved["sessionLength"], 200)
+        self.assertTrue(all(preset["fixedLength"] == 200 for preset in saved["presets"]))
+        self.assertEqual(self.engine.call("shortcut-state")["limit"], 50)
+        self.assertEqual(len(self.finish_set("editing", fixedLength=True)), 200)
+        self.assertEqual(self.engine.call("shortcut-start", preset="editing", fixedLength=True, limit=50)["limit"], 50)
+        self.assertEqual(self.engine.call("shortcut-start", ids=["key-j"], limit=10)["limit"], 10)
+        self.engine.close()
+        self.engine = self.open_engine()
+        self.assertEqual(self.engine.call("shortcut-presets")["sessionLength"], 200)
+
+    def test_new_frequency_levels_keep_legacy_weights_on_unchanged_edit(self):
+        ids = ["edit-copy", "edit-paste", "edit-undo", "edit-cut", "key-j"]
+        old = list(zip(ids, range(1, 6), strict=True))
+        preset = self.save("", "Старый набор", old)
+        normalized = [1, 2, 2, 3, 3]
+        members = self.presets(self.open_engine())[preset]["items"]
+        self.assertEqual([item["weight"] for item in members], normalized)
+        self.assertEqual([item["legacyWeight"] for item in members], list(range(1, 6)))
+        self.save(preset, "Новое имя", list(zip(ids, normalized, strict=True)), frequencies=3)
+        kept = self.presets()[preset]["items"]
+        self.assertEqual([item["legacyWeight"] for item in kept], list(range(1, 6)))
+        before = self.profile.read_bytes()
+        with self.assertRaises(EngineError):
+            self.save(preset, "Неверная частота", [("edit-copy", 4)], frequencies=3)
+        self.assertEqual(self.profile.read_bytes(), before)
 
     def test_fixed_length_runs_all_sixty_unique_gestures_once(self):
         gestures = [f"{modifier}+{key}" for modifier in ("Ctrl", "Alt", "Shift") for key in ascii_uppercase][:60]
@@ -172,7 +217,13 @@ class ShortcutPresetsTest(unittest.TestCase):
         preset = result["selectedId"]
         rows = self.presets()[preset]["items"]
         self.assertEqual(len(rows), 60)
+        self.engine.call("shortcut-preset-settings", sessionLength=60)
         self.assertEqual(Counter(self.finish_set(preset, fixedLength=True)), Counter(row["id"] for row in rows))
+        self.engine.call("shortcut-preset-settings", sessionLength=50)
+        decks = [self.finish_set(preset, fixedLength=True, seed=seed) for seed in range(12)]
+        self.assertTrue(all(len(deck) == len(set(deck)) == 50 for deck in decks))
+        self.assertEqual({item for deck in decks for item in deck}, {row["id"] for row in rows})
+        self.assertGreater(len({frozenset(deck) for deck in decks}), 1)
 
     def test_fixed_length_best_uses_finished_attempt_and_current_preset_members(self):
         preset = self.save("", "Одна клавиша", [("key-j", 1)])
@@ -184,12 +235,12 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.finish_set(preset, **fixed, mistake="K")
         result = self.engine.call("shortcut-result")
         expected = dict(accuracy=result["score"]["accuracy"], seconds=result["seconds"])
-        self.assertAlmostEqual(expected["accuracy"], 98.4)
+        self.assertAlmostEqual(expected["accuracy"], 99.0)
         self.assertEqual(self.presets(self.open_engine())[preset]["record"], expected)
         launch = next(activity["launch"] for activity in self.engine.call("practice-history")
                       if activity["launch"].get("preset") == preset)
         self.assertTrue(launch["fixedLength"])
-        self.assertEqual(launch["limit"], 60)
+        self.assertEqual(launch["limit"], 100)
         self.finish_set(preset, **fixed)
         best = self.presets()[preset]["record"]
         self.assertEqual(best["accuracy"], 100)
@@ -198,6 +249,14 @@ class ShortcutPresetsTest(unittest.TestCase):
         self.save(preset, "Другой вес", [("key-j", 2)])
         self.assertIsNone(self.presets()[preset]["record"])
         self.save(preset, "Переименованный набор", [("key-j", 1)])
+        self.assertEqual(self.presets()[preset]["record"], best)
+        self.engine.call("shortcut-preset-settings", sessionLength=60)
+        self.assertIsNone(self.presets()[preset]["record"])
+        self.finish_set(preset, **fixed, mistake="K")
+        legacy_record = self.presets()[preset]["record"]
+        self.assertAlmostEqual(legacy_record["accuracy"], 98.4)
+        self.assertEqual(self.presets(self.open_engine())[preset]["record"], legacy_record)
+        self.engine.call("shortcut-preset-settings", sessionLength=100)
         self.assertEqual(self.presets()[preset]["record"], best)
         self.engine.call("configure", layout="RU")
         self.assertIsNone(self.presets()[preset]["record"])
@@ -222,7 +281,7 @@ class ShortcutPresetsTest(unittest.TestCase):
         result = self.engine.call("shortcut-preset-save", **operations)
         preset = self.presets(self.open_engine())[result["selectedId"]]
         first, second = preset["items"]
-        self.assertEqual((first["id"], first["keys"], first["weight"]), ("edit-copy", "Ctrl+C", 3))
+        self.assertEqual((first["id"], first["keys"], first["weight"], first["legacyWeight"]), ("edit-copy", "Ctrl+C", 2, 3))
         self.assertTrue(second["id"].startswith("own/"))
         self.assertEqual((second["keys"], second["title"]), ("LShift+F11", "Новая команда"))
         self.assertNotIn("LShift+F12", self.profile.read_text())
@@ -257,7 +316,7 @@ class ShortcutPresetsTest(unittest.TestCase):
         own = self.save("", "Моя тренировка", [("edit-copy", 4), ("edit-paste", 1)])
         self.save("editing", "Буфер обмена", [])
         saved = self.presets(second)
-        self.assertEqual(saved[own]["items"][0]["weight"], 4)
+        self.assertEqual(saved[own]["items"][0]["weight"], 3)
         self.assertEqual(saved["editing"]["title"], "Буфер обмена")
         self.assertEqual(saved["editing"]["count"], 0)
         self.assertTrue(saved["editing"]["modified"])

@@ -164,6 +164,7 @@ namespace TouchTypingStudio
             var top = ResponsiveColumns(ArcadeCardPanel(fields, new Thickness(20)), ArcadeCardPanel(aids, new Thickness(20)), 730, 0);
             top.Margin = new Thickness(0, 12, 0, 0);
             panel.Children.Add(top);
+            panel.Children.Add(BuildShortcutPresetSettings());
             panel.Children.Add(BuildTypingEffectsSettings());
             var dictionaries = ArcadeCard(OpenComponents);
             dictionaries.MinHeight = 58;
@@ -174,6 +175,29 @@ namespace TouchTypingStudio
             panel.Children.Add(dictionaries);
             panel.Children.Add(NewUpdateCard());
             return Scroll(panel);
+        }
+
+        private FrameworkElement BuildShortcutPresetSettings()
+        {
+            var catalog = Request("shortcut-presets");
+            int minimum = catalog.I("minimumLength", 50), maximum = catalog.I("maximumLength", 200);
+            int step = catalog.I("lengthStep", 10), current = catalog.I("sessionLength", 100);
+            var lengths = Enumerable.Range(0, (maximum - minimum) / step + 1).Select(offset => minimum + offset * step).ToArray();
+            var fields = Stack();
+            fields.Children.Add(ArcadeCardHeader("Горячие клавиши", "keyboard-aid", ReferenceAccent));
+            var picker = LiveSelect("Длина тренировки набора", "StudioShortcutPresetLength", lengths.Select(length => length + " заданий").ToArray(),
+                Array.IndexOf(lengths, current));
+            ConfigureField(fields, "Длина тренировки набора", picker);
+            picker.SelectionChanged += delegate
+            {
+                if (picker.SelectedIndex < 0 || lengths[picker.SelectedIndex] == current) return;
+                var saved = Request("shortcut-preset-settings", "sessionLength", lengths[picker.SelectedIndex]);
+                if (saved.Exists && string.IsNullOrWhiteSpace(engine.Notice)) current = saved.I("sessionLength", current);
+                picker.SelectedIndex = Array.IndexOf(lengths, current);
+            };
+            var card = ArcadeCardPanel(fields, new Thickness(20));
+            card.Margin = new Thickness(0, 11, 0, 0);
+            return card;
         }
 
         private CheckBox SettingsAid(string name, string key, string property, bool fallback)

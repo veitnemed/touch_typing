@@ -2196,6 +2196,9 @@ window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
 .arcade-window .hotkey-theme .training-card-action,
 .arcade-window .hotkey-theme .training-card-specimen,
 .arcade-window .hotkey-theme .journey-inline { color: @hotkey_spot; }
+.arcade-window .hotkey-theme .shortcut-review-stage {
+  color: @hotkey_spot; font-size: 13px; font-weight: 700;
+}
 .arcade-window .hotkey-theme .training-card-glyph,
 .arcade-window .hotkey-theme .live-example {
   background: @hotkey_inset; border-color: @hotkey_edge; color: @hotkey_spot;
@@ -2232,6 +2235,11 @@ window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
 .arcade-window .hotkey-theme .shortcut-set-card .course-best .typing-record-value { color: #fff3fa; }
 .arcade-window .hotkey-theme .shortcut-set-card .course-best .typing-record-time { color: #dec3d3; }
 .arcade-window .hotkey-theme .preset-command { border-color: #64475c; }
+.arcade-window .hotkey-theme .preset-choice-heading {
+  color: @hotkey_spot; background: #422638; border-radius: 5px;
+  padding: 5px 8px; margin: 4px 0 0; font-size: 13px; font-weight: 700;
+}
+.arcade-window .hotkey-theme .preset-choice-heading:first-child { margin-top: 0; }
 .arcade-window .hotkey-theme .preset-keys,
 .arcade-window .hotkey-theme .command-group,
 .arcade-window .hotkey-theme .command-binding { color: #dec3d3; }
@@ -2244,8 +2252,7 @@ window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
 .arcade-window:not(.reference-light) .hotkey-theme .editor-form button:not(.reference-primary) {
   background: @hotkey_inset; color: #f9ecf4; border-color: @hotkey_edge;
 }
-.arcade-window:not(.reference-light) .hotkey-theme spinbutton.preset-frequency,
-.arcade-window:not(.reference-light) .hotkey-theme button.preset-member-remove {
+.arcade-window:not(.reference-light) .hotkey-theme spinbutton.preset-frequency {
   min-height: 34px; padding: 0; border-radius: 6px;
 }
 .arcade-window .hotkey-theme spinbutton.preset-frequency > text {
@@ -2259,10 +2266,15 @@ window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
   border-radius: 0 5px 5px 0;
 }
 .arcade-window .hotkey-theme spinbutton.preset-frequency > button:disabled { color: #a68b9e; }
-.arcade-window .hotkey-theme button.preset-member-remove { min-width: 34px; }
+.arcade-window:not(.reference-light) .hotkey-theme button.preset-member-remove {
+  min-width: 24px; min-height: 24px; padding: 0; border-radius: 5px;
+  background: transparent; color: #dec3d3; border-color: @hotkey_edge;
+}
+.arcade-window .hotkey-theme .preset-remove-spacer { min-width: 26px; }
 .arcade-window .hotkey-theme .command-list row:hover,
 .arcade-window .hotkey-theme .editor-list row:hover,
 .arcade-window:not(.reference-light) .hotkey-theme button.reference-quiet:hover,
+.arcade-window:not(.reference-light) .hotkey-theme button.preset-member-remove:hover,
 .arcade-window:not(.reference-light) .hotkey-theme spinbutton.preset-frequency > button:hover:not(:disabled),
 .arcade-window:not(.reference-light) .hotkey-theme dropdown > button:hover,
 .arcade-window:not(.reference-light) .hotkey-theme .editor-form button:not(.reference-primary):hover {

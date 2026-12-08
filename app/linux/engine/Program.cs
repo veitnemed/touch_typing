@@ -370,6 +370,7 @@ internal sealed partial class PracticeService
             case "shortcut-delete": DeleteShortcut(Text(message, "id")); return Library();
             case "shortcut-hide": HideShortcut(Text(message, "id"), Flag(message, "hide")); return Library();
             case "shortcut-presets": return ShortcutPresets();
+            case "shortcut-preset-settings": return SaveShortcutPresetSettings(message);
             case "shortcut-preset-save": return SaveShortcutPreset(message);
             case "shortcut-preset-delete": return ClearShortcutPreset(Text(message, "id"), false);
             case "shortcut-preset-reset": return ClearShortcutPreset(Text(message, "id"), true);
@@ -381,6 +382,7 @@ internal sealed partial class PracticeService
             case "typing-dictionary-remove": return DictionaryComponents(command, message);
             case "settings": return Settings(message);
             case "shortcut-start": return StartShortcut(message);
+            case "shortcut-review-start": return StartShortcutReview(message);
             case "shortcut-input-mode":
                 if (run == null) throw new InvalidOperationException("Сначала начните тренировку.");
                 run.SetInputMode(Text(message, "mode"), Number(message, "stepToken", run.StepToken));
@@ -395,7 +397,7 @@ internal sealed partial class PracticeService
                         profile.RightHandChord, ReadFingers(run.Skill.Fingers));
                 if (recorded != null)
                 {
-                    recorded.ReplayTracked = shortcutReplay != null;
+                    recorded.ReplayTracked = shortcutReplay != null || run.Review != null;
                     pendingShortcuts.Add(recorded);
                     SavePendingShortcuts();
                 }
@@ -731,7 +733,7 @@ internal sealed partial class PracticeService
             run.StepToken, run.InputMode, targetKeys = run.ShowGuide ? run.TargetKeys : "", inputKeys = run.ShowGuide ? run.InputKeys : "",
             acceptsNativeLayoutChord = run.AcceptsNativeLayoutChord, ownsSuper = run.OwnsSuper, run.CanVerifyNativeLayout,
             substituteKeys = run.ExamMode ? "" : run.SubstituteKeys, run.Paused, run.Seconds, run.WaitingForInput,
-            run.Preset, run.PresetTitle, run.HighlightMistakeKey,
+            run.Preset, run.PresetTitle, run.HighlightMistakeKey, shortcutReview = run.Review?.Progress(run.Solved),
             run.ExamMode, examStepErrors = run.Exam?.StepErrors ?? 0, examHintsUsed = run.Exam?.HintsUsed ?? 0,
             examHintLimit = ExamHintBudget.HintLimit, examAttemptsPerHint = ExamHintBudget.AttemptsPerHint,
             examHint = run.Exam?.Revealed == true, examFailed = run.Exam?.Failed == true,

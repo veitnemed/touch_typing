@@ -79,8 +79,11 @@ namespace TouchTypingStudio
     {
         public string Preset, Signature;
         public double Accuracy;
+        // All fixed-length results written before configurable lengths used 60 actions.
+        public int Length = 60;
         public int Seconds;
         public DateTime Date;
+        public bool ShouldSerializeLength() { return Length != 60; }
     }
 
     public class ShortcutAttempt

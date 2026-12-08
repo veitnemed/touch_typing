@@ -24,6 +24,7 @@ internal sealed class ShortcutRun
     private double started, activeMilliseconds;
     private double? activeSince;
     internal readonly List<ShortcutAttempt> Attempts = [];
+    internal readonly Dictionary<string, Skill> SeenSkills = new(StringComparer.Ordinal);
     internal readonly string Session = Guid.NewGuid().ToString("N");
     internal readonly int Limit;
     internal int Solved { get; private set; }
@@ -32,6 +33,7 @@ internal sealed class ShortcutRun
     internal string Preset { get; }
     internal string PresetTitle { get; }
     internal string PresetRecordSignature { get; }
+    internal ShortcutReviewPlan Review { get; }
     internal ExamHintBudget Exam { get; }
     internal bool Finished => Solved >= Limit || Exam?.Failed == true;
     internal bool ShowGuide => Exam == null || Exam.Revealed;
@@ -82,17 +84,21 @@ internal sealed class ShortcutRun
 
     internal ShortcutRun(Skill[] skills, int tier, bool auto, bool studyOnly, int limit,
         Func<IEnumerable<ShortcutAttempt>> history, Random random = null, Func<double> clock = null,
-        string preset = "", string presetTitle = "", bool examMode = false, string presetRecordSignature = null)
+        string preset = "", string presetTitle = "", bool examMode = false, string presetRecordSignature = null,
+        ShortcutReviewPlan review = null)
     {
-        if (skills.Length == 0) throw new ArgumentException("Выберите хотя бы одно упражнение.");
+        if (skills.Length == 0 && review == null) throw new ArgumentException("Выберите хотя бы одно упражнение.");
         this.random = random ?? Random.Shared;
         this.clock = clock ?? (() => Environment.TickCount64);
         this.history = history;
         Preset = preset;
         PresetTitle = presetTitle;
         PresetRecordSignature = presetRecordSignature;
+        Review = review;
         Exam = examMode ? new ExamHintBudget() : null;
-        if (Preset.Length == 0)
+        if (Review != null)
+            Limit = ShortcutReviewPlan.Length;
+        else if (Preset.Length == 0)
         {
             picker = new SkillPicker(this.random, skills, tier, auto, studyOnly);
             Limit = Math.Clamp(limit, 3, 60);
@@ -107,7 +113,8 @@ internal sealed class ShortcutRun
 
     private void Next(bool keepFeedback)
     {
-        Skill = presetRoute == null ? picker.Next(history()) : presetRoute[Solved];
+        Skill = Review?.Next(Solved, Attempts) ?? (presetRoute == null ? picker.Next(history()) : presetRoute[Solved]);
+        SeenSkills.TryAdd(Skill.Id, Skill);
         int sceneVariant = ReferenceEquals(random, Random.Shared) && !ExamMode
             ? PracticeSetRotation.Next("shortcut-scene/" + Skill.Action, PracticeScene.VariantCount, random)
             : 0;
@@ -341,9 +348,12 @@ internal sealed class ShortcutRun
     {
         var exact = Attempts.Where(attempt => !attempt.IsSubstitute).ToArray();
         var substitute = Attempts.Where(attempt => attempt.IsSubstitute).ToArray();
+        var mistakes = ExamMode ? [] : ShortcutReviewPlan.Analyze(exact, SeenSkills);
         return new
         {
-            Solved, Limit, Finished, Seconds, Preset, PresetTitle,
+            Session, Solved, Limit, Finished, Seconds, Preset, PresetTitle,
+            shortcutReview = Review?.Progress(Solved), reviewAvailable = Review == null && ShortcutReviewPlan.CanPractice(mistakes),
+            shortcutMistakes = mistakes.Take(8).Select(item => new { item.Skill.Keys, item.Skill.Title, item.Attempts, item.Errors }),
             ExamMode, examPassed = ExamMode && Solved >= Limit, examFailed = Exam?.Failed == true,
             examHintsUsed = Exam?.HintsUsed ?? 0,
             score = ShortcutScore.From(Attempts),

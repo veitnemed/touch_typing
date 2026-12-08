@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -17,6 +18,7 @@ namespace TouchTypingStudio
         private ShortcutPresetDraft shortcutPresetDraft;
         private Action cancelShortcutPresetCapture;
         private string lastShortcutPreset = "";
+        private int lastShortcutPresetLength;
         private string shortcutPresetFocus = "";
         private bool CreatingShortcutForPreset
         {
@@ -49,6 +51,22 @@ namespace TouchTypingStudio
                 Title = preset.S("title");
                 Items = preset.Items("items").Select(item => new ShortcutPresetItem(item.S("id"), item.I("weight", 1))).ToList();
             }
+        }
+
+        private sealed class ShortcutPresetChoice
+        {
+            public string Group { get; private set; }
+            public string Caption { get; private set; }
+            public readonly string Id;
+
+            public ShortcutPresetChoice(Data skill, string keys)
+            {
+                Id = skill.S("id");
+                Group = skill.S("group", "Другие сочетания");
+                Caption = skill.S("title") + (keys.Length > 0 ? "  ·  " + keys : "");
+            }
+
+            public override string ToString() { return Caption; }
         }
 
         private FrameworkElement BuildShortcutPresets()
@@ -211,8 +229,8 @@ namespace TouchTypingStudio
             var list = Stack();
             var listCard = Stack();
             var count = ReferenceLabel("", 16, ReferenceText, true);
+            count.Margin = new Thickness(0, 0, 0, 9);
             listCard.Children.Add(count);
-            listCard.Children.Add(LibraryNote("Частота 2–5 увеличивает долю команды в тренировке из 60 заданий."));
             var listView = Scroll(list);
             listView.MaxHeight = 300;
             listView.Focusable = false;
@@ -226,11 +244,12 @@ namespace TouchTypingStudio
             var search = LibraryInput("Найти сочетание по действию или клавишам", 120);
             AutomationProperties.SetAutomationId(search, "ShortcutPresetSearch");
             tools.Children.Add(LibraryField("Найти сочетание", search));
-            var available = Select("Подходящие сочетания", new Option[0], "", double.NaN);
-            ApplyShortcutPickerStyle(available);
-            available.HorizontalAlignment = HorizontalAlignment.Stretch;
+            var available = ShortcutPresetChoices();
+            AutomationProperties.SetName(available, "Доступные сочетания по группам");
             AutomationProperties.SetAutomationId(available, "ShortcutPresetAvailable");
-            tools.Children.Add(LibraryField("Подходящие сочетания", available));
+            var noMatches = LibraryNote("Совпадений нет");
+            tools.Children.Add(LibraryField("Доступные сочетания", available));
+            tools.Children.Add(noMatches);
             var add = PlumButton("Добавить в набор", delegate { });
             AutomationProperties.SetAutomationId(add, "ShortcutPresetAddItem");
             var create = PlumButton("Создать сочетание", delegate { OpenShortcutEditor(""); });
@@ -239,7 +258,8 @@ namespace TouchTypingStudio
             {
                 var items = draft.Items.Select(item => new { id = item.Id, weight = item.Weight }).ToArray();
                 var recorded = draft.Recorded.Select(item => new { id = item.Key, keys = item.Value }).ToArray();
-                SaveShortcutPreset("shortcut-preset-save", "id", presetId, "title", draft.Title.Trim(), "items", items, "recorded", recorded);
+                SaveShortcutPreset("shortcut-preset-save", "id", presetId, "title", draft.Title.Trim(), "items", items,
+                    "recorded", recorded, "frequencyLevels", 3);
             }, true);
             AutomationProperties.SetAutomationId(save, "ShortcutPresetSave");
             var addActions = new WrapPanel { Margin = new Thickness(0, 8, 0, 10) };
@@ -278,23 +298,22 @@ namespace TouchTypingStudio
             }, out record));
             Action filter = delegate
             {
-                string previous = Get(available), query = ShortcutSearchText(search.Text);
+                var previousChoice = available.SelectedItem as ShortcutPresetChoice;
+                string previous = previousChoice == null ? "" : previousChoice.Id;
+                string query = ShortcutSearchText(search.Text);
                 var selected = new HashSet<string>(draft.Items.Select(item => item.Id), StringComparer.Ordinal);
                 var matches = skills.Values.Where(skill => !skill.B("hidden") && !selected.Contains(skill.S("id")))
                     .Where(skill => new[] { skill.S("title"), skill.S("group"), skill.S("keys"), DisplayLabGesture(skill.S("keys")) }
                         .Any(candidate => ShortcutSearchText(candidate).Contains(query)))
-                    .Select(skill => new Option(skill.S("id"), skill.S("title") + "  ·  " + DisplayLabGesture(skill.S("keys"))))
+                    .Select(skill => new ShortcutPresetChoice(skill, DisplayLabGesture(skill.S("keys"))))
                     .ToArray();
-                available.ItemsSource = matches;
-                available.SelectedIndex = Pick(matches, previous);
-                if (matches.Length == 0)
-                {
-                    available.ItemsSource = new[] { new Option("", "Совпадений нет") };
-                    available.SelectedIndex = 0;
-                }
-                available.IsEnabled = matches.Length > 0;
+                var grouped = new ListCollectionView(matches);
+                grouped.GroupDescriptions.Add(new PropertyGroupDescription("Group"));
+                available.ItemsSource = grouped;
+                available.SelectedItem = matches.FirstOrDefault(choice => choice.Id == previous) ?? matches.FirstOrDefault();
+                available.Visibility = matches.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                noMatches.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 record.IsEnabled = create.IsEnabled = draft.Items.Count < ShortcutPresetCapacity;
-                add.IsEnabled = matches.Length > 0 && create.IsEnabled;
                 add.ToolTip = create.ToolTip = record.ToolTip = create.IsEnabled ? null : "В наборе помещается до 60 сочетаний";
             };
             redraw = delegate
@@ -323,11 +342,15 @@ namespace TouchTypingStudio
                 }
                 filter();
             };
+            available.SelectionChanged += delegate
+            {
+                add.IsEnabled = available.SelectedItem != null && draft.Items.Count < ShortcutPresetCapacity;
+            };
             add.Click += delegate
             {
-                string id = Get(available);
-                if (id.Length == 0 || draft.Items.Count >= ShortcutPresetCapacity || draft.Items.Any(item => item.Id == id)) return;
-                draft.Items.Add(new ShortcutPresetItem(id, 1));
+                var choice = available.SelectedItem as ShortcutPresetChoice;
+                if (choice == null || draft.Items.Count >= ShortcutPresetCapacity || draft.Items.Any(item => item.Id == choice.Id)) return;
+                draft.Items.Add(new ShortcutPresetItem(choice.Id, 1));
                 redraw();
             };
             name.TextChanged += delegate
@@ -351,6 +374,29 @@ namespace TouchTypingStudio
             columns.Children.Add(right);
             root.Children.Add(columns);
             return root;
+        }
+
+        private static ListBox ShortcutPresetChoices()
+        {
+            var list = new ListBox
+            {
+                MaxHeight = 208,
+                Background = SystemParameters.HighContrast ? SystemColors.WindowBrush : ShortcutPresetFill,
+                BorderBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : PlumEdge,
+                ItemContainerStyle = LiveChoiceStyle(typeof(ListBoxItem), shortcut: true)
+            };
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+            var heading = new FrameworkElementFactory(typeof(TextBlock));
+            heading.SetBinding(TextBlock.TextProperty, new Binding("Name"));
+            heading.SetValue(TextBlock.ForegroundProperty, SystemParameters.HighContrast ? SystemColors.WindowTextBrush : PlumAccent);
+            heading.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+            heading.SetValue(FrameworkElement.MarginProperty, new Thickness(9, 8, 9, 2));
+            list.GroupStyle.Add(new GroupStyle { HeaderTemplate = new DataTemplate { VisualTree = heading } });
+            var caption = new FrameworkElementFactory(typeof(TextBlock));
+            caption.SetBinding(TextBlock.TextProperty, new Binding("Caption"));
+            caption.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+            list.ItemTemplate = new DataTemplate { VisualTree = caption };
+            return list;
         }
 
         private string AddShortcutPresetRecording(ShortcutPresetDraft draft, IEnumerable<Data> skills, string gesture)
@@ -469,7 +515,12 @@ namespace TouchTypingStudio
         {
             string title = skill.S("title", item.Id);
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
-            var delete = PlumButton("Удалить", remove);
+            var delete = PlumButton("×", remove);
+            delete.Width = 28;
+            delete.MinHeight = 28;
+            delete.FontSize = 17;
+            delete.Padding = new Thickness(0);
+            delete.ToolTip = "Убрать из набора";
             AutomationProperties.SetName(delete, "Убрать «" + title + "» из набора");
             AutomationProperties.SetAutomationId(delete, "ShortcutPresetRemove-" + item.Id);
             delete.VerticalAlignment = VerticalAlignment.Center;
@@ -492,43 +543,66 @@ namespace TouchTypingStudio
 
         private static FrameworkElement ShortcutPresetFrequency(ShortcutPresetItem item, string title)
         {
-            var stepper = new UniformGrid { Rows = 1, Columns = 3, Width = 90, Margin = new Thickness(0, 0, 8, 0) };
-            var value = ReferenceLabel("", 14, ReferenceText, true);
-            value.TextAlignment = TextAlignment.Center;
-            value.VerticalAlignment = VerticalAlignment.Center;
-            value.ToolTip = "Частота для «" + title + "»";
-            AutomationProperties.SetAutomationId(value, "ShortcutPresetWeight-" + item.Id);
-
-            var decrease = PlumButton("−", null);
-            var increase = PlumButton("+", null);
-            foreach (var button in new[] { decrease, increase })
+            var horizontal = new FrameworkElementFactory(typeof(UniformGrid));
+            horizontal.SetValue(UniformGrid.RowsProperty, 1);
+            horizontal.SetValue(UniformGrid.ColumnsProperty, 3);
+            var choices = new ListBox
             {
-                button.MinHeight = 32;
-                button.Padding = new Thickness(0);
-                button.Margin = new Thickness(0);
-                button.FontSize = 17;
-            }
-            AutomationProperties.SetName(decrease, "Уменьшить частоту для «" + title + "»");
-            AutomationProperties.SetName(increase, "Увеличить частоту для «" + title + "»");
-            AutomationProperties.SetAutomationId(decrease, "ShortcutPresetDecrease-" + item.Id);
-            AutomationProperties.SetAutomationId(increase, "ShortcutPresetIncrease-" + item.Id);
-            stepper.Children.Add(decrease);
-            stepper.Children.Add(value);
-            stepper.Children.Add(increase);
-
-            Action update = delegate
-            {
-                value.Text = item.Weight.ToString();
-                decrease.IsEnabled = item.Weight > 1;
-                increase.IsEnabled = item.Weight < 5;
+                Width = 90, Height = 28, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Padding = new Thickness(0), ItemsPanel = new ItemsPanelTemplate(horizontal), ItemContainerStyle = ShortcutFrequencyStyle()
             };
-            decrease.Click += delegate { item.Weight--; update(); };
-            increase.Click += delegate { item.Weight++; update(); };
-            update();
-
-            var field = ArcadeCardPanel(stepper, new Thickness(1), 8, ShortcutPresetFill, PlumEdge);
+            ScrollViewer.SetHorizontalScrollBarVisibility(choices, ScrollBarVisibility.Disabled);
+            ScrollViewer.SetVerticalScrollBarVisibility(choices, ScrollBarVisibility.Disabled);
+            AutomationProperties.SetName(choices, "Частота для «" + title + "»");
+            AutomationProperties.SetAutomationId(choices, "ShortcutPresetWeight-" + item.Id);
+            var captions = new[] { "Редко", "Часто", "Очень часто" };
+            for (int position = 0; position < captions.Length; position++)
+            {
+                string weight = (position + 1).ToString();
+                var segment = new ListBoxItem { Content = weight, ToolTip = captions[position] };
+                AutomationProperties.SetHelpText(segment, captions[position]);
+                AutomationProperties.SetAutomationId(segment, "ShortcutPresetFrequency-" + item.Id + "-" + weight);
+                choices.Items.Add(segment);
+            }
+            choices.SelectedIndex = Math.Max(0, Math.Min(captions.Length - 1, item.Weight - 1));
+            choices.SelectionChanged += delegate
+            {
+                if (choices.SelectedIndex >= 0) item.Weight = choices.SelectedIndex + 1;
+            };
+            var field = ArcadeCardPanel(choices, new Thickness(1), 7, ShortcutPresetFill, PlumEdge);
             field.VerticalAlignment = VerticalAlignment.Center;
+            field.Margin = new Thickness(0, 0, 4, 0);
             return field;
+        }
+
+        private static Style ShortcutFrequencyStyle()
+        {
+            var frame = new FrameworkElementFactory(typeof(Border), "FrequencyCell");
+            frame.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(ContentPresenter.ContentSourceProperty, "Content");
+            content.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            frame.AppendChild(content);
+            var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = frame };
+            var selected = new Trigger { Property = Selector.IsSelectedProperty, Value = true };
+            selected.Setters.Add(new Setter(Border.BackgroundProperty,
+                SystemParameters.HighContrast ? SystemColors.HighlightBrush : PlumAction, "FrequencyCell"));
+            selected.Setters.Add(new Setter(Control.ForegroundProperty,
+                SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : PlumActionInk));
+            template.Triggers.Add(selected);
+            var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty,
+                SystemParameters.HighContrast ? SystemColors.WindowTextBrush : PlumAccent, "FrequencyCell"));
+            template.Triggers.Add(focus);
+            var style = new Style(typeof(ListBoxItem));
+            style.Setters.Add(new Setter(Control.TemplateProperty, template));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, ReferenceText));
+            style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+            return style;
         }
 
         private void SaveShortcutPreset(string command, params object[] fields)
@@ -545,12 +619,13 @@ namespace TouchTypingStudio
             ShowPage(HotkeysPage);
         }
 
-        private void StartShortcutPreset(string id)
+        private void StartShortcutPreset(string id, int previousLength = 0)
         {
             if ((active && practicePause == null) || !EnsureMenuEngine()) return;
-            var answer = Request("shortcut-start", "preset", id, "fixedLength", true);
+            var answer = Request("shortcut-start", "preset", id, "fixedLength", true, "limit", previousLength);
             if (!answer.Exists) return;
             lastShortcutPreset = id;
+            lastShortcutPresetLength = answer.I("limit");
             page = HotkeysPage;
             practiceCatalog = HotkeysPage;
             StartSession(answer);

@@ -11,6 +11,20 @@ from test_shortcut_catalog_native import ShortcutCatalogWindow, button_named
 
 
 class PresetsWindow(ShortcutCatalogWindow):
+    def set_series_length(self, current, target):
+        self.navigation_menu.popup()
+        yield from self.activate_button(self.utility_actions["settings"])
+        assert self.mode == "settings"
+        picker = self.shortcut_length_picker
+        lengths = [int(picker.get_model().get_string(i)) for i in range(picker.get_model().get_n_items())]
+        assert lengths == list(range(50, 201, 10))
+        assert lengths[picker.get_selected()] == current
+        picker.set_selected(lengths.index(target))
+        assert self.call("shortcut-presets")["sessionLength"] == target
+        yield from self.landmark(f"settings-series-{target}")
+        yield from self.activate_button(button_named(self.page, "‹ Назад"))
+        assert self.mode == "shortcut-presets"
+
     def exercise(self):
         self.focus_window()
         updated_theme = not newer("2.8.0", package_version())
@@ -21,6 +35,8 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert all(start.get_label() == "Начать" and edit.get_label() == "⚙"
                    for start, edit in self.preset_cards.values())
         assert editing.get_parent().has_css_class("shortcut-set-card")
+        catalog = self.call("shortcut-presets")
+        configurable_length = "sessionLength" in catalog
         if updated_theme:
             assert button_named(self.page, "Экзамен", Gtk.CheckButton) is None
             icons = {name: start.get_parent().get_first_child().get_first_child().get_center_widget()
@@ -30,6 +46,18 @@ class PresetsWindow(ShortcutCatalogWindow):
             icon_colors = {icon.get_style_context().get_color().to_string() for icon in icons.values()}
             assert len(icon_colors) == 1, icon_colors
         yield from self.landmark("01-shortcut-presets")
+        if configurable_length:
+            assert catalog["sessionLength"] == 100
+            yield from self.activate_button(self.preset_cards["editing"][0])
+            assert self.state["limit"] == 100
+            yield from self.chord("Esc")
+            yield from self.chord("Esc")
+            yield from self.set_series_length(100, 200)
+            yield from self.activate_button(self.preset_cards["editing"][0])
+            assert self.state["limit"] == 200
+            yield from self.chord("Esc")
+            yield from self.chord("Esc")
+            yield from self.set_series_length(200, 50)
         yield from self.activate_button(self.preset_cards["editing"][1])
         assert self.preset_items == {"edit-copy": 1, "edit-paste": 1, "edit-cut": 1, "edit-undo": 1}
         cut = self.preset_members.get_first_child().get_next_sibling()
@@ -46,13 +74,26 @@ class PresetsWindow(ShortcutCatalogWindow):
             for label in ("Сохранить набор", "Записать с клавиатуры"):
                 ink = button_named(self.page, label).get_style_context().get_color()
                 assert ink.red > ink.green, ink.to_string()
-        frequency.set_value(5)
+        max_frequency = 3 if configurable_length else 5
+        if configurable_length:
+            assert frequency.get_adjustment().get_upper() == 3
+            assert frequency.get_tooltip_text() == "1 · Редко"
+            yield from self.chord("Up")
+            assert frequency.get_tooltip_text() == "2 · Часто"
+            yield from self.chord("Up")
+            yield from self.chord("Up")
+            assert frequency.get_value() == 3 and frequency.get_tooltip_text() == "3 · Очень часто"
+            remove = cut.get_last_child()
+            assert remove.get_width() <= 30 and remove.get_height() <= 30
+        frequency.set_value(max_frequency)
         yield from self.activate_button(cut.get_last_child())
-        assert self.preset_items == {"edit-copy": 1, "edit-paste": 5, "edit-undo": 1}
+        assert self.preset_items == {"edit-copy": 1, "edit-paste": max_frequency, "edit-undo": 1}
         yield from self.landmark("02-edit-shortcut-preset")
+        if configurable_length:
+            assert self.preset_members.get_first_child().get_last_child().get_width() <= 30
         yield from self.activate_button(self.preset_save)
         assert self.mode == "shortcut-presets"
-        expected_length = 60
+        expected_length = 50 if configurable_length else 60
         yield from self.activate_button(self.preset_cards["editing"][0])
         assert self.state["limit"] == expected_length and not self.state["examMode"]
         seen = Counter()
@@ -62,7 +103,7 @@ class PresetsWindow(ShortcutCatalogWindow):
             keys = "+".join(key["key"] for key in self.state["guide"]["steps"][self.state["step"]])
             yield from self.chord(keys)
         assert self.result_kind == "shortcuts"
-        assert set(seen) == {"edit-copy", "edit-paste", "edit-undo"} and sum(seen.values()) == 60, seen
+        assert set(seen) == {"edit-copy", "edit-paste", "edit-undo"} and sum(seen.values()) == expected_length, seen
         assert seen["edit-paste"] > max(seen["edit-copy"], seen["edit-undo"]) > 0, seen
         assert abs(seen["edit-copy"] - seen["edit-undo"]) <= 1, seen
         assert button_named(self.page, "К наборам")
@@ -77,19 +118,29 @@ class PresetsWindow(ShortcutCatalogWindow):
         assert record["accuracy"] == 100 and record["seconds"] >= 0, record
         yield from self.landmark("03-shortcut-record")
         yield from self.activate_button(self.preset_cards["editing"][1])
-        assert self.preset_items["edit-paste"] == 5 and "edit-cut" not in self.preset_items
+        assert self.preset_items["edit-paste"] == max_frequency and "edit-cut" not in self.preset_items
         yield from self.activate_button(button_named(self.page, "Сбросить"))
         self.confirm()
         yield from self.activate_button(self.preset_cards["editing"][1])
         assert self.preset_items["edit-paste"] == 1 and "edit-cut" in self.preset_items
         yield from self.chord("Esc")
         yield from self.activate_button(button_named(self.page, "＋ Новый набор"))
+        if configurable_length:
+            assert self.preset_members.get_first_child() is None
+            headings = self.choice_headings()
+            assert headings[:3] == ["Редактирование", "VS Code", "Вкладки"], headings
+            assert "Терминал" in headings
+            yield from self.landmark("04-empty-grouped-editor")
         self.preset_title.set_text("Навигация и правки")
-        for query, wanted in (("Ctrl+Z", "edit-undo"), ("Ctrl+Alt+B", "code-sidebar")):
+        for query, wanted, group in (("Ctrl+Z", "edit-undo", "Редактирование"), ("Ctrl+Alt+B", "code-sidebar", "VS Code")):
             self.preset_search.set_text(query)
             for _ in range(12):
                 yield
-            yield from self.activate_button(self.preset_choices.get_first_child().get_last_child())
+            first = self.preset_choices.get_first_child()
+            if configurable_length:
+                assert self.choice_headings() == [group]
+                first = first.get_next_sibling()
+            yield from self.activate_button(first.get_last_child())
             assert wanted in self.preset_items
         yield from self.activate_button(button_named(self.page, "Записать с клавиатуры"))
         yield from self.chord("RCtrl+F8")
@@ -140,7 +191,16 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.chord("Esc")
         assert self.mode == "shortcut-presets"
         assert not self.window.has_css_class("reference-light")
-        print("PASS 60 hotkeys, record, weighted drill, keyboard capture, pause return, reset and deletion", flush=True)
+        print("PASS hotkey series, record, weighted drill, keyboard capture, pause return, reset and deletion", flush=True)
+
+    def choice_headings(self):
+        headings = []
+        child = self.preset_choices.get_first_child()
+        while child:
+            if child.has_css_class("preset-choice-heading"):
+                headings.append(child.get_label())
+            child = child.get_next_sibling()
+        return headings
 
     def confirm(self):
         dialog = next(window for window in Gtk.Window.list_toplevels()

@@ -1690,7 +1690,7 @@ internal static partial class LiveUiSmoke
         Check(Visible("ShortcutGroup") && Visible("ShortcutAdd"), "exercise result returns to Hotkeys");
     }
 
-    private static void CheckShortcutPresets(bool hasFocusRouting, bool compactPresetControls)
+    private static void CheckShortcutPresets(bool hasFocusRouting, bool compactPresetControls, bool configurablePresets)
     {
         Chord("Alt+6");
         Until(delegate { return Visible("ShortcutPresetStart-editing") && Visible("ShortcutPresetNew"); },
@@ -1707,7 +1707,7 @@ internal static partial class LiveUiSmoke
             RevealTypingCatalogItem("ShortcutPresetStart-editing");
         }
         bool fixedLength = Exists("ShortcutPresetRecord-practice-editing");
-        int sessionLength = fixedLength ? 60 : 16;
+        int sessionLength = configurablePresets ? 100 : fixedLength ? 60 : 16;
         string lessonTotal = "/" + sessionLength;
         if (fixedLength)
         {
@@ -1750,7 +1750,7 @@ internal static partial class LiveUiSmoke
         {
             Until(delegate { return Visible("ShortcutTape"); }, "preset launches directly");
             Check(Name("ShortcutCount").EndsWith(lessonTotal), "lesson total matches the preset length");
-            string chord = Name("ShortcutTape").Trim().Replace("Пр. Ctrl", "RCtrl").Replace("Л. Ctrl", "LCtrl").Replace(" ", "");
+            string chord = CurrentOrdinaryShortcut();
             Check(new[] { "RCtrl+C", "RCtrl+V", "RCtrl+X", "RCtrl+Z" }.Contains(chord), "editing preset exposes a physical command, got " + chord);
             int count;
             tasks.TryGetValue(chord, out count);
@@ -1765,6 +1765,7 @@ internal static partial class LiveUiSmoke
         Invoke("ShortcutRepeat");
         Until(delegate { return Visible("ShortcutTape") && !Visible("ShortcutChoose"); }, "result repeats the same preset");
         Check(Name("ShortcutCount").EndsWith(lessonTotal), "repeat starts the same preset length");
+        string missedChord = CurrentOrdinaryShortcut();
         if (fixedLength)
         {
             if (!Visible("ShortcutKeyboard")) Invoke("ShortcutToggleKeyboard");
@@ -1779,6 +1780,7 @@ internal static partial class LiveUiSmoke
             Invoke("ShortcutToggleMistakes");
         }
         Key("F10");
+        if (configurablePresets) CheckShortcutMistakeReview(missedChord);
         Invoke("ShortcutChoose");
         Until(delegate { return Visible("ShortcutPresetNew"); }, "result returns to preset cards");
         if (fixedLength)
@@ -1794,7 +1796,20 @@ internal static partial class LiveUiSmoke
         Invoke("ShortcutPresetAddItem");
         search.SetValue("Вставить из буфера");
         Invoke("ShortcutPresetAddItem");
-        if (compactPresetControls)
+        if (configurablePresets)
+        {
+            Check(PresetFrequency("edit-copy") == 1, "a new member defaults to the lowest frequency");
+            var weights = Enumerable.Range(1, 3).Select(value => Find("ShortcutPresetFrequency-edit-copy-" + value).Current).ToArray();
+            Check(Math.Abs(weights[1].BoundingRectangle.Width - weights[0].BoundingRectangle.Width) <= 2 &&
+                weights.Select(weight => weight.HelpText).SequenceEqual(new[] { "Редко", "Часто", "Очень часто" }),
+                "three even frequency segments expose their meaning to screen readers");
+            search.SetValue("Редактирование");
+            var available = Find("ShortcutPresetAvailable");
+            Check(available.Current.ControlType == ControlType.List && available.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.NameProperty, "Редактирование")) != null,
+                "commands are grouped under visible headings that can also be searched");
+        }
+        else if (compactPresetControls)
         {
             var lower = Find("ShortcutPresetDecrease-edit-copy").Current;
             var higher = Find("ShortcutPresetIncrease-edit-copy").Current;
@@ -1828,10 +1843,12 @@ internal static partial class LiveUiSmoke
         Invoke("ShortcutPresets");
         Check(Exists(personalId), "personal preset remains available");
         string presetId = personalId.Substring("ShortcutPresetEdit-".Length);
+        if (configurablePresets) SetShortcutPresetLength(100, 70);
         if (!fixedLength) Check(Name("ShortcutPresetTotal-" + presetId).Contains("6 заданий"), "frequency 3 adds two repeats");
         Invoke("ShortcutPresetStart-" + presetId);
         Until(delegate { return Name("ShortcutInstruction") == "Скопировать выделение"; }, "custom preset launches its saved command");
-        Check(Name("ShortcutCount").EndsWith(fixedLength ? "/60" : "/6"), "a single-command custom preset still receives a full session");
+        Check(Name("ShortcutCount").EndsWith(configurablePresets ? "/70" : fixedLength ? "/60" : "/6"),
+            "a single-command custom preset receives the configured length");
         Key("F10");
         Invoke("ShortcutChoose");
         Invoke(personalId);
@@ -1850,7 +1867,8 @@ internal static partial class LiveUiSmoke
         Until(delegate { return fixedLength ? Exists("ShortcutPresetStart-" + presetId) :
             Name("ShortcutPresetTotal-" + presetId).Contains("10 заданий"); }, "new command is saved with the original member");
         Invoke("ShortcutPresetStart-" + presetId);
-        for (int completed = 0; completed < (fixedLength ? 60 : 10) && Name("ShortcutInstruction") != "Действие из набора QA"; completed++)
+        for (int completed = 0; completed < (configurablePresets ? 70 : fixedLength ? 60 : 10) &&
+            Name("ShortcutInstruction") != "Действие из набора QA"; completed++)
         {
             Chord("RCtrl+C");
             int current = completed + 1;
@@ -1862,10 +1880,59 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("ShortcutChoose") || Name("ShortcutCount") != position; }, "physical input solves the new command");
         if (!Visible("ShortcutChoose")) Key("F10");
         Invoke("ShortcutChoose");
-        if (fixedLength) CheckShortcutPresetRecorder(personalId);
+        if (fixedLength) CheckShortcutPresetRecorder(personalId, configurablePresets);
+        if (configurablePresets) SetShortcutPresetLength(70, 100);
     }
 
-    private static void CheckShortcutPresetRecorder(string personalId)
+    private static string CurrentOrdinaryShortcut()
+    {
+        return Name("ShortcutTape").Trim().Replace("Пр. Ctrl", "RCtrl").Replace("Л. Ctrl", "LCtrl").Replace(" ", "");
+    }
+
+    private static void SetShortcutPresetLength(int initial, int length)
+    {
+        const string picker = "StudioShortcutPresetLength";
+        Invoke("ReferenceNav-settings");
+        RevealTypingCatalogItem(picker);
+        Check(SelectionName(picker) == initial + " заданий", "global preset setup keeps the previously chosen length");
+        Select(picker, (length - 50) / 10);
+        Check(SelectionName(picker) == length + " заданий", "global preset setup accepts the selected ten-step length");
+        Chord("Alt+6");
+        Until(delegate { return Visible("ShortcutPresetNew"); }, "return to presets after configuring the length");
+    }
+
+    private static void CheckShortcutMistakeReview(string missedChord)
+    {
+        Until(delegate { return Exists("ShortcutMistakeSummary") && Exists("ShortcutStartReview"); },
+            "a missed shortcut appears in the result and offers a review");
+        Invoke("ShortcutStartReview");
+        Until(delegate { return Visible("ShortcutReviewStage") && Name("ShortcutCount") == "0/40"; },
+            "the separate three-stage review starts at zero");
+        CaptureReferenceFrame("ordinary-wpf-shortcut-review");
+        Chord(missedChord);
+        Until(delegate { return Name("ShortcutCount") == "1/40"; }, "the missed gesture is accepted in the review");
+        Key("Esc");
+        Until(delegate { return Visible("PracticePauseRestart"); }, "review can be paused normally");
+        Invoke("PracticePauseRestart");
+        Until(delegate { return !Visible("PracticePauseTitle") && Name("ShortcutCount") == "0/40"; },
+            "restart repeats the original review from the beginning");
+        for (int index = 0; index < 40; index++)
+        {
+            if (index == 0 || index == 14 || index == 27)
+            {
+                int stage = index == 0 ? 1 : index == 14 ? 2 : 3;
+                Check(Name("ShortcutReviewStage").Contains("Этап " + stage + " из 3") &&
+                    Name("ShortcutReviewStage").Contains(stage == 1 ? "0/14" : "0/13"), "review shows the boundary of stage " + stage);
+            }
+            Chord(missedChord);
+            if (index < 39)
+                Until(delegate { return Name("ShortcutCount").StartsWith((index + 1) + "/40"); }, "a review gesture advances once");
+        }
+        Until(delegate { return Visible("ShortcutChoose"); }, "forty review tasks lead to completion");
+        Check(!Exists("ShortcutStartReview"), "review results do not offer a nested review");
+    }
+
+    private static void CheckShortcutPresetRecorder(string personalId, bool configurablePresets)
     {
         Invoke(personalId);
         Invoke("ShortcutPresetRecordKeys");
@@ -1882,7 +1949,8 @@ internal static partial class LiveUiSmoke
         Key("Esc");
         Check(!Visible("ShortcutPresetCapture") && Exists("ShortcutPresetWeight-recorded/2"),
             "Escape ends recording without discarding the draft");
-        ChangePresetFrequency("recorded/1", 4);
+        int requestedFrequency = configurablePresets ? 2 : 4;
+        ChangePresetFrequency("recorded/1", requestedFrequency);
         Invoke("ShortcutPresetSave");
         Until(delegate { return Exists(personalId); }, "saving the recorded commands returns to the same preset");
         Invoke(personalId);
@@ -1893,7 +1961,7 @@ internal static partial class LiveUiSmoke
             "both recorded combinations survive reopening the saved preset");
         var recorded = saved.Single(button => button.Current.Name == "Убрать «RCtrl+U» из набора");
         string id = recorded.Current.AutomationId.Substring("ShortcutPresetRemove-".Length);
-        Check(PresetFrequency(id) == 4, "recorded commands retain their chosen frequency");
+        Check(PresetFrequency(id) == requestedFrequency, "recorded commands retain their chosen frequency");
         Invoke("ShortcutPresets");
     }
 
@@ -1906,6 +1974,13 @@ internal static partial class LiveUiSmoke
 
     private static void ChangePresetFrequency(string id, int target)
     {
+        string segment = "ShortcutPresetFrequency-" + id + "-" + target;
+        if (Exists(segment))
+        {
+            ((SelectionItemPattern)Find(segment).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+            Until(delegate { return PresetFrequency(id) == target; }, "frequency segment is selected");
+            return;
+        }
         if (!Exists("ShortcutPresetIncrease-" + id))
         {
             Select("ShortcutPresetWeight-" + id, target - 1);
@@ -2148,6 +2223,7 @@ internal static partial class LiveUiSmoke
             hasCuratedPractice = applicationVersion.CompareTo(new Version(2, 7, 5)) >= 0;
             hasSharedWorkoutPaint = applicationVersion.CompareTo(new Version(2, 7, 8)) >= 0;
             bool updatedPractice = applicationVersion.CompareTo(new Version(2, 8, 0)) >= 0;
+            bool configurablePresets = applicationVersion.CompareTo(new Version(2, 8, 1)) >= 0;
             bool hasTrainingHistory = applicationVersion.CompareTo(new Version(2, 0, 1)) >= 0 && !hasLockedShell;
             bool hasFocusRouting = applicationVersion.CompareTo(new Version(2, 6, 1)) >= 0;
             hasTrueType = applicationVersion.CompareTo(new Version(2, 6, 3)) >= 0;
@@ -2253,7 +2329,7 @@ internal static partial class LiveUiSmoke
             CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice);
             if (hasTrainingHistory) CheckExamHistoryReplay(hasTypingThemes);
             CheckRecordedLoop();
-            CheckShortcutPresets(hasFocusRouting, updatedPractice);
+            CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);
             if (hasTrainingHistory) CheckShortcutHistoryReplay();
             CheckHotkeyCatalog(updatedPractice);
             CheckOrdinaryHotkeyClose();

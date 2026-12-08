@@ -80,7 +80,7 @@ namespace TouchTypingStudio
         private string typingCatalogSection;
         private string typingCourseLanguage;
         private string typingAttemptLanguage;
-        private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady, typingExamCriteria;
+        private TextBlock typingCounter, typingLayoutCue, typingRecoveryReady, typingExamCriteria, shortcutReviewStage;
         private bool typingSuppressText;
         private sealed class TypingRow
         {
@@ -348,10 +348,11 @@ namespace TouchTypingStudio
             try
             {
                 bool typingStart = command == "typing-start" || command == "typing-continue" || command == "typing-review-start";
+                bool shortcutStart = command == "shortcut-start" || command == "shortcut-review-start";
                 if (typingStart) fields = fields.Concat(new object[] { "pauseOnError", true }).ToArray();
-                if (command == "inspect" || command == "shortcut-start" || command == "lab-start" || typingStart)
+                if (command == "inspect" || shortcutStart || command == "lab-start" || typingStart)
                     fields = fields.Concat(new object[] { "physicalHands", true }).ToArray();
-                if (command == "configure" || command == "inspect" || command == "shortcut-start" || command == "lab-start" ||
+                if (command == "configure" || command == "inspect" || shortcutStart || command == "lab-start" ||
                     command == "lab-native-layout" || typingStart || ((command == "typing-physical" || command == "lab-key") &&
                         Array.IndexOf(fields, "RAlt") >= 0))
                 {
@@ -841,6 +842,13 @@ namespace TouchTypingStudio
             StartSession(response);
         }
 
+        private void StartShortcutReview(string session = "")
+        {
+            if ((active && practicePause == null) || !EnsureMenuEngine()) return;
+            var response = Request("shortcut-review-start", "session", session);
+            if (response.Exists) StartSession(response);
+        }
+
         private void StartSession(Data data)
         {
             bool typing = page == TypingPage;
@@ -984,6 +992,14 @@ namespace TouchTypingStudio
             if (page == TypingPage) AutomationProperties.SetAutomationId(lessonProgress, "TypingSessionBar");
             details.Children.Add(lessonProgress);
             topRows.Children.Add(details);
+            shortcutReviewStage = null;
+            if (!typing && data.D("shortcutReview").Exists)
+            {
+                shortcutReviewStage = ReferenceLabel("", 14, PlumAccent, true);
+                shortcutReviewStage.Margin = new Thickness(0, 3, 0, 5);
+                AutomationProperties.SetAutomationId(shortcutReviewStage, "ShortcutReviewStage");
+                topRows.Children.Add(shortcutReviewStage);
+            }
             typingExamCriteria = null;
             if (data.B("examTimed"))
             {
@@ -1402,6 +1418,7 @@ namespace TouchTypingStudio
         {
             var skill = state.D("skill");
             titleLabel.Text = skill.S("title", HotkeysPage);
+            if (shortcutReviewStage != null) shortcutReviewStage.Text = ShortcutReviewPosition(state.D("shortcutReview"));
             string presetTitle = state.S("presetTitle");
             titleLabel.ToolTip = HotkeysPage + "  ›  " + (presetTitle.Length > 0 ? presetTitle : skill.S("group"));
             if (practiceBody != null) practiceBody.VerticalAlignment = library.B("showKeys") || library.B("showHands") ?
@@ -1610,6 +1627,7 @@ namespace TouchTypingStudio
             DismissTypingRecovery();
             typingRecoveryAnchor = null;
             typingExamCriteria = null;
+            shortcutReviewStage = null;
             DismissDurationPicker();
             practicePulse = practiceAlarm = null;
             codeTape = null;
@@ -1673,9 +1691,14 @@ namespace TouchTypingStudio
         {
             if (page == HotkeysPage)
             {
+                if (state.D("shortcutReview").Exists)
+                {
+                    StartShortcutReview();
+                    return;
+                }
                 if (lastShortcutPreset.Length > 0)
                 {
-                    StartShortcutPreset(lastShortcutPreset);
+                    StartShortcutPreset(lastShortcutPreset, lastShortcutPresetLength);
                     return;
                 }
                 var items = library.Items("skills").Select(entry => entry.D("skill")).Where(item => lastShortcutIds.Contains(item.S("id")));
@@ -1683,6 +1706,11 @@ namespace TouchTypingStudio
             }
             else StartTypingAttempt(selectedTyping, selectedTypingLevel, selectedCycleChoice,
                 new[] { 0, 60, 180, 300, 600 }[selectedTime], lastTypingExam, trueType: lastTrueType);
+        }
+
+        private static string ShortcutReviewPosition(Data review)
+        {
+            return "Этап " + review.I("stage") + " из " + review.I("stages") + "  ·  " + review.I("stageSolved") + "/" + review.I("stageLimit");
         }
 
         private Grid BuildPracticeResult(FrameworkElement backdrop, Data score, int seconds, int count,
@@ -1707,6 +1735,8 @@ namespace TouchTypingStudio
             AutomationProperties.SetHelpText(heading, countTitle + " " + count + ". Ошибки " + misses + ".");
             card.Children.Add(heading);
             string name = shortcuts ? (presetTitle.Length > 0 ? presetTitle : "Сочетания") : score.S("title", TypingPage);
+            if (shortcuts && examState.D("shortcutReview").Exists)
+                name = "Работа над ошибками  ·  " + ShortcutReviewPosition(examState.D("shortcutReview"));
             if (!shortcuts && score.B("isReview"))
             {
                 int stage = Math.Max(1, score.I("reviewStage"));
@@ -1763,7 +1793,23 @@ namespace TouchTypingStudio
                 metrics.Children.Add(ReferenceResultMetric("speed", "Скорость", Format(speed), "действий/мин"));
             metrics.Children.Add(ReferenceResultMetric("accuracy", "Точность", shortcuts ? Format(score.N("accuracy")) + "%" : score.S("accuracyLabel"), ""));
             card.Children.Add(metrics);
-            if (!shortcuts && misses > 0) card.Children.Add(ResultErrorBars(score, misses));
+            if (shortcuts)
+            {
+                var shortcutMistakes = examState.Items("shortcutMistakes").Take(3).ToArray();
+                if (shortcutMistakes.Length > 0)
+                {
+                    var summary = Stack();
+                    summary.Margin = new Thickness(0, 0, 0, 12);
+                    var caption = ReferenceLabel("Частые промахи", 15, ReferenceText, true);
+                    AutomationProperties.SetAutomationId(caption, "ShortcutMistakeSummary");
+                    summary.Children.Add(caption);
+                    foreach (var mistake in shortcutMistakes)
+                        summary.Children.Add(ReferenceLabel(mistake.S("title") + "  ·  " + DisplayLabGesture(mistake.S("keys")) +
+                            "  ·  Ошибок " + mistake.I("errors"), 13, ReferenceMuted, false));
+                    card.Children.Add(summary);
+                }
+            }
+            else if (misses > 0) card.Children.Add(ResultErrorBars(score, misses));
             else if (!shortcuts && count > 0 && score.B("finished"))
             {
                 var clean = ReferenceLabel("Ни одной ошибки", 15, SystemParameters.HighContrast ? SystemColors.WindowTextBrush : WarmAccent, true);
@@ -1844,9 +1890,17 @@ namespace TouchTypingStudio
             }
             bool corrected = score.B("isReview") || score.B("isHistory");
             string nextRound = score.S("nextReviewId");
-            bool followUp = nextRound.Length > 0, offered = followUp || score.B("reviewAvailable");
+            bool followUp = nextRound.Length > 0, offered = shortcuts ? examState.B("reviewAvailable") : followUp || score.B("reviewAvailable");
             Button corrective = null;
-            if (offered)
+            if (shortcuts && offered)
+            {
+                corrective = ReferenceResultAction("Работа над ошибками", delegate { StartShortcutReview(examState.S("session")); },
+                    "ShortcutStartReview", 2, true);
+                corrective.Margin = new Thickness(0, 0, 0, 8);
+                corrective.ToolTip = "40 сочетаний за три этапа";
+                card.Children.Add(corrective);
+            }
+            else if (offered)
             {
                 string sourceId = followUp ? nextRound : score.S("attemptId");
                 string caption = followUp ? score.S("nextReviewCaption") : "Работа над ошибками";

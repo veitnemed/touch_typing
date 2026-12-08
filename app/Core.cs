@@ -50,6 +50,7 @@ namespace TouchTypingStudio
         public List<TypingExamProgress> TypingExamResults = new List<TypingExamProgress>();
         public List<SavedShortcut> Shortcuts = new List<SavedShortcut>();
         public List<SavedShortcutPreset> ShortcutPresets = new List<SavedShortcutPreset>();
+        public int ShortcutPresetSessionLength;
         public List<ShortcutPresetBest> ShortcutPresetBests = new List<ShortcutPresetBest>();
         public List<ShortcutAttempt> ShortcutHistory = new List<ShortcutAttempt>();
         public List<ShortcutReplayRecord> ShortcutReplays = new List<ShortcutReplayRecord>();
@@ -90,6 +91,7 @@ namespace TouchTypingStudio
 
         public bool ShouldSerializeShortcutReplays() { return ShortcutReplays.Count > 0; }
         public bool ShouldSerializeShortcutPresetBests() { return ShortcutPresetBests.Count > 0; }
+        public bool ShouldSerializeShortcutPresetSessionLength() { return ShortcutPresetSessionLength != 0; }
         public bool ShouldSerializeCircleLastPlayed() { return CircleLastPlayed != default(DateTime); }
 
         public TypingDraft FindDraft(string id)
