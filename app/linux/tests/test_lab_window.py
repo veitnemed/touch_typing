@@ -545,11 +545,23 @@ class LabWindowTest(Studio):
         assert self.state["solved"] == 1, self.state
         layout = self.native_layout()
         assert layout in ("EN", "RU") and layout != old_layout, ("GNOME reverse switch did not run", layout)
+        # GNOME writes the current source before dismissing the modal picker.
+        # Wait for the focused window before issuing a second independent chord.
+        deadline = time.monotonic() + 4
+        while not self.window.is_active() and time.monotonic() < deadline:
+            yield
+        assert self.window.is_active(), "GNOME input picker did not return focus"
+        baseline = {event: self.received.get(event, 0) for event in
+                    [(code, down) for code, key in PHYSICAL.items() if key in {"LSuper", "Space"} for down in (True, False)]}
+        prior_keys = self.physical_keyboard.down.copy()
         yield from chord("LSuper+Space")
         deadline = time.monotonic() + 4
         while (self.native_layout() != old_layout or self.state["solved"] != 2) and time.monotonic() < deadline:
             yield
-        assert self.native_layout() == old_layout and self.state["solved"] == 2 and not self.paused, self.state
+        assert self.native_layout() == old_layout and self.state["solved"] == 2 and not self.paused, (
+            self.native_layout(), old_layout, self.window.is_active(), prior_keys, self.physical_keyboard.down,
+            self.shortcut_layout_prefix, {event: self.received.get(event, 0) - count for event, count in baseline.items()},
+            self.state["solved"], self.paused)
         assert (self.state["score"]["correct"], self.state["score"]["substituteCount"]) == (2, 0)
         capture_png(output / "system-shortcut-native-layout.png")
         self.stop()
