@@ -116,6 +116,8 @@ internal sealed partial class TypingRun
         reviewDrafts = allowContinuation ? TypingReviewLedger.Drafts(profile) : [],
         draft = allowContinuation ? DraftHeader(profile.ClassicTypingDraft) ?? MixedTypingRun.DraftSummary(profile.ClassicTypingDraft) : null,
         modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
+        practiceGroups = TypingCatalogRules.PracticeGroups,
+        accuracyBands = TypingCatalogRules.AccuracyBands,
         actionModes = MixedTypingRun.Modes.Where(item => !MixedTypingRun.IsRetiredCommandMode(item.Key))
             .Select(item => new { id = item.Key, title = item.Value }).ToArray(),
         exams = TypingExams.Catalog(profile),
@@ -356,74 +358,69 @@ internal sealed partial class TypingRun
 
     private bool IsBilingual => BilingualPractice.IsMode(tag) || tag == PythonTypingMaterial.MixedMode || exam?.Language == "RU+EN";
 
-    internal void Enter(string text, string layout, Action<KeyHint, bool> observeKey = null, string physicalKey = null)
+    internal TypingInputOutcome Enter(TypingInput input)
     {
+        var (text, layout, physicalKey) = input;
+        var skipped = new TypingInputOutcome(TypingInputKind.Skip, physicalKey);
         double receivedAt = TimedExam ? Attempt.Seconds : 0;
-        if (saved || paused || errorPause?.Pending == true || HasFinished(receivedAt) || text.Length != 1) return;
+        if (saved || paused || errorPause?.Pending == true || HasFinished(receivedAt) || text.Length != 1) return skipped;
         var character = text[0];
-        if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return;
+        if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return skipped;
         if (codeAssist != null && character == '\b')
         {
-            CodeEdit("Backspace", layout, observeKey);
-            return;
+            return CodeEdit("Backspace", layout);
         }
-        if (codeAssist?.WrongCompletion != null) return;
+        if (codeAssist?.WrongCompletion != null) return skipped;
         bool code = CodeAssist.IsCode(tag);
         if (code && trueType && character == '\b' && Attempt.PendingInput.Length == 0 &&
-            Attempt.Position == CodeAssist.LineStart(Attempt.Target, Attempt.Position)) return;
+            Attempt.Position == CodeAssist.LineStart(Attempt.Target, Attempt.Position)) return skipped;
         if (char.IsSurrogate(character) || trueType && (
             !waitingForInput && Attempt.CorrectionRequired && character != '\b' ||
-            character == '\b' && Attempt.Cursor == 0 && Attempt.Expected != CodeText.Erase)) return;
-        if (IsExam && character == '\b') return;
+            character == '\b' && Attempt.Cursor == 0 && Attempt.Expected != CodeText.Erase)) return skipped;
+        if (IsExam && character == '\b') return skipped;
         if (waitingForInput && trueType)
         {
             Attempt.ClearOpeningInput();
-            if (character == '\b') { LastCorrect = true; return; }
+            if (character == '\b') { LastCorrect = true; return skipped; }
         }
         bool switchRequired = NeedsLayoutSwitch(layout, character);
         bool matches = (waitingForInput || IsExam && examMistakeAtCurrent) && Attempt.Accepts(character);
-        if (IsExam && waitingForInput && (!matches || switchRequired)) return;
+        if (IsExam && waitingForInput && (!matches || switchRequired)) return skipped;
         if (IsExam && examMistakeAtCurrent && !matches)
         {
             // Legacy exams can still reveal a hint after repeated attempts.
             // Only the first miss at this symbol affects the typing score.
             if (examBudget?.Reject() == true && examBudget.Failed) Attempt.Pause();
-            return;
+            return skipped;
         }
-        if (character == '\t' && TryCompleteCode(layout, observeKey)) return;
+        if (character == '\t' && CompleteCode(input) is { } completion) return completion;
         // A composed glyph can match the target even on the other layout.
         // Require a native switch for this exercise. Spaces work on either layout.
         if (character == Attempt.Expected && switchRequired)
         {
             LastCorrect = false;
-            return;
+            return skipped;
         }
         if (waitingForInput && matches)
         {
             waitingForInput = false;
             Attempt.Start();
         }
+        long automaticBefore = AutomaticUnits;
         var measuredAttempt = Attempt;
         char expected = measuredAttempt.Expected;
         int oldPosition = measuredAttempt.Position, oldCursor = measuredAttempt.Cursor, oldErrors = measuredAttempt.Errors;
         if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout, trueType, waitingForInput);
         else LastCorrect = continuous.Enter(character, trueType, waitingForInput);
         int advance = measuredAttempt.Position - oldPosition;
-        if (observeKey != null && (character != '\b' || expected == CodeText.Erase))
-        {
-            var requested = RequestedKeyLayout(expected, layout);
-            if (measuredAttempt.Errors > oldErrors)
-                observeKey(TypingKeyboard.Hint(expected, requested), false);
-            else if (LastCorrect && (advance > 0 || measuredAttempt.Cursor > oldCursor))
-                observeKey(TypingKeyboard.AccuracyHint(character == '\t' ? '\t' : expected, requested, physicalKey), true);
-        }
         if (code && advance > 0)
         {
             if (codeAssist != null && character == '\t' && advance > 1)
                 measuredAttempt.MarkAutomatic(oldPosition + 1, advance - 1);
             TrackCodeInput(measuredAttempt, oldPosition, character);
         }
-        if (measuredAttempt.Errors > oldErrors)
+        bool missed = measuredAttempt.Errors > oldErrors;
+        if (missed)
         {
             if (IsExam) examMistakeAtCurrent = true;
             latency.RecordError(measuredAttempt, oldCursor);
@@ -446,7 +443,30 @@ internal sealed partial class TypingRun
             if (measuredAttempt.Errors > exam.ErrorLimit) FailTimedExam("errors");
             if (CompletedPlan) examCompletedAt = receivedAt;
         }
-        if (Finished || !LastCorrect && errorPause?.TryStart() == true) Attempt.Pause();
+        bool penalty = ApplyInputPause(!LastCorrect);
+        var requested = RequestedKeyLayout(expected, layout);
+        int automatic = (int)Math.Max(0, AutomaticUnits - automaticBefore);
+        bool countsKey = character != '\b' || expected == CodeText.Erase;
+        var expectedHint = TypingKeyboard.Hint(expected, requested);
+        string expectedKey = IsExam ? null : expectedHint?.PhysicalName;
+        if (missed)
+            return new TypingInputOutcome(TypingInputKind.Miss, physicalKey, expectedKey, automatic, penalty,
+                countsKey ? expectedHint : null);
+        if (!countsKey || !LastCorrect || advance <= 0 && measuredAttempt.Cursor <= oldCursor)
+            return skipped with { ErrorPauseStarted = penalty };
+        return new TypingInputOutcome(automatic > 0 ? TypingInputKind.AutoInsert : TypingInputKind.Correct,
+            physicalKey, expectedKey, automatic,
+            ScoreKey: TypingKeyboard.AccuracyHint(character == '\t' ? '\t' : expected, requested, physicalKey));
+    }
+
+    private long AutomaticUnits => classic?.AutomaticUnits ?? continuous.AutomaticUnits;
+
+    private bool ApplyInputPause(bool missed)
+    {
+        bool finished = Finished;
+        bool started = !finished && missed && errorPause?.TryStart() == true;
+        if (finished || started) Attempt.Pause();
+        return started;
     }
 
     private void TrackCodeInput(TypingAttempt previous, int position, char character)
@@ -466,35 +486,34 @@ internal sealed partial class TypingRun
         else if (ReferenceEquals(previous, Attempt)) codeAssist.AddPair(previous.Target, position);
     }
 
-    private bool TryCompleteCode(string layout, Action<KeyHint, bool> observeKey)
+    private TypingInputOutcome? CompleteCode(TypingInput input)
     {
-        if (codeAssist == null || waitingForInput) return false;
+        if (codeAssist == null || waitingForInput) return null;
         var attempt = Attempt;
         int position = attempt.Position;
-        if (codeAssist.Suggestions(attempt.Target, position) is not { } suggestions) return false;
+        if (codeAssist.Suggestions(attempt.Target, position) is not { } suggestions) return null;
         string selected = suggestions.Items[codeAssist.Selection].Name;
         int lineStart = CodeAssist.LineStart(attempt.Target, position);
-        var targetLayout = RequestedKeyLayout(attempt.Expected, layout);
+        var targetLayout = RequestedKeyLayout(attempt.Expected, input.Layout);
         bool matches = attempt.Target.AsSpan(suggestions.Start, suggestions.End - suggestions.Start).SequenceEqual(selected);
-        observeKey?.Invoke(TypingKeyboard.Hint('\t', targetLayout), matches);
+        var scoreKey = TypingKeyboard.Hint('\t', targetLayout);
         if (matches)
         {
             int count = suggestions.End - position;
             codeAssist.FlashCompletion(position - lineStart, count);
             AcceptAutomatic(count);
+            return new TypingInputOutcome(TypingInputKind.AutoInsert, input.PhysicalKey ?? "Tab", "Tab", count,
+                ScoreKey: scoreKey);
         }
-        else
-        {
-            // A whole wrong completion is one input error. Keep it visible for
-            // editing without committing any of its suffix to the lesson.
-            if (classic != null) classic.Enter('\t', PreferredLayout);
-            else continuous.Enter('\t');
-            latency.RecordError(attempt, position);
-            codeAssist.RejectCompletion(suggestions.Start - lineStart, suggestions.End - lineStart, selected);
-            LastCorrect = false;
-            if (errorPause?.TryStart() == true) attempt.Pause();
-        }
-        return true;
+        // A whole wrong completion is one input error. Keep it visible for
+        // editing without committing any of its suffix to the lesson.
+        if (classic != null) classic.Enter('\t', PreferredLayout);
+        else continuous.Enter('\t');
+        latency.RecordError(attempt, position);
+        codeAssist.RejectCompletion(suggestions.Start - lineStart, suggestions.End - lineStart, selected);
+        LastCorrect = false;
+        return new TypingInputOutcome(TypingInputKind.Miss, input.PhysicalKey ?? "Tab", "Tab",
+            ErrorPauseStarted: ApplyInputPause(true), ScoreKey: scoreKey);
     }
 
     private void AcceptAutomatic(int count)
@@ -506,48 +525,50 @@ internal sealed partial class TypingRun
         LastCorrect = true;
     }
 
-    internal void CodeEdit(string key, string layout, Action<KeyHint, bool> observeKey = null)
+    internal TypingInputOutcome CodeEdit(string key, string layout)
     {
-        if (codeAssist == null || saved || paused || errorPause?.Pending == true || Finished) return;
+        var skipped = new TypingInputOutcome(TypingInputKind.Skip, TypingInput.NormalizeKey(key));
+        if (codeAssist == null || saved || paused || errorPause?.Pending == true || Finished) return skipped;
         var attempt = Attempt;
         int column = attempt.Position - CodeAssist.LineStart(attempt.Target, attempt.Position);
         bool right = key == "Right" && codeAssist.Dedent == 0 && codeAssist.CanSkip(column);
         if (codeAssist.WrongCompletion != null)
         {
-            if (key != "Backspace") return;
+            if (key != "Backspace") return skipped;
             if (!codeAssist.RemoveWrongCompletionCharacter(column))
             {
                 LastCorrect = codeAssist.WrongCompletion == null;
-                return;
+                return skipped;
             }
         }
         if (key is "Up" or "Down")
         {
             codeAssist.SelectSuggestion(attempt.Target, attempt.Position, key == "Up" ? -1 : 1);
-            return;
+            return skipped;
         }
-        if (key == "Tab")
-        {
-            Enter("\t", layout, observeKey);
-            return;
-        }
+        if (key == "Tab") return Enter(new TypingInput("\t", layout, key));
         bool dedent = key is "Backspace" or "Dedent";
         if (dedent && codeAssist.RemoveIndent())
         {
             LastCorrect = true;
-            return;
+            return skipped;
         }
         if (right)
+        {
+            var expected = TypingKeyboard.Hint(attempt.Expected, RequestedKeyLayout(attempt.Expected, layout));
             AcceptAutomatic(1);
-        else if (dedent && column > 0 && attempt.Running)
+            return new TypingInputOutcome(TypingInputKind.AutoInsert, key, expected?.PhysicalName, 1);
+        }
+        if (dedent && column > 0 && attempt.Running)
         {
             if (key == "Dedent" && attempt.Target.AsSpan(attempt.Position - column, column).IndexOfAnyExcept(' ') >= 0)
-                return;
+                return skipped;
             int remove = key == "Dedent" ? Math.Min(column, column % 4 == 0 ? 4 : column % 4) : 1;
             for (int i = 0; i < remove; i++) attempt.Enter('\b', trueType: true);
             codeAssist.Rewind(column - remove);
             LastCorrect = true;
         }
+        return skipped;
     }
 
     internal void Pause() { paused = true; Attempt.Pause(); }
@@ -753,7 +774,7 @@ internal sealed partial class TypingRun
             samples[^1] = point;
     }
 
-    internal object State(string layout)
+    internal object State(string layout, TypingInputOutcome? outcome = null)
     {
         var score = Snapshot;
         bool finished = HasFinished(TimedExam ? score.Seconds : 0);
@@ -808,6 +829,7 @@ internal sealed partial class TypingRun
             keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
             running = !saved && !paused && !finished && errorPause?.Pending != true,
             waitingForInput, finished, correct = LastCorrect, weak = continuous?.Focus,
+            inputOutcome = outcome?.Wire,
             errorPause = saved || finished ? null : errorPause?.Snapshot(),
             lesson = lesson?.Id, round = currentRound + 1,
             rounds = lesson?.Rounds.Length ?? 0

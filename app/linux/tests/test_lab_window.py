@@ -57,6 +57,14 @@ class LabWindowTest(Studio):
         if operation == "lab-start":
             payload["seed"] = int(os.environ.get("TOUCH_TYPING_QA_SEED", "7"))
         return super().call(operation, **payload)
+    def wait_for_typing_reply(self):
+        session = getattr(self, "typing_session", None)
+        deadline = time.monotonic() + 6
+        while session and (session.phase or session.pending):
+            if time.monotonic() >= deadline:
+                raise AssertionError(("typing response did not settle", session.phase, session.pending))
+            yield
+
     def capture_widget_png(self, path, widget=None):
         # GtkWidgetPaintable is populated on a widget's rendered frame. A mapped
         # widget can briefly produce no node just after a layout/style update.
@@ -534,10 +542,11 @@ class LabWindowTest(Studio):
         assert self.state["canVerifyNativeLayout"] and self.state["inputMode"] == "substitute"
         old_layout = self.native_layout()
         yield from chord("LSuper+Shift+Space")
-        for _ in range(30):
+        deadline = monotonic() + 4
+        while self.native_layout() == old_layout and monotonic() < deadline:
             yield
         assert self.state["solved"] == 1, self.state
-        assert self.native_layout() != old_layout
+        assert self.native_layout() != old_layout, ("GNOME did not apply the reverse input source", old_layout)
         old_layout = self.native_layout()
         yield from chord("LSuper+Space")
         for _ in range(120):

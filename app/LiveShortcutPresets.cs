@@ -25,55 +25,6 @@ namespace TouchTypingStudio
             get { return shortcutEditorSource && shortcutTab == ShortcutTab.Presets && shortcutPresetDraft != null; }
         }
 
-        private sealed class ShortcutPresetItem
-        {
-            public readonly string Id;
-            public int Weight;
-            public string CustomTitle;
-
-            public ShortcutPresetItem(string id, int weight, string customTitle = null)
-            {
-                Id = id;
-                Weight = weight;
-                CustomTitle = customTitle;
-            }
-        }
-
-        private sealed class ShortcutPresetDraft
-        {
-            public readonly Data Source;
-            public readonly List<ShortcutPresetItem> Items;
-            public readonly Dictionary<string, string> Recorded = new Dictionary<string, string>();
-            public int RecordSequence;
-            public string Title;
-            public ShortcutPresetItem Selected;
-
-            public ShortcutPresetDraft(Data preset)
-            {
-                Source = preset;
-                Title = preset.S("title");
-                Items = preset.Items("items").Select(item => new ShortcutPresetItem(item.S("id"), item.I("weight", 1),
-                    item.S("customTitle", null))).ToList();
-                Selected = Items.FirstOrDefault();
-            }
-        }
-
-        private sealed class ShortcutPresetChoice
-        {
-            public string Group { get; private set; }
-            public string Caption { get; private set; }
-            public readonly string Id;
-
-            public ShortcutPresetChoice(Data skill, string keys)
-            {
-                Id = skill.S("id");
-                Group = skill.S("group", "Другие сочетания");
-                Caption = skill.S("title") + (keys.Length > 0 ? "  ·  " + keys : "");
-            }
-
-            public override string ToString() { return Caption; }
-        }
-
         private FrameworkElement BuildShortcutPresets()
         {
             var root = Stack();
@@ -412,7 +363,7 @@ namespace TouchTypingStudio
             {
                 var choice = available.SelectedItem as ShortcutPresetChoice;
                 if (choice == null || draft.Items.Count >= ShortcutPresetCapacity || draft.Items.Any(item => item.Id == choice.Id)) return;
-                draft.Selected = new ShortcutPresetItem(choice.Id, 1);
+                draft.Selected = new ShortcutPresetItem { Id = choice.Id };
                 draft.Items.Add(draft.Selected);
                 redraw();
             };
@@ -482,7 +433,7 @@ namespace TouchTypingStudio
                 draft.Recorded.Add(id, keys);
                 title = result.S("title");
             }
-            draft.Selected = new ShortcutPresetItem(id, 1, string.IsNullOrEmpty(title) ? null : title);
+            draft.Selected = new ShortcutPresetItem { Id = id, CustomTitle = string.IsNullOrEmpty(title) ? null : title };
             draft.Items.Add(draft.Selected);
             return "Добавлено · " + DisplayLabGesture(keys);
         }

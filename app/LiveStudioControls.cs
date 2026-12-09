@@ -604,6 +604,7 @@ namespace TouchTypingStudio
         }
 
         internal Data Accuracy { get; set; }
+        internal KeyAccuracyMap AccuracyPalette { get; set; }
         internal delegate void VisitKey(string id, string caption, int finger, bool anchor, Rect bounds);
 
         internal void VisitDeck(Rect bounds, VisitKey visit)
@@ -766,7 +767,7 @@ namespace TouchTypingStudio
             }
             if (Accuracy != null)
             {
-                int band = KeyAccuracyMap.Band(Accuracy.D(id));
+                int band = AccuracyPalette.Band(Accuracy.D(id));
                 fill = contrast ? SystemColors.WindowBrush : KeyAccuracyMap.Faces[band];
                 text = contrast ? SystemColors.WindowTextBrush : band == 0 ? Brushes.White : TextDark;
                 outline = contrast ? SystemColors.WindowTextBrush : KeyAccuracyMap.Edges[band];

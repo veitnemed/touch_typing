@@ -7,9 +7,11 @@ internal sealed partial class PracticeService
     private readonly TypingAccuracyBuffer typingAccuracy;
     internal string TypingAccuracyStorageError => typingAccuracy.Error;
 
-    private void ObserveTypingKey(KeyHint hint, bool correct)
+    private TypingInputOutcome? RecordTypingInput(TypingInputOutcome? outcome)
     {
-        if (hint != null) typingAccuracy.Record(TrainingProgress.Locale(hint.Layout), hint.PhysicalName, correct);
+        if (outcome is { ScoreKey: { } key } result)
+            typingAccuracy.Record(TrainingProgress.Locale(key.Layout), key.PhysicalName, result.Kind != TypingInputKind.Miss);
+        return outcome;
     }
 
     private void FlushTypingKeyAccuracyAtBoundary(string command)

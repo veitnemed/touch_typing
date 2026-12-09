@@ -35,10 +35,11 @@ namespace TouchTypingStudio
             Action refresh = delegate
             {
                 bool review = state.B("isReview");
-                string duration = review ? Math.Max(2, TypingErrorPauseSeconds) + " с" :
-                    TypingErrorPauseSeconds == 0 ? "выкл." : TypingErrorPauseSeconds + " с";
+                int seconds = review ? library.I("typingReviewErrorPauseSeconds") : TypingErrorPauseSeconds;
+                string duration = seconds == 0 ? "выкл." : seconds + " с";
                 SetTypingControlCaption(button, duration, "dumbbell");
-                button.ToolTip = review ? "Обязательная пауза в работе над ошибками · минимум 2 с · сейчас " + duration :
+                button.ToolTip = review ? "Обязательная пауза в работе над ошибками · минимум " +
+                    library.I("minTypingReviewErrorPauseSeconds") + " с · сейчас " + duration :
                     "Пауза после ошибки · " + duration;
                 AutomationProperties.SetName(button, button.ToolTip.ToString());
                 button.IsEnabled = !review;
@@ -47,46 +48,63 @@ namespace TouchTypingStudio
             button.Click += delegate
             {
                 if (!active || paused || durationPicker != null) return;
-                if (!Request("practice-hold", "scope", "typing").Exists) return;
                 if (systemTypingCapture != null) systemTypingCapture.Suspend(suppressRepeats: true);
                 paused = true;
                 wallpaper.SetMotion(false);
                 RefreshTypingPaint();
                 pressed.Clear();
                 DismissTypingRecovery();
-                var options = new WrapPanel { MaxWidth = 350 };
-                Button selected = null;
-                for (int i = 0; i <= TypingErrorPauseMax; i++)
+                typingSession.Send("practice-hold", new object[] { "scope", "typing" }, reply =>
                 {
-                    int seconds = i;
-                    var choice = ActionButton(i == 0 ? "Выключить" : i + " с", delegate
+                    if (!active || practiceSurface == null) return;
+                    if (reply == null || !IsActive)
                     {
-                        SaveTypingErrorPause(seconds);
-                        refresh();
-                        CloseDurationPicker();
-                    });
-                    choice.Margin = new Thickness(3);
-                    AutomationProperties.SetAutomationId(choice, "TypingDuration-" + i);
-                    if (i == TypingErrorPauseSeconds) { choice.BorderBrush = ReferenceAccent; selected = choice; }
-                    options.Children.Add(choice);
-                }
-                var content = Stack();
-                content.Children.Add(ReferenceLabel("Пауза после ошибки", 20, ReferenceText, true));
-                content.Children.Add(options);
-                var cancel = ActionButton("Отмена", CloseDurationPicker);
-                cancel.HorizontalAlignment = HorizontalAlignment.Right;
-                content.Children.Add(cancel);
-                var sheet = ArcadeCardPanel(content, new Thickness(18));
-                sheet.HorizontalAlignment = HorizontalAlignment.Center;
-                sheet.VerticalAlignment = VerticalAlignment.Center;
-                durationPicker = new Border { Background = PauseWash, Child = sheet };
-                System.Windows.Input.KeyboardNavigation.SetTabNavigation(durationPicker, System.Windows.Input.KeyboardNavigationMode.Cycle);
-                practiceBody.IsEnabled = false;
-                practiceSurface.Children.Add(durationPicker);
-                (selected ?? cancel).Focus();
+                        ShowPracticePause();
+                        return;
+                    }
+                    ShowTypingDurationOptions(refresh);
+                });
             };
             refresh();
             return button;
+        }
+
+        private void ShowTypingDurationOptions(Action refresh)
+        {
+            var options = new WrapPanel { MaxWidth = 350 };
+            Button selected = null;
+            for (int i = 0; i <= TypingErrorPauseMax; i++)
+            {
+                int seconds = i;
+                var choice = ActionButton(i == 0 ? "Выключить" : i + " с", delegate
+                {
+                    if (typingSession.HasPending("settings")) return;
+                    typingSession.Send("settings", new object[] { "typingErrorPauseSeconds", seconds }, reply =>
+                    {
+                        if (reply != null && reply.Value.Exists && reply.Notice.Length == 0) library = reply.Value;
+                        refresh();
+                        CloseDurationPicker();
+                    });
+                });
+                choice.Margin = new Thickness(3);
+                AutomationProperties.SetAutomationId(choice, "TypingDuration-" + i);
+                if (i == TypingErrorPauseSeconds) { choice.BorderBrush = ReferenceAccent; selected = choice; }
+                options.Children.Add(choice);
+            }
+            var content = Stack();
+            content.Children.Add(ReferenceLabel("Пауза после ошибки", 20, ReferenceText, true));
+            content.Children.Add(options);
+            var cancel = ActionButton("Отмена", CloseDurationPicker);
+            cancel.HorizontalAlignment = HorizontalAlignment.Right;
+            content.Children.Add(cancel);
+            var sheet = ArcadeCardPanel(content, new Thickness(18));
+            sheet.HorizontalAlignment = HorizontalAlignment.Center;
+            sheet.VerticalAlignment = VerticalAlignment.Center;
+            durationPicker = new Border { Background = PauseWash, Child = sheet };
+            System.Windows.Input.KeyboardNavigation.SetTabNavigation(durationPicker, System.Windows.Input.KeyboardNavigationMode.Cycle);
+            practiceBody.IsEnabled = false;
+            practiceSurface.Children.Add(durationPicker);
+            (selected ?? cancel).Focus();
         }
 
         private void CloseDurationPicker()
@@ -95,8 +113,6 @@ namespace TouchTypingStudio
             DismissDurationPicker();
             practiceBody.IsEnabled = true;
             TogglePause();
-            if (paused) ShowPracticePause();
-            else practiceBody.Focus();
         }
 
         private void DismissDurationPicker()
@@ -223,9 +239,9 @@ namespace TouchTypingStudio
 
         private void ResumeTypingRecovery()
         {
-            if (!InTypingRecovery || TypingRecoveryCounting) return;
-            var response = Request("typing-recovery-resume", "layout", CurrentLayout());
-            if (response.Exists) RenderState(response);
+            if (!InTypingRecovery || TypingRecoveryCounting || typingSession.HasPending("typing-recovery-resume")) return;
+            typingSession.Snapshot("typing-recovery-resume", new object[] { "layout", CurrentLayout() },
+                response => RenderState(response));
         }
 
         private bool SuppressTypingRecoveryRepeat(string key, bool repeat)

@@ -26,10 +26,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/app/packages/
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -81,12 +77,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/app/packages/*
-            /app/packages/touch-typing-v2.6.0-linux-x64.tar.gz
-            /app/packages/touch-typing-v2.8.4-linux-x64.tar.gz
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -115,16 +105,10 @@ jobs:
           test "$(cat "$root/BUILD_SHA")" = "$PRODUCT_SHA"
           test "$("$TOUCH_TYPING_ENGINE" --app-update-probe)" = "$version"
           test "$(/usr/bin/python3 "$root/touch_typing.py" --app-update-probe)" = "$version"
-          for baseline in app/packages/touch-typing-v{2.6.0,2.8.4}-linux-x64.tar.gz; do
-            test -s "$baseline"
-          done
-          sha256sum --check --ignore-missing .github/desktop-baselines.sha256
-          dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- \
-            --verify-package "$archive" "$version" app/packages/touch-typing-v{2.6.0,2.8.4}-linux-x64.tar.gz
-          PYTHONPATH="$PWD:$root:$PWD/app/linux/tests" /usr/bin/python3 -m unittest -q \
-            test_launcher test_engine_menu_transport test_fresh_attempts test_typing_key_accuracy test_typing_accuracy_storage test_typing_error_pause \
-            test_mixed_typing test_first_correct_input test_practice_exam_rules test_true_type test_code_practice \
-            test_typing_review test_shortcut_presets test_shortcut_review
+          export TOUCH_TYPING_BASELINE_DIR="$RUNNER_TEMP/desktop-baselines"
+          python3 .github/fetch_desktop_baselines.py linux "$TOUCH_TYPING_BASELINE_DIR"
+          python3 app/check.py release "$archive" "$TOUCH_TYPING_BASELINE_DIR"/touch-typing-v{2.6.0,2.8.4}-linux-x64.tar.gz
+          /usr/bin/python3 -B app/check.py engine "$root"
       - name: Exercise the packaged GTK window and Linux shortcut
         shell: bash
         env:
@@ -141,15 +125,7 @@ jobs:
           output="$RUNNER_TEMP/desktop-linux-proof"
           mkdir -p "$output"
           cp "$RUNNER_TEMP/desktop-archives/"{SOURCE-SHA.txt,SHA256SUMS.txt} "$output/"
-          for suite in test_app_update_gtk test_home_focus_x11 test_typing_progress_x11 test_typing_error_pause_x11 test_true_type_feedback_x11 test_live_pause_focus_x11; do
-            profile="$(mktemp -d)"
-            mkdir -m 700 "$profile"/{data,runtime}
-            export TOUCH_TYPING_QA_DATA_ROOT="$profile/qa" XDG_DATA_HOME="$profile/data" XDG_RUNTIME_DIR="$profile/runtime"
-            export TOUCH_TYPING_QA_OUTPUT="$output/$suite"
-            mkdir -p "$TOUCH_TYPING_QA_OUTPUT"
-            timeout 150s xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' dbus-run-session -- \
-              /usr/bin/python3 "$PWD/app/linux/tests/$suite.py"
-          done
+          /usr/bin/python3 -B app/check.py ui "$root" --output "$output"
           profile="$(mktemp -d)"
           export HOME="$profile" XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_RUNTIME_DIR="$profile/runtime"
           mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
@@ -172,7 +148,7 @@ jobs:
           if-no-files-found: ignore
 
   linux-wayland:
-    if: github.ref_type == 'tag' || github.ref_name == 'main' || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'tag' || github.ref_name == 'main' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
     needs: build
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -220,12 +196,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/app/packages/*
-            /app/packages/touch-typing-v2.6.0-windows-x64.zip
-            /app/packages/touch-typing-v2.8.4-windows-x64.zip
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -250,14 +220,10 @@ jobs:
           if (-not $checksum -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
             throw 'The WPF package does not match the verified build'
           }
-          $baselines = @('app/packages/touch-typing-v2.6.0-windows-x64.zip', 'app/packages/touch-typing-v2.8.4-windows-x64.zip')
-          $known = Get-Content '.github/desktop-baselines.sha256'
-          foreach ($baseline in $baselines) {
-            $checksum = $known | Where-Object { ($_ -split '\s+')[1] -eq $baseline }
-            if (-not $checksum -or (Get-FileHash $baseline -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
-              throw "Unexpected baseline archive $baseline"
-            }
-          }
+          $baselineRoot = Join-Path $env:RUNNER_TEMP 'desktop-baselines'
+          python .github/fetch_desktop_baselines.py windows $baselineRoot
+          if ($LASTEXITCODE) { throw 'Failed to prepare verified Windows baselines' }
+          $baselines = @('2.6.0', '2.8.4') | ForEach-Object { Join-Path $baselineRoot "touch-typing-v$_-windows-x64.zip" }
           dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package $archive $version @baselines
           if ($LASTEXITCODE) { throw 'Windows update and relaunch verification failed' }
           $installRoot = Join-Path $env:RUNNER_TEMP 'desktop-windows'
@@ -272,6 +238,7 @@ jobs:
           Copy-Item (Join-Path $artifacts 'SOURCE-SHA.txt'), (Join-Path $artifacts 'SHA256SUMS.txt') -Destination $proof
           & ./app/windows/Test-OrdinaryWpfLaunch.ps1 -Application $app -OutputDirectory (Join-Path $proof 'ordinary')
           & ./app/windows/Test-TypingReview.ps1 -Application $app -OutputDirectory (Join-Path $proof 'typing-review')
+          & ./app/windows/Test-MenuEngineTransport.ps1 -OutputDirectory (Join-Path $proof 'transport')
       - uses: actions/upload-artifact@v4
         if: always()
         with:

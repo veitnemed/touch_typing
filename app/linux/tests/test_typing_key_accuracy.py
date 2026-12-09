@@ -156,10 +156,15 @@ class TypingKeyAccuracy(unittest.TestCase):
         expected = review["after"][0]
         missed = self.key("!" if expected != "!" else "@")
         self.assertIsNotNone(missed["errorPause"])
-        self.key(expected)  # stays blocked until the recovery is acknowledged
+        self.assertEqual(missed["inputOutcome"]["kind"], "miss")
+        self.assertEqual(missed["inputOutcome"]["expectedKey"], cap)
+        self.assertTrue(missed["inputOutcome"]["errorPauseStarted"])
+        self.assertEqual(self.key(expected)["inputOutcome"]["kind"], "skip")
         time.sleep((missed["errorPause"]["remainingMs"] + 30) / 1000)
         self.engine.call("typing-recovery-resume")
-        self.assertEqual(self.key(expected)["progressDone"], 1)
+        accepted = self.key(expected)
+        self.assertEqual(accepted["progressDone"], 1)
+        self.assertEqual(accepted["inputOutcome"]["kind"], "correct")
         self.engine.call("typing-suspend")
         previous = baseline.get(cap, {"correct": 0, "attempts": 0})
         self.assertEqual(self.accuracy()[cap], {"correct": previous["correct"] + 1,

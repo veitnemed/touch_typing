@@ -2,6 +2,7 @@
 755 check.sh
 644 app_update.py
 644 platform_linux.py
+644 typing_session.py
 644 visuals.py
 644 paint.py
 644 lab_view.py
@@ -13,3 +14,11 @@
 644 hands.png
 644 README.md
 644 qa_runner.py
+644 lab_render.py
+644 lab_desktop_shell.py
+644 lab_file_manager.py
+644 lab_browser.py
+644 lab_code_editor.py
+644 lab_terminal_view.py
+644 shortcut_preset_editor.py
+644 studio_widgets.py

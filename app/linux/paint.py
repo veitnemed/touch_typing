@@ -9,7 +9,9 @@ import cairo
 
 def typing_paint_action(before, after, typed):
     """Return a mark only for a newly accepted typing transition."""
-    if after["errors"] > before["errors"]:
+    outcome = after.get("inputOutcome")
+    miss = outcome["kind"] == "miss" if outcome else after["errors"] > before["errors"]
+    if miss:
         # A True Type typo creates one red warning for the incorrect fragment;
         # further keys inside that same fragment do not re-trigger it.
         return None if after.get("trueType") and before.get("trueTypeInput") else "error"

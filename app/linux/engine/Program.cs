@@ -113,6 +113,7 @@ internal sealed partial class PracticeService
         }
         if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
+        TypingInputOutcome? inputOutcome = null;
         switch (command)
         {
             case "practice-hold":
@@ -451,16 +452,15 @@ internal sealed partial class PracticeService
                 return TypingState(message);
             case "typing-physical": return MixedInputState(message);
             case "typing-key":
-                if (mixedTyping != null)
-                    mixedTyping.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey, Text(message, "physicalKey"));
-                else typing?.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey, Text(message, "physicalKey"));
+                var input = ReadTypingInput(message);
+                inputOutcome = RecordTypingInput(mixedTyping?.Enter(input) ?? typing?.Enter(input));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
             case "typing-recovery-resume":
                 if (mixedTyping != null) mixedTyping.ResumeAfterError(); else typing?.ResumeAfterError();
                 break;
             case "typing-code-edit":
-                typing?.CodeEdit(Text(message, "key"), TypingInputLayout(message), ObserveTypingKey);
+                inputOutcome = RecordTypingInput(typing?.CodeEdit(Text(message, "key"), TypingInputLayout(message)));
                 verifyProfile = typing?.Finished == true;
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
@@ -490,11 +490,12 @@ internal sealed partial class PracticeService
                     Flag(message, "infinite") ? 0 : Number(message, "cycles", 1),
                     Number(message, "seconds"), Number(message, "round", -1), Text(message, "layout"), Flag(message, "courseOverview"));
             case "typing-result": return mixedTyping?.Result(Text(message, "layout")) ?? typing?.Result(Text(message, "layout"));
+            case "hello": return new { protocolVersion = 1, capabilities = new[] { "typing-input-outcome" } };
             case "ping": return "ok";
             default: throw new ArgumentException("Неизвестная команда.");
         }
         if (verifyProfile) FinishTyping();
-        return TypingState(message);
+        return TypingState(message, inputOutcome);
     }
 
     private object LabState(bool startBlocked = false)
@@ -703,6 +704,8 @@ internal sealed partial class PracticeService
             typingPracticeLayout = profile.TypingPracticeLayout is "RU" or "EN" ? profile.TypingPracticeLayout : initialTypingPracticeLayout ?? "RU",
             typingCodeLibrary = PythonCompletion.Library(profile.TypingCodeLibrary),
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
+            typingReviewErrorPauseSeconds = TypingReviewSession.EffectiveErrorPauseSeconds(CurrentTypingErrorPauseSeconds),
+            minTypingReviewErrorPauseSeconds = TypingReviewSession.MinimumErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
             profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
         };
@@ -1056,7 +1059,11 @@ internal sealed partial class PracticeService
         string active = Text(message, "layout");
         return active is "RU" or "EN" ? active : layout;
     }
-    private object TypingState(JsonElement message) => mixedTyping?.State(Text(message, "layout")) ?? typing?.State(TypingInputLayout(message));
+    private TypingInput ReadTypingInput(JsonElement message) =>
+        new(Text(message, "text"), TypingInputLayout(message), TypingInput.NormalizeKey(Text(message, "physicalKey")));
+
+    private object TypingState(JsonElement message, TypingInputOutcome? inputOutcome = null) =>
+        mixedTyping?.State(Text(message, "layout"), inputOutcome) ?? typing?.State(TypingInputLayout(message), inputOutcome);
 
     private int CurrentTypingErrorPauseSeconds =>
         Math.Clamp(profile.TypingErrorPauseSeconds, 0, StudioProfile.MaxTypingErrorPauseSeconds);

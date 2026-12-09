@@ -130,6 +130,7 @@ internal sealed partial class PracticeService
                 durable, entries, windows, confusions?.Evidence());
             return true;
         }
+        TypingInputOutcome? inputOutcome = null;
         switch (command)
         {
             case "typing-start": case "typing-continue":
@@ -137,9 +138,11 @@ internal sealed partial class PracticeService
                 review = null;
                 return false; // main run creation is kept in its original code path
             case "typing-physical":
-                review.Run.Physical(Text(m, "key"), Flag(m, "pressed")); PersistReview(); break;
+                inputOutcome = review.Run.PhysicalInput(TypingInput.NormalizeKey(Text(m, "key")), Flag(m, "pressed"));
+                PersistReview();
+                break;
             case "typing-key":
-                review.Run.Enter(Text(m, "text"), TypingInputLayout(m), ObserveTypingKey, Text(m, "physicalKey"));
+                inputOutcome = RecordTypingInput(review.Run.Enter(ReadTypingInput(m)));
                 PersistReview();
                 break;
             case "typing-recovery-resume": review.Run.ResumeAfterError(); PersistReview(); break;
@@ -155,7 +158,7 @@ internal sealed partial class PracticeService
             case "typing-resume": RequireReviewCapture(review.RequiresCapture, m); review.Run.Resume(); break;
             default: return false;
         }
-        response = review.State(lang);
+        response = review.State(lang, inputOutcome);
         if (freshAttempts && command == "typing-suspend") review = null;
         return true;
     }

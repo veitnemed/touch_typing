@@ -141,6 +141,11 @@ def run_checks(args):
             check("live-capture-generation", [sys.executable, str(tests / "test_live_capture_generation.py")])
         subprocess.run(["gsettings", "set", "org.gnome.desktop.input-sources", "sources",
                         "[('xkb', 'us'), ('xkb', 'ru')]"], env=environment, check=True)
+        bindings = {"switch-input-source": "['<Super>space']",
+                    "switch-input-source-backward": "['<Shift><Super>space']"}
+        for action, shortcuts in bindings.items():
+            subprocess.run(["gsettings", "set", "org.gnome.desktop.wm.keybindings", action, shortcuts],
+                           env=environment, check=True)
         shell_output = (args.output / "compositor.log").open("w", encoding="utf-8")
         shell = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1440x960",
                                   "--wayland-display=training-qa", "--no-x11"], env=environment,

@@ -60,7 +60,19 @@ namespace TouchTypingStudio
             sawLayoutPicker = NativeLayoutPickerVisible() ||
                 (WindowsKeyHeld() && (Native.GetAsyncKeyState(0x20) & 0x8000) != 0);
             focusLossTime.Restart();
-            if (!Request("practice-hold", "scope", page == TypingPage ? "typing" : "shortcuts").Exists)
+            if (page == TypingPage)
+            {
+                focusPauseSession = practiceSurface;
+                paused = true;
+                pressed.Clear();
+                typingSuppressText = false;
+                typingSession.Send("practice-hold", new object[] { "scope", "typing" }, reply =>
+                {
+                    if (reply == null && focusPauseSession != null) PauseSession();
+                });
+                return;
+            }
+            if (!Request("practice-hold", "scope", "shortcuts").Exists)
             {
                 PauseSession();
                 return;
@@ -81,7 +93,11 @@ namespace TouchTypingStudio
                 if (!returning && (pickerVisible || WindowsKeyHeld() ||
                     focusLossTime.ElapsedMilliseconds < 450)) return;
                 bool switched = returning && (sawLayoutPicker || KeyboardLayout(0) != layoutBeforeDeactivation);
-                if (switched) TogglePause();
+                if (switched)
+                {
+                    TogglePause();
+                    if (page == TypingPage) { focusPauseSession = null; return; }
+                }
                 if (paused) PauseSession();
             }
             focusPauseSession = null;

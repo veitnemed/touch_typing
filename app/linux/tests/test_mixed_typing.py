@@ -70,7 +70,11 @@ class MixedTypingTest(unittest.TestCase):
                         # Either side; wrong OS character must not change chord matching.
                         self.key("RCtrl"); s=self.key("V", text="м")
                         self.assertEqual(s["progressDone"], index+1)
-                        self.assertEqual(self.key("V")["progressDone"], index+1)
+                        self.assertEqual(s["inputOutcome"]["kind"], "correct")
+                        self.assertEqual(s["inputOutcome"]["physicalKey"], "V")
+                        repeat = self.key("V")
+                        self.assertEqual(repeat["progressDone"], index+1)
+                        self.assertEqual(repeat["inputOutcome"]["kind"], "skip")
                         self.assertEqual(self.text("м")["progressDone"], index+1)
                         self.key("V", False); s = self.key("RCtrl", False)
                     else:

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -8,7 +9,7 @@ using System.Windows.Media;
 
 namespace TouchTypingStudio
 {
-    internal static class KeyAccuracyMap
+    internal sealed class KeyAccuracyMap
     {
         internal static readonly Brush[] Faces = {
             Ui.Brush("#45414B"), Ui.Brush("#F48A98"), Ui.Brush("#F5AC74"), Ui.Brush("#F1D77E"), Ui.Brush("#A8DEA6")
@@ -16,7 +17,17 @@ namespace TouchTypingStudio
         internal static readonly Brush[] Edges = {
             Ui.Brush("#67616E"), Ui.Brush("#A44C60"), Ui.Brush("#A96A4A"), Ui.Brush("#A9924D"), Ui.Brush("#659163")
         };
-        internal static readonly string[] Bands = { "Нет данных", "< 70%", "70–84%", "85–94%", "95–100%" };
+        private readonly Data[] bands;
+        internal int Count { get { return bands.Length; } }
+
+        internal KeyAccuracyMap(IEnumerable<Data> definitions)
+        {
+            bands = definitions.ToArray();
+            if (bands.Length != Faces.Length)
+                throw new InvalidOperationException("Оболочка и учебный движок используют разные шкалы точности.");
+        }
+
+        internal string Title(int band) { return bands[band].S("title"); }
 
         private static int Percentage(Data sample)
         {
@@ -24,10 +35,12 @@ namespace TouchTypingStudio
             return attempts > 0 ? (int)Math.Floor(100.0 * sample.N("correct") / attempts) : -1;
         }
 
-        internal static int Band(Data sample)
+        internal int Band(Data sample)
         {
             int value = Percentage(sample);
-            return value < 0 ? 0 : value < 70 ? 1 : value < 85 ? 2 : value < 95 ? 3 : 4;
+            for (int band = bands.Length - 1; band > 0; band--)
+                if (value >= bands[band].I("minimum")) return band;
+            return 0;
         }
 
         internal static string Describe(string caption, Data sample)
@@ -57,7 +70,8 @@ namespace TouchTypingStudio
             root.Children.Add(group);
 
             var content = Stack();
-            var board = new LiveKeyboard { IsHitTestVisible = false };
+            var palette = new KeyAccuracyMap(library.D("typing").Items("accuracyBands"));
+            var board = new LiveKeyboard { IsHitTestVisible = false, AccuracyPalette = palette };
             var overlay = new Canvas();
             KeyboardNavigation.SetDirectionalNavigation(overlay, KeyboardNavigationMode.Contained);
             var deck = new Grid { Width = library.S("keyboardProfile") == "matebook-d16" ? 850 : 646,
@@ -75,14 +89,14 @@ namespace TouchTypingStudio
             content.Children.Add(details);
             var legend = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
             AutomationProperties.SetName(legend, "Шкала точности клавиш");
-            for (int band = 0; band < KeyAccuracyMap.Faces.Length; band++)
+            for (int band = 0; band < palette.Count; band++)
             {
                 var item = Stack(true);
                 item.Margin = new Thickness(7, 3, 7, 3);
                 item.Children.Add(new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3),
                     BorderThickness = new Thickness(1), BorderBrush = KeyAccuracyMap.Edges[band],
                     Background = KeyAccuracyMap.Faces[band], Margin = new Thickness(0, 0, 5, 0) });
-                item.Children.Add(ReferenceLabel(KeyAccuracyMap.Bands[band], 13, ReferenceMuted, false));
+                item.Children.Add(ReferenceLabel(palette.Title(band), 13, ReferenceMuted, false));
                 legend.Children.Add(item);
             }
             content.Children.Add(legend);
@@ -122,7 +136,7 @@ namespace TouchTypingStudio
                     string caption = key == "Space" ? "Пробел" : string.IsNullOrWhiteSpace(label) ? key : label.Replace("\n", " / ");
                     string description = KeyAccuracyMap.Describe(caption, sample);
                     AutomationProperties.SetName(button, description);
-                    AutomationProperties.SetItemStatus(button, KeyAccuracyMap.Bands[KeyAccuracyMap.Band(sample)]);
+                    AutomationProperties.SetItemStatus(button, palette.Title(palette.Band(sample)));
                     button.ToolTip = description;
                 });
                 if (!board.Accuracy.Exists)

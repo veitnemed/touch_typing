@@ -19,9 +19,17 @@
 
 Поддерживаются Windows x64 и Linux x64. Установите Git, .NET SDK 10 и Python 3.11 или новее для проверок. На Linux нужны системные GTK 4, PyGObject и Cairo. Для тестов X11 понадобятся Xvfb, xauth, setxkbmap и libXtst, для тестов Wayland — GNOME Shell и D-Bus.
 
+На новом ПК используйте `git clone --filter=blob:none --single-branch https://github.com/veitnemed/touch_typing.git`. При таком клонировании Git загружает файлы текущего дерева и получает старые архивы только при необходимости.
+
 - `python3 run.py --dev` на Linux или `py run.py --dev` на Windows собирает текущие исходники и открывает тренажёр с отдельным профилем. Если SDK доступен вне PATH, задайте `TOUCH_TYPING_DOTNET`.
 - `python3 run.py` / `py run.py` запускает стабильный выпуск. Для первой установки при отсутствии локального архива и манифеста нужен интернет. Распакованная проверенная сборка запускается из кэша без сети.
 - `python3 run.py --dev --app-update-probe` на Linux собирает движок и проверяет загрузку модулей GTK без открытия окна.
+
+### Проверки пакета
+
+- `python3 app/check.py engine ПАПКА_СБОРКИ` проверяет правила движка и сохранение данных.
+- `python3 app/check.py ui ПАПКА_СБОРКИ --output ПАПКА_ОТЧЁТА` проверяет окно GTK под X11. В отдельной среде Windows GitHub Actions эта команда запускает WPF-проверку. Для GNOME Wayland используйте `check.sh --system-typing-native` из распакованного архива.
+- `python3 app/check.py release АРХИВ АРХИВ_2.6.0 АРХИВ_2.8.4` проверяет установку и обновление. Проверенные предыдущие архивы можно получить через `python3 .github/fetch_desktop_baselines.py linux КАТАЛОГ` или вариант `windows`.
 
 Workflow **Build and verify desktop source** собирает Linux и Windows из SHA проверяемого коммита. В нём перечислены команды быстрых, нативных и выпускных проверок. Для локальной упаковки используйте `app/linux/build-release.sh ПАПКА` или `app/windows/build-release.sh ПАПКА`. Укажите новую папку. Корневой `VERSION` задаёт версию обеих платформ.
 

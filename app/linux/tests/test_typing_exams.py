@@ -39,6 +39,13 @@ class TypingExams(unittest.TestCase):
     def type_next(self, state):
         return self.engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
 
+    def assert_input_ignored(self, state):
+        result = self.type_next(state)
+        self.assertEqual(result.pop("inputOutcome")["kind"], "skip")
+        expected = state.copy()
+        expected.pop("inputOutcome")
+        self.assertEqual(result, expected)
+
     def change_clock(self, seconds):
         self.assertEqual(self.engine.call("typing-exam-test-clock", seconds=seconds), "ok")
 
@@ -140,8 +147,8 @@ class TypingExams(unittest.TestCase):
                 final = self.engine.call("typing-key", text="/", layout="EN")
                 self.assertEqual(final["examFailureReason"], "errors")
                 self.assertEqual(final["progressDone"], allowed + 1)
-                self.assertEqual(final, self.type_next(final))
-                self.assertEqual(final, self.engine.call("typing-resume", layout="EN"))
+                self.assert_input_ignored(final)
+                self.assertEqual(dict(final, inputOutcome=None), self.engine.call("typing-resume", layout="EN"))
                 self.assertIsNone(self.engine.call("library")["typing"]["draft"])
             self.assertTrue(final["finished"])
             self.assertEqual(final["examPassed"], should_pass)
@@ -177,13 +184,13 @@ class TypingExams(unittest.TestCase):
         self.assertEqual((paused["seconds"], paused["examRemainingSeconds"]), (20, initial["timeLimit"] - 20))
         self.change_clock(1200)
         self.assertEqual(self.engine.call("typing-state"), paused)
-        self.assertEqual(self.type_next(paused), paused)
+        self.assert_input_ignored(paused)
         self.engine.call("typing-resume")
         self.change_clock(1200 + full - 20 + .001)
         expired = self.engine.call("typing-state")
         self.assertTrue(expired["finished"] and expired["examFailed"] and not expired["running"])
         self.assertEqual((expired["examRemainingSeconds"], expired["examFailureReason"], expired["progressDone"]), (0, "time", 1))
-        self.assertEqual(self.type_next(expired), expired)
+        self.assert_input_ignored(expired)
         result = self.engine.call("typing-result")["state"]
         self.assertEqual(result["examFailureReason"], "time")
         self.assertFalse(result["reviewAvailable"])

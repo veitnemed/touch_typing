@@ -80,6 +80,7 @@ class QA(LabWindowTest):
             xt.XTestFakeKeyEvent(ptr,val,0,0)
         x.XFlush(ptr)
         for _ in range(4): yield
+        yield from self.wait_for_typing_reply()
     def starter(self, app, mission, level=0):
         if getattr(self,'lab',None) and self.lab.active:
             self.lab.stop(show=False)

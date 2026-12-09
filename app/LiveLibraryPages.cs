@@ -278,8 +278,11 @@ namespace TouchTypingStudio
                         {
                             if (editorShortcutId.Length == 0) return;
                             string commandTitle = title.Text.Trim();
-                            shortcutPresetDraft.Selected = new ShortcutPresetItem(editorShortcutId, 1,
-                                commandTitle.Length > 0 ? commandTitle : null);
+                            shortcutPresetDraft.Selected = new ShortcutPresetItem
+                            {
+                                Id = editorShortcutId,
+                                CustomTitle = commandTitle.Length > 0 ? commandTitle : null
+                            };
                             shortcutPresetDraft.Items.Add(shortcutPresetDraft.Selected);
                             UpdateShortcutCatalog(changed);
                         }

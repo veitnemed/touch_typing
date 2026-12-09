@@ -13,7 +13,7 @@ releases="$data_home/touch-typing/releases"
 desktop=$(xdg-user-dir DESKTOP 2>/dev/null || true)
 desktop=${desktop:-"$HOME/Desktop"}
 mkdir -p -- "$applications" "$desktop"
-if [[ -f "$bundle/../../run.py" && -d "$bundle/../packages" ]]; then
+if [[ -f "$bundle/../../run.py" && -f "$bundle/engine/TouchTyping.Engine.csproj" ]]; then
     project=$(cd -- "$bundle/../.." && pwd)
     launcher="$project/run.py"
     icon="$bundle/icon.png"

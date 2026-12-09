@@ -1,0 +1,531 @@
+"""Render the editor, file tabs and source-control surfaces."""
+
+from math import atan2, ceil, degrees, hypot
+
+from gi.repository import Graphene
+from lab_notebook import fit_code_tabs
+from lab_render import (CODE_BG, CODE_BORDER, CODE_FG, CODE_FOCUS, CODE_INSET,
+                        CODE_LINE_NO, CODE_LIST_SELECTION, CODE_MUTED, CODE_ROW, CODE_SELECTION)
+
+
+class CodeEditorSurface:
+    def workbench_mark(self, name, x, y, size, color):
+        """Draw common editor icons without relying on optional font glyphs."""
+        color = self.foreground(color)
+        paths = (((2, 11), (2, 2), (10, 2), (10, 4)),
+                 ((2, 11), (4, 11)), ((5, 5), (14, 5), (14, 14), (5, 14), (5, 5))) if name == "copy" else (
+                 ((4, 5.5), (4, 10.5)), ((11.5, 6), (11.5, 7.5), (9.5, 9.5), (4, 9.5)))
+        scale, stroke = size / 16, size * 1.35 / 16
+        for path in paths:
+            for (x1, y1), (x2, y2) in zip(path, path[1:]):
+                offset = Graphene.Point()
+                offset.init(x + x1 * scale, y + y1 * scale)
+                self.snapshot.save()
+                self.snapshot.translate(offset)
+                self.snapshot.rotate(degrees(atan2(y2 - y1, x2 - x1)))
+                self.fill(color, -stroke / 2, -stroke / 2, hypot(x2 - x1, y2 - y1) * scale + stroke, stroke, stroke / 2)
+                self.snapshot.restore()
+        if name == "branch":
+            for cx, cy in ((4, 3.5), (4, 12.5), (11.5, 4)):
+                mx, my = x + cx * scale, y + cy * scale
+                outer, inner = 2.65 * scale, 1.3 * scale
+                self.fill(color, mx - outer, my - outer, 2 * outer, 2 * outer, outer)
+                self.fill(CODE_BG, mx - inner, my - inner, 2 * inner, 2 * inner, inner)
+
+    def code_file_icon(self, name, x, y):
+        if name.lower().endswith(".ipynb"):
+            # A compact, high contrast notebook badge that remains readable at small sizes.
+            self.fill("#f4a261", x+1, y+4, 12, 8, 4)
+            self.fill(CODE_BG, x+3, y+6, 8, 4, 2)
+            self.fill("#f4a261", x+11, y+2, 2, 2)
+            self.fill("#b1bac4", x+1, y+12, 2, 2)
+        elif name.lower().endswith(".py"):
+            self.python_file_icon(x,y)
+        else:
+            self.fill("#8b949e",x+2,y+1,10,13,1)
+            self.fill(CODE_INSET,x+3,y+2,8,11)
+            for line in (5,8):
+                self.fill("#58a6ff" if name.lower().endswith(".md") else "#8b949e",x+4,y+line,5,1)
+
+    def code_source_control(self, source, x, y, width, height):
+        changes = source.get("changes", [])
+        self.label("⌄  CHANGES",x+8,y+37,10,CODE_FG,width=width-75,bold=True)
+        branch=source.get("branch","main")
+        self.workbench_mark("branch",x+width-61,y+38,12,CODE_MUTED)
+        self.label(branch,x+width-44,y+37,10,CODE_MUTED,width=38)
+        focus = source.get("focus")
+        message, caret = source.get("message", ""), source.get("messageCursor", 0)
+        self.fill("#2f81f7" if focus == "scm-message" else CODE_BORDER, x+8, y+57, width-16, 27, 3)
+        self.fill(CODE_BG, x+9, y+58, width-18, 25, 2)
+        if focus == "scm-message":
+            # Keep the insertion point visible as a long message is edited.
+            start = max(0, caret - max(4, int((width-32)/7)))
+            displayed = message[start:caret] + "│" + message[caret:]
+        else:
+            displayed = message or ("Message" if self.scene.get("examMode") else "Message (Ctrl+Enter)")
+        self.label(displayed, x+14, y+63, 11, CODE_FG if message or focus=="scm-message" else CODE_MUTED, width=width-29)
+        self._nb_hit((x+8,y+57,width-16,27), "explorer:scm-message", "Сообщение локального коммита")
+        enabled = source.get("canCommit", False) and bool(message.strip())
+        self.fill("#238636" if enabled else "#182821", x+8, y+89, width-16, 23, 3)
+        self.label("✓  Commit",x+(width-self.text_width("✓  Commit",11))/2,y+93,11,"#ffffff" if enabled else CODE_MUTED,width=width/2+10)
+        if enabled:
+            self._nb_hit((x+8,y+89,width-16,23), "explorer:scm-commit", "Зафиксировать подготовленные изменения")
+        selected = source.get("selected", -1)
+        # Flatten headers and files into a viewport, so a keyboard selection scrolls
+        # into view without rendering over the lower status bar.
+        listing = []
+        for staged, heading in ((True,"Staged Changes"), (False,"Changes")):
+            group = [(i,c) for i,c in enumerate(changes) if bool(c.get("staged")) == staged]
+            if not group and staged:
+                continue
+            listing += [(-1,(heading,len(group)))] + group
+        slot = next((n for n,(i,_) in enumerate(listing) if i==selected), 0) if selected>=0 else 0
+        capacity = max(0,int((height-139)/22))
+        start = max(0,slot-capacity+1)
+        for n,(i,item) in enumerate(listing[start:start+capacity]):
+            row = y+119+22*n
+            if i == -1:
+                self.fill(CODE_INSET, x,row,width,21)
+                self.label("⌄  " + item[0], x+8,row+2,11,CODE_FG,width=width-32)
+                self.fill("#30363d",x+width-27,row+3,20,15,7)
+                self.label(str(item[1]),x+width-17-self.text_width(str(item[1]),10)/2,row+3,10,CODE_FG,width=17)
+                continue
+            path,state,staged = item["path"],item["state"],item.get("staged",False)
+            if i==selected: self.fill(CODE_LIST_SELECTION,x+1,row,width-3,21)
+            self.code_file_icon(path.split("/")[-1],x+7,row+3)
+            self.label(path.split("/")[-1],x+25,row+2,11,CODE_FG,width=width-69)
+            self.label(state,x+width-18,row+2,11, "#ff7b72" if state=="D" else "#d29922" if state=="M" else "#7ee787",width=15)
+            self.label("−" if staged else "+",x+width-43,row+1,14,CODE_FG,width=16)
+            self._nb_hit((x,row,width-48,21),"explorer:" + ("scm-index" if staged else "source-control"),"Diff: "+path,path=path)
+            self._nb_hit((x+width-48,row,25,21),"explorer:scm-" + ("unstage" if staged else "stage"),"Убрать из индекса" if staged else "Подготовить",path=path)
+        if focus == "scm-menu" and 0<=selected<len(changes):
+            it=changes[selected]; staged=it.get("staged",False)
+            top=y+max(56,min(height-51,119+(slot-start+1)*22))
+            self.fill(CODE_BORDER,x+9,top,width-18,28,3)
+            self.fill("#1f2937",x+10,top+1,width-20,26,2)
+            self.label("Unstage Changes" if staged else "Stage Changes",x+18,top+6,11,CODE_FG,width=width-32)
+            self._nb_hit((x+9,top,width-18,28),"explorer:scm-" + ("unstage" if staged else "stage"),"Применить к выбранному файлу",path=it["path"])
+        if not changes and height>187:
+            self.label("Рабочая копия чиста",x+10,y+146,11,CODE_MUTED,width=width-21)
+
+    def code_working_diff(self, source, x, y, width, height, tab_h):
+        idx, rows = source.get("selected", -1), source.get("changes", [])
+        if not 0 <= idx < len(rows):
+            return False
+        change = rows[idx]
+        path = change["path"]
+        self.fill(CODE_BG, x, y, width, height - 19)
+        self.fill(CODE_INSET, x, y, width, tab_h)
+        tab_width = min(width, max(190, self.text_width(path.split("/")[-1], 12) + 135))
+        self.fill(CODE_BG, x, y, tab_width, tab_h)
+        self.fill("#f78166", x, y, tab_width, 2)
+        self.fill(CODE_BORDER, x + tab_width - 1, y, 1, tab_h)
+        self.label(path.split("/")[-1] + (" (Index)" if change.get("staged") else " (Working Tree)"), x + 13, y + 7, 12, CODE_FG, width=tab_width - 21)
+        self.label("  ›  ".join(path.split("/")), x + 12, y + tab_h + 5, 11, CODE_MUTED, width=width - 20)
+        pane = width / 2
+        body = y + tab_h + 24
+        aligned = change.get("rows") or []
+        visible = max(0, int((y + height - 40 - body) / 19))
+        first = next((i for i, row in enumerate(aligned) if row["changed"]), 0)
+        start = max(0, first - 2)
+        for col, side, bg, ink, sign, title in (
+            (x, "before", "#351b21", "#ff7b72", "−", "HEAD" if change.get("staged") else "Index"),
+            (x + pane, "after", "#142b22", "#7ee787", "+", "Index" if change.get("staged") else "Working Tree"),
+        ):
+            self.fill(CODE_INSET, col, body, pane, 24)
+            self.label(title, col + 12, body + 4, 11, CODE_MUTED, width=pane - 17)
+            for i, pair in enumerate(aligned[start:start + visible]):
+                row = body + 25 + i*19
+                line = pair.get(side)
+                tint = pair["changed"] and line is not None
+                if pair["changed"]:
+                    self.fill(bg if tint else CODE_INSET, col, row, pane, 19)
+                if line is None:
+                    continue
+                self.label(str(line["number"]), col + 6, row + 2, 10, CODE_MUTED, width=29, mono=True)
+                self.label(sign if tint else "", col + 29, row + 1, 11, ink, width=11)
+                self.label(line["text"], col + 43, row + 1, 11, CODE_FG, width=pane - 47, mono=True)
+        self.fill(CODE_BORDER, x + pane, body, 1, max(1, y + height - body - 19))
+        return True
+
+    def python_file_icon(self, x, y):
+        """Two-tone Python badge at the Explorer's file-icon size."""
+        self.fill("#58a6ff", x + 1, y + 1, 9, 7, 2)
+        self.fill("#e3b341", x + 4, y + 7, 9, 7, 2)
+        self.fill(CODE_BG, x + 6, y + 3, 1, 1)
+        self.fill(CODE_BG, x + 9, y + 11, 1, 1)
+
+    def code_welcome(self, window, x, y, w, h):
+        width = min(760, w - 42)
+        left = x + (w - width) / 2
+        compact = h < 250
+        columns = width >= 415 or compact and width >= 350
+        top = y + max(10, min(61, (h - 258) / 2))
+        section_y = top + (47 if compact else 75)
+        start_width = min(294, width * .53) if columns else width
+        row_height = 28 if compact else 42
+        gap = 6
+        self.fill(CODE_INSET, x, y + h - 19, w, 19)
+        self.fill(CODE_BORDER, x, y + h - 19, w, 1)
+        self.app_icon("code", left, top + 2, 32 if compact else 40)
+        heading = left + (45 if compact else 54)
+        self.label("Visual Studio Code", heading, top - 1, 22 if compact else 24, CODE_FG,
+                   width=left + width - heading, bold=True)
+        self.label("Папка проекта не открыта", heading + 1, top + (26 if compact else 31), 13, CODE_MUTED,
+                   width=left + width - heading - 1)
+        self.label("Начало", left, section_y, 14, CODE_FG, bold=True)
+        first_row = section_y + 23
+        for index, (glyph, title, keys) in enumerate((("folder", "Открыть папку", "Ctrl+K → Ctrl+O"),
+                                                      ("history", "Открыть недавнее", "Ctrl+R"))):
+            row = first_row + index * (row_height + gap)
+            self.fill(CODE_BORDER, left, row, start_width, row_height, 7)
+            self.fill(CODE_ROW, left + 1, row + 1, start_width - 2, row_height - 2, 6)
+            self.chrome_mark(glyph, left + 9, row + (row_height - 15) / 2, 15, "#58a6ff", CODE_ROW)
+            keys_size = 10 if start_width < 235 else 11
+            show_keys = not self.scene.get("examMode")
+            keys_width = self.text_width(keys, keys_size) + 12 if show_keys else 0
+            self.label(title, left + 31, row + (row_height - 17) / 2, 11 if start_width < 235 else 13,
+                       CODE_FG, width=start_width - keys_width - 41, bold=True)
+            if show_keys:
+                self.label(keys, left + start_width - keys_width + 3, row + (row_height - 15) / 2, keys_size,
+                           CODE_MUTED, width=keys_width - 9)
+        recent_x = left + start_width + 25 if columns else left
+        recent_y = section_y if columns else first_row + 2 * (row_height + gap) + 9
+        recent_width = left + width - recent_x
+        recent = (self.scene.get("circleProject") or {}).get("recentProjects", ())
+        self.label("Недавние проекты", recent_x, recent_y, 14, CODE_FG, width=recent_width, bold=True)
+        row_top = recent_y + 23
+        item_height = 29 if compact else 37
+        capacity = max(0, int((y + h - 23 - row_top) / item_height))
+        for index, item in enumerate(recent[:min(5, capacity)]):
+            row = row_top + index * item_height
+            self.fill(CODE_BORDER, recent_x, row + item_height - 1, recent_width, 1)
+            self.chrome_mark("folder", recent_x + 2, row + (item_height - 14) / 2, 14, CODE_MUTED, CODE_BG)
+            self.label(item["title"], recent_x + 23, row + (1 if compact else 4), 12, "#58a6ff",
+                       width=recent_width - 25, bold=True)
+            path = item["path"]
+            if path.startswith("/home/student/"):
+                path = "~" + path[len("/home/student"):]
+            self.label(path, recent_x + 23, row + (14 if compact else 19), 9 if compact else 11,
+                       CODE_MUTED, width=recent_width - 25)
+        if not recent and capacity:
+            self.label("Список пока пуст", recent_x, row_top + 5, 12, CODE_MUTED, width=recent_width)
+        focus = window.get("focus")
+        if focus in ("quick-open", "palette"):
+            self.editor_picker(window, x, y, w, h, "Палитра команд" if focus == "palette" else "Открыть файл")
+
+    def code_pane_tab(self, tab, x, y, w, h, focused):
+        background = CODE_ROW if focused else CODE_INSET
+        self.fill(background, x, y, w - 1, h)
+        self.fill(CODE_BORDER, x, y + h - 1, w - 1, 1)
+        if focused:
+            self.fill("#58a6ff", x, y, w - 1, 2)
+        title = tab.get("title", "")
+        self.code_file_icon(title, x + 11, y + (h - 16) / 2)
+        self.label(title, x + 33, y + (h - 17) / 2, 12, CODE_FG if focused else CODE_MUTED,
+                   width=w - 46, bold=focused)
+
+    def code(self, window, x, y, w, h):
+        # Only an immersive, comfortably wide editor gets the desktop-style
+        # title bar. The editor embedded in lessons keeps its compact chrome.
+        wide = self.presentation_app == "code" and w >= 870
+        rail, tab_h, line_h = (48, 34, 20) if wide else (35, 28, 22)
+        self.fill(CODE_BG, x, y, w, h)
+        if wide:
+            self.app_icon("code", x + 9, y + 7, 16)
+            self.label("File  Edit  Selection  View  Go  Run  Terminal  Help", x + 35, y + 6, 12, CODE_FG, width=385)
+            box_w = min(380, w * .34)
+            box_x = x + (w - box_w) / 2 + 65
+            self.fill(CODE_ROW, box_x, y + 4, box_w, 21, 5)
+            title = "Visual Studio Code" if window.get("url") == "welcome" else window.get("projectName") or "Visual Studio Code"
+            self.label("⌕   " + title,
+                       box_x + 11, y + 6, 11, CODE_MUTED, width=box_w - 22)
+            if window.get("url") != "welcome":
+                self.editor_hit(window, (box_x, y + 4, box_w, 21), "file-search", "Быстрый поиск файла · Ctrl+P")
+            self.label("−      □      ×", x + w - 92, y + 5, 12, CODE_MUTED)
+            self.fill(CODE_BORDER, x, y + 28, w, 1)
+            y, h = y + 29, h - 29
+        if window.get("url") == "welcome":
+            self.code_welcome(window, x, y, w, h)
+            return
+        split = window.get("split", False)
+        other = window.get("otherTab") or {}
+        paired_files = window.get("comparisonSplit")
+        self.fill(CODE_BG, x, y, rail, max(1, h - 19))
+        self.fill(CODE_BORDER, x + rail - 1, y, 1, h - 19)
+        step = 44 if wide else 33
+        for i, icon in enumerate(("▤", "⌕", "", "›_", "▦", "☷")):
+            if y + 28 + i * step >= y + h - 19:
+                break
+            active_icon = {"explorer": 0, "project-search": 1, "changes": 2, "extensions": 4}.get(window.get("view"), 0)
+            if i == active_icon and window.get("sidebar", True):
+                self.fill(CODE_FG if wide else "#f78166", x, y + i * step, 2, step - 1)
+            color = CODE_FG if i == active_icon else CODE_MUTED
+            if i == 2:
+                size = 20 if wide else 17
+                self.workbench_mark("branch", x + (rail - size) / 2, y + i * step + (step - size) / 2, size, color)
+                changes=window.get("sourceControl")
+                count=(len({c["path"] for c in changes.get("changes",[])}) if changes is not None else len(window.get("changedFiles", [])))
+                if count:
+                    badge=str(min(count,99));bx=x+rail-21;by=y+(i+1)*step-18
+                    self.fill("#1f6feb",bx,by,17,16,8)
+                    self.label(badge,bx+(17-self.text_width(badge,10))/2,by+1,10,"#ffffff",width=15)
+                self._nb_hit((x,y+i*step,rail,step),"explorer:scm-open","Source Control · Git")
+            else:
+                self.label(icon, x + (12 if wide else 8), y + 9 + i * step,
+                           (16 if wide else 14) if i == 3 else (21 if wide else 18), color)
+                actions = {0: ("explorer", "Проводник файлов"), 1: ("search", "Поиск по проекту"),
+                           3: ("terminal", "Показать или скрыть терминал"), 4: ("extensions", "Расширения"),
+                           5: ("editors", "Открытые редакторы")}
+                action, title = actions[i]
+                self.editor_hit(window, (x, y + i * step, rail, step), action, title)
+        show_tree = window.get("explorerActions") and window.get("focus") in ("explorer", "file-name", "project-search", "project-results")
+        sidebar = (min(225,int(w*.24)) if wide else min(155,int(w*.36))) if window.get("sidebar",True) and (w>450 or show_tree and w>275) else 0
+        if sidebar:
+            self.fill(CODE_INSET, x + rail, y, sidebar, h - 19)
+            self.fill(CODE_BORDER, x + rail - 1 + sidebar, y, 1, h - 19)
+            self.label({"extensions": "РАСШИРЕНИЯ", "project-search": "ПОИСК", "changes": "SOURCE CONTROL"}.get(
+                window.get("view"), "ПРОВОДНИК"), x + rail + 12, y + 10, 10, CODE_FG)
+            if wide:
+                self.label("···", x + rail + sidebar - 23, y + 8, 14, CODE_MUTED)
+            view = window.get("view", "explorer")
+            tabs = window.get("tabs", [])
+            if view == "changes":
+                shown = window.get("changedFiles", [])
+                if not shown:
+                    shown = ["Изменений нет"]
+            elif view == "extensions":
+                shown = ["Python", "Pylance"]
+            else:
+                shown = window.get("projectFiles", [])
+            if view == "changes" and window.get("sourceControl") is not None:
+                self.code_source_control(window["sourceControl"], x + rail, y, sidebar, h)
+            elif view == "explorer" and window.get("explorerActions"):
+                self.working_explorer(window,x+rail,y,sidebar,h)
+            elif view == "project-search":
+                self.editor_search_sidebar(window, x + rail, y, sidebar, h)
+            else:
+                project = window.get("projectName", "")
+                self.label(("⌄  " + project.upper()) if view == "explorer" and project else "",
+                           x + rail + 9, y + 35, 10, CODE_FG, bold=True, width=sidebar - 14)
+                if window.get("focus") in ("explorer", "file-name") and view == "explorer":
+                    entries = window.get("entries", [])
+                    selected = window.get("item", -1)
+                    visible = max(1, int((h-92)/22))
+                    first = max(0, selected-visible+1)
+                    expanded = set(window.get("expandedFolders", ()))
+                    for idx, entry in enumerate(entries[first:first+visible], first):
+                        row_y = y + 55 + 22*(idx-first)
+                        if idx == selected:
+                            self.fill(CODE_LIST_SELECTION, x+rail+1, row_y, sidebar-3, 22)
+                        depth = entry.get("path","").count("/") - window.get("projectRootDepth", 3) - 1
+                        left = x+rail+8+13*max(0,depth)
+                        folder = entry.get("kind") == "folder"
+                        self.label(("⌄" if entry["path"] in expanded else "›") if folder else "▤",
+                                   left, row_y+2, 12, CODE_MUTED)
+                        left += 15
+                        width = max(2, x+rail+sidebar-left-4)
+                        if idx == selected and window.get("focus") == "file-name":
+                            self.fill(CODE_BG, left-2, row_y+1, width, 20, 2)
+                            self.field(window.get("input",""), window, left, row_y+2, width-3, 12,
+                                       CODE_FG, mono=False, caret_color=CODE_FG)
+                        else:
+                            self.label(entry.get("title",""), left, row_y+2, 12, CODE_FG, width=width)
+                    shown = []
+                for i, name in enumerate(shown):
+                    if y + 80 + 22 * i >= y + h - 18:
+                        break
+                    if view == "explorer" and name == window.get("projectRelative"):
+                        self.fill(CODE_LIST_SELECTION, x + rail, y + 55 + 22 * i, sidebar - 2, 22)
+                    left = x + rail + 14
+                    if view == "explorer" and name.lower().endswith(".py"):
+                        self.python_file_icon(left, y + 57 + 22 * i)
+                        left += 17
+                    self.label(name, left, y + 57 + 22 * i, 12,
+                               CODE_FG if name == window.get("projectRelative") else CODE_MUTED,
+                               width=x + rail + sidebar - left - 4)
+        editor_x = x + rail + sidebar
+        secondary_width = min(200, int(w * .23)) if window.get("secondarySidebar") and (not paired_files or w >= 1050) else 0
+        editor_w = w - rail - sidebar - secondary_width
+        if secondary_width:
+            right = x + w - secondary_width
+            self.fill(CODE_INSET, right, y, secondary_width, h - 19)
+            self.fill(CODE_BORDER, right, y, 1, h - 19)
+            self.label("ДОПОЛНИТЕЛЬНАЯ ПАНЕЛЬ", right + 9, y + 10, 10, CODE_MUTED,
+                       bold=True, width=secondary_width - 18)
+        if window.get("focus") in ("changes", "scm-message", "scm-menu") and self.code_working_diff(
+                window.get("sourceControl") or {}, editor_x, y, editor_w, h, tab_h):
+            self.fill(CODE_INSET, x, y + h - 19, w, 19)
+            self.label("Git · " + self.scene.get("terminal",{}).get("branch","main"), x + 9, y + h - 17, 10, CODE_MUTED)
+            return
+        self.fill(CODE_INSET, editor_x, y, editor_w, tab_h)
+        self.fill(CODE_BORDER, editor_x, y + tab_h - 1, editor_w, 1)
+        tabs = window.get("tabs", [])
+        active_index = min(max(0, window.get("activeTab", 0)), max(0, len(tabs) - 1))
+        pane = editor_w / 2 if split else editor_w
+        current = editor_x + (pane if split and window.get("group") == 1 else 0)
+        inactive = editor_x if current != editor_x else editor_x + pane
+        if paired_files:
+            focused = window.get("active") and window.get("focus") == "body"
+            self.code_pane_tab(tabs[active_index] if tabs else {}, current, y, pane, tab_h, focused)
+            self.code_pane_tab(other, inactive, y, pane, tab_h, False)
+        requested_tabs = [
+            max(88, ceil(self.text_width(tab.get("title", ""), 12)) + 34
+                + (17 if tab.get("title", "").lower().endswith((".py", ".ipynb")) else 0))
+            for tab in (() if paired_files else tabs)]
+        first_tab, widths = fit_code_tabs(requested_tabs, editor_w, active_index)
+        visible_tabs = tabs[first_tab:first_tab + len(widths)]
+        left = editor_x + (18 if first_tab else 0)
+        if first_tab:
+            self.label("‹", editor_x + 6, y + 5, 15, "#c6ccd4")
+            self.editor_hit(window, (editor_x, y, 18, tab_h), "tab", "Предыдущая открытая вкладка", first_tab - 1)
+        if not paired_files and first_tab + len(widths) < len(tabs):
+            self.label("›", editor_x + editor_w - 16, y + 5, 15, "#c6ccd4")
+            self.editor_hit(window, (editor_x + editor_w - 18, y, 18, tab_h), "tab",
+                            "Следующая открытая вкладка", first_tab + len(widths))
+        for i, (tab, tab_width) in enumerate(zip(visible_tabs, widths)):
+            active = first_tab + i == active_index
+            self.fill(CODE_BG if active else CODE_INSET, left, y, tab_width - 1, tab_h)
+            self.fill(CODE_BORDER, left + tab_width - 1, y, 1, tab_h)
+            if active:
+                self.fill("#f78166", left, y, tab_width - 2, 2)
+            tab_title = tab.get("title", "")
+            text_x = left + 9
+            if tab_title.lower().endswith((".py", ".ipynb")):
+                self.code_file_icon(tab_title, text_x, y + (9 if wide else 6))
+                text_x += 17
+            self.label(tab_title, text_x, y + (8 if wide else 7), 12, CODE_FG if active else CODE_MUTED,
+                       width=left + tab_width - text_x - 21)
+            close_area = 23 if len(tabs) > 1 and tab_width > 59 else 0
+            if close_area or tab.get("modified"):
+                self.label("●" if tab.get("modified") else "×", left + tab_width - 18,
+                           y + (7 if wide else 5), 12, CODE_MUTED)
+            self.editor_hit(window, (left, y, tab_width - close_area, tab_h), "tab", tab_title, first_tab + i)
+            if close_area:
+                self.editor_hit(window, (left + tab_width - close_area, y, close_area, tab_h), "close",
+                                "Закрыть «" + tab_title + "»", first_tab + i)
+            left += tab_width
+        name = tabs[active_index]["title"] if tabs else ""
+        body_top = tab_h + 29
+        bottom = h * .54 if window.get("panel") else h - 19
+        lines_visible = max(1, int((bottom - body_top) / line_h))
+        def document(path, body, left, active, syntax, notebook):
+            self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED, width=pane - 22)
+            if notebook:
+                self.notebook_page(window, notebook, path, left, y + body_top - 20, pane,
+                                   (h * .54 if window.get("panel") else h - 20) - body_top + 20, active)
+                return
+            cursor = window.get("bodyCursor", 0) if active else 0
+            line_num = body.encode("utf-16-le")[:cursor * 2].decode("utf-16-le", "ignore").count("\n")
+            first = max(0, line_num - lines_visible + 1)
+            offset = 0
+            field = dict(window, cursor=cursor, anchor=window.get("bodyAnchor", cursor) if active else cursor)
+            lines = body.split("\n")
+            for i, raw in enumerate(lines):
+                line_break = 1 if i + 1 < len(lines) else 0
+                line = raw
+                if line_break and raw.endswith("\r"):
+                    line_break = 2
+                    line = raw[:-1]
+                if i >= first + lines_visible:
+                    break
+                if i >= first:
+                    ly = y + body_top + (i - first) * line_h
+                    if i == line_num and active:
+                        self.fill(CODE_ROW, left, ly - 2, pane, line_h)
+                    self.label(str(i + 1).rjust(2), left + 9, ly, 11,
+                               CODE_FG if active and i == line_num else CODE_LINE_NO, mono=True)
+                    self.field(line, field, left + 43, ly, pane - 56, 14, CODE_FG, offset=offset,
+                               line_break=line_break, syntax=syntax, selection_color=CODE_SELECTION, caret_color=CODE_FOCUS,
+                               focused=active and (window.get("focus") == "body" or field["cursor"] != field["anchor"]))
+                offset += self.units(line) + line_break
+        document(window.get("projectRelative") or name, window.get("body", ""), current, True, window.get("syntax", ()), window.get("notebook"))
+        if split:
+            filename = "/".join(other.get("url", "").rsplit("/", 2)[-2:]) if paired_files else other.get("title", "")
+            document(filename, other.get("body", ""), inactive, False, other.get("syntax", ()), other.get("notebook"))
+            rule_top = 0 if paired_files else tab_h + 1
+            self.fill(CODE_BORDER, editor_x + pane, y + rule_top, 1, max(1, bottom - rule_top))
+        if window.get("panel"):
+            panel_top = y if window.get("panelMaximized") else y + h * .54
+            panel_height = y + h - 19 - panel_top
+            self.fill(CODE_INSET, editor_x, panel_top, editor_w, panel_height)
+            if self.scene.get("diagnosticWorkspace") and window.get("focus") != "terminal":
+                self.label("ПРОБЛЕМЫ" if self.scene.get("examMode") else "ПРОБЛЕМЫ · F8",
+                           editor_x + 10, panel_top + 6, 10, "#f3cc73", bold=True)
+                problems = [item["title"] for item in window.get("entries", ()) if item.get("kind") == "problem"]
+                if window.get("focus") != "code-quick-fix":
+                    self.label(problems[0] if problems else "Нет диагностик", editor_x + 10, panel_top + 26, 11, "#d1dceb", width=editor_w-20)
+            else:
+                self.editor_terminal(window, editor_x, panel_top, editor_w, panel_height)
+        focus = window.get("focus", "editor")
+        if focus == "code-quick-fix":
+            choices = [item.get("title", "") for item in window.get("entries", ())]
+            pw = min(w - 24, 480)
+            px, py = x + (w - pw) / 2, y + 37
+            self.fill(CODE_ROW, px, py, pw, 110, 7)
+            self.label("Быстрые исправления", px + 10, py + 8, 13, "#eef1f8", width=pw - 20, bold=True)
+            for index, title in enumerate(choices):
+                row = py + 32 + 23 * index
+                if index == window.get("optionIndex"):
+                    self.fill(CODE_SELECTION, px + 5, row - 2, pw - 10, 22, 4)
+                self.label(title, px + 10, row, 12, "#eef1f8", width=pw - 20)
+            if not self.scene.get("examMode"):
+                self.label("↑↓ — выбрать   Enter — применить   Esc — закрыть", px + 10, py + 84, 10, "#b4bfcd", width=pw-20)
+        elif focus in ("symbol-references", "symbol-rename") or focus == "project-results" and not sidebar:
+            search_results = focus == "project-results"
+            references = focus == "symbol-references" or search_results
+            choices = [item.get("title", "") for item in window.get("entries", [])] if references else []
+            selected = min(max(0, window.get("optionIndex", 0)), max(0, len(choices) - 1))
+            visible = min(6, len(choices), max(1, int((h - 100) / 25)))
+            first = max(0, selected - visible + 1)
+            pw = min(620, w - 24)
+            px = x + (w - pw) / 2
+            py = y + 34
+            self.fill("#121419", px - 1, py + 2, pw + 2, 76 + visible * 25, 8)
+            self.fill(CODE_ROW, px, py, pw, 76 + visible * 25, 8)
+            title = (f"Поиск «{window.get('projectSearchQuery', '')}» · {len(choices)}" if search_results else
+                     f"Использования · {len(choices)}" if references else "Переименовать символ")
+            self.label(title, px + 12, py + 8, 13, "#eef1f8", width=pw - 24, bold=True)
+            if references:
+                for row, index in enumerate(range(first, min(len(choices), first + visible))):
+                    iy = py + 34 + row * 25
+                    if index == selected:
+                        self.fill(CODE_SELECTION, px + 6, iy - 2, pw - 12, 23, 4)
+                    self.label(choices[index], px + 13, iy, 12, "#eef1f8", width=pw - 26)
+                if not choices:
+                    self.label("Совпадений нет" if search_results else "Использования не найдены", px + 12, py + 32, 11, "#b4bfcd", width=pw - 24)
+                tip = "↑↓ — выбрать   Enter — открыть   Esc — закрыть"
+            else:
+                self.fill(CODE_INSET, px + 7, py + 28, pw - 14, 22, 4)
+                self.field(window.get("input", ""), window, px + 12, py + 30, pw - 24, 13, "#eef1f8")
+                tip = "Enter — переименовать   Esc — отменить"
+            if not self.scene.get("examMode"):
+                self.label(tip, px + 12, py + 55 + visible * 25, 10, "#b4bfcd", width=pw - 24)
+        elif focus in ("palette", "clone-url", "quick-open", "symbols", "find", "replace-find", "replace-with", "goto-line") or focus == "project-search" and not sidebar:
+            titles = {"palette": "Палитра команд", "clone-url": "Git: Clone · HTTPS-ссылка (учебная копия)", "quick-open": "Открыть файл", "symbols": "Символы файла",
+                      "find": "Найти", "replace-find": "Найти для замены", "replace-with": "Заменить на",
+                      "project-search": "Поиск по проекту", "goto-line": "Перейти к строке"}
+            self.editor_picker(window, x, y, w, h, titles[focus])
+        self.fill(CODE_BG, x, y + h - 19, w, 19)
+        self.fill(CODE_BORDER, x, y + h - 19, w, 1)
+        self.workbench_mark("branch", x + 9, y + h - 15, 11, CODE_MUTED)
+        self.label(self.scene.get("terminal",{}).get("branch","main") + "    ⓧ " + str(self.scene.get("diagnosticProblemCount", 0)) + "   ⚠ 0", x + 23, y + h - 16, 9, CODE_MUTED)
+        notice = window.get("terminalNotice")
+        if notice and focus == "body" and not window.get("panel") and w > 280:
+            tw = min(w - 25, self.text_width(notice, 12) + 42)
+            tx, ty = x + w - tw - 11, y + h - 66
+            self.fill("#455462", tx, ty, tw, 36, 5)
+            self.fill("#27323c", tx + 1, ty + 1, tw - 2, 34, 4)
+            self.label("✓", tx + 10, ty + 7, 14, "#93d4b0")
+            self.label(notice, tx + 30, ty + 8, 12, "#e1e9ef", width=tw-38)
+        elif notice and w > 420:
+            self.label(notice, x + 100, y + h - 16, 10, "#accfae", width=w-374)
+        before = window.get("body", "").encode("utf-16-le")[:window.get("bodyCursor", 0) * 2].decode("utf-16-le", "ignore")
+        line, col = before.count("\n") + 1, self.units(before.rsplit("\n", 1)[-1]) + 1
+        support = "Python" if name.lower().endswith(".py") else "Текст"
+        status = f"Стр {line}, стлб {col}    UTF-8    {support}    {self.scene.get('layout', 'EN')}"
+        if window.get("notebook"):
+            nb = window["notebook"]
+            mode = "Фокус вне блокнота" if window.get("focus") != "body" else "Редактирование" if nb["editing"] else "Выбор ячеек"
+            status = f"Ячейка {nb['selected']+1}/{len(nb['cells'])}   ·   {mode}"
+        self.label(status, x + max(105, w - 265), y + h - 16, 9, CODE_MUTED, width=min(w - 110, 260))

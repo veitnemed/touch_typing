@@ -121,7 +121,9 @@ namespace TouchTypingStudio
             }
             else
             {
-                if (after.I("errors") > before.I("errors"))
+                var outcome = input == WorkoutPaintInput.Typing ? after.D("inputOutcome") : Data.Empty;
+                bool miss = outcome.Exists ? outcome.S("kind") == "miss" : after.I("errors") > before.I("errors");
+                if (miss)
                     return input == WorkoutPaintInput.Typing && before.B("trueType") && before.S("trueTypeInput").Length > 0
                         ? (TypingPaintCanvas.Gesture?)null : TypingPaintCanvas.Gesture.Error;
                 string progress = input == WorkoutPaintInput.Typing ? "progressDone" : "solved";

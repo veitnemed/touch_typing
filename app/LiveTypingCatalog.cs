@@ -152,22 +152,17 @@ namespace TouchTypingStudio
                 {
                     var texts = reading.Where(item => item.S("language") == practiceLayout).ToArray();
                     if (texts.Length > 0) AddTypingCourseGroup(content, texts, options, "reading", "Связный текст", 4);
-                    string[] headings = { "Код", "Терминал", "Комбинирование" };
-                    string[] keys = { "code", "terminal", "combining" };
-                    string[][] groups = {
-                        new[] { "Project", "CodeAssist", "CodeMixed" },
-                        new[] { "GitBasics", "GitAdvanced" },
-                        new[] { "Bilingual", "BilingualDigits", "BilingualSymbols" }
-                    };
-                    for (int i = 0; i < groups.Length; i++)
+                    foreach (var group in library.D("typing").Items("practiceGroups"))
                     {
-                        var entries = groups[i].Where(options.ContainsKey).Select(id => options[id]).ToArray();
+                        var entries = group.Items("modes").Select(item => item.Value()).Where(options.ContainsKey)
+                            .Select(id => options[id]).ToArray();
                         if (entries.Length == 0) continue;
-                        var heading = TypingSectionHeading(headings[i]);
-                        AutomationProperties.SetAutomationId(heading, "TypingGroup-" + keys[i]);
+                        string groupId = group.S("id");
+                        var heading = TypingSectionHeading(group.S("title"));
+                        AutomationProperties.SetAutomationId(heading, "TypingGroup-" + groupId);
                         if (!SystemParameters.HighContrast) heading.Foreground = WarmAccent;
                         content.Children.Add(heading);
-                        bool python = keys[i] == "code";
+                        bool python = groupId == "code";
                         if (python)
                         {
                             var guide = Label(PythonDifficultyGuide, 13, ReferenceMuted);

@@ -134,7 +134,9 @@ class TypingAccuracyStorage(unittest.TestCase):
 
         archived = os.environ.get("TOUCH_TYPING_PREVIOUS_ENGINE")
         if archived is None:
-            archive = Path(__file__).resolve().parents[2] / "packages" / "touch-typing-v2.8.4-linux-x64.tar.gz"
+            baseline_dir = os.environ.get("TOUCH_TYPING_BASELINE_DIR")
+            directory = Path(baseline_dir) if baseline_dir else Path(__file__).resolve().parents[2] / "packages"
+            archive = directory / "touch-typing-v2.8.4-linux-x64.tar.gz"
             with archive.open("rb") as stream:
                 self.assertEqual(hashlib.file_digest(stream, "sha256").hexdigest(),
                                  "762e80f61bcba973a6c6c6e2108aacf9c015af49aa462a766527bee02f4ddef2")

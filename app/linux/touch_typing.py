@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import stat
 import sys
-from uuid import uuid4
 
 sys.dont_write_bytecode = True
 
@@ -31,6 +30,9 @@ from platform_linux import (
     active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event,
 )
 from lab_view import DesktopView
+from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
+from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, scroll, text
+from typing_session import TypedKey, TypingSession
 from visuals import (arcade_phase, ArcadeFeedback, ArcadeMeter, CatalogKeyTitle, CodePracticeView, HandView, PracticeLine,
                      arcade_icon, arcade_stage, series_chart, shortcut_cap)
 
@@ -73,17 +75,6 @@ def load_reference_fonts():
         print(f"Не удалось загрузить шрифты оформления: {exc}", file=sys.stderr)
 
 
-def box(direction=Gtk.Orientation.VERTICAL, gap=8, *styles):
-    widget = Gtk.Box(orientation=direction, spacing=gap)
-    for style in styles:
-        widget.add_css_class(style)
-    return widget
-
-
-def row(gap=8, *styles):
-    return box(Gtk.Orientation.HORIZONTAL, gap, *styles)
-
-
 def catalog_grid(columns_gap=12, row_gap=12):
     grid = Gtk.Grid(column_homogeneous=True, column_spacing=columns_gap, row_spacing=row_gap)
     grid.add_css_class("catalog-grid")
@@ -107,24 +98,6 @@ SHORTCUT_PRESET_GLYPHS = {
     "editing": "book", "vscode": "brackets", "browser": "browser-tab", "desktop": "desktop-window",
     "terminal": "terminal-window", "taskbar": "briefcase", "navigation": "route", "digits": "count",
 }
-SHORTCUT_GROUP_ORDER = ("Редактирование", "VS Code", "Вкладки", "Окна и система", "Панель задач", "Терминал",
-                        "Проблемы с ⊞", "Модификаторы", "Отдельные клавиши", "Цифровой ряд", "Спецсимволы")
-SHORTCUT_FREQUENCIES = ("Редко", "Часто", "Очень часто")
-
-
-def shortcut_group_order(groups):
-    groups = dict.fromkeys(groups)
-    preferred = [group for group in SHORTCUT_GROUP_ORDER if group in groups]
-    return preferred + [group for group in groups if group not in SHORTCUT_GROUP_ORDER]
-
-
-def text(value="", *styles, wrap=False):
-    widget = Gtk.Label(label=value, xalign=0)
-    widget.set_wrap(wrap)
-    widget.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-    for style in styles:
-        widget.add_css_class(style)
-    return widget
 
 
 def count_label(quantity, forms):
@@ -133,43 +106,12 @@ def count_label(quantity, forms):
     return f"{quantity} {forms[index]}"
 
 
-def button(name, callback, *styles):
-    widget = Gtk.Button(label=name)
-    for style in styles:
-        widget.add_css_class(style)
-    widget.connect("clicked", lambda *_: callback())
-    return widget
-
-
-def add(parent, *children):
-    for child in children:
-        parent.append(child)
-    return parent
-
-
-def expand(widget, vertical=False):
-    widget.set_vexpand(True) if vertical else widget.set_hexpand(True)
-    return widget
-
-
-def clear(parent):
-    while child := parent.get_first_child():
-        parent.remove(child)
-
-
 def dropdown(names, change=None):
     widget = Gtk.DropDown.new_from_strings(names)
     widget.set_enable_search(len(names) > 8)
     if change:
         widget.connect("notify::selected", lambda *_: change())
     return widget
-
-
-def scroll(widget, height=0):
-    scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-    scroller.set_min_content_height(height)
-    scroller.set_child(widget)
-    return scroller
 
 
 def pause_panel(resume, destination, *secondary, notice="", extra=(), status=None, footer=None,
@@ -268,28 +210,6 @@ def expander_content(expander, child):
 
 def card(*styles, gap=9):
     return box(Gtk.Orientation.VERTICAL, gap, "card", *styles)
-
-
-def catalog_heading(title, *controls, back=None):
-    heading = box(Gtk.Orientation.VERTICAL, 8)
-    label = text("> " + title + "_", "terminal-heading", wrap=True)
-    label.set_xalign(.5)
-    label.set_justify(Gtk.Justification.CENTER)
-    bind_name(label, title)
-    if back:
-        title_bar = Gtk.CenterBox()
-        title_bar.add_css_class("utility-heading")
-        back.set_valign(Gtk.Align.CENTER)
-        title_bar.set_start_widget(back)
-        title_bar.set_center_widget(label)
-        heading.append(title_bar)
-    else:
-        heading.append(label)
-    if controls:
-        actions = add(row(8), *controls)
-        actions.set_halign(Gtk.Align.CENTER)
-        heading.append(actions)
-    return heading
 
 
 def metric(parent, title, value="—"):
@@ -435,11 +355,6 @@ def display_chord(chord, profile):
             labels.insert(0, "Fn")
         parts.append(" + ".join(labels))
     return " → ".join(parts)
-
-
-def bind_name(widget, name):
-    widget.update_property([Gtk.AccessibleProperty.LABEL], [name])
-    return widget
 
 
 def set_pressed(widget, selected):
@@ -820,14 +735,12 @@ class LessonGuide(Gtk.Box):
 
 
 class TypingProgressView(Gtk.Box):
-    BANDS = (("untested", "Нет данных"), ("low", "< 70%"), ("developing", "70–84%"),
-             ("steady", "85–94%"), ("strong", "95–100%"))
-
     def __init__(self, profile, width):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.add_css_class("progress-card")
         self.set_halign(Gtk.Align.CENTER)
         self.profile = {**profile, "showKeys": True, "showHands": False}
+        self.bands = profile["typing"]["accuracyBands"]
         self.guide = LessonGuide(profile["keyboard"], function_row=False)
         self.guide.add_css_class("progress-guide")
         self.guide.paint(self.profile, "EN")
@@ -851,17 +764,15 @@ class TypingProgressView(Gtk.Box):
         board.add_controller(keyboard)
         legend = row(15, "progress-legend")
         legend.set_halign(Gtk.Align.CENTER)
-        for style, label in self.BANDS:
-            marker = box(Gtk.Orientation.VERTICAL, 0, "progress-swatch", "accuracy-" + style)
+        for band in self.bands:
+            marker = box(Gtk.Orientation.VERTICAL, 0, "progress-swatch", "accuracy-" + band["id"])
             marker.set_valign(Gtk.Align.CENTER)
-            legend.append(add(row(6), marker, text(label)))
+            legend.append(add(row(6), marker, text(band["title"])))
         add(self, self.guide, self.details, legend)
 
-    @classmethod
-    def band(cls, percent):
-        if percent is None:
-            return cls.BANDS[0][0]
-        return cls.BANDS[1 + sum(percent >= threshold for threshold in (70, 85, 95))][0]
+    def band(self, percent):
+        value = -1 if percent is None else percent
+        return next(band["id"] for band in reversed(self.bands) if value >= band["minimum"])
 
     @staticmethod
     def percentage(record):
@@ -913,8 +824,8 @@ class TypingProgressView(Gtk.Box):
         for key, (cell, _) in self.keys.items():
             sample = accuracy.get(key, {}) if accuracy is not None else {}
             percent = self.percentage(sample)
-            for name, _ in self.BANDS:
-                cell.remove_css_class("accuracy-" + name)
+            for band in self.bands:
+                cell.remove_css_class("accuracy-" + band["id"])
             cell.add_css_class("accuracy-" + self.band(percent))
             detail = ("нет данных" if percent is None else
                       f"{percent}% · {sample['correct']} из {sample['attempts']} верно")
@@ -1318,6 +1229,8 @@ class Studio(Gtk.Application):
         self.smoke_live = smoke_live
         self.smoke_failure = False
         self.engine = None
+        self.typing_session = TypingSession(lambda: self.engine, GLib.idle_add, self.typing_request_failed, self.message)
+        self.typing_close_after = None
         self.effect_audio = {}
         self.previous_blip_us = 0
         self.lab = None
@@ -1377,7 +1290,22 @@ class Studio(Gtk.Application):
         if self.window:
             self.window.present()
             return
-        self.engine = Engine(bool(self.smoke))
+        try:
+            self.engine = Engine(bool(self.smoke))
+            self.engine.require_typing_protocol()
+        except (OSError, EngineError) as error:
+            self.smoke_failure = True
+            self.window = Gtk.ApplicationWindow(application=self, title="Nabirashka")
+            self.window.set_default_size(520, 200)
+            message = text(str(error), wrap=True)
+            message.set_margin_start(24)
+            message.set_margin_end(24)
+            self.window.set_child(message)
+            self.window.present()
+            if self.smoke:
+                print(error, file=sys.stderr)
+                self.quit()
+            return
         self.sources = InputSources(Gio)
         self.physical_keyboard = PhysicalKeyboard(Gdk, Gdk.Display.get_default())
         self.layout = self.sources.guess()
@@ -2384,8 +2312,9 @@ class Studio(Gtk.Application):
             return True
         try:
             old = self.engine
-            self.engine = Engine(bool(self.smoke))
             old.close()
+            self.engine = Engine(bool(self.smoke))
+            self.engine.require_typing_protocol()
             forward, backward = self.sources.bindings()
             self.library = self.engine.call(
                 "configure", layout=self.layout, forward=forward, backward=backward,
@@ -2397,19 +2326,24 @@ class Studio(Gtk.Application):
             self.message()
             return True
         except (OSError, EngineError) as exc:
+            if self.engine:
+                self.engine.close()
             self.message(f"Не удалось запустить учебный движок: {exc}")
             return False
 
+    def engine_options(self, operation, payload):
+        if operation in ("typing-start", "typing-review-start"):
+            payload["pauseOnError"] = True
+        if operation in ("inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start", "typing-review-start"):
+            payload["physicalHands"] = True
+        if operation in ("configure", "inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start",
+                         "typing-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
+            payload["rightAltMode"] = self.physical_keyboard.right_alt_mode()
+        return payload
+
     def call(self, operation, **payload):
         try:
-            if operation in ("typing-start", "typing-review-start"):
-                payload["pauseOnError"] = True
-            if operation in ("inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start", "typing-review-start"):
-                payload["physicalHands"] = True
-            if operation in ("configure", "inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start",
-                             "typing-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
-                payload["rightAltMode"] = self.physical_keyboard.right_alt_mode()
-            result = self.engine.call(operation, **payload)
+            result = self.engine.call(operation, **self.engine_options(operation, payload))
             if self.engine.storage_error:
                 self.message(self.engine.storage_error)
             return result
@@ -2432,6 +2366,12 @@ class Studio(Gtk.Application):
 
     def navigate(self, page, manual=True, *, keep_typing_capture=False, circle=False, lab_profile=None,
                  command_editor=None, preset_edit="", editor_section="shortcut", preset_draft=None):
+        if self.workout == "typing" or self.typing_session.phase in ("starting", "closing"):
+            self.stop(show_result=False, after=lambda: self.navigate(
+                page, manual, keep_typing_capture=keep_typing_capture, circle=circle, lab_profile=lab_profile,
+                command_editor=command_editor, preset_edit=preset_edit, editor_section=editor_section, preset_draft=preset_draft))
+            return
+        self.typing_session.reset()
         self.end_preset_capture()
         if not self.workout and self.theme_crossfade:
             self.theme_crossfade.finish()
@@ -2742,304 +2682,8 @@ class Studio(Gtk.Application):
             first_start.grab_focus()
 
     def build_shortcut_preset_editor(self):
-        self.page.add_css_class("preset-page")
-        back = button("← К наборам", lambda: self.navigate("shortcut-presets"), "reference-quiet")
-        self.page.append(catalog_heading("Настройка набора" if self.preset_edit else "Новый набор", back))
-        catalog = self.call("shortcut-presets") if self.ensure_menu_engine() else None
-        if catalog is None:
-            return
-        preset = next((entry for entry in catalog["presets"] if entry["id"] == self.preset_edit), None)
-        if self.preset_edit and preset is None:
-            self.page.append(text("Этот набор был удалён.", "muted"))
-            return
-        original = {item["id"]: item for item in preset["items"]} if preset else {}
-        title, self.preset_items, recorded, custom_titles = self.preset_draft or (
-            preset["title"] if preset else "", {item_id: item["weight"] for item_id, item in original.items()}, {},
-            {item_id: item["customTitle"] for item_id, item in original.items() if item.get("customTitle")})
-        skills = {entry["skill"]["id"]: entry["skill"] for entry in self.visible_skills()}
-        skills.update((item_id, dict(item, title=chord_label(item["keys"]), group="Записанные сочетания"))
-                      for item_id, item in recorded.items())
-        self.preset_title = bind_name(Gtk.Entry(), "Название набора")
-        self.preset_title.set_max_length(80)
-        self.preset_title.set_placeholder_text("Например, Навигация по коду")
-        self.preset_title.set_text(title)
-        builtin = bool(preset and preset["builtin"])
-        self.preset_title.set_editable(not builtin)
-        actions = row(8)
-        save = button("Сохранить набор", lambda: apply(
-            "shortcut-preset-save", title=self.preset_title.get_text(), frequencyLevels=len(SHORTCUT_FREQUENCIES),
-            items=[{"id": item_id, "weight": weight, "customTitle": custom_titles.get(item_id)}
-                   for item_id, weight in self.preset_items.items()],
-            recorded=[recorded[item_id] for item_id in self.preset_items if item_id in recorded]), "reference-primary")
-        self.preset_save = save
-        self.preset_title.connect("changed", lambda *_: save.set_sensitive(bool(self.preset_title.get_text().strip())))
-        save.set_sensitive(bool(self.preset_title.get_text().strip()))
-        footer = add(box(gap=6), save, actions)
-        actions.set_halign(Gtk.Align.CENTER)
-        save.set_halign(Gtk.Align.CENTER)
-        self.page.append(add(row(12), text("Название", "journey-caption"), expand(self.preset_title)))
-
-        def apply(operation, **payload):
-            if not self.ensure_menu_engine():
-                return
-            response = self.call(operation, id=self.preset_edit, **payload)
-            if response is not None and not self.engine.storage_error:
-                selected_id = response.get("selectedId") or self.preset_edit
-                self.navigate("shortcut-presets")
-                if selected_id in self.preset_cards:
-                    self.preset_cards[selected_id][0].grab_focus()
-
-        if builtin and preset["modified"]:
-            actions.append(button("Сбросить", lambda: self.confirm_action("Восстановить исходный состав и частоту?",
-                           "Восстановить", lambda: apply("shortcut-preset-reset")), "reference-quiet"))
-        elif preset and not builtin:
-            actions.append(button("Удалить набор", lambda: self.confirm_action("Удалить этот набор?",
-                           "Удалить", lambda: apply("shortcut-preset-delete")), "reference-quiet"))
-
-        self.preset_search = bind_name(Gtk.SearchEntry(), "Поиск команды для добавления")
-        self.preset_search.set_property("placeholder-text", "Название или сочетание")
-        self.preset_members = box(gap=4)
-        self.preset_choices = box(gap=4)
-        for area in (self.preset_members, self.preset_choices):
-            area.set_valign(Gtk.Align.START)
-        member_scroll, choice_scroll = (expand(scroll(area, 205), True) for area in (self.preset_members, self.preset_choices))
-        for scroller in (member_scroll, choice_scroll):
-            scroller.set_overlay_scrolling(False)
-        selected_heading = text("", "journey-name")
-        create = button("Создать сочетание", lambda: self.navigate(
-            "editor", command_editor="", preset_edit=self.preset_edit,
-            preset_draft=(self.preset_title.get_text(), self.preset_items, recorded, custom_titles)), "reference-quiet")
-        capture_note = text("", "journey-caption", wrap=True)
-        capture_note.set_visible(False)
-
-        action_name = bind_name(Gtk.Entry(), "Название действия в этом наборе")
-        action_name.set_max_length(80)
-        action_name.set_placeholder_text("Название действия (необязательно)")
-        action_keys = text("", "journey-caption")
-        action_field = add(box(gap=4), action_keys, action_name)
-        member_labels = {}
-        selected = next(iter(self.preset_items), None)
-        loading_action = False
-
-        def skill_for(item_id):
-            return original.get(item_id) or skills.get(item_id) or {"title": item_id, "available": False}
-
-        def action_title(skill):
-            title, keys = skill["title"], skill.get("keys", "")
-            return "" if title in (keys, chord_label(keys)) else title
-
-        def member_title(item_id, skill):
-            return custom_titles.get(item_id) or action_title(skill) or chord_label(skill.get("keys", ""))
-
-        def select_action(item_id, focus=False):
-            nonlocal selected, loading_action
-            selected = item_id
-            action_field.set_visible(item_id is not None)
-            if item_id is None:
-                return
-            skill = skill_for(item_id)
-            action_keys.set_label(chord_label(skill.get("keys", "")))
-            loading_action = True
-            action_name.set_text(custom_titles.get(item_id) or action_title(skill))
-            loading_action = False
-            if focus:
-                action_name.grab_focus()
-
-        def rename_action(entry):
-            if loading_action or selected is None:
-                return
-            skill = skill_for(selected)
-            value = entry.get_text().strip()
-            if value and value != action_title(skill):
-                custom_titles[selected] = value
-            else:
-                custom_titles.pop(selected, None)
-            label, detail = member_labels[selected]
-            caption = member_title(selected, skill)
-            label.set_label(caption)
-            label.set_tooltip_text(caption)
-            detail.set_visible(detail.get_label() != caption)
-
-        action_name.connect("changed", rename_action)
-
-        def capture_stopped():
-            capture.set_label("Записать с клавиатуры")
-            capture.set_sensitive(len(self.preset_items) < 60)
-            if capture_note.get_label().startswith("Нажимайте"):
-                capture_note.set_visible(False)
-            else:
-                capture_note.set_label(capture_note.get_label().removesuffix(" Можно записать следующее."))
-
-        def record_chord(keys):
-            if not self.ensure_menu_engine():
-                return
-            if None in keys:
-                capture_note.set_label("Клавиша не распознана. Попробуйте ещё раз или откройте редактор сочетаний.")
-                return
-            response = self.call("shortcut-preset-inspect", keys="+".join(keys), preset=self.preset_edit,
-                                 title=self.preset_title.get_text())
-            if not response:
-                capture_note.set_label("Отпускайте все клавиши после каждого сочетания и попробуйте ещё раз.")
-                return
-            canonical = response["keys"]
-            present = next((item_id for item_id in self.preset_items if skill_for(item_id).get("keys") == canonical), None)
-            if present is not None:
-                capture_note.set_label(chord_label(canonical) + " уже есть в наборе.")
-                select_action(present)
-                return
-            item_id = response["id"]
-            if not item_id:
-                item_id = "recorded/" + uuid4().hex
-                recorded[item_id] = {"id": item_id, "keys": canonical}
-                skills[item_id] = dict(recorded[item_id], title=chord_label(canonical), group="Записанные сочетания")
-                if response["title"]:
-                    custom_titles[item_id] = response["title"]
-            self.preset_items[item_id] = 1
-            capture_note.set_label("Добавлено «" + chord_label(canonical) + "». Можно записать следующее.")
-            fill_members()
-            fill_choices()
-            select_action(item_id)
-            if len(self.preset_items) == 60:
-                self.end_preset_capture()
-                capture_note.set_label("В наборе уже 60 команд.")
-
-        def toggle_capture():
-            if self.preset_capture:
-                self.end_preset_capture()
-                return
-            self.physical_keyboard.clear()
-            self.preset_capture = (set(), [], record_chord, capture_stopped)
-            capture.set_label("Готово")
-            capture_note.set_label("Нажимайте сочетания по очереди, отпуская все клавиши. Esc — закончить.")
-            capture_note.set_visible(True)
-            capture.grab_focus()
-
-        capture = button("Записать с клавиатуры", toggle_capture, "reference-primary")
-        capture.connect("notify::has-focus", lambda widget, *_: None if widget.has_focus() else self.end_preset_capture())
-        record_actions = add(row(7), expand(capture), expand(create))
-        record_actions.set_homogeneous(True)
-        sidebar = add(box(gap=8), text("Добавить команды", "journey-name"),
-                      record_actions, capture_note, action_field, self.preset_search, choice_scroll, footer)
-        frequency_heading = text("Частота", "journey-caption")
-        frequency_heading.set_xalign(.5)
-        frequency_heading.set_tooltip_text("  ·  ".join(f"{i} — {label}" for i, label in enumerate(SHORTCUT_FREQUENCIES, 1)))
-        frequency_column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
-        frequency_column.add_widget(frequency_heading)
-        remove_spacer = Gtk.Box()
-        remove_spacer.add_css_class("preset-remove-spacer")
-        member_heading = add(row(8), expand(selected_heading), frequency_heading, remove_spacer)
-        member_heading.set_margin_end(8)
-        members = add(box(gap=8), member_heading, member_scroll)
-        for panel in (members, sidebar):
-            panel.add_css_class("preset-card")
-            panel.set_size_request(300, -1)
-        self.page.append(expand(add(row(12), expand(members), expand(sidebar)), True))
-        self.page.set_vexpand(True)
-
-        def fill_choices(*from_search):
-            clear(self.preset_choices)
-            query = self.normalize_shortcut_query(self.preset_search.get_text())
-            create.set_sensitive(len(self.preset_items) < 60)
-            capture.set_sensitive(bool(self.preset_capture) or len(self.preset_items) < 60)
-            groups = {}
-            for item_id, skill in skills.items():
-                if query in self.normalize_shortcut_query(" ".join((skill["title"], skill["keys"], skill["group"]))):
-                    groups.setdefault(skill["group"], []).append((item_id, skill))
-            for group in shortcut_group_order(groups):
-                heading = text(group, "preset-choice-heading")
-                heading.set_ellipsize(Pango.EllipsizeMode.END)
-                self.preset_choices.append(heading)
-                for item_id, skill in groups[group]:
-                    chosen = item_id in self.preset_items
-                    action = button("✓" if chosen else "＋", lambda i=item_id: add_member(i), "reference-quiet")
-                    action.set_sensitive(not chosen and len(self.preset_items) < 60)
-                    bind_name(action, "Добавить «" + skill["title"] + "»")
-                    self.preset_choices.append(item_line(skill, action))
-            if not groups:
-                self.preset_choices.append(text("Совпадений нет", "journey-caption"))
-            if from_search:
-                choice_scroll.get_vadjustment().set_value(0)
-
-        def item_line(skill, *actions, member_id=None):
-            caption = skill["title"] if member_id is None else member_title(member_id, skill)
-            name = text(caption, "command-name")
-            name.set_ellipsize(Pango.EllipsizeMode.END)
-            name.set_tooltip_text(caption)
-            binding = chord_label(skill.get("keys", "")) or "Ввод текста"
-            if not skill.get("available", True):
-                binding += "  ·  Сейчас недоступно"
-            details = add(box(gap=2), name)
-            subtitle = text(binding, "preset-keys")
-            subtitle.set_ellipsize(Pango.EllipsizeMode.END)
-            subtitle.set_visible(binding != caption)
-            details.append(subtitle)
-            if member_id is not None:
-                member_labels[member_id] = (name, subtitle)
-                edit = button("", lambda: select_action(member_id, focus=True), "reference-quiet")
-                edit.set_child(Gtk.Image.new_from_icon_name("document-edit-symbolic"))
-                edit.set_tooltip_text("Изменить название действия")
-                bind_name(edit, "Изменить название «" + caption + "»")
-                return add(row(8, "preset-command"), expand(details), edit, *actions)
-            return add(row(8, "preset-command"), expand(details), *actions)
-
-        def add_member(item_id):
-            if len(self.preset_items) >= 60:
-                return
-            self.preset_items[item_id] = 1
-            fill_members()
-            fill_choices()
-            select_action(item_id)
-            self.preset_search.grab_focus()
-
-        def remove_member(item_id):
-            del self.preset_items[item_id]
-            custom_titles.pop(item_id, None)
-            fill_members()
-            fill_choices()
-            if selected == item_id:
-                select_action(next(iter(self.preset_items), None))
-            self.preset_search.grab_focus()
-
-        def fill_members():
-            clear(self.preset_members)
-            member_labels.clear()
-            selected_heading.set_label(f"Состав набора · {len(self.preset_items)}")
-            frequency_heading.set_visible(bool(self.preset_items))
-            for item_id, weight in self.preset_items.items():
-                skill = skill_for(item_id)
-                spin = Gtk.SpinButton.new_with_range(1, len(SHORTCUT_FREQUENCIES), 1)
-                spin.set_numeric(True)
-                spin.set_alignment(.5)
-                spin.set_width_chars(2)
-                spin.set_max_width_chars(2)
-                spin.set_valign(Gtk.Align.CENTER)
-                spin.add_css_class("preset-frequency")
-                spin.set_value(weight)
-
-                def set_frequency(control, i=item_id, title=skill["title"]):
-                    value = control.get_value_as_int()
-                    self.preset_items[i] = value
-                    frequency = SHORTCUT_FREQUENCIES[value - 1]
-                    control.set_tooltip_text(f"{value} · {frequency}")
-                    bind_name(control, f"Частота для «{title}». {frequency}")
-
-                set_frequency(spin)
-                spin.connect("value-changed", set_frequency)
-                frequency_column.add_widget(spin)
-                remove = button("", lambda i=item_id: remove_member(i), "preset-member-remove")
-                cross = Gtk.Image.new_from_icon_name("window-close-symbolic")
-                cross.set_pixel_size(12)
-                remove.set_child(cross)
-                remove.set_halign(Gtk.Align.CENTER)
-                remove.set_valign(Gtk.Align.CENTER)
-                bind_name(remove, "Убрать «" + skill["title"] + "» из набора")
-                self.preset_members.append(item_line(skill, spin, remove, member_id=item_id))
-
-        self.preset_search.connect("changed", fill_choices)
-        fill_members()
-        fill_choices()
-        select_action(selected)
-        (self.preset_search if builtin else self.preset_title).grab_focus()
+        self.preset_editor = ShortcutPresetEditor(self)
+        self.preset_editor.build()
 
     def start_shortcut_preset(self, preset, *, length=None):
         self.navigate("shortcuts")
@@ -3640,6 +3284,9 @@ class Studio(Gtk.Application):
         self.release_system_typing_capture()
         if self.allow_close:
             return False
+        if self.typing_session.phase in ("starting", "closing"):
+            self.stop(show_result=False, after=self.close_typing_window)
+            return True
         active = bool(self.lab and self.lab.active) or bool(self.workout) or self.recording
         if not active:
             return False
@@ -3647,8 +3294,8 @@ class Studio(Gtk.Application):
             self.lab.leave()
             return False
         elif self.workout == "typing" and self.state.get("isExam"):
-            self.stop(show_result=False)
-            return False
+            self.stop(show_result=False, after=self.close_typing_window)
+            return True
         elif self.workout == "shortcuts":
             if not self.paused:
                 self.pause_live()
@@ -3672,14 +3319,18 @@ class Studio(Gtk.Application):
             self.close_dialog = None
             if response == Gtk.ResponseType.ACCEPT:
                 if self.workout == "typing":
-                    self.call("typing-suspend", layout=self.layout)
-                self.workout = None
-                self.allow_close = True
-                self.window.close()
+                    self.stop(show_result=False, after=self.close_typing_window)
+                else:
+                    self.close_typing_window()
         dialog.connect("response", answer)
         self.close_dialog = dialog
         dialog.present()
         return True
+
+    def close_typing_window(self):
+        self.workout = None
+        self.allow_close = True
+        self.window.close()
 
     def running_practice(self):
         if self.lab:
@@ -3737,7 +3388,10 @@ class Studio(Gtk.Application):
             return
         before = switch_source or (picker_prefix[-1] if picker_prefix else self.native_layout() or self.layout)
         loss = self.focus_loss = PracticeFocusLoss(before, switch_source is not None)
-        self.call("practice-hold", scope="live" if self.lab else self.workout)
+        if self.workout == "typing":
+            self.typing_session.request("practice-hold", lambda _: None, snapshot=False, scope="typing")
+        else:
+            self.call("practice-hold", scope="live" if self.lab else self.workout)
         self.pressed.clear()
         if self.lab:
             self.lab.forget_physical_keys()
@@ -3802,9 +3456,8 @@ class Studio(Gtk.Application):
             if self.state.get("requiresSystemCapture") and not self.system_typing_available():
                 self.typing_pause()
             else:
-                state = self.call("typing-resume", layout=current, systemCapture=self.system_typing_available())
-                if state:
-                    self.render_typing_state(state)
+                self.typing_session.request("typing-resume", self.receive_typing_state,
+                                            layout=current, systemCapture=self.system_typing_available())
         elif self.workout == "shortcuts":
             state = self.call("shortcut-resume")
             if state:
@@ -3866,21 +3519,20 @@ class Studio(Gtk.Application):
             review = self.state.get("isReview")
             system = bool(self.state.get("requiresSystemCapture"))
 
+            if self.typing_session.phase:
+                return
+
             def restart():
                 if self.workout != "typing" or not self.paused:
                     self.release_system_typing_capture()
                     return
+                payload = dict(layout=self.layout, systemCapture=system)
                 if review:
-                    state = self.call("typing-review-start", sourceId=self.typing_review_source,
-                                      layout=self.layout, systemCapture=system)
+                    self.open_typing_session("typing-review-start", self.accept_typing_run,
+                                             sourceId=self.typing_review_source, **payload)
                 else:
-                    state = self.call("typing-start", **(self.typing_start_options |
-                                                        dict(layout=self.layout, systemCapture=system)))
-                if state:
-                    self.accept_typing_run(state)
-                    self.typing_hero.grab_focus()
-                else:
-                    self.release_system_typing_capture()
+                    self.open_typing_session("typing-start", self.accept_typing_run,
+                                             **(self.typing_start_options | payload))
 
             if system:
                 self.request_system_typing_capture(restart)
@@ -3911,17 +3563,15 @@ class Studio(Gtk.Application):
         minutes, seconds = divmod(int(seconds), 60)
         return f"{minutes:02}:{seconds:02}"
 
-    def stop(self, completed=False, show_result=True, *, save_typing=False):
+    def stop(self, completed=False, show_result=True, *, save_typing=False, after=None):
+        if self.workout == "typing" or self.typing_session.phase in ("starting", "closing"):
+            self.stop_typing_session(completed, show_result, save_typing, after)
+            return
         self.focus_loss = self.pending_super = self.layout_chord_source = self.shortcut_layout_prefix = None
         previous = self.workout
-        if completed and show_result and previous in ("typing", "shortcuts"):
+        if completed and show_result and previous == "shortcuts":
             self.play_effect("fireworks")
-        if previous == "typing":
-            self.typing_arcade.set_paint(False)
-            self.typing_arcade.reset()
-            self.typing_duration_layer.set_visible(False)
-            self.typing_arcade.set_scene(None)
-        elif previous == "shortcuts":
+        if previous == "shortcuts":
             self.shortcut_arcade.set_paint(False)
             self.shortcut_arcade.reset()
             self.shortcut_arcade.set_scene(None)
@@ -3939,19 +3589,74 @@ class Studio(Gtk.Application):
                 self.build_result(previous, result, settings, completed)
             else:
                 self.change_group()
-        elif previous == "typing":
-            settings = (self.typing_level.get_selected(), self.typing_time.get_selected(), self.typing_cycles.get_selected())
-            self.call("typing-stop" if show_result or save_typing else "typing-suspend", layout=self.layout)
-            result = self.call("typing-result", layout=self.layout) if show_result else None
-            if show_result and result:
-                self.build_result(previous, result, settings, completed)
+
+    def stop_typing_session(self, completed, show_result, save, after):
+        if after is not None:
+            self.typing_close_after = after
+        if self.typing_session.phase == "closing":
+            return
+        # Any already queued input is scored once. Its late UI replies cannot
+        # reopen the exercise or cover the destination selected by the user.
+        self.typing_session.reset()
+        self.typing_session.phase = "closing"
+        self.focus_loss = self.pending_super = self.layout_chord_source = self.shortcut_layout_prefix = None
+        self.release_system_typing_capture()
+        self.pressed.clear()
+        if self.workout == "typing":
+            self.practice_content.set_sensitive(False)
+        settings = (self.typing_level.get_selected(), self.typing_time.get_selected(), self.typing_cycles.get_selected())
+
+        def finished(result=None):
+            next_page, self.typing_close_after = self.typing_close_after, None
+            self.clear_typing_session()
+            if next_page:
+                next_page()
+            elif result:
+                if completed:
+                    self.play_effect("fireworks")
+                self.build_result("typing", result, settings, completed)
+
+        def stopped(_):
+            if show_result and not self.typing_close_after:
+                self.typing_session.request("typing-result", finished, snapshot=False, layout=self.layout)
             else:
-                self.typing_exam_light = False
-                self.apply_reference_theme()
-                self.update_typing_catalog_scene()
-                self.typing_prep.set_visible(True)
-                self.typing_hero.set_visible(False)
-                self.typing_controls.set_visible(False)
+                finished()
+
+        operation = "typing-stop" if show_result or save else "typing-suspend"
+        self.typing_session.request(operation, stopped, snapshot=False, layout=self.layout)
+
+    def clear_typing_session(self):
+        self.typing_session.reset()
+        self.focus_loss = None
+        self.release_system_typing_capture()
+        self.pressed.clear()
+        if self.workout != "typing":
+            return
+        self.workout = None
+        self.paused = False
+        self.typing_arcade.set_paint(False)
+        self.typing_arcade.reset()
+        self.typing_duration_layer.set_visible(False)
+        self.typing_arcade.set_scene(None)
+        self.typing_recovery_view.sync(None)
+        self.show_practice_pause(False)
+        self.typing_exam_light = False
+        self.apply_reference_theme()
+        self.update_typing_catalog_scene()
+        self.typing_prep.set_visible(True)
+        self.typing_hero.set_visible(False)
+        self.typing_controls.set_visible(False)
+
+    def typing_request_failed(self, error, disconnected):
+        after, self.typing_close_after = self.typing_close_after, None
+        if disconnected or self.typing_session.phase == "closing":
+            self.clear_typing_session()
+        elif self.typing_session.phase:
+            self.typing_session.phase = None
+            self.release_system_typing_capture()
+        if after:
+            after()
+        self.message(str(error))
 
     def start_on_click(self, surface, start):
         gesture = Gtk.GestureClick()
@@ -4057,9 +3762,11 @@ class Studio(Gtk.Application):
         def show_current():
             review = bool(self.state and self.state.get("isReview"))
             seconds = self.typing_error_pause_seconds()
-            label = f"{max(2, seconds)} с" if review else f"{seconds} с" if seconds else "выкл."
+            duration = self.library["typingReviewErrorPauseSeconds"] if review else seconds
+            label = f"{duration} с" if duration else "выкл."
+            minimum = self.library["minTypingReviewErrorPauseSeconds"]
             readout.set_label(label)
-            menu.set_tooltip_text(("Обязательная пауза в работе над ошибками · минимум 2 с · сейчас " + label)
+            menu.set_tooltip_text((f"Обязательная пауза в работе над ошибками · минимум {minimum} с · сейчас " + label)
                                   if review else "Пауза после ошибки · " + label)
             bind_name(menu, menu.get_tooltip_text())
             menu.set_sensitive(not review and not self.paused)
@@ -4087,8 +3794,9 @@ class Studio(Gtk.Application):
         panel.append(self.typing_duration_cancel)
 
         def open_duration(*_):
-            if self.workout != "typing" or self.paused or not self.call("practice-hold", scope="typing"):
+            if self.workout != "typing" or self.paused or self.typing_session.phase:
                 return
+            self.typing_session.request("practice-hold", lambda _: None, snapshot=False, scope="typing")
             self.paused = True
             self.typing_arcade.pause_paint(True)
             self.pressed.clear()
@@ -4279,6 +3987,10 @@ class Studio(Gtk.Application):
                                 Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.SHIFT_MASK)
         if inside_widget(self.window.get_focus(), self.navigation_menu) and key in ("Space", "Enter") and bare:
             return False
+        if self.typing_session.phase in ("starting", "closing"):
+            if key == "Esc" and bare:
+                self.stop(show_result=False, after=self.return_from_typing)
+            return True
         if self.workout and self.paused:
             if key == "Esc" and bare:
                 if self.workout == "typing":
@@ -4374,37 +4086,25 @@ class Studio(Gtk.Application):
             elif not self.paused:
                 if physical and key:
                     self.pressed.add(key)
-                    state = self.call("typing-physical", key=key, pressed=True, layout=self.layout)
-                    if state is None:
-                        return True
-                    consumed = state["consumePhysical"]
-                    self.render_typing_input(state, key, " " if key == "Space" and bare else "")
-                    if state["finished"]:
-                        self.stop(completed=True)
-                        return True
-                    if consumed:
+                    event = TypedKey(key, " " if key == "Space" and bare else "", self.layout, bare)
+                    state = self.typing_physical(event, pressed=True)
+                    if state is None or state["finished"] or state["consumePhysical"]:
                         return True
                 if not (modified & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
                                     Gdk.ModifierType.SUPER_MASK)):
                     edit = ("Dedent" if key == "Tab" and modified & Gdk.ModifierType.SHIFT_MASK else
                             key if key in ("Right", "Backspace", "Up", "Down") and not modified else None)
                     if code.get("assisted") and edit:
-                        state = self.call("typing-code-edit", key=edit, layout=self.layout)
-                        if state is not None:
-                            self.render_typing_input(state, key, "\b" if key == "Backspace" else "")
-                            if state["finished"]:
-                                self.stop(completed=True)
+                        event = TypedKey(key, "\b" if key == "Backspace" else "", self.layout, bare)
+                        self.typing_session.input(event, lambda state: self.receive_typing_input(state, event), edit)
                         return True
                     typed = {"Enter": "\n", "NumEnter": "\n", "Backspace": "\b", "Tab": "\t"}.get(key, character)
                     if (self.state.get("bilingual") and not self.bilingual_input_layout
                             and not (self.state.get("trueType") and typed == "\b")):
                         return True
                     if typed and (typed in ("\n", "\t", "\b") or typed.isprintable()):
-                        state = self.call("typing-key", text=typed, layout=self.layout, physicalKey=key)
-                        if state:
-                            self.render_typing_input(state, key, typed, bare_space=bare)
-                            if state["finished"]:
-                                self.stop(completed=True)
+                        event = TypedKey(key, typed, self.layout, bare)
+                        self.typing_session.input(event, lambda state: self.receive_typing_input(state, event))
             return True
         if key == "F5" and not self.result_kind and self.mode in ("shortcuts", "typing"):
             self.toggle_shortcut() if self.mode == "shortcuts" else self.start_typing()
@@ -4487,10 +4187,8 @@ class Studio(Gtk.Application):
             self.capture_release(key)
         elif self.workout == "typing" and self.state.get("typedActions") and key in self.pressed:
             self.pressed.discard(key)
-            if not self.paused:
-                state = self.call("typing-physical", key=key, pressed=False, layout=self.layout)
-                if state:
-                    self.render_typing_input(state, key)
+            if not self.paused and not self.typing_session.phase:
+                self.typing_physical(TypedKey(key, "", self.layout), pressed=False)
         elif self.workout == "shortcuts" and key in self.pressed:
             self.pressed.remove(key)
             if not self.paused and not self.capture_was_revoked():
@@ -4567,7 +4265,7 @@ class Studio(Gtk.Application):
                 state = self.call("shortcut-state")
                 if state:
                     self.live_timer.set_label(self.clock_text(state["seconds"]))
-        if self.workout == "typing" and not self.paused:
+        if self.workout == "typing" and not self.paused and not self.typing_session.phase:
             if self.state.get("bilingual"):
                 active = active_keyboard_layout(Gdk, self.window.get_display(), self.physical_keyboard.layout_probe)
                 if active or self.window.get_display().__gtype__.name == "GdkX11Display":
@@ -4575,11 +4273,7 @@ class Studio(Gtk.Application):
                 if active and active != self.layout:
                     self.layout = active
                     self.show_layout()
-            state = self.call("typing-state", layout=self.layout)
-            if state:
-                self.render_typing_state(state)
-                if state["finished"]:
-                    self.stop(completed=True)
+            self.typing_session.request("typing-state", self.receive_typing_state, layout=self.layout)
         return GLib.SOURCE_CONTINUE
 
     def build_typing(self):
@@ -4861,14 +4555,11 @@ class Studio(Gtk.Application):
             readings.add_named(self.typing_card_grid(items, 4, "reading"), language)
         content.append(add(box(Gtk.Orientation.VERTICAL, 7, "reading-course-section"),
                            text("Связный текст", "typing-section-title"), readings))
-        for heading, modes in (
-                ("Код", PYTHON_PRACTICE_MODES),
-                ("Терминал", ("GitBasics", "GitAdvanced")),
-                ("Комбинирование", ("Bilingual", "BilingualDigits", "BilingualSymbols"))):
-            items = [(mode, options[mode]) for mode in modes if mode in options]
+        for group in self.library["typing"]["practiceGroups"]:
+            items = [(mode, options[mode]) for mode in group["modes"] if mode in options]
             if items:
-                section = add(box(gap=7), text(heading, "typing-section-title"))
-                if modes == PYTHON_PRACTICE_MODES:
+                section = add(box(gap=7), text(group["title"], "typing-section-title"))
+                if group["id"] == "code":
                     section.append(text(PYTHON_LEVEL_GUIDE, "python-level-guide", wrap=True))
                 content.append(add(section, self.typing_card_grid(items, len(items))))
 
@@ -5220,6 +4911,9 @@ class Studio(Gtk.Application):
         self.typing_origin = (kind, key, offset)
 
     def return_from_typing(self):
+        if self.workout == "typing":
+            self.stop(show_result=False, after=self.return_from_typing)
+            return
         origin = self.typing_origin
         self.typing_origin = None
         if origin and origin[0] in ("editor", "editor-true-type"):
@@ -5253,8 +4947,7 @@ class Studio(Gtk.Application):
     def finish_typing(self):
         if self.workout != "typing":
             return
-        self.stop(show_result=False, save_typing=True)
-        self.return_from_typing()
+        self.stop(show_result=False, save_typing=True, after=self.return_from_typing)
 
     def refresh_typing_records(self, *_):
         def records_for(level, volume, timer):
@@ -5367,6 +5060,8 @@ class Studio(Gtk.Application):
         return GLib.SOURCE_REMOVE
 
     def start_typing(self, *, exam_mode=None, replay=None, true_type=False):
+        if self.typing_session.phase:
+            return
         if self.workout:
             self.stop()
             return
@@ -5402,26 +5097,40 @@ class Studio(Gtk.Application):
             options.setdefault("codeLibrary", self.library.get("typingCodeLibrary", "python"))
             options.update(examMode=False, trueType=False)
         self.release_system_typing_capture()
-        state = self.call("typing-start", **options)
-        if state is not None:
+
+        def started(state):
             self.typing_start_options = options
             self.accept_typing_run(state)
 
+        self.open_typing_session("typing-start", started, **options)
+
+    def open_typing_session(self, operation, receive, **payload):
+        self.typing_session.reset()
+        self.typing_session.phase = "starting"
+
+        def opened(state):
+            self.typing_session.phase = None
+            if state:
+                receive(state)
+            else:
+                self.release_system_typing_capture()
+
+        self.typing_session.request(operation, opened, snapshot=False, **self.engine_options(operation, payload))
 
     def start_mistake_review(self, source_id, system=False):
-        if self.workout:  # ignore the second activation of a button just replaced
+        if self.workout or self.typing_session.phase:
             return
         if not self.ensure_menu_engine():
             return
         self.release_system_typing_capture()
-        def begin():
-            state = self.call("typing-review-start", sourceId=source_id, layout=self.layout, systemCapture=system)
-            if state is None:
-                self.release_system_typing_capture()
-                return
+        def started(state):
             self.typing_review_source = source_id
             self.navigate("typing", keep_typing_capture=system)
             self.accept_typing_run(state)
+
+        def begin():
+            self.open_typing_session("typing-review-start", started,
+                                     sourceId=source_id, layout=self.layout, systemCapture=system)
         if system:
             self.request_system_typing_capture(begin)
         else:
@@ -5441,6 +5150,7 @@ class Studio(Gtk.Application):
             self.typing_hero.grab_focus()
 
     def accept_typing_run(self, state):
+        self.typing_session.attach(state)
         self.message()
         self.workout = "typing"
         self.typing_exam_light = bool(state.get("isExam"))
@@ -5504,6 +5214,36 @@ class Studio(Gtk.Application):
         self.finish_button.set_visible(True)
         self.typing_hero.grab_focus()
         self.render_typing_state(state)
+
+    def receive_typing_state(self, state):
+        if self.workout == "typing" and state:
+            self.render_typing_state(state)
+            if state["finished"]:
+                self.stop(completed=True)
+
+    def receive_typing_input(self, state, event):
+        if self.workout == "typing" and state:
+            self.render_typing_input(state, event.physical, event.text, bare_space=event.bare_space)
+            if state["finished"]:
+                self.stop(completed=True)
+
+    def typing_physical(self, event, *, pressed):
+        operation = "typing-physical"
+        wait = self.engine.physical_timeout if pressed else None
+        payload = self.engine_options(operation, dict(key=event.physical, pressed=pressed, layout=event.layout))
+        response = self.typing_session.request(operation, lambda state: self.receive_typing_input(state, event),
+                                               timeout=wait, **payload)
+        if not pressed or response is None:
+            return None
+        # GDK must know whether to consume the native chord before its text
+        # path runs. Deliver its snapshot through the same ordered UI queue.
+        try:
+            state = self.engine.wait(response, wait)
+            if state and state.get("id") == self.typing_session.attempt:
+                return state
+        except EngineError:
+            pass  # The same request's dispatched callback owns recovery.
+        return None
 
     def render_typing_input(self, state, key, typed="", *, bare_space=True):
         action = typing_paint_action(self.state, state, typed)
@@ -5732,33 +5472,46 @@ class Studio(Gtk.Application):
         self.typing_resume() if self.paused else self.typing_pause()
 
     def resume_typing_recovery(self):
-        if self.workout != "typing" or self.paused or not self.state.get("errorPause"):
+        if self.workout != "typing" or self.paused or self.typing_session.phase or not self.state.get("errorPause"):
             return
-        state = self.call("typing-recovery-resume", layout=self.layout)
-        if state:
-            self.render_typing_state(state)
+        self.typing_session.phase = "recovering"
+
+        def resumed(state):
+            self.typing_session.phase = None
+            self.receive_typing_state(state)
+
+        self.typing_session.request("typing-recovery-resume", resumed, layout=self.layout)
 
     def typing_pause(self):
+        if self.workout != "typing" or self.typing_session.phase in ("starting", "closing"):
+            return
         self.focus_loss = None
         self.release_system_typing_capture()
         self.paused = True
         self.pressed.clear()
         self.show_practice_pause(True)
-        state = self.call("typing-pause", layout=self.layout)
-        if state:
-            self.render_typing_state(state)
+        self.typing_session.request("typing-pause", self.receive_typing_state, layout=self.layout)
 
     def typing_resume(self):
+        if self.workout != "typing" or self.typing_session.phase:
+            return
         system = self.state.get("requiresSystemCapture")
-        def resume():
-            state = self.call("typing-resume", layout=self.layout, systemCapture=system)
-            if state:
-                self.paused = False
-                self.render_typing_state(state)
-                if not state.get("errorPause"):
-                    self.typing_hero.grab_focus()
-            else:
+
+        def resumed(state):
+            self.typing_session.phase = None
+            if not state:
                 self.release_system_typing_capture()
+                return
+            self.paused = False
+            self.receive_typing_state(state)
+            if not self.window.is_active():
+                self.typing_pause()
+            elif not state.get("errorPause") and self.workout == "typing":
+                self.typing_hero.grab_focus()
+
+        def resume():
+            self.typing_session.phase = "resuming"
+            self.typing_session.request("typing-resume", resumed, layout=self.layout, systemCapture=system)
         if system:
             self.request_system_typing_capture(resume)
         else:
@@ -6348,6 +6101,17 @@ class Studio(Gtk.Application):
         self.toggle_shortcut()
 
     def smoke_test(self):
+        steps = self.smoke_steps()
+        def advance():
+            try:
+                next(steps)
+            except StopIteration:
+                return GLib.SOURCE_REMOVE
+            return GLib.SOURCE_CONTINUE
+        GLib.timeout_add(16, advance)
+        return GLib.SOURCE_REMOVE
+
+    def smoke_steps(self):
         try:
             assert self.mode == "shortcuts" and "Вставить в терминал" in self.prompt.get_label()
             self.toggle_shortcut()
@@ -6398,9 +6162,13 @@ class Studio(Gtk.Application):
             self.typing_pick.set_selected(self.typing_indexes["Project"])
             assert self.typing_choice == "Project" and self.typing_section == "free", (self.typing_choice, self.typing_section)
             self.start_typing()
+            while self.typing_session.phase:
+                yield
             assert self.state["title"] == "Python · примеры кода", self.state["title"]
             assert self.state["key"] == self.state["after"][0].upper()
             self.stop()
+            while self.typing_session.phase:
+                yield
             assert self.result_kind == "typing"
             if self.smoke_live:
                 self.navigate("shortcuts")
@@ -6413,6 +6181,8 @@ class Studio(Gtk.Application):
                 self.select_typing_language("EN")
                 reading = "lesson:reading-en-words"
                 self.typing_rows[reading].emit("clicked")
+                while self.typing_session.phase:
+                    yield
                 assert self.workout == "typing" and self.state["mode"] == reading
             print("PASS: GTK Live, substitute capture, separate aids, results, editor and project typing", flush=True)
             if self.smoke != "-":
@@ -6458,8 +6228,9 @@ class Studio(Gtk.Application):
         self.silence_effects()
         if self.lab:
             self.lab.stop(show=False)
-        if self.workout == "typing":
+        if self.workout == "typing" and self.typing_session.phase != "closing":
             self.call("typing-suspend", layout=self.layout)
+        self.typing_session.reset()
         if self.engine:
             self.engine.close()
         Gtk.Application.do_shutdown(self)

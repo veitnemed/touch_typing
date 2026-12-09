@@ -62,6 +62,7 @@ class NativeMixed(TypingCycles):
         yield from super().chord(label)
         for _ in range(100):
             if all(self.received.get(event, 0) > prior for event, prior in receipts.items()):
+                yield from self.wait_for_typing_reply()
                 return
             yield
         raise AssertionError(("undelivered keyboard input", label, self.last_event))

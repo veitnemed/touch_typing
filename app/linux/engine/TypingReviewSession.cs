@@ -10,6 +10,9 @@ namespace TouchTypingStudio;
 // Its result stays out of normal-run records and the history used to qualify curriculum progress.
 internal sealed class TypingReviewSession
 {
+    internal const int MinimumErrorPauseSeconds = 2;
+    internal static int EffectiveErrorPauseSeconds(int configured) => Math.Max(MinimumErrorPauseSeconds, configured);
+
     internal readonly string SourceId;
     internal readonly string SourceMode;
     internal readonly ReviewDeck Deck;
@@ -35,7 +38,8 @@ internal sealed class TypingReviewSession
         Run = MixedTypingRun.FromPlan("mistake-review", (TypingReviewLedger.Stage(ticket.SourceId) switch {
                 1 => "Работа над ошибками · ", 2 => "Закрепление · ", _ => "Контроль · " }) + ticket.Title, Deck.Units,
             ticket.Position, ticket.Errors, ticket.Seconds, errors,
-            errorPause: new TypingErrorPause(() => Math.Max(2, errorPauseSeconds?.Invoke() ?? 0), ticket.ErrorPauseUntil));
+            errorPause: new TypingErrorPause(() => EffectiveErrorPauseSeconds(errorPauseSeconds?.Invoke() ?? 0),
+                ticket.ErrorPauseUntil));
         Run.Latency.RestoreEvidence(ticket.ReviewTimingEvidence);
         Run.Confusions.Restore(ticket.ReviewConfusionEvidence);
         Revision = ticket.Revision; WrittenAt = ticket.Position + ticket.Errors;
@@ -58,9 +62,9 @@ internal sealed class TypingReviewSession
         return payload;
     }
 
-    internal object State(string layout)
+    internal object State(string layout, TypingInputOutcome? inputOutcome = null)
     {
-        var state = JsonSerializer.SerializeToNode(Run.State(layout), Program.Json).AsObject();
+        var state = JsonSerializer.SerializeToNode(Run.State(layout, inputOutcome), Program.Json).AsObject();
         int at = Run.Position;
         state["before"] = Deck.Ribbon(Math.Max(0, at - 18), at, Run.WindowsLabels, separatorAfterEnd: true);
         state["after"] = Deck.Ribbon(at, Math.Min(Deck.Units.Length, at + 75), Run.WindowsLabels);

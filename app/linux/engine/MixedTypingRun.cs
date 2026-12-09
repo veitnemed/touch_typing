@@ -263,32 +263,48 @@ internal sealed partial class MixedTypingRun
     }
     internal void Saved() => saved = true;
 
-    internal void Enter(string text, string layout = null, Action<KeyHint, bool> observeKey = null, string physicalKey = null)
+    internal TypingInputOutcome Enter(TypingInput input)
     {
-        if (!Running || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
-        if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return;
-        if (Exam != null && text[0] == '\b') return;
-        if (consumedTriggers.Count > 0 || held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super")) return;
+        var (text, layout, physicalKey) = input;
+        var skipped = new TypingInputOutcome(TypingInputKind.Skip, physicalKey);
+        if (!Running || text?.Length != 1) return skipped; // a commit from an IME may span many chars; bulk paste never completes a drill
+        if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return skipped;
+        if (Exam != null && text[0] == '\b') return skipped;
+        if (consumedTriggers.Count > 0 || held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super")) return skipped;
         var target = Expected;
         // Physical events are the only way to enter or miss a command. Its
         // accompanying text notification must never count the same strike twice.
-        if (target.Command) return;
+        if (target.Command) return skipped;
         bool correct = text == target.Value;
+        bool recovering = errorPause?.Pending == true;
         if (correct) Advance();
         else if (Miss())
         {
             if (layout == null || layout == target.Layout)
                 Confusions.Record(target.Value, text, target.Layout);
         }
-        else return;
-        if (observeKey != null && text[0] != '\b')
-        {
-            var preferred = target.Layout == "RU" ? Layout.Russian : Layout.English;
-            observeKey(TypingKeyboard.AccuracyHint(target.Value[0], preferred, correct ? physicalKey : null), correct);
-        }
+        else return skipped;
+        var preferred = target.Layout == "RU" ? Layout.Russian : Layout.English;
+        var expected = TypingKeyboard.Hint(target.Value[0], preferred);
+        return new TypingInputOutcome(correct ? TypingInputKind.Correct : TypingInputKind.Miss,
+            physicalKey, Exam == null ? expected?.PhysicalName : null,
+            ErrorPauseStarted: !recovering && errorPause?.Pending == true,
+            ScoreKey: text[0] == '\b' ? null : TypingKeyboard.AccuracyHint(target.Value[0], preferred, correct ? physicalKey : null));
     }
 
-    internal bool Physical(string key, bool pressed)
+    internal TypingInputOutcome PhysicalInput(string key, bool pressed)
+    {
+        var target = Expected;
+        string expected = Exam != null || target == null ? null : target.Command ? target.Chord.Trigger :
+            TypingKeyboard.Hint(target.Value[0], target.Layout == "RU" ? Layout.Russian : Layout.English)?.PhysicalName;
+        var (position, errors, recovering) = (Position, Errors, errorPause?.Pending == true);
+        Physical(key, pressed);
+        return new TypingInputOutcome(Position > position ? TypingInputKind.Correct :
+            Errors > errors ? TypingInputKind.Miss : TypingInputKind.Skip, key, expected,
+            ErrorPauseStarted: !recovering && errorPause?.Pending == true);
+    }
+
+    private bool Physical(string key, bool pressed)
     {
         ConsumePhysical = false;
         if (string.IsNullOrEmpty(key)) return false;
@@ -401,7 +417,7 @@ internal sealed partial class MixedTypingRun
         else if (!IsInfinite && Position == cycleStart + lengths[cycleIndex]) cycleStart += lengths[cycleIndex++];
     }
 
-    internal object State(string nativeLayout)
+    internal object State(string nativeLayout, TypingInputOutcome? outcome = null)
     {
         var atom = Expected;
         bool showGuide = Exam == null || Exam.Revealed;
@@ -469,7 +485,7 @@ internal sealed partial class MixedTypingRun
             seconds = (int)elapsed, timeLimit = TimeLimit, topMistakes = errors, running = Running, waitingForInput = WaitingForInput, finished = Finished,
             errorPause = saved || Finished ? null : errorPause?.Snapshot(),
             keyTimings = Latency.KeyTimings, slowKeys = Latency.SlowKeys, slowPairs = Latency.SlowPairs,
-            correct = LastCorrect, round = 0, rounds = 0, lesson = (string)null
+            correct = LastCorrect, inputOutcome = outcome?.Wire, round = 0, rounds = 0, lesson = (string)null
         };
     }
 
