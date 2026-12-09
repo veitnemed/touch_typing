@@ -543,18 +543,30 @@ class LabWindowTest(Studio):
         while not self.window.is_active() and time.monotonic() < deadline:
             yield
         assert self.window.is_active(), "GNOME input picker did not return focus"
-        baseline = {event: self.received.get(event, 0) for event in
-                    [(code, down) for code, key in PHYSICAL.items() if key in {"LSuper", "Space"} for down in (True, False)]}
-        prior_keys = self.physical_keyboard.down.copy()
+        super_press = (next(code for code, key in PHYSICAL.items() if key == "LSuper"), True)
+        received = self.received.get(super_press, 0)
         yield from chord("LSuper+Space")
         deadline = time.monotonic() + 4
-        while (self.native_layout() != old_layout or self.state["solved"] != 2) and time.monotonic() < deadline:
+        while self.native_layout() != old_layout and time.monotonic() < deadline:
             yield
-        assert self.native_layout() == old_layout and self.state["solved"] == 2 and not self.paused, (
-            self.native_layout(), old_layout, self.window.is_active(), prior_keys, self.physical_keyboard.down,
-            self.shortcut_layout_prefix, {event: self.received.get(event, 0) - count for event, count in baseline.items()},
-            self.state["solved"], self.paused)
-        assert (self.state["score"]["correct"], self.state["score"]["substituteCount"]) == (2, 0)
+        while not self.window.is_active() and time.monotonic() < deadline:
+            yield
+        assert self.native_layout() == old_layout and not self.paused, (self.native_layout(), old_layout, self.paused)
+        if self.received.get(super_press, 0) > received:
+            while self.state["solved"] != 2 and time.monotonic() < deadline:
+                yield
+            assert self.state["solved"] == 2, self.state
+            assert (self.state["score"]["correct"], self.state["score"]["substituteCount"]) == (2, 0)
+            print("PASS GNOME forwarded the Super prefix and the native action was credited", flush=True)
+        else:
+            # Some Mutter versions consume every part of ungrabbed Super+Space.
+            # The layout can still change, but without a physical prefix that
+            # change alone cannot identify the shortcut or count as a success.
+            assert self.state["solved"] == 1 and self.state["inputMode"] == "substitute", self.state
+            yield from chord(physical_chord())
+            score = self.state["score"]
+            assert self.state["solved"] == 2 and (score["correct"], score["substituteCorrect"]) == (1, 1), self.state
+            print("PASS GNOME reserved the entire chord; only the training equivalent was credited", flush=True)
         capture_png(output / "system-shortcut-native-layout.png")
         self.stop()
         self.navigate("typing")
