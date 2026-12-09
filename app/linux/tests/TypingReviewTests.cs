@@ -173,38 +173,38 @@ internal static class TypingReviewTests
         var brief = MixedTypingRun.FromPlan("mistake-review", "timed", [
             new("text", "a", "EN"), new("text", "b", "EN"),
             new("text", "a", "EN"), new("text", "b", "EN")]);
-        brief.Enter("a");
+        brief.Enter(new("a", "EN", "A"));
         System.Threading.Thread.Sleep(35);
-        brief.Enter("b");
+        brief.Enter(new("b", "EN", "B"));
         int beforePause = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
             .Single(item => item.Kind == "key" && item.Value == "b").Samples;
         brief.Pause();
         System.Threading.Thread.Sleep(55);
         brief.Resume();
-        brief.Enter("a");
+        brief.Enter(new("a", "EN", "A"));
         int afterPause = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
             .Single(item => item.Kind == "key" && item.Value == "b").Samples;
         Check(beforePause == 1 && afterPause == 1, "reading time after pause is not scored as a slow key");
         System.Threading.Thread.Sleep(35);
-        brief.Enter("b");
+        brief.Enter(new("b", "EN", "B"));
         int afterResumedKey = TypingReviewPlan.Load<TypingLatencyObservation[]>(brief.Latency.SaveEvidence())
             .Single(item => item.Kind == "key" && item.Value == "b").Samples;
         Check(afterResumedKey == 2, "timing resumes after one accepted key");
         var savedMixed = MixedTypingRun.Create("Digits", "EN", 0, 0, 1, false, new Random(9));
-        savedMixed.Enter(savedMixed.Expected.Value);
+        savedMixed.Enter(new(savedMixed.Expected.Value, savedMixed.Expected.Layout, null));
         System.Threading.Thread.Sleep(35);
-        savedMixed.Enter(savedMixed.Expected.Value);
+        savedMixed.Enter(new(savedMixed.Expected.Value, savedMixed.Expected.Layout, null));
         string mixedDraft = savedMixed.Draft();
         var restoredMixed = MixedTypingRun.Restore(mixedDraft);
         int restoredSamples = TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
             .Sum(item => item.Kind == "key" ? item.Samples : 0);
-        restoredMixed.Enter(restoredMixed.Expected.Value);
+        restoredMixed.Enter(new(restoredMixed.Expected.Value, restoredMixed.Expected.Layout, null));
         int afterRestoreSamples = TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
             .Sum(item => item.Kind == "key" ? item.Samples : 0);
         Check(restoredSamples == 1 && afterRestoreSamples == 1,
             "mixed draft keeps key timings and excludes the first post-restore interval");
         System.Threading.Thread.Sleep(35);
-        restoredMixed.Enter(restoredMixed.Expected.Value);
+        restoredMixed.Enter(new(restoredMixed.Expected.Value, restoredMixed.Expected.Layout, null));
         Check(TypingReviewPlan.Load<TypingLatencyObservation[]>(restoredMixed.Latency.SaveEvidence())
             .Sum(item => item.Kind == "key" ? item.Samples : 0) == 2,
             "mixed draft restarts latency measurement from its first resumed key");
