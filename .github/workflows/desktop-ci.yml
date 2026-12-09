@@ -165,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get install -y --no-install-recommends gnome-shell gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
+          sudo apt-get install -y --no-install-recommends gnome-shell ibus gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
           artifacts="$RUNNER_TEMP/desktop-archives"
           test "$(cat "$artifacts/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
           (cd "$artifacts" && sha256sum -c SHA256SUMS.txt)

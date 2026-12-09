@@ -56,6 +56,7 @@ def main():
                 directory.mkdir(mode=0o700)
                 environment[variable] = str(directory)
             environment.update(GSETTINGS_BACKEND="keyfile", GDK_BACKEND="wayland", GTK_A11Y="none",
+                               XDG_CURRENT_DESKTOP="GNOME",
                                GSK_RENDERER="cairo", PYTHONDONTWRITEBYTECODE="1")
             command = ["dbus-run-session", "--", sys.executable, str(Path(__file__).resolve()),
                        "--inside", "--output", str(args.output), "--seed", str(args.seed)]
@@ -139,13 +140,17 @@ def run_checks(args):
             check("protocol", [sys.executable, str(tests / "test_practice.py")])
             check("live-entry-preferences", [sys.executable, str(tests / "test_live_entry_preferences.py")])
             check("live-capture-generation", [sys.executable, str(tests / "test_live_capture_generation.py")])
-        subprocess.run(["gsettings", "set", "org.gnome.desktop.input-sources", "sources",
-                        "[('xkb', 'us'), ('xkb', 'ru')]"], env=environment, check=True)
-        bindings = {"switch-input-source": "['<Super>space']",
-                    "switch-input-source-backward": "['<Shift><Super>space']"}
-        for action, shortcuts in bindings.items():
-            subprocess.run(["gsettings", "set", "org.gnome.desktop.wm.keybindings", action, shortcuts],
-                           env=environment, check=True)
+        input_sources = "org.gnome.desktop.input-sources"
+        layouts = "[('xkb', 'us'), ('xkb', 'ru')]"
+        keyboard_settings = (
+            (input_sources, "sources", layouts),
+            (input_sources, "mru-sources", layouts),
+            (input_sources, "per-window", "false"),
+            ("org.gnome.desktop.wm.keybindings", "switch-input-source", "['<Super>space']"),
+            ("org.gnome.desktop.wm.keybindings", "switch-input-source-backward", "['<Shift><Super>space']"),
+        )
+        for schema, key, value in keyboard_settings:
+            subprocess.run(["gsettings", "set", schema, key, value], env=environment, check=True)
         shell_output = (args.output / "compositor.log").open("w", encoding="utf-8")
         shell = subprocess.Popen(["gnome-shell", "--headless", "--virtual-monitor", "1440x960",
                                   "--wayland-display=training-qa", "--no-x11"], env=environment,

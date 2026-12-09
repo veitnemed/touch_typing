@@ -38,11 +38,11 @@
 
 ## Установка и обновление
 
-- **Windows x64.** Распакуйте ZIP и откройте `Nabirashka-2.8.5.exe`.
+- **Windows x64.** Распакуйте ZIP и откройте `Nabirashka-2.8.6.exe`.
 - **Linux x64.** Распакуйте архив и выполните `./install.sh`. Нужны Python 3, GTK 4, PyGObject и Cairo.
 - **Из проекта.** Запустите `python3 run.py` на Linux или `py run.py` на Windows.
 - **С 2.6.0 и новее.** Откройте **NABIRASHKA → Обновления**, установите выпуск и перезапустите тренажёр. Настройки, словари и рекорды сохраняются.
 
-[Руководство](app/README.md) · [Что нового в 2.8.5](app/docs/releases/v2.8.5.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+[Руководство](app/README.md) · [Что нового в 2.8.6](app/docs/releases/v2.8.6.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 [Разработка из исходников](app/CONTRIBUTING.md)

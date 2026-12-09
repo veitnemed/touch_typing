@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from platform_linux import _XkbState, _x11_active_group, active_keyboard_layout, keyboard_layout_for_event
+from platform_linux import InputSources, _XkbState, _x11_active_group, active_keyboard_layout, keyboard_layout_for_event
 
 Gdk = SimpleNamespace(ModifierType=lambda bits: bits, keyval_to_unicode=lambda value: value)
 
@@ -35,6 +35,45 @@ class ActiveKeyboardLayoutTest(unittest.TestCase):
         self.assertEqual(active_keyboard_layout(Gdk, display({0:"ф"}, active=-1)), "RU")
         self.assertIsNone(active_keyboard_layout(Gdk, display({0:"q"}, active=0)))
         self.assertIsNone(active_keyboard_layout(Gdk, None))
+
+    def test_old_wayland_uses_gnome_source_but_fresh_gdk_and_x11_keep_their_own_group(self):
+        source = Mock(return_value="RU")
+        legacy = display({0: "a", 1: "ф"})
+        self.assertEqual(active_keyboard_layout(Gdk, legacy, gnome_source=source), "RU")
+        self.assertEqual(keyboard_layout_for_event(Gdk, legacy, " ", 0, gnome_source=source), "RU")
+        current = display({0: "a", 1: "ф"}, active=0)
+        self.assertEqual(active_keyboard_layout(Gdk, current, gnome_source=source), "EN")
+        x11 = display({0: "a", 1: "ф"}, backend="GdkX11Display")
+        with patch("platform_linux._x11_active_group", return_value=None):
+            self.assertIsNone(active_keyboard_layout(Gdk, x11, gnome_source=source))
+        self.assertEqual(source.call_count, 2)
+
+    def test_session_wide_gnome_mru_requires_first_configured_supported_source(self):
+        sources = InputSources.__new__(InputSources)
+        sources.gnome_session = True
+        sources.languages = "org.gnome.desktop.input-sources"
+        active = []
+        configured = [("xkb", "us"), ("xkb", "ru+phonetic"), ("ibus", "mozc-jp")]
+        setting = Mock()
+        setting.get_boolean.return_value = False
+        setting.get_value.side_effect = lambda key: SimpleNamespace(
+            unpack=lambda: active if key == "mru-sources" else configured)
+        sources.settings = {sources.languages: setting}
+        self.assertIsNone(sources.recent_layout())
+        active[:] = [("xkb", "ru+phonetic"), ("xkb", "us")]
+        self.assertEqual(sources.recent_layout(), "RU")
+        active.reverse()
+        self.assertEqual(sources.recent_layout(), "EN")
+        active.insert(0, ("xkb", "ru"))
+        self.assertIsNone(sources.recent_layout())
+        active[0] = ("ibus", "mozc-jp")
+        self.assertIsNone(sources.recent_layout())
+        active.pop(0)
+        setting.get_boolean.return_value = True
+        self.assertIsNone(sources.recent_layout())
+        setting.get_boolean.return_value = False
+        sources.gnome_session = False
+        self.assertIsNone(sources.recent_layout())
 
     def test_shared_glyph_uses_active_xkb_even_when_effective_group_is_other(self):
         board = display({0: "a", 1: "ф"}, backend="GdkX11Display")

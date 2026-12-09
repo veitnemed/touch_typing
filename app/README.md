@@ -120,8 +120,8 @@
 
 Начиная с версии **2.6.0**, откройте **NABIRASHKA → Обновления**, нажмите **«Обновить»** и дождитесь проверки файлов. Затем нажмите **«Перезапустить»**. Настройки и рекорды хранятся отдельно от программы.
 
-- **Windows x64.** Распакуйте архив целиком и откройте `Nabirashka-2.8.5.exe`. [Инструкция](windows/README.md)
+- **Windows x64.** Распакуйте архив целиком и откройте `Nabirashka-2.8.6.exe`. [Инструкция](windows/README.md)
 - **Linux x64.** Распакуйте архив и выполните `./install.sh`. Для запуска нужны Python 3, GTK 4, PyGObject и Cairo. [Инструкция](linux/README.md)
 - **Из проекта.** Выполните `python3 run.py` на Linux или `py run.py` на Windows.
 
-[Что нового в 2.8.5](docs/releases/v2.8.5.md) · [Звуки и лицензии](assets/sound/README.md)
+[Что нового в 2.8.6](docs/releases/v2.8.6.md) · [Звуки и лицензии](assets/sound/README.md)
