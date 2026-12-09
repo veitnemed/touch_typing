@@ -1408,6 +1408,9 @@ class Studio(Gtk.Application):
         keyboard = self.window.get_display().get_default_seat().get_keyboard()
         if keyboard and keyboard.find_property("active-layout-index"):
             keyboard.connect("notify::active-layout-index", self.keyboard_layout_changed)
+        elif self.sources.gnome_session and self.window.get_display().__gtype__.name == "GdkWaylandDisplay":
+            if source_settings := self.sources.settings.get(self.sources.languages):
+                source_settings.connect("changed::mru-sources", self.keyboard_layout_changed)
         controller = Gtk.EventControllerKey()
         controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         controller.connect("key-pressed", self.key_pressed)
@@ -3748,7 +3751,8 @@ class Studio(Gtk.Application):
             GLib.timeout_add(300, self.settle_focus_loss, loss)
 
     def native_layout(self):
-        return active_keyboard_layout(Gdk, self.window.get_display(), self.physical_keyboard.layout_probe)
+        return active_keyboard_layout(Gdk, self.window.get_display(), self.physical_keyboard.layout_probe,
+                                      gnome_source=self.sources.recent_layout)
 
     def keyboard_layout_changed(self, *_):
         if self.focus_loss:
@@ -4129,7 +4133,8 @@ class Studio(Gtk.Application):
         # A composed or remapped character does not prove a layout switch.
         candidate = keyboard_layout_for_event(
             Gdk, self.window.get_display(), "" if bilingual else character,
-            controller.get_group() if controller is not None else None, self.physical_keyboard.layout_probe)
+            controller.get_group() if controller is not None else None, self.physical_keyboard.layout_probe,
+            gnome_source=self.sources.recent_layout)
         if bilingual:
             self.bilingual_input_layout = candidate
         if candidate and candidate != self.layout:
@@ -4222,9 +4227,10 @@ class Studio(Gtk.Application):
                 # Delay a standalone Win action until its use is known.
                 self.pending_super = (key, character, modifiers, keycode, self.layout)
                 other_modifiers = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SHIFT_MASK
-                if not modifiers & other_modifiers and self.verify_native_shortcut() and self.layout in ("EN", "RU"):
-                    self.shortcut_layout_prefix = (self.state["stepToken"], key, keycode, self.layout,
-                                                   GLib.get_monotonic_time() + 2_000_000)
+                if not modifiers & other_modifiers and self.verify_native_shortcut():
+                    if before := self.native_layout():
+                        self.shortcut_layout_prefix = (self.state["stepToken"], key, keycode, before,
+                                                       GLib.get_monotonic_time() + 2_000_000)
                 return True
             super_down = bool(modifiers & Gdk.ModifierType.SUPER_MASK or self.pending_super or
                               any(k in ("LSuper", "RSuper") for k in self.physical_keyboard.down.values()))

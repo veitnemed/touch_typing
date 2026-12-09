@@ -318,7 +318,7 @@ def layout_for_group(Gdk, display, group, probe=_LAYOUT_PROBE):
     return None
 
 
-def active_keyboard_layout(Gdk, display, probe=_LAYOUT_PROBE):
+def active_keyboard_layout(Gdk, display, probe=_LAYOUT_PROBE, *, gnome_source=None):
     """Read the actual layout at a user action, independent of its key or glyph."""
     if display is None:
         return None
@@ -335,12 +335,14 @@ def active_keyboard_layout(Gdk, display, probe=_LAYOUT_PROBE):
     success, entries, _ = display.map_keycode(probe)
     if success:
         groups = {entry.group for entry in entries}
-        if len(groups) == 1:
-            return layout_for_group(Gdk, display, groups.pop(), probe)
+        if len(groups) == 1 and (layout := layout_for_group(Gdk, display, groups.pop(), probe)):
+            return layout
+    if gnome_source is not None and display.__gtype__.name == "GdkWaylandDisplay":
+        return gnome_source()
     return None
 
 
-def keyboard_layout_for_event(Gdk, display, character, effective_group, probe=_LAYOUT_PROBE):
+def keyboard_layout_for_event(Gdk, display, character, effective_group, probe=_LAYOUT_PROBE, *, gnome_source=None):
     """Resolve physical input language, not a shared glyph's effective group."""
     if character and character.isascii() and character.isalpha():
         return "EN"
@@ -349,7 +351,7 @@ def keyboard_layout_for_event(Gdk, display, character, effective_group, probe=_L
     # X11 Space, digits, navigation and modifiers may all be rendered from
     # group zero while the active group remains Russian. If active state
     # can't be read, keep the prior layout instead of guessing from the key.
-    active = active_keyboard_layout(Gdk, display, probe)
+    active = active_keyboard_layout(Gdk, display, probe, gnome_source=gnome_source)
     if active or display is None or display.__gtype__.name == "GdkX11Display":
         return active
     # A legacy Wayland compositor may expose the group only on the event.
@@ -448,6 +450,20 @@ class InputSources:
         self.languages = "org.gnome.desktop.input-sources"
         self.settings = {name: Gio.Settings.new(name) for name in (self.wm, self.languages, "org.gnome.shell")
                          if schema_source and schema_source.lookup(name, True)}
+        self.gnome_session = "gnome" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+
+    def recent_layout(self):
+        """Read GNOME's last interactive switch when it applies session-wide."""
+        settings = self.settings.get(self.languages) if self.gnome_session else None
+        if settings is None or settings.get_boolean("per-window"):
+            return None
+        recent = settings.get_value("mru-sources").unpack()
+        if not recent or recent[0] not in settings.get_value("sources").unpack():
+            return None
+        kind, identifier = recent[0]
+        if kind == "xkb":
+            return {"us": "EN", "ru": "RU"}.get(identifier.partition("+")[0])
+        return None
 
     @staticmethod
     def as_chord(binding):

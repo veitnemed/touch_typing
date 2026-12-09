@@ -399,11 +399,7 @@ class LabWindowTest(Studio):
         finally:call(session,api+'.Session','Stop')
 
     def exercise_layout_picker(self, event, chord):
-        from gi.repository import Gdk
-        from platform_linux import active_keyboard_layout
-
-        def layout():
-            return active_keyboard_layout(Gdk, self.window.get_display(), self.physical_keyboard.layout_probe)
+        layout = self.native_layout
 
         def wait_until(condition, description):
             deadline = time.monotonic() + 4
@@ -533,18 +529,19 @@ class LabWindowTest(Studio):
             yield
         assert self.state["canVerifyNativeLayout"] and self.state["inputMode"] == "substitute"
         old_layout = self.native_layout()
+        assert old_layout in ("EN", "RU"), ("GNOME active layout is unavailable", old_layout)
         yield from chord("LSuper+Shift+Space")
-        for _ in range(30):
+        deadline = time.monotonic() + 4
+        while self.native_layout() == old_layout and time.monotonic() < deadline:
             yield
         assert self.state["solved"] == 1, self.state
-        assert self.native_layout() != old_layout
-        old_layout = self.native_layout()
+        layout = self.native_layout()
+        assert layout in ("EN", "RU") and layout != old_layout, ("GNOME reverse switch did not run", layout)
         yield from chord("LSuper+Space")
-        for _ in range(120):
-            if self.state["solved"] == 2:
-                break
+        deadline = time.monotonic() + 4
+        while (self.native_layout() != old_layout or self.state["solved"] != 2) and time.monotonic() < deadline:
             yield
-        assert self.native_layout() != old_layout and self.state["solved"] == 2 and not self.paused, self.state
+        assert self.native_layout() == old_layout and self.state["solved"] == 2 and not self.paused, self.state
         assert (self.state["score"]["correct"], self.state["score"]["substituteCount"]) == (2, 0)
         capture_png(output / "system-shortcut-native-layout.png")
         self.stop()
