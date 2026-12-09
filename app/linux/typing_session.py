@@ -77,6 +77,35 @@ class TypingSession:
         future.add_done_callback(lambda completed: self.dispatch(deliver, completed))
         return future
 
+    def start(self, operation, receive, **payload):
+        self.reset()
+        self.phase = "starting"
+        self.request(operation, lambda state: self.transition_finished(receive, state), snapshot=False, **payload)
+
+    def resume(self, operation, receive, **payload):
+        if self.phase:
+            return
+        self.phase = "resuming"
+        self.request(operation, lambda state: self.transition_finished(receive, state), **payload)
+
+    def transition_finished(self, receive, state):
+        self.phase = None
+        receive(state)
+
+    def finish(self, operation, layout, wants_result, receive):
+        # Pending input still reaches the engine before the exit operation;
+        # only its old view callbacks are discarded.
+        self.reset()
+        self.phase = "closing"
+
+        def stopped(_):
+            if wants_result():
+                self.request("typing-result", receive, snapshot=False, layout=layout)
+            else:
+                receive(None)
+
+        self.request(operation, stopped, snapshot=False, layout=layout)
+
     def input(self, event, receive, edit=None):
         if edit is None:
             self.request("typing-key", receive, text=event.text, layout=event.layout, physicalKey=event.physical)

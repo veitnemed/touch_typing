@@ -84,6 +84,32 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(self.errors), 1)
         self.assertTrue(self.errors[0][1])
 
+    def test_finish_is_ordered_after_input_and_only_its_result_is_displayed(self):
+        self.session.input(TypedKey("A", "a", "EN"), self.receive)
+        self.session.finish("typing-stop", "EN", lambda: True, self.receive)
+        self.assertEqual(self.session.phase, "closing")
+        key, stop = self.engine.operations
+        self.assertEqual([key[0], stop[0]], ["typing-key", "typing-stop"])
+        key[2].set_result({"id": "first", "progressDone": 1})
+        stop[2].set_result({"id": "first"})
+        self.deliver()
+        self.assertFalse(self.results)
+        operation, _, reply = self.engine.operations[-1]
+        self.assertEqual(operation, "typing-result")
+        result = {"state": {"id": "first", "progressDone": 1}}
+        reply.set_result(result)
+        self.deliver()
+        self.assertEqual(self.results, [result])
+
+    def test_second_resume_does_not_duplicate_a_pending_transition(self):
+        self.session.resume("typing-resume", self.receive, layout="EN")
+        self.session.resume("typing-resume", self.receive, layout="EN")
+        self.assertEqual(len(self.engine.operations), 1)
+        self.engine.operations[0][2].set_result({"id": "first"})
+        self.deliver()
+        self.assertEqual(self.results, [{"id": "first"}])
+        self.assertIsNone(self.session.phase)
+
     def test_storage_warning_belongs_to_the_reply_that_reported_it(self):
         reply = self.session.request("typing-state", self.receive, layout="EN")
         reply.storage_error = "statistics could not be saved"

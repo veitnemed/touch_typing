@@ -109,8 +109,8 @@ internal static class MenuEngineTransportSmoke
                 while (posted.TryDequeue(out apply)) apply();
                 Thread.Sleep(10);
             }
-            Require(started && finished && frames.Count == 2 && errors.Count == 0,
-                "a retired attempt does not repaint the new one; its completion is delivered once");
+            Require(started && finished && frames.Count == 2 && errors.SequenceEqual(new[] { "accuracy storage" }),
+                "a retired attempt does not repaint the new one; an accuracy warning still delivers the result once");
         }
         Require(File.ReadAllLines(audit).SequenceEqual(new[] { "hello", "typing-key", "configure", "typing-physical",
             "typing-key", "typing-start", "typing-stop", "typing-result" }), "FIFO engine requests without redundant polls");
@@ -182,7 +182,9 @@ internal static class MenuEngineTransportSmoke
                 {
                     string snapshot = "{\"id\":\"" + attempt + "\",\"progressDone\":" + position +
                         ",\"consumePhysical\":true}";
-                    output.WriteLine(ok + (operation == "typing-result" ? "{\"state\":" + snapshot + "}" : snapshot) + "}");
+                    string notice = operation == "typing-stop" ? ",\"storageError\":\"accuracy storage\"" : "";
+                    output.WriteLine(ok + (operation == "typing-result" ? "{\"state\":" + snapshot + "}" : snapshot) +
+                        notice + "}");
                 }
                 else output.WriteLine(ok + "{\"operation\":\"" + operation + "\"}}");
             }

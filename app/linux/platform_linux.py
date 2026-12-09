@@ -396,11 +396,17 @@ class Engine:
         self.worker.start()
 
     def require_typing_protocol(self):
-        answer = self.call("hello")
+        mismatch = "Версия движка не подходит. Установите приложение из полного архива."
+        try:
+            answer = self.call("hello")
+        except EngineError as error:
+            if self.disconnected:
+                raise
+            raise EngineError(mismatch) from error
         capabilities = answer.get("capabilities") if isinstance(answer, dict) else None
         if (not isinstance(capabilities, list) or answer.get("protocolVersion") != 1
                 or "typing-input-outcome" not in capabilities):
-            raise EngineError("Версия движка не подходит. Установите приложение из полного архива.")
+            raise EngineError(mismatch)
 
     def submit(self, operation, *, timeout=None, **payload):
         """Queue one request. A timed-out process is never used to replay a write."""
@@ -438,9 +444,12 @@ class Engine:
             except TimeoutError:
                 self.disconnected = True
                 reply.set_exception(EngineError(self.no_reply))
-            except (OSError, EOFError, ValueError, UnicodeError) as exc:
+            except OSError:
                 self.disconnected = True
-                reply.set_exception(EngineError(str(exc) or self.connection_lost))
+                reply.set_exception(EngineError(self.connection_lost))
+            except (EOFError, ValueError) as exc:
+                self.disconnected = True
+                reply.set_exception(EngineError(str(exc)))
             else:
                 if answer["ok"]:
                     reply.storage_error = self.storage_error = answer.get("storageError")

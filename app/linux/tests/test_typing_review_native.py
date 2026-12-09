@@ -150,6 +150,7 @@ class ReviewWindow(TypingCycles):
             assert self.practice_restart.get_mapped()
             yield from NativeMixed.click_card(self, self.practice_restart)
             assert self.workout == "typing" and self.state["isReview"] and not self.paused
+            assert self.window.get_focus() == self.typing_hero, "restart must return input focus to the exercise"
             first_length = self.state["progressTotal"]
             assert self.state["reviewStage"] == 1 and 150 <= first_length <= 200
             assert self.state["progressDone"] == self.state["errors"] == 0 and self.typing_review_source == source

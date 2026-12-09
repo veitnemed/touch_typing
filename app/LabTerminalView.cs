@@ -152,5 +152,19 @@ namespace TouchTypingStudio
                 Text(options[index] + suffix, left + 1, top + 1, 12, "#C8D3DE", panelWidth - 3, 1, true);
             }
         }
+
+        private void DrawTerminal(Data window, double w, double h, double hitOffset = 0)
+        {
+            var terminal = scene.D("terminal");
+            bool powershell = terminal.S("shell") == "powershell";
+            Rectangle(0, 29, w, h - 29, powershell ? "#012456" : "#2B1028");
+            string status = window.S("status");
+            double used = status.Length == 0 ? h - 29 : h - 48;
+            DrawTerminalBody(window, 0, 29, w, used, false, hitOffset);
+            if (status.Length != 0)
+            {
+                Text(status, 16, h - 20, 11, powershell ? "#BCD0EE" : "#C9B3C5", w - 35);
+            }
+        }
     }
 }

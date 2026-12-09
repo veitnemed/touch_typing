@@ -34,6 +34,7 @@ class Recovery(QA):
         assert self.engine.process is not dead
         yield from self.chord("Esc")
         self.navigation["home"].emit("clicked")
+        yield from self.wait_for_typing_reply()
         assert not self.workout
         dead = self.end_engine()
         self.home_cards["chrome"].grab_focus()

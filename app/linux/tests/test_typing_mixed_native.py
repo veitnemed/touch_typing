@@ -120,6 +120,7 @@ class NativeMixed(TypingCycles):
                 yield
             assert clicked, ("native click was not activated", card.get_label(), last_position,
                              self.window.get_focus(), self.mode, self.workout)
+            yield from self.wait_for_typing_reply()
         finally:
             if card.handler_is_connected(handler):
                 card.disconnect(handler)

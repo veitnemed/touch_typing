@@ -210,7 +210,7 @@ namespace TouchTypingStudio
             if (showResult)
                 Send("typing-stop", fields, response =>
                 {
-                    if (response == null || response.Notice.Length != 0 || !OwnsSnapshot(response.Value))
+                    if (response == null || !OwnsSnapshot(response.Value))
                     { ended(null); return; }
                     Send("typing-result", fields, result =>
                         ended(result != null && OwnsSnapshot(result.Value.D("state")) ? result : null));

@@ -3335,7 +3335,7 @@ class Studio(Gtk.Application):
     def running_practice(self):
         if self.lab:
             return bool(self.lab.active and not self.lab.state["paused"])
-        return bool(self.workout and not self.paused)
+        return bool(self.workout and not self.paused and self.typing_session.phase != "closing")
 
     def focus_changed(self, *_):
         if self.window.is_active():
@@ -3595,10 +3595,6 @@ class Studio(Gtk.Application):
             self.typing_close_after = after
         if self.typing_session.phase == "closing":
             return
-        # Any already queued input is scored once. Its late UI replies cannot
-        # reopen the exercise or cover the destination selected by the user.
-        self.typing_session.reset()
-        self.typing_session.phase = "closing"
         self.focus_loss = self.pending_super = self.layout_chord_source = self.shortcut_layout_prefix = None
         self.release_system_typing_capture()
         self.pressed.clear()
@@ -3616,14 +3612,8 @@ class Studio(Gtk.Application):
                     self.play_effect("fireworks")
                 self.build_result("typing", result, settings, completed)
 
-        def stopped(_):
-            if show_result and not self.typing_close_after:
-                self.typing_session.request("typing-result", finished, snapshot=False, layout=self.layout)
-            else:
-                finished()
-
         operation = "typing-stop" if show_result or save else "typing-suspend"
-        self.typing_session.request(operation, stopped, snapshot=False, layout=self.layout)
+        self.typing_session.finish(operation, self.layout, lambda: show_result and not self.typing_close_after, finished)
 
     def clear_typing_session(self):
         self.typing_session.reset()
@@ -5105,17 +5095,13 @@ class Studio(Gtk.Application):
         self.open_typing_session("typing-start", started, **options)
 
     def open_typing_session(self, operation, receive, **payload):
-        self.typing_session.reset()
-        self.typing_session.phase = "starting"
-
         def opened(state):
-            self.typing_session.phase = None
             if state:
                 receive(state)
             else:
                 self.release_system_typing_capture()
 
-        self.typing_session.request(operation, opened, snapshot=False, **self.engine_options(operation, payload))
+        self.typing_session.start(operation, opened, **self.engine_options(operation, payload))
 
     def start_mistake_review(self, source_id, system=False):
         if self.workout or self.typing_session.phase:
@@ -5212,8 +5198,9 @@ class Studio(Gtk.Application):
         self.typing_pause_menu.set_visible(not (state.get("isExam") or state.get("trueType")))
         self.pause_button.set_visible(True)
         self.finish_button.set_visible(True)
-        self.typing_hero.grab_focus()
         self.render_typing_state(state)
+        if not state.get("errorPause"):
+            self.typing_hero.grab_focus()
 
     def receive_typing_state(self, state):
         if self.workout == "typing" and state:
@@ -5239,14 +5226,16 @@ class Studio(Gtk.Application):
         # path runs. Deliver its snapshot through the same ordered UI queue.
         try:
             state = self.engine.wait(response, wait)
-            if state and state.get("id") == self.typing_session.attempt:
+            if isinstance(state, dict) and state.get("id") == self.typing_session.attempt:
                 return state
         except EngineError:
             pass  # The same request's dispatched callback owns recovery.
         return None
 
     def render_typing_input(self, state, key, typed="", *, bare_space=True):
-        action = typing_paint_action(self.state, state, typed)
+        outcome = state.get("inputOutcome") or {}
+        key = outcome.get("physicalKey") or key
+        action = None if outcome.get("kind") == "skip" else typing_paint_action(self.state, state, typed)
         self.render_typing_state(state, pressed_key=key, line_enter=typed == "\n")
         self.workout_feedback_action(self.typing_arcade, "ink" if action == "erase" and not bare_space else action)
 
@@ -5474,13 +5463,7 @@ class Studio(Gtk.Application):
     def resume_typing_recovery(self):
         if self.workout != "typing" or self.paused or self.typing_session.phase or not self.state.get("errorPause"):
             return
-        self.typing_session.phase = "recovering"
-
-        def resumed(state):
-            self.typing_session.phase = None
-            self.receive_typing_state(state)
-
-        self.typing_session.request("typing-recovery-resume", resumed, layout=self.layout)
+        self.typing_session.resume("typing-recovery-resume", self.receive_typing_state, layout=self.layout)
 
     def typing_pause(self):
         if self.workout != "typing" or self.typing_session.phase in ("starting", "closing"):
@@ -5498,7 +5481,6 @@ class Studio(Gtk.Application):
         system = self.state.get("requiresSystemCapture")
 
         def resumed(state):
-            self.typing_session.phase = None
             if not state:
                 self.release_system_typing_capture()
                 return
@@ -5510,8 +5492,7 @@ class Studio(Gtk.Application):
                 self.typing_hero.grab_focus()
 
         def resume():
-            self.typing_session.phase = "resuming"
-            self.typing_session.request("typing-resume", resumed, layout=self.layout, systemCapture=system)
+            self.typing_session.resume("typing-resume", resumed, layout=self.layout, systemCapture=system)
         if system:
             self.request_system_typing_capture(resume)
         else:

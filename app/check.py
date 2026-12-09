@@ -21,7 +21,7 @@ GTK_SUITES = (
     "test_app_update_gtk", "test_home_focus_x11", "test_typing_progress_x11",
     "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
     "test_shortcut_presets_native", "test_live_transitions_native", "test_typing_mixed_native",
-    "test_code_practice_native", "test_typing_review_native",
+    "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
 )
 
 
