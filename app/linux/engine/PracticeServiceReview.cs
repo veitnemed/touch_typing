@@ -138,7 +138,10 @@ internal sealed partial class PracticeService
                 return false; // main run creation is kept in its original code path
             case "typing-physical":
                 review.Run.Physical(Text(m, "key"), Flag(m, "pressed")); PersistReview(); break;
-            case "typing-key": review.Run.Enter(Text(m, "text"), TypingInputLayout(m)); PersistReview(); break;
+            case "typing-key":
+                review.Run.Enter(Text(m, "text"), TypingInputLayout(m), ObserveTypingKey);
+                PersistReview();
+                break;
             case "typing-recovery-resume": review.Run.ResumeAfterError(); PersistReview(); break;
             case "typing-result":
                 PersistReview(pause: true, force: true);

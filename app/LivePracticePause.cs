@@ -105,12 +105,12 @@ namespace TouchTypingStudio
             return button;
         }
 
-        private static Border BuildPausePanel(string titleId, string hintText, Button resume, TextBlock notice, FrameworkElement extra,
+        private static Border BuildPausePanel(string titleText, string titleId, string hintText, Button resume, TextBlock notice, FrameworkElement extra,
                                               params Button[] secondary)
         {
             var content = Stack();
             KeyboardNavigation.SetTabNavigation(content, KeyboardNavigationMode.Cycle);
-            var title = ReferenceLabel("Пауза", 25, ReferenceText, true);
+            var title = ReferenceLabel(titleText, 25, ReferenceText, true);
             title.TextAlignment = TextAlignment.Center;
             AutomationProperties.SetAutomationId(title, titleId);
             content.Children.Add(title);
@@ -121,11 +121,14 @@ namespace TouchTypingStudio
             if (notice != null) content.Children.Add(notice);
             content.Children.Add(resume);
             if (extra != null) content.Children.Add(extra);
-            var actions = Stack(true);
-            actions.Margin = new Thickness(0, 10, 0, 0);
-            actions.HorizontalAlignment = HorizontalAlignment.Center;
-            foreach (var button in secondary) actions.Children.Add(button);
-            content.Children.Add(actions);
+            if (secondary.Length != 0)
+            {
+                var actions = Stack(true);
+                actions.Margin = new Thickness(0, 10, 0, 0);
+                actions.HorizontalAlignment = HorizontalAlignment.Center;
+                foreach (var button in secondary) actions.Children.Add(button);
+                content.Children.Add(actions);
+            }
             var panel = ReferenceLessonPanel(content, new Thickness(20), 15);
             panel.Width = 360;
             panel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -156,7 +159,7 @@ namespace TouchTypingStudio
             var extra = Stack();
             extra.Children.Add(retryStep);
             extra.Children.Add(BuildPauseAnimationControl());
-            overlay.Children.Add(BuildPausePanel("LabPauseResult", "Пробел — продолжить  ·  Esc — " + LabBackTitle.ToLowerInvariant(),
+            overlay.Children.Add(BuildPausePanel("Пауза", "LabPauseResult", "Пробел — продолжить  ·  Esc — " + LabBackTitle.ToLowerInvariant(),
                 resume, labPauseNotice, extra, back, restart, finish));
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, overlay)) resume.Focus(); }));
@@ -175,7 +178,7 @@ namespace TouchTypingStudio
             var practiceBack = PauseAction(back, delegate { EndPracticeSession(false); }, "PracticePauseBack");
             var practiceRestart = PauseAction("Начать сначала", RestartPausedPractice, "PracticePauseRestart");
             var practiceFinish = PauseAction("Завершить", FinishAndReturn, "PracticePauseFinish");
-            practicePause.Children.Add(BuildPausePanel("PracticePauseTitle", "Пробел — продолжить  ·  Esc — " + back.ToLowerInvariant(),
+            practicePause.Children.Add(BuildPausePanel("Пауза", "PracticePauseTitle", "Пробел — продолжить  ·  Esc — " + back.ToLowerInvariant(),
                 practiceResume, null, BuildPauseAnimationControl(), practiceBack, practiceRestart, practiceFinish));
             practiceSurface.Children.Add(practicePause);
             practiceResume.Focus();

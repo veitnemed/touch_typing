@@ -172,17 +172,18 @@ def scroll(widget, height=0):
     return scroller
 
 
-def pause_panel(resume, destination, *secondary, notice="", extra=(), status=None, footer=None):
+def pause_panel(resume, destination, *secondary, notice="", extra=(), status=None, footer=None,
+                heading="Пауза", hint_text=None):
     panel = box(gap=13)
     panel.add_css_class("practice-pause-panel")
     panel.set_size_request(360, -1)
     panel.set_halign(Gtk.Align.CENTER)
     panel.set_valign(Gtk.Align.CENTER)
     panel.set_vexpand(True)
-    title = text("Пауза", "pause-title")
-    hint = text(f"Пробел — продолжить  ·  Esc — {destination}", "pause-hint")
-    for heading in (title, hint):
-        heading.set_xalign(.5)
+    title = text(heading, "pause-title")
+    hint = text(hint_text if hint_text is not None else f"Пробел — продолжить  ·  Esc — {destination}", "pause-hint")
+    for label in (title, hint):
+        label.set_xalign(.5)
     panel.append(add(box(gap=4), title, hint))
     if notice:
         detail = text(notice, "pause-notice", wrap=True)
@@ -193,9 +194,10 @@ def pause_panel(resume, destination, *secondary, notice="", extra=(), status=Non
     panel.append(resume)
     for action in extra:
         panel.append(action)
-    actions = add(row(5, "pause-actions"), *secondary)
-    actions.set_halign(Gtk.Align.CENTER)
-    panel.append(actions)
+    if secondary:
+        actions = add(row(5, "pause-actions"), *secondary)
+        actions.set_halign(Gtk.Align.CENTER)
+        panel.append(actions)
     if footer is not None:
         panel.append(footer)
     return panel
@@ -208,11 +210,12 @@ class TypingRecoveryView(Gtk.Box):
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.set_focusable(True)
-        self.status = text("", "pause-notice")
+        self.status = text("", "pause-notice", "pause-countdown")
         self.status.set_xalign(.5)
         self.resume = button("Продолжить", resume, "reference-primary")
         self.resume.set_sensitive(False)
-        self.panel = pause_panel(self.resume, "меню паузы", status=self.status)
+        self.panel = pause_panel(self.resume, "меню паузы", status=self.status,
+                                 heading="Пауза после ошибки", hint_text="Esc — меню паузы")
         self.append(self.panel)
         self.until = self.timer = 0
         self.set_visible(False)
@@ -816,6 +819,112 @@ class LessonGuide(Gtk.Box):
         self.set_visible(profile["showKeys"] or profile["showHands"])
 
 
+class TypingProgressView(Gtk.Box):
+    BANDS = (("untested", "Нет данных"), ("low", "< 70%"), ("developing", "70–84%"),
+             ("steady", "85–94%"), ("strong", "95–100%"))
+
+    def __init__(self, profile, width):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add_css_class("progress-card")
+        self.set_halign(Gtk.Align.CENTER)
+        self.profile = {**profile, "showKeys": True, "showHands": False}
+        self.guide = LessonGuide(profile["keyboard"], function_row=False)
+        self.guide.add_css_class("progress-guide")
+        self.guide.paint(self.profile, "EN")
+        self.guide.reflow(width)
+        board = self.guide.board
+        board.add_css_class("progress-keyboard")
+        board.set_focusable(True)
+        board.set_accessible_role(Gtk.AccessibleRole.GROUP)
+        self.keys = board.cells
+        self.details = text("", "progress-key-details", wrap=True)
+        self.details.set_xalign(.5)
+        self.details.set_justify(Gtk.Justification.CENTER)
+        self.accuracy = {}
+        self.selected = None
+        for key, (cell, _) in self.keys.items():
+            clicked = Gtk.GestureClick(button=1)
+            clicked.connect("pressed", self.key_clicked, key)
+            cell.add_controller(clicked)
+        keyboard = Gtk.EventControllerKey()
+        keyboard.connect("key-pressed", self.browse_keys)
+        board.add_controller(keyboard)
+        legend = row(15, "progress-legend")
+        legend.set_halign(Gtk.Align.CENTER)
+        for style, label in self.BANDS:
+            marker = box(Gtk.Orientation.VERTICAL, 0, "progress-swatch", "accuracy-" + style)
+            marker.set_valign(Gtk.Align.CENTER)
+            legend.append(add(row(6), marker, text(label)))
+        add(self, self.guide, self.details, legend)
+
+    @classmethod
+    def band(cls, percent):
+        if percent is None:
+            return cls.BANDS[0][0]
+        return cls.BANDS[1 + sum(percent >= threshold for threshold in (70, 85, 95))][0]
+
+    @staticmethod
+    def percentage(record):
+        attempts = record.get("attempts") or 0
+        return record["correct"] * 100 // attempts if attempts else None
+
+    def key_clicked(self, _gesture, _count, _x, _y, key):
+        self.guide.board.grab_focus()
+        self.select_key(key)
+
+    def browse_keys(self, _controller, keyval, _keycode, modifiers):
+        if modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK):
+            return False
+        if keyval not in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Home, Gdk.KEY_End):
+            return False
+        names = [name for name, (cell, _) in self.keys.items() if cell.get_mapped()]
+        if not names:
+            return False
+        if keyval == Gdk.KEY_Home:
+            index = 0
+        elif keyval == Gdk.KEY_End:
+            index = len(names) - 1
+        elif self.selected not in names:
+            index = next((index for index, name in enumerate(names) if name in self.accuracy), 0)
+        else:
+            index = (names.index(self.selected) + (-1 if keyval == Gdk.KEY_Left else 1)) % len(names)
+        self.select_key(names[index])
+        return True
+
+    def select_key(self, key):
+        if self.selected in self.keys:
+            self.keys[self.selected][0].remove_css_class("progress-key-selected")
+        self.selected = key
+        if key in self.keys:
+            cell = self.keys[key][0]
+            cell.add_css_class("progress-key-selected")
+        if self.accuracy is None:
+            self.details.set_label("Не удалось загрузить статистику. Выберите раскладку, чтобы повторить.")
+        elif key in self.keys:
+            self.details.set_label(self.keys[key][0].get_tooltip_text())
+        else:
+            self.details.set_label("Выберите клавишу, чтобы увидеть точность." if self.accuracy else
+                                   "Точность появится после первых нажатий в разделе «Печать».")
+        bind_name(self.guide.board, "Клавиатура · " + self.details.get_label())
+
+    def paint(self, layout, accuracy):
+        self.accuracy = accuracy
+        self.guide.paint(self.profile, layout)
+        for key, (cell, _) in self.keys.items():
+            sample = accuracy.get(key, {}) if accuracy is not None else {}
+            percent = self.percentage(sample)
+            for name, _ in self.BANDS:
+                cell.remove_css_class("accuracy-" + name)
+            cell.add_css_class("accuracy-" + self.band(percent))
+            detail = ("нет данных" if percent is None else
+                      f"{percent}% · {sample['correct']} из {sample['attempts']} верно")
+            caption = " ".join(cell.get_label().splitlines())
+            label = f"{caption} · {detail}"
+            cell.set_tooltip_text(label)
+            bind_name(cell, label)
+        self.select_key(self.selected)
+
+
 class ReferenceCanvas(Gtk.Widget):
     """Snapshot authored Cairo vectors without a cairo GI callback dependency."""
     def __init__(self, draw, size):
@@ -1254,6 +1363,7 @@ class Studio(Gtk.Application):
         self.typing_choice = None
         self.typing_section = None
         self.course_language = None
+        self.progress_language = None
         self.typing_exam_light = False
         self.theme_crossfade = None
         self.typing_origin = None
@@ -1347,15 +1457,16 @@ class Studio(Gtk.Application):
         self.navigation = {}
         for page, glyph, title, key in (
             ("home", "practice", "Live", "1"), ("typing", "book", "Печать", "2"),
-            ("shortcuts", "count", "Горячие клавиши", "6"),
+            ("shortcuts", "count", "Горячие клавиши", "6"), ("progress", "route", "Прогресс", ""),
         ):
-            def open_section(dest=self.NAV_SHORTCUTS[key]):
+            def open_section(dest=self.NAV_SHORTCUTS.get(key, page)):
                 popup.popdown()
                 self.navigate(dest)
             nav = button("", open_section, "reference-nav", "studio-utility-item")
             nav.set_child(add(row(9), ReferenceGlyph(glyph, 17), expand(text(title))))
             bind_name(nav, title)
-            nav.set_tooltip_text("Alt+" + key)
+            if key:
+                nav.set_tooltip_text("Alt+" + key)
             items.append(nav)
             self.navigation[page] = nav
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
@@ -2316,7 +2427,7 @@ class Studio(Gtk.Application):
         self.end_preset_capture()
         if not self.workout and self.theme_crossfade:
             self.theme_crossfade.finish()
-        if page in ("home", "typing", "shortcuts", "shortcut-presets", "circle"):
+        if page in ("home", "typing", "shortcuts", "shortcut-presets", "circle", "progress"):
             self.utility_return = page
         self.focus_loss = self.pending_super = self.layout_chord_source = self.shortcut_layout_prefix = None
         if not keep_typing_capture:
@@ -4422,6 +4533,8 @@ class Studio(Gtk.Application):
                 self.reference_catalog.add_css_class("compact-catalog")
             else:
                 self.reference_catalog.remove_css_class("compact-catalog")
+        if self.mode == "progress":
+            self.typing_progress_view.guide.reflow(self.window.get_width())
         if self.guide:
             if self.window.get_height() <= 665:
                 self.page.add_css_class("compact-height")
@@ -4677,7 +4790,31 @@ class Studio(Gtk.Application):
             return self.typing_lessons[mode]["language"]
         return "free"
 
-    def make_typing_language_switch(self, name):
+    def build_progress(self):
+        self.page.add_css_class("progress-page")
+        switch, self.progress_language_buttons = self.make_typing_language_switch(
+            "Раскладка статистики", self.select_progress_language)
+        self.typing_progress_view = TypingProgressView(self.library, self.window.get_width() or self.window_size[0])
+        add(self.page, catalog_heading("Прогресс", switch), self.typing_progress_view)
+        self.select_progress_language(self.progress_language or self.course_language or self.layout)
+
+    def select_progress_language(self, language):
+        self.progress_language = "RU" if language == "RU" else "EN"
+        for key, choice in self.progress_language_buttons.items():
+            selected = key == self.progress_language
+            choice.set_active(selected)
+            if selected:
+                choice.add_css_class("selected")
+            else:
+                choice.remove_css_class("selected")
+            set_pressed(choice, selected)
+        stats = self.call("typing-key-accuracy", layout=self.progress_language) if self.ensure_menu_engine() else None
+        if stats is not None and not self.engine.storage_error:
+            self.message()
+        self.typing_progress_view.paint(self.progress_language, stats)
+
+    def make_typing_language_switch(self, name, select=None):
+        select = select or self.select_typing_language
         switch = row(0, "typing-languages")
         switch.set_accessible_role(Gtk.AccessibleRole.GROUP)
         bind_name(switch, name)
@@ -4687,7 +4824,7 @@ class Studio(Gtk.Application):
         for language, caption in (("RU", "Русская раскладка"), ("EN", "Английская раскладка")):
             choice = Gtk.ToggleButton(label=language)
             choice.add_css_class("typing-language-choice")
-            choice.connect("clicked", lambda _, chosen=language: self.select_typing_language(chosen))
+            choice.connect("clicked", lambda _, chosen=language: select(chosen))
             if buttons:
                 choice.set_group(buttons["RU"])
             bind_name(choice, caption)
@@ -4695,7 +4832,7 @@ class Studio(Gtk.Application):
             buttons[language] = choice
             switch.append(choice)
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", self.typing_language_key, buttons)
+        keys.connect("key-pressed", self.typing_language_key, buttons, select)
         switch.add_controller(keys)
         return switch, buttons
 
@@ -4787,12 +4924,12 @@ class Studio(Gtk.Application):
         elif self.typing_section != "exams":
             self.show_typing_section(language)
 
-    def typing_language_key(self, _controller, keyval, _keycode, modifiers, choices):
+    def typing_language_key(self, _controller, keyval, _keycode, modifiers, choices, select):
         if modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK):
             return False
         target = {Gdk.KEY_Left: "RU", Gdk.KEY_Home: "RU", Gdk.KEY_Right: "EN", Gdk.KEY_End: "EN"}.get(keyval)
         if target and choices[target].get_visible():
-            self.select_typing_language(target)
+            select(target)
             choices[target].grab_focus()
             return True
         return False

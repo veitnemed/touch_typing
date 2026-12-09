@@ -43,6 +43,12 @@ class ErrorPauseWindow(NativeMixed):
         x, y, width, height = self.bounds(recovery.panel)
         rx, ry, rw, rh = ribbon
         assert x < rx + rw and x + width > rx and y < ry + rh + 100 and y + height > ry
+        if recovery.status.has_css_class("pause-countdown"):
+            heading = recovery.panel.get_first_child()
+            assert heading.get_first_child().get_label() == "Пауза после ошибки"
+            assert heading.get_last_child().get_label() == "Esc — меню паузы"
+        opening = self.bounds(recovery.panel)
+        caption = recovery.status.get_label()
         self.capture_widget_png(out / "typing-challenge-dark.png")
 
         yield from self.send_key_transition("Space", True)
@@ -50,6 +56,11 @@ class ErrorPauseWindow(NativeMixed):
         yield from self.wait(.15)
         assert recovery.resume.get_sensitive()
         assert recovery.status.get_label() == "Нажмите пробел, чтобы продолжить"
+        if recovery.status.has_css_class("pause-countdown"):
+            ready = self.bounds(recovery.panel)
+            assert ready == opening, (opening, ready)
+        assert recovery.status.get_label() != caption and self.bounds(self.typing_text) == ribbon
+        self.capture_widget_png(out / "typing-challenge-ready.png")
         yield from self.send_key_transition("Space", False)
         assert recovery.get_mapped(), "a Space held before the deadline cannot resume"
         yield from self.chord("Ctrl+Space")

@@ -67,7 +67,7 @@ namespace TouchTypingStudio
         private static readonly HashSet<string> BoundedRequests = new HashSet<string>
         {
             "configure", "lab-catalog", "shortcut-start", "lab-start", "typing-start",
-            "typing-continue", "typing-review-start", "practice-history", "mode-options", "circle-settings",
+            "typing-continue", "typing-review-start", "typing-key-accuracy", "practice-history", "mode-options", "circle-settings",
             "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset",
             "typing-dictionaries", "typing-dictionary-install", "typing-dictionary-remove"
         };

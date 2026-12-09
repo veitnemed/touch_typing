@@ -168,12 +168,13 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(typingRecoveryLayer, "Пауза после ошибки");
             recoveryStatus = ReferenceLabel("", 15, ReferenceText, true);
             recoveryStatus.TextAlignment = TextAlignment.Center;
+            recoveryStatus.MinHeight = 24;
             recoveryStatus.Margin = new Thickness(0, 0, 0, 10);
             AutomationProperties.SetAutomationId(recoveryStatus, "TypingRecoveryCountdown");
             AutomationProperties.SetLiveSetting(recoveryStatus, AutomationLiveSetting.Polite);
             recoveryContinue = PauseAction("Продолжить", ResumeTypingRecovery, "TypingRecoveryResume", true);
             recoveryContinue.IsEnabled = false;
-            typingRecoveryLayer.Children.Add(BuildPausePanel("TypingRecoveryTitle",
+            typingRecoveryLayer.Children.Add(BuildPausePanel("Пауза после ошибки", "TypingRecoveryTitle",
                 "Пробел — продолжить  ·  Esc — меню паузы", recoveryContinue, recoveryStatus, null));
             practiceBody.IsEnabled = false;
             practiceSurface.Children.Add(typingRecoveryLayer);

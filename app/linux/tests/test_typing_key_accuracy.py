@@ -1,0 +1,172 @@
+"""Accuracy records actual exercise input by physical cap and layout."""
+from contextlib import closing
+import os
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import patch
+
+from platform_linux import Engine
+
+
+class TypingKeyAccuracy(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=root))
+        self.engine = self.open()
+
+    def open(self):
+        engine = self.enterContext(closing(Engine(verify=True)))
+        engine.call("configure", platform="linux", layout="EN", freshAttempts=True)
+        return engine
+
+    def custom(self, passage, **options):
+        library = self.engine.call("typing-save-set", title="Точность клавиш", content=passage)
+        return self.engine.call("typing-start", mode=library["typing"]["sets"][-1]["id"], seed=1, **options)
+
+    def key(self, text, layout="EN", engine=None):
+        return (engine or self.engine).call("typing-key", text=text, layout=layout)
+
+    def accuracy(self, layout="EN", engine=None):
+        return (engine or self.engine).call("typing-key-accuracy", layout=layout)
+
+    def test_same_cap_separate_layouts_and_case_with_incomplete_attempt(self):
+        self.assertEqual(self.accuracy(), {})
+        self.assertEqual(self.accuracy("RU"), {})
+        start = self.custom("aAфФ aAфФ " * 45)
+        self.assertTrue(start["after"].startswith("aAфФ "))
+        self.key("z")
+        self.key("a")
+        self.key("A")
+        self.engine.call("typing-pause")
+        self.key("ф", "RU")  # a key while the modal is open
+        self.engine.call("typing-resume")
+        self.key("a", "RU")
+        self.key("ф", "RU")
+        self.key("Ф", "RU")
+        self.key(" ", "RU")
+        self.engine.call("typing-suspend")
+        fresh = self.open()
+        self.assertEqual(self.accuracy(engine=fresh), {"A": {"correct": 2, "attempts": 3}})
+        self.assertEqual(self.accuracy("RU", engine=fresh), {
+            "A": {"correct": 2, "attempts": 3}, "Space": {"correct": 1, "attempts": 1},
+        })
+
+    def test_true_type_and_backspace_do_not_move_counts_to_wrong_key(self):
+        self.custom("abc " * 100, trueType=True)
+        self.key("a")
+        self.key("z")  # expected b
+        pending = self.key("c")
+        self.assertEqual(pending["trueTypeInput"], "zc")
+        self.key("\b")
+        self.key("\b")
+        self.key("b")
+        self.key("c")
+        self.assertEqual(self.accuracy(), {
+            "A": {"correct": 1, "attempts": 1},
+            "B": {"correct": 1, "attempts": 2},
+            "C": {"correct": 2, "attempts": 2},
+        })
+
+    def test_punctuation_maps_to_layout_specific_physical_positions(self):
+        self.custom(":; :; " * 70)
+        self.key(":", "EN")
+        self.key(";", "RU")
+        self.key(" ", "RU")
+        self.key(":", "RU")
+        self.assertEqual(self.accuracy(), {";": {"correct": 1, "attempts": 1}})
+        self.assertEqual(self.accuracy("RU"), {
+            "4": {"correct": 1, "attempts": 1}, "6": {"correct": 1, "attempts": 1},
+            "Space": {"correct": 1, "attempts": 1},
+        })
+
+    def test_digit_modes_use_the_target_layout_for_shared_keys(self):
+        start = self.engine.call("typing-start", mode="Digits", seed=5, layout="RU")
+        self.assertTrue(start["typedActions"])
+        digit = start["after"][0]
+        self.key("!")
+        self.key(digit)
+        self.assertEqual(self.accuracy("RU"), {digit: {"correct": 1, "attempts": 2}})
+        self.assertEqual(self.accuracy(), {})
+
+    def test_parallel_windows_merge_only_new_presses_and_flush_on_eof(self):
+        first = self.engine
+        self.custom("a" * 400)
+        self.key("a")
+        second = self.open()
+        library = second.call("library")
+        mode = library["typing"]["sets"][-1]["id"]
+        second.call("typing-start", mode=mode, seed=2)
+        self.key("a", engine=second)
+        self.key("w", engine=second)
+        second.call("typing-stop")
+        first.close()
+        reopened = self.open()
+        self.assertEqual(self.accuracy(engine=reopened), {"A": {"correct": 2, "attempts": 3}})
+        reopened.call("typing-start", mode=mode, seed=3)
+        self.key("a", engine=reopened)
+        reopened.call("typing-start", mode=mode, seed=4)
+        self.assertEqual(self.accuracy(engine=reopened), {"A": {"correct": 3, "attempts": 4}})
+
+    def test_exam_uses_exercise_scoring_and_excludes_blocked_events(self):
+        start = self.engine.call("typing-start", mode="exam:en-letters", seed=2, layout="EN")
+        first = start["after"][0]
+        self.key("!")
+        self.assertEqual(self.accuracy(), {})
+        next_state = self.key(first)
+        second = next_state["after"][0]
+        self.key("!")
+        self.key("!")  # same-position retries are ignored by timed exams
+        self.key("\b")
+        self.key("multiple")
+        self.key(second)
+        counts = self.accuracy()
+        self.assertEqual(sum(row["attempts"] for row in counts.values()), 3)
+        self.assertEqual(sum(row["correct"] for row in counts.values()), 2)
+        self.assertEqual(counts[second.upper()]["attempts"] - counts[second.upper()]["correct"], 1)
+
+    def test_error_review_counts_the_target_key_once_per_typing_event(self):
+        start = self.custom("a" * 400)
+        state = self.key("a")
+        for _ in range(12):
+            self.key("q")
+        while not state["finished"]:
+            state = self.key(state["after"][0])
+        self.engine.call("typing-stop")
+        baseline = self.accuracy()
+        review = self.engine.call("typing-review-start", sourceId=start["id"], layout="EN")
+        self.assertEqual(review["expectedKind"], "text")
+        cap = review["key"]
+        expected = review["after"][0]
+        missed = self.key("!" if expected != "!" else "@")
+        self.assertIsNotNone(missed["errorPause"])
+        self.key(expected)  # stays blocked until the recovery is acknowledged
+        time.sleep((missed["errorPause"]["remainingMs"] + 30) / 1000)
+        self.engine.call("typing-recovery-resume")
+        self.assertEqual(self.key(expected)["progressDone"], 1)
+        self.engine.call("typing-suspend")
+        previous = baseline.get(cap, {"correct": 0, "attempts": 0})
+        self.assertEqual(self.accuracy()[cap], {"correct": previous["correct"] + 1,
+                                                "attempts": previous["attempts"] + 2})
+
+    def test_code_ignores_automatically_inserted_closer_and_indent(self):
+        state = self.engine.call("typing-start", mode="CodeAssist", level=0, seed=0, layout="EN")
+        first = state["code"]["rows"][0]
+        self.assertTrue(first.startswith("def "))
+        close = first.rindex(")")
+        for character in first[:close]:
+            state = self.key(character)
+        self.assertTrue(state["code"]["rightExit"])
+        before = self.accuracy()
+        self.engine.call("typing-code-edit", key="Right", layout="EN")
+        self.assertEqual(self.accuracy(), before)
+        for character in first[close + 1:] + "\n":
+            state = self.key(character)
+        self.assertGreater(state["code"]["indent"], 0)
+        after = self.accuracy()
+        self.assertEqual(after.get("Space"), before.get("Space"))
+        self.assertEqual(after["Enter"], {"correct": 1, "attempts": 1})
+
+
+if __name__ == "__main__":
+    unittest.main()

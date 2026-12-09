@@ -6,6 +6,7 @@ import json
 import os
 from string import ascii_letters, punctuation
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
@@ -218,8 +219,8 @@ class CodePractice(unittest.TestCase):
         self.assertEqual(outside_brace["errors"], first["errors"] + 1)
         self.assertEqual(self.key(":")["progressDone"], outside_brace["progressDone"] + 1)
 
-    def count_prefix(self):
-        run = self.prepend_lesson(self.MEASUREMENTS, confirmed=False)
+    def count_prefix(self, *, pause_on_error=False):
+        run = self.prepend_lesson(self.MEASUREMENTS, confirmed=False, pause_on_error=pause_on_error)
         while not run["code"]["rows"][0].startswith("print(readings.count("):
             run = self.step(run)
         return self.type("print(readings.c")
@@ -285,6 +286,34 @@ class CodePractice(unittest.TestCase):
         completed = self.edit("Tab")
         self.assertEqual(completed["errors"], wrong["errors"])
         self.assertEqual(completed["progressDone"], start["progressDone"] + 4)
+
+    def test_autocomplete_counts_tab_and_respects_the_penalty(self):
+        self.engine.call("settings", typingErrorPauseSeconds=1)
+        start = self.count_prefix(pause_on_error=True)
+        wrong = self.key("\t")
+        self.assertEqual(wrong["errors"], start["errors"] + 1)
+        self.assertEqual(wrong["errorPause"]["durationMs"], 1000)
+        self.assertFalse(wrong["running"])
+        self.assertEqual(self.edit("Backspace")["code"]["wrongCompletion"], wrong["code"]["wrongCompletion"])
+        self.assertEqual(self.key("\t")["errors"], wrong["errors"])
+        stats = self.engine.call("typing-key-accuracy", layout="EN")
+        self.assertEqual(stats["Tab"], {"correct": 0, "attempts": 1})
+
+        time.sleep((wrong["errorPause"]["remainingMs"] + 30) / 1000)
+        self.assertEqual(self.key(" ")["errorPause"]["remainingMs"], 0)
+        resumed = self.engine.call("typing-recovery-resume")
+        self.assertIsNone(resumed["errorPause"])
+        self.assertEqual(resumed["progressDone"], start["progressDone"])
+        for _ in "lear":
+            state = self.edit("Backspace")
+        self.assertIsNone(state["code"]["wrongCompletion"])
+        self.type("ou")
+        before = self.engine.call("typing-key-accuracy", layout="EN")
+        completed = self.key("\t")
+        self.assertEqual(completed["progressDone"], start["progressDone"] + 4)
+        self.assertIsNone(completed["errorPause"])
+        after = self.engine.call("typing-key-accuracy", layout="EN")
+        self.assertEqual(after, {**before, "Tab": {"correct": 1, "attempts": 2}})
 
     def test_numpy_matplotlib_preference_and_completions_are_contextual(self):
         self.assertEqual(self.engine.call("library")["typingCodeLibrary"], "python")
@@ -370,8 +399,8 @@ class CodePractice(unittest.TestCase):
         self.type("yc")
         self.assertEqual(self.edit("Tab")["code"]["completion"]["length"], 2)
 
-    def prepend_lesson(self, prefix, *, mode="CodeAssist", confirmed=True, **options):
-        run = self.begin(mode=mode, **options)
+    def prepend_lesson(self, prefix, *, mode="CodeAssist", confirmed=True, pause_on_error=False, **options):
+        run = self.begin(mode=mode, pauseOnError=pause_on_error, **options)
         self.key(run["code"]["rows"][0][0])
         self.engine.call("typing-suspend")
         self.engine.close()
@@ -392,7 +421,7 @@ class CodePractice(unittest.TestCase):
         tree.write(path, encoding="utf-8", xml_declaration=True)
 
         self.engine = self.open()
-        return self.engine.call("typing-continue", id=run["id"], layout="EN")
+        return self.engine.call("typing-continue", id=run["id"], layout="EN", pauseOnError=pause_on_error)
 
     def test_python_levels_offer_distinct_syntax_and_rotate_complete_snippets(self):
         class StripValues(ast.NodeTransformer):

@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace TouchTypingStudio;
 
 // A correction reuses the exact mixed-input engine (including physical chords).
-// It is NOT a normal run for records, motor history, or aggregate motor statistics.
+// Its result stays out of normal-run records and the history used to qualify curriculum progress.
 internal sealed class TypingReviewSession
 {
     internal readonly string SourceId;

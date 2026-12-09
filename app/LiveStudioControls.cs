@@ -590,14 +590,31 @@ namespace TouchTypingStudio
             return new Size(width, (keys ? (functionRow || IsMateBook ? 212 : 184) : 146) + (hands ? 25 : 0));
         }
 
+        internal Rect DeckBounds
+        {
+            get
+            {
+                if (ReferenceAidRail) return ReferenceKeyboardBounds();
+                double height = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - (hands ? 22 : 2));
+                double sideSpace = hands ? Math.Min(280, ActualWidth * .32) : 10;
+                double width = Math.Min(IsMateBook ? 840 : 636, ActualWidth - sideSpace);
+                return new Rect((ActualWidth - width) / 2, 1, width, height);
+            }
+        }
+
+        internal Data Accuracy { get; set; }
+        internal delegate void VisitKey(string id, string caption, int finger, bool anchor, Rect bounds);
+
+        internal void VisitDeck(Rect bounds, VisitKey visit)
+        {
+            if (IsMateBook) VisitMateBookDeck(bounds, visit);
+            else VisitStandardDeck(bounds, visit);
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
             if (ActualWidth < 300 || ActualHeight < 65 || (!keys && !hands)) return;
-            double standardKeyHeight = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - (hands ? 22 : 2));
-            double sideSpace = hands ? Math.Min(280, ActualWidth * .32) : 10;
-            double boardWidth = Math.Min(IsMateBook ? 840 : 636, ActualWidth - sideSpace);
-            var bounds = ReferenceAidRail ? ReferenceKeyboardBounds() :
-                new Rect((ActualWidth - boardWidth) / 2, 1, boardWidth, standardKeyHeight);
+            var bounds = DeckBounds;
             double keyHeight = bounds.Height;
             double keyWidth = bounds.Width;
             if (paintHalo && LivePalette.IsLight && !SystemParameters.HighContrast)
@@ -610,8 +627,7 @@ namespace TouchTypingStudio
                 var innerShell = bounds; innerShell.Inflate(-3.2,-3.2);
                 PixelPlate.Frame(dc,innerShell,contrast ? SystemColors.WindowTextBrush : ShortcutBoard ? ShortcutRim : LivePalette.Paint("#66467F","#8C6E9E"),
                     contrast ? SystemColors.WindowBrush : ShortcutBoard ? ShortcutShell : Shell,2,1.3);
-                if (IsMateBook) DrawMateBookDeck(dc, bounds);
-                else DrawStandardDeck(dc, bounds);
+                VisitDeck(bounds, (id, caption, finger, anchor, box) => DrawKey(dc, id, caption, finger, anchor, box));
             }
             if (!hands) return;
             double handScale = ReferenceAidRail ? ReferenceHandScale
@@ -636,7 +652,7 @@ namespace TouchTypingStudio
             }
         }
 
-        private void DrawMateBookDeck(DrawingContext dc, Rect bounds)
+        private void VisitMateBookDeck(Rect bounds, VisitKey visit)
         {
             double unitX = (bounds.Width - 14) / TypingKeyboard.MateBookColumns;
             double unitY = (bounds.Height - 14) / TypingKeyboard.MateBookRows;
@@ -654,13 +670,13 @@ namespace TouchTypingStudio
                 }
                 if (cap.Key == "F11") label = fnMode == "functions" ? "F11\nPrtSc" : "PrtSc\nF11";
                 if (cap.Key == "F12") label = fnMode == "functions" ? "F12\nIns" : "Ins\nF12";
-                DrawKey(dc, cap.Key, label, main == null ? -1 : main.Finger, main != null && main.Anchor,
+                visit(cap.Key, label, main == null ? -1 : main.Finger, main != null && main.Anchor,
                     new Rect(bounds.Left + 7 + cap.Column * unitX, bounds.Top + 7 + cap.Row * unitY,
                         System.Math.Max(1, cap.Width * unitX - 2), System.Math.Max(1, cap.Height * unitY - 2)));
             }
         }
 
-        private void DrawStandardDeck(DrawingContext dc, Rect bounds)
+        private void VisitStandardDeck(Rect bounds, VisitKey visit)
         {
             var extra = functionRow ? TypingKeyboard.Auxiliary.GroupBy(cap => cap.Group)
                 .Where(group => group.Any(AuxiliaryActive)).ToArray() : new IGrouping<string, AuxiliaryCap>[0];
@@ -674,7 +690,7 @@ namespace TouchTypingStudio
                 var functions = Functions;
                 double unit = (mainWidth - 14) / functions.Length;
                 for (int i = 0; i < functions.Length; i++)
-                    DrawKey(dc, functions[i], Title(functions[i]), -1, false,
+                    visit(functions[i], Title(functions[i]), -1, false,
                         new Rect(bounds.X + 7 + unit * i, y, unit - 3, height - 3));
                 y += height;
             }
@@ -695,7 +711,7 @@ namespace TouchTypingStudio
                     string id = cap.S("key");
                     string caption = CapCaption(id, cap);
                     double width = wanted * cap.N("units", 1);
-                    DrawKey(dc, id, caption,
+                    visit(id, caption,
                         cap.I("finger", -1), cap.B("anchor"), new Rect(x, y, Math.Max(1, width - 3), height - 3));
                     x += width;
                 }
@@ -709,7 +725,7 @@ namespace TouchTypingStudio
                 double groupRows = group.Max(cap => cap.Row + cap.Height);
                 double unitHeight = Math.Min(height, (bounds.Height - 14) / groupRows);
                 foreach (var cap in group)
-                    DrawKey(dc, cap.Key, AuxiliaryLabel(cap), -1, false,
+                    visit(cap.Key, AuxiliaryLabel(cap), -1, false,
                         new Rect(groupX + cap.Column * extraUnit, bounds.Y + 7 + cap.Row * unitHeight,
                             Math.Max(1, cap.Width * extraUnit - 3), Math.Max(1, cap.Height * unitHeight - 3)));
                 groupX += columns * extraUnit;
@@ -747,14 +763,21 @@ namespace TouchTypingStudio
                 text = error || !heldShortcut && target != null ? TextDark : MonoLabel;
                 outline = error ? GuideError : highlighted ? ShortcutTarget : ShortcutRim;
             }
+            if (Accuracy != null)
+            {
+                int band = KeyAccuracyMap.Band(Accuracy.D(id));
+                fill = contrast ? SystemColors.WindowBrush : KeyAccuracyMap.Faces[band];
+                text = contrast ? SystemColors.WindowTextBrush : band == 0 ? Brushes.White : TextDark;
+                outline = contrast ? SystemColors.WindowTextBrush : KeyAccuracyMap.Edges[band];
+            }
             int zone = finger >= 0 && finger < Zones.Length ? finger : 8;
             double depth = contrast ? 1 : Math.Min(3.2,rectangle.Height*.12);
-            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : ShortcutBoard ? ShortcutShell : heldShortcut ? HeldEdge : neutral ? MonoDepth : Depth[zone],1.6,1);
+            PixelPlate.Frame(dc,rectangle,outline,contrast ? fill : Accuracy != null ? outline : ShortcutBoard ? ShortcutShell : heldShortcut ? HeldEdge : neutral ? MonoDepth : Depth[zone],1.6,1);
             var face = new Rect(rectangle.X+.9, rectangle.Y+.6,
                 Math.Max(.1,rectangle.Width-1.8), Math.Max(.1,rectangle.Height-depth-1.4));
             PixelPlate.Fill(dc,face,fill,1.4);
             if (!contrast && !heldShortcut && face.Width > 7)
-                dc.DrawLine(new Pen(ShortcutBoard ? ShortcutRim : neutral ? MonoRim : Lip[zone],1.2),new Point(face.Left+2.7,face.Top+1),
+                dc.DrawLine(new Pen(Accuracy != null ? outline : ShortcutBoard ? ShortcutRim : neutral ? MonoRim : Lip[zone],1.2),new Point(face.Left+2.7,face.Top+1),
                     new Point(face.Right-2.7,face.Top+1));
             if ((target != null || error || pressed) && rectangle.Width > 8 && rectangle.Height > 8)
             {

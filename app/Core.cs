@@ -74,6 +74,7 @@ namespace TouchTypingStudio
         public List<TypingReviewTicket> TypingReviews = new List<TypingReviewTicket>();
         public List<TypingResult> Results = new List<TypingResult>();
         public List<KeyMistakes> KeyHistory = new List<KeyMistakes>();
+        public List<TypingKeyAccuracy> TypingKeyAccuracies = new List<TypingKeyAccuracy>();
         public List<DayNote> Notes = new List<DayNote>();
         public List<RecallDate> RecallDates = new List<RecallDate>();
         public List<RouteResult> RouteResults = new List<RouteResult>();
@@ -91,6 +92,7 @@ namespace TouchTypingStudio
         public List<ChallengeNote> ChallengeNotes = new List<ChallengeNote>();
 
         public bool ShouldSerializeShortcutReplays() { return ShortcutReplays.Count > 0; }
+        public bool ShouldSerializeTypingKeyAccuracies() { return TypingKeyAccuracies.Count > 0; }
         public bool ShouldSerializeShortcutPresetBests() { return ShortcutPresetBests.Count > 0; }
         public bool ShouldSerializeShortcutPresetSessionLength() { return ShortcutPresetSessionLength != 0; }
         public bool ShouldSerializeCircleLastPlayed() { return CircleLastPlayed != default(DateTime); }
@@ -151,6 +153,12 @@ namespace TouchTypingStudio
         public int Attempts;
         public int Errors;
         public DateTime LastMistake;
+    }
+
+    public class TypingKeyAccuracy
+    {
+        public string Layout, Key;
+        public long Correct, Attempts;
     }
 
     // One small ticket per eligible source session. Runtime-only input objects are

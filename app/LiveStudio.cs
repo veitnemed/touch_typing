@@ -26,6 +26,7 @@ namespace TouchTypingStudio
         private const string TypingPage = "Печать";
         private const string HotkeysPage = "Горячие клавиши";
         private const string CirclePage = "Мой круг";
+        private const string ProgressPage = "Прогресс";
         private const string EditorPage = "Редактор";
         private const string SettingsPage = "Настройки";
         private const string UpdatesPage = "Обновления";
@@ -418,6 +419,7 @@ namespace TouchTypingStudio
                 case LiveExamPage: beginControl = null; center.Content = BuildLiveExamCatalog(); break;
                 case TypingPage: center.Content = BuildTyping(); break;
                 case HotkeysPage: center.Content = BuildShortcutCatalog(); break;
+                case ProgressPage: beginControl = null; center.Content = BuildKeyProgress(); break;
                 case EditorPage: center.Content = BuildEditor(); break;
                 case SettingsPage: beginControl = null; center.Content = BuildStudioSettings(); break;
                 case UpdatesPage: beginControl = null; center.Content = BuildUpdatesPage(); break;

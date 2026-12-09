@@ -655,6 +655,57 @@ internal static partial class LiveUiSmoke
         Invoke("TypingCatalog-free");
     }
 
+    private static int[] KeyMapCounts(string label)
+    {
+        if (label.EndsWith("нет данных", StringComparison.Ordinal)) return new[] { 0, 0 };
+        var match = Regex.Match(label, @"(\d+) из (\d+) верно$");
+        Check(match.Success, "a trained key exposes both counts: " + label);
+        return new[] { int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value) };
+    }
+
+    private static Dictionary<string, int[]> ReadRussianKeyMap()
+    {
+        Invoke("ReferenceNav-progress");
+        Invoke("TypingProgress-RU");
+        Until(delegate { return Visible("TypingProgressKey-A"); }, "the key map opens from the left menu");
+        var records = new Dictionary<string, int[]>();
+        foreach (AutomationElement b in window.FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
+        {
+            const string prefix = "TypingProgressKey-";
+            if (b.Current.AutomationId.StartsWith(prefix, StringComparison.Ordinal))
+                records.Add(b.Current.AutomationId.Substring(prefix.Length), KeyMapCounts(b.Current.Name));
+        }
+        Chord("Alt+2");
+        Until(delegate { return Visible("TypingCatalog-RU"); }, "the standard typing catalog returns");
+        return records;
+    }
+
+    private static void CheckTypingKeyMap(string physical, char russianCaption, int[] before)
+    {
+        Invoke("ReferenceNav-progress");
+        Invoke("TypingProgress-RU");
+        string key = "TypingProgressKey-" + physical;
+        Until(delegate { return Visible(key) && Name(key).Contains("верно"); }, "the actual RU keystroke appears on its physical key");
+        string russian = Name(key);
+        int[] after = KeyMapCounts(russian);
+        Check(after[0] == before[0] + 1 && after[1] == before[1] + 1,
+            "a single accepted symbol is persisted once after finishing the lesson");
+        Check(russian.StartsWith(russianCaption.ToString(), StringComparison.OrdinalIgnoreCase), "Russian keyboard labels match the active map");
+        Invoke(key);
+        Check(Name("TypingProgressDetails") == russian, "clicking a cap reads its counts and accuracy");
+        CaptureReferenceFrame("ordinary-wpf-typing-progress");
+        Invoke("TypingProgress-EN");
+        var englishKey = Find(key);
+        Check(englishKey.Current.Name.StartsWith(physical, StringComparison.OrdinalIgnoreCase), "the EN switch changes the cap legend");
+        englishKey.SetFocus();
+        Check(Name("TypingProgressDetails") == englishKey.Current.Name, "keyboard selection reads the EN key details");
+        Invoke("TypingProgress-RU");
+        Check(Name(key) == russian, "switching languages preserves the Russian figures");
+        Chord("Alt+2");
+        Until(delegate { return Visible("TypingCatalog-RU"); }, "typing catalog restored after progress");
+    }
+
     private static void CheckLockedShell(Version applicationVersion)
     {
         CaptureTypingPalette("ordinary-wpf-locked-catalog", false, false);
@@ -663,6 +714,9 @@ internal static partial class LiveUiSmoke
         Until(delegate { return FindNavigationItem("ReferenceNav-settings") != null; }, "settings are in the main menu");
         Check(FindNavigationItem("ReferenceNav-history") == null && FindNavigationItem("HomeAppearance") == null,
             "the main menu offers three training modes and permanent dark appearance");
+        bool hasKeyMap = FindNavigationItem("ReferenceNav-progress") != null;
+        Dictionary<string, int[]> baseline = null;
+        if (applicationVersion >= new Version(2, 8, 5)) Check(hasKeyMap, "left menu includes typing progress");
         var mode = FindNavigationItem("ReferenceNav-keys").Current.BoundingRectangle;
         var settings = FindNavigationItem("ReferenceNav-settings").Current.BoundingRectangle;
         Check(settings.Top > mode.Bottom + 8, "the settings group has visible separation from training modes");
@@ -688,6 +742,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-RU"); }, "the components page returns to typing");
         }
         else Key("Esc");
+        if (hasKeyMap) baseline = ReadRussianKeyMap();
         Chord("Alt+5");
         Check(Visible("TypingCatalog-RU") && !Exists("PracticeHistory"), "Alt+5 cannot open the removed activity page");
         Invoke("TypingCatalog-RU");
@@ -706,9 +761,24 @@ internal static partial class LiveUiSmoke
             Until(delegate { return FindNavigationItem("ReferenceNav-settings") != null; }, "dark main menu opens over Russian typing");
             CaptureReferenceFrame("ordinary-wpf-locked-russian-menu");
             Key("Esc");
+            string physical = "";
+            char expected = ' ';
+            if (hasKeyMap)
+            {
+                expected = Name("TypingTape")[0];
+                const string russian = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+                const string english = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+                int index = russian.IndexOf(char.ToLowerInvariant(expected));
+                Check(index >= 0, "the first Russian lesson opens with a letter");
+                physical = char.ToUpperInvariant(english[index]).ToString();
+                string count = Name("TypingCount");
+                Send(Character(char.IsUpper(expected) ? physical[0] : english[index]));
+                Until(delegate { return Name("TypingCount") != count; }, "real RU keystroke reaches the practice engine");
+            }
             Invoke("PracticeStop");
             Until(delegate { return Visible("TypingCatalog-RU"); }, "finish restores the dark catalog");
             CaptureTypingPalette("ordinary-wpf-locked-russian-return", false, false);
+            if (hasKeyMap) CheckTypingKeyMap(physical, expected, baseline[physical]);
             Invoke("TypingCatalog-free");
             if (!hasCuratedPractice)
             {
@@ -962,6 +1032,15 @@ internal static partial class LiveUiSmoke
             Send(Character(english[index]));
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
             Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing challenge");
+            bool timedPanel = Visible("TypingRecoveryTitle") && Name("TypingRecoveryTitle") == "Пауза после ошибки";
+            if (timedPanel)
+            {
+                string firstTick = Name("TypingRecoveryCountdown");
+                Check(firstTick.StartsWith("Осталось "), "the modal announces the remaining whole seconds");
+                Key("Space");
+                Check(Visible("TypingRecoveryTitle") && Name("TypingCount") == count, "a Space during countdown is consumed");
+                Until(delegate { return Name("TypingRecoveryCountdown") != firstTick; }, "the visible countdown ticks in place");
+            }
             if (hasTrainingHistory)
                 Check(Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
                       fieldBeforeMistake.Equals(Find("TypingTape").Current.BoundingRectangle),
@@ -977,7 +1056,15 @@ internal static partial class LiveUiSmoke
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
-            if (!WaitForTypingRecovery())
+            if (timedPanel)
+            {
+                Check(WaitForTypingRecovery(false) && Name("TypingRecoveryCountdown") == "Нажмите пробел, чтобы продолжить",
+                    "the ready state stays on the same error modal");
+                Key("Space");
+                Until(delegate { return !Visible("TypingErrorPause"); }, "a fresh Space closes the error modal");
+                Check(Name("TypingCount") == count, "resuming leaves the typing cursor on the missed symbol");
+            }
+            else if (!WaitForTypingRecovery())
             {
                 Key("Space");
                 Check(Name("TypingCount") == count && Visible("TypingRecoveryReady"), "legacy recovery waits for the intended symbol");

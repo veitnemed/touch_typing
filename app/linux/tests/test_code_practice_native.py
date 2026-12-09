@@ -295,6 +295,9 @@ class CodePracticeNative(NativeMixed):
         yield from self.chord("Tab")
         assert self.state["progressDone"] == done and self.state["errors"] == 1
         assert self.state["code"]["wrongCompletion"]["text"] == "clear" and view.wrong_completion
+        if self.state.get("errorPause"):
+            yield from self.wait_for_error_recovery()
+            assert self.state["progressDone"] == done and self.state["errors"] == 1
         assert "Backspace" in self.typing_detail.get_label()
         self.capture_widget_png(out / "completion-02-wrong.png")
         proof = out / "viewport-completion-wrong.png"

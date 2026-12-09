@@ -21,7 +21,10 @@ def exercise_header_focus(self):
     self.navigate("home")
     self.focus_window()
     assert not self.window.has_css_class("reference-light")
-    assert set(self.navigation) == {"home", "typing", "shortcuts"}
+    expected_sections = {"home", "typing", "shortcuts"}
+    if hasattr(self, "build_progress"):
+        expected_sections.add("progress")
+    assert set(self.navigation) == expected_sections
     assert not hasattr(self, "theme_button") and not hasattr(self, "utility_menu")
     self.navigation_menu.grab_focus()
     yield from self.chord("Space")

@@ -1,0 +1,107 @@
+"""Exercise the shared typing keyboard and Progress menu on a real GTK display."""
+
+import subprocess
+
+from test_typing_mixed_native import NativeMixed, out, xkb_group
+from test_preview2_native import QA
+
+
+class TypingProgress(NativeMixed):
+    def __init__(self):
+        super().__init__()
+        self.window_size = (960, 600)
+
+    def open_progress(self):
+        self.navigation_menu.popup()
+        assert self.navigation["progress"].grab_focus()
+        yield from QA.chord(self, "Enter")
+        assert self.mode == "progress" and self.navigation["progress"].has_css_class("active")
+        assert not self.window.has_css_class("reference-light")
+
+    def assert_keyboard_fits(self):
+        view = self.typing_progress_view
+        for widget in (view.guide.board, view.get_last_child()):
+            measured, bounds = widget.compute_bounds(self.window)
+            assert measured
+            assert 0 < bounds.get_x() < bounds.get_x() + bounds.get_width() <= self.window.get_width()
+            assert 0 < bounds.get_y() < bounds.get_y() + bounds.get_height() <= self.window.get_height()
+
+    def exercise(self):
+        self.focus_window()
+        yield from self.os_layout("EN")
+        yield from self.open_progress()
+        assert self.progress_language_buttons["EN"].grab_focus()
+        yield from self.chord("Enter")
+        assert self.progress_language_buttons["EN"].get_active()
+        view = self.typing_progress_view
+        assert view.keys and all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
+        assert "первых нажатий" in view.details.get_label()
+        yield from self.landmark("typing-progress-empty")
+        self.assert_keyboard_fits()
+
+        # Fixed test values cover all band boundaries independently from the
+        # generated lesson text. The remainder uses the real statistics store.
+        data = {key: {"attempts": 100, "correct": correct} for key, correct in
+                zip("ASDFGH", (69, 70, 84, 85, 94, 95))}
+        view.paint("EN", data)
+        assert [view.band(view.percentage(data[key])) for key in "ASDFGH"] == [
+            "low", "developing", "developing", "steady", "steady", "strong"]
+        for key in data:
+            assert view.keys[key][0].has_css_class("accuracy-" + view.band(view.percentage(data[key])))
+        assert view.guide.board.grab_focus()
+        for _ in range(6):
+            yield from self.chord("Right")
+        assert view.selected == "H"
+        assert view.details.get_label() == f"{view.keys['H'][0].get_label()} · 95% · 95 из 100 верно"
+        yield from self.landmark("typing-progress-colors")
+
+        view.paint("EN", None)
+        assert all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
+        assert "Не удалось загрузить статистику" in view.details.get_label()
+
+        assert self.progress_language_buttons["EN"].grab_focus()
+        yield from self.chord("Left")
+        assert self.progress_language_buttons["RU"].get_active() and xkb_group() == 0
+        assert view.keys["A"][0].get_label().casefold() == "ф"
+        assert all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
+        yield from self.chord("Right")
+        assert self.progress_language_buttons["EN"].get_active() and view.keys["A"][0].get_label().casefold() == "a"
+
+        yield from self.chord("Alt+2")
+        assert self.typing_catalog_tabs["free"].grab_focus()
+        yield from self.chord("Enter")
+        assert self.practice_language_buttons["EN"].grab_focus()
+        yield from self.chord("Enter")
+        assert self.typing_rows["lesson:reading-en-words"].grab_focus()
+        yield from self.chord("Space")
+        assert set(self.guide.board.cells) == set(view.keys)
+        key = self.state["key"]
+        yield from self.chord(key)
+        assert self.state["progressDone"] == 1
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        yield from self.open_progress()
+        trained = self.typing_progress_view.keys[key][0]
+        assert trained.has_css_class("accuracy-strong")
+        assert "100% · 1 из 1 верно" in trained.get_tooltip_text()
+        assert self.progress_language_buttons["RU"].grab_focus()
+        yield from self.chord("Enter")
+        assert trained.has_css_class("accuracy-untested")
+        yield from self.landmark("typing-progress-russian")
+
+        self.library = self.call("settings", keyboardProfile="standard")
+        yield from self.chord("Alt+2")
+        yield from self.open_progress()
+        view = self.typing_progress_view
+        assert not view.guide.board.matebook and "F1" not in view.keys and "Space" in view.keys
+        yield from self.landmark("typing-progress-standard")
+        self.assert_keyboard_fits()
+        assert (out / "typing-progress-colors.png").is_file()
+        print("PASS GTK progress menu, standard and MateBook geometry, five colors, RU/EN and recorded input", flush=True)
+
+
+if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+    app = TypingProgress()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

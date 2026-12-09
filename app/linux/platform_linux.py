@@ -366,7 +366,7 @@ class Engine:
     menu_requests = frozenset(("configure", "lab-catalog", "practice-history", "journey-state", "journey-select", "mode-options", "circle-settings", "shortcut-start",
                               "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset",
                               "lab-start", "typing-start", "typing-continue",
-                              "typing-review-start", "typing-dictionaries", "typing-dictionary-install",
+                              "typing-review-start", "typing-key-accuracy", "typing-dictionaries", "typing-dictionary-install",
                               "typing-dictionary-remove"))
     def __init__(self, verify=False):
         command = [str(ROOT / "engine" / "TouchTyping.Engine")]

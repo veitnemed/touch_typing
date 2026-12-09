@@ -356,7 +356,7 @@ internal sealed partial class TypingRun
 
     private bool IsBilingual => BilingualPractice.IsMode(tag) || tag == PythonTypingMaterial.MixedMode || exam?.Language == "RU+EN";
 
-    internal void Enter(string text, string layout)
+    internal void Enter(string text, string layout, Action<KeyHint, bool> observeKey = null)
     {
         double receivedAt = TimedExam ? Attempt.Seconds : 0;
         if (saved || paused || errorPause?.Pending == true || HasFinished(receivedAt) || text.Length != 1) return;
@@ -364,7 +364,7 @@ internal sealed partial class TypingRun
         if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return;
         if (codeAssist != null && character == '\b')
         {
-            CodeEdit("Backspace", layout);
+            CodeEdit("Backspace", layout, observeKey);
             return;
         }
         if (codeAssist?.WrongCompletion != null) return;
@@ -390,7 +390,7 @@ internal sealed partial class TypingRun
             if (examBudget?.Reject() == true && examBudget.Failed) Attempt.Pause();
             return;
         }
-        if (character == '\t' && TryCompleteCode()) return;
+        if (character == '\t' && TryCompleteCode(layout, observeKey)) return;
         // A composed glyph can match the target even on the other layout.
         // Require a native switch for this exercise. Spaces work on either layout.
         if (character == Attempt.Expected && switchRequired)
@@ -404,10 +404,19 @@ internal sealed partial class TypingRun
             Attempt.Start();
         }
         var measuredAttempt = Attempt;
+        char expected = measuredAttempt.Expected;
         int oldPosition = measuredAttempt.Position, oldCursor = measuredAttempt.Cursor, oldErrors = measuredAttempt.Errors;
         if (classic != null) LastCorrect = classic.Enter(character, PreferredLayout, trueType, waitingForInput);
         else LastCorrect = continuous.Enter(character, trueType, waitingForInput);
         int advance = measuredAttempt.Position - oldPosition;
+        if (observeKey != null && (character != '\b' || expected == CodeText.Erase))
+        {
+            var requested = RequestedKeyLayout(expected, layout);
+            if (measuredAttempt.Errors > oldErrors)
+                observeKey(TypingKeyboard.Hint(expected, requested), false);
+            else if (LastCorrect && (advance > 0 || measuredAttempt.Cursor > oldCursor))
+                observeKey(TypingKeyboard.Hint(character == '\t' ? '\t' : expected, requested), true);
+        }
         if (code && advance > 0)
         {
             if (codeAssist != null && character == '\t' && advance > 1)
@@ -457,7 +466,7 @@ internal sealed partial class TypingRun
         else if (ReferenceEquals(previous, Attempt)) codeAssist.AddPair(previous.Target, position);
     }
 
-    private bool TryCompleteCode()
+    private bool TryCompleteCode(string layout, Action<KeyHint, bool> observeKey)
     {
         if (codeAssist == null || waitingForInput) return false;
         var attempt = Attempt;
@@ -465,7 +474,10 @@ internal sealed partial class TypingRun
         if (codeAssist.Suggestions(attempt.Target, position) is not { } suggestions) return false;
         string selected = suggestions.Items[codeAssist.Selection].Name;
         int lineStart = CodeAssist.LineStart(attempt.Target, position);
-        if (attempt.Target.AsSpan(suggestions.Start, suggestions.End - suggestions.Start).SequenceEqual(selected))
+        var targetLayout = RequestedKeyLayout(attempt.Expected, layout);
+        bool matches = attempt.Target.AsSpan(suggestions.Start, suggestions.End - suggestions.Start).SequenceEqual(selected);
+        observeKey?.Invoke(TypingKeyboard.Hint('\t', targetLayout), matches);
+        if (matches)
         {
             int count = suggestions.End - position;
             codeAssist.FlashCompletion(position - lineStart, count);
@@ -480,6 +492,7 @@ internal sealed partial class TypingRun
             latency.RecordError(attempt, position);
             codeAssist.RejectCompletion(suggestions.Start - lineStart, suggestions.End - lineStart, selected);
             LastCorrect = false;
+            if (errorPause?.TryStart() == true) attempt.Pause();
         }
         return true;
     }
@@ -493,7 +506,7 @@ internal sealed partial class TypingRun
         LastCorrect = true;
     }
 
-    internal void CodeEdit(string key, string layout)
+    internal void CodeEdit(string key, string layout, Action<KeyHint, bool> observeKey = null)
     {
         if (codeAssist == null || saved || paused || errorPause?.Pending == true || Finished) return;
         var attempt = Attempt;
@@ -515,7 +528,7 @@ internal sealed partial class TypingRun
         }
         if (key == "Tab")
         {
-            Enter("\t", layout);
+            Enter("\t", layout, observeKey);
             return;
         }
         bool dedent = key is "Backspace" or "Dedent";
@@ -622,6 +635,16 @@ internal sealed partial class TypingRun
         _ => lesson?.Language ?? (kind == ContinuousKind.Russian ? Layout.Russian :
             kind == ContinuousKind.Custom ? Layout.Neutral : Layout.English)
     };
+
+    private Layout RequestedKeyLayout(char target, string layout)
+    {
+        var language = CodeText.Language(target);
+        if (language != Layout.Neutral) return language;
+        var preferred = PreferredLayout;
+        return preferred == Layout.Neutral || kind == ContinuousKind.Custom && lesson == null && exam == null
+            ? layout == "RU" ? Layout.Russian : Layout.English
+            : preferred;
+    }
 
     private static readonly JsonSerializerOptions DraftJson = new(JsonSerializerDefaults.Web) { IncludeFields = true };
     internal string Checkpoint()
@@ -738,12 +761,7 @@ internal sealed partial class TypingRun
         var target = Attempt.Target;
         int position = Attempt.Position;
         char next = waitingForInput ? target[position] : Attempt.Expected;
-        Layout requested = CodeText.Language(next);
-        if (requested == Layout.Neutral)
-            requested = PreferredLayout;
-        if (requested == Layout.Neutral || kind == ContinuousKind.Custom && lesson == null && exam == null)
-            requested = CodeText.Language(next) == Layout.Neutral
-                ? (layout == "RU" ? Layout.Russian : Layout.English) : CodeText.Language(next);
+        var requested = RequestedKeyLayout(next, layout);
         bool correcting = !waitingForInput && (Attempt.CorrectionRequired || codeAssist?.WrongCompletion != null);
         var hint = TypingKeyboard.Hint(correcting ? CodeText.Erase : next, requested);
         var guide = !IsExam || examBudget?.Revealed == true ? hint : null;

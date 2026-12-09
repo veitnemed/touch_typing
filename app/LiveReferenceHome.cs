@@ -120,9 +120,9 @@ namespace TouchTypingStudio
         private void UpdateReferenceHeader()
         {
             referenceNavigation.Items.Clear();
-            string[] keys = { LivePage, TypingPage, HotkeysPage };
-            string[] titles = { "Live", "Печать", HotkeysPage };
-            string[] icons = { "practice", "learn", "keys" };
+            string[] keys = { LivePage, TypingPage, HotkeysPage, ProgressPage };
+            string[] titles = { "Live", "Печать", HotkeysPage, ProgressPage };
+            string[] icons = { "practice", "learn", "keys", "progress" };
             for (int index = 0; index < keys.Length; index++)
             {
                 string target = keys[index];
