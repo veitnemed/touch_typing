@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 #if LINUX
@@ -61,7 +62,12 @@ namespace TouchTypingStudio
         public readonly Cap Cap;
         public readonly Key Modifier;
         public readonly Layout Layout;
-        public KeyHint(Cap cap, Key modifier, Layout layout) { Cap = cap; Modifier = modifier; Layout = layout; }
+        public readonly string PhysicalName;
+        public KeyHint(Cap cap, Key modifier, Layout layout, string physicalName = null)
+        {
+            Cap = cap; Modifier = modifier; Layout = layout;
+            PhysicalName = physicalName ?? cap.PhysicalName;
+        }
     }
 
     // Extra physical sections are drawn only when they are relevant to the current
@@ -236,6 +242,27 @@ namespace TouchTypingStudio
             var second = preferred == Layout.Russian ? English : Russian;
             if (first.TryGetValue(character, out hint) || second.TryGetValue(character, out hint)) return hint;
             return null;
+        }
+
+        public static KeyHint AccuracyHint(char character, Layout preferred, string physicalKey)
+        {
+            KeyHint hint = Hint(character, preferred);
+            if (hint == null || string.IsNullOrEmpty(physicalKey)) return hint;
+            bool matchingPad;
+            switch (physicalKey)
+            {
+                case "NumEnter": matchingPad = character == '\n'; break;
+                case "NumDivide": matchingPad = character == '/'; break;
+                case "NumMultiply": matchingPad = character == '*'; break;
+                case "NumSubtract": matchingPad = character == '-'; break;
+                case "NumAdd": matchingPad = character == '+'; break;
+                case "NumDecimal": matchingPad = character == '.' || character == ','; break;
+                default:
+                    matchingPad = character >= '0' && character <= '9' && physicalKey.Length == 7 &&
+                        physicalKey.StartsWith("NumPad", StringComparison.Ordinal) && physicalKey[6] == character;
+                    break;
+            }
+            return matchingPad ? new KeyHint(hint.Cap, Key.None, hint.Layout, physicalKey) : hint;
         }
 
         public static bool Supports(char c) { return c != CodeText.Erase && (English.ContainsKey(c) || Russian.ContainsKey(c)); }

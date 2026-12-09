@@ -2,6 +2,7 @@
 import os
 import subprocess
 from gi.repository import GLib
+from app_update import newer, package_version
 from test_typing_mixed_native import NativeMixed, out
 from test_preview2_native import QA
 from test_typing_visuals_x11 import Picture
@@ -29,7 +30,9 @@ class FeedbackWindow(NativeMixed):
     def exercise(self):
         self.focus_window()
         subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
-        self.library = self.call("settings", lightTheme=True)
+        enforce_highlight = newer(package_version(), "2.8.4")
+        self.library = self.call("settings", lightTheme=True, typingErrorPauseSeconds=3,
+                                 **({"keys": True, "mistakeKeys": True} if enforce_highlight else {}))
         self.navigate("typing")
         self.focus_window()
         yield from self.delay(80)
@@ -46,6 +49,10 @@ class FeedbackWindow(NativeMixed):
             wanted = self.state["key"]
             wrong = "Q" if wanted != "Q" else "W"
             yield from self.chord(wrong)
+            if enforce_highlight:
+                assert self.state.get("errorPause") is None
+                cell = self.guide.board.cells[wrong][0]
+                assert cell.has_css_class("miss"), (lang, self.state["errors"], self.typing_miss_key, cell.get_css_classes())
             assert self.state["waitingForInput"] and self.state["progressDone"] == self.state["seconds"] == 0
             yield from self.delay(1100)
             assert self.state["seconds"] == 0

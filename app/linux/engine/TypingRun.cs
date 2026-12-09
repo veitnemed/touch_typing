@@ -356,7 +356,7 @@ internal sealed partial class TypingRun
 
     private bool IsBilingual => BilingualPractice.IsMode(tag) || tag == PythonTypingMaterial.MixedMode || exam?.Language == "RU+EN";
 
-    internal void Enter(string text, string layout, Action<KeyHint, bool> observeKey = null)
+    internal void Enter(string text, string layout, Action<KeyHint, bool> observeKey = null, string physicalKey = null)
     {
         double receivedAt = TimedExam ? Attempt.Seconds : 0;
         if (saved || paused || errorPause?.Pending == true || HasFinished(receivedAt) || text.Length != 1) return;
@@ -415,7 +415,7 @@ internal sealed partial class TypingRun
             if (measuredAttempt.Errors > oldErrors)
                 observeKey(TypingKeyboard.Hint(expected, requested), false);
             else if (LastCorrect && (advance > 0 || measuredAttempt.Cursor > oldCursor))
-                observeKey(TypingKeyboard.Hint(character == '\t' ? '\t' : expected, requested), true);
+                observeKey(TypingKeyboard.AccuracyHint(character == '\t' ? '\t' : expected, requested, physicalKey), true);
         }
         if (code && advance > 0)
         {

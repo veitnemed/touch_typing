@@ -1,0 +1,15 @@
+755 touch_typing.py
+755 check.sh
+644 app_update.py
+644 platform_linux.py
+644 visuals.py
+644 paint.py
+644 lab_view.py
+644 lab_notebook.py
+644 lab_explorer.py
+644 lab_editor_lists.py
+644 style.css
+644 icon.png
+644 hands.png
+644 README.md
+644 qa_runner.py

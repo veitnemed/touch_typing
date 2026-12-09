@@ -232,7 +232,7 @@ internal static partial class LiveUiSmoke
             "The secondary action accepts a physical pointer click");
     }
 
-    private static void CheckTrueTypeLesson()
+    private static void CheckTrueTypeLesson(bool keyboardErrorLabel)
     {
         const string lesson = "lesson:stamina-en-25";
         var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
@@ -266,6 +266,11 @@ internal static partial class LiveUiSmoke
             Key("Enter");
             Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("True Type"); },
                 "True Type starts from the secondary keyboard-accessible action");
+            if (keyboardErrorLabel)
+            {
+                if (!Visible("TypingKeyboard")) Invoke("TypingToggleKeyboard");
+                if (Find("TypingToggleMistakes").Current.ItemStatus != "Включено") Invoke("TypingToggleMistakes");
+            }
             if (hasLockedShell) CaptureReferenceFrame("ordinary-wpf-true-type-idle");
             char initial = Name("TypingTape")[0];
             char wrong = initial == 'x' ? 'q' : 'x';
@@ -275,6 +280,10 @@ internal static partial class LiveUiSmoke
                 Send(Character(wrong));
                 Until(delegate { return Find("TypingTape").Current.ItemStatus == "На исправление: " + initial; },
                     "the first mistyped glyph paints the expected symbol");
+                if (keyboardErrorLabel)
+                    Check(!Visible("TypingRecoveryCountdown") &&
+                          Find("TypingKeyboard").Current.HelpText.Contains("Ошибка: " + char.ToUpperInvariant(wrong)),
+                        "True Type highlights the physical miss without opening a penalty");
                 Check(Name("TypingTape")[0] == initial, "the opening error leaves the cursor on the first required symbol");
                 CaptureReferenceFrame("ordinary-wpf-true-type-opening");
                 Wait(1300);
@@ -663,10 +672,10 @@ internal static partial class LiveUiSmoke
         return new[] { int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value) };
     }
 
-    private static Dictionary<string, int[]> ReadRussianKeyMap()
+    private static Dictionary<string, int[]> ReadTypingKeyMap(string layout)
     {
         Invoke("ReferenceNav-progress");
-        Invoke("TypingProgress-RU");
+        Invoke("TypingProgress-" + layout);
         Until(delegate { return Visible("TypingProgressKey-A"); }, "the key map opens from the left menu");
         var records = new Dictionary<string, int[]>();
         foreach (AutomationElement b in window.FindAll(TreeScope.Descendants,
@@ -679,6 +688,47 @@ internal static partial class LiveUiSmoke
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "the standard typing catalog returns");
         return records;
+    }
+
+    private static void CheckTypingKeypadProgress()
+    {
+        var before = ReadTypingKeyMap("EN");
+        uint pid;
+        uint thread = GetWindowThreadProcessId(trainer, out pid);
+        IntPtr previous = GetKeyboardLayout(thread);
+        FocusProbeWindow();
+        bool restoreNumLock = ProbeNumLock();
+        try
+        {
+            SetProbeNumLock(true);
+            Focus();
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            const string lesson = "TypingRow-lesson:stamina-en-33";
+            RevealTypingCatalogItem(lesson);
+            Invoke(lesson);
+            Until(delegate { return Visible("TypingTape") && Name("TypingCount").StartsWith("0/"); },
+                "the number-row exercise starts empty");
+            char digit = Name("TypingTape")[0];
+            Check(digit >= '0' && digit <= '9', "the exercise starts with a digit");
+            int[] scans = { 0x52, 0x4f, 0x50, 0x51, 0x4b, 0x4c, 0x4d, 0x47, 0x48, 0x49 };
+            var numeral = new Stroke(scans[digit - '0'], false);
+            Send(new[] { numeral.Down(), numeral.Up() });
+            Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the physical keypad enters the digit");
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingCatalog-EN"); }, "the keypad exercise finishes");
+            var after = ReadTypingKeyMap("EN");
+            string pad = "NumPad" + digit;
+            Check(after[pad][0] == before[pad][0] + 1 && after[pad][1] == before[pad][1] + 1 &&
+                  after[digit.ToString()].SequenceEqual(before[digit.ToString()]),
+                "the keypad success only colors the separate keypad switch");
+        }
+        finally
+        {
+            SendMessage(trainer, 0x50, IntPtr.Zero, previous);
+            FocusProbeWindow();
+            SetProbeNumLock(restoreNumLock);
+            Focus();
+        }
     }
 
     private static void CheckTypingKeyMap(string physical, char russianCaption, int[] before)
@@ -742,7 +792,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-RU"); }, "the components page returns to typing");
         }
         else Key("Esc");
-        if (hasKeyMap) baseline = ReadRussianKeyMap();
+        if (hasKeyMap) baseline = ReadTypingKeyMap("RU");
         Chord("Alt+5");
         Check(Visible("TypingCatalog-RU") && !Exists("PracticeHistory"), "Alt+5 cannot open the removed activity page");
         Invoke("TypingCatalog-RU");
@@ -2498,7 +2548,9 @@ internal static partial class LiveUiSmoke
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
             if (hasLockedShell) CheckLockedShell(applicationVersion);
             else if (hasTypingThemes) CheckTypingThemePolicy();
-            if (hasTrueType) CheckTrueTypeLesson();
+            bool hasPhysicalKeyProgress = applicationVersion >= new Version(2, 8, 5);
+            if (hasPhysicalKeyProgress) CheckTypingKeypadProgress();
+            if (hasTrueType) CheckTrueTypeLesson(hasPhysicalKeyProgress);
             if (applicationVersion >= new Version(2, 6, 5)) CheckPaintExperiment();
             if (applicationVersion >= new Version(2, 6, 6)) CheckPaintRefinement();
             CheckBilingualSession(hasTrainingHistory, hasFocusRouting, hasTypingThemes, applicationVersion >= new Version(2, 7, 0));

@@ -273,7 +273,8 @@ internal static class AppUpdateTests
     {
         Version version = AppUpdate.VersionNumber(number);
         string[] installedVersions = new[] {
-            "2.6.0", "2.6.1", "2.6.2", "2.6.3", "2.6.4", "2.6.5", "2.6.6", "2.6.7", "2.6.8", "2.6.9", "2.7.0", "2.7.1", "2.7.2", "2.7.3", "2.7.4", "2.7.5", "2.7.6", "2.7.7", "2.7.8", "2.7.9", "2.8.0", "2.8.1"
+            "2.6.0", "2.6.1", "2.6.2", "2.6.3", "2.6.4", "2.6.5", "2.6.6", "2.6.7", "2.6.8", "2.6.9", "2.7.0", "2.7.1", "2.7.2", "2.7.3", "2.7.4", "2.7.5", "2.7.6", "2.7.7", "2.7.8", "2.7.9", "2.8.0", "2.8.1",
+            "2.8.2", "2.8.3", "2.8.4"
         }
             .Where(item => AppUpdate.VersionNumber(item) < version).ToArray();
         if (installedVersions.Length == 0) installedVersions = ["0.0.0"];

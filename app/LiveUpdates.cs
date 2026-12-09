@@ -47,6 +47,7 @@ namespace TouchTypingStudio
         {
             return verify || Environment.GetCommandLineArgs().Contains("--qa") ||
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT")) ||
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE")) ||
                 Environment.GetEnvironmentVariable("NABIRASHKA_QA_NO_HANDOFF") == "1";
         }
 
@@ -210,6 +211,13 @@ namespace TouchTypingStudio
         private async void Run(bool download, bool quiet)
         {
             if (pending != null || disposed) return;
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE")))
+            {
+                State = "error";
+                Message = "Обновления доступны в стабильной сборке.";
+                Notify();
+                return;
+            }
             string target = Target;
             if (download && string.IsNullOrEmpty(target)) return;
             var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
@@ -334,6 +342,10 @@ namespace TouchTypingStudio
             Child = content;
             var meta = Copy("Nabirashka  " + WindowsAppUpdates.Current + "   /   Windows x64", 13, LiveArcadeStyle.Muted);
             meta.FontFamily = LiveArcadeStyle.Mono;
+            string revision = Environment.GetEnvironmentVariable("NABIRASHKA_BUILD_SHA");
+            string stamp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BUILD_SHA");
+            if (string.IsNullOrEmpty(revision) && File.Exists(stamp)) revision = File.ReadAllText(stamp).Trim();
+            if (!string.IsNullOrEmpty(revision)) meta.ToolTip = revision;
             content.Children.Add(meta);
             status = Copy("", 24, LiveArcadeStyle.Ink);
             status.Margin = new Thickness(0, 6, 0, 3);

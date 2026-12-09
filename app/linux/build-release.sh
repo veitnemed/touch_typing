@@ -30,9 +30,12 @@ PY
 packages=${NUGET_PACKAGES:-"$HOME/.nuget/packages"}
 runtime_package="$packages/microsoft.netcore.app.runtime.$runtime/$runtime_version"
 cp -- "$runtime_package/LICENSE.TXT" "$runtime_package/THIRD-PARTY-NOTICES.TXT" "$target/engine/"
-install -m 755 -- "$source_dir/touch_typing.py" "$source_dir/install.sh" "$target/"
-install -m 644 -- "$source_dir/VERSION" "$source_dir/app_update.py" "$target/"
-install -m 644 -- "$source_dir/platform_linux.py" "$source_dir/visuals.py" "$source_dir/paint.py" "$source_dir/lab_view.py" "$source_dir/lab_notebook.py" "$source_dir/lab_explorer.py" "$source_dir/lab_editor_lists.py" "$source_dir/style.css" "$source_dir/icon.png" "$source_dir/hands.png" "$source_dir/README.md" "$target/"
+install -m 755 -- "$source_dir/install.sh" "$target/"
+install -m 644 -- "$source_dir/../../VERSION" "$source_dir/runtime-files.txt" "$target/"
+while read -r mode file; do
+    install -m "$mode" -- "$source_dir/$file" "$target/$file"
+done < "$source_dir/runtime-files.txt"
+git -C "$source_dir" rev-parse HEAD > "$target/BUILD_SHA"
 install -m 644 -- "$source_dir"/result-*.png "$target/"
 install -d -- "$target/arcade"
 install -m 644 -- "$source_dir/../assets/arcade/"*.png "$source_dir/../assets/arcade/desk-references.txt" "$target/arcade/"
@@ -44,8 +47,6 @@ install -m 644 -- "$font_assets"/Roboto-{Regular,Medium,Bold}.ttf "$font_assets/
 install -m 644 -- "$font_assets"/PixelifySans{.ttf,-OFL.txt} "$target/fonts/"
 install -m 644 -- "$font_assets"/DejaVuSansMono{.ttf,-LICENSE.txt} "$target/fonts/"
 
-install -m 755 -- "$source_dir/check.sh" "$target/"
-install -m 644 -- "$source_dir/qa_runner.py" "$target/"
 mkdir -p -- "$target/qa/fixtures"
 install -m 644 -- "$source_dir/tests/test_terminal_practical.py" "$source_dir/tests/test_terminal_powershell.py" "$target/qa/"
 install -m 644 -- "$source_dir/tests/fixtures/preview9-original-terminal-course.xml.gz" "$target/qa/fixtures/"

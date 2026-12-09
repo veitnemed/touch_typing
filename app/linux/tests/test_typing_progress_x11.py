@@ -2,7 +2,7 @@
 
 import subprocess
 
-from test_typing_mixed_native import NativeMixed, out, xkb_group
+from test_typing_mixed_native import DEV, NativeMixed, out, ptr, x, xkb_group
 from test_preview2_native import QA
 
 
@@ -88,6 +88,24 @@ class TypingProgress(NativeMixed):
         yield from self.chord("Enter")
         assert trained.has_css_class("accuracy-untested")
         yield from self.landmark("typing-progress-russian")
+
+        before = self.call("typing-key-accuracy", layout="EN")
+        yield from self.choose("Digits", layout="EN")
+        assert x.XkbLockModifiers(ptr, DEV, 1 << 4, 1 << 4)
+        x.XSync(ptr, False)
+        digit = self.state["expected"]
+        pad = "NumPad" + digit
+        yield from self.chord(pad)
+        assert self.last_event["text"] == digit and self.state["progressDone"] == 1
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        yield from self.open_progress()
+        assert self.progress_language_buttons["EN"].grab_focus()
+        yield from self.chord("Enter")
+        view = self.typing_progress_view
+        assert view.accuracy[pad] == {"correct": 1, "attempts": 1}
+        assert view.accuracy.get(digit) == before.get(digit)
+        assert view.keys[pad][0].has_css_class("accuracy-strong")
 
         self.library = self.call("settings", keyboardProfile="standard")
         yield from self.chord("Alt+2")

@@ -20,8 +20,9 @@ entry=$(basename -- "$target"/Nabirashka-*.exe)
 test -s "$target/$entry"
 test -s "$target/$entry.config"
 for launcher in Start-Live.cmd Start-Workday.cmd; do
-    grep -Fq "%~dp0$entry" "$root/windows/$launcher"
+    sed "s/@ENTRY@/$entry/g" "$root/windows/$launcher" > "$target/$launcher"
 done
+git -C "$root" rev-parse HEAD > "$target/BUILD_SHA"
 # Fail packaging rather than silently launching the redesigned screens with a fallback family.
 for font in Roboto-Regular.ttf Roboto-Medium.ttf Roboto-Bold.ttf OFL.txt ROBOTO-SOURCE.txt PixelifySans.ttf PixelifySans-OFL.txt DejaVuSansMono.ttf DejaVuSansMono-LICENSE.txt; do
     cmp "$root/assets/fonts/$font" "$target/fonts/$font"
@@ -40,7 +41,7 @@ PY
 packages=${NUGET_PACKAGES:-"$HOME/.nuget/packages"}
 runtime_package="$packages/microsoft.netcore.app.runtime.win-x64/$runtime_version"
 cp -- "$runtime_package/LICENSE.TXT" "$runtime_package/THIRD-PARTY-NOTICES.TXT" "$target/engine/"
-install -m 644 -- "$root/START-RU.txt" "$root/windows/Start-Live.cmd" "$root/windows/Start-Workday.cmd" "$root/windows/Test-Live-UI.ps1" "$root/windows/LiveUiSmoke.cs" "$target/"
+install -m 644 -- "$root/START-RU.txt" "$root/windows/Test-Live-UI.ps1" "$root/windows/LiveUiSmoke.cs" "$target/"
 install -m 644 -- "$root/windows/Test-OrdinaryWpfLaunch.ps1" "$root/windows/OrdinaryWpfLaunchSmoke.cs" "$target/"
 install -m 644 -- "$root/windows/Test-TypingReview.ps1" "$root/windows/TypingReviewWindowSmoke.cs" "$root/windows/TypingProofClient.cs" "$target/"
 install -m 644 -- "$root/windows/README.md" "$target/README.md"

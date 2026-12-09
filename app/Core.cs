@@ -74,6 +74,7 @@ namespace TouchTypingStudio
         public List<TypingReviewTicket> TypingReviews = new List<TypingReviewTicket>();
         public List<TypingResult> Results = new List<TypingResult>();
         public List<KeyMistakes> KeyHistory = new List<KeyMistakes>();
+        // Legacy migration input. Modern engine updates write only the separate accuracy file.
         public List<TypingKeyAccuracy> TypingKeyAccuracies = new List<TypingKeyAccuracy>();
         public List<DayNote> Notes = new List<DayNote>();
         public List<RecallDate> RecallDates = new List<RecallDate>();
@@ -252,6 +253,12 @@ namespace TouchTypingStudio
 
         public ProfileStore(bool verification, string dataRoot = null)
         {
+            string devRoot = verification ? null : Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE");
+            if (!string.IsNullOrEmpty(devRoot))
+            {
+                if (!Path.IsPathRooted(devRoot)) throw new ArgumentException("Папка профиля разработки должна иметь абсолютный путь.");
+                dataRoot = Path.GetFullPath(devRoot);
+            }
             string qaRoot = verification ? Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT") : null;
             if (!string.IsNullOrEmpty(qaRoot))
             {
@@ -268,7 +275,7 @@ namespace TouchTypingStudio
             // Linux native QA uses separate disposable trees, some running in
             // parallel or killed on purpose. Only writers of the same tree may contend.
             // Keep the existing Windows lock name for its app/engine/UITest participants.
-            if (verification && Path.DirectorySeparatorChar == '/')
+            if ((verification && Path.DirectorySeparatorChar == '/') || !string.IsNullOrEmpty(devRoot))
             {
                 using (var hash = SHA256.Create())
                     GateName += "." + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(Root)))).Replace("-", "");

@@ -1,14 +1,10 @@
 name: Verify and publish desktop release
 
 on:
+  # Stable tags now build from source in desktop-ci.yml. The old archive
+  # verifier remains available for prereleases and historical releases.
   push:
-    branches: [main]
-    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
-    paths:
-      - 'app/packages/**'
-      - 'app/linux/tests/test_*.py'
-      - 'app/windows/OrdinaryWpfLaunchSmoke.cs'
-      - '.github/workflows/release-packages.yml'
+    tags: ['v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
   workflow_dispatch:
     inputs:
       release_tag:

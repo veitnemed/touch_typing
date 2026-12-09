@@ -263,7 +263,7 @@ internal sealed partial class MixedTypingRun
     }
     internal void Saved() => saved = true;
 
-    internal void Enter(string text, string layout = null, Action<KeyHint, bool> observeKey = null)
+    internal void Enter(string text, string layout = null, Action<KeyHint, bool> observeKey = null, string physicalKey = null)
     {
         if (!Running || text?.Length != 1) return; // a commit from an IME may span many chars; bulk paste never completes a drill
         if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return;
@@ -281,8 +281,11 @@ internal sealed partial class MixedTypingRun
                 Confusions.Record(target.Value, text, target.Layout);
         }
         else return;
-        if (text[0] != '\b')
-            observeKey?.Invoke(TypingKeyboard.Hint(target.Value[0], target.Layout == "RU" ? Layout.Russian : Layout.English), correct);
+        if (observeKey != null && text[0] != '\b')
+        {
+            var preferred = target.Layout == "RU" ? Layout.Russian : Layout.English;
+            observeKey(TypingKeyboard.AccuracyHint(target.Value[0], preferred, correct ? physicalKey : null), correct);
+        }
     }
 
     internal bool Physical(string key, bool pressed)

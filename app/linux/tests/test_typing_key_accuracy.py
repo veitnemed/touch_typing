@@ -24,8 +24,8 @@ class TypingKeyAccuracy(unittest.TestCase):
         library = self.engine.call("typing-save-set", title="Точность клавиш", content=passage)
         return self.engine.call("typing-start", mode=library["typing"]["sets"][-1]["id"], seed=1, **options)
 
-    def key(self, text, layout="EN", engine=None):
-        return (engine or self.engine).call("typing-key", text=text, layout=layout)
+    def key(self, text, layout="EN", engine=None, **key_info):
+        return (engine or self.engine).call("typing-key", text=text, layout=layout, **key_info)
 
     def accuracy(self, layout="EN", engine=None):
         return (engine or self.engine).call("typing-key-accuracy", layout=layout)
@@ -88,6 +88,22 @@ class TypingKeyAccuracy(unittest.TestCase):
         self.key(digit)
         self.assertEqual(self.accuracy("RU"), {digit: {"correct": 1, "attempts": 2}})
         self.assertEqual(self.accuracy(), {})
+
+    def test_correct_pad_strikes_use_the_reported_key_without_moving_mistakes(self):
+        self.custom("88888 " * 70)
+        self.key("9", physicalKey="NumPad9")
+        self.key("8", physicalKey="NumPad8")
+        self.key("8", physicalKey="8")
+        self.key("8", physicalKey="NumPad9")  # contradictory hardware detail is ignored
+        self.key("8")  # compatibility with clients that only send the symbol
+        self.assertEqual(self.accuracy(), {
+            "8": {"correct": 3, "attempts": 4}, "NumPad8": {"correct": 1, "attempts": 1},
+        })
+
+        mixed = self.engine.call("typing-start", mode="Digits", seed=5, layout="RU")
+        digit = mixed["after"][0]
+        self.key(digit, "RU", physicalKey="NumPad" + digit)
+        self.assertEqual(self.accuracy("RU"), {"NumPad" + digit: {"correct": 1, "attempts": 1}})
 
     def test_parallel_windows_merge_only_new_presses_and_flush_on_eof(self):
         first = self.engine

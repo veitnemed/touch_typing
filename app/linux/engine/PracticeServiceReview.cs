@@ -139,7 +139,7 @@ internal sealed partial class PracticeService
             case "typing-physical":
                 review.Run.Physical(Text(m, "key"), Flag(m, "pressed")); PersistReview(); break;
             case "typing-key":
-                review.Run.Enter(Text(m, "text"), TypingInputLayout(m), ObserveTypingKey);
+                review.Run.Enter(Text(m, "text"), TypingInputLayout(m), ObserveTypingKey, Text(m, "physicalKey"));
                 PersistReview();
                 break;
             case "typing-recovery-resume": review.Run.ResumeAfterError(); PersistReview(); break;

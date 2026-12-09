@@ -70,6 +70,7 @@ namespace TouchTypingStudio
         private const string WaitingForInputHint = "Отсчёт начнётся с первого верного символа";
         private Button keyboardControl, handsControl, mistakeControl, pauseControl, stopControl;
         private string lastTypedKey = "", lastMissedKey = "";
+        private bool nativeTypingNumEnter;
         private ComboBox groupSelect, taskSelect, kindSelect, levelSelect, measureSelect;
         private ComboBox typingSelect, typingLevel, typingTime, typingCycles;
         private CheckBox typingExamToggle;
@@ -867,6 +868,7 @@ namespace TouchTypingStudio
             pressed.Clear();
             typingRecoveryKeys.Clear();
             lastTypedKey = lastMissedKey = "";
+            nativeTypingNumEnter = false;
             state = data;
             UpdateHeader();
             var root = new Grid { Margin = typing ? new Thickness(27, 16, 27, 6) : new Thickness(24, 12, 24, 6) };
@@ -1196,7 +1198,7 @@ namespace TouchTypingStudio
             string previousKey = state.S("key");
             if (page == TypingPage)
             {
-                if (incoming.B("correct", true) || paused) lastMissedKey = "";
+                if (incoming.B("correct", true) || paused || incoming.D("errorPause").Exists) lastMissedKey = "";
                 else if (incoming.I("errors") > state.I("errors")) lastMissedKey = lastTypedKey;
             }
             state = incoming;
@@ -2147,7 +2149,11 @@ namespace TouchTypingStudio
             // Routed TextComposition, not the physical ID, supplies printable text.
             if (nativeWindow == null && state.B("typedActions") && !paused &&
                 !IsStandaloneTypingControl(key) && SendTypingPhysical(key, true)) { e.Handled = true; return; }
-            if (!IsModifier(key)) lastTypedKey = key;
+            if (!IsModifier(key))
+            {
+                lastTypedKey = key == "Enter" && nativeTypingNumEnter ? "NumEnter" : key;
+                nativeTypingNumEnter = false;
+            }
             if (!TypingWantsPhysical(key) && HandleControls(key, e.IsRepeat)) { e.Handled = true; return; }
             if (paused) { e.Handled = true; return; }
             var modifiers = Keyboard.Modifiers;
@@ -2260,7 +2266,7 @@ namespace TouchTypingStudio
             bool correcting = value == "\b" && state.B("trueType");
             if (!correcting && (state.B("bilingual") || state.S("mode") == "Bilingual" || state.B("isExam")) &&
                 KnownNativeLessonLayout(KeyboardLayout(0)) == null) return;
-            var answer = Request("typing-key", "text", value, "layout", CurrentLayout());
+            var answer = Request("typing-key", "text", value, "layout", CurrentLayout(), "physicalKey", lastTypedKey);
             if (answer.Exists)
             {
                 RecordWorkoutPaint(answer, WorkoutPaintInput.Typing, value == " ");
@@ -2338,14 +2344,18 @@ namespace TouchTypingStudio
         private void FilterTypingPhysical(ref MSG msg, ref bool handled)
         {
             if (handled || nativeWindow == null || nativeWindow.IsDisposed || msg.hwnd != nativeWindow.Handle ||
-                !IsActive || !active || labActive || page != TypingPage || paused || InTypingRecovery || !state.B("typedActions"))
+                !IsActive || !active || labActive || page != TypingPage || paused || InTypingRecovery)
                 return;
             int message = msg.message;
             if (message != 0x100 && message != 0x101 && message != 0x104 && message != 0x105) return;
             bool down = message == 0x100 || message == 0x104;
             long code = msg.lParam.ToInt64();
             int vk = msg.wParam.ToInt32(), scan = (int)((code >> 16) & 0xff);
-            string key = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, (code & (1L << 24)) != 0, vk);
+            bool extended = (code & (1L << 24)) != 0;
+            // WPF reports both Enter switches as Key.Return in its routed event.
+            if (down) nativeTypingNumEnter = scan == 0x1c && extended;
+            if (!state.B("typedActions")) return;
+            string key = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
             if (key.Length == 0) return;
             if (WantsPaintActivation(PaintActivationKey(key), Keyboard.Modifiers == ModifierKeys.None)) return;
             if ((down || !pressed.Contains(key)) && WindowsOwnsGesture(key)) return;

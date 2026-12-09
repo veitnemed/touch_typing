@@ -31,14 +31,14 @@ internal static class Program
             {
                 using var message = JsonDocument.Parse(line);
                 object value = service.Handle(message.RootElement);
-                Console.WriteLine(JsonSerializer.Serialize(new { ok = true, value, storageError = service.StorageError }, Json));
+                Console.WriteLine(JsonSerializer.Serialize(new { ok = true, value, storageError = service.StorageError ?? service.TypingAccuracyStorageError }, Json));
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException or FormatException)
             {
                 Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = exception.Message }, Json));
             }
         }
-        service.FlushTypingKeyAccuracy();
+        service.CloseTypingKeyAccuracy();
         service.SuspendTyping();
         service.FinishLab();
         service.SavePendingShortcuts();
@@ -89,6 +89,7 @@ internal sealed partial class PracticeService
         }
         store = new ProfileStore(verify, data);
         profile = store.Read();
+        typingAccuracy = new TypingAccuracyBuffer(store.Root, profile.TypingKeyAccuracies, store.Error);
         TrainingProgress.Migrate(profile, DateTime.Now);
         if (windows) UseStoredWindowsLayoutBindings();
     }
@@ -97,7 +98,7 @@ internal sealed partial class PracticeService
     {
         typingConflictNotice = null;
         string command = Text(message, "command");
-        FlushTypingKeyAccuracyIfDue(command);
+        FlushTypingKeyAccuracyAtBoundary(command);
         if (freshAttempts && command == "typing-continue")
             throw new InvalidOperationException("Откройте упражнение в разделе «Печать». Новая попытка начинается с первого задания.");
         if (freshAttempts && command == "typing-start" && MixedTypingRun.IsRetiredCommandMode(Text(message, "mode")))
@@ -110,11 +111,7 @@ internal sealed partial class PracticeService
             mixedTyping?.SetGuide(profile.RightHandChord, alt, windows);
             review?.Run.SetGuide(profile.RightHandChord, alt, windows);
         }
-        if (TryReviewCommand(message, out var reviewResponse))
-        {
-            FlushFullTypingAccuracyBatch();
-            return reviewResponse;
-        }
+        if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
         switch (command)
         {
@@ -454,9 +451,9 @@ internal sealed partial class PracticeService
                 return TypingState(message);
             case "typing-physical": return MixedInputState(message);
             case "typing-key":
-                if (mixedTyping != null) mixedTyping.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey);
-                else typing?.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey);
-                FlushFullTypingAccuracyBatch();
+                if (mixedTyping != null)
+                    mixedTyping.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey, Text(message, "physicalKey"));
+                else typing?.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey, Text(message, "physicalKey"));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
             case "typing-recovery-resume":
@@ -464,7 +461,6 @@ internal sealed partial class PracticeService
                 break;
             case "typing-code-edit":
                 typing?.CodeEdit(Text(message, "key"), TypingInputLayout(message), ObserveTypingKey);
-                FlushFullTypingAccuracyBatch();
                 verifyProfile = typing?.Finished == true;
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;

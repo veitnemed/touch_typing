@@ -14,7 +14,10 @@ HANDOFF = "NABIRASHKA_UPDATE_HANDOFF"
 
 
 def package_version(root=ROOT):
-    value = (root / "VERSION").read_text(encoding="utf-8-sig").strip()
+    version_file = root / "VERSION"
+    if root == ROOT and not version_file.is_file():
+        version_file = root.parents[1] / "VERSION"
+    value = version_file.read_text(encoding="utf-8-sig").strip()
     if not VERSION_PATTERN.fullmatch(value):
         raise ValueError("Неверная версия в файле VERSION.")
     return value

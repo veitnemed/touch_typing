@@ -1310,7 +1310,8 @@ class ThemeCrossfade(Gtk.Overlay):
 class Studio(Gtk.Application):
     def __init__(self, smoke=None, smoke_size=None, smoke_live=False, *, updates=False):
         load_reference_fonts()
-        flags = Gio.ApplicationFlags.NON_UNIQUE if smoke else Gio.ApplicationFlags.DEFAULT_FLAGS
+        isolated = smoke or os.environ.get("NABIRASHKA_DEV_PROFILE")
+        flags = Gio.ApplicationFlags.NON_UNIQUE if isolated else Gio.ApplicationFlags.DEFAULT_FLAGS
         super().__init__(application_id=APP_ID, flags=flags)
         self.smoke = smoke
         self.window_size = smoke_size or ((1508, 850) if smoke else (1140, 710))
@@ -1492,6 +1493,13 @@ class Studio(Gtk.Application):
         items.append(menu_update)
         self.utility_actions["updates"] = menu_update
         self.menu_version = text(f"Версия {app_update.package_version()}", "studio-menu-version")
+        revision = os.environ.get("NABIRASHKA_BUILD_SHA")
+        if not revision:
+            stamp = ROOT / "BUILD_SHA"
+            if stamp.is_file():
+                revision = stamp.read_text(encoding="utf-8").strip()
+        if revision:
+            self.menu_version.set_tooltip_text(revision)
         items.append(self.menu_version)
         self.refresh_menu_update()
         popup.set_child(items)
@@ -4392,7 +4400,7 @@ class Studio(Gtk.Application):
                             and not (self.state.get("trueType") and typed == "\b")):
                         return True
                     if typed and (typed in ("\n", "\t", "\b") or typed.isprintable()):
-                        state = self.call("typing-key", text=typed, layout=self.layout)
+                        state = self.call("typing-key", text=typed, layout=self.layout, physicalKey=key)
                         if state:
                             self.render_typing_input(state, key, typed, bare_space=bare)
                             if state["finished"]:
@@ -5552,7 +5560,7 @@ class Studio(Gtk.Application):
         self.typing_progress.set_visible(finite or timed)
         done = state["progressDone"]
         now = GLib.get_monotonic_time()
-        if (self.paused or self.typing_error_pause_seconds() or not self.library.get("showMistakeKey", True)
+        if (self.paused or state.get("errorPause") or not self.library.get("showMistakeKey", True)
                 or not self.library["showKeys"] or exam):
             self.typing_miss_key = None
         elif state["errors"] > previous.get("errors", 0):
