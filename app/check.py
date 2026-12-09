@@ -11,7 +11,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "app/linux/tests"
 ENGINE_SUITES = (
-    "test_launcher", "test_engine_menu_transport", "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
+    "test_launcher", "test_engine_menu_transport", "test_active_keyboard_layout",
+    "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_typing_error_pause", "test_mixed_typing",
     "test_curated_typing_practice", "test_typing_input_outcome", "test_first_correct_input",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
@@ -60,9 +61,19 @@ def check_engine(bundle):
 
 def check_ui(bundle, output):
     if platform.system() == "Windows":
-        app = next(bundle.glob("Nabirashka-*.exe"))
-        subprocess.run(["powershell", "-NoProfile", "-File", str(ROOT / "app/windows/Test-OrdinaryWpfLaunch.ps1"),
-                        "-Application", str(app), "-OutputDirectory", str(output)], cwd=ROOT, check=True)
+        apps = list(bundle.glob("Nabirashka-*.exe"))
+        if len(apps) != 1:
+            raise ValueError(f"В папке {bundle} должен быть один файл Nabirashka-*.exe.")
+        powershell = shutil.which("pwsh") or dependency("powershell")
+        application = ("-Application", str(apps[0]))
+        checks = (
+            ("Test-OrdinaryWpfLaunch.ps1", "ordinary", application),
+            ("Test-TypingReview.ps1", "typing-review", application),
+            ("Test-MenuEngineTransport.ps1", "transport", ()),
+        )
+        for script, proof, options in checks:
+            subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "app/windows" / script),
+                            *options, "-OutputDirectory", str(output / proof)], cwd=ROOT, check=True)
         return
     env = test_environment(bundle) | {"GDK_BACKEND": "x11", "GSK_RENDERER": "cairo", "GTK_A11Y": "none",
                                       "GSETTINGS_BACKEND": "memory", "NABIRASHKA_UPDATE_OFFLINE": "1"}
@@ -109,5 +120,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, RuntimeError, StopIteration, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error)) from error

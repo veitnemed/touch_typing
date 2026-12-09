@@ -224,7 +224,7 @@ jobs:
           python .github/fetch_desktop_baselines.py windows $baselineRoot
           if ($LASTEXITCODE) { throw 'Failed to prepare verified Windows baselines' }
           $baselines = @('2.6.0', '2.8.4') | ForEach-Object { Join-Path $baselineRoot "touch-typing-v$_-windows-x64.zip" }
-          dotnet run --project app/linux/tests/AppUpdateTests.csproj -c Release -- --verify-package $archive $version @baselines
+          python -B app/check.py release $archive @baselines
           if ($LASTEXITCODE) { throw 'Windows update and relaunch verification failed' }
           $installRoot = Join-Path $env:RUNNER_TEMP 'desktop-windows'
           Expand-Archive -LiteralPath $archive -DestinationPath $installRoot
@@ -236,9 +236,10 @@ jobs:
           $proof = Join-Path $env:RUNNER_TEMP 'desktop-windows-proof'
           New-Item -ItemType Directory -Path $proof | Out-Null
           Copy-Item (Join-Path $artifacts 'SOURCE-SHA.txt'), (Join-Path $artifacts 'SHA256SUMS.txt') -Destination $proof
-          & ./app/windows/Test-OrdinaryWpfLaunch.ps1 -Application $app -OutputDirectory (Join-Path $proof 'ordinary')
-          & ./app/windows/Test-TypingReview.ps1 -Application $app -OutputDirectory (Join-Path $proof 'typing-review')
-          & ./app/windows/Test-MenuEngineTransport.ps1 -OutputDirectory (Join-Path $proof 'transport')
+          python -B app/check.py engine $installRoot
+          if ($LASTEXITCODE) { throw 'Windows engine regression checks failed' }
+          python -B app/check.py ui $installRoot --output $proof
+          if ($LASTEXITCODE) { throw 'Windows UI and transport checks failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
