@@ -38,8 +38,10 @@ internal static class MenuEngineTransportSmoke
             Require(File.ReadAllLines(audit).SequenceEqual(new[] { "configure", "lab-start", "configure" }),
                 "lab-start was never resent");
             CheckTypingSession(executable, Path.Combine(args[0], "typing-engine-requests.txt"));
-            CheckPhysicalTimeout(executable, Path.Combine(args[0], "physical-timeout-requests.txt"));
-            Console.WriteLine("PASS .NET Framework client: ordered typing, stale replies, bounded native gate and no replay.");
+            CheckPhysicalBehindPoll(executable, Path.Combine(args[0], "physical-queue-requests.txt"));
+            CheckPracticeInput(executable, Path.Combine(args[0], "live-engine-requests.txt"), "lab");
+            CheckPracticeInput(executable, Path.Combine(args[0], "hotkey-engine-requests.txt"), "shortcut");
+            Console.WriteLine("PASS .NET Framework client: ordered physical and text input, stale replies and no replay.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -85,11 +87,16 @@ internal static class MenuEngineTransportSmoke
             File.WriteAllText(audit + ".allow-a", "");
             client.Call("configure");
 
-            var consumed = session.Physical("E", new object[] { "key", "E", "pressed", true });
-            Require(consumed, "the native filter sees the actual consume decision");
+            session.Physical("E", new object[] { "key", "E", "pressed", true });
+            Require(SpinWait.SpinUntil(() =>
+            {
+                Action apply;
+                while (posted.TryDequeue(out apply)) apply();
+                return frames.Count == 2;
+            }, 2500), "the queued frames reach the presentation thread");
             Require(frames.Count == 2 && frames[0].PhysicalKey == "A" && frames[1].PhysicalKey == "E" &&
                 frames.Select(frame => frame.Snapshot.I("progressDone")).SequenceEqual(new[] { 1, 2 }),
-                "draining a native gate presents earlier textual input first");
+                "physical input follows the previous textual input");
 
             session.Input("typing-key", "B", "b", new object[] { "text", "b" });
             session.Bind(client, Attempt("second"));
@@ -116,24 +123,81 @@ internal static class MenuEngineTransportSmoke
             "typing-key", "typing-start", "typing-stop", "typing-result" }), "FIFO engine requests without redundant polls");
     }
 
-    private static void CheckPhysicalTimeout(string executable, string audit)
+    private static void CheckPhysicalBehindPoll(string executable, string audit)
     {
         var posted = new ConcurrentQueue<Action>();
+        var frames = new List<TypingPresentation>();
         bool lost = false;
         using (var client = StartProbe(executable, audit))
         {
-            var session = new TypingSessionController(posted.Enqueue, delegate { }, (notice, disconnected) => lost |= disconnected);
+            var session = new TypingSessionController(posted.Enqueue, frames.Add, (notice, disconnected) => lost |= disconnected);
             session.Bind(client, Attempt("first"));
-            session.Input("typing-key", "H", "hang", new object[] { "text", "hang" });
-            Require(SpinWait.SpinUntil(() => File.Exists(audit) && File.ReadAllText(audit).Contains("typing-key"), 2500),
-                "the owned peer has accepted its intentionally stalled text request");
+            session.Poll("EN");
+            Require(SpinWait.SpinUntil(() => File.Exists(audit) && File.ReadAllText(audit).Contains("typing-state"), 2500),
+                "the owned peer is holding an ordinary poll");
             var elapsed = Stopwatch.StartNew();
-            Require(session.Physical("E", new object[] { "key", "E", "pressed", true }) &&
-                    elapsed.ElapsedMilliseconds < 1500 && lost && client.NeedsReconnect,
-                "a stalled text request cannot freeze the native filter or be replayed");
+            session.Physical("E", new object[] { "key", "E", "pressed", true });
+            session.Input("typing-key", "E", "e", new object[] { "text", "e" });
+            Require(elapsed.ElapsedMilliseconds < 150, "the native entry point does not wait");
+            Thread.Sleep(350);
+            Require(!lost && !client.NeedsReconnect, "a queued key cannot disconnect an otherwise healthy engine");
+            File.WriteAllText(audit + ".allow-e", "");
+            File.WriteAllText(audit + ".allow-poll", "");
+            Require(SpinWait.SpinUntil(() =>
+            {
+                Action apply;
+                while (posted.TryDequeue(out apply)) apply();
+                return frames.Count == 3;
+            }, 2500), "the queued poll, physical event and composition reach the presentation thread");
+            Require(frames.Select(frame => frame.Snapshot.I("progressDone")).SequenceEqual(new[] { 0, 1, 2 }),
+                "text follows its physical event even when the previous poll was delayed");
         }
-        Require(File.ReadAllLines(audit).SequenceEqual(new[] { "typing-key" }),
-            "a physical gate queued behind an expired connection is not sent");
+        Require(File.ReadAllLines(audit).SequenceEqual(new[] { "typing-state", "typing-physical", "typing-key" }),
+            "each queued event reaches the engine once");
+    }
+
+    private static void CheckPracticeInput(string executable, string audit, string prefix)
+    {
+        var posted = new ConcurrentQueue<Action>();
+        var frames = new List<string>();
+        Action<Data> present = snapshot => frames.Add(snapshot.S("marker"));
+        Action pump = delegate
+        {
+            Action apply;
+            while (posted.TryDequeue(out apply)) apply();
+        };
+        using (var client = StartProbe(executable, audit))
+        {
+            var input = new PracticeInputPresentation(posted.Enqueue,
+                (problem, disconnected) => { throw new InvalidOperationException(problem); }, delegate { });
+            string key = prefix + "-key";
+            string poll = prefix + "-state";
+            input.Send(client, key, new object[] { "marker", "first", "delay", true }, present);
+            Require(SpinWait.SpinUntil(() => File.Exists(audit) && File.ReadAllText(audit).Contains(key), 2500),
+                "the owned peer is holding a live or shortcut input reply");
+            var elapsed = Stopwatch.StartNew();
+            input.Send(client, poll, new object[] { "marker", "redundant" }, present, true);
+            input.Send(client, key, new object[] { "marker", "second" }, present);
+            pump();
+            Require(elapsed.ElapsedMilliseconds < 500 && frames.Count == 0,
+                "the calling thread stays responsive without presenting an incomplete request");
+            File.WriteAllText(audit + ".allow-first", "");
+            Require(SpinWait.SpinUntil(() => { pump(); return frames.Count == 2; }, 2500) &&
+                frames.SequenceEqual(new[] { "first", "second" }), "input is presented in wire order");
+
+            input.Send(client, poll, new object[] { "marker", "old-poll", "delay", true }, present, true);
+            Require(SpinWait.SpinUntil(() => File.ReadAllLines(audit).Contains(poll), 2500),
+                "the owned peer is holding an ordinary live or shortcut poll");
+            input.Send(client, key, new object[] { "marker", "old-input" }, present);
+            input.Reset();
+            input.Send(client, key, new object[] { "marker", "current" }, present);
+            File.WriteAllText(audit + ".allow-old-poll", "");
+            Require(SpinWait.SpinUntil(() => { pump(); return frames.Count >= 3; }, 2500) &&
+                frames.SequenceEqual(new[] { "first", "second", "current" }),
+                "a retired view cannot display its delayed poll or key");
+            Require(File.ReadAllLines(audit).SequenceEqual(new[] { key, key, poll, key, key }),
+                "the wire preserves accepted inputs and only sends one poll");
+        }
     }
 
     private static Data Attempt(string id)
@@ -176,8 +240,19 @@ internal static class MenuEngineTransportSmoke
                         while (!File.Exists(audit + ".allow-" + text)) Thread.Sleep(10);
                     position++;
                 }
+                if (operation == "typing-state")
+                    while (!File.Exists(audit + ".allow-poll")) Thread.Sleep(10);
                 if (operation == "typing-physical") position++;
                 if (operation == "typing-start") { attempt = "second"; position = 0; }
+                if (operation == "lab-key" || operation == "lab-state" ||
+                    operation == "shortcut-key" || operation == "shortcut-state")
+                {
+                    string marker = request.S("marker");
+                    if (request.B("delay"))
+                        while (!File.Exists(audit + ".allow-" + marker)) Thread.Sleep(10);
+                    output.WriteLine(ok + serializer.Serialize(new { marker }) + "}");
+                    continue;
+                }
                 if (operation.StartsWith("typing-", StringComparison.Ordinal))
                 {
                     string snapshot = "{\"id\":\"" + attempt + "\",\"progressDone\":" + position +

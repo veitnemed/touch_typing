@@ -65,6 +65,13 @@ class LabWindowTest(Studio):
                 raise AssertionError(("typing response did not settle", session.phase, session.pending))
             yield
 
+    def wait_for_practice_input(self):
+        session = getattr(self, "practice_input", None)
+        deadline = time.monotonic() + 6
+        while session and session.input_pending:
+            assert time.monotonic() < deadline, "Live or hotkey input did not settle"
+            yield
+
     def capture_widget_png(self, path, widget=None):
         # GtkWidgetPaintable is populated on a widget's rendered frame. A mapped
         # widget can briefly produce no node just after a layout/style update.
@@ -149,6 +156,7 @@ class LabWindowTest(Studio):
                             break
                         yield
                     assert self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"], ("undelivered key", key, down)
+            yield from self.wait_for_practice_input()
         def hold(key, presses=3):
             observed = (keycodes[key] + 8, True)
             count = self.received.get(observed, 0)
@@ -437,20 +445,23 @@ class LabWindowTest(Studio):
 
         self.navigate("typing")
         self.start_typing_card(None, "WordsDigits")
-        yield from wait_until(lambda: self.window.is_active() and layout() in ("EN", "RU"), "ready")
+        yield from wait_until(lambda: self.workout == "typing" and self.window.is_active() and
+                              layout() in ("EN", "RU") and self.typing_hero.has_focus(), "ready")
         assert self.workout == "typing" and not self.paused
         yield from chord(self.state["key"])
-        assert self.state["progressDone"] == 1
+        yield from wait_until(lambda: self.state["progressDone"] == 1, "first typing input")
         checkpoint = self.call("library")["typing"].get("draft")
         yield from switch(held=True)
         yield from switch(held=False)
         assert self.call("library")["typing"].get("draft") == checkpoint, "layout switch saved a manual pause"
+        yield from wait_until(lambda: not self.focus_loss and not self.typing_session.phase, "picker resume complete")
         yield from chord(self.state["key"])
-        assert self.state["progressDone"] == 2
+        yield from wait_until(lambda: self.state["progressDone"] == 2, "typing after layout changes")
         yield from chord("Esc")
         assert self.paused
         yield from switch(held=True)
         yield from chord("Space")
+        yield from self.wait_for_typing_reply()
         assert not self.paused
 
         decoy = Gtk.ApplicationWindow(application=self, title="Другое окно")

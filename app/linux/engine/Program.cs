@@ -98,7 +98,17 @@ internal sealed partial class PracticeService
     {
         typingConflictNotice = null;
         string command = Text(message, "command");
+        // A retry gets its own profile-write decision. Earlier read or save
+        // errors cannot invalidate a result that was already saved.
+        if (command is "typing-stop" or "typing-suspend" or "typing-discard") store.ClearError();
         FlushTypingKeyAccuracyAtBoundary(command);
+        if (command == "typing-discard")
+        {
+            typing = null;
+            mixedTyping = null;
+            review = null;
+            return "ok";
+        }
         if (freshAttempts && command == "typing-continue")
             throw new InvalidOperationException("Откройте упражнение в разделе «Печать». Новая попытка начинается с первого задания.");
         if (freshAttempts && command == "typing-start" && MixedTypingRun.IsRetiredCommandMode(Text(message, "mode")))
@@ -473,7 +483,8 @@ internal sealed partial class PracticeService
             case "typing-pause": SuspendTyping(close: false); break;
             case "typing-suspend":
                 SuspendTyping();
-                if (!freshAttempts || StorageError != null) break;
+                if (StorageError is { } suspendError) throw new InvalidOperationException(suspendError);
+                if (!freshAttempts) break;
                 var abandoned = TypingState(message);
                 typing = null;
                 mixedTyping = null;
@@ -483,7 +494,10 @@ internal sealed partial class PracticeService
                     throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
                 if (mixedTyping != null) mixedTyping.Resume(); else typing?.Resume();
                 break;
-            case "typing-stop": FinishTyping(); break;
+            case "typing-stop":
+                FinishTyping();
+                if (StorageError is { } stopError) throw new InvalidOperationException(stopError);
+                break;
             case "typing-key-accuracy": return ReadTypingKeyAccuracy(Text(message, "layout"));
             case "typing-records":
                 return TypingModeRecords.ForCards(profile, Number(message, "level"),
@@ -662,6 +676,7 @@ internal sealed partial class PracticeService
         {
             layout, forward, backward, rightAltMode, selectedId,
             skills = Skills().Select(skill => new { skill, editable = !skill.BuiltIn, score = ShortcutScore.From(history[skill.Id]) }),
+            shortcutPresetRules = ShortcutPresetRules,
             keyboard = TypingKeyboard.Rows.Select(row => row.Select(cap => new
             {
                 key = ShortcutCatalog.KeyName(cap), cap.Units, cap.Finger, cap.Anchor,

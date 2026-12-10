@@ -16,7 +16,7 @@ internal sealed partial class PracticeService
 
     private void FlushTypingKeyAccuracyAtBoundary(string command)
     {
-        if (command is "typing-result" or "typing-stop" or "typing-pause" or "typing-suspend")
+        if (command is "typing-result" or "typing-stop" or "typing-pause" or "typing-suspend" or "typing-discard")
             typingAccuracy.Flush();
     }
 

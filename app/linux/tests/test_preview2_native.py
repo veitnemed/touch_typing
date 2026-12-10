@@ -81,6 +81,7 @@ class QA(LabWindowTest):
         x.XFlush(ptr)
         for _ in range(4): yield
         yield from self.wait_for_typing_reply()
+        yield from self.wait_for_practice_input()
     def starter(self, app, mission, level=0):
         if getattr(self,'lab',None) and self.lab.active:
             self.lab.stop(show=False)

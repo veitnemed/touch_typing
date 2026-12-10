@@ -263,7 +263,7 @@ class ExamWindow(JourneyWindow):
         assert self.state["waitingForInput"] and self.state["seconds"] == 0
         assert self.state["examTimed"] and self.state["progressTotal"] >= 600
         yield from self.type_words(self.state["progressTotal"])
-        assert "Экзамен сдан" in labels(self.page)
+        yield from self.await_ui(lambda: "Экзамен сдан" in labels(self.page), "typing exam result")
         yield from self.chord("Esc")
         assert self.typing_exams["exam:en-letters"]["passed"]
         yield from self.activate_button(self.typing_catalog_tabs["RU"])

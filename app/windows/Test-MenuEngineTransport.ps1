@@ -11,6 +11,7 @@ $transportOptions = @('/nologo','/target:exe','/platform:x64','/codepage:65001',
     "/reference:$framework\System.Web.Extensions.dll",
     (Join-Path $PSScriptRoot 'MenuEngineTransportSmoke.cs'),
     (Join-Path (Split-Path $PSScriptRoot -Parent) 'PracticeEngineClient.cs'),
+    (Join-Path (Split-Path $PSScriptRoot -Parent) 'PracticeInputPresentation.cs'),
     (Join-Path (Split-Path $PSScriptRoot -Parent) 'TypingSessionController.cs'))
 & (Join-Path $framework 'csc.exe') @transportOptions
 if ($LASTEXITCODE) { throw "Windows transport proof compilation failed; $out" }

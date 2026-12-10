@@ -120,6 +120,35 @@ class SessionTests(unittest.TestCase):
 
 
 class ProcessTests(unittest.TestCase):
+    def test_request_deadline_starts_when_the_wire_is_available(self):
+        with TemporaryDirectory() as directory:
+            launcher = Path(directory) / "engine"
+            previous_started = Path(directory) / "poll-started"
+            launcher.write_text(
+                "#!" + sys.executable + "\n"
+                "import json, sys, time\n"
+                "from pathlib import Path\n"
+                "for line in sys.stdin:\n"
+                "    command = json.loads(line)['command']\n"
+                "    if command == 'typing-state':\n"
+                "        Path(" + repr(str(previous_started)) + ").touch()\n"
+                "        time.sleep(0.35)\n"
+                "    print(json.dumps({'ok': True, 'value': command}), flush=True)\n",
+                encoding="utf-8",
+            )
+            launcher.chmod(0o700)
+            with patch.dict(os.environ, {"TOUCH_TYPING_ENGINE": str(launcher)}):
+                engine = Engine()
+                try:
+                    state = engine.submit("typing-state", timeout=1)
+                    key = engine.submit("typing-physical", timeout=.2)
+                    self.assertEqual(state.result(timeout=2), "typing-state")
+                    self.assertTrue(previous_started.is_file())
+                    self.assertEqual(key.result(timeout=2), "typing-physical")
+                    self.assertFalse(engine.disconnected)
+                finally:
+                    engine.close()
+
     def test_async_timeout_disconnects_fifo_without_sending_queued_write(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

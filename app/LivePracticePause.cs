@@ -225,9 +225,12 @@ namespace TouchTypingStudio
             if (input == Key.Tab && (mods == ModifierKeys.None || mods == ModifierKeys.Shift)) return;
             e.Handled = true;
             if (mods != ModifierKeys.None || e.IsRepeat) return;
-            if (input == Key.Escape) { EndPracticeSession(false); return; }
-            if (key == EndKey()) { FinishSession(); return; }
-            if (key == PracticePauseAlternate()) { TogglePause(); return; }
+            if (!typingSaveFailed)
+            {
+                if (input == Key.Escape) { EndPracticeSession(false); return; }
+                if (key == EndKey()) { FinishSession(); return; }
+                if (key == PracticePauseAlternate()) { TogglePause(); return; }
+            }
             if (input != Key.Enter && input != Key.Space) return;
             var focused = Keyboard.FocusedElement as Button;
             armedPauseAction = focused != null && practicePause.IsAncestorOf(focused) ? focused : practiceResume;

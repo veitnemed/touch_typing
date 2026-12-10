@@ -2,11 +2,14 @@
 755 check.sh
 644 app_update.py
 644 platform_linux.py
+644 practice_input.py
 644 typing_session.py
 644 typing_keyboard.py
 644 visuals.py
 644 paint.py
 644 lab_view.py
+644 lab_page.py
+644 practice_widgets.py
 644 lab_notebook.py
 644 lab_explorer.py
 644 lab_editor_lists.py

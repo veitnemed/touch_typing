@@ -100,6 +100,8 @@ namespace TouchTypingStudio
             verifyMode = verify;
             typingSession = new TypingSessionController(action => Dispatcher.BeginInvoke(DispatcherPriority.Input, action),
                 PresentTyping, ReportTypingTransport);
+            practiceInput = new PracticeInputPresentation(action => Dispatcher.BeginInvoke(DispatcherPriority.Input, action),
+                ReportPracticeInputFailure, SetNotice);
             engine = CreateLessonEngine();
             Title = "Nabirashka";
             Width = captureHome ? 1006 : 1280;
@@ -374,6 +376,9 @@ namespace TouchTypingStudio
 
         private Data Request(string command, params object[] fields)
         {
+            if (command.StartsWith("lab-", StringComparison.Ordinal) || command.StartsWith("shortcut-", StringComparison.Ordinal) ||
+                command == "practice-hold")
+                practiceInput.Reset();
             try
             {
                 var reply = engine.Call(command, EngineFields(command, fields));
@@ -413,6 +418,7 @@ namespace TouchTypingStudio
         private void ShowPage(string next)
         {
             if (active) return;
+            practiceInput.Reset();
             if (typingSession.Starting)
             {
                 typingSession.AbandonStart(CurrentLayout());
@@ -1178,17 +1184,22 @@ namespace TouchTypingStudio
             if (!active || paused) return;
             if (labActive)
             {
-                var snapshot = Request("lab-state");
-                if (snapshot.Exists) RenderLab(snapshot);
+                QueuePracticeInput("lab-state", snapshot =>
+                {
+                    if (labActive && !paused && snapshot.Exists) RenderLab(snapshot);
+                }, true);
                 return;
             }
             if (page == TypingPage)
                 typingSession.Poll(CurrentLayout());
             else
             {
-                var reply = Request("shortcut-state");
-                if (reply.Exists) state = reply;
-                RenderClock();
+                QueuePracticeInput("shortcut-state", reply =>
+                {
+                    if (!active || paused || page != HotkeysPage || !reply.Exists) return;
+                    state = reply;
+                    RenderClock();
+                }, true);
             }
         }
 
@@ -1658,13 +1669,15 @@ namespace TouchTypingStudio
         private void EndPracticeSession(bool showResult, bool returnToOrigin = false)
         {
             if (labActive) { FinishLab(); return; }
-            if (!active || page == TypingPage && (typingSession.Starting || typingSession.Ending)) return;
+            if (!active) return;
+            if (page == TypingPage)
+            {
+                if (!typingSaveFailed) EndTypingSession(showResult, returnToOrigin);
+                return;
+            }
             var backdrop = center.Content as FrameworkElement;
             ClearPracticeView();
-            if (page == TypingPage)
-                typingSession.Finish(CurrentLayout(), showResult, reply =>
-                    CompletePracticeResult(reply == null ? Data.Empty : reply.Value, backdrop, showResult, returnToOrigin));
-            else CompletePracticeResult(Request("shortcut-result"), backdrop, showResult, returnToOrigin);
+            CompletePracticeResult(Request("shortcut-result"), backdrop, showResult, returnToOrigin);
         }
 
         private void ClearPracticeView()
@@ -1674,6 +1687,7 @@ namespace TouchTypingStudio
             active = false;
             paused = false;
             DismissPracticePause();
+            typingSaveFailed = false;
             DismissTypingRecovery();
             typingExamCriteria = null;
             shortcutReviewStage = null;
@@ -1992,12 +2006,12 @@ namespace TouchTypingStudio
             if (paused || state.S("inputMode") == "waiting") return true;
             if (down ? repeat || !pressed.Add(key) : !pressed.Remove(key)) return !LayoutStep;
             bool bareSpace = WorkoutBareSpace(key, down);
-            var reply = Request("shortcut-key", "key", key, "pressed", down, "text", value);
-            if (reply.Exists)
+            QueuePracticeInput("shortcut-key", reply =>
             {
+                if (!active || page != HotkeysPage || !reply.Exists) return;
                 RecordWorkoutPaint(reply, WorkoutPaintInput.Shortcuts, bareSpace);
                 RenderState(reply);
-            }
+            }, false, "key", key, "pressed", down, "text", value);
             return true;
         }
 
@@ -2019,7 +2033,12 @@ namespace TouchTypingStudio
             if (key.Length == 0) return false;
             if (down) pressed.Add(key); else pressed.Remove(key);
             if (down) lastTypedKey = key;
-            bool consume = typingSession.Physical(key, EngineFields("typing-physical", "key", key, "pressed", down, "layout", CurrentLayout()));
+            typingSession.Physical(key, EngineFields("typing-physical", "key", key, "pressed", down, "layout", CurrentLayout()));
+            // Block native actions for captured modifiers, but let plain text
+            // follow its physical event. The engine filters text for consumed chords.
+            bool consume = down && key != "NumLock" && key != "CapsLock" && key != "ScrollLock" &&
+                pressed.Any(held => held == "LCtrl" || held == "RCtrl" || held == "LAlt" || held == "RAlt" ||
+                                    held == "LSuper" || held == "RSuper");
             if (down && !IsModifier(key)) typingSuppressText = consume;
             return consume;
         }
@@ -2045,10 +2064,7 @@ namespace TouchTypingStudio
             if (down && SuppressTypingRecoveryRepeat(key, (code & (1L << 30)) != 0)) { handled = true; return; }
             if (down && IsStandaloneTypingControl(key)) { typingSuppressText = false; return; }
 
-            // WPF preprocesses keys before the HwndSource window procedure.
-            // Score the physical stroke here, so it cannot swallow the first
-            // printable key after a chord using that previous stroke's flag.
-            // Unconsumed events still produce text through Windows and OnText.
+            // Submit the stroke before WPF produces its text composition.
             handled = SendTypingPhysical(key, down);
         }
 

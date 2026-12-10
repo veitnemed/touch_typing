@@ -251,6 +251,8 @@ namespace TouchTypingStudio
         public readonly string Root;
         public string Error { get; private set; }
 
+        internal void ClearError() { Error = null; }
+
         public ProfileStore(bool verification, string dataRoot = null)
         {
             string devRoot = verification ? null : Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE");

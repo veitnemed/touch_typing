@@ -89,14 +89,16 @@ namespace TouchTypingStudio
         {
             internal readonly string Command;
             internal readonly object[] Fields;
+            internal readonly int Timeout;
             internal readonly TaskCompletionSource<PracticeEngineReply> Result =
                 new TaskCompletionSource<PracticeEngineReply>(TaskCreationOptions.RunContinuationsAsynchronously);
             internal Timer Deadline;
 
-            internal PendingRequest(string command, object[] fields)
+            internal PendingRequest(string command, int timeout, object[] fields)
             {
                 Command = command;
                 Fields = fields;
+                Timeout = timeout;
             }
 
             internal void Finish(PracticeEngineReply value, Exception error)
@@ -163,7 +165,7 @@ namespace TouchTypingStudio
 
         private PendingRequest Enqueue(string command, int timeout, object[] fields)
         {
-            var request = new PendingRequest(command, fields);
+            var request = new PendingRequest(command, timeout, fields);
             lock (gate)
             {
                 if (disconnected || closing)
@@ -171,8 +173,6 @@ namespace TouchTypingStudio
                     request.Finish(null, new IOException(DisconnectedMessage));
                     return request;
                 }
-                request.Deadline = new Timer(delegate { Disconnect(new IOException(TimeoutMessage), request.Result.Task); },
-                    null, timeout, Timeout.Infinite);
                 queue.Enqueue(request);
                 Monitor.Pulse(gate);
             }
@@ -191,6 +191,8 @@ namespace TouchTypingStudio
                         while (queue.Count == 0 && !disconnected && !closing) Monitor.Wait(gate);
                         if (disconnected || queue.Count == 0) return;
                         current = request = queue.Dequeue();
+                        request.Deadline = new Timer(delegate { Disconnect(new IOException(TimeoutMessage), request.Result.Task); },
+                            null, request.Timeout, Timeout.Infinite);
                     }
                     var message = new Dictionary<string, object> { { "command", request.Command } };
                     for (int i = 0; i < request.Fields.Length; i += 2)

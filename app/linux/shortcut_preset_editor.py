@@ -6,15 +6,9 @@ from gi.repository import Gtk, Pango
 from platform_linux import chord_label
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, scroll, text
 
-SHORTCUT_GROUP_ORDER = ("Редактирование", "VS Code", "Вкладки", "Окна и система", "Панель задач", "Терминал",
-                        "Проблемы с ⊞", "Модификаторы", "Отдельные клавиши", "Цифровой ряд", "Спецсимволы")
-SHORTCUT_FREQUENCIES = ("Редко", "Часто", "Очень часто")
-
-
-def shortcut_group_order(groups):
+def shortcut_group_order(groups, order):
     groups = dict.fromkeys(groups)
-    preferred = [group for group in SHORTCUT_GROUP_ORDER if group in groups]
-    return preferred + [group for group in groups if group not in SHORTCUT_GROUP_ORDER]
+    return [group for group in order if group in groups] + [group for group in groups if group not in order]
 
 
 class ShortcutPresetEditor:
@@ -31,6 +25,8 @@ class ShortcutPresetEditor:
         catalog = self.host.call("shortcut-presets") if self.host.ensure_menu_engine() else None
         if catalog is None:
             return
+        rules = self.host.library["shortcutPresetRules"]
+        capacity, frequencies = rules["capacity"], rules["frequencies"]
         preset = next((entry for entry in catalog["presets"] if entry["id"] == self.preset_edit), None)
         if self.preset_edit and preset is None:
             self.page.append(text("Этот набор был удалён.", "muted"))
@@ -50,7 +46,7 @@ class ShortcutPresetEditor:
         self.preset_title.set_editable(not builtin)
         actions = row(8)
         save = button("Сохранить набор", lambda: apply(
-            "shortcut-preset-save", title=self.preset_title.get_text(), frequencyLevels=len(SHORTCUT_FREQUENCIES),
+            "shortcut-preset-save", title=self.preset_title.get_text(), frequencyLevels=len(frequencies),
             items=[{"id": item_id, "weight": weight, "customTitle": custom_titles.get(item_id)}
                    for item_id, weight in self.preset_items.items()],
             recorded=[recorded[item_id] for item_id in self.preset_items if item_id in recorded]), "reference-primary")
@@ -147,7 +143,7 @@ class ShortcutPresetEditor:
 
         def capture_stopped():
             capture.set_label("Записать с клавиатуры")
-            capture.set_sensitive(len(self.preset_items) < 60)
+            capture.set_sensitive(len(self.preset_items) < capacity)
             if capture_note.get_label().startswith("Нажимайте"):
                 capture_note.set_visible(False)
             else:
@@ -182,9 +178,9 @@ class ShortcutPresetEditor:
             fill_members()
             fill_choices()
             select_action(item_id)
-            if len(self.preset_items) == 60:
+            if len(self.preset_items) >= capacity:
                 self.host.end_preset_capture()
-                capture_note.set_label("В наборе уже 60 команд.")
+                capture_note.set_label(f"В наборе уже {capacity} команд.")
 
         def toggle_capture():
             if self.host.preset_capture:
@@ -205,7 +201,7 @@ class ShortcutPresetEditor:
                       record_actions, capture_note, action_field, self.preset_search, choice_scroll, footer)
         frequency_heading = text("Частота", "journey-caption")
         frequency_heading.set_xalign(.5)
-        frequency_heading.set_tooltip_text("  ·  ".join(f"{i} — {label}" for i, label in enumerate(SHORTCUT_FREQUENCIES, 1)))
+        frequency_heading.set_tooltip_text("  ·  ".join(f"{i} — {label}" for i, label in enumerate(frequencies, 1)))
         frequency_column = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         frequency_column.add_widget(frequency_heading)
         remove_spacer = Gtk.Box()
@@ -222,20 +218,20 @@ class ShortcutPresetEditor:
         def fill_choices(*from_search):
             clear(self.preset_choices)
             query = self.host.normalize_shortcut_query(self.preset_search.get_text())
-            create.set_sensitive(len(self.preset_items) < 60)
-            capture.set_sensitive(bool(self.host.preset_capture) or len(self.preset_items) < 60)
+            create.set_sensitive(len(self.preset_items) < capacity)
+            capture.set_sensitive(bool(self.host.preset_capture) or len(self.preset_items) < capacity)
             groups = {}
             for item_id, skill in skills.items():
                 if query in self.host.normalize_shortcut_query(" ".join((skill["title"], skill["keys"], skill["group"]))):
                     groups.setdefault(skill["group"], []).append((item_id, skill))
-            for group in shortcut_group_order(groups):
+            for group in shortcut_group_order(groups, rules["groupOrder"]):
                 heading = text(group, "preset-choice-heading")
                 heading.set_ellipsize(Pango.EllipsizeMode.END)
                 self.preset_choices.append(heading)
                 for item_id, skill in groups[group]:
                     chosen = item_id in self.preset_items
                     action = button("✓" if chosen else "＋", lambda i=item_id: add_member(i), "reference-quiet")
-                    action.set_sensitive(not chosen and len(self.preset_items) < 60)
+                    action.set_sensitive(not chosen and len(self.preset_items) < capacity)
                     bind_name(action, "Добавить «" + skill["title"] + "»")
                     self.preset_choices.append(item_line(skill, action))
             if not groups:
@@ -266,7 +262,7 @@ class ShortcutPresetEditor:
             return add(row(8, "preset-command"), expand(details), *actions)
 
         def add_member(item_id):
-            if len(self.preset_items) >= 60:
+            if len(self.preset_items) >= capacity:
                 return
             self.preset_items[item_id] = 1
             fill_members()
@@ -290,7 +286,7 @@ class ShortcutPresetEditor:
             frequency_heading.set_visible(bool(self.preset_items))
             for item_id, weight in self.preset_items.items():
                 skill = skill_for(item_id)
-                spin = Gtk.SpinButton.new_with_range(1, len(SHORTCUT_FREQUENCIES), 1)
+                spin = Gtk.SpinButton.new_with_range(1, len(frequencies), 1)
                 spin.set_numeric(True)
                 spin.set_alignment(.5)
                 spin.set_width_chars(2)
@@ -302,7 +298,7 @@ class ShortcutPresetEditor:
                 def set_frequency(control, i=item_id, title=skill["title"]):
                     value = control.get_value_as_int()
                     self.preset_items[i] = value
-                    frequency = SHORTCUT_FREQUENCIES[value - 1]
+                    frequency = frequencies[value - 1]
                     control.set_tooltip_text(f"{value} · {frequency}")
                     bind_name(control, f"Частота для «{title}». {frequency}")
 

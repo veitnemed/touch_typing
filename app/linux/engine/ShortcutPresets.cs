@@ -14,7 +14,15 @@ internal sealed partial class PracticeService
     private const int MinPresetLength = 50;
     private const int MaxPresetLength = 200;
     private const int PresetLengthStep = 10;
-    private const int PresetFrequencyLevels = 3;
+    private static readonly string[] PresetFrequencies = ["Редко", "Часто", "Очень часто"];
+    private static int PresetFrequencyLevels => PresetFrequencies.Length;
+    private static readonly string[] PresetGroupOrder =
+    [
+        "Редактирование", "VS Code", "Вкладки", "Окна и система", "Панель задач", "Терминал",
+        "Проблемы с ⊞", "Модификаторы", "Отдельные клавиши", "Цифровой ряд", "Спецсимволы"
+    ];
+    private static object ShortcutPresetRules => new
+        { capacity = MaxPresetCommands, frequencies = PresetFrequencies, groupOrder = PresetGroupOrder };
     private const int DefaultPresetRepetitions = 6;
     private const string RecordedShortcutPrefix = "recorded/";
     private static readonly int[] PresetRepetitionOptions = [4, DefaultPresetRepetitions, 10];

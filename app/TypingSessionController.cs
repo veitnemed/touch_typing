@@ -24,11 +24,10 @@ namespace TouchTypingStudio
         }
     }
 
-    // Called on the presentation thread. The engine serializes actual requests;
-    // this queue also applies the replies in order if native input needs one now.
+    // Called on the presentation thread. The engine serializes requests and
+    // this queue applies their replies in order.
     internal sealed class TypingSessionController
     {
-        private const int NativeGateTimeoutMs = 180;
         private readonly Queue<PresentationRequest> pending = new Queue<PresentationRequest>();
         private readonly Action<Action> dispatch;
         private readonly Action<TypingPresentation> display;
@@ -160,26 +159,11 @@ namespace TouchTypingStudio
                 display(new TypingPresentation(snapshot, physicalKey, true, text == " ", text == "\n")));
         }
 
-        internal bool Physical(string physicalKey, object[] fields)
+        internal void Physical(string physicalKey, object[] fields)
         {
-            if (engine == null || Ending) return true;
-            int epoch = generation;
-            var client = engine;
-            var reply = client.CallAsync("typing-physical", NativeGateTimeoutMs, fields);
-            Track("typing-physical", reply, response =>
-            {
-                if (response != null && OwnsSnapshot(response.Value))
-                    display(new TypingPresentation(response.Value, physicalKey, true));
-            });
-            PracticeEngineReply responseNow = null;
-            try { responseNow = client.Wait(reply, NativeGateTimeoutMs); }
-            catch (Exception error)
-            {
-                if (!(error is IOException || error is InvalidOperationException || error is ArgumentException)) throw;
-            }
-            Drain();
-            return responseNow == null || epoch != generation || Ending || !OwnsSnapshot(responseNow.Value) ||
-                responseNow.Value.B("consumePhysical");
+            if (engine == null || Ending) return;
+            Snapshot("typing-physical", fields, snapshot =>
+                display(new TypingPresentation(snapshot, physicalKey, true)));
         }
 
         internal void Snapshot(string command, object[] fields, Action<Data> accepted, Action failed = null)
@@ -197,7 +181,7 @@ namespace TouchTypingStudio
             Track(command, engine.CallAsync(command, fields), applied);
         }
 
-        internal void Finish(string layout, bool showResult, Action<PracticeEngineReply> complete)
+        internal void Finish(string layout, bool showResult, Action<PracticeEngineReply> complete, bool discard = false)
         {
             if (Ending) return;
             Ending = true;
@@ -207,7 +191,10 @@ namespace TouchTypingStudio
                 Ending = false;
                 complete(response);
             };
-            if (showResult)
+            if (discard)
+                Send("typing-discard", fields, response =>
+                    ended(response != null && response.Value.Value() == "ok" ? response : null));
+            else if (showResult)
                 Send("typing-stop", fields, response =>
                 {
                     if (response == null || !OwnsSnapshot(response.Value))

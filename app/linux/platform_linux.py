@@ -373,7 +373,6 @@ class Engine:
     """One FIFO for the child process, including calls needing an immediate answer."""
 
     menu_timeout = 4.0
-    physical_timeout = .3
     connection_lost = "Связь с учебным движком потеряна. Повторите запуск из меню."
     no_reply = "Учебный движок не ответил. Повторите запуск из меню."
 
@@ -418,13 +417,12 @@ class Engine:
         with self.lock:
             if self.disconnected or self.closed:
                 raise EngineError(self.connection_lost)
-            self.pending.put_nowait((monotonic() + wait, message, reply))
+            self.pending.put_nowait((wait, message, reply))
         return reply
 
     def call(self, operation, **payload):
-        wait = self.physical_timeout if operation == "typing-physical" else self.menu_timeout
-        reply = self.submit(operation, timeout=wait, **payload)
-        return self.wait(reply, wait)
+        reply = self.submit(operation, **payload)
+        return self.wait(reply, self.menu_timeout)
 
     def wait(self, reply, timeout):
         try:
@@ -435,14 +433,14 @@ class Engine:
 
     def _serve(self):
         while (item := self.pending.get()) is not None:
-            deadline, message, reply = item
+            wait, message, reply = item
             if not reply.set_running_or_notify_cancel():
                 continue
             if self.disconnected:
                 reply.set_exception(EngineError(self.connection_lost))
                 continue
             try:
-                answer = self._exchange(message, deadline)
+                answer = self._exchange(message, monotonic() + wait)
             except TimeoutError:
                 self.disconnected = True
                 reply.set_exception(EngineError(self.no_reply))

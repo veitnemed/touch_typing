@@ -3,6 +3,7 @@
 import json
 import subprocess
 from threading import Event
+from time import monotonic
 
 from test_typing_mixed_native import NativeMixed
 from test_preview2_native import codes, ptr, x, xt
@@ -62,6 +63,52 @@ class ResponsiveTyping(NativeMixed):
             unblocked.set()
             engine._exchange = original
         print("PASS GTK queued typing input stays responsive, preserves order and ignores abandoned view replies", flush=True)
+        yield from self.physical_key_behind_poll()
+
+    def physical_key_behind_poll(self):
+        yield from self.choose("WordsDigits", layout="EN")
+        assert self.state.get("typedActions")
+        keys = self.chord_codes("+".join(self.state["expectedKeys"]))
+        trigger = keys[-1]
+        prior = self.received.get((trigger, True), 0)
+        engine = self.engine
+        original = engine._exchange
+        waiting, unblocked = Event(), Event()
+        operations = []
+
+        def delayed_poll(message, deadline):
+            operation = json.loads(message)["command"]
+            operations.append(operation)
+            if operation == "typing-state" and not waiting.is_set():
+                waiting.set()
+                assert unblocked.wait(2), "GTK did not release a delayed poll"
+            return original(message, deadline)
+
+        engine._exchange = delayed_poll
+        try:
+            for _ in range(90):
+                if waiting.is_set():
+                    break
+                yield
+            assert waiting.is_set()
+            for code, down in [(key, True) for key in keys] + [(key, False) for key in reversed(keys)]:
+                xt.XTestFakeKeyEvent(ptr, code, down, 0)
+            x.XFlush(ptr)
+            budget = monotonic() + 0.6
+            while monotonic() < budget:
+                yield
+            assert self.received.get((trigger, True), 0) > prior
+            assert not engine.disconnected and self.state["progressDone"] == 0
+            unblocked.set()
+            yield from self.wait_for_typing_reply()
+            assert self.state["progressDone"] == 1 and self.state["errors"] == 0, self.state
+            physical = operations.index("typing-physical")
+            text = operations.index("typing-key")
+            assert physical < text and operations[0] == "typing-state", operations
+        finally:
+            unblocked.set()
+            engine._exchange = original
+        print("PASS physical and text input survive a delayed mixed typing poll", flush=True)
 
 
 if __name__ == "__main__":
