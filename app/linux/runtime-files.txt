@@ -5,6 +5,7 @@
 644 practice_input.py
 644 typing_session.py
 644 typing_keyboard.py
+644 ui_scale.py
 644 visuals.py
 644 paint.py
 644 lab_view.py

@@ -7,50 +7,6 @@ namespace TouchTypingStudio;
 
 internal static class TypingExamMaterial
 {
-    private const string RussianWords =
-        "бы вы да до за из ли мы на не но ну об он от по ты уж ум ус яд луг рак жук вол бык ёж шов шум час хор дух " +
-        "кит сом кот пёс пыл дым рис сыр чай сок суп бор мох лес сад дом пол зал куб кол мел пир тир рот лоб нос ухо " +
-        "луч суд ход шут пух дар жар лёд лён мёд йод юла ель оса ива эхо ура мир миг мак лак бак шар ключ " +
-        "дверь стул стол плащ пояс шаль шарф свод щит щука щель ёлка ёжик овёс орех хмель лоза ветка лист ствол " +
-        "ручей река вода волна берег море озеро пруд судно парус весло бухта плот суша дождь гроза ветер туман " +
-        "снег иней град утро вечер ночь день весна лето осень зима месяц закат луна небо туча звено " +
-        "шмель гусь утка чиж грач клюв дрозд сова орёл лиса волк рысь мышь заяц барс тигр зебра коза овца " +
-        "сено корм поле корка мука крупа хлеб тост каша лапша рыба икра мята банан слива груша айва репа лук " +
-        "тыква лимон укроп перец зёрна масло соус салат вилка нож ложка чашка миска банка ковш " +
-        "сумка билет карта касса вагон поезд кран корт каток лыжи конёк склон тропа цепь лента нить клей кисть " +
-        "книга том глава текст буква почта адрес цирк сцена пьеса актёр музей вход " +
-        "выход съезд съём съел объём изъян едет идёт бежит несёт берёт даёт поёт ждёт спит " +
-        "сидит стоит лежит дует течёт шьёт врёт моет видит знает пишет ищет хочет может любит цапля хвоя";
-
-    private const string EnglishWords =
-        "an as at be by do go he if in is it me my no of on or so to up us we am can had has her him his may let " +
-        "not now one our out put say she see set the too two use was way who why yes yet you all any and are but " +
-        "for new old few very many much well more less most only just even still there here these those both same " +
-        "each other every never often again after until while under over along near above about from into with " +
-        "when where what which then than them they this that take bring carry leave stay stand keep tell speak " +
-        "think learn read write make draw move climb jump float swim walk run ride turn watch show look meet " +
-        "open close click press start stop save print copy paste phone paper book page check card ink pen note " +
-        "line title task plan list name clock time date month week day night dawn dusk noon rain cloud storm snow " +
-        "wind sun moon star sky light frost ice calm warm cold cool fresh dark clear fire flame smoke water sea " +
-        "lake pond brook pool river coast beach shore bay dune wave tide foam boat ship raft dock port sail oar " +
-        "field farm grass leaf tree oak elm pine plant root stem moss fern reed seed grain wheat corn bread cake " +
-        "peach pear plum fruit grape apple honey milk cream rice soup stew toast eggs meat beans roast salt " +
-        "sweet spice lemon lime mint dish bowl glass cup mug jar plate fork knife spoon tray box fox wax axe next " +
-        "text mix six taxi quiz quick quilt quail queen quiet equal zebra zero zone zest zinc jazz buzz maze prize " +
-        "cat dog duck owl goose hare mouse deer bear wolf sheep goat calf horse tiger crane raven crow eagle " +
-        "wing tail tooth paw claw nest shell hive wool yarn cloth patch dress shirt skirt socks shoes " +
-        "train track trail path lane road route bus van cart truck bike wheel brake bell door gate lock " +
-        "keys wall brick floor roof attic house room hall porch desk chair shelf couch yard park store " +
-        "shop shade tall short small large wide thin thick deep sharp soft rough clean muddy gray green " +
-        "blue black white pink red brown tan gold shy bold kind brave glad happy proud smile laugh";
-
-    private static readonly string[] RussianShort = WordBank(RussianWords, false);
-    private static readonly string[] EnglishShort = WordBank(EnglishWords, true);
-
-    private static string[] WordBank(string words, bool english) => words.Split(' ')
-        .Concat(TypingCurriculum.ReviewWords(english))
-        .Where(word => word.Length is >= 2 and <= 5).Distinct(StringComparer.Ordinal).ToArray();
-
     internal static string Draw(Random random, int stage, bool russian, int minimumLength)
     {
         if (stage == 1) return ShortWords(random, russian, minimumLength);
@@ -78,28 +34,9 @@ internal static class TypingExamMaterial
 
     private static string ShortWords(Random random, bool russian, int minimumLength)
     {
-        var bank = (russian ? RussianShort : EnglishShort).ToArray();
-        random.Shuffle(bank);
-        var missing = (russian ? "абвгдеёжзийклмнопрстуфхцчшщъыьэюя" : "abcdefghijklmnopqrstuvwxyz").ToHashSet();
-        var selected = new HashSet<string>(StringComparer.Ordinal);
-        int length = -1;
-        foreach (var word in bank)
-        {
-            if (missing.Count == 0) break;
-            if (!word.Any(missing.Contains)) continue;
-            missing.ExceptWith(word);
-            selected.Add(word);
-            length += word.Length + 1;
-        }
-        foreach (var word in bank)
-        {
-            if (length >= minimumLength) break;
-            if (selected.Add(word)) length += word.Length + 1;
-        }
-        // The coverage words should be distributed throughout the attempt.
-        var ordered = selected.Order(StringComparer.Ordinal).ToArray();
-        random.Shuffle(ordered);
-        return string.Join(' ', ordered);
+        var bank = TypingWordBank.Words(!russian, 2, 5);
+        var alphabet = russian ? TypingWordBank.RussianAlphabet : TypingWordBank.EnglishAlphabet;
+        return TypingWordBank.Text(TypingWordBank.CoveredTokens(bank, alphabet, random), minimumLength);
     }
 
     private static string CapitalizedPhrases(Random r, bool ru, TypingPassageTheme topic, int form)

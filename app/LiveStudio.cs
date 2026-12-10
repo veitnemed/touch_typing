@@ -83,6 +83,8 @@ namespace TouchTypingStudio
         private string typingCourseLanguage;
         private string typingAttemptLanguage;
         private TextBlock typingCounter, typingLayoutCue, typingExamCriteria, shortcutReviewStage;
+        private TextBlock typingRecoveryPrompt;
+        private InterfaceScale uiScale;
         private bool typingSuppressText;
         private sealed class TypingRow
         {
@@ -106,8 +108,8 @@ namespace TouchTypingStudio
             Title = "Nabirashka";
             Width = captureHome ? 1006 : 1280;
             Height = captureHome ? 863 : 750;
-            MinWidth = 748;
-            MinHeight = 540;
+            MinWidth = 360;
+            MinHeight = 260;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = ReferenceHomeSurface();
             WindowState = captureHome ? WindowState.Normal : WindowState.Maximized;
@@ -116,7 +118,9 @@ namespace TouchTypingStudio
             if (customLiveChrome) ConfigureLiveChrome();
             Foreground = Ink;
             UseLayoutRounding = true;
-            Content = BuildShell();
+            var shell = (FrameworkElement)BuildShell();
+            uiScale = new InterfaceScale(this, shell, !verify);
+            Content = shell;
             ContentRendered += delegate { WindowsAppUpdates.SignalWindowReady(); updates.OnStartup(verify); };
             Closed += delegate { updates.Dispose(); };
             SourceInitialized += delegate
@@ -356,7 +360,8 @@ namespace TouchTypingStudio
 
         private object[] EngineFields(string command, params object[] fields)
         {
-            bool typingStart = command == "typing-start" || command == "typing-continue" || command == "typing-review-start";
+            bool typingStart = command == "typing-start" || command == "typing-continue" || command == "typing-review-start" ||
+                command == "typing-key-review-start";
             bool shortcutStart = command == "shortcut-start" || command == "shortcut-review-start";
             if (typingStart) fields = fields.Concat(new object[] { "pauseOnError", true }).ToArray();
             if (command == "inspect" || shortcutStart || command == "lab-start" || typingStart)
@@ -1050,6 +1055,12 @@ namespace TouchTypingStudio
                 Grid.SetColumn(typingLayoutCue, 1);
                 layoutHint.Children.Add(typingLayoutCue);
                 cueRow.Children.Add(layoutHint);
+                typingRecoveryPrompt = ReferenceLabel("Введите выделенный символ", 15, ReferenceAccent, true);
+                typingRecoveryPrompt.HorizontalAlignment = HorizontalAlignment.Center;
+                typingRecoveryPrompt.VerticalAlignment = VerticalAlignment.Center;
+                typingRecoveryPrompt.Visibility = Visibility.Collapsed;
+                AutomationProperties.SetAutomationId(typingRecoveryPrompt, "TypingRecoveryReady");
+                cueRow.Children.Add(typingRecoveryPrompt);
                 topRows.Children.Add(cueRow);
             }
             feedback = Label("", 13, Dim);
@@ -1376,6 +1387,9 @@ namespace TouchTypingStudio
                 switchNeeded ? "Переключите раскладку: " + wanted : "Печатайте в раскладке " + wanted;
             bool correctionRequired = state.B("trueTypeBlocked");
             if (correctionRequired) typingLayoutCue.Text = "Backspace · вернитесь к ошибке";
+            bool recoveryReady = state.D("errorPause").B("awaitingCorrect") && !paused;
+            typingRecoveryPrompt.Visibility = recoveryReady ? Visibility.Visible : Visibility.Collapsed;
+            if (recoveryReady) typingLayoutCue.Text = "";
             bool command = state.S("expectedKind") == "command";
             var targets = state.Items("expectedTargets").ToList();
             if (tape != null)
@@ -1719,6 +1733,11 @@ namespace TouchTypingStudio
 
         private void RepeatStudioPractice()
         {
+            if (page == TypingPage && practiceCatalog == ProgressPage && progressReviewKeys != null)
+            {
+                StartProgressReview(progressReviewLanguage, progressReviewLayer, progressReviewKeys, progressReviewWords);
+                return;
+            }
             if (page == HotkeysPage)
             {
                 if (state.D("shortcutReview").Exists)

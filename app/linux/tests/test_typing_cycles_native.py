@@ -38,6 +38,8 @@ class TypingCycles(QA):
         while self.state["errorPause"]["remainingMs"] > 0:
             assert time.monotonic() < deadline, self.state["errorPause"]
             yield
+        if self.state["errorPause"].get("awaitingCorrect"):
+            return
         if resume and hasattr(self.typing_recovery_view, "resume"):
             position = self.state["progressDone"]
             yield from self.chord("Space")

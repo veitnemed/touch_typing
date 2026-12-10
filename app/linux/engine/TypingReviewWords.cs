@@ -4,8 +4,8 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-// Only complete words from the bundled courses or the user's local dictionary
-// are offered. One-letter words also let a round end on its exact key budget.
+// Prefer complete words. For an uncommon finger transition, make stems with a
+// vowel and a syllable around it, so the exact target stays in the exercise.
 internal sealed class TypingReviewWords
 {
     private const string ShortEn = "a i an as at by do go he if in is it me my no of on or so to up us we";
@@ -64,6 +64,26 @@ internal sealed class TypingReviewWords
     }
 
     internal string[] Fill(string layout, int length) => words[layout].Where(word => word != "i" && word.Length == length).ToArray();
+
+    internal static string[] Pseudo(string layout, string pattern, bool repeated = false, bool compact = false)
+    {
+        if (!IsLexical(pattern, layout)) return [];
+        bool capitalized = pattern[0] != char.ToLowerInvariant(pattern[0]);
+        bool allCaps = pattern.Length > 1 && pattern == pattern.ToUpperInvariant();
+        if (!capitalized && pattern.Any(char.IsUpper) ||
+            capitalized && !allCaps && pattern.Skip(1).Any(char.IsUpper)) return [];
+        string vowels = layout == "RU" ? "аеёиоуыэюя" : "aeiou";
+        string[] syllables = layout == "RU" ? ["ра", "пе", "то", "ми", "су", "ле", "на", "во"] :
+            ["pe", "ra", "to", "mi", "su", "le", "na", "vo"];
+        return vowels.SelectMany((vowel, index) => syllables.Select((syllable, stem) =>
+        {
+            string sound = repeated ? pattern + vowel + pattern : pattern + vowel;
+            string syllableFragment = compact ? syllable[..1] : syllable;
+            bool prefix = !repeated && !compact && !capitalized && (index + stem) % 2 != 0;
+            string word = prefix ? syllableFragment + sound : sound + syllableFragment;
+            return allCaps ? word.ToUpperInvariant() : word;
+        })).Distinct(StringComparer.Ordinal).ToArray();
+    }
 
     internal bool FromLocal(string layout, string word) => local[layout].Contains(word.ToLowerInvariant());
 }

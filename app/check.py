@@ -14,12 +14,13 @@ ENGINE_SUITES = (
     "test_launcher", "test_release_manifest", "test_engine_menu_transport", "test_active_keyboard_layout",
     "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles",
-    "test_curated_typing_practice", "test_typing_input_outcome", "test_first_correct_input",
+    "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes",
+    "test_typing_input_outcome", "test_first_correct_input",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
     "test_shortcut_presets", "test_shortcut_review",
 )
 GTK_SUITES = (
-    "test_app_update_gtk", "test_home_focus_x11", "test_typing_progress_x11",
+    "test_app_update_gtk", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",
     "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
     "test_shortcut_presets_native", "test_live_transitions_native", "test_live_guide_layout_native", "test_typing_mixed_native",
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",

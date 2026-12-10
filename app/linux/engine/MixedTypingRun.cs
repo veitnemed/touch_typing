@@ -96,10 +96,6 @@ internal sealed partial class MixedTypingRun
         if (Active && !WaitingForInput) watch.Start();
     }
 
-    internal void ResumeAfterError()
-    {
-        if (Active && errorPause?.Ready == true) ClearErrorPause();
-    }
     internal long ErrorPauseUntil => errorPause?.SavedDeadline ?? 0;
     internal bool IsInfinite => Cycles == 0;
     internal int? PlannedUnits => IsInfinite ? null : plan.Count;
@@ -209,6 +205,8 @@ internal sealed partial class MixedTypingRun
                 if (atoms.Count < goal) atoms.Add(new("text", c.ToString(), lang));
         }
         int i = 0;
+        using var russianLabels = TypingMaterial.NumberLabels("RU", random).GetEnumerator();
+        using var englishLabels = TypingMaterial.NumberLabels("EN", random).GetEnumerator();
         int[] digits = Enumerable.Range(0, 10).ToArray(), signs = (int[])digits.Clone();
         while (atoms.Count < goal)
         {
@@ -227,7 +225,9 @@ internal sealed partial class MixedTypingRun
             {
                 if (mode != "Hotkeys")
                 {
-                    Text(TypingMaterial.NumberPhrase(random, lang, level), lang);
+                    var labels = lang == "RU" ? russianLabels : englishLabels;
+                    labels.MoveNext();
+                    Text(TypingMaterial.NumberPhrase(random, lang, level, labels.Current), lang);
                     if (mode == "WordsDigitsHotkeys" && i % 3 == 1)
                         Text(lang == "RU" ? "№" : "#", lang);
                     Text(" ", lang);
@@ -267,7 +267,7 @@ internal sealed partial class MixedTypingRun
     {
         var (text, layout, physicalKey) = input;
         var skipped = new TypingInputOutcome(TypingInputKind.Skip, physicalKey);
-        if (!Running || text?.Length != 1) return skipped; // a commit from an IME may span many chars; bulk paste never completes a drill
+        if (!Active || errorPause?.CountingDown == true || text?.Length != 1) return skipped; // a commit from an IME may span many chars; bulk paste never completes a drill
         if (char.IsControl(text[0]) && text[0] is not ('\b' or '\n' or '\t')) return skipped;
         if (Exam != null && text[0] == '\b') return skipped;
         if (consumedTriggers.Count > 0 || held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super")) return skipped;
@@ -309,7 +309,7 @@ internal sealed partial class MixedTypingRun
         ConsumePhysical = false;
         if (string.IsNullOrEmpty(key)) return false;
         if (!pressed) { held.Remove(key); consumedTriggers.Remove(key); return false; }
-        if (!Running) return false;
+        if (!Active || errorPause?.CountingDown == true) return false;
         var chord = Expected.Command ? Expected.Chord : null;
         bool modifier = KeyChord.IsModifier(key);
         bool blockedText = held.Any(k => KeyChord.Family(k) is "Ctrl" or "Alt" or "Super");
@@ -391,6 +391,7 @@ internal sealed partial class MixedTypingRun
     private void Advance()
     {
         bool first = WaitingForInput;
+        if (errorPause?.Ready == true) ClearErrorPause();
         if (first) watch.Start();
         var accepted = Expected;
         if (includesText && !accepted.Command) typedTextCount++;

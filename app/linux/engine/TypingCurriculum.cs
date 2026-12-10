@@ -65,7 +65,8 @@ internal static class TypingCurriculum
     private const string AlphabetEn = "acorn/amber birch/bell cedar/cloud drift/dawn elm/echo fern/flame grape/glass harbor/harp iris/ivory jar/jade kettle/kite larch/linen moss/maple nest/north oak/olive pearl/plum quarry/quill reed/river spruce/snow thyme/thorn urn/umber vine/velvet wave/willow xylophone/xylem yarn/yellow zinc/zebra";
 
     internal static IEnumerable<string> ReviewWords(bool english) =>
-        (english ? $"{ShortEn} {LongEn} {AlphabetEn}" : $"{ShortRu} {LongRu} {AlphabetRu}").Split(' ', '/');
+        (english ? $"{ShortEn} {LongEn} {AlphabetEn}" : $"{ShortRu} {LongRu} {AlphabetRu}").Split(' ', '/')
+            .Concat(TypingWordBank.Words(english));
 
     private static readonly Exercise[] Catalog = [.. LayoutExercises(false), .. LayoutExercises(true)];
     // The four digit-only courses have identical keys in both keyboard layouts.
@@ -102,6 +103,13 @@ internal static class TypingCurriculum
         string[] allWords = [.. letters.SelectMany(pair => pair), .. shortWords, .. longWords,
             .. (english ? "as lad fall flask dad ask add glad mild"
                         : "вал лава овал вол дол долг сад зал мыло дым мир игра плов").Split(' ')];
+        string alphabet = english ? TypingWordBank.EnglishAlphabet : TypingWordBank.RussianAlphabet;
+        string[] freshShort = [.. shortWords, .. TypingWordBank.Words(english, 2, 5)];
+        string[] freshLong = [.. longWords, .. TypingWordBank.Words(english, 8)];
+        string[] freshNames = [.. names, .. TypingWordBank.Words(english, 3, 10)
+            .Select(word => char.ToUpperInvariant(word[0]) + word[1..])];
+        string[] freshAlphabet = [.. letters.SelectMany(pair => pair), .. TypingWordBank.Words(english, 3, 8)];
+        string[] freshAll = [.. allWords, .. freshAlphabet];
 
         int firstBasic = english ? 25 : 1;
         string learned = "";
@@ -111,25 +119,27 @@ internal static class TypingCurriculum
             learned += keys;
             string available = learned;
             string[] familiarWords = allWords.Where(word => word.All(available.Contains)).Distinct().ToArray();
+            string[] freshFamiliar = freshAll.Where(word => word.All(available.Contains)).Distinct().ToArray();
             yield return new(firstBasic + i, basics[i], "basic", basics[i],
                 random => Warmup(keys, random).Concat(ReviewKeys(available, familiarWords, random)),
                 KeyExercise: true,
                 FreshTokens: random => VariedWarmup(keys, random).Concat(
-                    RotateBlocks(ReviewKeys(available, familiarWords, random), random)));
+                    RotateBlocks(ReviewKeys(available, freshFamiliar, random, fresh: true), random)));
         }
 
         yield return new(firstWord, english ? "Alphabet" : "Слова А-Я", "words",
-            english ? "acorn · birch · cedar" : "аист · берег · волна", random => Alphabet(letters, random));
-        yield return Words(firstWord + 1, english ? "Short words" : "Короткие слова", shortWords);
-        yield return Words(firstWord + 2, english ? "Long words" : "Длинные слова", longWords);
-        yield return Words(firstWord + 3, english ? "Capital letters" : "Прописные буквы", names);
+            english ? "acorn · birch · cedar" : "аист · берег · волна", random => Alphabet(letters, random),
+            FreshTokens: random => TypingWordBank.CoveredTokens(freshAlphabet, alphabet, random));
+        yield return Words(firstWord + 1, english ? "Short words" : "Короткие слова", shortWords, freshShort, alphabet);
+        yield return Words(firstWord + 2, english ? "Long words" : "Длинные слова", longWords, freshLong, alphabet);
+        yield return Words(firstWord + 3, english ? "Capital letters" : "Прописные буквы", names, freshNames, alphabet);
 
         int firstPunctuation = english ? 45 : 17;
         for (int i = 0; i <= marks.Length; i++)
         {
             string symbols = i == marks.Length ? string.Join(' ', marks) : marks[i];
             yield return MarkLesson(firstPunctuation + i, i == marks.Length ? together : marks[i],
-                "punctuation", symbols, shortWords, i == marks.Length);
+                "punctuation", symbols, shortWords, i == marks.Length, freshShort);
         }
 
         int firstNumber = english ? 33 : 9;
@@ -151,26 +161,29 @@ internal static class TypingCurriculum
         for (int i = 0; i < shifted.Length; i++)
             yield return MarkLesson(firstNumber + 4 + i, shifted[i], "numbers", shifted[i], numbers);
         yield return MarkLesson(firstNumber + 7, together, "numbers", string.Join(' ', numberRow.Concat(shifted)),
-            [.. numbers, .. shortWords], true);
+            [.. numbers, .. shortWords], true, [.. numbers, .. freshShort]);
 
         if (english)
         {
             string[] extra = [@"` [ ] \", "~ { } |", "~ < >"];
-            for (int i = 0; i < extra.Length; i++) yield return MarkLesson(41 + i, extra[i], "symbols", extra[i], shortWords);
-            yield return MarkLesson(44, together, "symbols", string.Join(' ', extra), shortWords, true);
+            for (int i = 0; i < extra.Length; i++)
+                yield return MarkLesson(41 + i, extra[i], "symbols", extra[i], shortWords, freshWords: freshShort);
+            yield return MarkLesson(44, together, "symbols", string.Join(' ', extra), shortWords, true, freshShort);
         }
     }
 
-    private static Exercise Words(int number, string title, string[] words) =>
-        new(number, title, "words", string.Join(" · ", words.Take(3)), random => Shuffled(words, random));
+    private static Exercise Words(int number, string title, string[] words, string[] freshWords, string alphabet) =>
+        new(number, title, "words", string.Join(" · ", words.Take(3)), random => Shuffled(words, random),
+            FreshTokens: random => TypingWordBank.CoveredTokens(freshWords, alphabet, random));
 
-    private static Exercise MarkLesson(int number, string title, string group, string symbols, string[] words, bool recap = false)
+    private static Exercise MarkLesson(int number, string title, string group, string symbols, string[] words,
+        bool recap = false, string[] freshWords = null)
     {
         string keys = symbols.Replace(" ", "");
         return new(number, title, group, symbols, random => recap ? Phrases(words, keys, random)
             : Warmup(keys, random).Concat(Phrases(words, keys, random)), KeyExercise: !recap,
-            FreshTokens: recap ? null : random => VariedWarmup(keys, random).Concat(
-                RotateBlocks(Phrases(words, keys, random), random)));
+            FreshTokens: random => recap ? Phrases(freshWords ?? words, keys, random, fresh: true) :
+                VariedWarmup(keys, random).Concat(RotateBlocks(Phrases(freshWords ?? words, keys, random, fresh: true), random)));
     }
 
     private static IEnumerable<string> RotateBlocks(IEnumerable<string> tokens, Random random)
@@ -266,16 +279,22 @@ internal static class TypingCurriculum
         foreach (string group in KeyGroups(keys, random).Take(8)) yield return group;
     }
 
-    private static IEnumerable<string> ReviewKeys(string keys, string[] words, Random random)
+    private static IEnumerable<string> ReviewKeys(string keys, string[] words, Random random, bool fresh = false)
     {
         int nextWord = 0;
+        using var deck = fresh ? TypingWordBank.Deal(words, random).GetEnumerator() : null;
         foreach (string group in KeyGroups(keys, random))
         {
             yield return group;
             if (words.Length > 0 && ++nextWord == 2)
             {
                 nextWord = 0;
-                yield return words[random.Next(words.Length)];
+                if (deck == null) yield return words[random.Next(words.Length)];
+                else
+                {
+                    deck.MoveNext();
+                    yield return deck.Current;
+                }
             }
         }
     }
@@ -286,11 +305,18 @@ internal static class TypingCurriculum
             yield return words[random.Next(words.Length)];
     }
 
-    private static IEnumerable<string> Phrases(string[] words, string marks, Random random)
+    private static IEnumerable<string> Phrases(string[] words, string marks, Random random, bool fresh = false)
     {
+        using var deck = fresh ? TypingWordBank.Deal(words, random).GetEnumerator() : null;
+        string NextWord()
+        {
+            if (deck == null) return words[random.Next(words.Length)];
+            deck.MoveNext();
+            return deck.Current;
+        }
         foreach (char mark in Shuffled(marks.ToCharArray(), random))
         {
-            string word = words[random.Next(words.Length)];
+            string word = NextWord();
             switch (mark)
             {
                 case '(': case ')': yield return "(" + word + ")"; break;
@@ -299,7 +325,7 @@ internal static class TypingCurriculum
                 case '<': case '>': yield return "<" + word + ">"; break;
                 case '"': yield return "\"" + word + "\""; break;
                 case '\'': yield return "'" + word + "'"; break;
-                case '-': case '/': case '\\': yield return word + mark + words[random.Next(words.Length)]; break;
+                case '-': case '/': case '\\': yield return word + mark + NextWord(); break;
                 default: yield return word + mark; break;
             }
         }

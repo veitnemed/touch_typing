@@ -12,6 +12,9 @@ internal static class TypingReviewLedger
     private const string ReviewHistoryPrefix = "review/";
 
     private const string FocusPrefix = "focus/";
+    internal const string SelectedKeysMode = "key-review";
+    internal const string SelectedWordsMode = "key-review-words";
+    internal static bool IsSelectedMode(string mode) => mode is SelectedKeysMode or SelectedWordsMode;
 
     internal static TypingReviewTicket NextRound(StudioProfile p, string id) =>
         Stage(id) < 3 && Find(p, FocusPrefix + id) is { Completed: false } ticket ? ticket : null;
@@ -114,7 +117,7 @@ internal static class TypingReviewLedger
             ConfusionEvidence = source.ConfusionEvidence,
             Plan = TypingReviewPlan.Save(TypingReviewPlan.Build(source.SourceId, observations, variant, source.FocusLength,
                 ReadTiming(source.TimingEvidence), TypingConfusions.Read(source.ConfusionEvidence),
-                TypingDictionaries.ExtraWords(profile)))
+                TypingDictionaries.ExtraWords(profile), selectedKeys: IsSelectedMode(source.SourceMode) && Stage(source.SourceId) == 1))
         };
     }
 
@@ -180,7 +183,8 @@ internal static class TypingReviewLedger
         var selected = chosen.Select(m => (m.Kind, m.Value, m.Layout)).ToHashSet();
         var confusions = TypingConfusions.Rank(TypingConfusions.Read(t.ConfusionEvidence)
             .Concat(TypingConfusions.Read(t.ReviewConfusionEvidence)))
-            .Where(pair => selected.Contains(("text", pair.Expected, pair.Layout))).ToArray();
+            .Where(pair => selected.Contains(("text", pair.Expected, pair.Layout)) &&
+                (t.SourceMode != SelectedWordsMode || pair.Typed.All(char.IsLower))).ToArray();
         // Keep both sides of a timed transition so later rounds can rehearse
         // the connection as a unit rather than only its slower second key.
         foreach (var pair in timing.Where(item => item.Kind == "pair"))

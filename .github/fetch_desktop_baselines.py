@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from run import REPOSITORY, ReleaseRedirect
 
+HISTORICAL_SNAPSHOT = "f4847256d6cb61d568a1f907e2b9e0a8215f9b0b"
+
 
 def digest(path):
     with path.open("rb") as stream:
@@ -41,7 +43,12 @@ def fetch(platform, target, before=None):
         path = target / name
         if path.is_file() and digest(path) == expected:
             continue
-        url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
+        # Version 2.8.0 was distributed in the repository. Validate those exact
+        # files as well as assets distributed through GitHub Releases.
+        if tag == "v2.8.0":
+            url = f"https://raw.githubusercontent.com/{REPOSITORY}/{HISTORICAL_SNAPSHOT}/app/packages/{name}"
+        else:
+            url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
         with tempfile.TemporaryDirectory(dir=target) as scratch:
             candidate = Path(scratch) / name
             with opener.open(url, timeout=30) as downloaded, candidate.open("wb") as stream:

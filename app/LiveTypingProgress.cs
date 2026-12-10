@@ -54,6 +54,31 @@ namespace TouchTypingStudio
     internal sealed partial class LiveStudio
     {
         private string progressLanguage;
+        private string progressLayer = "base";
+        private string progressReviewLanguage, progressReviewLayer;
+        private string[] progressReviewKeys;
+        private bool progressReviewWords;
+
+        private void StartProgressReview(string language, string layer, string[] keys, bool words)
+        {
+            if (active || typingSession.Starting || !EnsureMenuEngine() || keys == null || keys.Length == 0) return;
+            const string command = "typing-key-review-start";
+            typingSession.Start(engine, command, EngineFields(command, "layout", language, "layer", layer,
+                "keys", keys, "wordsOnly", words, "systemCapture", false), answer =>
+            {
+                progressReviewLanguage = language;
+                progressReviewLayer = layer;
+                progressReviewKeys = keys;
+                progressReviewWords = words;
+                typingReviewSource = answer.S("attemptId");
+                practiceCatalog = ProgressPage;
+                practiceOriginButton = "TypingProgressStartReview";
+                practiceOriginScroll = 0;
+                page = TypingPage;
+                typingAttemptLanguage = language;
+                StartSession(answer);
+            }, StopSystemTypingCapture);
+        }
 
         private FrameworkElement BuildKeyProgress()
         {
@@ -68,6 +93,11 @@ namespace TouchTypingStudio
             group.HorizontalAlignment = HorizontalAlignment.Center;
             group.Margin = new Thickness(0, 0, 0, 20);
             root.Children.Add(group);
+            var layerSwitch = Stack(true);
+            var layerGroup = FilterPill(layerSwitch, "Карта статистики");
+            layerGroup.HorizontalAlignment = HorizontalAlignment.Center;
+            layerGroup.Margin = new Thickness(0, 0, 0, 16);
+            root.Children.Add(layerGroup);
 
             var content = Stack();
             var palette = new KeyAccuracyMap(library.D("typing").Items("accuracyBands"));
@@ -100,11 +130,72 @@ namespace TouchTypingStudio
                 legend.Children.Add(item);
             }
             content.Children.Add(legend);
+            var practice = Stack();
+            practice.Margin = new Thickness(0, 20, 0, 0);
+            var practiceHeading = ReferenceLabel("Работа над ошибками", 18, ReferenceText, true);
+            practiceHeading.TextAlignment = TextAlignment.Center;
+            practice.Children.Add(practiceHeading);
+            var selectionNote = ReferenceLabel("Выберите клавиши на клавиатуре", 13, ReferenceMuted, false);
+            selectionNote.TextAlignment = TextAlignment.Center;
+            selectionNote.Margin = new Thickness(0, 8, 0, 6);
+            practice.Children.Add(selectionNote);
+            var wordsOnly = new CheckBox { Content = "Только слова в нижнем регистре", IsChecked = true,
+                HorizontalAlignment = HorizontalAlignment.Center, Foreground = ReferenceText, Margin = new Thickness(0, 0, 0, 10) };
+            AutomationProperties.SetAutomationId(wordsOnly, "TypingProgressWordsOnly");
+            practice.Children.Add(wordsOnly);
+            var startReview = PauseAction("Начать тренировку", delegate { }, "TypingProgressStartReview", true);
+            startReview.ToolTip = null;
+            startReview.HorizontalAlignment = HorizontalAlignment.Center;
+            startReview.IsEnabled = false;
+            practice.Children.Add(startReview);
+            content.Children.Add(practice);
             root.Children.Add(ArcadeCardPanel(content, new Thickness(16)));
 
             var buttons = new Dictionary<string, Button>();
             var languages = new Dictionary<string, Button>();
+            var layers = new Dictionary<string, Button>();
+            var selections = new Dictionary<string, HashSet<string>>();
             string selectedKey = null;
+            Func<HashSet<string>> chosen = delegate
+            {
+                string map = progressLanguage + ":" + progressLayer;
+                HashSet<string> result;
+                if (!selections.TryGetValue(map, out result)) selections.Add(map, result = new HashSet<string>());
+                return result;
+            };
+            Func<string, string> target = delegate(string key)
+            {
+                if (key == "Space" && progressLayer == "base") return " ";
+                if (key.StartsWith("Num", StringComparison.Ordinal) ||
+                    new[] { "Up", "Down", "Left", "Right" }.Contains(key)) return "";
+                var cap = library.Items("keyboard").SelectMany(row => row.Items()).FirstOrDefault(item => item.S("key") == key);
+                if (cap == null) return "";
+                string label = cap.S((progressLanguage == "RU" ? "ru" : "en") + (progressLayer == "symbols" ? "Shift" : ""));
+                return label.Length == 1 ? label : "";
+            };
+            Action updateSelection = delegate
+            {
+                var selected = chosen();
+                bool invalid = wordsOnly.IsChecked == true && selected.Any(key => target(key).Length != 1 || !char.IsLetter(target(key)[0]));
+                startReview.IsEnabled = selected.Count > 0 && !invalid;
+                selectionNote.Text = invalid ? "Для режима слов выберите только буквы" : selected.Count == 0 ?
+                    "Выберите клавиши на клавиатуре" : "Выбрано клавиш: " + selected.Count;
+                foreach (var item in buttons)
+                {
+                    bool marked = selected.Contains(item.Key);
+                    item.Value.BorderThickness = marked ? new Thickness(2) : new Thickness(0);
+                    item.Value.BorderBrush = marked ? ReferenceText : Brushes.Transparent;
+                    AutomationProperties.SetItemStatus(item.Value, marked ? "Выбрана для тренировки" : "");
+                }
+            };
+            wordsOnly.Checked += delegate { updateSelection(); };
+            wordsOnly.Unchecked += delegate { updateSelection(); };
+            startReview.Click += delegate
+            {
+                if (!startReview.IsEnabled || active || typingSession.Starting || !EnsureMenuEngine()) return;
+                var keys = chosen().OrderBy(key => key, StringComparer.Ordinal).ToArray();
+                StartProgressReview(progressLanguage, progressLayer, keys, wordsOnly.IsChecked == true);
+            };
             Action layoutKeys = delegate
             {
                 if (board.ActualWidth <= 0 || board.ActualHeight <= 0) return;
@@ -116,15 +207,21 @@ namespace TouchTypingStudio
                     Button button;
                     if (!buttons.TryGetValue(key, out button))
                     {
-                        Action select = delegate {
+                        Action focus = delegate {
                             selectedKey = key;
                             details.Text = AutomationProperties.GetName(buttons[key]);
+                        };
+                        Action select = delegate {
+                            focus();
+                            if (target(key).Length == 0) return;
+                            if (!chosen().Remove(key)) chosen().Add(key);
+                            updateSelection();
                         };
                         button = ReferenceButton(select, 4);
                         button.Background = Brushes.Transparent;
                         button.BorderThickness = new Thickness(0);
                         button.Padding = new Thickness(0);
-                        button.GotKeyboardFocus += delegate { select(); };
+                        button.GotKeyboardFocus += delegate { focus(); };
                         AutomationProperties.SetAutomationId(button, "TypingProgressKey-" + key);
                         buttons.Add(key, button);
                         overlay.Children.Add(button);
@@ -135,6 +232,8 @@ namespace TouchTypingStudio
                     Canvas.SetTop(button, rect.Top);
                     string caption = key == "Space" ? "Пробел" : string.IsNullOrWhiteSpace(label) ? key : label.Replace("\n", " / ");
                     string description = KeyAccuracyMap.Describe(caption, sample);
+                    if (sample.N("legacyAttempts") > 0)
+                        description += " · до обновления " + sample.S("legacyCorrect") + " из " + sample.S("legacyAttempts");
                     AutomationProperties.SetName(button, description);
                     AutomationProperties.SetItemStatus(button, palette.Title(palette.Band(sample)));
                     button.ToolTip = description;
@@ -147,13 +246,15 @@ namespace TouchTypingStudio
                 details.Text = selectedKey != null && buttons.ContainsKey(selectedKey) ?
                     AutomationProperties.GetName(buttons[selectedKey]) : any ? "Выберите клавишу, чтобы увидеть точность." :
                     "Точность появится после первых нажатий в разделе «Печать».";
+                updateSelection();
             };
             Action<string> selectLanguage = delegate(string language)
             {
                 progressLanguage = language;
                 foreach (var choice in languages) SetTypingLanguageState(choice.Value, choice.Key == progressLanguage);
-                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language) : Data.Empty;
-                board.Update(library.Items("keyboard"), language, new Data[0], new string[0], "", true, false, false,
+                foreach (var choice in layers) SetTypingLanguageState(choice.Value, choice.Key == progressLayer);
+                board.Accuracy = EnsureMenuEngine() ? Request("typing-key-accuracy", "layout", language, "layer", progressLayer) : Data.Empty;
+                board.Update(library.Items("keyboard"), language, new Data[0], progressLayer == "symbols" ? new[] { "LShift" } : new string[0], "", true, false, false,
                     library.S("keyboardProfile"), library.S("fnMode"));
                 layoutKeys();
             };
@@ -165,6 +266,14 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(button, "TypingProgress-" + layout);
                 AutomationProperties.SetName(button, layout == "RU" ? "Русская раскладка" : "Английская раскладка");
                 switches.Children.Add(button);
+            }
+            foreach (var item in new[] { new[] { "base", "Основная" }, new[] { "symbols", "Символы и заглавные" } })
+            {
+                string layer = item[0];
+                var button = FilterPillButton(item[1], delegate { progressLayer = layer; selectLanguage(progressLanguage); }, 45);
+                AutomationProperties.SetAutomationId(button, "TypingProgressLayer-" + layer);
+                layers.Add(layer, button);
+                layerSwitch.Children.Add(button);
             }
             switches.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {

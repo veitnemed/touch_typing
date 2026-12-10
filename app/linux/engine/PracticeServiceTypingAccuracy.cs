@@ -10,7 +10,8 @@ internal sealed partial class PracticeService
     private TypingInputOutcome? RecordTypingInput(TypingInputOutcome? outcome)
     {
         if (outcome is { ScoreKey: { } key } result)
-            typingAccuracy.Record(TrainingProgress.Locale(key.Layout), key.PhysicalName, result.Kind != TypingInputKind.Miss);
+            typingAccuracy.Record(TrainingProgress.Locale(key.Layout), key.PhysicalName,
+                key.IsShifted ? "symbols" : "base", result.Kind != TypingInputKind.Miss);
         return outcome;
     }
 
@@ -26,9 +27,10 @@ internal sealed partial class PracticeService
         if (typingAccuracy.Error is { } error) Console.Error.WriteLine(error);
     }
 
-    private object ReadTypingKeyAccuracy(string language)
+    private object ReadTypingKeyAccuracy(string language, string layer)
     {
         if (language is not ("RU" or "EN")) throw new ArgumentException("Выберите раскладку RU или EN.");
-        return typingAccuracy.Read(language);
+        if (layer is not ("" or "base" or "symbols")) throw new ArgumentException("Выберите слой «Основа» или «Символы».");
+        return typingAccuracy.Read(language, layer);
     }
 }

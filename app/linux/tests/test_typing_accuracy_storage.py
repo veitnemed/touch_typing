@@ -84,7 +84,7 @@ class TypingAccuracyStorage(unittest.TestCase):
         self.wait_for_file(self.sidecar)
         data = json.loads(self.sidecar.read_text())
         self.assertEqual(data, {"version": 1, "keys": [
-            {"layout": "EN", "key": "A", "attempts": 1, "correct": 1},
+            {"layout": "EN", "key": "A", "attempts": 1, "correct": 1, "layer": "base"},
         ]})
 
     def test_legacy_migration_is_once_only_and_ignores_interrupted_write(self):
@@ -114,6 +114,20 @@ class TypingAccuracyStorage(unittest.TestCase):
         self.assertEqual(self.counts(engine, "RU"), {"A": {"correct": 1, "attempts": 1}})
         self.assertEqual(self.counts(self.open()), {"A": {"correct": 4, "attempts": 6}})
         self.assertEqual(corrupt, backup.read_bytes())
+
+    def test_existing_sidecar_counts_are_preserved_without_inventing_shift(self):
+        self.sidecar.write_text('{"version":1,"keys":[{"layout":"EN","key":"A","attempts":7,"correct":4}]}', encoding="utf-8")
+        engine = self.open()
+        library = engine.call("typing-save-set", title="Слои", content="A" * 400)
+        engine.call("typing-start", mode=library["typing"]["sets"][-1]["id"], seed=2, layout="EN")
+        engine.call("typing-key", text="A", layout="EN")
+        engine.call("typing-stop")
+        reader = self.open()
+        self.assertEqual(self.counts(reader), {"A": {"correct": 5, "attempts": 8}})
+        self.assertEqual(reader.call("typing-key-accuracy", layout="EN", layer="base"), {"A": {
+            "correct": 0, "attempts": 0, "legacyCorrect": 4, "legacyAttempts": 7,
+        }})
+        self.assertEqual(reader.call("typing-key-accuracy", layout="EN", layer="symbols")["A"]["attempts"], 1)
 
     def test_future_file_version_is_never_rewritten(self):
         future = b'{"version":2,"keys":[]}'

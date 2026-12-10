@@ -294,9 +294,12 @@ class CourseModes(unittest.TestCase):
                                     self.assertTrue(all(600 <= n <= 4000 for n in finite["cycleLengths"]))
                                 elif mode.startswith("lesson:stamina-"):
                                     self.assertTrue(all(1 <= n <= 4000 for n in finite["cycleLengths"]))
-                                elif mode in ("Project", "CodeAssist") or mode.startswith("project:"):
+                                elif mode in ("Project", "CodeAssist", "CodeMixed") or mode.startswith("project:"):
                                     self.assertTrue(all(350 <= n <= 900 for n in finite["cycleLengths"]))
-                                    self.assertTrue(finite["after"].endswith("\n"))
+                                    # Switching layouts limits the visible preview, so only
+                                    # single-layout code exposes the end of the program here.
+                                    if mode != "CodeMixed":
+                                        self.assertTrue(finite["after"].endswith("\n"))
                                 else:
                                     self.assertTrue(all(350 <= n <= 550 for n in finite["cycleLengths"]))
                                 for n in range(1, 21 if mode in modes else 3):

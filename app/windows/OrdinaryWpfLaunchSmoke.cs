@@ -752,6 +752,24 @@ internal static partial class LiveUiSmoke
         Check(Name("TypingProgressDetails") == englishKey.Current.Name, "keyboard selection reads the EN key details");
         Invoke("TypingProgress-RU");
         Check(Name(key) == russian, "switching languages preserves the Russian figures");
+        if (Visible("TypingProgressLayer-symbols"))
+        {
+            Invoke("TypingProgress-EN");
+            Check(Name("TypingProgressKey-1").StartsWith("1", StringComparison.Ordinal), "base map displays the number key");
+            Invoke("TypingProgressLayer-symbols");
+            Until(delegate { return Name("TypingProgressKey-1").StartsWith("!", StringComparison.Ordinal); },
+                "the Shift layer displays the shifted symbol on the same key");
+            Invoke("TypingProgressKey-1");
+            Check(!Find("TypingProgressStartReview").Current.IsEnabled, "word-only exercises reject symbol selections");
+            ((TogglePattern)Find("TypingProgressWordsOnly").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            Check(Find("TypingProgressStartReview").Current.IsEnabled, "symbol exercise can start from the map");
+            Invoke("TypingProgressStartReview");
+            Until(delegate { return Visible("TypingTape") && Name("TypingCount").StartsWith("0/"); },
+                "selected-symbol exercise opens as a new attempt");
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingProgressLayer-symbols"); }, "closing the selected-key exercise returns to Progress");
+            Invoke("TypingProgressLayer-base");
+        }
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "typing catalog restored after progress");
     }
@@ -785,6 +803,20 @@ internal static partial class LiveUiSmoke
                 Check(updates.Current.Name == "Обновления" && updates.Current.ItemStatus.Length > 0 &&
                     FindNavigationItem("ReferenceNav-components") == null, "refresh has an accessible status and dictionaries are in Settings");
                 Invoke("ReferenceNav-settings");
+                if (Visible("StudioInterfaceScale"))
+                {
+                    var zoom = Find("StudioInterfaceScale");
+                    double headerHeight = Find("ReferenceNavigation").Current.BoundingRectangle.Height;
+                    zoom.SetFocus();
+                    Key("Home");
+                    Key("Down");
+                    Until(delegate { return Find("ReferenceNavigation").Current.BoundingRectangle.Height < headerHeight * .8; },
+                        "60 percent scales the application header along with settings");
+                    Find("StudioInterfaceScale").SetFocus();
+                    Key("Home");
+                    Until(delegate { return Find("ReferenceNavigation").Current.BoundingRectangle.Height >= headerHeight * .96; },
+                        "automatic scaling restores the comfortable viewport");
+                }
                 Invoke("StudioDictionaries");
             }
             else Invoke("ReferenceNav-components");
@@ -1087,20 +1119,23 @@ internal static partial class LiveUiSmoke
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
             Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing challenge");
             bool timedPanel = Visible("TypingRecoveryTitle") && Name("TypingRecoveryTitle") == "Пауза после ошибки";
+            bool waitsForSymbol = timedPanel && !Visible("TypingRecoveryResume");
             if (timedPanel)
             {
                 string firstTick = Name("TypingRecoveryCountdown");
-                Check(firstTick.StartsWith("Осталось "), "the modal announces the remaining whole seconds");
+                int remaining;
+                Check(int.TryParse(firstTick, out remaining) && remaining > 0 || firstTick.StartsWith("Осталось "),
+                    "the modal announces the remaining whole seconds");
                 Key("Space");
                 Check(Visible("TypingRecoveryTitle") && Name("TypingCount") == count, "a Space during countdown is consumed");
                 Until(delegate { return Name("TypingRecoveryCountdown") != firstTick; }, "the visible countdown ticks in place");
             }
             if (hasTrainingHistory)
-                Check(Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
+                Check((waitsForSymbol || Name("TypingRecoveryCountdown").StartsWith("Осталось")) &&
                       fieldBeforeMistake.Equals(Find("TypingTape").Current.BoundingRectangle),
                     "the countdown announces its time without moving the ribbon");
             if (Visible("TypingRecoveryTitle"))
-                Check(!Find("TypingTape").Current.IsEnabled && !Find("TypingRecoveryResume").Current.IsEnabled,
+                Check(!Find("TypingTape").Current.IsEnabled && (waitsForSymbol || !Find("TypingRecoveryResume").Current.IsEnabled),
                     "the recovery panel gates input and the continue action during the countdown");
             var fieldBeforeSwitch = Find("TypingTape").Current.BoundingRectangle;
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
@@ -1110,7 +1145,13 @@ internal static partial class LiveUiSmoke
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
-            if (timedPanel)
+            if (waitsForSymbol)
+            {
+                Check(!WaitForTypingRecovery(false), "the countdown switches to the expected-symbol gate");
+                Key("Space");
+                Check(Name("TypingCount") == count && Visible("TypingRecoveryReady"), "an unrelated Space does not advance or restart the clock");
+            }
+            else if (timedPanel)
             {
                 Check(WaitForTypingRecovery(false) && Name("TypingRecoveryCountdown") == "Нажмите пробел, чтобы продолжить",
                     "the ready state stays on the same error modal");

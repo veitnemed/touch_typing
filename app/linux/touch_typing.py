@@ -30,11 +30,12 @@ from platform_linux import (
 )
 from lab_page import LabPage
 from practice_input import PracticeInput
-from practice_widgets import ControlPopover, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
+from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, scroll, text
 from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint
 from typing_session import TypedKey, TypingSession
+from ui_scale import PERCENTAGES, UiScale
 from visuals import (arcade_phase, ArcadeMeter, CatalogKeyTitle, CodePracticeView, PracticeLine,
                      arcade_icon, arcade_stage, series_chart, shortcut_cap)
 
@@ -108,21 +109,58 @@ def count_label(quantity, forms):
     return f"{quantity} {forms[index]}"
 
 
+class RecoveryRing(ReferenceCanvas):
+    def __init__(self):
+        self.fraction = 1.0
+        super().__init__(self.draw_ring, 92)
+
+    def draw_ring(self, _widget, cr, width, height):
+        size = min(width, height)
+        cr.translate(width / 2, height / 2)
+        cr.set_line_width(6)
+        cr.set_line_cap(1)
+        cr.set_source_rgba(.53, .43, .62, .28)
+        cr.arc(0, 0, size / 2 - 7, 0, math.tau)
+        cr.stroke()
+        if self.fraction > 0:
+            cr.set_source_rgb(.73, .55, .91)
+            cr.arc(0, 0, size / 2 - 7, -math.pi / 2, -math.pi / 2 + math.tau * self.fraction)
+            cr.stroke()
+
+    def update(self, fraction):
+        self.fraction = max(0.0, min(1.0, fraction))
+        self.cached_key = None
+        self.queue_draw()
+
+
 class TypingRecoveryView(Gtk.Box):
-    def __init__(self, resume):
+    def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.add_css_class("practice-pause-layer")
         self.set_hexpand(True)
         self.set_vexpand(True)
         self.set_focusable(True)
-        self.status = text("", "pause-notice", "pause-countdown")
+        self.status = text("", "pause-countdown-number")
         self.status.set_xalign(.5)
-        self.resume = button("Продолжить", resume, "reference-primary")
-        self.resume.set_sensitive(False)
-        self.panel = pause_panel(self.resume, "меню паузы", status=self.status,
-                                 heading="Пауза после ошибки", hint_text="Esc — меню паузы")
+        ring = Gtk.Overlay()
+        ring.set_halign(Gtk.Align.CENTER)
+        self.ring = RecoveryRing()
+        ring.set_child(self.ring)
+        ring.add_overlay(self.status)
+        self.status.set_valign(Gtk.Align.CENTER)
+        self.status.set_halign(Gtk.Align.CENTER)
+        self.panel = box(Gtk.Orientation.VERTICAL, 14, "practice-pause-panel", "recovery-panel")
+        self.panel.set_size_request(320, -1)
+        self.panel.set_halign(Gtk.Align.CENTER)
+        self.panel.set_valign(Gtk.Align.CENTER)
+        self.panel.set_vexpand(True)
+        title = text("Пауза после ошибки", "pause-title")
+        title.set_xalign(.5)
+        hint = text("Затем введите правильный символ", "pause-hint")
+        hint.set_xalign(.5)
+        add(self.panel, title, ring, hint)
         self.append(self.panel)
-        self.until = self.timer = 0
+        self.until = self.timer = self.duration = 0
         self.set_visible(False)
 
     def sync(self, snapshot):
@@ -131,12 +169,15 @@ class TypingRecoveryView(Gtk.Box):
                 GLib.source_remove(self.timer)
                 self.timer = 0
             self.set_visible(False)
-            self.resume.set_sensitive(False)
             return
         reported = GLib.get_monotonic_time() + snapshot["remainingMs"] * 1000
         # A later poll may reach the UI a few milliseconds slower than the
         # first one. Keep the display moving forward during this countdown.
-        self.until = min(self.until, reported) if self.get_visible() else reported
+        if self.get_visible():
+            self.until = min(self.until, reported)
+        else:
+            self.until = reported
+            self.duration = max(1, snapshot.get("durationMs", snapshot["remainingMs"]))
         self.set_visible(True)
         if self.refresh_countdown() and not self.timer:
             self.timer = GLib.timeout_add(100, self.tick)
@@ -144,17 +185,11 @@ class TypingRecoveryView(Gtk.Box):
     def refresh_countdown(self):
         remaining = max(0, (self.until - GLib.get_monotonic_time()) / 1000)
         seconds = math.ceil(remaining / 1000)
-        status = f"Осталось {seconds} с" if seconds else "Нажмите пробел, чтобы продолжить"
+        self.ring.update(remaining / self.duration)
+        status = str(seconds)
         if self.status.get_label() != status:
             self.status.set_label(status)
-            bind_name(self, f"Пауза после ошибки. {status}. Esc — меню паузы.")
-            if not seconds and hasattr(self, "announce"):
-                self.announce(status, Gtk.AccessibleAnnouncementPriority.MEDIUM)
-        ready = seconds == 0
-        if self.resume.get_sensitive() != ready:
-            self.resume.set_sensitive(ready)
-            if ready and self.has_focus():
-                self.resume.grab_focus()
+            bind_name(self, f"Пауза после ошибки. Осталось {seconds} с. Затем введите правильный символ.")
         return remaining > 0
 
     def tick(self):
@@ -577,7 +612,6 @@ class Studio(Gtk.Application):
         self.control_keycodes = set()
         self.practice_pause_armed = None
         self.typing_recovery_keys = set()
-        self.typing_recovery_armed = None
         self.pending_super = None
         self.layout_chord_source = None
         self.shortcut_layout_prefix = None
@@ -606,6 +640,7 @@ class Studio(Gtk.Application):
         self.typing_section = None
         self.course_language = None
         self.progress_language = None
+        self.progress_layer = "base"
         self.typing_exam_light = False
         self.theme_crossfade = None
         self.typing_origin = None
@@ -653,7 +688,7 @@ class Studio(Gtk.Application):
         self.window.set_default_size(*self.window_size)
         self.window.add_css_class("reference-window")
         self.window.add_css_class("arcade-window")
-        self.window.set_size_request(960, 600)
+        self.window.set_size_request(360, 260)
         self.build_header()
         dismiss_menu = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
         dismiss_menu.connect("pressed", self.dismiss_control_popup)
@@ -683,7 +718,14 @@ class Studio(Gtk.Application):
         add(main, self.banner, self.body)
         main.add_css_class("shell")
         self.theme_crossfade = ThemeCrossfade(main)
-        self.window.set_child(self.theme_crossfade)
+        self.ui_scale = UiScale(self.theme_crossfade, persistent=not bool(self.smoke))
+        self.window.set_child(self.ui_scale)
+        header = self.window.get_titlebar()
+        if header is not None:
+            self.window.set_titlebar(None)
+            scaled_header = self.ui_scale.mirror(header)
+            scaled_header.add_css_class("scaled-titlebar")
+            self.window.set_titlebar(scaled_header)
         self.navigate("shortcuts" if self.smoke else "home")
         if not self.smoke:
             self.window.maximize()
@@ -793,7 +835,7 @@ class Studio(Gtk.Application):
         self.window.set_titlebar(handle)
 
     def set_lesson_header(self, active=False):
-        self.window.set_size_request(*((606, 455) if active else (960, 600)))
+        self.window.set_size_request(360, 260)
         self.reference_title_handle.set_visible(not active)
 
     def update_can_navigate(self):
@@ -1212,6 +1254,13 @@ class Studio(Gtk.Application):
             self.page.append(hotkeys)
         effects = section("Оформление и эффекты", "moon", "settings-rose")
         options = box(gap=8)
+        scale_picker = bind_name(dropdown(["Автоматически" if value == 0 else f"{value}%" for value in PERCENTAGES]),
+                                 "Масштаб интерфейса")
+        self.scale_picker = scale_picker
+        scale_picker.set_selected(PERCENTAGES.index(self.ui_scale.percent))
+        scale_picker.connect("notify::selected", lambda picker, _: self.ui_scale.set_percent(
+            PERCENTAGES[picker.get_selected()]) if picker.get_selected() < len(PERCENTAGES) else None)
+        options.append(add(box(gap=4), text("Масштаб интерфейса", "journey-caption"), scale_picker))
         for label, key, fallback in (("Эффекты в занятиях", "typingVisualEffects", True),
                                      ("Анимация по краям", "typingSideAnimation", True),
                                      ("Краска", "typingPaint", False), ("Звук", "typingSounds", False)):
@@ -1666,12 +1715,12 @@ class Studio(Gtk.Application):
             return False
 
     def engine_options(self, operation, payload):
-        if operation in ("typing-start", "typing-review-start"):
+        if operation in ("typing-start", "typing-review-start", "typing-key-review-start"):
             payload["pauseOnError"] = True
-        if operation in ("inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start", "typing-review-start"):
+        if operation in ("inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start", "typing-review-start", "typing-key-review-start"):
             payload["physicalHands"] = True
         if operation in ("configure", "inspect", "shortcut-start", "shortcut-review-start", "lab-start", "typing-start",
-                         "typing-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
+                         "typing-review-start", "typing-key-review-start") or operation in ("lab-key", "typing-physical") and payload.get("key") == "RAlt":
             payload["rightAltMode"] = self.physical_keyboard.right_alt_mode()
         return payload
 
@@ -1785,7 +1834,7 @@ class Studio(Gtk.Application):
                                                          self.practice_restart, self.practice_finish,
                                                          footer=self.practice_side_animation))
             self.practice_pause_layer.set_visible(False)
-            self.typing_recovery_view = TypingRecoveryView(self.resume_typing_recovery) if page == "typing" else None
+            self.typing_recovery_view = TypingRecoveryView() if page == "typing" else None
             if self.typing_recovery_view is not None:
                 layout.add_overlay(self.typing_recovery_view)
             layout.add_overlay(self.practice_pause_layer)
@@ -2833,6 +2882,8 @@ class Studio(Gtk.Application):
         if self.workout == "typing" and self.typing_duration_layer.get_visible():
             return
         recovery = self.state.get("errorPause") if self.workout == "typing" and not paused else None
+        if recovery and recovery.get("awaitingCorrect"):
+            recovery = None
         view = self.typing_recovery_view
         was_recovering = view is not None and view.get_visible()
         was_paused = self.practice_pause_layer.get_visible()
@@ -2848,14 +2899,12 @@ class Studio(Gtk.Application):
         self.practice_pause_layer.set_visible(paused)
         if not paused:
             self.practice_pause_armed = None
-        if recovery is None:
-            self.typing_recovery_armed = None
         if paused and not was_paused:
             self.practice_resume.grab_focus()
         elif recovery and not was_recovering:
             self.typing_recovery_keys.update(self.physical_keyboard.down)
             self.pressed.clear()
-            (view.resume if view.resume.get_sensitive() else view).grab_focus()
+            view.grab_focus()
         elif was_recovering and not paused and self.workout == "typing":
             self.typing_hero.grab_focus()
 
@@ -3457,15 +3506,13 @@ class Studio(Gtk.Application):
         if self.workout == "typing":
             exam = self.state.get("isExam", False)
             code = self.state.get("code") or {}
-            if not self.paused and self.state.get("errorPause"):
+            if not self.paused and self.state.get("errorPause") and not self.state["errorPause"].get("awaitingCorrect"):
                 if key == "Esc" and bare:
                     self.typing_pause()
                     return True
                 elif key == "F10" and bare and not exam:
                     self.stop()
                     return True
-                if key == "Space" and bare and self.typing_recovery_view.until <= GLib.get_monotonic_time():
-                    self.typing_recovery_armed = keycode
                 self.typing_recovery_keys.add(keycode)
                 return True
             if self.state.get("requiresSystemCapture") and not self.paused and not self.system_typing_available():
@@ -3553,12 +3600,6 @@ class Studio(Gtk.Application):
         key = self.physical_keyboard.release(keyval, keycode)
         self.control_keycodes.discard(keycode)
         self.typing_recovery_keys.discard(keycode)
-        if self.typing_recovery_armed == keycode:
-            self.typing_recovery_armed = None
-            if not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
-                                Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK):
-                self.resume_typing_recovery()
-            return
         if self.preset_capture:
             held, keys, record, _ = self.preset_capture
             if keycode in held:
@@ -3647,7 +3688,7 @@ class Studio(Gtk.Application):
             self.lab.tick()
             return GLib.SOURCE_CONTINUE
         if self.mode in ("circle", "editor", "settings", "shortcut-presets", "shortcut-preset-editor"):
-            width = self.window.get_width()
+            width = self.body.get_width() or self.window.get_width()
             inset = max(0, (width - 1450) // 2)
             if self.mode == "editor" and hasattr(self, "editor_host"):
                 sidebar = self.editor_host.get_first_child()
@@ -3656,12 +3697,12 @@ class Studio(Gtk.Application):
             self.page.set_margin_start(inset)
             self.page.set_margin_end(inset)
         if self.mode == "home" and getattr(self, "reference_catalog", None):
-            if 0 < self.window.get_height() <= 800:
+            if 0 < (self.body.get_height() or self.window.get_height()) <= 800:
                 self.reference_catalog.add_css_class("compact-catalog")
             else:
                 self.reference_catalog.remove_css_class("compact-catalog")
         if self.mode == "progress":
-            self.typing_progress_view.guide.reflow(self.window.get_width())
+            self.typing_progress_view.guide.reflow(self.body.get_width() or self.window.get_width())
         if self.guide:
             if self.window.get_height() <= 665:
                 self.page.add_css_class("compact-height")
@@ -3890,6 +3931,13 @@ class Studio(Gtk.Application):
         self.typing_status_area = Gtk.Overlay(child=status_row)
         self.typing_status_area.set_size_request(-1, 76)
         self.typing_status_area.add_overlay(self.off_board_miss)
+        self.typing_recovery_prompt = text("Введите выделенный символ", "typing-recovery-prompt")
+        self.typing_recovery_prompt.set_halign(Gtk.Align.CENTER)
+        self.typing_recovery_prompt.set_valign(Gtk.Align.START)
+        self.typing_recovery_prompt.set_margin_top(27)
+        self.typing_recovery_prompt.set_can_target(False)
+        self.typing_recovery_prompt.set_visible(False)
+        self.typing_status_area.add_overlay(self.typing_recovery_prompt)
         self.typing_tape_frame = add(box(Gtk.Orientation.VERTICAL, 0, "tape-frame"), self.typing_text)
         self.typing_tape_frame.set_overflow(Gtk.Overflow.HIDDEN)
         self.typing_progress.set_visible(False)
@@ -3919,9 +3967,26 @@ class Studio(Gtk.Application):
         self.page.add_css_class("progress-page")
         switch, self.progress_language_buttons = self.make_typing_language_switch(
             "Раскладка статистики", self.select_progress_language)
-        self.typing_progress_view = TypingProgressView(self.library, self.window.get_width() or self.window_size[0])
-        add(self.page, catalog_heading("Прогресс", switch), self.typing_progress_view)
+        layers = row(0, "typing-languages", "progress-layers")
+        layers.set_halign(Gtk.Align.CENTER)
+        bind_name(layers, "Карта статистики")
+        self.progress_layer_buttons = {}
+        for layer, label in (("base", "Основная"), ("symbols", "Символы и заглавные")):
+            choice = Gtk.ToggleButton(label=label)
+            choice.add_css_class("typing-language-choice")
+            choice.connect("clicked", lambda _, current=layer: self.select_progress_layer(current))
+            if self.progress_layer_buttons:
+                choice.set_group(self.progress_layer_buttons["base"])
+            self.progress_layer_buttons[layer] = choice
+            layers.append(choice)
+        self.typing_progress_view = TypingProgressView(self.library, self.window.get_width() or self.window_size[0],
+                                                       self.start_key_review)
+        add(self.page, catalog_heading("Прогресс", switch), layers, self.typing_progress_view)
         self.select_progress_language(self.progress_language or self.course_language or self.layout)
+
+    def select_progress_layer(self, layer):
+        self.progress_layer = layer
+        self.select_progress_language(self.progress_language or "EN")
 
     def select_progress_language(self, language):
         self.progress_language = "RU" if language == "RU" else "EN"
@@ -3933,10 +3998,31 @@ class Studio(Gtk.Application):
             else:
                 choice.remove_css_class("selected")
             set_pressed(choice, selected)
-        stats = self.call("typing-key-accuracy", layout=self.progress_language) if self.ensure_menu_engine() else None
+        for key, choice in self.progress_layer_buttons.items():
+            selected = key == self.progress_layer
+            choice.set_active(selected)
+            if selected:
+                choice.add_css_class("selected")
+            else:
+                choice.remove_css_class("selected")
+            set_pressed(choice, selected)
+        stats = self.call("typing-key-accuracy", layout=self.progress_language, layer=self.progress_layer) if self.ensure_menu_engine() else None
         if stats is not None and not self.engine.storage_error:
             self.message()
-        self.typing_progress_view.paint(self.progress_language, stats)
+        self.typing_progress_view.paint(self.progress_language, stats, self.progress_layer)
+
+    def start_key_review(self, language, layer, keys, words_only):
+        if self.workout or self.typing_session.phase or not keys or not self.ensure_menu_engine():
+            return
+        self.release_system_typing_capture()
+        def started(state):
+            self.typing_review_source = state.get("attemptId", "")
+            self.key_review_options = dict(language=language, layer=layer, keys=keys, words_only=words_only)
+            self.typing_origin = ("progress", "", 0)
+            self.navigate("typing")
+            self.accept_typing_run(state)
+        self.open_typing_session("typing-key-review-start", started, layout=language, layer=layer,
+                                 keys=keys, wordsOnly=words_only, systemCapture=False)
 
     def make_typing_language_switch(self, name, select=None):
         select = select or self.select_typing_language
@@ -4339,6 +4425,9 @@ class Studio(Gtk.Application):
             return
         origin = self.typing_origin
         self.typing_origin = None
+        if origin and origin[0] == "progress":
+            self.navigate("progress")
+            return
         if origin and origin[0] in ("editor", "editor-true-type"):
             self.navigate("editor", editor_section="text")
             selected = next((i for i, item in enumerate(self.text_sets) if item and item["id"] == origin[1]), None)
@@ -4709,6 +4798,7 @@ class Studio(Gtk.Application):
         self.typing_progress.set_visible(finite or timed)
         done = state["progressDone"]
         now = GLib.get_monotonic_time()
+        self.typing_recovery_prompt.set_visible(not self.paused and bool((state.get("errorPause") or {}).get("awaitingCorrect")))
         if (self.paused or state.get("errorPause") or not self.library.get("showMistakeKey", True)
                 or not self.library["showKeys"] or exam):
             self.typing_miss_key = None
@@ -4880,11 +4970,6 @@ class Studio(Gtk.Application):
     def toggle_typing_pause(self):
         self.typing_resume() if self.paused else self.typing_pause()
 
-    def resume_typing_recovery(self):
-        if self.workout != "typing" or self.paused or self.typing_session.phase or not self.state.get("errorPause"):
-            return
-        self.typing_session.resume("typing-recovery-resume", self.receive_typing_state, layout=self.layout)
-
     def typing_pause(self):
         if self.workout != "typing" or self.typing_session.phase in ("starting", "closing"):
             return
@@ -4908,7 +4993,7 @@ class Studio(Gtk.Application):
             self.receive_typing_state(state)
             if not self.window.is_active():
                 self.typing_pause()
-            elif not state.get("errorPause") and self.workout == "typing":
+            elif self.workout == "typing" and (not state.get("errorPause") or state["errorPause"].get("awaitingCorrect")):
                 self.typing_hero.grab_focus()
 
         def resume():
@@ -5454,7 +5539,8 @@ class Studio(Gtk.Application):
             self.correction_button.set_tooltip_text("Три этапа по сочетаниям с промахами в этой тренировке")
             panel.append(self.correction_button)
         staged_exam = kind == "typing" and (self.result_typing_mode or "").startswith("exam:")
-        destination = ("К экзаменам" if staged_exam else "К урокам" if review
+        destination = ("К экзаменам" if staged_exam else "К прогрессу" if self.typing_origin and self.typing_origin[0] == "progress"
+                       else "К урокам" if review
                        else "К наборам" if kind == "shortcuts" and self.shortcut_preset else "Завершить")
         finish_primary = kind == "typing" and not exam_state.get("examFailed")
         finish = button(destination,
@@ -5489,6 +5575,11 @@ class Studio(Gtk.Application):
             self.begin_shortcut_run(**options)
             return
         if kind == "typing":
+            if self.typing_origin and self.typing_origin[0] == "progress" and getattr(self, "key_review_options", None):
+                options = self.key_review_options
+                self.navigate("progress")
+                self.start_key_review(**options)
+                return
             options = self.typing_start_options
             self.navigate("typing")
             self.start_typing(replay=options)

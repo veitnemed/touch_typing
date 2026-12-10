@@ -63,6 +63,7 @@ namespace TouchTypingStudio
         public readonly Key Modifier;
         public readonly Layout Layout;
         public readonly string PhysicalName;
+        public bool IsShifted { get { return Modifier == Key.LeftShift || Modifier == Key.RightShift; } }
         public KeyHint(Cap cap, Key modifier, Layout layout, string physicalName = null)
         {
             Cap = cap; Modifier = modifier; Layout = layout;

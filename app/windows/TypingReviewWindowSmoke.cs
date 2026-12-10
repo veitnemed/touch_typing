@@ -227,7 +227,8 @@ internal static partial class LiveUiSmoke
                     Until(delegate { return Visible("TypingRecoveryCountdown"); }, "the wrong key reaches the corrective countdown");
                     if (Visible("TypingRecoveryTitle"))
                     {
-                        Check(!Find("TypingTape").Current.IsEnabled && !Find("TypingRecoveryResume").Current.IsEnabled &&
+                        Check(!Find("TypingTape").Current.IsEnabled &&
+                            (!Visible("TypingRecoveryResume") || !Find("TypingRecoveryResume").Current.IsEnabled) &&
                             Name("TypingCount") == checkpoint + "/" + modernTotal,
                             "the modal countdown blocks correction and preserves its current position");
                         CaptureReferenceFrame("review-wpf-recovery-dialog");

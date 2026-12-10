@@ -3,7 +3,7 @@
 from gi.repository import Gdk, Gtk, Pango
 
 from platform_linux import key_label
-from studio_widgets import add, bind_name, box, row, text
+from studio_widgets import add, bind_name, box, button, row, text
 from visuals import HandView
 
 
@@ -252,7 +252,7 @@ class LessonGuide(Gtk.Box):
 
 
 class TypingProgressView(Gtk.Box):
-    def __init__(self, profile, width):
+    def __init__(self, profile, width, start_review=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.add_css_class("progress-card")
         self.set_halign(Gtk.Align.CENTER)
@@ -272,6 +272,9 @@ class TypingProgressView(Gtk.Box):
         self.details.set_justify(Gtk.Justification.CENTER)
         self.accuracy = {}
         self.selected = None
+        self.layout, self.layer = "EN", "base"
+        self.selected_keys = {}
+        self.start_review = start_review
         for key, (cell, _) in self.keys.items():
             clicked = Gtk.GestureClick(button=1)
             clicked.connect("pressed", self.key_clicked, key)
@@ -285,7 +288,50 @@ class TypingProgressView(Gtk.Box):
             marker = box(Gtk.Orientation.VERTICAL, 0, "progress-swatch", "accuracy-" + band["id"])
             marker.set_valign(Gtk.Align.CENTER)
             legend.append(add(row(6), marker, text(band["title"])))
-        add(self, self.guide, self.details, legend)
+        practice = box(Gtk.Orientation.VERTICAL, 8, "progress-practice")
+        heading = text("Работа над ошибками", "progress-practice-heading")
+        heading.set_xalign(.5)
+        self.selection_note = text("Выберите клавиши на клавиатуре", "progress-selection-note", wrap=True)
+        self.selection_note.set_xalign(.5)
+        self.words_only = Gtk.CheckButton(label="Только слова в нижнем регистре")
+        self.words_only.set_halign(Gtk.Align.CENTER)
+        self.words_only.set_active(True)
+        self.words_only.connect("toggled", lambda *_: self.update_selection())
+        self.start_button = button("Начать тренировку", self.begin_review, "reference-primary")
+        self.start_button.set_halign(Gtk.Align.CENTER)
+        self.start_button.set_sensitive(False)
+        add(practice, heading, self.selection_note, self.words_only, self.start_button)
+        add(self, self.guide, self.details, legend, practice)
+
+    def chosen(self):
+        return self.selected_keys.setdefault((self.layout, self.layer), set())
+
+    def target(self, key):
+        if key == "Space" and self.layer == "base":
+            return " "
+        if key not in self.keys or key.startswith("Num") or key in ("Up", "Down", "Left", "Right"):
+            return ""
+        cap = self.keys[key][1]
+        field = self.layout.lower() + ("Shift" if self.layer == "symbols" else "")
+        value = cap.get(field, "")
+        return value if len(value) == 1 else ""
+
+    def update_selection(self):
+        selected = self.chosen()
+        invalid_words = self.words_only.get_active() and any(not self.target(key).isalpha() for key in selected)
+        self.start_button.set_sensitive(bool(self.start_review and selected and not invalid_words))
+        note = ("Для режима слов выберите только буквы" if invalid_words else
+                f"Выбрано клавиш: {len(selected)}" if selected else "Выберите клавиши на клавиатуре")
+        self.selection_note.set_label(note)
+        for key, (cell, _) in self.keys.items():
+            if key in selected:
+                cell.add_css_class("progress-key-chosen")
+            else:
+                cell.remove_css_class("progress-key-chosen")
+
+    def begin_review(self):
+        if self.start_review and self.start_button.get_sensitive():
+            self.start_review(self.layout, self.layer, sorted(self.chosen()), self.words_only.get_active())
 
     def band(self, percent):
         value = -1 if percent is None else percent
@@ -299,10 +345,21 @@ class TypingProgressView(Gtk.Box):
     def key_clicked(self, _gesture, _count, _x, _y, key):
         self.guide.board.grab_focus()
         self.select_key(key)
+        self.toggle_key(key)
+
+    def toggle_key(self, key):
+        if not self.target(key):
+            return
+        selected = self.chosen()
+        selected.remove(key) if key in selected else selected.add(key)
+        self.update_selection()
 
     def browse_keys(self, _controller, keyval, _keycode, modifiers):
         if modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK):
             return False
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space) and self.selected:
+            self.toggle_key(self.selected)
+            return True
         if keyval not in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Home, Gdk.KEY_End):
             return False
         names = [name for name, (cell, _) in self.keys.items() if cell.get_mapped()]
@@ -336,9 +393,10 @@ class TypingProgressView(Gtk.Box):
                                    "Точность появится после первых нажатий в разделе «Печать».")
         bind_name(self.guide.board, "Клавиатура · " + self.details.get_label())
 
-    def paint(self, layout, accuracy):
+    def paint(self, layout, accuracy, layer="base"):
+        self.layout, self.layer = layout, layer
         self.accuracy = accuracy
-        self.guide.paint(self.profile, layout)
+        self.guide.paint(self.profile, layout, held=("LShift",) if layer == "symbols" else ())
         for key, (cell, _) in self.keys.items():
             sample = accuracy.get(key, {}) if accuracy is not None else {}
             percent = self.percentage(sample)
@@ -349,6 +407,9 @@ class TypingProgressView(Gtk.Box):
                       f"{percent}% · {sample['correct']} из {sample['attempts']} верно")
             caption = " ".join(cell.get_label().splitlines())
             label = f"{caption} · {detail}"
+            if sample.get("legacyAttempts"):
+                label += f" · до обновления {sample['legacyCorrect']} из {sample['legacyAttempts']}"
             cell.set_tooltip_text(label)
             bind_name(cell, label)
+        self.update_selection()
         self.select_key(self.selected)

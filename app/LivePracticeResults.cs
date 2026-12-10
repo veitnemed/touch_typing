@@ -247,7 +247,7 @@ namespace TouchTypingStudio
             bool catalogExam = exam && score.S("mode").StartsWith("exam:", StringComparison.Ordinal);
             bool retryExam = catalogExam && !examState.B("examPassed");
             var choose = ReferenceResultAction(catalogExam ? "К экзаменам" : practiceCatalog == HotkeysPage ? "К сочетаниям" :
-                practiceCatalog == EditorPage ? "В редактор" : "К урокам",
+                practiceCatalog == EditorPage ? "В редактор" : practiceCatalog == ProgressPage ? "К прогрессу" : "К урокам",
                 ReturnToPracticeCatalog, prefix + "Choose", retryExam ? 0 : 2, true);
             actions.Children.Add(choose);
             Button repeat = null;

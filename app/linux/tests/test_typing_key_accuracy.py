@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from platform_linux import Engine
+from platform_linux import Engine, EngineError
 
 
 class TypingKeyAccuracy(unittest.TestCase):
@@ -27,8 +27,8 @@ class TypingKeyAccuracy(unittest.TestCase):
     def key(self, text, layout="EN", engine=None, **key_info):
         return (engine or self.engine).call("typing-key", text=text, layout=layout, **key_info)
 
-    def accuracy(self, layout="EN", engine=None):
-        return (engine or self.engine).call("typing-key-accuracy", layout=layout)
+    def accuracy(self, layout="EN", engine=None, **options):
+        return (engine or self.engine).call("typing-key-accuracy", layout=layout, **options)
 
     def test_same_cap_separate_layouts_and_case_with_incomplete_attempt(self):
         self.assertEqual(self.accuracy(), {})
@@ -51,6 +51,73 @@ class TypingKeyAccuracy(unittest.TestCase):
         self.assertEqual(self.accuracy("RU", engine=fresh), {
             "A": {"correct": 2, "attempts": 3}, "Space": {"correct": 1, "attempts": 1},
         })
+        for layout in ("EN", "RU"):
+            self.assertEqual(self.accuracy(layout, fresh, layer="base")["A"]["attempts"], 2)
+            self.assertEqual(self.accuracy(layout, fresh, layer="symbols")["A"], {
+                "correct": 1, "attempts": 1, "legacyCorrect": 0, "legacyAttempts": 0,
+            })
+        self.assertNotIn("Space", self.accuracy("RU", fresh, layer="symbols"))
+
+    def test_digits_and_shifted_symbols_use_distinct_maps(self):
+        self.custom("1!2@ " * 80)
+        self.key("1")
+        self.key("2")  # The missed key is !, even though 2 was pressed.
+        self.key("!")
+        self.key("2")
+        self.key("@")
+        self.assertEqual(self.accuracy(layer="base")["1"]["attempts"], 1)
+        self.assertEqual(self.accuracy(layer="symbols")["1"], {
+            "correct": 1, "attempts": 2, "legacyCorrect": 0, "legacyAttempts": 0,
+        })
+        self.assertEqual(self.accuracy(layer="symbols")["2"]["attempts"], 1)
+        self.assertEqual(self.accuracy("RU", layer="symbols"), {})
+        with self.assertRaises(EngineError):
+            self.accuracy(layer="bogus")
+
+    def selected(self, keys, **options):
+        return self.engine.call("typing-key-review-start", keys=keys, **{
+            "layout": "EN", "layer": "base", "wordsOnly": False, **options,
+        })
+
+    def finish_selection(self, state):
+        passage = []
+        while not state["finished"]:
+            char = state["after"][0]
+            next_state = self.key(char, state["wantedLayout"])
+            self.assertEqual(next_state["progressDone"], state["progressDone"] + 1)
+            passage.append(char)
+            state = next_state
+        return "".join(passage), self.engine.call("typing-result")["state"]
+
+    def test_custom_revision_restarts_and_saves_exactly_once(self):
+        state = self.selected(["A", "O", "A"], layout="RU", layer="symbols", wordsOnly=True)
+        source_id = state["attemptId"]
+        self.assertEqual((state["reviewStage"], state["wantedLayout"], state["progressDone"]), (1, "RU", 0))
+        state = self.key(state["after"][0], "RU")
+        self.assertEqual(state["progressDone"], 1)
+        self.engine.call("typing-suspend")
+        state = self.engine.call("typing-review-start", sourceId=source_id, layout="RU")
+        self.assertEqual((state["attemptId"], state["progressDone"]), (source_id, 0))
+        passage, result = self.finish_selection(state)
+        self.assertTrue(all(c in "абвгдеёжзийклмнопрстуфхцчшщъыьэюя " for c in passage))
+        self.assertGreaterEqual(passage.count("ф"), 4)
+        self.assertGreaterEqual(passage.count("щ"), 4)
+        self.assertTrue(result["nextReviewId"])
+        self.assertEqual(self.engine.call("typing-result")["state"]["attemptId"], result["attemptId"])
+        scores = self.engine.call("library")["typingHistory"]
+        self.assertEqual(sum(row["sourceId"] == "review/" + source_id for row in scores), 1)
+
+    def test_custom_target_layers_and_invalid_selection_keep_the_live_attempt(self):
+        state = self.selected(["1", "3", "A"], layout="RU", layer="symbols")
+        for keys, options in [([], {}), (["A", 1], {}), (["LCtrl"], {}), (["NumPad1"], {}),
+                              (["1"], {"wordsOnly": True}), (["A"], {"layout": "DE"}),
+                              (["A"], {"layer": "bad"}), (["A"] * 65, {})]:
+            with self.subTest(keys=keys, options=options), self.assertRaises(EngineError):
+                self.selected(keys, **options)
+        self.assertEqual(self.engine.call("typing-state")["attemptId"], state["attemptId"])
+        passage, _ = self.finish_selection(state)
+        self.assertTrue({"!", "№", "Ф"}.issubset(passage))
+        self.assertFalse(any(c in passage for c in "13"))
 
     def test_true_type_and_backspace_do_not_move_counts_to_wrong_key(self):
         self.custom("abc " * 100, trueType=True)

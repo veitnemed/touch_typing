@@ -98,6 +98,15 @@ namespace TouchTypingStudio
             panel.Children.Add(TerminalHeading("Настройки"));
             var fields = Stack();
             fields.Children.Add(ArcadeCardHeader("Клавиатура", "keyboard-aid", ReferenceAccent));
+            var zoom = LiveSelect("Масштаб интерфейса", "StudioInterfaceScale",
+                InterfaceScale.Percentages.Select(value => value == 0 ? "Автоматически" : value + "%").ToArray(),
+                Array.IndexOf(InterfaceScale.Percentages, uiScale.Percent));
+            ConfigureField(fields, "Масштаб интерфейса", zoom);
+            zoom.SelectionChanged += delegate
+            {
+                if (zoom.SelectedIndex >= 0 && zoom.SelectedIndex < InterfaceScale.Percentages.Length)
+                    uiScale.SetPercent(InterfaceScale.Percentages[zoom.SelectedIndex]);
+            };
             var keyboardProfile = LiveSelect("Модель экранной клавиатуры", "LiveHardwareKeyboard", new[] { "HUAWEI MateBook D 16", "Стандартная" },
                 library.S("keyboardProfile") == "standard" ? 1 : 0);
             var fn = LiveSelect("Режим Fn", "LiveHardwareFn", new[] { "Мультимедиа без Fn", "F1–F12 без Fn" },

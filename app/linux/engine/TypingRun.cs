@@ -35,10 +35,6 @@ internal sealed partial class TypingRun
         if (IsRunning && !waitingForInput) Attempt.Start();
     }
 
-    internal void ResumeAfterError()
-    {
-        if (!saved && !paused && !Finished && errorPause?.Ready == true) ClearErrorPause();
-    }
     internal bool IsExam => exam != null || examBudget != null;
     internal bool TimedExam => exam?.Timed == true;
     private readonly bool curriculumLesson;
@@ -239,8 +235,7 @@ internal sealed partial class TypingRun
             case "WordsEN":
                 bool russian = mode == "WordsRU";
                 title = russian ? "Русские слова" : "Английские слова";
-                var words = PracticeCorpus.Words(russian, level);
-                material = [r => string.Join(" ", words.OrderBy(_ => r.Next()).Take(8 + level * 2))];
+                material = [r => TypingWordBank.Practice(r, russian, level)];
                 break;
             case "Project":
             case CodeAssist.Mode:
@@ -363,7 +358,7 @@ internal sealed partial class TypingRun
         var (text, layout, physicalKey) = input;
         var skipped = new TypingInputOutcome(TypingInputKind.Skip, physicalKey);
         double receivedAt = TimedExam ? Attempt.Seconds : 0;
-        if (saved || paused || errorPause?.Pending == true || HasFinished(receivedAt) || text.Length != 1) return skipped;
+        if (saved || paused || errorPause?.CountingDown == true || HasFinished(receivedAt) || text.Length != 1) return skipped;
         var character = text[0];
         if (character == CodeText.Erase || char.IsControl(character) && character is not ('\b' or '\n' or '\t')) return skipped;
         if (codeAssist != null && character == '\b')
@@ -384,7 +379,9 @@ internal sealed partial class TypingRun
             if (character == '\b') { LastCorrect = true; return skipped; }
         }
         bool switchRequired = NeedsLayoutSwitch(layout, character);
-        bool matches = (waitingForInput || IsExam && examMistakeAtCurrent) && Attempt.Accepts(character);
+        bool recovering = errorPause?.Pending == true;
+        bool matches = (recovering || waitingForInput || IsExam && examMistakeAtCurrent) && Attempt.Accepts(character);
+        if (recovering && (!matches || switchRequired)) return skipped;
         if (IsExam && waitingForInput && (!matches || switchRequired)) return skipped;
         if (IsExam && examMistakeAtCurrent && !matches)
         {
@@ -393,7 +390,7 @@ internal sealed partial class TypingRun
             if (examBudget?.Reject() == true && examBudget.Failed) Attempt.Pause();
             return skipped;
         }
-        if (character == '\t' && CompleteCode(input) is { } completion) return completion;
+        if (!recovering && character == '\t' && CompleteCode(input) is { } completion) return completion;
         // A composed glyph can match the target even on the other layout.
         // Require a native switch for this exercise. Spaces work on either layout.
         if (character == Attempt.Expected && switchRequired)
@@ -401,6 +398,7 @@ internal sealed partial class TypingRun
             LastCorrect = false;
             return skipped;
         }
+        if (recovering) ClearErrorPause();
         if (waitingForInput && matches)
         {
             waitingForInput = false;
@@ -528,7 +526,7 @@ internal sealed partial class TypingRun
     internal TypingInputOutcome CodeEdit(string key, string layout)
     {
         var skipped = new TypingInputOutcome(TypingInputKind.Skip, TypingInput.NormalizeKey(key));
-        if (codeAssist == null || saved || paused || errorPause?.Pending == true || Finished) return skipped;
+        if (codeAssist == null || saved || paused || errorPause?.CountingDown == true || Finished) return skipped;
         var attempt = Attempt;
         int column = attempt.Position - CodeAssist.LineStart(attempt.Target, attempt.Position);
         bool right = key == "Right" && codeAssist.Dedent == 0 && codeAssist.CanSkip(column);
@@ -547,6 +545,7 @@ internal sealed partial class TypingRun
             return skipped;
         }
         if (key == "Tab") return Enter(new TypingInput("\t", layout, key));
+        if (errorPause?.Pending == true && !right) return skipped;
         bool dedent = key is "Backspace" or "Dedent";
         if (dedent && codeAssist.RemoveIndent())
         {
@@ -555,6 +554,7 @@ internal sealed partial class TypingRun
         }
         if (right)
         {
+            if (errorPause?.Ready == true) ClearErrorPause();
             var expected = TypingKeyboard.Hint(attempt.Expected, RequestedKeyLayout(attempt.Expected, layout));
             AcceptAutomatic(1);
             return new TypingInputOutcome(TypingInputKind.AutoInsert, key, expected?.PhysicalName, 1);

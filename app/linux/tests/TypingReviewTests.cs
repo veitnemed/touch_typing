@@ -119,6 +119,26 @@ internal static class TypingReviewTests
         var emptyDictionary = TypingReviewPlan.Build("dictionary-removed", [new("text", "щ", "RU", 2)],
             extraWords: new Dictionary<string, string[]> { ["RU"] = [] });
         Check(TypingReviewPlan.Save(normalDictionary) == TypingReviewPlan.Save(emptyDictionary), "no local dictionary is required");
+        foreach (var (language, targets) in new[]
+        {
+            ("RU", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя1234567890-=\\. "),
+            ("EN", "ABCDEFGHIJKLMNOPQRSTUVWXYZ~!@#$%^&*()_+{}|:\"<>?"),
+        })
+        {
+            for (int variant = 0; variant < TypingReviewPlan.VariantCount; variant++)
+            {
+                var hits = targets.Select(c => new ReviewMiss("text", c.ToString(), language, 1));
+                var selection = TypingReviewPlan.Build("all selected " + language, hits, variant, selectedKeys: true);
+                Check(selection.Valid() && targets.All(c => selection.Units.Any(unit => unit.Value == c.ToString())),
+                    "every selected key survives the shortest and longest coverage budgets");
+            }
+        }
+        var fallback = TypingReviewWords.Pseudo("EN", "qz", repeated: true);
+        Check(fallback.Distinct().Count() >= 20 && fallback.All(word => word.Contains("qz") && word.Count(c => c == 'q') == 2 &&
+            word.All(char.IsLower) && word.Any(c => "aeiou".Contains(c))), "rare repeated finger transitions use varied syllabic stems");
+        var rareTransition = TypingReviewPlan.Build("rare-pair", [], timing: [new("pair", "qz", "EN", 900, 12, 0)]);
+        Check(TextGroups(rareTransition).Where(word => word.Contains("qz")).Distinct().Count() >= 6,
+            "a rare pair is rehearsed as an adjacent transition in whole pseudowords");
         var vocabulary = new TypingReviewWords(null);
         foreach (var (layout, alphabet) in new[] { ("EN", "abcdefghijklmnopqrstuvwxyz"), ("RU", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя") })
             foreach (char key in alphabet + alphabet.ToUpperInvariant())

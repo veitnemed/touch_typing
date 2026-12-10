@@ -112,6 +112,59 @@ class TypingVariety(unittest.TestCase):
             self.assertEqual(len(set(texts)), 10, mode)
             self.assertEqual(state["errors"], 0)
 
+    def test_word_lesson_rounds_cover_the_alphabet_without_repeating_words(self):
+        alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": "abcdefghijklmnopqrstuvwxyz"}
+        for layout, start in (("RU", 21), ("EN", 49)):
+            for offset in range(4):
+                mode = f"lesson:stamina-{layout.lower()}-{start + offset}"
+                with self.subTest(mode=mode):
+                    rounds = self.draw(mode, layout=layout)
+                    for target in rounds:
+                        original = target.split()
+                        if offset == 3:
+                            self.assertTrue(all(word[0].isupper() and word[1:].islower() for word in original))
+                        else:
+                            self.assertTrue(all(word.islower() for word in original))
+                        words = [word.lower() for word in original]
+                        self.assertEqual(len(words), len(set(words)))
+                        self.assertLessEqual(set(alphabets[layout]), set("".join(words)))
+                    self.assertGreaterEqual(len(set(" ".join(rounds).lower().split())), 100)
+
+    def test_practice_and_short_exam_words_cover_each_layout_with_large_banks(self):
+        alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": "abcdefghijklmnopqrstuvwxyz"}
+        lengths = ((2, 5), (3, 10), (6, 24))
+        for layout, alphabet in alphabets.items():
+            modes = [(f"Words{layout}", level, bounds) for level, bounds in enumerate(lengths)]
+            modes.append((f"exam:{layout.lower()}-letters", 0, (2, 5)))
+            for mode, level, (minimum, maximum) in modes:
+                with self.subTest(mode=mode, level=level):
+                    all_words = set()
+                    for target in self.draw(mode, level, layout=layout):
+                        words = target.split()
+                        self.assertEqual(len(words), len(set(words)))
+                        self.assertEqual(set(alphabet), set("".join(words)))
+                        self.assertTrue(all(minimum <= len(word) <= maximum for word in words))
+                        all_words.update(words)
+                    self.assertGreaterEqual(len(all_words), 130)
+
+    def test_words_and_numbers_deal_new_labels_in_both_layouts(self):
+        used = {"RU": set(), "EN": set()}
+        for seed in range(10, 20):
+            state = self.engine.call("typing-start", mode="WordsDigits", level=0, seed=seed, layout="RU")
+            typed = []
+            for _ in range(state["progressTotal"]):
+                char = state["after"][0]
+                typed.append(char)
+                state = self.engine.call("typing-key", text=char, layout=state["wantedLayout"])
+            self.assertTrue(state["finished"])
+            self.assertEqual(state["errors"], 0)
+            labels = re.findall(r"\b([а-яёa-z]+) \d+", "".join(typed))
+            self.assertGreaterEqual(len(labels), 25)
+            self.assertEqual(len(labels), len(set(labels)))
+            for label in labels:
+                used["EN" if label.isascii() else "RU"].add(label)
+        self.assertTrue(all(len(labels) >= 60 for labels in used.values()), used)
+
     def test_supplied_sources_and_numbered_rounds_remain_reproducible(self):
         custom = "Встреча в 08:15 on Friday."
         study = self.engine.call("typing-save-set", title="Личная строка", content=custom)["typing"]["sets"][-1]["id"]
