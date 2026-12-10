@@ -119,9 +119,6 @@ class RecoveryRing(ReferenceCanvas):
         cr.translate(width / 2, height / 2)
         cr.set_line_width(6)
         cr.set_line_cap(1)
-        cr.set_source_rgba(.53, .43, .62, .28)
-        cr.arc(0, 0, size / 2 - 7, 0, math.tau)
-        cr.stroke()
         if self.fraction > 0:
             cr.set_source_rgb(.73, .55, .91)
             cr.arc(0, 0, size / 2 - 7, -math.pi / 2, -math.pi / 2 + math.tau * self.fraction)
@@ -747,11 +744,16 @@ class Studio(Gtk.Application):
         handle.set_child(bar)
         brand = Gtk.MenuButton()
         brand.add_css_class("reference-brand")
-        brand.set_child(add(row(3), text("› NABIRASHKA_", "reference-wordmark"), text("▾")))
+        brand.set_child(add(row(5), text("›", "reference-prompt"),
+                            text("NABIRASHKA_", "reference-wordmark"), text("▾", "reference-disclosure")))
         bind_name(brand, "Nabirashka · Разделы")
         brand.set_tooltip_text("Открыть разделы Nabirashka")
         brand.set_valign(Gtk.Align.CENTER)
         bar.append(brand)
+        version = self.header_version = text("v" + app_update.package_version(), "reference-version")
+        version.set_valign(Gtk.Align.CENTER)
+        bind_name(version, "Версия " + app_update.package_version())
+        bar.append(version)
         self.navigation_menu = brand
         popup = ControlPopover(self)
         popup.add_css_class("studio-utility-popover")
@@ -1209,12 +1211,14 @@ class Studio(Gtk.Application):
         hardware = section("Клавиатура", "count", "settings-purple")
         hardware_pickers = {}
         for key, label, labels, values in (
-                ("keyboardProfile", "Модель экранной клавиатуры", ("HUAWEI MateBook D 16", "Стандартная"), ("matebook-d16", "standard")),
+                ("keyboardProfile", "Модель экранной клавиатуры", tuple(item["title"] for item in self.library["keyboardProfiles"]), tuple(item["id"] for item in self.library["keyboardProfiles"])),
                 ("fnMode", "Верхний ряд F1–F12", ("Мультимедиа без Fn", "F1–F12 без Fn"), ("hotkeys", "functions")),
                 ("monochromeKeyboard", "Цвет клавиатуры", ("Цветные зоны", "Только нужные клавиши"), (False, True))):
             picker = bind_name(dropdown(labels), label)
+            if key == "keyboardProfile":
+                self.keyboard_profile_picker = picker
             hardware_pickers[key] = picker
-            picker.set_selected(int(self.library.get(key) == values[1]))
+            picker.set_selected(values.index(self.library.get(key)) if self.library.get(key) in values else 0)
             def update(widget, _, name=key, variants=values):
                 selected = widget.get_selected()
                 if selected < len(variants) and variants[selected] != self.library.get(name):
@@ -1222,7 +1226,8 @@ class Studio(Gtk.Application):
                     if changed and not self.engine.storage_error:
                         self.library = changed
                     else:
-                        widget.set_selected(int(self.library.get(name) == variants[1]))
+                        current = self.library.get(name)
+                        widget.set_selected(variants.index(current) if current in variants else 0)
                     hardware_pickers["fnMode"].set_sensitive(self.library.get("keyboardProfile") == "matebook-d16")
             picker.connect("notify::selected", update)
             hardware.append(add(box(gap=4), text(label, "journey-caption"), picker))
@@ -4088,6 +4093,8 @@ class Studio(Gtk.Application):
                              key=lambda item: item["stage"])
             for i, item in enumerate(entries):
                 status = "Сдан" if item["passed"] else ("Повторить" if item["attempts"] else "Начать")
+                if item.get("supplemental"):
+                    status = "Дополнительный · " + status
                 control = button("", lambda mode=item["id"]: self.start_typing_card(None, mode), "exam-tile", "training-card")
                 description = text(item["description"], "journey-description", wrap=True)
                 description.set_lines(2)
@@ -4237,16 +4244,23 @@ class Studio(Gtk.Application):
             if group:
                 lesson = self.typing_lessons[mode]
                 if lesson.get("keyGroups"):
-                    title = row(6, "course-keys")
+                    python_symbols = mode.startswith("lesson:python-symbols-")
+                    title = box(gap=8) if python_symbols else row(6, "course-keys")
                     title.set_valign(Gtk.Align.CENTER)
-                    for keys in lesson["keyGroups"]:
+                    key_row = row(4, "course-keys") if python_symbols else title
+                    if python_symbols:
+                        title.append(text(name, "typing-practice-title"))
+                        title.append(key_row)
+                        control.set_tooltip_text("Клавиши: " + lesson["specimen"])
+                    keys_shown = lesson["keyGroups"][-3:] if mode.endswith("python-symbols-3") else lesson["keyGroups"]
+                    for keys in keys_shown:
                         group_row = row(2)
                         for symbol in keys:
                             cap = shortcut_cap(symbol)
                             if symbol in fingers:
                                 cap.add_css_class("finger-" + str(fingers[symbol]))
                             group_row.append(cap)
-                        title.append(group_row)
+                        key_row.append(group_row)
                 else:
                     title = CatalogKeyTitle(name, (5, 4, 4) if reading else (i % 4, 4 if i < 3 else 1))
                 if lesson.get("sourceLessonId"):
@@ -5100,8 +5114,11 @@ class Studio(Gtk.Application):
         form.append(Gtk.Separator())
         self.editor_keyboard_choice = Gtk.Expander(label="Собрать сочетание на клавиатуре")
         form.append(self.editor_keyboard_choice)
-        deck = self.library["matebookDeck"] if self.library["keyboardProfile"] == "matebook-d16" else ()
-        self.editor_board = KeyboardView(self.library["keyboard"], matebook_deck=deck)
+        selected_profile = next((item for item in self.library.get("keyboardProfiles", ())
+                                 if item["id"] == self.library["keyboardProfile"]), None)
+        deck = selected_profile["deck"] if selected_profile else ()
+        self.editor_board = KeyboardView(self.library["keyboard"], matebook_deck=deck,
+                                         deck_is_matebook=self.library["keyboardProfile"] == "matebook-d16")
         self.editor_board.add_css_class("editor-board")
         self.board_note = text("", "journey-description", wrap=True)
         expander_content(self.editor_keyboard_choice, add(box(gap=8), self.editor_board, self.board_note))

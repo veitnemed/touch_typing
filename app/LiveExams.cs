@@ -96,7 +96,7 @@ namespace TouchTypingStudio
                 .OrderBy(item => item.I("stage")))
             {
                 string mode = exam.S("id");
-                string status = "Уровень " + exam.I("stage") +
+                string status = (exam.B("supplemental") ? "Дополнительный" : "Уровень " + exam.I("stage")) +
                     (exam.B("passed") ? "   ·   Сдан" : exam.I("attempts") > 0 ? "   ·   Повторить" : "");
                 string rule = exam.I("minimumCpm") > 0 ? "От " + exam.I("minimumCpm") + " зн/мин  ·  до " +
                     exam.I("errorLimit") + " ошибок" : "Точность от " + exam.I("requiredAccuracy") + "%";

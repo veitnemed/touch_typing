@@ -9,6 +9,7 @@ import os
 import tempfile
 import unittest
 from collections import Counter
+from pathlib import Path
 from unittest.mock import patch
 
 from platform_linux import Engine, EngineError, PHYSICAL
@@ -57,6 +58,80 @@ class RegisteredKeyboard(unittest.TestCase):
         self.addCleanup(self.engine.close)
         self.assertEqual(self.engine.call("library")["keyboardProfile"], "standard")
         self.assertEqual(self.engine.call("settings", keyboardProfile="matebook-d16")["keyboardProfile"], "matebook-d16")
+
+    def test_classic_keyboard_decks_keep_distinct_physical_positions(self):
+        library = self.engine.call("library")
+        profiles = {profile["id"]: profile for profile in library["keyboardProfiles"]}
+        self.assertEqual(set(profiles), {"matebook-d16", "standard", "ansi-104", "ansi-tkl"})
+        self.assertEqual(profiles["matebook-d16"]["deck"], library["matebookDeck"])
+        self.assertEqual(profiles["standard"]["deck"], [])
+        self.assertEqual([model for model, p in profiles.items() if p["supportsFn"]], ["matebook-d16"])
+
+        desktop_decks = {}
+        for model, columns, count in (("ansi-104", 92, 104), ("ansi-tkl", 74, 87)):
+            with self.subTest(model=model):
+                profile = profiles[model]
+                self.assertEqual((profile["columns"], profile["rows"]), (columns, 26))
+                deck = {cap["key"]: cap for cap in profile["deck"]}
+                desktop_decks[model] = deck
+                self.assertEqual(len(profile["deck"]), count)
+                self.assertEqual(len(deck), count)
+                cells = set()
+                for key, cap in deck.items():
+                    self.assertGreater(cap["width"], 0)
+                    self.assertGreater(cap["height"], 0)
+                    for x in range(cap["column"], cap["column"] + cap["width"]):
+                        for y in range(cap["row"], cap["row"] + cap["height"]):
+                            self.assertTrue(0 <= x < columns and 0 <= y < 26, key)
+                            self.assertNotIn((x, y), cells, key)
+                            cells.add((x, y))
+                self.assertTrue({"Print", "ScrollLock", "Pause", "RSuper", "Menu"} <= deck.keys())
+                self.assertEqual(deck["Left"]["row"], deck["Down"]["row"])
+                self.assertEqual(deck["Up"]["column"], deck["Down"]["column"])
+                self.assertLess(deck["F4"]["column"] + deck["F4"]["width"], deck["F5"]["column"])
+
+        full = desktop_decks["ansi-104"]
+        tkl = desktop_decks["ansi-tkl"]
+        self.assertEqual(tkl, {key: cap for key, cap in full.items() if cap["group"] != "pad"})
+        self.assertEqual(full["NumPad7"]["alias"], "Home")
+        self.assertNotEqual(full["NumPad7"]["column"], full["Home"]["column"])
+        self.assertEqual(full["NumEnter"]["height"], full["NumDecimal"]["height"] * 2)
+
+    def test_classic_keyboard_selection_survives_reopen_and_rejects_bad_requests(self):
+        old_map = self.engine.call("library")["keyboard"]
+        for model in ("ansi-104", "ansi-tkl"):
+            with self.subTest(model=model):
+                result = self.engine.call("settings", keyboardProfile=model, fnMode="functions")
+                self.assertEqual((result["keyboardProfile"], result["keyboard"]), (model, old_map))
+                self.engine.close()
+                self.engine = Engine(verify=True)
+                self.addCleanup(self.engine.close)
+                result = self.engine.call("library")
+                self.assertEqual((result["keyboardProfile"], result["fnMode"]), (model, "functions"))
+                for invalid in (None, 104, {}, [], "ansi-105", "ANSI-104", " ansi-tkl"):
+                    with self.assertRaisesRegex(EngineError, "Неизвестный профиль клавиатуры"):
+                        self.engine.call("settings", keyboardProfile=invalid, fnMode="hotkeys")
+                with self.assertRaisesRegex(EngineError, "Выберите режим Fn"):
+                    self.engine.call("settings", keyboardProfile="standard", fnMode=["hotkeys"])
+                result = self.engine.call("library")
+                self.assertEqual((result["keyboardProfile"], result["fnMode"]), (model, "functions"))
+
+    def test_keyboard_preference_rolls_back_after_a_failed_write(self):
+        self.engine.call("settings", keyboardProfile="ansi-tkl", fnMode="functions")
+        profile = Path(os.environ["TOUCH_TYPING_QA_DATA_ROOT"]) / "TouchTypingStudio-QA" / "progress.xml"
+        original = profile.read_bytes()
+        block = profile.with_suffix(".xml.writing")
+        block.mkdir()
+        try:
+            failed = self.engine.call("settings", keyboardProfile="ansi-104", fnMode="hotkeys")
+            self.assertTrue(self.engine.storage_error)
+            self.assertEqual((failed["keyboardProfile"], failed["fnMode"]), ("ansi-tkl", "functions"))
+            self.assertEqual(profile.read_bytes(), original)
+        finally:
+            block.rmdir()
+        saved = self.engine.call("settings", keyboardProfile="ansi-104", fnMode="hotkeys")
+        self.assertFalse(self.engine.storage_error)
+        self.assertEqual((saved["keyboardProfile"], saved["fnMode"]), ("ansi-104", "hotkeys"))
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

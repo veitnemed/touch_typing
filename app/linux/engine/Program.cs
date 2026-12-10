@@ -668,6 +668,11 @@ internal sealed partial class PracticeService
 
     private Skill[] Skills() => ShortcutCatalog.All(profile, layout, forward, backward);
 
+    private static object DescribeKeyboardCap(AuxiliaryCap cap) => new
+    {
+        cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
+    };
+
     private object Library(string selectedId = "")
     {
         var history = profile.ShortcutHistory.ToLookup(item => item.Skill);
@@ -681,13 +686,12 @@ internal sealed partial class PracticeService
                 key = ShortcutCatalog.KeyName(cap), cap.Units, cap.Finger, cap.Anchor,
                 en = cap.English, ru = cap.Russian, enShift = cap.EnglishShift, ruShift = cap.RussianShift
             })),
-            keyboardAux = TypingKeyboard.Auxiliary.Select(cap => new
+            keyboardAux = TypingKeyboard.Auxiliary.Select(DescribeKeyboardCap),
+            matebookDeck = TypingKeyboard.MateBookDeck.Select(DescribeKeyboardCap),
+            keyboardProfiles = TypingKeyboard.Profiles.Select(model => new
             {
-                cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
-            }),
-            matebookDeck = TypingKeyboard.MateBookDeck.Select(cap => new
-            {
-                cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
+                model.Id, model.Title, model.SupportsFn, model.Columns, model.Rows,
+                deck = model.Deck.Select(DescribeKeyboardCap)
             }),
             liveSkills = profile.ShortcutHistory.Where(a => a.Mission != null).GroupBy(a => a.Skill).Select(group =>
             {
@@ -721,7 +725,8 @@ internal sealed partial class PracticeService
             typingReviewErrorPauseSeconds = TypingReviewSession.EffectiveErrorPauseSeconds(CurrentTypingErrorPauseSeconds),
             minTypingReviewErrorPauseSeconds = TypingReviewSession.MinimumErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
-            profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
+            keyboardProfile = TypingKeyboard.FindProfile(profile.KeyboardProfile)?.Id ?? TypingKeyboard.DefaultProfile,
+            profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
         };
     }
 
@@ -806,6 +811,19 @@ internal sealed partial class PracticeService
                 throw new ArgumentException("Выберите допустимую длительность паузы после ошибки.");
             errorPauseSeconds = seconds;
         }
+        string selectedKeyboard = null, selectedFnMode = null;
+        if (message.TryGetProperty("keyboardProfile", out var requestedKeyboard))
+        {
+            if (requestedKeyboard.ValueKind != JsonValueKind.String ||
+                TypingKeyboard.FindProfile(selectedKeyboard = requestedKeyboard.GetString()) == null)
+                throw new ArgumentException("Неизвестный профиль клавиатуры.");
+        }
+        if (message.TryGetProperty("fnMode", out var requestedFnMode))
+        {
+            if (requestedFnMode.ValueKind != JsonValueKind.String ||
+                (selectedFnMode = requestedFnMode.GetString()) is not ("hotkeys" or "functions"))
+                throw new ArgumentException("Выберите режим Fn: hotkeys или functions.");
+        }
         string savedEnvironment = message.TryGetProperty("desktopProfile", out _) ? RequestedDesktop(message) : null;
         string savedForward = windows && message.TryGetProperty("forward", out _)
             ? WindowsLayoutBinding(Text(message, "forward")) : null;
@@ -818,6 +836,7 @@ internal sealed partial class PracticeService
         bool updatedPracticeLayout = false;
         string previousCodeLibrary = null;
         bool updatedCodeLibrary = false;
+        string previousKeyboard = profile.KeyboardProfile, previousFnMode = profile.FnMode;
         Save(current =>
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
@@ -845,17 +864,15 @@ internal sealed partial class PracticeService
             }
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
-            if (message.TryGetProperty("keyboardProfile", out var keyboardProfile))
+            if (selectedKeyboard != null)
             {
-                string value = keyboardProfile.GetString();
-                if (value is not ("matebook-d16" or "standard")) throw new ArgumentException("Неизвестный профиль клавиатуры.");
-                current.KeyboardProfile = value;
+                previousKeyboard = current.KeyboardProfile;
+                current.KeyboardProfile = selectedKeyboard;
             }
-            if (message.TryGetProperty("fnMode", out var fnMode))
+            if (selectedFnMode != null)
             {
-                string value = fnMode.GetString();
-                if (value is not ("hotkeys" or "functions")) throw new ArgumentException("Выберите режим Fn: hotkeys или functions.");
-                current.FnMode = value;
+                previousFnMode = current.FnMode;
+                current.FnMode = selectedFnMode;
             }
             if (message.TryGetProperty("paired", out var paired)) current.RightHandChord = paired.GetBoolean();
             if (savedEnvironment != null) current.LabDesktopEnvironment = savedEnvironment;
@@ -879,6 +896,8 @@ internal sealed partial class PracticeService
         if (previousCodeSplash.HasValue && store.Error != null) profile.TypingCodeSplash = previousCodeSplash.Value;
         if (updatedPracticeLayout && store.Error != null) profile.TypingPracticeLayout = previousPracticeLayout;
         if (updatedCodeLibrary && store.Error != null) profile.TypingCodeLibrary = previousCodeLibrary;
+        if (selectedKeyboard != null && store.Error != null) profile.KeyboardProfile = previousKeyboard;
+        if (selectedFnMode != null && store.Error != null) profile.FnMode = previousFnMode;
         if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
         {
             typing?.ClearErrorPause();

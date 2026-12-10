@@ -72,7 +72,8 @@ internal static class TypingCurriculum
     // The four digit-only courses have identical keys in both keyboard layouts.
     internal static readonly Entry[] Entries = Catalog.Select(e => new Entry(
         e.Generate(new Random(e.Number is >= 33 and <= 36 ? e.Number - 24 : e.Number)),
-        e.Group, e.GroupTitle, e.Specimen, e.Number, e.KeyExercise ? e.Specimen.Split(' ') : [])).Concat(ReadingCourse.Entries()).ToArray();
+        e.Group, e.GroupTitle, e.Specimen, e.Number, e.KeyExercise ? e.Specimen.Split(' ') : []))
+        .Concat(PythonSymbolLessons.Entries()).Concat(ReadingCourse.Entries()).ToArray();
     private static readonly Dictionary<string, Lesson> ById = Entries.ToDictionary(e => e.Lesson.Id, e => e.Lesson);
 
     internal static Lesson Find(string id) => ById.GetValueOrDefault(id) ?? LegacyTypingCurriculum.Find(id);

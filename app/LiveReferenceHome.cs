@@ -67,6 +67,16 @@ namespace TouchTypingStudio
             brandButton.Click += delegate { referenceNavigation.IsOpen = true; };
             grid.Children.Add(brandButton);
 
+            var version = ReferenceLabel("v" + WindowsAppUpdates.DisplayVersion, 12, Ui.Brush("#B6A9C5"), false);
+            version.FontFamily = new FontFamily("Consolas");
+            version.Margin = new Thickness(8, 0, 0, 0);
+            version.VerticalAlignment = VerticalAlignment.Center;
+            version.HorizontalAlignment = HorizontalAlignment.Left;
+            Grid.SetColumn(version, 1);
+            AutomationProperties.SetAutomationId(version, "HeaderVersion");
+            AutomationProperties.SetName(version, "Версия " + WindowsAppUpdates.DisplayVersion);
+            grid.Children.Add(version);
+
             var trailing = Stack(true);
             trailing.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(trailing, 2);

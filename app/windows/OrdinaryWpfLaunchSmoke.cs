@@ -774,6 +774,51 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("TypingCatalog-RU"); }, "typing catalog restored after progress");
     }
 
+    private static void CheckClassicKeyboardPresentation(string productVersion)
+    {
+        Check(Name("HeaderVersion").Contains(productVersion.Split('+')[0]), "the title bar shows the archive version");
+        var title = Find("ReferenceNavigation").Current.BoundingRectangle;
+        var version = Find("HeaderVersion").Current.BoundingRectangle;
+        Check(version.Left >= title.Right - 1 && version.Width > 0, "version is visible beside the terminal title");
+        var zoom = Find("StudioInterfaceScale");
+        Func<string> zoomChoice = delegate
+        {
+            var selection = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+            return selection.Current.GetSelection().Select(item => item.Current.Name).FirstOrDefault();
+        };
+        zoom.SetFocus();
+        Key("End");
+        for (int i = 0; i < 5; i++) Key("Up");
+        Check(zoomChoice() == "100%", "100 percent selected in the scale picker");
+        var keyboard = Find("LiveHardwareKeyboard");
+        keyboard.SetFocus();
+        Key("End");
+        Key("Up");
+        Invoke("ReferenceNav-progress");
+        Until(delegate { return Visible("TypingProgressKey-F1") && Visible("TypingProgressKey-NumPad1"); },
+            "full-size ANSI profile includes F-row and number pad in Progress");
+        CaptureReferenceFrame("ordinary-wpf-ansi-100");
+
+        Invoke("ReferenceNav-settings");
+        Find("StudioInterfaceScale").SetFocus();
+        Key("End");
+        Check(zoomChoice() == "125%", "125 percent selected in the scale picker");
+        Find("LiveHardwareKeyboard").SetFocus();
+        Key("End");
+        Invoke("ReferenceNav-progress");
+        Until(delegate { return Visible("TypingProgressKey-F1") && !Exists("TypingProgressKey-NumPad1"); },
+            "TKL preserves the F-row and removes the number pad");
+        Check(Visible("HeaderVersion") && IsWithinLiveClient("TypingProgressKey-Left"),
+            "header and navigation keys remain visible at the fitted 125-percent setting");
+        CaptureReferenceFrame("ordinary-wpf-tkl-125");
+
+        Invoke("ReferenceNav-settings");
+        Find("StudioInterfaceScale").SetFocus();
+        Key("Home");
+        Find("LiveHardwareKeyboard").SetFocus();
+        Key("Home");
+    }
+
     private static void CheckLockedShell(Version applicationVersion, string productVersion)
     {
         CaptureTypingPalette("ordinary-wpf-locked-catalog", false, false);
@@ -803,6 +848,7 @@ internal static partial class LiveUiSmoke
                 Check(updates.Current.Name == "Обновления" && updates.Current.ItemStatus.Length > 0 &&
                     FindNavigationItem("ReferenceNav-components") == null, "refresh has an accessible status and dictionaries are in Settings");
                 Invoke("ReferenceNav-settings");
+                if (Visible("HeaderVersion")) CheckClassicKeyboardPresentation(productVersion);
                 if (Visible("StudioInterfaceScale"))
                 {
                     var zoom = Find("StudioInterfaceScale");
@@ -1123,12 +1169,18 @@ internal static partial class LiveUiSmoke
             if (timedPanel)
             {
                 string firstTick = Name("TypingRecoveryCountdown");
+                string firstRing = Find("TypingRecoveryCountdown").Current.ItemStatus;
                 int remaining;
                 Check(int.TryParse(firstTick, out remaining) && remaining > 0 || firstTick.StartsWith("Осталось "),
                     "the modal announces the remaining whole seconds");
                 Key("Space");
                 Check(Visible("TypingRecoveryTitle") && Name("TypingCount") == count, "a Space during countdown is consumed");
                 Until(delegate { return Name("TypingRecoveryCountdown") != firstTick; }, "the visible countdown ticks in place");
+                if (firstRing.EndsWith("%", StringComparison.Ordinal))
+                {
+                    string remainingRing = Find("TypingRecoveryCountdown").Current.ItemStatus;
+                    Check(int.Parse(remainingRing.TrimEnd('%')) < int.Parse(firstRing.TrimEnd('%')), "the countdown arc loses length");
+                }
             }
             if (hasTrainingHistory)
                 Check((waitsForSymbol || Name("TypingRecoveryCountdown").StartsWith("Осталось")) &&
@@ -1718,6 +1770,28 @@ internal static partial class LiveUiSmoke
         try
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
+            if (Exists("TypingExam-exam:en-short-120"))
+            {
+                foreach (string kind in new[] { "short", "caps" })
+                {
+                    string id = "TypingExam-exam:en-" + kind + "-120";
+                    RevealTypingCatalogItem(id);
+                    Invoke(id);
+                    Until(delegate { return Visible("TypingCount") && Name("TypingCount").StartsWith("0/"); },
+                        "supplemental exam starts empty");
+                    Check(Name("TypingExamCriteria").Contains("5 из 5") && Name("TypingExamCriteria").Contains("120 зн/мин"),
+                        "supplemental exam requires 120 characters per minute and allows five mistakes");
+                    char opening = Name("TypingTape")[0];
+                    Check(char.IsUpper(opening) == (kind == "caps"), "supplemental exam shows the intended case");
+                    Send(Character(opening));
+                    Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the opening glyph starts the exam");
+                    Key("Esc");
+                    Until(delegate { return Visible("PracticePauseFinish"); }, "supplemental exam can pause");
+                    Invoke("PracticePauseFinish");
+                    Until(delegate { return Visible("TypingCatalog-exams"); }, "supplemental exam returns to its catalog");
+                }
+                RevealTypingCatalogItem("TypingExam-exam:en-letters");
+            }
             Invoke("TypingExam-exam:en-letters");
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
             if (hasTypingThemes) ExpectTypingTheme("EN", exam: true);

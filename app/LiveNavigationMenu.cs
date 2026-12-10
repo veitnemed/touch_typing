@@ -107,8 +107,10 @@ namespace TouchTypingStudio
                 if (zoom.SelectedIndex >= 0 && zoom.SelectedIndex < InterfaceScale.Percentages.Length)
                     uiScale.SetPercent(InterfaceScale.Percentages[zoom.SelectedIndex]);
             };
-            var keyboardProfile = LiveSelect("Модель экранной клавиатуры", "LiveHardwareKeyboard", new[] { "HUAWEI MateBook D 16", "Стандартная" },
-                library.S("keyboardProfile") == "standard" ? 1 : 0);
+            var keyboardProfiles = library.Items("keyboardProfiles").ToArray();
+            int currentKeyboard = Array.FindIndex(keyboardProfiles, item => item.S("id") == library.S("keyboardProfile"));
+            var keyboardProfile = LiveSelect("Модель экранной клавиатуры", "LiveHardwareKeyboard",
+                keyboardProfiles.Select(item => item.S("title")).ToArray(), Math.Max(0, currentKeyboard));
             var fn = LiveSelect("Режим Fn", "LiveHardwareFn", new[] { "Мультимедиа без Fn", "F1–F12 без Fn" },
                 library.S("fnMode") == "functions" ? 1 : 0);
             fn.IsEnabled = keyboardProfile.SelectedIndex == 0;
@@ -126,9 +128,10 @@ namespace TouchTypingStudio
             };
             keyboardProfile.SelectionChanged += delegate {
                 if (keyboardProfile.SelectedIndex < 0) return;
-                string selected = keyboardProfile.SelectedIndex == 1 ? "standard" : "matebook-d16";
+                string selected = keyboardProfiles[keyboardProfile.SelectedIndex].S("id");
                 if (library.S("keyboardProfile") != selected) SaveLiveOption("keyboardProfile", selected);
-                keyboardProfile.SelectedIndex = library.S("keyboardProfile") == "standard" ? 1 : 0;
+                int current = Array.FindIndex(keyboardProfiles, item => item.S("id") == library.S("keyboardProfile"));
+                keyboardProfile.SelectedIndex = Math.Max(0, current);
                 fn.IsEnabled = keyboardProfile.SelectedIndex == 0;
             };
             fn.SelectionChanged += delegate { SaveLiveOption("fnMode", fn.SelectedIndex == 1 ? "functions" : "hotkeys"); };

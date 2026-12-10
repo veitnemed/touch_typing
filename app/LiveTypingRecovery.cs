@@ -196,9 +196,9 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(title, "TypingRecoveryTitle");
             var ring = new Grid { Width = 92, Height = 92, Margin = new Thickness(0, 16, 0, 14),
                 HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
-            ring.Children.Add(new Ellipse { Width = 78, Height = 78, Stroke = ReferenceEdge, StrokeThickness = 6 });
             recoveryArc = new Path { Stroke = ReferenceAccent, StrokeThickness = 6,
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            AutomationProperties.SetAutomationId(recoveryArc, "TypingRecoveryRing");
             ring.Children.Add(recoveryArc);
             ring.Children.Add(recoveryStatus);
             var hint = ReferenceLabel("Затем введите правильный символ", 13, ReferenceMuted, false);
@@ -228,6 +228,8 @@ namespace TouchTypingStudio
             int seconds = (int)Math.Ceiling(Math.Max(0, recoveryDeadline - MonotonicMilliseconds) / 1000);
             string caption = seconds.ToString();
             double fraction = Math.Max(0, Math.Min(1, (recoveryDeadline - MonotonicMilliseconds) / recoveryDuration));
+            AutomationProperties.SetItemStatus(recoveryArc, ((int)Math.Round(fraction * 100)).ToString() + "%");
+            AutomationProperties.SetItemStatus(recoveryStatus, ((int)Math.Round(fraction * 100)).ToString() + "%");
             if (fraction <= 0) recoveryArc.Data = Geometry.Empty;
             else
             {

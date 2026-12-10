@@ -5,11 +5,15 @@ using System.Text;
 
 namespace TouchTypingStudio;
 
+internal enum TypingExamWordSet { None, Short, Capitalized }
+
 internal static class TypingExamMaterial
 {
-    internal static string Draw(Random random, int stage, bool russian, int minimumLength)
+    internal static string Draw(Random random, int stage, bool russian, int minimumLength,
+        TypingExamWordSet wordSet = TypingExamWordSet.None)
     {
-        if (stage == 1) return ShortWords(random, russian, minimumLength);
+        if (stage == 1 || wordSet == TypingExamWordSet.Short) return ExamWords(random, russian, minimumLength);
+        if (wordSet == TypingExamWordSet.Capitalized) return ExamWords(random, russian, minimumLength, capitalized: true);
 
         var topics = TypingPassageTheme.All.ToArray();
         random.Shuffle(topics);
@@ -32,11 +36,12 @@ internal static class TypingExamMaterial
         return text.ToString();
     }
 
-    private static string ShortWords(Random random, bool russian, int minimumLength)
+    private static string ExamWords(Random random, bool russian, int minimumLength, bool capitalized = false)
     {
-        var bank = TypingWordBank.Words(!russian, 2, 5);
+        var bank = TypingWordBank.Words(!russian, 2, capitalized ? 10 : 5);
         var alphabet = russian ? TypingWordBank.RussianAlphabet : TypingWordBank.EnglishAlphabet;
-        return TypingWordBank.Text(TypingWordBank.CoveredTokens(bank, alphabet, random), minimumLength);
+        var words = TypingWordBank.CoveredTokens(bank, alphabet, random);
+        return TypingWordBank.Text(capitalized ? words.Select(word => TypingPassageTheme.Capital(word)) : words, minimumLength);
     }
 
     private static string CapitalizedPhrases(Random r, bool ru, TypingPassageTheme topic, int form)

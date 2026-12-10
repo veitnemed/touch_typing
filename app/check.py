@@ -13,7 +13,7 @@ TESTS = ROOT / "app/linux/tests"
 ENGINE_SUITES = (
     "test_launcher", "test_release_manifest", "test_engine_menu_transport", "test_active_keyboard_layout",
     "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
-    "test_typing_accuracy_storage", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles",
+    "test_typing_accuracy_storage", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
     "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes",
     "test_typing_input_outcome", "test_first_correct_input",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
@@ -25,7 +25,7 @@ GTK_SUITES = (
     "test_shortcut_presets_native", "test_live_transitions_native", "test_live_guide_layout_native", "test_typing_mixed_native",
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
     "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
-    "test_exams_native",
+    "test_exams_native", "test_desktop_289_x11",
     "test_typing_save_retry_x11",
 )
 
@@ -103,7 +103,8 @@ def check_ui(bundle, output):
             proof.mkdir(parents=True, exist_ok=True)
             run_env = env | {"TOUCH_TYPING_QA_DATA_ROOT": str(Path(profile) / "qa"), "XDG_DATA_HOME": str(data),
                              "XDG_RUNTIME_DIR": str(runtime), "TOUCH_TYPING_QA_OUTPUT": str(proof)}
-            subprocess.run([xvfb, "-a", "-s", "-screen 0 1280x720x24 -nolisten tcp", "dbus-run-session", "--",
+            size = "1920x1080x24" if suite == "test_desktop_289_x11" else "1280x720x24"
+            subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
                            cwd=ROOT, timeout=150, check=True)
 

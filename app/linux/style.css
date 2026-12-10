@@ -211,7 +211,10 @@ button.class-button.selected { border-color: #e95420; background: #4c313a; color
   font-size: 20px; font-weight: 700; border-radius: 11px; color: #fff;
   background: linear-gradient(150deg,#7757ff,#522fba); padding: 0 6px;
 }
-.reference-wordmark { color: #fff; font-size: 22px; font-weight: 700; }
+.reference-wordmark { color: #d3baff; font: bold 24px "DejaVu Sans Mono", monospace; letter-spacing: 0.4px; }
+.reference-prompt { color: #a7b9ff; font: bold 25px "DejaVu Sans Mono", monospace; }
+.reference-disclosure { color: #c5bbd4; font-size: 13px; }
+.reference-version { color: #b6a9c5; font: 12px "DejaVu Sans Mono", monospace; margin-left: 8px; }
 .reference-header button.reference-nav { padding: 8px 9px; font-size: 13px; min-height: 23px; border: 1px solid transparent; }
 .reference-header button.reference-nav.active {
   background: linear-gradient(160deg, #8e6aff, #6b40ed); color: #fff; border-color: #9b77ff;
@@ -268,7 +271,7 @@ window.reference-light button.reference-card { background: #f8f3ff; border-color
 window.reference-light button.reference-card:focus-visible { background: #eee1ff; border-color: #945cdb; }
 window.reference-light .reference-meter trough { background: #d7c8ed; }
 
-.reference-header .reference-brand { margin-right: 22px; }
+.reference-header .reference-brand { margin-right: 0; }
 .reference-header .reference-window-controls button { min-width: 18px; padding: 1px 2px; border: none; background: transparent; color: inherit; }
 .reference-header .reference-window-controls button:hover { background: #383058; }
 .reference-header .reference-icon-control button { border: 1px solid transparent; background: transparent; color: #d3c4ff; min-width: 18px; padding: 1px; }
@@ -1405,7 +1408,7 @@ window.arcade-window.reference-light .reference-header {
   background: @arcade_panel; border: 1px solid @arcade_edge; border-radius: 4px;
 }
 .arcade-window .reference-wordmark {
-  font: bold 17px "DejaVu Sans Mono", monospace; letter-spacing: .035em;
+  font: bold 22px "DejaVu Sans Mono", monospace; letter-spacing: .035em;
 }
 .arcade-window .nabirashka-mark {
   color: @arcade_aqua; background: @arcade_panel; border: 1px solid @arcade_edge;

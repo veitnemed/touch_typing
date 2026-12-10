@@ -18,15 +18,17 @@ def physical_key_hint(key, profile):
 
 
 class KeyboardView(Gtk.Box):
-    def __init__(self, rows, function_row=True, matebook_deck=(), *, monochrome=False):
+    def __init__(self, rows, function_row=True, matebook_deck=(), *, monochrome=False, deck_is_matebook=True):
         super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self.add_css_class("keyboard")
         self.cells, self.aux_caps, self.aux_groups = {}, {}, {}
         self.function_row = function_row
         self.monochrome = monochrome
-        self.matebook = bool(matebook_deck)
-        if self.matebook:
-            self.add_css_class("matebook-deck")
+        self.fixed_deck = bool(matebook_deck)
+        self.matebook = self.fixed_deck and deck_is_matebook
+        if self.fixed_deck:
+            if self.matebook:
+                self.add_css_class("matebook-deck")
             grid = Gtk.Grid(column_homogeneous=True, row_homogeneous=True)
             grid.set_hexpand(True)
             self.append(grid)
@@ -90,7 +92,7 @@ class KeyboardView(Gtk.Box):
             main.append(line)
 
     def prepare_auxiliary(self, caps):
-        if self.matebook or not self.function_row or self.aux_caps:
+        if self.fixed_deck or not self.function_row or self.aux_caps:
             return
         for cap in caps:
             group = cap["group"]
@@ -192,6 +194,7 @@ class LessonGuide(Gtk.Box):
         self.compact = False
         self.show_keys = self.show_hands = True
         self.matebook_deck = ()
+        self.deck_profile = None
         self.reflow(1140)
 
     def set_paint_outline(self, enabled):
@@ -203,11 +206,13 @@ class LessonGuide(Gtk.Box):
             hand.queue_draw()
 
     def set_functions(self, show):
-        if show == self.function_row and self.board.matebook == bool(self.matebook_deck):
+        if show == self.function_row and getattr(self.board, "deck_profile", None) == self.deck_profile:
             return
         self.function_row = show
         self.panel.remove(self.board)
-        self.board = KeyboardView(self.rows, show, self.matebook_deck, monochrome=self.monochrome)
+        self.board = KeyboardView(self.rows, show, self.matebook_deck, monochrome=self.monochrome,
+                                  deck_is_matebook=self.deck_profile == "matebook-d16")
+        self.board.deck_profile = self.deck_profile
         self.board.add_css_class("key-deck")
         self.board.set_hexpand(False)
         self.board.set_valign(Gtk.Align.CENTER)
@@ -233,7 +238,10 @@ class LessonGuide(Gtk.Box):
             picture.set_size_request(hand_width, round(hand_width * 1.09))
 
     def paint(self, profile, layout, targets=(), held=(), miss=None, notes="", chosen=()):
-        self.matebook_deck = profile.get("matebookDeck", ()) if profile.get("keyboardProfile") == "matebook-d16" else ()
+        selected = profile.get("keyboardProfile", "matebook-d16")
+        entry = next((item for item in profile.get("keyboardProfiles", ()) if item["id"] == selected), None)
+        self.matebook_deck = entry["deck"] if entry else profile.get("matebookDeck", ()) if selected == "matebook-d16" else ()
+        self.deck_profile = selected if self.matebook_deck else None
         self.set_functions(self.function_row)
         if (self.show_keys, self.show_hands) != (profile["showKeys"], profile["showHands"]):
             self.show_keys, self.show_hands = profile["showKeys"], profile["showHands"]

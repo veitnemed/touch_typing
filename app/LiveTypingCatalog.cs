@@ -496,12 +496,21 @@ namespace TouchTypingStudio
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
             var groups = lesson.Items("keyGroups").ToArray();
+            bool pythonSymbols = option.Value.StartsWith("lesson:python-symbols-", StringComparison.Ordinal);
             int sourceId = lesson.I("sourceLessonId");
             int tint = name.Length == 0 ? 0 : char.ToLowerInvariant(name[0]) % CardKeyColors.Length;
-            var title = CourseTitleKeys(name, groups, russian, tint, reading);
+            var shownGroups = option.Value.EndsWith("python-symbols-3", StringComparison.Ordinal) ? groups.Skip(groups.Length - 3).ToArray() : groups;
+            var title = CourseTitleKeys(name, shownGroups, russian, tint, reading);
             title.Margin = new Thickness(0, 0, sourceId > 0 && groups.Length != 0 ? 23 : 0, 0);
             var face = Stack();
             face.VerticalAlignment = VerticalAlignment.Center;
+            if (pythonSymbols)
+            {
+                var heading = ReferenceLabel(name, 16, ReferenceText, true);
+                heading.Margin = new Thickness(0, 0, 0, 8);
+                face.Children.Add(heading);
+                card.ToolTip = "Клавиши: " + lesson.S("specimen");
+            }
             face.Children.Add(title);
             if (reading)
             {

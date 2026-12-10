@@ -104,8 +104,9 @@ namespace TouchTypingStudio
             var board = new LiveKeyboard { IsHitTestVisible = false, AccuracyPalette = palette };
             var overlay = new Canvas();
             KeyboardNavigation.SetDirectionalNavigation(overlay, KeyboardNavigationMode.Contained);
-            var deck = new Grid { Width = library.S("keyboardProfile") == "matebook-d16" ? 850 : 646,
-                Height = library.S("keyboardProfile") == "matebook-d16" ? 214 : 186 };
+            var chosenProfile = TypingKeyboard.FindProfile(library.S("keyboardProfile"));
+            bool fixedDeck = chosenProfile != null && chosenProfile.Deck.Length > 0;
+            var deck = new Grid { Width = fixedDeck ? 850 : 646, Height = fixedDeck ? 214 : 186 };
             deck.Children.Add(board);
             deck.Children.Add(overlay);
             content.Children.Add(new Viewbox { Child = deck, Stretch = Stretch.Uniform,

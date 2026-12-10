@@ -1,0 +1,125 @@
+"""Check the new course, keyboard selection and countdown in the GTK window."""
+
+import math
+import subprocess
+import time
+
+from app_update import package_version
+from test_preview2_native import QA
+from test_typing_mixed_native import NativeMixed, out
+
+
+class DesktopWindow(NativeMixed):
+    def __init__(self):
+        super().__init__()
+        self.window_size = (1640, 900)
+
+    @staticmethod
+    def until(check):
+        deadline = time.monotonic() + 5
+        while not check():
+            assert time.monotonic() < deadline, "native window did not reach the expected state"
+            yield
+
+    def inside(self, control):
+        found, bounds = control.compute_bounds(self.window)
+        assert found and bounds.get_width() > 0 and bounds.get_height() > 0
+        assert 0 <= bounds.get_x() and bounds.get_x() + bounds.get_width() <= self.window.get_width()
+        assert 0 <= bounds.get_y() and bounds.get_y() + bounds.get_height() <= self.window.get_height()
+        return bounds
+
+    def activate(self, control):
+        assert control.grab_focus()
+        yield from self.chord("Enter")
+
+    def open_navigation(self, name):
+        self.navigation_menu.popup()
+        control = self.navigation.get(name) or self.utility_actions[name]
+        assert control.grab_focus()
+        yield from QA.chord(self, "Enter")
+        assert self.mode == name
+
+    def choose_keyboard(self, marker, profile):
+        yield from self.open_navigation("settings")
+        picker = self.keyboard_profile_picker
+        options = picker.get_model()
+        index = next(i for i in range(options.get_n_items()) if marker in options.get_string(i))
+        picker.set_selected(index)
+        assert self.call("library")["keyboardProfile"] == profile
+        yield from self.open_navigation("progress")
+        yield from self.until(lambda: self.typing_progress_view.guide.board.get_mapped())
+        board = self.typing_progress_view.guide.board
+        self.inside(board)
+        assert {"F1", "Insert", "Delete", "Home", "Left", "Right"} <= set(board.cells)
+        assert ("NumPad1" in board.cells) == (profile == "ansi-104")
+
+    def check_recovery(self, percent, lesson):
+        yield from self.chord("Alt+2")
+        yield from self.activate(self.typing_catalog_tabs["course"])
+        yield from self.activate(self.typing_catalog_tabs["EN"])
+        yield from self.activate(self.typing_rows[lesson])
+        assert self.workout == "typing" and self.state["mode"] == lesson
+        assert self.state["waitingForInput"] and self.state["seconds"] == 0
+        yield from self.chord("A")
+        recovery = self.typing_recovery_view
+        yield from self.until(lambda: recovery.ring.get_mapped())
+        first = recovery.ring.fraction
+        assert first > .7 and recovery.status.get_label().isdigit()
+        self.inside(recovery.ring)
+        self.capture_widget_png(out / f"penalty-{percent}-start.png")
+        yield from self.until(lambda: .15 < recovery.ring.fraction < .45)
+        assert recovery.ring.fraction < first / 2 + .1
+        self.capture_widget_png(out / f"penalty-{percent}-end.png")
+        yield from self.wait_for_error_recovery(resume=False)
+        assert not recovery.ring.get_mapped()
+        yield from self.chord("A")
+        assert self.state["progressDone"] == self.state["seconds"] == 0
+        physical = "+".join(filter(None, (self.state.get("modifier"), self.state["key"])))
+        yield from self.chord(physical)
+        assert (self.state["progressDone"], self.state.get("errorPause")) == (1, None)
+        yield from self.chord("F10")
+        assert self.result_kind == "typing"
+
+    def check_exam(self, exam, layout):
+        yield from self.chord("Alt+2")
+        yield from self.activate(self.typing_catalog_tabs["exams"])
+        yield from self.activate(self.typing_catalog_tabs[layout])
+        yield from self.activate(self.typing_rows[exam])
+        assert self.state["isExam"] and self.state["mode"] == exam
+        assert self.state["minimumCpm"] == 120 and self.state["errorLimit"] == 5
+        assert self.state["progressTotal"] >= 600 and self.state["waitingForInput"]
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
+        assert self.workout is None
+
+    def exercise(self):
+        self.focus_window()
+        yield from self.os_layout("EN")
+        self.library = self.call("settings", typingErrorPauseSeconds=3)
+        first_width = None
+        for percent, marker, profile, lesson, exam, layout in (
+            (100, "104", "ansi-104", "lesson:python-symbols-1", "exam:en-short-120", "EN"),
+            (125, "87", "ansi-tkl", "lesson:python-symbols-3", "exam:ru-caps-120", "RU"),
+        ):
+            self.ui_scale.set_percent(percent)
+            yield from self.until(lambda: math.isclose(self.ui_scale.factor, percent / 100, abs_tol=.01))
+            version = self.header_version
+            assert version.get_label().endswith(package_version())
+            name_width = self.inside(self.navigation_menu).get_width()
+            assert self.inside(version).get_x() > self.inside(self.navigation_menu).get_x()
+            if first_width is None:
+                first_width = name_width
+            else:
+                assert name_width > first_width * 1.15
+            yield from self.choose_keyboard(marker, profile)
+            self.capture_widget_png(out / f"keyboard-{percent}.png")
+            yield from self.check_recovery(percent, lesson)
+            yield from self.check_exam(exam, layout)
+        print("PASS GTK 100% and 125%: branded header, current version, both ANSI decks and advancing countdown.", flush=True)
+
+
+if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+    app = DesktopWindow()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

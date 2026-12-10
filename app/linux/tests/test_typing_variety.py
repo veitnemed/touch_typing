@@ -26,7 +26,7 @@ class TypingVariety(unittest.TestCase):
         lessons = self.engine.call("library")["typing"]["lessons"]
         groups = {lesson["id"]: lesson["keyGroups"] for lesson in lessons if lesson.get("sourceLessonId")}
         for lesson in lessons:
-            if lesson.get("keyGroups"):
+            if lesson.get("sourceLessonId") and lesson.get("keyGroups"):
                 self.assertEqual(" ".join(lesson["keyGroups"]), lesson["title"])
         self.assertEqual(groups["lesson:stamina-en-25"], ["df", "jk"])
         self.assertEqual(groups["lesson:stamina-ru-2"], ["фы", "дж"])
@@ -34,6 +34,33 @@ class TypingVariety(unittest.TestCase):
         self.assertEqual(groups["lesson:stamina-en-41"], ["`", "[", "]", "\\"])
         self.assertEqual(groups["lesson:stamina-en-49"], [])
         self.assertEqual(groups["lesson:stamina-en-36"], [])
+
+    def test_python_symbols_are_three_distinct_non_code_lessons(self):
+        cards = [lesson for lesson in self.catalog["lessons"] if lesson["group"] == "python-symbols"]
+        expected = ['():,._"', "[]+=/{}", '():,._"[]+=/{}@*#']
+        self.assertEqual([card["id"] for card in cards], [f"lesson:python-symbols-{level}" for level in range(1, 4)])
+        for card, symbols in zip(cards, expected, strict=True):
+            with self.subTest(mode=card["id"]):
+                self.assertEqual((card["language"], card["sourceLessonId"], card["roundCount"]), ("EN", 0, 5))
+                self.assertEqual(set("".join(card["keyGroups"])), set(symbols))
+                previous = set()
+                for seed in range(10, 20):
+                    state = self.engine.call("typing-start", mode=card["id"], layout="EN", cycles=2, seed=seed)
+                    self.assertIsNone(state["code"])
+                    self.assertEqual(state["cycleLengths"][0], len(state["after"]))
+                    self.assertTrue(all(350 <= length <= 550 for length in state["cycleLengths"]))
+                    self.assertEqual(set(state["after"]), set(symbols + " "))
+                    if "+" in symbols:
+                        self.assertIn("+=", state["after"])
+                    self.assertNotIn(state["after"], previous)
+                    previous.add(state["after"])
+                self.assertEqual(len(set(self.draw(card["id"], round=0))), 1)
+
+        trial = self.engine.call("typing-start", mode=cards[-1]["id"], layout="EN", trueType=True, seed=10)
+        for position, symbol in enumerate(trial["after"], 1):
+            trial = self.engine.call("typing-key", text=symbol, layout="EN")
+            self.assertEqual((trial["progressDone"], trial["errors"]), (position, 0))
+        self.assertTrue(trial["finished"])
 
     def test_new_course_attempts_rotate_blocks_after_gradual_key_introduction(self):
         cards = {card["id"]: card for card in self.engine.call("library")["typing"]["lessons"]}

@@ -449,7 +449,8 @@ namespace TouchTypingStudio
                     if (string.IsNullOrWhiteSpace(label)) label = Title(id);
                     return label.Equals(id, StringComparison.OrdinalIgnoreCase) ? label : label + " (" + id + ")";
                 });
-                string model = IsMateBook ? "HUAWEI MateBook D 16 · Fn · цифровой блок" : "Стандартная клавиатура";
+                var keyboardModel = TypingKeyboard.FindProfile(keyboardProfile);
+                string model = keyboardModel == null ? "Стандартная клавиатура" : keyboardModel.Title;
                 string description = keys ? model + ". Раскладка: " + layout + ". Подсвечены: " + string.Join(" + ", shown) :
                     "Экранная клавиатура скрыта.";
                 if (keys && (ShortcutBoard || PracticeBoard) && !string.IsNullOrEmpty(incorrect))
@@ -493,6 +494,7 @@ namespace TouchTypingStudio
         }
 
         private bool IsMateBook { get { return keyboardProfile == "matebook-d16"; } }
+        private bool HasFixedDeck { get { var model = TypingKeyboard.FindProfile(keyboardProfile); return model != null && model.Deck.Length > 0; } }
 
         private bool AuxiliaryActive(AuxiliaryCap cap)
         {
@@ -543,7 +545,7 @@ namespace TouchTypingStudio
             {
                 if (!hands || fingers.Length == 0) return Rect.Empty;
                 var caption = Make(string.Join("  ·  ", fingers.Select(i => FingerNames[i])), PracticeBoard ? 14 : 13, Muted);
-                double height = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - 22);
+                double height = Math.Min(functionRow || HasFixedDeck ? 212 : 184, ActualHeight - 22);
                 double scale = Math.Min(1, Math.Min((ActualHeight - 22) / 148, (ActualWidth - 20) / 272));
                 double y = keys ? height + 6 : 148 * scale + 3;
                 return new Rect((ActualWidth - caption.Width) / 2 - 3, y - 2, caption.Width + 6, caption.Height + 4);
@@ -558,8 +560,8 @@ namespace TouchTypingStudio
                 silhouetteSize = RenderSize;
                 var shape = new GeometryGroup { FillRule = FillRule.Nonzero };
                 if (ActualWidth < 300 || ActualHeight < 65 || !keys && !hands) return shape;
-                double height = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - (hands ? 22 : 2));
-                double width = Math.Min(IsMateBook ? 840 : 636, ActualWidth - (hands ? Math.Min(280, ActualWidth * .32) : 10));
+                double height = Math.Min(functionRow || HasFixedDeck ? 212 : 184, ActualHeight - (hands ? 22 : 2));
+                double width = Math.Min(HasFixedDeck ? 840 : 636, ActualWidth - (hands ? Math.Min(280, ActualWidth * .32) : 10));
                 var deck = ReferenceAidRail ? ReferenceKeyboardBounds() : new Rect((ActualWidth - width) / 2, 1, width, height);
                 if (keys) shape.Children.Add(new RectangleGeometry(deck, 5, 5));
                 if (hands)
@@ -588,7 +590,7 @@ namespace TouchTypingStudio
             double width = double.IsInfinity(available.Width) ? 960 : available.Width;
             if (!keys && !hands) return new Size(width, 0);
             if (ReferenceAidRail) return new Size(width, double.IsInfinity(available.Height) ? 148 : available.Height);
-            return new Size(width, (keys ? (functionRow || IsMateBook ? 212 : 184) : 146) + (hands ? 25 : 0));
+            return new Size(width, (keys ? (functionRow || HasFixedDeck ? 212 : 184) : 146) + (hands ? 25 : 0));
         }
 
         internal Rect DeckBounds
@@ -596,9 +598,9 @@ namespace TouchTypingStudio
             get
             {
                 if (ReferenceAidRail) return ReferenceKeyboardBounds();
-                double height = Math.Min(functionRow || IsMateBook ? 212 : 184, ActualHeight - (hands ? 22 : 2));
+                double height = Math.Min(functionRow || HasFixedDeck ? 212 : 184, ActualHeight - (hands ? 22 : 2));
                 double sideSpace = hands ? Math.Min(280, ActualWidth * .32) : 10;
-                double width = Math.Min(IsMateBook ? 840 : 636, ActualWidth - sideSpace);
+                double width = Math.Min(HasFixedDeck ? 840 : 636, ActualWidth - sideSpace);
                 return new Rect((ActualWidth - width) / 2, 1, width, height);
             }
         }
@@ -609,7 +611,7 @@ namespace TouchTypingStudio
 
         internal void VisitDeck(Rect bounds, VisitKey visit)
         {
-            if (IsMateBook) VisitMateBookDeck(bounds, visit);
+            if (HasFixedDeck) VisitFixedDeck(bounds, visit);
             else VisitStandardDeck(bounds, visit);
         }
 
@@ -654,24 +656,25 @@ namespace TouchTypingStudio
             }
         }
 
-        private void VisitMateBookDeck(Rect bounds, VisitKey visit)
+        private void VisitFixedDeck(Rect bounds, VisitKey visit)
         {
-            double unitX = (bounds.Width - 14) / TypingKeyboard.MateBookColumns;
-            double unitY = (bounds.Height - 14) / TypingKeyboard.MateBookRows;
+            var profile = TypingKeyboard.FindProfile(keyboardProfile);
+            double unitX = (bounds.Width - 14) / profile.Columns;
+            double unitY = (bounds.Height - 14) / profile.Rows;
             var language = layout == "RU" ? Layout.Russian : Layout.English;
             bool shifted = held.Contains("LShift") || held.Contains("RShift");
-            foreach (var cap in TypingKeyboard.MateBookDeck)
+            foreach (var cap in profile.Deck)
             {
                 Cap main;
                 MainCaps.TryGetValue(cap.Key, out main);
                 string label = AuxiliaryLabel(cap);
-                if (main != null && cap.Row < 19)
+                if (main != null && (IsMateBook ? cap.Row < 19 : cap.Group == "main"))
                 {
                     string secondary = shifted ? main.Shifted(language) : "";
                     label = secondary.Length == 0 ? main.Base(language) : secondary;
                 }
-                if (cap.Key == "F11") label = fnMode == "functions" ? "F11\nPrtSc" : "PrtSc\nF11";
-                if (cap.Key == "F12") label = fnMode == "functions" ? "F12\nIns" : "Ins\nF12";
+                if (IsMateBook && cap.Key == "F11") label = fnMode == "functions" ? "F11\nPrtSc" : "PrtSc\nF11";
+                if (IsMateBook && cap.Key == "F12") label = fnMode == "functions" ? "F12\nIns" : "Ins\nF12";
                 visit(cap.Key, label, main == null ? -1 : main.Finger, main != null && main.Anchor,
                     new Rect(bounds.Left + 7 + cap.Column * unitX, bounds.Top + 7 + cap.Row * unitY,
                         System.Math.Max(1, cap.Width * unitX - 2), System.Math.Max(1, cap.Height * unitY - 2)));

@@ -51,12 +51,13 @@ class TypingExams(unittest.TestCase):
 
     def test_curriculum_on_each_layout_and_independent_grading(self):
         catalog = self.library["typing"]["exams"]
-        self.assertEqual((len(catalog), len({row["id"] for row in catalog})), (10, 10))
+        self.assertEqual((len(catalog), len({row["id"] for row in catalog})), (14, 14))
         for lang in ("EN", "RU"):
             rows = [row for row in catalog if row["language"] == lang]
-            self.assertEqual([row["stage"] for row in rows], list(range(1, 6)))
-            self.assertEqual([row["minimumCpm"] for row in rows], [75, 90, 110, 130, 150])
-            self.assertEqual([row["errorLimit"] for row in rows], [7, 7, 5, 5, 3])
+            self.assertEqual([row["stage"] for row in rows], list(range(1, 8)))
+            self.assertEqual([row["minimumCpm"] for row in rows], [75, 90, 110, 130, 150, 120, 120])
+            self.assertEqual([row["errorLimit"] for row in rows], [7, 7, 5, 5, 3, 5, 5])
+            self.assertEqual([row["supplemental"] for row in rows], [False] * 5 + [True, True])
         alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": string.ascii_lowercase}
         for exam in catalog:
             with self.subTest(exam=exam["id"]):
@@ -79,8 +80,8 @@ class TypingExams(unittest.TestCase):
                         for cap in row:
                             supported.update(cap[k] for k in (lang, lang + "Shift") if len(cap[k]) == 1)
                     self.assertLessEqual(set(sample), supported)
-                    if exam["stage"] == 1:
-                        self.assertEqual(exam["title"], "Короткие слова")
+                    if exam["stage"] in (1, 6):
+                        self.assertIn("Короткие слова", exam["title"])
                         self.assertEqual(set(sample), set(alphabets[exam["language"]] + " "))
                         words = sample.split(" ")
                         self.assertTrue(all(2 <= len(word) <= 5 for word in words))
@@ -89,11 +90,16 @@ class TypingExams(unittest.TestCase):
                     if exam["stage"] == 2:
                         self.assertTrue(any(c.isupper() for c in sample))
                         self.assertTrue(all(c.isalpha() or c == " " for c in sample))
-                    if exam["stage"] >= 3:
+                    if exam["stage"] == 7:
+                        words = sample.split()
+                        self.assertTrue(all(word.istitle() and word.isalpha() for word in words))
+                        self.assertEqual(len(words), len(set(words)))
+                        self.assertEqual(set("".join(words).lower()), set(alphabets[exam["language"]]))
+                    if 3 <= exam["stage"] <= 5:
                         self.assertTrue(any(c in string.punctuation for c in sample))
                     if exam["stage"] == 3:
                         self.assertFalse(any(c.isdigit() for c in sample))
-                    if exam["stage"] >= 4:
+                    if exam["stage"] in (4, 5):
                         self.assertTrue(any(c.isdigit() for c in sample))
                     if exam["stage"] == 4:
                         self.assertRegex(sample, r"\b[0-9]{2}[:][0-9]{2}\b")
@@ -115,13 +121,39 @@ class TypingExams(unittest.TestCase):
                 vocabulary = {frozenset(re.findall(r"[^\W\d_]+", text.lower())) for text in samples}
                 # Shuffling the same words, or changing the figures inside the same exercises, is insufficient.
                 self.assertEqual(len(vocabulary), len(samples))
-                if exam["stage"] == 1:
+                if exam["stage"] in (1, 6):
                     letter_set = set(samples[0])
                     for text in samples:
                         words = text.split(" ")
                         self.assertEqual(set(text), letter_set)
                         self.assertTrue(all(2 <= len(word) <= 5 and word.islower() for word in words))
                         self.assertEqual(len(words), len(set(words)))
+
+    def test_supplemental_exams_allow_five_misses_and_observe_the_120_cpm_deadline(self):
+        for language in ("ru", "en"):
+            for kind in ("short", "caps"):
+                mode = f"exam:{language}-{kind}-120"
+                for failure in ("", "time", "errors"):
+                    with self.subTest(mode=mode, failure=failure):
+                        state = self.start(mode, verifyExamClock=True)
+                        target = state["progressTotal"]
+                        self.assertEqual(state["examTimeLimitSeconds"], target / 2)
+                        state = self.type_next(state)
+                        for miss in range(1, 7 if failure == "errors" else 6):
+                            for wrong in ("!", "1"):
+                                state = self.engine.call("typing-key", text=wrong, layout=language.upper())
+                                self.assertEqual(state["errors"], miss)
+                                self.assertEqual(state["finished"], miss == 6)
+                            if miss < 6:
+                                state = self.type_next(state)
+                        if failure != "errors":
+                            while state["progressDone"] < target - 1:
+                                state = self.type_next(state)
+                            self.change_clock(state["examTimeLimitSeconds"] + (.001 if failure == "time" else -.001))
+                            state = self.type_next(state)
+                        self.assertTrue(state["finished"])
+                        self.assertEqual(state["examFailureReason"], failure)
+                        self.assertEqual(state["examPassed"], not failure)
 
     def test_error_allowance_next_error_locks_and_history_survive_restart(self):
         mode = "exam:en-letters"
