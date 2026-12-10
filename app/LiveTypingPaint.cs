@@ -331,7 +331,7 @@ namespace TouchTypingStudio
             if (!animate) Bake(mark);
             else
             {
-                if (marks.Count == MaxLive)
+                if (marks.Count + clearings.Count >= MaxLive)
                 {
                     var oldest = marks[0];
                     Bake(oldest, Math.Min(1, (clock.Elapsed.TotalMilliseconds - oldest.Born) / oldest.Lifetime));
