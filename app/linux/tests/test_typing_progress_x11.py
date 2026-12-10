@@ -55,8 +55,12 @@ class TypingProgress(NativeMixed):
         assert view.details.get_label() == f"{view.keys['H'][0].get_label()} · 95% · 95 из 100 верно"
         yield from self.landmark("typing-progress-colors")
 
+        view.select_key(None)
         view.paint("EN", None)
         assert all(cap.has_css_class("accuracy-untested") for cap, _ in view.keys.values())
+        assert "Не удалось загрузить статистику" in view.details.get_label()
+        yield from self.chord("Right")
+        assert view.selected in view.keys
         assert "Не удалось загрузить статистику" in view.details.get_label()
 
         assert self.progress_language_buttons["EN"].grab_focus()

@@ -3,6 +3,7 @@
 644 app_update.py
 644 platform_linux.py
 644 typing_session.py
+644 typing_keyboard.py
 644 visuals.py
 644 paint.py
 644 lab_view.py
