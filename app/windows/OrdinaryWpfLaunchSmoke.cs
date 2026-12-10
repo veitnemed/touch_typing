@@ -1370,22 +1370,30 @@ internal static partial class LiveUiSmoke
     private static void CheckCuratedPractice(bool hasLongWordPractice)
     {
         Invoke("TypingCatalog-lessons");
+        Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course language selector is ready");
         Invoke("TypingCatalog-RU");
+        Until(delegate { return Visible("TypingCatalog-RU") && Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана"; },
+            "Course has selected Russian");
         Check(!Exists("TypingGroup-reading"), "Course no longer includes authored reading panels");
         Invoke("TypingCatalog-free");
+        Until(delegate { return Visible("TypingPractice-EN"); }, "the Practice language selector is ready");
         Invoke("TypingPractice-EN");
         string[] curated = { "Project", "CodeAssist", "CodeMixed", "GitBasics", "GitAdvanced",
             "Bilingual", "BilingualDigits", "BilingualSymbols", "lesson:reading-en-words" };
+        Until(delegate { return Exists("TypingRow-lesson:reading-en-words"); }, "English Practice has displayed its readings");
         Check(curated.All(id => Exists("TypingRow-" + id)) && !Exists("TypingRow-lesson:reading-ru-words") &&
             !Exists("TypingRow-English") && !Exists("TypingMode"), "Practice contains its shared routes and only the selected readings");
         if (hasLongWordPractice)
             Check(Exists("TypingRow-lesson:reading-en-longwords") && Exists("TypingTrueType-lesson:reading-en-longwords") &&
                 !Exists("TypingRow-lesson:reading-ru-longwords"), "English Practice offers its connected long-word text and True Type");
         Invoke("TypingCatalog-lessons");
+        Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course restores its language selector");
         Check(Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана", "Practice layout has not changed Course");
         Invoke("TypingCatalog-free");
+        Until(delegate { return Visible("TypingPractice-EN"); }, "Practice restores its language selector");
         Check(Find("TypingPractice-EN").Current.ItemStatus == "Выбрана", "Practice retains its own layout");
         Invoke("TypingPractice-RU");
+        Until(delegate { return Exists("TypingRow-lesson:reading-ru-words"); }, "Russian Practice has displayed its readings");
         Check(Exists("TypingRow-lesson:reading-ru-words") && !Exists("TypingRow-lesson:reading-en-words") &&
             Exists("TypingRow-CodeMixed") && Exists("TypingRow-GitBasics"), "the Practice switch filters only authored readings");
         if (hasLongWordPractice)

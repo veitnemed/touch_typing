@@ -89,7 +89,8 @@ internal static partial class LiveUiSmoke
         try
         {
             Invoke("PracticeStop");
-            Until(delegate { return Visible("TypingSaveFailure") && Visible("TypingSaveRetry"); }, "typing asks to retry a blocked save");
+            Until(delegate { return Visible("TypingSaveFailureTitle") && Visible("TypingSaveRetry") && Visible("TypingSaveDiscard"); },
+                "typing asks to retry a blocked save");
             Check(Name("TypingCount") == "1/391" && ReviewProfile().SelectNodes("/StudioProfile/Results/TypingResult").Count == counts,
                 "write failure keeps the original attempt active without acknowledging a result");
             if (retry) Directory.Delete(obstruction);

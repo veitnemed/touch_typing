@@ -80,9 +80,15 @@ def check_ui(bundle, output):
         )
         if any((output / proof).exists() for _, proof, _ in checks):
             output = Path(tempfile.mkdtemp(prefix="run-", dir=output))
+        failed = []
         for script, proof, options in checks:
-            subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "app/windows" / script),
-                            *options, "-OutputDirectory", str(output / proof)], cwd=ROOT, check=True)
+            result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-File",
+                                     str(ROOT / "app/windows" / script), *options, "-OutputDirectory", str(output / proof)],
+                                    cwd=ROOT)
+            if result.returncode:
+                failed.append(f"{script} ({result.returncode})")
+        if failed:
+            raise RuntimeError("Не прошли проверки Windows: " + ", ".join(failed))
         return
     env = test_environment(bundle) | {"GDK_BACKEND": "x11", "GSK_RENDERER": "cairo", "GTK_A11Y": "none",
                                       "GSETTINGS_BACKEND": "memory", "NABIRASHKA_UPDATE_OFFLINE": "1"}

@@ -82,7 +82,7 @@ namespace TouchTypingStudio
             practicePause = new Grid { Background = PauseWash };
             AutomationProperties.SetAutomationId(practicePause, "TypingSaveFailure");
             practiceResume = PauseAction("Повторить сохранение", retry, "TypingSaveRetry", true);
-            practiceResume.ToolTip = "Повторить сохранение · Пробел";
+            practiceResume.ToolTip = null;
             var leave = PauseAction("Выйти без сохранения", discard, "TypingSaveDiscard");
             var explanation = ReferenceLabel(detail, 13, ReferenceMuted, false);
             explanation.TextWrapping = TextWrapping.Wrap;
