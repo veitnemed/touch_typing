@@ -3709,23 +3709,26 @@ class Studio(Gtk.Application):
         if self.mode == "progress":
             self.typing_progress_view.guide.reflow(self.body.get_width() or self.window.get_width())
         if self.guide:
-            if self.window.get_height() <= 665:
+            width = self.body.get_width() or self.window.get_width()
+            height = self.body.get_height() or self.window.get_height()
+            if height <= 665:
                 self.page.add_css_class("compact-height")
             else:
                 self.page.remove_css_class("compact-height")
-            width = self.window.get_width()
             self.guide.reflow(width)
             inset = max(12, round(width * .019))
             if self.mode in ("typing", "shortcuts") and not self.workout and not self.result_kind:
                 inset = max(inset, (width - 1184) // 2)
                 if self.mode == "shortcuts":
-                    height = max(226, min(632, self.window.get_height() - 326))
-                    self.command_scroll.set_min_content_height(height)
+                    scroll_height = max(226, min(632, height - 326))
+                    self.command_scroll.set_min_content_height(scroll_height)
             self.page.set_margin_start(inset)
             self.page.set_margin_end(inset)
             progress = self.live_progress if self.mode == "shortcuts" else self.typing_progress
             progress.set_margin_start(round(width * .093))
             progress.set_margin_end(round(width * .093))
+            if self.mode == "typing" and not self.workout and not self.result_kind:
+                self.reflow_typing_cards(width - 2 * inset - 40)
         if self.workout == "shortcuts" and not self.paused and self.state["inputMode"] != "waiting":
             self.credit_native_shortcut()
             if self.workout == "shortcuts":
@@ -3817,6 +3820,7 @@ class Studio(Gtk.Application):
         self.typing_settings.connect("notify::expanded", lambda exp, _: self.typing_summary.set_visible(exp.get_expanded()))
         self.typing_prep.append(self.typing_summary)
         self.typing_rows, self.typing_record_labels, self.typing_card_stats = {}, {}, {}
+        self.typing_card_grids = []
         self.true_type_buttons = {}
         self.python_level_pickers = {}
         self.python_volume_options = {}
@@ -4219,8 +4223,7 @@ class Studio(Gtk.Application):
 
     def typing_card_grid(self, items, columns, group=None):
         grid = catalog_grid()
-        if len(items) < columns:
-            grid.attach(Gtk.Box(), columns - 1, 0, 1, 1)
+        cards = []
         reading = group == "reading"
         specimens = {"Project": ".py", "CodeAssist": "( )", "CodeMixed": "AЯ",
                      "BilingualDigits": "123", "BilingualSymbols": "{ }"}
@@ -4347,7 +4350,33 @@ class Studio(Gtk.Application):
             if mode in PYTHON_PRACTICE_MODES:
                 card = add(box(gap=5), tile, self.make_python_level_picker(mode, name))
             grid.attach(card, i % columns, i // columns, 1, 1)
+            cards.append(card)
+        placeholder = Gtk.Box()
+        if len(cards) < columns:
+            grid.attach(placeholder, columns - 1, 0, 1, 1)
+        self.typing_card_grids.append([grid, cards, columns, columns, placeholder])
         return grid
+
+    def reflow_typing_cards(self, width):
+        available_columns = max(1, min(4, (max(0, width) + 12) // 282))
+        for entry in self.typing_card_grids:
+            grid, cards, maximum, previous, placeholder = entry
+            columns = min(maximum, available_columns)
+            if columns == previous:
+                continue
+            focus = self.window.get_focus()
+            restore_focus = focus is not None and (focus is grid or focus.is_ancestor(grid))
+            if placeholder.get_parent() is grid:
+                grid.remove(placeholder)
+            for card in cards:
+                grid.remove(card)
+            for index, card in enumerate(cards):
+                grid.attach(card, index % columns, index // columns, 1, 1)
+            if len(cards) < columns:
+                grid.attach(placeholder, columns - 1, 0, 1, 1)
+            entry[3] = columns
+            if restore_focus:
+                focus.grab_focus()
 
     def make_python_level_picker(self, mode, name):
         picker = bind_name(dropdown(PYTHON_LEVELS), "Сложность · " + name)

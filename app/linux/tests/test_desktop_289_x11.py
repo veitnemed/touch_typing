@@ -1,12 +1,14 @@
 """Check the new course, keyboard selection and countdown in the GTK window."""
 
+import ctypes
 import math
 import subprocess
 import time
 
 from app_update import package_version
-from test_preview2_native import QA
+from test_preview2_native import QA, ptr, x
 from test_typing_mixed_native import NativeMixed, out
+from gi.repository import GdkX11
 
 
 class DesktopWindow(NativeMixed):
@@ -53,11 +55,42 @@ class DesktopWindow(NativeMixed):
         assert {"F1", "Insert", "Delete", "Home", "Left", "Right"} <= set(board.cells)
         assert ("NumPad1" in board.cells) == (profile == "ansi-104")
 
-    def check_recovery(self, percent, lesson):
+    def open_english_course(self):
         yield from self.chord("Alt+2")
         yield from self.activate(self.typing_catalog_tabs["course"])
         yield from self.activate(self.typing_catalog_tabs["EN"])
-        yield from self.activate(self.typing_rows[lesson])
+
+    def confirm_course_width(self):
+        def all_course_columns_fit():
+            cards = [card for mode, card in self.typing_rows.items()
+                     if mode.startswith("lesson:stamina-en-") and card.get_mapped()]
+            if len(cards) < 4:
+                return False
+            width = self.window.get_width()
+            for card in cards:
+                measured, bounds = card.compute_bounds(self.window)
+                if not measured or bounds.get_x() < 0 or bounds.get_x() + bounds.get_width() > width:
+                    return False
+            return True
+        yield from self.until(all_course_columns_fit)
+        # The catalog also recalculates its inset on the periodic layout tick.
+        until = time.monotonic() + .45
+        yield from self.until(lambda: time.monotonic() >= until)
+        assert all_course_columns_fit(), "course cards must stay inside the viewport after reflow"
+
+    def check_recovery(self, percent, lesson):
+        yield from self.open_english_course()
+        yield from self.confirm_course_width()
+        card = self.typing_rows[lesson]
+        assert card.grab_focus()
+
+        def focused_card_visible():
+            measured, bounds = card.compute_bounds(self.window)
+            return measured and 0 <= bounds.get_y() and bounds.get_y() + bounds.get_height() <= self.window.get_height()
+
+        yield from self.until(focused_card_visible)
+        self.capture_widget_png(out / f"python-cards-{percent}.png")
+        yield from self.chord("Enter")
         assert self.workout == "typing" and self.state["mode"] == lesson
         assert self.state["waitingForInput"] and self.state["seconds"] == 0
         yield from self.chord("A")
@@ -115,6 +148,15 @@ class DesktopWindow(NativeMixed):
             self.capture_widget_png(out / f"keyboard-{percent}.png")
             yield from self.check_recovery(percent, lesson)
             yield from self.check_exam(exam, layout)
+        self.window.unmaximize()
+        xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
+        x.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
+        assert x.XResizeWindow(ptr, xid, 960, 600)
+        x.XSync(ptr, False)
+        yield from self.until(lambda: 0 < self.window.get_width() <= 960 and 0 < self.window.get_height() <= 600)
+        yield from self.open_english_course()
+        yield from self.confirm_course_width()
+        self.capture_widget_png(out / "course-compact.png")
         print("PASS GTK 100% and 125%: branded header, current version, both ANSI decks and advancing countdown.", flush=True)
 
 

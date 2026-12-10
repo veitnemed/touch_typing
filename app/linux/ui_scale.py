@@ -28,7 +28,13 @@ class _ScaleLayout(Gtk.LayoutManager):
     def do_measure(self, widget, orientation, for_size):
         scale = (self.owner.percent or 100) / 100 if self.primary else self.owner.factor
         size = -1 if for_size < 0 else math.ceil(for_size / scale)
-        minimum, natural, _, _ = widget.get_first_child().measure(orientation, size)
+        child = widget.get_first_child()
+        if size >= 0:
+            other_axis = (Gtk.Orientation.VERTICAL if orientation == Gtk.Orientation.HORIZONTAL
+                          else Gtk.Orientation.HORIZONTAL)
+            cross_minimum, _, _, _ = child.measure(other_axis, -1)
+            size = max(size, cross_minimum)
+        minimum, natural, _, _ = child.measure(orientation, size)
         floor = 0.35 if self.primary else scale
         return math.ceil(minimum * floor), math.ceil(natural * scale), -1, -1
 

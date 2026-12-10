@@ -37,6 +37,32 @@ def main():
     assert fitted_scale(125, 768, 512) == .8
     assert fitted_scale(60, 1920, 1080) == .6
 
+    # A narrow cross-axis request is common during GTK's early layout passes.
+    # The child must be measured at its minimum even while the wrapper offers
+    # a smaller size so it can later fit the whole window by scaling down.
+    class Measured(Gtk.Widget):
+        def __init__(self):
+            super().__init__()
+            self.constraints = []
+
+        def do_get_request_mode(self):
+            return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+        def do_measure(self, orientation, for_size):
+            self.constraints.append((orientation, for_size))
+            if orientation == Gtk.Orientation.HORIZONTAL:
+                return 774, 900, -1, -1
+            return 500, 700, -1, -1
+
+    for percent in (100, 125):
+        for size, expected in ((440, 774), (1200, math.ceil(1200 / (percent / 100))), (-1, -1)):
+            child = Measured()
+            child.set_visible(True)
+            wrapper = UiScale(child, persistent=False)
+            wrapper.set_percent(percent)
+            wrapper.get_layout_manager().do_measure(wrapper, Gtk.Orientation.VERTICAL, size)
+            assert child.constraints[-1] == (Gtk.Orientation.VERTICAL, expected), child.constraints
+
     with TemporaryDirectory() as sandbox:
         os.environ["XDG_CONFIG_HOME"] = sandbox
         config = Path(sandbox) / "TouchTypingStudio" / "interface-scale"
