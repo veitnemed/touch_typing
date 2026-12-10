@@ -87,7 +87,7 @@ class ExamWindow(NativeMixed):
         assert self.state["key"] == "" and not self.guide.board.get_mapped()
         budget = self.state["examRemainingSeconds"]
         errors_allowed = self.state["errorLimit"]
-        distinct_mistakes = hasattr(self.typing_recovery_view, "resume")
+        distinct_mistakes = any(hasattr(self.typing_recovery_view, marker) for marker in ("resume", "ring"))
         yield from self.chord("1")
         opening_errors = 0 if distinct_mistakes else 1
         assert self.state["errors"] == opening_errors and self.state["examErrorsRemaining"] == errors_allowed - opening_errors
