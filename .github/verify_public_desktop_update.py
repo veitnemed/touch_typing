@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +23,19 @@ REPOSITORY_ARCHIVES = {"2.8.0", "2.8.2", "2.8.3"}
 def require(condition, detail):
     if not condition:
         raise RuntimeError(detail)
+
+
+def ci_archive(version, directory, source_sha):
+    name = f"touch-typing-v{version}-windows-x64.zip"
+    require(re.fullmatch(r"[0-9a-f]{40}", source_sha) is not None, "Expected a full archived source SHA")
+    recorded = (directory / "SOURCE-SHA.txt").read_text(encoding="utf-8-sig").strip()
+    require(recorded == source_sha, f"Unexpected archived source for {version}: {recorded}")
+    checksums = (directory / "SHA256SUMS.txt").read_text(encoding="utf-8-sig")
+    match = re.findall(rf"^([0-9a-f]{{64}}) +\*?{re.escape(name)}$", checksums, re.M)
+    require(len(match) == 1, f"Expected exactly one checksum for {name}")
+    archive = directory / name
+    require(digest(archive) == match[0], f"Wrong SHA-256 for {name}")
+    return archive
 
 
 def baseline_archive(version, work):
@@ -69,7 +83,7 @@ def probe(executable, env, version=None):
         require(result.stdout.strip() == version, f"{executable.name} returned the wrong version: {result.stdout!r}")
 
 
-def verify(baseline, target, work, ui_runner):
+def verify(baseline, target, work, ui_runner, archive_dir, source_sha):
     print(f"Testing original Windows {baseline} → public {target}", flush=True)
     for name in (
         "NABIRASHKA_UPDATE_OFFLINE", "NABIRASHKA_QA_NO_HANDOFF", "NABIRASHKA_DEV_PROFILE",
@@ -79,9 +93,12 @@ def verify(baseline, target, work, ui_runner):
     profile = (work / "local-app-data").resolve()
     profile.mkdir()
     env = dict(os.environ, LOCALAPPDATA=str(profile))
-    archive = baseline_archive(baseline, work)
+    archive = ci_archive(baseline, archive_dir, source_sha) if archive_dir else baseline_archive(baseline, work)
     with archive.open("rb") as stream:
         folder = extract_verified(stream, "windows-x64.zip", work)
+    if source_sha:
+        archived_build_sha = (folder / "BUILD_SHA").read_text(encoding="utf-8-sig").strip()
+        require(archived_build_sha == source_sha, f"Unexpected SHA stamped by the archived build: {archived_build_sha}")
     engine = folder / "engine" / "TouchTyping.Engine.exe"
     probe(engine, env, baseline)
     probe(folder / f"Nabirashka-{baseline}.exe", env)
@@ -117,10 +134,13 @@ if __name__ == "__main__":
     parser.add_argument("baseline")
     parser.add_argument("target_tag")
     parser.add_argument("--ui-runner", type=Path)
+    parser.add_argument("--archive", type=Path, help="Local CI artifact directory with the Windows archive and manifests")
+    parser.add_argument("--source-sha", help="Expected source commit of the local CI artifact")
     args = parser.parse_args()
+    require(bool(args.archive) == bool(args.source_sha), "--archive and --source-sha must be provided together")
     require(os.name == "nt", "Run on Windows to exercise the Windows update path")
     require(args.target_tag.startswith("v"), "Expected the published release tag starting with v")
     target = args.target_tag[1:]
     require(stable_version(args.baseline) < stable_version(target), "Baseline must be older than target")
     with tempfile.TemporaryDirectory(prefix="nabirashka-public-update-") as directory:
-        verify(args.baseline, target, Path(directory), args.ui_runner)
+        verify(args.baseline, target, Path(directory), args.ui_runner, args.archive, args.source_sha)

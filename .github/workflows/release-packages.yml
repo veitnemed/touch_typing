@@ -298,13 +298,24 @@ jobs:
     if: inputs.public_update_only == true
     runs-on: windows-latest
     timeout-minutes: 28
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
-        version: ['2.8.8', '2.8.6', '2.8.4', '2.8.3', '2.8.2', '2.8.1', '2.8.0']
+        version: ['2.8.8', '2.8.7', '2.8.6', '2.8.5', '2.8.4', '2.8.3', '2.8.2', '2.8.1', '2.8.0']
+        include:
+          - version: '2.8.5'
+            archive_run: '48346110109'
+            source_sha: a816cb80925da2912047257953d94bc96895b1ee
+          - version: '2.8.7'
+            archive_run: '48472373106'
+            source_sha: bcc568bbfb55f3f21935829db1e02132d5bb4cab
     env:
       BASELINE: ${{ matrix.version }}
       TARGET_TAG: ${{ inputs.release_tag }}
+      BASELINE_SOURCE_SHA: ${{ matrix.source_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -312,9 +323,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Fetch the archived Windows CI build
+        if: matrix.archive_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-archives-1
+          path: ${{ runner.temp }}/baseline-artifacts
+          run-id: ${{ matrix.archive_run }}
+          github-token: ${{ github.token }}
       - name: Run stock Windows updater against GitHub Releases
         run: |
           $arguments = @("$env:BASELINE", "$env:TARGET_TAG")
+          if ($env:BASELINE_SOURCE_SHA) {
+            $arguments += @('--archive', (Join-Path $env:RUNNER_TEMP 'baseline-artifacts'), '--source-sha', $env:BASELINE_SOURCE_SHA)
+          }
           if ($env:BASELINE -eq '2.8.8') {
             $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
             $ui = Join-Path $env:RUNNER_TEMP 'VerifyPublicWindowsUpdate.exe'
