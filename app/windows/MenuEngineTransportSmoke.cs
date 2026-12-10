@@ -70,6 +70,25 @@ internal static class MenuEngineTransportSmoke
         if (!state) throw new InvalidOperationException(message);
     }
 
+    private static bool SawRequest(string journal, string command)
+    {
+        try
+        {
+            using (var stream = new FileStream(journal, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(stream, Encoding.UTF8))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                    if (line == command) return true;
+                return false;
+            }
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+    }
+
     private static void CheckTypingSession(string executable, string audit)
     {
         var posted = new ConcurrentQueue<Action>();
@@ -133,7 +152,7 @@ internal static class MenuEngineTransportSmoke
             var session = new TypingSessionController(posted.Enqueue, frames.Add, (notice, disconnected) => lost |= disconnected);
             session.Bind(client, Attempt("first"));
             session.Poll("EN");
-            Require(SpinWait.SpinUntil(() => File.Exists(audit) && File.ReadAllText(audit).Contains("typing-state"), 2500),
+            Require(SpinWait.SpinUntil(() => SawRequest(audit, "typing-state"), 2500),
                 "the owned peer is holding an ordinary poll");
             var elapsed = Stopwatch.StartNew();
             session.Physical("E", new object[] { "key", "E", "pressed", true });
@@ -173,7 +192,7 @@ internal static class MenuEngineTransportSmoke
             string key = prefix + "-key";
             string poll = prefix + "-state";
             input.Send(client, key, new object[] { "marker", "first", "delay", true }, present);
-            Require(SpinWait.SpinUntil(() => File.Exists(audit) && File.ReadAllText(audit).Contains(key), 2500),
+            Require(SpinWait.SpinUntil(() => SawRequest(audit, key), 2500),
                 "the owned peer is holding a live or shortcut input reply");
             var elapsed = Stopwatch.StartNew();
             input.Send(client, poll, new object[] { "marker", "redundant" }, present, true);
@@ -186,7 +205,7 @@ internal static class MenuEngineTransportSmoke
                 frames.SequenceEqual(new[] { "first", "second" }), "input is presented in wire order");
 
             input.Send(client, poll, new object[] { "marker", "old-poll", "delay", true }, present, true);
-            Require(SpinWait.SpinUntil(() => File.ReadAllLines(audit).Contains(poll), 2500),
+            Require(SpinWait.SpinUntil(() => SawRequest(audit, poll), 2500),
                 "the owned peer is holding an ordinary live or shortcut poll");
             input.Send(client, key, new object[] { "marker", "old-input" }, present);
             input.Reset();
@@ -225,7 +244,9 @@ internal static class MenuEngineTransportSmoke
                 string operation = request.S("command");
                 Require(operation.Length != 0, "Expected the actual request bytes; received " +
                     BitConverter.ToString(utf8.GetBytes(line)));
-                File.AppendAllLines(audit, new[] { operation });
+                using (var journal = new FileStream(audit, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                using (var writer = new StreamWriter(journal, utf8))
+                    writer.WriteLine(operation);
                 if (operation == "lab-start") Thread.Sleep(15000);
                 if (operation == "hello")
                 {
