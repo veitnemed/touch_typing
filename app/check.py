@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "app/linux/tests"
 ENGINE_SUITES = (
-    "test_launcher", "test_engine_menu_transport", "test_active_keyboard_layout",
+    "test_launcher", "test_release_manifest", "test_engine_menu_transport", "test_active_keyboard_layout",
     "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_typing_error_pause", "test_mixed_typing",
     "test_curated_typing_practice", "test_typing_input_outcome", "test_first_correct_input",
@@ -23,6 +23,7 @@ GTK_SUITES = (
     "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
     "test_shortcut_presets_native", "test_live_transitions_native", "test_live_guide_layout_native", "test_typing_mixed_native",
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
+    "test_live_input_responsive_x11", "test_exams_native", "test_typing_save_retry_x11",
 )
 
 
@@ -52,7 +53,9 @@ def check_engine(bundle):
         return
     if not env.get("TOUCH_TYPING_BASELINE_DIR"):
         with tempfile.TemporaryDirectory(prefix="nabirashka-baselines-") as root:
-            subprocess.run([sys.executable, ".github/fetch_desktop_baselines.py", "linux", root], cwd=ROOT, check=True)
+            version = (ROOT / "VERSION").read_text(encoding="utf-8-sig").strip().partition("-")[0]
+            subprocess.run([sys.executable, ".github/fetch_desktop_baselines.py", "linux", root, "--before", version],
+                           cwd=ROOT, check=True)
             env["TOUCH_TYPING_BASELINE_DIR"] = root
             subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", *ENGINE_SUITES], cwd=ROOT, env=env, check=True)
         return
@@ -64,13 +67,17 @@ def check_ui(bundle, output):
         apps = list(bundle.glob("Nabirashka-*.exe"))
         if len(apps) != 1:
             raise ValueError(f"В папке {bundle} должен быть один файл Nabirashka-*.exe.")
+        if os.environ.get("GITHUB_ACTIONS") != "true":
+            raise RuntimeError("Нативные проверки Windows требуют отдельного рабочего стола GitHub Actions.")
         powershell = shutil.which("pwsh") or dependency("powershell")
         application = ("-Application", str(apps[0]))
         checks = (
             ("Test-OrdinaryWpfLaunch.ps1", "ordinary", application),
-            ("Test-TypingReview.ps1", "typing-review", application),
+            ("Test-TypingReview.ps1", "typing-review", (*application, "-VerifySaveRetry")),
             ("Test-MenuEngineTransport.ps1", "transport", ()),
         )
+        if any((output / proof).exists() for _, proof, _ in checks):
+            output = Path(tempfile.mkdtemp(prefix="run-", dir=output))
         for script, proof, options in checks:
             subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-File", str(ROOT / "app/windows" / script),
                             *options, "-OutputDirectory", str(output / proof)], cwd=ROOT, check=True)
@@ -92,11 +99,31 @@ def check_ui(bundle, output):
                            cwd=ROOT, timeout=150, check=True)
 
 
-def check_release(archive, baselines):
+def check_release(archive, baselines, baseline_dir):
+    if not archive.is_file():
+        raise ValueError(f"Файл архива не найден: {archive}")
     version = (ROOT / "VERSION").read_text(encoding="utf-8-sig").strip()
     dotnet = dependency("dotnet", "TOUCH_TYPING_DOTNET")
-    subprocess.run([dotnet, "run", "--project", str(TESTS / "AppUpdateTests.csproj"), "-c", "Release", "--",
-                    "--verify-package", str(archive), version, *map(str, baselines)], cwd=ROOT, check=True)
+    command = [dotnet, "run", "--project", str(TESTS / "AppUpdateTests.csproj"), "-c", "Release"]
+    subprocess.run(command, cwd=ROOT, check=True)
+    if "-beta." in version:
+        print("Проверка обновления из стабильных выпусков применяется к стабильным архивам.")
+        return
+    if baseline_dir is not None:
+        suffix = "-windows-x64.zip" if platform.system() == "Windows" else "-linux-x64.tar.gz"
+        baseline_names = [line.split()[1] for line in (ROOT / ".github/desktop-baselines.sha256")
+                          .read_text(encoding="utf-8").splitlines()]
+        candidate = tuple(map(int, version.split(".")))
+        for name in baseline_names:
+            if not name.endswith(suffix):
+                continue
+            archived = name.removeprefix("touch-typing-v").removesuffix(suffix)
+            if tuple(map(int, archived.split("."))) < candidate:
+                baselines.append(baseline_dir / name)
+    if not baselines:
+        raise ValueError("Укажите хотя бы один прошлый стабильный архив или --baseline-dir.")
+    subprocess.run([*command, "--no-build", "--", "--verify-package", str(archive), version, *map(str, baselines)],
+                   cwd=ROOT, check=True)
 
 
 def main():
@@ -107,14 +134,16 @@ def main():
     commands.choices["ui"].add_argument("--output", type=Path, default=Path("typing-check-results"))
     release = commands.add_parser("release")
     release.add_argument("archive", type=Path)
-    release.add_argument("baselines", type=Path, nargs="+")
+    release.add_argument("baselines", type=Path, nargs="*")
+    release.add_argument("--baseline-dir", type=Path)
     args = parser.parse_args()
     if args.command == "engine":
         check_engine(args.bundle.resolve())
     elif args.command == "ui":
         check_ui(args.bundle.resolve(), args.output.resolve())
     else:
-        check_release(args.archive.resolve(), [archive.resolve() for archive in args.baselines])
+        check_release(args.archive.resolve(), [archive.resolve() for archive in args.baselines],
+                      args.baseline_dir.resolve() if args.baseline_dir is not None else None)
 
 
 if __name__ == "__main__":

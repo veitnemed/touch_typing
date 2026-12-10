@@ -29,14 +29,17 @@
 
 - Правила ввода, прогресса и каталога печати находятся в общем движке `app/linux/engine`. GTK и WPF передают ввод через контроллеры `typing_session.py` и `TypingSessionController.cs`.
 - Общая экранная клавиатура GTK, подсказки для пальцев и карта точности находятся в `typing_keyboard.py`. При добавлении модуля GTK внесите его в `app/linux/runtime-files.txt`, который читают сборка и запуск из исходников.
+- Занятие Live в GTK находится в `lab_page.py`. Экранные контролы общие с другими режимами и лежат в `practice_widgets.py`. GTK и WPF применяют ответы Live и горячих клавиш по порядку через `practice_input.py` и `PracticeInputPresentation.cs`.
 - В WPF итоговый экран печати и горячих клавиш находится в `LivePracticeResults.cs`. Каталог наборов лежит в `LiveShortcutPresets.cs`, а редактирование и запись сочетаний — в `LiveShortcutPresetEditor.cs`.
 
 ### Проверки пакета
 
 - `python3 app/check.py engine ПАПКА_СБОРКИ` проверяет правила движка и сохранение данных.
-- `python3 app/check.py ui ПАПКА_СБОРКИ --output ПАПКА_ОТЧЁТА` проверяет окно GTK под X11. На Windows команда `py app/check.py ui` с теми же аргументами проверяет запуск WPF, работу над ошибками и связь с движком. Для GNOME Wayland используйте `check.sh --system-typing-native` из распакованного архива.
-- `python3 app/check.py release АРХИВ АРХИВ_2.6.0 АРХИВ_2.8.4` проверяет установку и обновление. Проверенные предыдущие архивы можно получить через `python3 .github/fetch_desktop_baselines.py linux КАТАЛОГ` или вариант `windows`.
+- `python3 app/check.py ui ПАПКА_СБОРКИ --output ПАПКА_ОТЧЁТА` проверяет окно GTK под X11. Из распакованного Linux-архива можно отдельно проверить GNOME Wayland командами `check.sh --system-typing-native` и `check.sh --layout-picker`. Проверки WPF, работы над ошибками и связи с движком проходят на отдельном рабочем столе Windows в GitHub Actions.
+- `python3 app/check.py release АРХИВ --baseline-dir КАТАЛОГ` проверяет обновление и восстановление после сбоев. Получите предыдущие архивы через `python3 .github/fetch_desktop_baselines.py linux КАТАЛОГ` или вариант `windows`. Для проверки можно также передать пути к прежним архивам явно.
 
 Workflow **Build and verify desktop source** собирает Linux и Windows из SHA проверяемого коммита. В нём перечислены команды быстрых, нативных и выпускных проверок. Для локальной упаковки используйте `app/linux/build-release.sh ПАПКА` или `app/windows/build-release.sh ПАПКА`. Укажите новую папку. Корневой `VERSION` задаёт версию обеих платформ.
 
 Стабильный тег `vX.Y.Z` публикует архивы, уже прошедшие проверку, вместе с `SHA256SUMS.txt`, `update.json` и SHA коммита. Архивы нового выпуска не нужно добавлять в Git. Чтобы поставить проверенную сборку Linux и обновить ярлык, выполните `install.sh` из её распакованной папки.
+
+Тег `vX.Y.Z-beta.N` проходит ту же сборку и нативные тесты и публикуется как предварительный выпуск. Скачайте beta со страницы её выпуска. Автообновление стабильной версии пропускает предварительные выпуски. Перед тегированием запишите соответствующую версию в `VERSION` и добавьте заметки в `docs/releases`. Предыдущие сборки, которых нет в GitHub Releases, перечислены в [архивном указателе](docs/HISTORICAL_ARCHIVES.md).

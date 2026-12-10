@@ -23,7 +23,10 @@ namespace TouchTypingStudio
     // This client belongs to the window so navigating away cannot restart a transfer.
     internal sealed class WindowsAppUpdates : IDisposable
     {
-        internal static readonly string Current = ExecutableVersion(Assembly.GetExecutingAssembly().Location);
+        private static readonly string ApplicationPath = Assembly.GetExecutingAssembly().Location;
+        internal static readonly string Current = ExecutableVersion(ApplicationPath);
+        internal static readonly string DisplayVersion = ProductVersion(ApplicationPath);
+        private static readonly bool Preview = DisplayVersion != Current;
         private static readonly string Engine = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "TouchTyping.Engine.exe");
         internal string State { get; private set; }
         internal string Target { get; private set; }
@@ -35,12 +38,18 @@ namespace TouchTypingStudio
         private CancellationTokenSource pending;
         private bool disposed, autoChecked;
 
-        internal WindowsAppUpdates() { State = "idle"; }
+        internal WindowsAppUpdates() { State = Preview ? "preview" : "idle"; }
 
         private static string ExecutableVersion(string path)
         {
             var file = FileVersionInfo.GetVersionInfo(path);
             return new Version(file.FileMajorPart, file.FileMinorPart, file.FileBuildPart).ToString(3);
+        }
+
+        private static string ProductVersion(string path)
+        {
+            string version = (FileVersionInfo.GetVersionInfo(path).ProductVersion ?? "").Split('+')[0];
+            return version.StartsWith(Current + "-beta.", StringComparison.Ordinal) ? version : Current;
         }
 
         internal static bool IsolatedStartup(bool verify)
@@ -168,6 +177,7 @@ namespace TouchTypingStudio
 
         internal static bool ForwardInstalled(string[] arguments)
         {
+            if (Preview) return false;
             string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
             if (string.IsNullOrWhiteSpace(local) || !Path.IsPathRooted(local))
                 local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -202,7 +212,7 @@ namespace TouchTypingStudio
         internal void Download() { Run(true, false); }
         internal void OnStartup(bool verify)
         {
-            if (autoChecked || IsolatedStartup(verify) || Environment.GetEnvironmentVariable("NABIRASHKA_UPDATE_OFFLINE") == "1" ||
+            if (Preview || autoChecked || IsolatedStartup(verify) || Environment.GetEnvironmentVariable("NABIRASHKA_UPDATE_OFFLINE") == "1" ||
                 !File.Exists(Engine)) return;
             autoChecked = true;
             Run(false, true);
@@ -210,7 +220,7 @@ namespace TouchTypingStudio
 
         private async void Run(bool download, bool quiet)
         {
-            if (pending != null || disposed) return;
+            if (Preview || pending != null || disposed) return;
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE")))
             {
                 State = "error";
@@ -340,7 +350,7 @@ namespace TouchTypingStudio
             Margin = new Thickness(0, 12, 0, 0);
             var content = new StackPanel();
             Child = content;
-            var meta = Copy("Nabirashka  " + WindowsAppUpdates.Current + "   /   Windows x64", 13, LiveArcadeStyle.Muted);
+            var meta = Copy("Nabirashka  " + WindowsAppUpdates.DisplayVersion + "   /   Windows x64", 13, LiveArcadeStyle.Muted);
             meta.FontFamily = LiveArcadeStyle.Mono;
             string revision = Environment.GetEnvironmentVariable("NABIRASHKA_BUILD_SHA");
             string stamp = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BUILD_SHA");
@@ -444,6 +454,7 @@ namespace TouchTypingStudio
             string title = "Обновление программы", description = "", button = "Проверить обновления";
             switch (state)
             {
+                case "preview": title = "Предварительная версия"; description = "Предварительные версии устанавливаются вручную со страницы выпуска."; break;
                 case "checking": title = "Ищем новый выпуск…"; break;
                 case "current": title = "Установлена актуальная версия"; break;
                 case "available": title = "Доступна версия " + version; button = "Обновить"; break;
@@ -471,7 +482,7 @@ namespace TouchTypingStudio
             SetMotion(IsLoaded && measured && LiveArcadeStyle.AnimationEnabled && (allowMotion == null || allowMotion()));
             action.Content = button;
             action.IsEnabled = !model.Busy;
-            action.Visibility = model.Busy && state != "ready" ? Visibility.Collapsed : Visibility.Visible;
+            action.Visibility = state == "preview" || model.Busy && state != "ready" ? Visibility.Collapsed : Visibility.Visible;
             bool newCheck = (state == "launch-error" || state == "error" && model.RetryDownload) && !model.Busy;
             secondary.Content = newCheck ? "Проверить версию" : "Отменить";
             secondary.Visibility = model.CanCancel || newCheck ? Visibility.Visible : Visibility.Collapsed;
@@ -533,6 +544,7 @@ namespace TouchTypingStudio
                 string action = "";
                 switch (updates.State)
                 {
+                    case "preview": action = "Установка вручную"; break;
                     case "idle": case "current": action = "Проверить"; break;
                     case "available": action = "Обновить до " + updates.Target; break;
                     case "ready": action = "Перезапустить"; break;

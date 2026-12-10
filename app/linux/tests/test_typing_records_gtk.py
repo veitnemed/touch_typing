@@ -58,7 +58,7 @@ def run_window():
             assert all(cap.has_css_class(f"finger-{finger}") for finger, cap in
                        zip((2, 3, 4, 5), (cap for group in drill for cap in group), strict=True))
             named = self.typing_rows["lesson:stamina-en-49"].get_child().get_first_child()
-            if tuple(map(int, package_version().split("."))) >= (2, 7, 1):
+            if tuple(map(int, package_version().partition("-")[0].split("."))) >= (2, 7, 1):
                 assert named.has_css_class("catalog-key-title") and named.groups == ["Alphabet"]
                 # At the compact desktop width the painted title still leaves
                 # the independent action clear of both record values.

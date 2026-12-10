@@ -45,4 +45,4 @@
 
 [Руководство](app/README.md) · [Что нового в 2.8.6](app/docs/releases/v2.8.6.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
-[Разработка из исходников](app/CONTRIBUTING.md)
+[Разработка из исходников](app/CONTRIBUTING.md) · [Исторические архивы](app/docs/HISTORICAL_ARCHIVES.md)

@@ -756,7 +756,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("TypingCatalog-RU"); }, "typing catalog restored after progress");
     }
 
-    private static void CheckLockedShell(Version applicationVersion)
+    private static void CheckLockedShell(Version applicationVersion, string productVersion)
     {
         CaptureTypingPalette("ordinary-wpf-locked-catalog", false, false);
         Check(!Exists("ReferenceMenu"), "the right-hand dropdown was removed");
@@ -773,9 +773,13 @@ internal static partial class LiveUiSmoke
         if (applicationVersion >= new Version(2, 6, 9))
         {
             var version = FindNavigationItem("ReferenceNav-version");
-            Check(version != null && version.Current.Name == "Версия " + applicationVersion, "left menu shows the running version");
+            string releaseLabel = (productVersion ?? "").Split('+')[0];
+            bool preview = releaseLabel.StartsWith(applicationVersion + "-beta.", StringComparison.Ordinal);
+            Check(version != null && version.Current.Name == "Версия " + (preview ? releaseLabel : applicationVersion.ToString()),
+                "left menu shows the running version");
             var updates = FindNavigationItem("ReferenceNav-updates");
             Check(updates != null, "updates are accessible from the left menu");
+            if (preview) Check(updates.Current.ItemStatus.Contains("Установка вручную"), "a beta stays out of automatic updates");
             if (hasUpdatedCatalogs)
             {
                 Check(updates.Current.Name == "Обновления" && updates.Current.ItemStatus.Length > 0 &&
@@ -2546,7 +2550,7 @@ internal static partial class LiveUiSmoke
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
-            if (hasLockedShell) CheckLockedShell(applicationVersion);
+            if (hasLockedShell) CheckLockedShell(applicationVersion, fileVersion.ProductVersion);
             else if (hasTypingThemes) CheckTypingThemePolicy();
             bool hasPhysicalKeyProgress = applicationVersion >= new Version(2, 8, 5);
             if (hasPhysicalKeyProgress) CheckTypingKeypadProgress();

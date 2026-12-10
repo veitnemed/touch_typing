@@ -146,7 +146,7 @@ namespace TouchTypingStudio
             referenceUpdateItem = MenuAction(referenceNavigation, UpdatesPage, OpenUpdatesFromMenu, "refresh");
             AutomationProperties.SetAutomationId(referenceUpdateItem, "ReferenceNav-updates");
             var version = new TextBlock {
-                Text = "Версия " + WindowsAppUpdates.Current, FontSize = 12,
+                Text = "Версия " + WindowsAppUpdates.DisplayVersion, FontSize = 12,
                 Foreground = MenuGesture, Margin = new Thickness(11, 5, 11, 4)
             };
             var versionRow = new MenuItem { Header = version, Style = StudioMenuItemStyle(),

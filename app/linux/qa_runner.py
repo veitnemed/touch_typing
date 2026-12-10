@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--gnome-profile", action="store_true", help="Проверить учебные рабочие столы, окна и клавиши профиля GNOME")
     parser.add_argument("--debug-day", action="store_true", help="Пройти обе миссии отладки с реальным снимком учебного терминала")
     parser.add_argument("--system-typing-native", action="store_true", help="Проверить реальный захват Win/Super в «Горячих клавишах»")
+    parser.add_argument("--layout-picker", action="store_true", help="Проверить переключение раскладки в занятии под GNOME")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -74,6 +75,7 @@ def main():
             if args.debug_day: command.append("--debug-day")
             if args.full: command.append("--full")
             if args.system_typing_native: command.append("--system-typing-native")
+            if args.layout_picker: command.append("--layout-picker")
             return subprocess.run(command, env=environment).returncode
     return run_checks(args)
 
@@ -131,7 +133,7 @@ def run_checks(args):
                 raise RuntimeError("Полная проверка требует исходники и SDK .NET 10.")
             for name in projects:
                 check(name, [dotnet, "run", "--project", str(tests / (name + ".csproj"))], timeout=300)
-        if not args.terminal_only and not args.system_typing_native:
+        if not (args.terminal_only or args.system_typing_native or args.layout_picker):
             check("missions", [sys.executable, str(tests / "test_live_missions.py")], timeout=300)
             check("bash-practical-journal", [sys.executable, str(tests / "test_terminal_practical.py")])
             check("powershell-practical-journal", [sys.executable, str(tests / "test_terminal_powershell.py")])
@@ -165,6 +167,11 @@ def run_checks(args):
         if args.system_typing_native:
             report["coverage"] = ["GTK Wayland system shortcut capture, revocation and resume"]
             ok = check("native-system-shortcut", [sys.executable, str(tests / "test_lab_window.py"), "--system-typing-native"])
+            report["status"] = "passed" if ok else "failed"
+            return 0 if ok else 1
+        if args.layout_picker:
+            report["coverage"] = ["GTK Wayland mixed typing layout picker and focus restoration"]
+            ok = check("layout-picker", [sys.executable, str(tests / "test_lab_window.py"), "--layout-picker"])
             report["status"] = "passed" if ok else "failed"
             return 0 if ok else 1
         if args.reference_home:

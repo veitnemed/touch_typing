@@ -92,7 +92,7 @@ class ReviewWindow(TypingCycles):
             return [item.get_label() for item in self.visible_widgets(widget) if isinstance(item, Gtk.Label)]
         assert total == 391 and sum(mistakes.values()) == 8
         assert "97,99%" in set(visible_labels(self.window)), list(visible_labels(self.window))
-        if tuple(map(int, package_version().split("."))) >= (2, 7, 0):
+        if tuple(map(int, package_version().partition("-")[0].split("."))) >= (2, 7, 0):
             labels = set(visible_labels(self.window))
             assert "Слов/мин" in labels and any(label.endswith(" зн/мин") for label in labels), labels
             assert "Ошибки · 8" in labels and "50%" not in labels, labels

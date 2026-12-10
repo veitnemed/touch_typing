@@ -1,5 +1,6 @@
 """Cache the pinned published desktop archives used to check in-app upgrades."""
 
+import argparse
 import hashlib
 from pathlib import Path
 import shutil
@@ -17,7 +18,15 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def fetch(platform, target):
+def stable_version(text):
+    fields = text.split(".")
+    if len(fields) != 3 or any(not part.isascii() or not part.isdigit() or (len(part) > 1 and part.startswith("0"))
+                               for part in fields):
+        raise argparse.ArgumentTypeError("Expected a numeric X.Y.Z version")
+    return tuple(map(int, fields))
+
+
+def fetch(platform, target, before=None):
     suffix = "linux-x64.tar.gz" if platform == "linux" else "windows-x64.zip"
     target.mkdir(parents=True, exist_ok=True)
     opener = build_opener(ReleaseRedirect())
@@ -26,10 +35,12 @@ def fetch(platform, target):
         name = Path(asset).name
         if not name.endswith(suffix):
             continue
+        tag = name.removeprefix("touch-typing-").removesuffix("-" + suffix)
+        if before is not None and stable_version(tag[1:]) >= before:
+            continue
         path = target / name
         if path.is_file() and digest(path) == expected:
             continue
-        tag = name.removeprefix("touch-typing-").removesuffix("-" + suffix)
         url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
         with tempfile.TemporaryDirectory(dir=target) as scratch:
             candidate = Path(scratch) / name
@@ -41,6 +52,9 @@ def fetch(platform, target):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("linux", "windows"):
-        raise SystemExit("Usage: fetch_desktop_baselines.py linux|windows DIRECTORY")
-    fetch(sys.argv[1], Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", choices=("linux", "windows"))
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--before", type=stable_version, help="Download only releases older than the numeric X.Y.Z version")
+    args = parser.parse_args()
+    fetch(args.platform, args.directory, args.before)

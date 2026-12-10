@@ -139,7 +139,7 @@ class TrueTypeWindow(NativeMixed):
         # summary's primary action restores the selected card or its chip.
         yield from self.chord("Alt+2")
         yield from self.activate_button(self.typing_catalog_tabs["free"])
-        arcade_catalog = tuple(map(int, package_version().split("."))) >= (2, 7, 1)
+        arcade_catalog = tuple(map(int, package_version().partition("-")[0].split("."))) >= (2, 7, 1)
         for lang in ("RU", "EN"):
             yield from self.os_layout(lang)
             yield from self.activate_button(self.practice_language_buttons[lang])
