@@ -1362,8 +1362,26 @@ internal static partial class LiveUiSmoke
                     "the bilingual Python card applies its saved advanced level");
                 Invoke("PracticeStop");
                 Until(delegate { return Visible("TypingCatalog-free"); }, "advanced Python returns to the practice catalog");
-                RevealTypingCatalogItem("PythonDifficulty-CodeMixed");
-                Select("PythonDifficulty-CodeMixed", 0);
+                const string difficulty = "PythonDifficulty-CodeMixed";
+                RevealTypingCatalogItem(difficulty, fullyVisible: true);
+                Until(delegate
+                {
+                    // Catalog reconstruction and scroll/focus restoration can replace
+                    // the visible combo before UI Automation attaches to the new peer.
+                    if (!Visible(difficulty)) return false;
+                    try
+                    {
+                        if (SelectionName(difficulty) == "Базовый") return true;
+                        Select(difficulty, 0);
+                        return SelectionName(difficulty) == "Базовый";
+                    }
+                    catch (ElementNotAvailableException) { return false; }
+                    catch (InvalidOperationException failure)
+                    {
+                        if (failure.Message == "Missing UI element " + difficulty) return false;
+                        throw;
+                    }
+                }, "the rebuilt Python card can restore its basic difficulty");
             }
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
