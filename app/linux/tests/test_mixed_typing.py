@@ -211,8 +211,11 @@ class MixedTypingTest(unittest.TestCase):
     def test_mixed_switches_and_restarts_without_crediting_paste_or_layout_switch(self):
         s=self.start("WordsDigitsHotkeys", cycles=2)
         total = s["progressTotal"]; self.assertEqual(total,sum(s["cycleLengths"]))
-        seen=set()
-        for _ in range(24):
+        expected = {("text", "EN"), ("text", "RU"), ("command", "RU"), ("command", "EN")}
+        seen = set()
+        # A longer dictionary label can move the second shortcut past the
+        # first 24 characters. Follow both phrases before testing the restart.
+        for _ in range(64):
             seen.add((s["expectedKind"],s["wantedLayout"]))
             i=s["progressDone"]
             if s["expectedKind"] == "text":
@@ -221,7 +224,9 @@ class MixedTypingTest(unittest.TestCase):
                 self.assertEqual((s["progressDone"],s["errors"]),(i,before_errors))
                 self.assertEqual(self.text(s["after"]+" to paste")["progressDone"],i)
             s=self.answer(s); self.assertEqual(s["progressDone"],i+1)
-        self.assertEqual(seen,{("text","EN"),("text","RU"),("command","RU"),("command","EN")})
+            if seen == expected:
+                break
+        self.assertEqual(seen, expected)
         snapshot=(s["progressDone"],s["expected"],s["after"],s["progressTotal"],s["cycleLengths"])
         self.engine.call("typing-pause")
         self.assertEqual(self.answer(s)["progressDone"], snapshot[0])
