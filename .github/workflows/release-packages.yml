@@ -316,6 +316,7 @@ jobs:
       BASELINE: ${{ matrix.version }}
       TARGET_TAG: ${{ inputs.release_tag }}
       BASELINE_SOURCE_SHA: ${{ matrix.source_sha }}
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -340,9 +341,10 @@ jobs:
           if ($env:BASELINE -eq '2.8.8') {
             $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
             $ui = Join-Path $env:RUNNER_TEMP 'VerifyPublicWindowsUpdate.exe'
+            $uiSource = Join-Path $env:GITHUB_WORKSPACE '.github\VerifyPublicWindowsUpdate.cs'
             & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /codepage:65001 "/out:$ui" `
               "/reference:$framework\WPF\UIAutomationClient.dll" "/reference:$framework\WPF\UIAutomationTypes.dll" `
-              "/reference:$framework\WPF\WindowsBase.dll" .github/VerifyPublicWindowsUpdate.cs
+              "/reference:$framework\WPF\WindowsBase.dll" "$uiSource"
             if ($LASTEXITCODE -ne 0) { throw 'Public WPF updater smoke test did not compile' }
             $arguments += @('--ui-runner', $ui)
           }
