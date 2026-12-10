@@ -23,7 +23,8 @@ GTK_SUITES = (
     "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
     "test_shortcut_presets_native", "test_live_transitions_native", "test_live_guide_layout_native", "test_typing_mixed_native",
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
-    "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_exams_native",
+    "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
+    "test_exams_native",
     "test_typing_save_retry_x11",
 )
 

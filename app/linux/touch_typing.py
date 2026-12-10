@@ -588,6 +588,7 @@ class Studio(Gtk.Application):
         self.typing_x11_grab = None
         self.capture_handler = None
         self.capture_requested = False
+        self.capture_granted = False
         self.system_typing_capture = None
         self.system_typing_pending = None
         self.system_typing_handler = 0
@@ -2517,6 +2518,7 @@ class Studio(Gtk.Application):
             surface, handler = self.capture_surface, self.capture_handler
             self.capture_surface = self.capture_handler = None
             self.capture_requested = False
+            self.capture_granted = False
             self.capture_dialog_seen = False
             if surface is not None:
                 surface.disconnect(handler)
@@ -2562,13 +2564,18 @@ class Studio(Gtk.Application):
             return GLib.SOURCE_REMOVE
         if not self.capture_surface:
             return GLib.SOURCE_REMOVE
-        if self.capture_surface.get_property("shortcuts-inhibited") and self.window.is_active():
+        if self.capture_surface.get_property("shortcuts-inhibited"):
+            self.capture_granted = True
+            if not self.window.is_active():
+                return GLib.SOURCE_REMOVE
             if self.capture_timeout:
                 GLib.source_remove(self.capture_timeout)
                 self.capture_timeout = 0
             if self.state["inputMode"] == "waiting":
                 self.set_input_mode("exact")
-        elif self.state["inputMode"] == "exact":
+        elif self.capture_granted or self.state["inputMode"] == "exact":
+            # The next engine step can already be waiting even though this
+            # surface previously held the compositor's permission.
             self.choose_substitute()
         return GLib.SOURCE_REMOVE
 

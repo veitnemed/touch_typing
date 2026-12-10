@@ -25,14 +25,10 @@ class PowerShellWindow(CourseCards):
         raise AssertionError((self.lab.state["task"], self.lab.state["status"], terminal(self.lab.state)["output"]))
 
     def exercise(self):
+        self.navigate("home")
         for _ in range(24):
             yield
         self.focus_window()
-        self.navigation_menu.popup()
-        self.navigation["home"].grab_focus()
-        yield from self.chord("Enter")
-        for _ in range(22):
-            yield
         self.live_os_choices["windows"].grab_focus()
         yield from self.chord("Space")
         for _ in range(22):

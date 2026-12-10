@@ -532,17 +532,27 @@ class LabWindowTest(Studio):
         assert self.state["skill"]["id"] == "window-left"
         assert self.guide.board.has_css_class("monochrome")
         capture_png(output / "system-shortcut-native-captured.png")
-        yield from chord(physical_chord())
-        assert self.state["solved"] == 1 and inhibited()
+        resolve = self.resolve_capture
 
-        # Revoking the real compositor permission keeps the current action
-        # and offers the existing training substitute. The button retries.
-        self.window.get_surface().restore_system_shortcuts()
-        for _ in range(180):
-            if self.state["inputMode"] == "substitute":
-                break
-            yield
-        assert self.state["inputMode"] == "substitute" and self.state["solved"] == 1
+        def postpone_next_step_grant():
+            if self.state["solved"] == 1 and inhibited():
+                return GLib.SOURCE_REMOVE
+            return resolve()
+
+        # Exercise the race where the next step waits while the old
+        # compositor grant is still physically active on this surface.
+        self.resolve_capture = postpone_next_step_grant
+        try:
+            yield from chord(physical_chord())
+            assert self.state["solved"] == 1 and self.state["inputMode"] == "waiting" and inhibited(), self.state
+            self.window.get_surface().restore_system_shortcuts()
+            deadline = monotonic() + 4
+            while self.state["inputMode"] != "substitute" and monotonic() < deadline:
+                yield
+            assert self.state["inputMode"] == "substitute" and self.state["solved"] == 1, (
+                self.state["inputMode"], self.state["solved"], inhibited(), self.capture_granted, self.window.is_active())
+        finally:
+            self.resolve_capture = resolve
         self.switch_capture()
         yield from acquire()
         assert self.state["solved"] == 1
@@ -562,6 +572,7 @@ class LabWindowTest(Studio):
         yield from acquire()
         yield from chord("RSuper+Space")
         assert self.state["solved"] == 1 and inhibited()
+        yield from acquire()
         self.window.get_surface().restore_system_shortcuts()
         for _ in range(180):
             if self.state.get("canVerifyNativeLayout"):
