@@ -25,13 +25,24 @@ class LauncherTest(unittest.TestCase):
         self.payload = self.packages / self.name
         self.cache = self.base / "cache"
 
-    def prepare(self, member="touch-typing-linux-x64/touch_typing.py"):
-        body = b"print('verified')\n"
+    def prepare(self, member="touch-typing-linux-x64/touch_typing.py", complete=True):
+        prefix = "touch-typing-linux-x64/"
+        entries = {member: b"print('verified')\n"}
+        if complete:
+            entries.update({prefix + file: body for file, body in {
+                "VERSION": run.VERSION.encode(),
+                "runtime-files.txt": b"755 touch_typing.py\n644 typing_keyboard.py\n",
+                "typing_keyboard.py": b"# helper\n",
+                "engine/TouchTyping.Engine": b"native runner",
+                "engine/TouchTyping.Engine.dll": b"native assembly",
+                "engine/libcoreclr.so": b"runtime",
+            }.items()})
         with tarfile.open(self.payload, "w:gz") as archive:
-            script = tarfile.TarInfo(member)
-            script.size = len(body)
-            script.mode = 0o755
-            archive.addfile(script, BytesIO(body))
+            for name, body in entries.items():
+                item = tarfile.TarInfo(name)
+                item.size = len(body)
+                item.mode = 0o755
+                archive.addfile(item, BytesIO(body))
         data = self.payload.read_bytes()
         manifest = {"repository": run.REPOSITORY, "version": run.VERSION, "assets": [
             {"name": self.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}]}
@@ -49,6 +60,41 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual(run.unpack(self.package, self.cache), initial)
         self.assertIn("verified", initial.read_text())
         self.assertTrue(initial.stat().st_mode & 0o100)
+
+    def test_repairs_a_cache_missing_a_packaged_module_and_reopens_offline(self):
+        self.prepare()
+        with patch.object(run, "build_opener") as opener:
+            opener.return_value.open.side_effect = AssertionError("requires no network")
+            initial = run.unpack(self.package, self.cache)
+            (initial.parent / "typing_keyboard.py").unlink()
+            repaired = run.unpack(self.package, self.cache)
+            self.assertNotEqual(initial, repaired)
+            self.assertTrue(initial.is_file(), "do not replace files under a running process")
+            self.assertTrue((repaired.parent / "typing_keyboard.py").is_file())
+            self.payload.unlink()
+            self.assertEqual(run.unpack(self.package, self.cache), repaired)
+
+    def test_rejects_an_incomplete_archive_with_a_valid_checksum(self):
+        self.prepare(complete=False)
+        with self.assertRaisesRegex(ValueError, "неполную установку"):
+            run.unpack(self.package, self.cache)
+        self.assertFalse((self.cache / "update.json").exists())
+
+    def test_repairs_wrong_version_and_requires_windows_runtime(self):
+        self.prepare()
+        initial = run.unpack(self.package, self.cache)
+        (initial.parent / "VERSION").write_text("0.0.0", encoding="utf-8")
+        self.assertNotEqual(run.unpack(self.package, self.cache), initial)
+        windows = self.base / "windows"
+        (windows / "engine").mkdir(parents=True)
+        entry = f"Nabirashka-{run.VERSION}.exe"
+        paths = (entry, entry + ".config", "engine/TouchTyping.Engine.exe",
+                 "engine/TouchTyping.Engine.dll", "engine/coreclr.dll")
+        for file in paths:
+            (windows / file).write_bytes(b"fixture")
+        self.assertTrue(run.usable_installation(windows, entry, windows=True))
+        (windows / paths[-1]).unlink()
+        self.assertFalse(run.usable_installation(windows, entry, windows=True))
 
     def test_rejects_bad_hash_without_writing_cache_manifest(self):
         self.prepare()
