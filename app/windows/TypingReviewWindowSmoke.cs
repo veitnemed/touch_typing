@@ -66,7 +66,8 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("TypingTape") && Name("TypingLayoutLabel").Contains("True Type"); },
             "the editor can launch the authored text in True Type mode");
         Invoke("PracticeStop");
-        Until(delegate { return Visible(trueType) && Find(trueType).Current.HasKeyboardFocus; }, "True Type returns to the editor action");
+        Until(delegate { return Visible(trueType); }, "ending True Type returns to the originating editor");
+        Until(delegate { return Find(trueType).Current.HasKeyboardFocus; }, "the editor restores focus to the True Type action");
         Invoke(launch);
     }
 

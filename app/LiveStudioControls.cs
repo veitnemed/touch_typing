@@ -884,47 +884,6 @@ namespace TouchTypingStudio
         }
     }
 
-    internal sealed class LiveTrend : FrameworkElement
-    {
-        private readonly double?[] points;
-        private readonly Brush ink;
-        public LiveTrend(IEnumerable<double?> points, Brush ink)
-        {
-            this.points = points.ToArray();
-            this.ink = ink;
-            Height = 110;
-        }
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            if (points.Length == 0 || ActualWidth < 8) return;
-            double high = Math.Max(1, points.Where(point => point.HasValue).Select(point => point.Value).DefaultIfEmpty().Max());
-            double left = 5, width = ActualWidth - 10, bottom = ActualHeight - 8, height = bottom - 8;
-            var accent = new Pen(ink, 2);
-            var lines = new Pen(LivePalette.Paint("#473B38", "#D0DBD7"), 1);
-            for (int level = 0; level <= 4; level++)
-            {
-                double y = bottom - level * height / 4;
-                dc.DrawLine(lines, new Point(left, y), new Point(left + width, y));
-            }
-            Point? previous = null;
-            for (int index = 0; index < points.Length; index++)
-            {
-                double center = left + index * width / Math.Max(1, points.Length - 1);
-                if (!points[index].HasValue)
-                {
-                    dc.DrawEllipse(LivePalette.Paint("#EF8691", "#B82F49"), null, new Point(center, bottom - 5), 3, 3);
-                    previous = null;
-                    continue;
-                }
-                var item = new Point(center, bottom - height * Math.Max(0, points[index].Value) / high);
-                if (previous.HasValue) dc.DrawLine(accent, previous.Value, item);
-                dc.DrawEllipse(ink, null, item, 3, 3);
-                previous = item;
-            }
-        }
-    }
-
     // The same compact speed/error plot is used by all three kinds of results.
     internal sealed class LiveResultChart : FrameworkElement
     {

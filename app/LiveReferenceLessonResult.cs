@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 
 namespace TouchTypingStudio
@@ -164,6 +165,21 @@ namespace TouchTypingStudio
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, outer)) restart.Focus(); }));
             return outer;
+        }
+
+        private static BitmapSource ResultIcon(string name)
+        {
+            var source = new BitmapImage();
+            using (var stream = typeof(LiveStudio).Assembly.GetManifestResourceStream("TouchTyping.Result." + name + ".png"))
+            {
+                if (stream == null) throw new InvalidOperationException("Отсутствует значок результата: " + name);
+                source.BeginInit();
+                source.CacheOption = BitmapCacheOption.OnLoad;
+                source.StreamSource = stream;
+                source.EndInit();
+            }
+            source.Freeze();
+            return source;
         }
 
         private static FrameworkElement ReferenceResultMetric(string icon, string title, string value, string unit, string explanation = null)
