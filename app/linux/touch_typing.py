@@ -2736,9 +2736,11 @@ class Studio(Gtk.Application):
         if self.lab:
             self.lab.forget_physical_keys()
             self.lab.pressed.clear()
-        if not win_prefix and not switch_source:
-            # Some desktops consume both keys. Allow a quick layout change before
-            # treating an unqualified focus loss as switching to another program.
+        # GNOME may consume both keys for the entire time its picker is
+        # visible. Keep the clock held and classify the focus loss on return.
+        gnome_wayland = (self.sources.gnome_session and
+                         self.window.get_display().__gtype__.name == "GdkWaylandDisplay")
+        if not win_prefix and not switch_source and not gnome_wayland:
             GLib.timeout_add(300, self.settle_focus_loss, loss)
 
     def native_layout(self):

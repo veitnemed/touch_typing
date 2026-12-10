@@ -420,8 +420,23 @@ class LabWindowTest(Studio):
         def wait_until(condition, description):
             deadline = time.monotonic() + 4
             while not condition():
-                assert time.monotonic() < deadline, (description, self.window.is_active(), layout(), self.paused)
+                assert time.monotonic() < deadline, (description, self.window.is_active(), layout(), self.paused,
+                        self.state.get("progressDone"), self.state.get("errors"), self.state.get("key"),
+                        getattr(self, "last_character", ""), self.received)
                 yield
+
+        def type_next(position):
+            yield from wait_until(lambda: self.window.is_active() and self.typing_hero.has_focus()
+                                  and not self.focus_loss and not self.typing_session.phase, "typing owns input")
+            key = self.state["key"]
+            code = next(code for code, physical in PHYSICAL.items() if physical == key)
+            presses = self.received.get((code, True), 0)
+            event(key, True)
+            try:
+                yield from wait_until(lambda: self.received.get((code, True), 0) > presses, "typing key arrived")
+            finally:
+                event(key, False)
+            yield from wait_until(lambda: self.state["progressDone"] == position, "typing input counted")
 
         def switch(held):
             previous = layout()
@@ -448,15 +463,12 @@ class LabWindowTest(Studio):
         yield from wait_until(lambda: self.workout == "typing" and self.window.is_active() and
                               layout() in ("EN", "RU") and self.typing_hero.has_focus(), "ready")
         assert self.workout == "typing" and not self.paused
-        yield from chord(self.state["key"])
-        yield from wait_until(lambda: self.state["progressDone"] == 1, "first typing input")
+        yield from type_next(1)
         checkpoint = self.call("library")["typing"].get("draft")
         yield from switch(held=True)
         yield from switch(held=False)
         assert self.call("library")["typing"].get("draft") == checkpoint, "layout switch saved a manual pause"
-        yield from wait_until(lambda: not self.focus_loss and not self.typing_session.phase, "picker resume complete")
-        yield from chord(self.state["key"])
-        yield from wait_until(lambda: self.state["progressDone"] == 2, "typing after layout changes")
+        yield from type_next(2)
         yield from chord("Esc")
         assert self.paused
         yield from switch(held=True)
@@ -467,9 +479,18 @@ class LabWindowTest(Studio):
         decoy = Gtk.ApplicationWindow(application=self, title="Другое окно")
         try:
             decoy.present()
-            yield from wait_until(lambda: decoy.is_active() and self.paused, "real focus loss still pauses")
+            yield from wait_until(lambda: decoy.is_active() and self.focus_loss, "the other window takes focus")
+            yield from self.wait_for_typing_reply()
+            started = self.call("typing-state", layout=layout())["seconds"]
+            deadline = time.monotonic() + 1.2
+            while time.monotonic() < deadline:
+                yield
+            assert self.call("typing-state", layout=layout())["seconds"] == started, "clock ran outside the trainer"
         finally:
             decoy.close()
+        self.window.present()
+        yield from wait_until(lambda: self.window.is_active() and self.paused and
+                              self.practice_pause_layer.get_visible(), "genuine focus loss pauses on return")
         print("PASS GNOME Win+Space while typing and paused, held picker, quick switch, Esc and genuine focus loss", flush=True)
 
     def exercise_system_shortcut(self, chord, capture_png, output):

@@ -244,10 +244,12 @@ class MixedTypingTest(unittest.TestCase):
         while not same["finished"]:
             same = other.call("typing-key", text=self.glyph(same), layout="RU")
         self.assertIsNone(other.call("library")["typing"]["draft"])
-        # Closing the stale paused original once (and EOF again), or pressing an
-        # old card, must not put the already-completed ID back in the catalog.
+        # Suspending an unchanged checkpoint is harmless. Saving a stale
+        # result reports the conflict so the old window can explicitly leave.
         self.engine.call("typing-suspend")
-        self.engine.call("typing-stop")
+        with self.assertRaisesRegex(EngineError, "другом окне"):
+            self.engine.call("typing-stop")
+        self.assertEqual(self.engine.call("typing-discard"), "ok")
         self.engine.close()
         self.engine = Engine(verify=True)
         with self.assertRaises(EngineError):
