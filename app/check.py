@@ -124,7 +124,7 @@ def check_ui(bundle, output, windows_group="all"):
             if archived:
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
             large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_basics_x11", "test_field_previews_x11",
-                     "test_workshop_x11", "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
+                     "test_workshop_x11", "test_workshop_layout_x11", "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,

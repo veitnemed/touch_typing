@@ -30,6 +30,14 @@ class DesktopWindow(NativeMixed):
         assert 0 <= bounds.get_y() and bounds.get_y() + bounds.get_height() <= self.window.get_height()
         return bounds
 
+    def shrink_to_compact(self):
+        self.window.unmaximize()
+        xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
+        x.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
+        assert x.XResizeWindow(ptr, xid, 960, 600)
+        x.XSync(ptr, False)
+        yield from self.until(lambda: 0 < self.window.get_width() <= 960 and 0 < self.window.get_height() <= 600)
+
     def activate(self, control):
         assert control.grab_focus()
         yield from self.chord("Enter")
@@ -150,12 +158,7 @@ class DesktopWindow(NativeMixed):
             self.capture_widget_png(out / f"keyboard-{percent}.png")
             yield from self.check_recovery(percent, lesson)
             yield from self.check_exam(exam, layout)
-        self.window.unmaximize()
-        xid = GdkX11.X11Surface.get_xid(self.window.get_surface())
-        x.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
-        assert x.XResizeWindow(ptr, xid, 960, 600)
-        x.XSync(ptr, False)
-        yield from self.until(lambda: 0 < self.window.get_width() <= 960 and 0 < self.window.get_height() <= 600)
+        yield from self.shrink_to_compact()
         yield from self.open_english_course()
         yield from self.confirm_course_width()
         self.capture_widget_png(out / "course-compact.png")
