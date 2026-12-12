@@ -549,13 +549,26 @@ internal static partial class LiveUiSmoke
             Until(() => SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("source.py;", StringComparison.Ordinal)), "returned to source");
             // Exercise the physical keypad in navigation mode before selecting the target.
             SendSelectionNumLock(trainer);
+            Chord("LCtrl+End");
+            Until(() => SelectionMatches("SelectionEditor", node =>
+                SelectionOffset(node.Current.HelpText, "caret") > numericCaret), "Ctrl+End moves past the initial target");
             Chord("LCtrl+Home");
+            // UI Automation can still point at the editor from before Ctrl+Home.
+            // Observe each destination, never accept an earlier key's pending repaint.
+            Until(() => SelectionMatches("SelectionEditor", node =>
+                node.Current.Name.StartsWith("source.py;", StringComparison.Ordinal) &&
+                SelectionOffset(node.Current.HelpText, "caret") == 0), "Ctrl+Home reaches the start of source.py");
             foreach (string key in new[] { "Right", "Left", "Down", "Up" })
             {
-                int before = SelectionOffset("caret");
                 var dedicated = Parse(key)[0]; var keypad = new Stroke(dedicated.Scan, false);
                 Send(new[] { keypad.Down(), keypad.Up() });
-                Until(() => SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "caret") != before), "keypad " + key + " moves the caret with Num Lock off");
+                Until(() => SelectionMatches("SelectionEditor", node =>
+                {
+                    string snapshot = node.Current.HelpText;
+                    int caret = SelectionOffset(snapshot, "caret");
+                    return SelectionOffset(snapshot, "anchor") == caret &&
+                        (key == "Down" ? caret > 1 : caret == (key == "Right" ? 1 : 0));
+                }), "keypad " + key + " reaches its destination with Num Lock off");
             }
             Check(SelectionOffset("caret") == 0, "opposite keypad movements return to the start");
             string beforeKeypadSwitch = Name("SelectionEditor");
@@ -604,6 +617,21 @@ internal static partial class LiveUiSmoke
                           "the first project has its own caption and title");
                 Check(Name("SelectionArtifactOutput").Length > 0, "project outcome remains available without the code");
                 CheckSelectionCodeDetails(project == 0);
+            }
+            // Enter and Space must reach both disclosure headers without a mouse,
+            // even when a template replaces WPF's default expander chrome.
+            Find("SelectionProject-4").SetFocus();
+            foreach (string disclosure in new[] { "SelectionArtifactDetails", "SelectionResultDetails" })
+            {
+                var expandable = (ExpandCollapsePattern)Find(disclosure).GetCurrentPattern(ExpandCollapsePattern.Pattern);
+                Key("Tab");
+                Key("Enter");
+                Until(() => expandable.Current.ExpandCollapseState == ExpandCollapseState.Expanded,
+                      "Enter expands " + disclosure);
+                Key("Space");
+                Until(() => expandable.Current.ExpandCollapseState == ExpandCollapseState.Collapsed,
+                      "Space collapses " + disclosure);
+                Check(Visible("SelectionResult"), "keyboard disclosure keeps the results open: " + disclosure);
             }
             Find("SelectionRepeat").SetFocus(); Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "keyboard repeats training");

@@ -388,6 +388,25 @@ class SelectionTests(EditorCase):
             self.assertEqual(after["active"], 1 - before["active"])
             self.assertEqual((after["solved"], after["errors"]), (0, 0))
 
+    def test_caret_origins_after_num_lock_and_round_trip_between_source_and_template(self):
+        for seed in range(8):
+            with self.subTest(seed=seed):
+                self.start(seed)
+                self.tap("LCtrl", "End")  # Always exercise a real move back to the origin.
+                for tab in (1, 0):
+                    self.tap("LCtrl", "NumPad9")
+                    self.tap("LCtrl", "NumPad3")
+                    self.assertEqual(self.tap("LCtrl", "Tab")["active"], tab)
+                source = self.tap("NumLock")["files"][0]
+                self.assertEqual(source["caret"], len(source["text"]))
+                line_two = source["text"].index("\n") + 1
+                for chord, pos in (("LCtrl+Home", 0), ("Right", 1), ("Left", 0),
+                                   ("Down", line_two), ("Up", 0)):
+                    state = self.tap(*chord.split("+"))
+                    doc = state["files"][0]
+                    self.assertEqual((doc["caret"], doc["anchor"]), (pos, pos), chord)
+                    self.assertEqual((state["active"], state["solved"], state["errors"]), (0, 0, 0))
+
     def test_pause_mru_release_order_and_unfinished_session(self):
         state = self.start()
         self.assertEqual(self.advance(30000)["seconds"], 0)

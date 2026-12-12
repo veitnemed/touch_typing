@@ -8,6 +8,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -678,10 +679,11 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(description, "SelectionResultOutcome"); root.Children.Add(description);
             }
             int clean = projects.Count(project => project.I("errors") == 0);
+            var achievementLine = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
             if (projects.Length > 0)
             {
                 var achievement = ReferenceLabel(clean + " из " + projects.Length + " проектов без ошибок", 13, Ui.Brush("#AFA8BB"), false);
-                achievement.Margin = new Thickness(0, 8, 0, 0); root.Children.Add(achievement);
+                achievementLine.Children.Add(achievement); root.Children.Add(achievementLine);
             }
             var best = report.D("best");
             if (best.Exists || report.B("newRecord"))
@@ -689,9 +691,15 @@ namespace TouchTypingStudio
                 string recordText = report.B("newRecord") ? "Новый рекорд" : "Лучший результат";
                 if (best.Exists) recordText += "  ·  " + SelectionResultNumber(best.N("accuracy")) + "%  ·  " + SelectionResultErrors(best.I("errors")) + "  ·  " + SelectionResultNumber(best.N("seconds")) + " с";
                 var record = ReferenceLabel(report.B("newRecord") ? "Новый рекорд" : recordText, 13, Ui.Brush("#C9B6DB"), false);
-                record.TextWrapping = TextWrapping.Wrap; record.Margin = new Thickness(0, 5, 0, 0);
+                record.TextWrapping = TextWrapping.Wrap;
                 record.ToolTip = recordText; AutomationProperties.SetName(record, recordText);
-                AutomationProperties.SetAutomationId(record, "SelectionRecord"); root.Children.Add(record);
+                AutomationProperties.SetAutomationId(record, "SelectionRecord");
+                if (report.B("newRecord") && projects.Length > 0)
+                {
+                    var separator = ReferenceLabel("  ·  ", 13, Ui.Brush("#77717F"), false);
+                    achievementLine.Children.Add(separator); achievementLine.Children.Add(record);
+                }
+                else { record.Margin = new Thickness(0, 5, 0, 0); root.Children.Add(record); }
             }
             string accuracy = SelectionResultNumber(report.N("accuracy")) + "%";
             string seconds = SelectionResultNumber(report.N("seconds")) + " с";
@@ -746,7 +754,7 @@ namespace TouchTypingStudio
                     var projectMeta = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
                     string status = (project.I("errors") == 0 ? "Без ошибок" : "Ошибок " + project.I("errors")) + "  ·  " + SelectionResultNumber(project.N("seconds")) + " с";
                     var projectStatus = ReferenceLabel(status, 12, Ui.Brush("#AFA8BB"), false);
-                    projectStatus.Margin = new Thickness(12, 0, 0, 0); DockPanel.SetDock(projectStatus, Dock.Right); projectMeta.Children.Add(projectStatus);
+                    projectStatus.Margin = artifact.Exists ? new Thickness(12, 0, 0, 0) : new Thickness(0); DockPanel.SetDock(projectStatus, Dock.Right); projectMeta.Children.Add(projectStatus);
                     if (artifact.Exists)
                     {
                         var caption = ReferenceLabel(artifact.S("caption", "Проект"), 11, Ui.Brush("#AFA2BC"), true);
@@ -797,6 +805,7 @@ namespace TouchTypingStudio
                             AutomationProperties.SetName(resultChart, "График проекта · " + chart.Length + " точек"); content.Children.Add(resultChart);
                         }
                         var codeDetails = new Expander { Header = "Код и результат", Foreground = Ui.Brush("#BDAFD0"), Margin = new Thickness(0, 8, 0, 0), Content = content, IsExpanded = detailsExpanded };
+                        StyleSelectionResultExpander(codeDetails);
                         EnableSelectionExpanderEnter(codeDetails);
                         AutomationProperties.SetAutomationId(codeDetails, "SelectionArtifactDetails"); projectContent.Children.Add(codeDetails);
                     }
@@ -827,6 +836,7 @@ namespace TouchTypingStudio
             var tableFrame = new Border { Child = table, Padding = new Thickness(10, 7, 10, 7), Background = Ui.Brush("#191A24"), CornerRadius = new CornerRadius(5) };
             var tableScroll = new ScrollViewer { Content = tableFrame, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
             var details = new Expander { Header = "Статистика по действиям", Foreground = Ui.Brush("#C5BACF"), Margin = new Thickness(0, 15, 0, 0) };
+            StyleSelectionResultExpander(details);
             EnableSelectionExpanderEnter(details);
             AutomationProperties.SetAutomationId(details, "SelectionResultDetails");
             var detailContent = Stack();
@@ -842,6 +852,63 @@ namespace TouchTypingStudio
         private static string SelectionResultNumber(double value)
         {
             return value.ToString("0.#", CultureInfo.GetCultureInfo("ru-RU"));
+        }
+
+        private static void StyleSelectionResultExpander(Expander expander)
+        {
+            var headerTemplate = new ControlTemplate(typeof(ToggleButton));
+            var headerFrame = new FrameworkElementFactory(typeof(Border), "ResultHeader");
+            headerFrame.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            headerFrame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+            headerFrame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            headerFrame.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            headerFrame.SetValue(Border.PaddingProperty, new Thickness(3, 2, 5, 2));
+            var row = new FrameworkElementFactory(typeof(StackPanel));
+            row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            var chevron = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path), "ResultChevron");
+            chevron.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 4 2 L 8 6 L 4 10"));
+            chevron.SetValue(System.Windows.Shapes.Path.StrokeProperty, new TemplateBindingExtension(Control.ForegroundProperty));
+            chevron.SetValue(System.Windows.Shapes.Path.StrokeThicknessProperty, 1.4);
+            chevron.SetValue(System.Windows.Shapes.Path.StrokeStartLineCapProperty, PenLineCap.Round);
+            chevron.SetValue(System.Windows.Shapes.Path.StrokeEndLineCapProperty, PenLineCap.Round);
+            chevron.SetValue(System.Windows.Shapes.Path.StrokeLineJoinProperty, PenLineJoin.Round);
+            chevron.SetValue(FrameworkElement.WidthProperty, 12.0);
+            chevron.SetValue(FrameworkElement.HeightProperty, 12.0);
+            chevron.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            chevron.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
+            row.AppendChild(chevron);
+            var text = new FrameworkElementFactory(typeof(ContentPresenter));
+            text.SetValue(ContentPresenter.ContentProperty, new TemplateBindingExtension(ContentControl.ContentProperty));
+            text.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center); row.AppendChild(text);
+            headerFrame.AppendChild(row); headerTemplate.VisualTree = headerFrame;
+            var opened = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+            opened.Setters.Add(new Setter(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M 2 4 L 6 8 L 10 4"), "ResultChevron"));
+            var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            focus.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Brush("#B3A2C6"), "ResultHeader"));
+            focus.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Brush("#292633"), "ResultHeader"));
+            headerTemplate.Triggers.Add(opened); headerTemplate.Triggers.Add(focus);
+
+            var template = new ControlTemplate(typeof(Expander));
+            var stack = new FrameworkElementFactory(typeof(StackPanel));
+            var toggle = new FrameworkElementFactory(typeof(ToggleButton), "HeaderSite");
+            toggle.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+            toggle.SetValue(Control.ForegroundProperty, new TemplateBindingExtension(Control.ForegroundProperty));
+            toggle.SetValue(Control.FontFamilyProperty, new TemplateBindingExtension(Control.FontFamilyProperty));
+            toggle.SetValue(Control.FontSizeProperty, new TemplateBindingExtension(Control.FontSizeProperty));
+            toggle.SetValue(Control.TemplateProperty, headerTemplate);
+            toggle.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
+            toggle.SetValue(ContentControl.ContentProperty, new TemplateBindingExtension(HeaderedContentControl.HeaderProperty));
+            toggle.SetBinding(ToggleButton.IsCheckedProperty, new Binding("IsExpanded") {
+                RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent), Mode = BindingMode.TwoWay });
+            stack.AppendChild(toggle);
+            var body = new FrameworkElementFactory(typeof(ContentPresenter), "ExpandSite");
+            body.SetValue(ContentPresenter.ContentSourceProperty, "Content");
+            body.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 6, 0, 0));
+            body.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed); stack.AppendChild(body);
+            template.VisualTree = stack;
+            var expanded = new Trigger { Property = Expander.IsExpandedProperty, Value = true };
+            expanded.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "ExpandSite"));
+            template.Triggers.Add(expanded); expander.Template = template;
         }
 
         private static void EnableSelectionExpanderEnter(Expander expander)
