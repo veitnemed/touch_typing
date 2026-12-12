@@ -1,11 +1,12 @@
 """Walk the new VS Code path using ordinary GTK, XTest and a disposable profile."""
 import subprocess
+from unittest.mock import patch
 
 from test_desktop_289_x11 import DesktopWindow
 from test_editor_workshop import LESSONS, gestures
 from test_preview2_native import QA
 from test_typing_mixed_native import out
-from gi.repository import Gtk
+from gi.repository import GdkPixbuf, Gtk
 
 
 def children(widget):
@@ -122,5 +123,15 @@ class Workshop(DesktopWindow):
 if __name__ == "__main__":
     subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
     app = Workshop()
-    status = app.run([])
+    # Minimal Ubuntu installations can draw GTK and Cairo without an SVG loader.
+    # Run the entire catalog and both chart states under that constraint.
+    load = GdkPixbuf.PixbufLoader.new_with_type
+
+    def without_svg(kind):
+        if kind == "svg":
+            raise RuntimeError("An optional SVG loader is not installed")
+        return load(kind)
+
+    with patch.object(GdkPixbuf.PixbufLoader, "new_with_type", without_svg):
+        status = app.run([])
     raise SystemExit(1 if app.smoke_failure else status)

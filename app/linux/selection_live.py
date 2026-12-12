@@ -1,13 +1,17 @@
 """GTK presentation for the selection and editor-tab lesson."""
 
 import io
+import math
+
+import cairo
 import keyword
 import re
 import tokenize
 
-from gi.repository import Gdk, GdkPixbuf, GLib, Graphene, Gtk, Pango
+from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, text
+from practice_widgets import ReferenceCanvas
 
 
 def display_shortcut(value):
@@ -15,25 +19,87 @@ def display_shortcut(value):
     return re.sub(r"\b(?:Left|Right|Up|Down)\b", lambda match: arrows[match.group()], value or "")
 
 
+class SkillMark(ReferenceCanvas):
+    """The catalog glyphs are drawn with Cairo, without image loaders."""
+    def __init__(self, lesson_id):
+        self.lesson_id = lesson_id
+        super().__init__(self.draw_mark, 24)
+        self.set_size_request(24, 24)
+        self.add_css_class("workshop-skill-mark")
+
+    def draw_mark(self, _widget, cr, width, height):
+        size = min(width, height)
+        cr.translate((width - size) / 2, (height - size) / 2)
+        cr.scale(size / 24, size / 24)
+        cr.set_source_rgb(155 / 255, 213 / 255, 187 / 255)
+        cr.set_line_width(1.5)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        def line(*points):
+            cr.move_to(*points[0])
+            for point in points[1:]: cr.line_to(*point)
+            cr.stroke()
+        kind = self.lesson_id
+        if kind == "selection-tabs":
+            cr.rectangle(3, 4, 13, 12); cr.stroke()
+            line((8, 8), (15, 8)); line((8, 11), (13, 11))
+            line((11, 20), (19, 20), (21, 18), (21, 9))
+        elif kind == "run-cells":
+            cr.rectangle(3, 4, 18, 16); cr.stroke()
+            line((3, 9), (21, 9)); line((9, 4), (9, 9))
+            line((11, 12), (16, 15), (11, 18), (11, 12))
+        elif kind == "definitions":
+            cr.rectangle(4, 5, 7, 5); cr.rectangle(13, 14, 7, 5); cr.stroke()
+            line((11, 7), (14, 7), (17, 10), (17, 14))
+            line((7, 10), (7, 14), (10, 17), (13, 17))
+        elif kind == "comments":
+            for y, end in ((5, 19), (10, 15), (15, 19), (20, 15)):
+                line((5, y), (end, y))
+            line((3, 3), (1, 8)); line((3, 13), (1, 18))
+        elif kind == "diagnostics":
+            line((12, 3), (22, 20), (2, 20), (12, 3))
+            line((12, 9), (12, 14)); line((12, 17), (12, 17.2))
+        elif kind == "quick-open":
+            cr.arc(10, 10, 6, 0, math.tau); cr.stroke()
+            line((14.5, 14.5), (20, 20)); line((7, 10), (13, 10)); line((10, 7), (10, 13))
+
+
 def skill_mark(lesson_id):
-    paths = {
-        "selection-tabs": '<rect x="3" y="4" width="13" height="12" rx="2"/><path d="M8 8h7 M8 11h5 M11 20h8a2 2 0 0 0 2-2V9"/>',
-        "run-cells": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18 M9 4v5 M11 12l5 3-5 3z"/>',
-        "definitions": '<path d="M4 5h7v5H4z M13 14h7v5h-7z M11 7h3a3 3 0 0 1 3 3v4 M7 10v4a3 3 0 0 0 3 3h3"/>',
-        "comments": '<path d="M5 5h14 M5 10h10 M5 15h14 M5 20h10 M3 3l-2 5 M3 13l-2 5"/>',
-        "diagnostics": '<path d="M12 3 22 20H2z M12 9v5 M12 17v.2"/>',
-        "quick-open": '<circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5.5 5.5 M7 10h6 M10 7v6"/>',
-    }
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-           '<g fill="none" stroke="#9bd5bb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
-           + paths.get(lesson_id, paths["selection-tabs"]) + '</g></svg>')
-    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
-    loader.write(svg.encode("utf-8")); loader.close()
-    picture = Gtk.Picture.new_for_pixbuf(loader.get_pixbuf())
-    picture.set_size_request(24, 24)
-    picture.add_css_class("workshop-skill-mark")
-    picture.set_can_target(False)
-    return picture
+    return SkillMark(lesson_id)
+
+
+class WorkshopChart(ReferenceCanvas):
+    def __init__(self):
+        self.samples = []
+        super().__init__(self.draw_chart, 0)
+
+    def do_measure(self, orientation, _constraint):
+        size = 230 if orientation == Gtk.Orientation.HORIZONTAL else 78
+        return size, size, -1, -1
+
+    def set_samples(self, values):
+        samples = [max(0, min(100, int(value))) for value in values]
+        if samples != self.samples:
+            self.samples = samples
+            self.cached_key = None
+            self.queue_draw()
+        bind_name(self, "График: " + ", ".join(str(value) for value in samples))
+
+    def draw_chart(self, _widget, cr, width, height):
+        samples = self.samples
+        if not samples: return
+        cr.scale(width / 230, height / 78)
+        cr.set_source_rgb(65 / 255, 107 / 255, 88 / 255)
+        cr.set_line_width(1); cr.move_to(12, 66); cr.line_to(218, 66); cr.stroke()
+        points = [(12 + i * 206 / max(1, len(samples) - 1), 66 - value * .48)
+                  for i, value in enumerate(samples)]
+        cr.set_source_rgb(154 / 255, 227 / 255, 191 / 255)
+        cr.set_line_width(2.5)
+        for i, point in enumerate(points):
+            (cr.move_to if i == 0 else cr.line_to)(*point)
+        cr.stroke()
+        for x, y in points:
+            cr.arc(x, y, 3, 0, math.tau); cr.fill()
 
 
 def reveal_catalog_card(card, *_):
@@ -90,7 +156,6 @@ def make_catalog(host, catalog):
                       "reference-card", "training-card", "workshop-card")
         content = box(Gtk.Orientation.VERTICAL, 7)
         mark = skill_mark(lesson_id)
-        mark.set_can_shrink(False)
         card_header = add(row(8), mark, expand(text(f"УРОК  {number:02d}", "workshop-number")),
                           text("✓  ПРОЙДЕН" if lesson.get("best") else "20 ШАГОВ", "workshop-card-tag"))
         card_header.set_size_request(-1, 36)
@@ -240,7 +305,7 @@ class SelectionLive(Gtk.Box):
         self.picker.set_margin_top(20)
         self.picker.set_can_target(False)
         editor_overlay.add_overlay(self.picker)
-        self.chart = Gtk.Picture()
+        self.chart = WorkshopChart()
         self.chart.set_size_request(240, 90)
         self.chart.add_css_class("workshop-chart")
         self.chart.set_halign(Gtk.Align.END)
@@ -308,21 +373,7 @@ class SelectionLive(Gtk.Box):
 
     @staticmethod
     def update_chart(picture, values):
-        samples = [max(0, min(100, int(value))) for value in values]
-        if not samples:
-            return
-        points = [(12 + i * 206 / max(1, len(samples) - 1), 66 - value * .48)
-                  for i, value in enumerate(samples)]
-        path = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
-        dots = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="#9ae3bf"/>' for x, y in points)
-        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="230" height="78" viewBox="0 0 230 78">'
-               f'<path d="M12 66 H218" stroke="#416b58" fill="none"/>'
-               f'<polyline points="{path}" fill="none" stroke="#9ae3bf" stroke-width="2.5"/>{dots}</svg>')
-        loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
-        loader.write(svg.encode("utf-8"))
-        loader.close()
-        picture.set_pixbuf(loader.get_pixbuf())
-        bind_name(picture, "График: " + ", ".join(str(value) for value in samples))
+        picture.set_samples(values)
 
     def schedule_responsive_layout(self, *_):
         if self.layout_timer:
@@ -787,7 +838,7 @@ class SelectionLive(Gtk.Box):
         if project.get("output"):
             self.report_preview.append(text(str(project["output"]), "selection-project-result", wrap=True))
         if project.get("chart"):
-            chart = Gtk.Picture()
+            chart = WorkshopChart()
             chart.set_size_request(240, 90)
             chart.set_halign(Gtk.Align.START)
             chart.add_css_class("workshop-chart")
