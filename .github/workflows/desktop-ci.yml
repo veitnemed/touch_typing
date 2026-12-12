@@ -204,7 +204,14 @@ jobs:
 
   windows:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: desktop, proof: windows}
+          - {suite: editor, proof: editor}
     env:
+      WINDOWS_SUITE: ${{ matrix.suite }}
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
     runs-on: windows-2025
     timeout-minutes: 30
@@ -220,7 +227,7 @@ jobs:
         with:
           name: ${{ needs.build.outputs.archive_artifact }}
           path: ${{ runner.temp }}/desktop-archives
-      - name: Check packaged updater, ordinary WPF launch and typing review
+      - name: Verify Windows package and run the selected WPF checks
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -238,13 +245,15 @@ jobs:
           if (-not $checksum -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne ($checksum -split '\s+')[0]) {
             throw 'The WPF package does not match the verified build'
           }
-          $baselineRoot = Join-Path $env:RUNNER_TEMP 'desktop-baselines'
-          if ($version -eq $versionCore) {
-            python .github/fetch_desktop_baselines.py windows $baselineRoot --before $versionCore
-            if ($LASTEXITCODE) { throw 'Failed to prepare verified Windows baselines' }
+          if ($env:WINDOWS_SUITE -eq 'desktop') {
+            $baselineRoot = Join-Path $env:RUNNER_TEMP 'desktop-baselines'
+            if ($version -eq $versionCore) {
+              python .github/fetch_desktop_baselines.py windows $baselineRoot --before $versionCore
+              if ($LASTEXITCODE) { throw 'Failed to prepare verified Windows baselines' }
+            }
+            python -B app/check.py release $archive --baseline-dir $baselineRoot
+            if ($LASTEXITCODE) { throw 'Windows update and relaunch verification failed' }
           }
-          python -B app/check.py release $archive --baseline-dir $baselineRoot
-          if ($LASTEXITCODE) { throw 'Windows update and relaunch verification failed' }
           $installRoot = Join-Path $env:RUNNER_TEMP 'desktop-windows'
           Expand-Archive -LiteralPath $archive -DestinationPath $installRoot
           if ((Get-Content (Join-Path $installRoot 'BUILD_SHA') -Raw).Trim() -ne $env:PRODUCT_SHA) {
@@ -260,14 +269,16 @@ jobs:
           $proof = Join-Path $env:RUNNER_TEMP 'desktop-windows-proof'
           New-Item -ItemType Directory -Path $proof | Out-Null
           Copy-Item (Join-Path $artifacts 'SOURCE-SHA.txt'), (Join-Path $artifacts 'SHA256SUMS.txt') -Destination $proof
-          python -B app/check.py engine $installRoot
-          if ($LASTEXITCODE) { throw 'Windows engine regression checks failed' }
-          python -B app/check.py ui $installRoot --output $proof
+          if ($env:WINDOWS_SUITE -eq 'desktop') {
+            python -B app/check.py engine $installRoot
+            if ($LASTEXITCODE) { throw 'Windows engine regression checks failed' }
+          }
+          python -B app/check.py ui $installRoot --output $proof --windows-group $env:WINDOWS_SUITE
           if ($LASTEXITCODE) { throw 'Windows UI and transport checks failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-windows-proof-${{ github.run_attempt }}
+          name: desktop-${{ matrix.proof }}-proof-${{ github.run_attempt }}
           path: ${{ runner.temp }}/desktop-windows-proof/
           if-no-files-found: ignore
 

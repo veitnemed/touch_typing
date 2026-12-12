@@ -19,6 +19,35 @@ internal static partial class LiveUiSmoke
         Check(Math.Abs(dx) <= 8 && dy <= 8, "code stays anchored to the viewport left and top: " + context);
     }
 
+    private static void CheckSelectionOverview(bool wide)
+    {
+        Until(delegate { return Visible("SelectionWorkspace"); }, "editor workspace is available");
+        var workspace = Find("SelectionWorkspace").Current.BoundingRectangle;
+        var editor = Find("SelectionEditor").Current.BoundingRectangle;
+        Console.WriteLine("METRIC workspace " + workspace.Width + " editor " + editor.Width);
+        if (!wide)
+        {
+            Check(!Visible("SelectionPreview") && !Visible("SelectionPreviewViewport"), "compact workspace has no hidden overview controls");
+            Check(editor.Width > 0 && Math.Abs(editor.Width - workspace.Width) <= 3, "the main editor fills the compact workspace");
+            return;
+        }
+        Until(delegate { return Visible("SelectionPreviewViewport") && Visible("SelectionPreview") &&
+            Find("SelectionPreview").Current.HelpText.Contains("viewportWidth="); }, "overview layout is measured");
+        var side = Find("SelectionPreviewViewport").Current.BoundingRectangle;
+        Check(side.Width > 10 && side.Height > 10 && side.Left >= editor.Right - 2 && side.Right <= workspace.Right + 2,
+            "wide overview is beside the editor and inside the workspace");
+        string geometry = Find("SelectionPreview").Current.HelpText;
+        double content = -1, viewport = -1;
+        foreach (string part in geometry.Split(';'))
+        {
+            var pair = part.Split('='); double value;
+            if (pair.Length != 2 || !double.TryParse(pair[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value)) continue;
+            if (pair[0] == "contentWidth") content = value;
+            if (pair[0] == "viewportWidth") viewport = value;
+        }
+        Check(content > 0 && viewport > 0 && content <= viewport, "overview fits its full code width");
+    }
+
     private static bool SelectionCapsLock() { return (GetKeyState(0x14) & 1) != 0; }
     private static void SetSelectionProbeCapsLock(bool enabled)
     {
@@ -223,20 +252,7 @@ internal static partial class LiveUiSmoke
             Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-source.py"), "both Python files have tabs");
             Check(Name("SelectionHint") == "F1 — подсказка", "only F1 is shown initially");
             CheckEditorOrigin("initial");
-            if (Visible("SelectionPreview"))
-            {
-                Until(delegate { return Find("SelectionPreview").Current.HelpText.Contains("viewportWidth="); }, "overview layout is measured");
-                string geometry = Find("SelectionPreview").Current.HelpText;
-                double content = -1, viewport = -1;
-                foreach (string part in geometry.Split(';'))
-                {
-                    var pair = part.Split('='); double value;
-                    if (pair.Length != 2 || !double.TryParse(pair[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value)) continue;
-                    if (pair[0] == "contentWidth") content = value;
-                    if (pair[0] == "viewportWidth") viewport = value;
-                }
-                Check(content > 0 && viewport > 0 && content <= viewport, "overview fits its full code width");
-            }
+            CheckSelectionOverview(false);
             int[] surfaceId = Find("SelectionCodeSurface").GetRuntimeId();
             var ctrl = Parse("LCtrl")[0];
             Send(new[] { ctrl.Down(), ctrl.Up() });
@@ -454,10 +470,29 @@ internal static partial class LiveUiSmoke
                 Key("F1"); Wait(180);
                 Check(Visible("AppUpdateStatus") && !Visible("SelectionEditor") && !Visible("SelectionLeave"), "updates release lesson input on both active and paused routes");
             }
+            // The owned runner has a 1024-DIP client. An 80% UI scale exposes the wide
+            // layout without resizing the desktop or changing the user's settings.
+            Invoke("ReferenceNav-settings");
+            Until(delegate { return Exists("StudioInterfaceScale"); }, "scale setting in the isolated profile");
+            Find("StudioInterfaceScale").SetFocus(); Key("Home");
+            for (int step = 0; step < 5; step++) Key("Down");
+            var scaleChoice = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+            Check(scaleChoice.Current.GetSelection().Any(item => item.Current.Name == "80%"), "wide 80-percent layout selected");
+            Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "back home after scaling");
+            Invoke("Dashboard-live"); Until(delegate { return Visible("HomeClass-code"); }, "open wide Live");
+            Invoke("HomeClass-code"); Until(delegate { return Visible("SelectionStart"); }, "open wide lesson catalog");
+            Invoke("SelectionStart"); Until(delegate { return Visible("SelectionEditor"); }, "open wide editor");
+            CheckSelectionOverview(true);
+            CaptureReferenceFrame("selection-wide-overview");
             Console.WriteLine("PASS native WPF selection: legacy assembly and new lessons, including 20 notebook steps");
             result = 0;
         }
-        catch (Exception error) { Console.Error.WriteLine(error); }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            try { if (app != null && trainer != IntPtr.Zero) CaptureReferenceFrame("selection-failure"); }
+            catch (Exception capture) { Console.Error.WriteLine(capture.Message); }
+        }
         finally
         {
             if (focusProbe != IntPtr.Zero)

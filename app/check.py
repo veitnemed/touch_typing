@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "app/linux/tests"
 ENGINE_SUITES = (
-    "test_launcher", "test_release_manifest", "test_engine_menu_transport", "test_active_keyboard_layout",
+    "test_launcher", "test_release_manifest", "test_check_groups", "test_engine_menu_transport", "test_active_keyboard_layout",
     "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
     "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes",
@@ -69,7 +69,7 @@ def check_engine(bundle):
     subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", *ENGINE_SUITES], cwd=ROOT, env=env, check=True)
 
 
-def check_ui(bundle, output):
+def check_ui(bundle, output, windows_group="all"):
     if platform.system() == "Windows":
         apps = list(bundle.glob("Nabirashka-*.exe"))
         if len(apps) != 1:
@@ -84,6 +84,8 @@ def check_ui(bundle, output):
             ("Test-TypingReview.ps1", "typing-review", (*application, "-VerifySaveRetry")),
             ("Test-MenuEngineTransport.ps1", "transport", ()),
         )
+        if windows_group != "all":
+            checks = tuple(check for check in checks if (check[1] == "selection") == (windows_group == "editor"))
         if any((output / proof).exists() for _, proof, _ in checks):
             output = Path(tempfile.mkdtemp(prefix="run-", dir=output))
         failed = []
@@ -161,6 +163,7 @@ def main():
     for name in ("engine", "ui"):
         commands.add_parser(name).add_argument("bundle", type=Path)
     commands.choices["ui"].add_argument("--output", type=Path, default=Path("typing-check-results"))
+    commands.choices["ui"].add_argument("--windows-group", choices=("all", "editor", "desktop"), default="all")
     release = commands.add_parser("release")
     release.add_argument("archive", type=Path)
     release.add_argument("baselines", type=Path, nargs="*")
@@ -169,7 +172,7 @@ def main():
     if args.command == "engine":
         check_engine(args.bundle.resolve())
     elif args.command == "ui":
-        check_ui(args.bundle.resolve(), args.output.resolve())
+        check_ui(args.bundle.resolve(), args.output.resolve(), args.windows_group)
     else:
         check_release(args.archive.resolve(), [archive.resolve() for archive in args.baselines],
                       args.baseline_dir.resolve() if args.baseline_dir is not None else None)

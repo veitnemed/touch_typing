@@ -287,17 +287,18 @@ namespace TouchTypingStudio
                 tab.Child = tabLabel; tabs.Children.Add(tab);
             }
             editor.Children.Add(tabs);
-            var codeViews = new Grid();
+            var codeViews = new SelectionWorkspaceGrid();
+            AutomationProperties.SetAutomationId(codeViews, "SelectionWorkspace");
             codeViews.ColumnDefinitions.Add(new ColumnDefinition());
             var previewColumn = new ColumnDefinition { Width = new GridLength(0) }; codeViews.ColumnDefinitions.Add(previewColumn);
             Grid.SetRow(codeViews, 1); editor.Children.Add(codeViews);
-            editor.SizeChanged += delegate { previewColumn.Width = selectionLessonId == "selection-tabs" && editor.ActualWidth >= 1060 ? new GridLength(320) : new GridLength(0); };
             if (selectionLessonId == "selection-tabs" && activeFile >= 0 && activeFile < files.Length && files.Length == 2)
             {
                 var other = files[1 - activeFile];
                 var previewSurface = new SelectionCodeSurface(other.S("text"), other.I("anchor"), other.I("caret"), other.I("focusStart", -1), other.I("focusEnd", -1), true);
                 var previewScroll = new ScrollViewer { Content = previewSurface, Focusable = false, IsHitTestVisible = false, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top };
-                var preview = new DockPanel { Background = Ui.Brush("#202329"), Margin = new Thickness(1, 0, 0, 0), IsHitTestVisible = false };
+                var preview = new DockPanel { Background = Ui.Brush("#202329"), Margin = new Thickness(1, 0, 0, 0), IsHitTestVisible = false, Focusable = false, Visibility = Visibility.Collapsed };
+                AutomationProperties.SetAutomationId(previewScroll, "SelectionPreviewViewport");
                 var caption = ReferenceLabel("Обзор · " + other.S("name"), 12, Ui.Brush("#AFB9C8"), true);
                 caption.Margin = new Thickness(12, 8, 8, 4); AutomationProperties.SetAutomationId(caption, "SelectionPreview");
                 DockPanel.SetDock(caption, Dock.Top); preview.Children.Add(caption); preview.Children.Add(previewScroll);
@@ -314,6 +315,16 @@ namespace TouchTypingStudio
                 };
                 previewScroll.Loaded += delegate { fitPreview(); };
                 previewScroll.SizeChanged += delegate { fitPreview(); };
+                Action updatePreview = delegate
+                {
+                    bool show = editor.ActualWidth >= 1060;
+                    previewColumn.Width = new GridLength(show ? 320 : 0);
+                    preview.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                    if (!show) AutomationProperties.SetHelpText(caption, "");
+                    else Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(fitPreview));
+                };
+                editor.Loaded += delegate { updatePreview(); };
+                editor.SizeChanged += delegate { updatePreview(); };
                 Grid.SetColumn(preview, 1); codeViews.Children.Add(preview);
             }
             if (activeFile >= 0 && activeFile < files.Length)
@@ -552,6 +563,18 @@ namespace TouchTypingStudio
                 Grid.SetColumn(cell, col); row.Children.Add(cell);
             }
             return row;
+        }
+    }
+
+    internal sealed class SelectionWorkspaceGrid : Grid
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() { return new WorkspacePeer(this); }
+        private sealed class WorkspacePeer : FrameworkElementAutomationPeer
+        {
+            internal WorkspacePeer(SelectionWorkspaceGrid owner) : base(owner) { }
+            protected override string GetClassNameCore() { return "SelectionWorkspace"; }
+            protected override AutomationControlType GetAutomationControlTypeCore() { return AutomationControlType.Pane; }
+            protected override bool IsControlElementCore() { return true; }
         }
     }
 

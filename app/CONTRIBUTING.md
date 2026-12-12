@@ -38,7 +38,7 @@
 ### Проверки пакета
 
 - `python3 app/check.py engine ПАПКА_СБОРКИ` проверяет правила движка и сохранение данных.
-- `python3 app/check.py ui ПАПКА_СБОРКИ --output ПАПКА_ОТЧЁТА` проверяет окно GTK под X11. Из распакованного Linux-архива можно отдельно проверить GNOME Wayland командами `check.sh --system-typing-native` и `check.sh --layout-picker`. Проверки WPF, работы над ошибками и связи с движком проходят на отдельном рабочем столе Windows в GitHub Actions.
+- `python3 app/check.py ui ПАПКА_СБОРКИ --output ПАПКА_ОТЧЁТА` проверяет окно GTK под X11. Из распакованного Linux-архива можно отдельно проверить GNOME Wayland командами `check.sh --system-typing-native` и `check.sh --layout-picker`. В GitHub Actions две обязательные группы WPF работают параллельно на разных виртуальных рабочих столах. Флаг `--windows-group editor` проверяет мастерскую VS Code, `--windows-group desktop` запускает остальные проверки интерфейса и связи с движком. Без флага выполняются обе группы.
 - `python3 app/check.py release АРХИВ --baseline-dir КАТАЛОГ` проверяет обновление и восстановление после сбоев. Получите предыдущие архивы через `python3 .github/fetch_desktop_baselines.py linux КАТАЛОГ` или вариант `windows`. Для проверки можно также передать пути к прежним архивам явно.
 
 Workflow **Build and verify desktop source** собирает Linux и Windows из SHA проверяемого коммита. В нём перечислены команды быстрых, нативных и выпускных проверок. Для локальной упаковки используйте `app/linux/build-release.sh ПАПКА` или `app/windows/build-release.sh ПАПКА`. Укажите новую папку. Корневой `VERSION` задаёт версию обеих платформ.
