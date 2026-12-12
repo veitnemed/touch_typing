@@ -499,7 +499,19 @@ class SelectionLive(Gtk.Box):
 
     def scroll_preview_to_target(self):
         if self.preview.get_visible() and self.state and not self.state.get("paused") and not self.state.get("finished"):
-            self.preview_editor.scroll_mark_onscreen(self.preview_buffer.get_insert())
+            caret = self.preview_buffer.get_iter_at_mark(self.preview_buffer.get_insert())
+            rect = self.preview_editor.get_iter_location(caret)
+            x, y = self.preview_editor.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, rect.x, rect.y)
+            for adjustment, offset, extent in ((self.preview_scroll.get_hadjustment(), x, max(2, rect.width)),
+                                               (self.preview_scroll.get_vadjustment(), y, rect.height)):
+                page, value = adjustment.get_page_size(), adjustment.get_value()
+                if page <= 0:
+                    continue
+                if offset < 0:
+                    value += offset
+                elif offset + extent > page:
+                    value += offset + extent - page
+                adjustment.set_value(max(adjustment.get_lower(), min(value, adjustment.get_upper() - page)))
         return GLib.SOURCE_REMOVE
 
     def scroll_to_caret(self):

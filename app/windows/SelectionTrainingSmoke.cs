@@ -57,12 +57,30 @@ internal static partial class LiveUiSmoke
         numLock = enabled;
     }
 
-    private static int SelectionSolved()
-    { return int.Parse(Name("SelectionProgress").TrimStart().Split(' ')[0]); }
+    private static int SelectionSolved(string progress)
+    { return int.Parse(progress.TrimStart().Split(' ')[0]); }
+
+    // WPF can replace the editor between two keystrokes in a SendInput batch.
+    // Retry only transient UIA absence. Never replay keys or hide malformed data.
+    private static bool SelectionMatches(string id, Func<AutomationElement, bool> condition)
+    {
+        try
+        {
+            var node = window.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+            if (node == null) return false;
+            if (node.Current.ProcessId != app.Id)
+                throw new InvalidOperationException("UI element belongs to a different process");
+            return condition(node);
+        }
+        catch (ElementNotAvailableException) { return false; }
+    }
 
     private static int SelectionOffset(string field)
+    { return SelectionOffset(Find("SelectionEditor").Current.HelpText, field); }
+
+    private static int SelectionOffset(string help, string field)
     {
-        string help = Find("SelectionEditor").Current.HelpText;
         foreach (string pair in help.Split(';'))
         {
             var parts = pair.Split('=');
@@ -77,31 +95,38 @@ internal static partial class LiveUiSmoke
         SetActiveSelectionNumLock(ref numLock, false);
         for (int solved = 0; solved < 20; solved++)
         {
-            Until(delegate { return Name("SelectionEditor").StartsWith("source.py;", StringComparison.Ordinal); }, "source file is active");
-            Check(SelectionSolved() == solved, "expected insertion count");
+            Until(() => SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("source.py;", StringComparison.Ordinal)), "source file is active");
+            Check(SelectionSolved(Name("SelectionProgress")) == solved, "expected insertion count");
             CheckEditorOrigin("part " + solved);
-            int start = SelectionOffset("focusStart"), end = SelectionOffset("focusEnd");
+            string target = Find("SelectionEditor").Current.HelpText;
+            int start = SelectionOffset(target, "focusStart"), end = SelectionOffset(target, "focusEnd");
             Check(start >= 0 && end > start, "source target offsets are available");
             Chord("LCtrl+Home");
             var down = Parse("Down")[0]; var move = Parse("Right")[0];
-            int line = SelectionOffset("focusLine"), column = SelectionOffset("focusColumn");
+            int line = SelectionOffset(target, "focusLine"), column = SelectionOffset(target, "focusColumn");
             var movement = Enumerable.Range(0, line).SelectMany(i => new[] { down.Down(), down.Up() })
                 .Concat(Enumerable.Range(0, column).SelectMany(i => new[] { move.Down(), move.Up() })).ToArray();
             if (movement.Length != 0) Send(movement);
             var shift = Parse("LShift")[0]; var right = Parse("Right")[0];
             Send(new[] { shift.Down() }.Concat(Enumerable.Range(start, end - start).SelectMany(i => new[] { right.Down(), right.Up() })).Concat(new[] { shift.Up() }).ToArray());
-            Until(delegate { return SelectionOffset("anchor") == start && SelectionOffset("caret") == end; }, "target selected using physical keys", 15000);
+            Until(() => SelectionMatches("SelectionEditor", node =>
+            {
+                string snapshot = node.Current.HelpText;
+                return SelectionOffset(snapshot, "anchor") == start && SelectionOffset(snapshot, "caret") == end;
+            }), "target selected using physical keys", 15000);
             Chord("RCtrl+C");
-            Until(delegate { return Name("SelectionDetails").Contains("Буфер готов"); }, "clipboard shows copied target");
+            Until(() => SelectionMatches("SelectionDetails", node => node.Current.Name.Contains("Буфер готов")), "clipboard shows copied target");
             CheckSelectionRecent("RCtrl+Tab");
-            Until(delegate { return Name("SelectionEditor").StartsWith("main.py;", StringComparison.Ordinal); }, "destination file is active");
+            Until(() => SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("main.py;", StringComparison.Ordinal)), "destination file is active");
             Chord("RCtrl+V");
             int expected = solved + 1;
-            Until(delegate { return Exists("SelectionResult") || SelectionSolved() == expected; }, "insertion advances progress");
+            Until(() => expected == 20 ? Exists("SelectionResult") :
+                SelectionMatches("SelectionProgress", node => SelectionSolved(node.Current.Name) == expected),
+                "insertion advances progress");
             if (expected < 20) Check(!Name("SelectionDetails").Contains("не подходит") && !Name("SelectionDetails").Contains("пуст"), "successful insertion shows cleared buffer without warning");
             if (expected % 4 == 0 && expected < 20)
             {
-                Until(delegate { return Name("SelectionHint").Contains("Enter"); }, "completed project offers next project");
+                Until(() => SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Enter")), "completed project offers next project");
                 Check(Visible("SelectionFeedback") && !string.IsNullOrWhiteSpace(Name("SelectionFeedback")), "project console displays its output");
                 Key("Enter");
             }
@@ -208,16 +233,16 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("SelectionEditor"); }, "fresh training after returning to catalog");
             Check(Name("SelectionHint") == "F1 — подсказка", "hint remains hidden before errors");
             Chord("LCtrl+C"); Chord("LCtrl+C");
-            Until(delegate { return Name("SelectionHint") != "F1 — подсказка"; }, "two empty copies reveal the hint");
+            Until(() => SelectionMatches("SelectionHint", node => node.Current.Name != "F1 — подсказка"), "two empty copies reveal the hint");
             Check(Name("SelectionProgress").Contains("Ошибки: 0"), "empty copies do not count as errors");
             Key("Esc");
             Until(delegate { return Visible("SelectionRestart"); }, "pause before testing F1");
             Invoke("SelectionRestart");
             Until(delegate { return Visible("SelectionEditor"); }, "restart before testing F1");
             Key("F1");
-            Until(delegate { return Name("SelectionHint") != "F1 — подсказка"; }, "F1 opens the keyboard hint");
+            Until(() => SelectionMatches("SelectionHint", node => node.Current.Name != "F1 — подсказка"), "F1 opens the keyboard hint");
             Key("F1");
-            Until(delegate { return Name("SelectionHint") == "F1 — подсказка"; }, "F1 hides the keyboard hint");
+            Until(() => SelectionMatches("SelectionHint", node => node.Current.Name == "F1 — подсказка"), "F1 hides the keyboard hint");
             // Numeric keypad mode must not masquerade as cursor navigation.
             int numericCaret = SelectionOffset("caret");
             var numericRight = new Stroke(Parse("Right")[0].Scan, false);
@@ -226,17 +251,17 @@ internal static partial class LiveUiSmoke
             string keypadProgress = Name("SelectionProgress");
             foreach (string file in new[] { "source.py", "main.py" })
             {
-                Until(delegate { return Name("SelectionEditor").StartsWith(file + ";", StringComparison.Ordinal); }, "numeric keypad warning tested in " + file);
+                Until(() => SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith(file + ";", StringComparison.Ordinal)), "numeric keypad warning tested in " + file);
                 foreach (string key in new[] { "PageUp", "PageDown" })
                 {
                     var ctrlKey = Parse("LCtrl")[0]; var dedicated = Parse(key)[0]; var keypad = new Stroke(dedicated.Scan, false);
                     Send(new[] { ctrlKey.Down(), keypad.Down(), keypad.Up(), ctrlKey.Up() });
-                    Until(delegate { return Name("SelectionHint").Contains("Num Lock"); }, "numeric mode explains Ctrl+" + key);
+                    Until(() => SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Num Lock")), "numeric mode explains Ctrl+" + key);
                     Check(Name("SelectionProgress") == keypadProgress && Name("SelectionEditor").StartsWith(file + ";", StringComparison.Ordinal), "numeric keypad does not switch tabs or change errors");
                 }
                 Chord("LCtrl+Tab");
             }
-            Until(delegate { return Name("SelectionEditor").StartsWith("source.py;", StringComparison.Ordinal); }, "returned to source");
+            Until(() => SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("source.py;", StringComparison.Ordinal)), "returned to source");
             // Exercise the physical keypad in navigation mode before selecting the target.
             SendSelectionNumLock(trainer);
             Chord("LCtrl+Home");
@@ -245,7 +270,7 @@ internal static partial class LiveUiSmoke
                 int before = SelectionOffset("caret");
                 var dedicated = Parse(key)[0]; var keypad = new Stroke(dedicated.Scan, false);
                 Send(new[] { keypad.Down(), keypad.Up() });
-                Until(delegate { return SelectionOffset("caret") != before; }, "keypad " + key + " moves the caret with Num Lock off");
+                Until(() => SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "caret") != before), "keypad " + key + " moves the caret with Num Lock off");
             }
             Check(SelectionOffset("caret") == 0, "opposite keypad movements return to the start");
             string beforeKeypadSwitch = Name("SelectionEditor");
@@ -253,7 +278,7 @@ internal static partial class LiveUiSmoke
             {
                 var ctrlKey = Parse("LCtrl")[0]; var dedicated = Parse(key)[0]; var keypad = new Stroke(dedicated.Scan, false);
                 Send(new[] { ctrlKey.Down(), keypad.Down(), keypad.Up(), ctrlKey.Up() });
-                Until(delegate { return Name("SelectionEditor") != beforeKeypadSwitch; }, "keypad " + key + " switches files");
+                Until(() => SelectionMatches("SelectionEditor", node => node.Current.Name != beforeKeypadSwitch), "keypad " + key + " switches files");
                 beforeKeypadSwitch = Name("SelectionEditor");
             }
             Check(Name("SelectionProgress").Contains("0 / 20") && Name("SelectionProgress").Contains("Ошибки: 0"), "keypad navigation does not change score");
@@ -266,11 +291,12 @@ internal static partial class LiveUiSmoke
             Chord("LCtrl+C");
             Chord("LCtrl+Tab");
             Chord("LCtrl+V");
-            Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 1"); }, "wrong fragment counts as an error");
+            Until(() => SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 1")), "wrong fragment counts as an error");
             Check(Name("SelectionHint") == "F1 — подсказка", "one incorrect insertion does not reveal the hint");
             Check(Name("SelectionClipboard") != "Буфер: пуст" && Name("SelectionDetails").Contains("не подходит"), "incorrect clipboard contents remain visible");
             Chord("LCtrl+V");
-            Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 2") && Name("SelectionHint") != "F1 — подсказка"; }, "second wrong insertion counts and reveals the hint");
+            Until(() => SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 2")) &&
+                SelectionMatches("SelectionHint", node => node.Current.Name != "F1 — подсказка"), "second wrong insertion counts and reveals the hint");
             CheckEditorOrigin("hint visible");
             Chord("LCtrl+Tab");
             CompleteSelectionTasks();
