@@ -112,7 +112,12 @@ namespace TouchTypingStudio
                 content.Children.Clear();
                 string section = typingCatalogSection;
                 bool practice = section == "free", exams = section == "exams";
-                wallpaper.SetScene(exams ? DeskSceneKind.ExamCatalog : DeskSceneKind.None);
+                if (exams)
+                {
+                    int passed = library.D("typing").Items("exams").Count(item => item.S("language") == typingCourseLanguage && item.B("passed"));
+                    wallpaper.SetExamProgress(passed, epilogue: passed == 7);
+                }
+                wallpaper.SetScene(exams ? DeskSceneKind.TypingExamCatalog : DeskSceneKind.None);
                 wallpaper.SetMotion(exams && TypingSceneMotionEnabled);
                 title.Text = exams ? "› ЭКЗАМЕНЫ_" : typingHeading;
                 AutomationProperties.SetName(title, exams ? "Экзамены" : TypingPage);
@@ -144,7 +149,7 @@ namespace TouchTypingStudio
                     beginControl = null;
                     content.Children.Add(BuildTypingExamCatalog(typingCourseLanguage));
                     if (!SystemParameters.HighContrast)
-                        content.Children.Add(new Border { Height = 140, IsHitTestVisible = false });
+                        content.Children.Add(new Border { Height = 100, IsHitTestVisible = false });
                     ApplyStudioTheme();
                     return;
                 }

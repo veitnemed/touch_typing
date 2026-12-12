@@ -34,6 +34,7 @@ internal static class TypingReviewLedger
 
     internal static string FocusCaption(TypingReviewTicket ticket)
     {
+        if (ticket.ExamBaseline != null) return "Контроль на новом тексте";
         int length = PlannedLength(ticket);
         int last = length % 10;
         string unit = length % 100 is >= 11 and <= 14 ? "нажатий" :
@@ -48,7 +49,7 @@ internal static class TypingReviewLedger
     internal static TypingReviewTicket Find(StudioProfile p, string sourceId) =>
         !string.IsNullOrEmpty(sourceId) ? p.TypingReviews.Find(t => t.SourceId == sourceId) : null;
 
-    private static TypingLatencyObservation[] ReadTiming(string raw)
+    internal static TypingLatencyObservation[] ReadTiming(string raw)
     {
         if (string.IsNullOrEmpty(raw) || raw.Length > 32768) return [];
         try { return (TypingReviewPlan.Load<TypingLatencyObservation[]>(raw) ?? [])
@@ -58,7 +59,7 @@ internal static class TypingReviewLedger
 
     internal static void Register(StudioProfile p, TypingResult result, string sourceId, string title,
             IEnumerable<ReviewMiss> misses, IEnumerable<TypingLatencyObservation> timing = null,
-            IEnumerable<TypingConfusion> confusions = null)
+            IEnumerable<TypingConfusion> confusions = null, string examTarget = null)
     {
         if (result == null || string.IsNullOrEmpty(sourceId)) return;
         result.PracticeAttemptId = sourceId;
@@ -74,8 +75,13 @@ internal static class TypingReviewLedger
         if (m.Length > 0) result.ErrorEvidence = TypingReviewPlan.Save(m);
         bool mistakeEligible = TypingReviewPlan.Eligible(result.Count, result.Errors, result.Completed, !string.IsNullOrEmpty(result.ReviewOf));
         bool slowEligible = result.Completed && result.Count > 0 && string.IsNullOrEmpty(result.ReviewOf) && slow.Length > 0;
-        if (result.IsExam || !(mistakeEligible || slowEligible) ||
-            Find(p, sourceId) != null) return;
+        if (Find(p, sourceId) != null) return;
+        if (result.IsExam)
+        {
+            TypingExamReview.Offer(p, result, examTarget, m, slow);
+            return;
+        }
+        if (!(mistakeEligible || slowEligible)) return;
         var trainable = m.Where(TypingReviewPlan.Valid).ToArray();
         if (trainable.Length == 0 && slow.Length == 0) return;
         p.TypingReviews.Add(new TypingReviewTicket { SourceId = sourceId, SourceMode = result.Task, Title = title, Weights = TypingReviewPlan.Save(trainable),
@@ -96,7 +102,7 @@ internal static class TypingReviewLedger
         if (t.Completed) throw new ArgumentException("Работа над ошибками этой попытки уже завершена.");
         if (string.IsNullOrEmpty(t.Plan))
         {
-            var deck = TypingReviewPlan.Build(id, TypingReviewPlan.Load<ReviewMiss[]>(t.Weights), focusLength: t.FocusLength,
+            var deck = t.ExamBaseline != null ? TypingExamReview.Build(t) : TypingReviewPlan.Build(id, TypingReviewPlan.Load<ReviewMiss[]>(t.Weights), focusLength: t.FocusLength,
                 timing: ReadTiming(t.TimingEvidence), confusions: TypingConfusions.Read(t.ConfusionEvidence),
                 extraWords: TypingDictionaries.ExtraWords(p));
             t.Plan = TypingReviewPlan.Save(deck);
@@ -115,7 +121,9 @@ internal static class TypingReviewLedger
             SystemCapture = source.SystemCapture, Revision = source.Revision, FocusLength = source.FocusLength,
             TimingEvidence = source.TimingEvidence,
             ConfusionEvidence = source.ConfusionEvidence,
-            Plan = TypingReviewPlan.Save(TypingReviewPlan.Build(source.SourceId, observations, variant, source.FocusLength,
+            ExamBaseline = source.ExamBaseline,
+            Plan = TypingReviewPlan.Save(source.ExamBaseline != null ? TypingExamReview.Build(source) :
+                TypingReviewPlan.Build(source.SourceId, observations, variant, source.FocusLength,
                 ReadTiming(source.TimingEvidence), TypingConfusions.Read(source.ConfusionEvidence),
                 TypingDictionaries.ExtraWords(profile), selectedKeys: IsSelectedMode(source.SourceMode) && Stage(source.SourceId) == 1))
         };
@@ -142,14 +150,15 @@ internal static class TypingReviewLedger
             return true;
         }
         var lastMisses = reviewMisses.ToArray();
-        if (Stage(t.SourceId) < 3)
+        if (t.ExamBaseline != null) TypingExamReview.OfferControl(p, t);
+        else if (Stage(t.SourceId) < 3)
             OfferFocusRound(p, t, practiced ?? TypingReviewPlan.ReadDeck(t.Plan), lastMisses, reviewTiming);
         t.Completed = true;
         t.Plan = null;
         t.Mistakes = TypingReviewPlan.Save(lastMisses); // final report, not a resumable deck
         TypingModeRecords.PreserveHistory(p);
         var result = new TypingResult { Lesson = (Stage(t.SourceId) switch {
-                1 => "Работа над ошибками · ", 2 => "Закрепление · ", _ => "Контроль · " }) + t.Title,
+                1 => "Работа над ошибками · ", 2 when t.ExamBaseline == null => "Закрепление · ", _ => "Контроль · " }) + t.Title,
             Activity = "TypingMistakeReview", Task = "mistake-review", ReviewOf = id,
             Date = DateTime.Now, Count = position, Errors = errors, Seconds = seconds, Completed = true,
             TypedTextCount = typedTextCount,
@@ -261,9 +270,9 @@ internal static class TypingReviewLedger
             errorBars = ErrorBars(counts, row.Errors, windows),
             confusions = TypingConfusions.Display(TypingConfusions.Read(row.ConfusionEvidence)),
             keyTimings = latency.KeyTimings, slowKeys = latency.SlowKeys, slowPairs = latency.SlowPairs,
-            reviewStage = isReview ? Stage(row.ReviewOf) : 0, reviewTotalStages = isReview ? 3 : 0,
-            nextReviewId = next?.SourceId, nextReviewCaption = next == null ? null : FocusCaption(next), nextReviewLength = next == null ? (int?)null : PlannedLength(next), nextReviewRequiresCapture = next?.SystemCapture,
-            reviewAvailable = canTrain && !isReview && !isExam && ticket is { Completed: false }, finished = row.Completed || row.ExamFailed,
+            reviewStage = isReview ? Stage(row.ReviewOf) : 0, reviewTotalStages = isReview ? ticket?.ExamBaseline != null ? 2 : 3 : 0,
+            nextReviewId = next?.SourceId, nextReviewCaption = next == null ? null : FocusCaption(next), nextReviewLength = next == null || next.ExamBaseline != null ? (int?)null : PlannedLength(next), nextReviewRequiresCapture = next?.SystemCapture,
+            reviewAvailable = canTrain && !isReview && (!isExam || ticket?.ExamBaseline != null) && ticket is { Completed: false }, finished = row.Completed || row.ExamFailed,
             topMistakes = counts.GroupBy(m => new TypingAtom(m.Kind, m.Value, m.Layout).LabelFor(windows)).Select(g => new { key = g.Key, count = g.Sum(m => m.Count) })
                 .OrderByDescending(m => m.count).ThenBy(m => m.key, StringComparer.Ordinal).ToArray() }, series = Array.Empty<object>() };
     }

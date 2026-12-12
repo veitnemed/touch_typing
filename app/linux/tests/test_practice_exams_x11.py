@@ -113,9 +113,9 @@ class ExamWindow(NativeMixed):
                     yield from self.chord("Space" if char == " " else char.upper())
         assert self.result_kind == "typing" and self.state["examFailed"]
         assert self.state["examFailureReason"] == "errors"
-        assert self.result_default.get_label() == "Начать сначала"
+        assert self.result_default.get_label() == "Разобрать ошибки"
         yield from self.landmark("typing-exam-failed")
-        yield from self.activate(self.result_default)
+        yield from self.activate(self.result_again)
         assert self.workout == "typing" and self.state["examHintsUsed"] == self.state["progressDone"] == 0
         if legacy_toggle is None:
             yield from self.chord("Esc")

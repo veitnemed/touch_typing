@@ -4087,46 +4087,89 @@ class Studio(Gtk.Application):
             return f'От {exam["minimumCpm"]} зн/мин  ·  до {exam["errorLimit"]} ошибок'
         return f'Точность от {exam["requiredAccuracy"]}%'
 
+    @staticmethod
+    def typing_exam_history(item):
+        best = item.get("bestCpm")
+        record = f"Рекорд · {best} зн/мин" if best is not None else ""
+        if item.get("lastPassed") is None:
+            return record, ""
+        reason = item.get("lastReason")
+        if not item.get("lastPassed") and reason == "time":
+            last = "Не хватило времени"
+        elif not item.get("lastPassed") and reason == "errors":
+            last = f'Ошибки · {item.get("lastErrors", 0)} при лимите {item["errorLimit"]}'
+        else:
+            last = "Сдан" if item.get("lastPassed") else "Не сдан"
+            if item.get("lastCpm") is not None:
+                last += f' · {item["lastCpm"]} зн/мин'
+        if item.get("lastDone") is not None and item.get("lastTotal"):
+            last += f' · {item["lastDone"]}/{item["lastTotal"]}'
+        return record, "Последняя · " + last
+
     def build_typing_exams(self):
         preferred = self.typing_exams.get(self.typing_choice, {}).get("language") or self.course_language
         stack = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
         stack.add_css_class("exam-catalog")
+        symbols = ("◇", "◒", "✧", "△", "✦", "↗", "»")
+        examples = {"RU": ("дом · свет · путь", "Имена и заглавные буквы", "Реплики, запятые, точки", "Даты · время · суммы", "Скобки · проценты · №", "Короткие слова в быстром ритме", "Заглавные на скорости"),
+                    "EN": ("sky · home · path", "Names and capital letters", "Quotes, commas, apostrophes", "Dates · time · amounts", "Brackets · addresses · symbols", "Short words at speed", "Capitals at speed")}
         for language in ("RU", "EN"):
-            grid = catalog_grid(row_gap=10)
             entries = sorted((item for item in self.typing_exams.values() if item["language"] == language),
                              key=lambda item: item["stage"])
-            for i, item in enumerate(entries):
-                status = "Сдан" if item["passed"] else ("Повторить" if item["attempts"] else "Начать")
-                if item.get("supplemental"):
-                    status = "Дополнительный · " + status
-                control = button("", lambda mode=item["id"]: self.start_typing_card(None, mode), "exam-tile", "training-card")
-                description = text(item["description"], "journey-description", wrap=True)
-                description.set_lines(2)
-                description.set_ellipsize(Pango.EllipsizeMode.END)
-                conditions = self.typing_exam_requirements(item)
-                metrics = add(row(8), expand(text(conditions, "training-card-label")),
-                              text(status, "exam-status"))
-                control.set_child(self.card_face(item["title"], description,
-                                                 self.card_glyph("practice", str(item["stage"])), metrics))
-                control.add_css_class("exam-passed" if item["passed"] else
-                                      "exam-retry" if item["attempts"] else "exam-new")
-                bind_name(control, f'{item["title"]}, {language}. {conditions}. {status}.')
-                self.typing_rows[item["id"]] = control
-                grid.attach(control, i % 2, i // 2, 1, 1)
-            if entries:
-                stack.add_named(grid, language)
+            if not entries:
+                continue
+            page = box(gap=7)
+            passed = sum(bool(item.get("passed")) for item in entries)
+            for supplemental, heading in ((False, "ОСНОВНОЙ ПУТЬ"), (True, "ИСПЫТАНИЯ НА СКОРОСТЬ")):
+                group = [item for item in entries if bool(item.get("supplemental")) == supplemental]
+                if not group:
+                    continue
+                group_heading = (heading if supplemental else "РАССВЕТ  ·  Все 7 экзаменов сданы" if passed == 7 else
+                                 f"{heading}  ·  Всего сдано {passed} из 7")
+                page.append(text(group_heading, "exam-group-heading"))
+                grid = catalog_grid(row_gap=7)
+                for i, item in enumerate(group):
+                    status = "Сдан" if item["passed"] else ("Повторить" if item["attempts"] else "")
+                    conditions = self.typing_exam_requirements(item)
+                    record, last = self.typing_exam_history(item)
+                    control = button("", lambda mode=item["id"]: self.start_typing_card(None, mode), "exam-tile", "training-card")
+                    mark = text(symbols[min(max(item["stage"] - 1, 0), len(symbols) - 1)], "exam-skill-mark")
+                    title = text(item["title"], "training-card-title", wrap=True)
+                    title.set_ellipsize(Pango.EllipsizeMode.END)
+                    heading_row = add(row(10), mark, expand(title))
+                    if status:
+                        heading_row.append(text(status, "exam-status"))
+                    description = text(examples[language][min(max(item["stage"] - 1, 0), 6)], "training-card-detail", wrap=True)
+                    description.set_lines(2)
+                    description.set_ellipsize(Pango.EllipsizeMode.END)
+                    body = add(box(gap=2), heading_row, description, text(conditions, "exam-rule"))
+                    if record:
+                        body.append(text(record, "exam-record"))
+                    if last:
+                        body.append(text(last, "exam-last", wrap=True))
+                    control.set_child(body)
+                    control.add_css_class("exam-passed" if item["passed"] else "exam-retry" if item["attempts"] else "exam-new")
+                    bind_name(control, f'{item["title"]}, {language}. {conditions}. {status}. {record}. {last}.')
+                    self.typing_rows[item["id"]] = control
+                    if not supplemental and len(group) == 5:
+                        grid.attach(control, i * 2 if i < 3 else (i - 3) * 3, 0 if i < 3 else 1, 2 if i < 3 else 3, 1)
+                    else:
+                        grid.attach(control, i, 0, 1, 1)
+                page.append(grid)
+            stack.add_named(page, language)
         if stack.get_child_by_name(preferred):
             stack.set_visible_child_name(preferred)
         self.exam_levels = stack
-        # Leave room to reveal the artwork in short windows where the cards
-        # initially occupy the entire viewport.
-        footer = Gtk.Box(height_request=140, can_target=False)
+        footer = Gtk.Box(height_request=100, can_target=False)
         return add(box(gap=0), stack, footer)
 
     def update_typing_catalog_scene(self):
         if self.typing_section == "exams":
             self.page.add_css_class("exam-scene")
-            self.typing_arcade.set_scene("exams", preview=self.side_animation_enabled())
+            language = self.exam_levels.get_visible_child_name()
+            passed = sum(bool(item.get("passed")) for item in self.typing_exams.values() if item.get("language") == language)
+            self.typing_arcade.set_exam_progress(passed, epilogue=passed == 7)
+            self.typing_arcade.set_scene("typing-exams", preview=self.side_animation_enabled())
         else:
             self.page.remove_css_class("exam-scene")
             self.typing_arcade.set_scene(None)
@@ -4731,7 +4774,10 @@ class Studio(Gtk.Application):
             self.typing_hero.remove_css_class("terminal-practice")
         self.typing_arcade.reset()
         self.page.remove_css_class("exam-scene")
-        self.typing_arcade.set_scene("exam-active" if self.typing_exam_light else
+        exam_review = state.get("isReview") and (state.get("sourceMode") or "").startswith("exam:")
+        if self.typing_exam_light or exam_review:
+            self.typing_arcade.set_exam_progress(sum(bool(item.get("passed")) for item in self.typing_exams.values() if item.get("language") == state.get("wantedLayout")), started=True)
+        self.typing_arcade.set_scene("typing-exams" if exam_review else "typing-exam-active" if self.typing_exam_light else
                                     "git" if terminal else "code" if code else "text",
                                     preview=self.side_animation_enabled())
         self.typing_paint_toggle.set_active(self.library.get("typingPaint", False))
@@ -4946,7 +4992,8 @@ class Studio(Gtk.Application):
         if exam_timed:
             detail = "  ·  ".join(filter(None, (
                 "Смените раскладку на " + wanted if wanted != self.layout else "",
-                f'От {state["minimumCpm"]} зн/мин',
+                ("" if state.get("waitingForInput") else f'Темп {state.get("paceDelta", 0):+d} зн.'),
+                f'Цель {state["minimumCpm"]} зн/мин',
                 f'Ошибок {state["errors"]} из {state["errorLimit"]} допустимых',
             )))
         elif exam:
@@ -5482,7 +5529,8 @@ class Studio(Gtk.Application):
         exam_state = result if kind == "shortcuts" else state
         exam = exam_state.get("examMode") or exam_state.get("isExam")
         self.result_exam_mode = bool(exam)
-        self.result_typing_mode = state.get("mode") if kind == "typing" else None
+        self.result_typing_mode = (state.get("sourceMode") if state.get("isReview") and
+                                   (state.get("sourceMode") or "").startswith("exam:") else state.get("mode")) if kind == "typing" else None
         title = "Результат"
         accuracy_detail = ""
         if exam:
@@ -5516,6 +5564,10 @@ class Studio(Gtk.Application):
             summary_line = text(summary_message, "stamina-summary")
             summary_line.set_xalign(.5)
             panel.append(summary_line)
+        if kind == "typing" and state.get("examFeedback"):
+            feedback = text(state["examFeedback"], "stamina-summary", wrap=True)
+            feedback.set_xalign(.5)
+            panel.append(feedback)
         if kind == "typing" and errors:
             panel.append(result_error_bars(state.get("errorBars", []), errors))
         shortcut_mistakes = result.get("shortcutMistakes", []) if kind == "shortcuts" else []
@@ -5562,7 +5614,8 @@ class Studio(Gtk.Application):
         actions.set_halign(Gtk.Align.CENTER)
         review = kind == "typing" and result["state"].get("isReview", False)
         read_only = review or (kind == "typing" and result["state"].get("isHistory", False))
-        offer = kind == "typing" and result["state"].get("reviewAvailable", False)
+        offer = (kind == "typing" and result["state"].get("reviewAvailable", False) and
+                 not (exam_state.get("examTimed") and exam_state.get("examPassed")))
         self.correction_button = None
         next_round = result["state"].get("nextReviewId") if review else None
         if review:
@@ -5572,12 +5625,18 @@ class Studio(Gtk.Application):
             stage_label.set_xalign(.5)
             panel.append(stage_label)
         if next_round or offer:
-            caption = state["nextReviewCaption"] if next_round else "Работа над ошибками"
+            caption = (state["nextReviewCaption"] if next_round else
+                       "Тренировать темп" if state.get("examTimed") and state.get("examFailureReason") == "time" and not errors else
+                       "Разобрать ошибки" if state.get("examTimed") else "Работа над ошибками")
             capture = state.get("nextReviewRequiresCapture" if next_round else "reviewRequiresCapture", False)
             self.correction_button = button(caption,
                 lambda: self.start_mistake_review(next_round or state["attemptId"], capture), "reference-primary")
-            self.correction_button.set_tooltip_text("Следующий этап того же объёма. Повторите трудные клавиши и связки."
-                                                    if next_round else "Три этапа по трудным клавишам и связкам этой попытки")
+            self.correction_button.set_tooltip_text(
+                "Контрольный этап проверит сложные клавиши и связки."
+                if next_round and (state.get("sourceMode") or "").startswith("exam:") else
+                "Следующий этап того же объёма. Повторите трудные клавиши и связки."
+                if next_round else "Два этапа тренировки по этой попытке" if state.get("examTimed") else
+                "Три этапа по трудным клавишам и связкам этой попытки")
             panel.append(self.correction_button)
         if kind == "shortcuts" and result.get("reviewAvailable"):
             self.correction_button = button("Работа над ошибками · 40 заданий",
@@ -5588,23 +5647,30 @@ class Studio(Gtk.Application):
         destination = ("К экзаменам" if staged_exam else "К прогрессу" if self.typing_origin and self.typing_origin[0] == "progress"
                        else "К урокам" if review
                        else "К наборам" if kind == "shortcuts" and self.shortcut_preset else "Завершить")
-        finish_primary = kind == "typing" and not exam_state.get("examFailed")
+        finish_primary = kind == "typing" and not exam_state.get("examFailed") and not (staged_exam and (review or self.correction_button))
+        if staged_exam and review:
+            offset = self.typing_origin[2] if self.typing_origin and self.typing_origin[0] == "card" else 0
+            self.typing_origin = ("card", self.result_typing_mode, offset)
+            self.typing_choice = self.result_typing_mode
+            self.typing_section = "exams"
         finish = button(destination,
                         self.return_from_typing if kind == "typing" else
                         lambda: self.navigate(self.practice_page(kind)),
                         "reference-primary" if finish_primary else "reference-quiet")
         actions.append(finish)
         again = None
-        if not read_only:
+        if not read_only or staged_exam and review:
             retry = self.start_shortcut_review if kind == "shortcuts" and result.get("shortcutReview") else (
-                lambda: self.replay_result(kind, settings))
-            again = button("Начать сначала", retry,
+                lambda: self.replay_result(kind, settings, self.result_typing_mode if staged_exam else None))
+            again = button("Пересдать" if staged_exam else "Начать сначала", retry,
                            "reference-quiet" if finish_primary or self.correction_button else "reference-primary")
             actions.append(again)
         self.result_again = again
         panel.append(actions)
         self.result_default = finish if finish_primary or next_round else again or finish
-        if kind == "typing" and not (finish_primary or next_round) and self.correction_button:
+        if staged_exam:
+            self.result_default = self.correction_button or (again if review else finish if exam_state.get("examPassed") else again) or finish
+        elif kind == "typing" and not (finish_primary or next_round) and self.correction_button:
             self.result_default = self.correction_button
         scroller = scroll(panel)
         scroller.set_halign(Gtk.Align.CENTER)
@@ -5613,7 +5679,7 @@ class Studio(Gtk.Application):
         self.page.append(scroller)
         self.result_default.grab_focus()
 
-    def replay_result(self, kind, settings):
+    def replay_result(self, kind, settings, exam_mode=None):
         exam = self.result_exam_mode
         if (exam) and kind == "shortcuts":
             options = self.shortcut_start_options
@@ -5621,6 +5687,11 @@ class Studio(Gtk.Application):
             self.begin_shortcut_run(**options)
             return
         if kind == "typing":
+            if exam_mode:
+                options = dict(getattr(self, "typing_start_options", {}), mode=exam_mode, examMode=True, trueType=False)
+                self.navigate("typing")
+                self.start_typing(replay=options)
+                return
             if self.typing_origin and self.typing_origin[0] == "progress" and getattr(self, "key_review_options", None):
                 options = self.key_review_options
                 self.navigate("progress")

@@ -169,6 +169,7 @@ namespace TouchTypingStudio
         public string SourceId, Title, SourceMode;
         public string Weights, Plan, Mistakes, TimingEvidence, ReviewTimingEvidence;
         public string ConfusionEvidence, ReviewConfusionEvidence;
+        public ExamReviewBaseline ExamBaseline;
         public bool SystemCapture;
         public int Position, Errors, Revision;
         public int FocusLength;
@@ -179,11 +180,29 @@ namespace TouchTypingStudio
         public bool ShouldSerializeErrorPauseUntil() { return ErrorPauseUntil != 0; }
     }
 
+    public class ExamReviewBaseline
+    {
+        [XmlAttribute] public string Keys; // Preserve a space-only focus across XML reads.
+        public string Examples;
+        public int Hits, Misses, Cpm;
+    }
+
+    public class ExamAttemptSummary
+    {
+        public int Done, Total, Errors, Cpm;
+        public string Reason;
+        public bool Passed;
+    }
+
     public class TypingExamProgress
     {
         public string Mode;
         public int Attempts;
         public bool Passed;
+        public int BestCpm;
+        public ExamAttemptSummary Last;
+        public string RecentPhrases, PreviousPhrases;
+        public bool ShouldSerializeBestCpm() { return BestCpm > 0; }
     }
 
     public class TypingResult

@@ -12,7 +12,7 @@ from platform_linux import Engine
 from test_registered_keyboard import SETUP
 
 
-class TypingExams(unittest.TestCase):
+class ExamFixture(unittest.TestCase):
     def setUp(self):
         self.directory = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": self.directory}))
@@ -49,6 +49,8 @@ class TypingExams(unittest.TestCase):
     def change_clock(self, seconds):
         self.assertEqual(self.engine.call("typing-exam-test-clock", seconds=seconds), "ok")
 
+
+class TypingExams(ExamFixture):
     def test_curriculum_on_each_layout_and_independent_grading(self):
         catalog = self.library["typing"]["exams"]
         self.assertEqual((len(catalog), len({row["id"] for row in catalog})), (14, 14))

@@ -91,20 +91,83 @@ namespace TouchTypingStudio
 
         private FrameworkElement BuildTypingExamCatalog(string language)
         {
-            var grid = new Grid { Margin = new Thickness(0, 18, 0, 0) };
-            foreach (var exam in library.D("typing").Items("exams").Where(item => item.S("language") == language)
-                .OrderBy(item => item.I("stage")))
+            var exams = library.D("typing").Items("exams").Where(item => item.S("language") == language)
+                .OrderBy(item => item.I("stage")).ToArray();
+            var page = Stack();
+            foreach (bool supplemental in new[] { false, true })
             {
-                string mode = exam.S("id");
-                string status = (exam.B("supplemental") ? "Дополнительный" : "Уровень " + exam.I("stage")) +
-                    (exam.B("passed") ? "   ·   Сдан" : exam.I("attempts") > 0 ? "   ·   Повторить" : "");
-                string rule = exam.I("minimumCpm") > 0 ? "От " + exam.I("minimumCpm") + " зн/мин  ·  до " +
-                    exam.I("errorLimit") + " ошибок" : "Точность от " + exam.I("requiredAccuracy") + "%";
-                grid.Children.Add(ExamCard(exam.S("title"), exam.S("description"), rule, status,
-                    "TypingExam-" + mode, delegate { StartTypingExam(mode); }, typing: true));
+                var group = exams.Where(item => item.B("supplemental") == supplemental).ToArray();
+                if (group.Length == 0) continue;
+                int passed = exams.Count(item => item.B("passed"));
+                string heading = supplemental ? "ИСПЫТАНИЯ НА СКОРОСТЬ" : passed == 7 ? "РАССВЕТ  ·  Все 7 экзаменов сданы" :
+                    "ОСНОВНОЙ ПУТЬ  ·  Всего сдано " + passed + " из 7";
+                var groupTitle = Label(heading, 12, ReferenceMuted, true);
+                groupTitle.Margin = new Thickness(0, supplemental ? 4 : 12, 0, 6);
+                page.Children.Add(groupTitle);
+                var grid = new Grid();
+                int index = 0;
+                foreach (var exam in group)
+                {
+                    if (!supplemental && group.Length == 5 && index == 3)
+                    {
+                        ArrangeTypingCards(grid, true, 3);
+                        page.Children.Add(grid);
+                        grid = new Grid();
+                    }
+                    index++;
+                    string mode = exam.S("id");
+                    string status = exam.B("passed") ? "Сдан" : exam.I("attempts") > 0 ? "Повторить" : "";
+                    string rule = exam.I("minimumCpm") > 0 ? "От " + exam.I("minimumCpm") + " зн/мин  ·  до " +
+                        exam.I("errorLimit") + " ошибок" : "Точность от " + exam.I("requiredAccuracy") + "%";
+                    string record = exam.D("bestCpm").Exists ? "Рекорд · " + exam.I("bestCpm") + " зн/мин" : "";
+                    string last = "";
+                    if (exam.D("lastPassed").Exists)
+                    {
+                        string reason = exam.S("lastReason");
+                        if (!exam.B("lastPassed") && reason == "time") last = "Не хватило времени";
+                        else if (!exam.B("lastPassed") && reason == "errors") last = "Ошибки · " + exam.I("lastErrors") + " при лимите " + exam.I("errorLimit");
+                        else
+                        {
+                            last = exam.B("lastPassed") ? "Сдан" : "Не сдан";
+                            if (exam.D("lastCpm").Exists) last += " · " + exam.I("lastCpm") + " зн/мин";
+                        }
+                        if (exam.D("lastDone").Exists && exam.I("lastTotal") > 0) last += " · " + exam.I("lastDone") + "/" + exam.I("lastTotal");
+                        last = "Последняя · " + last;
+                    }
+                    string[] examples = language == "RU" ? new[] { "дом · свет · путь", "Имена и заглавные буквы", "Реплики, запятые, точки", "Даты · время · суммы", "Скобки · проценты · №", "Короткие слова в быстром ритме", "Заглавные на скорости" } :
+                        new[] { "sky · home · path", "Names and capital letters", "Quotes, commas, apostrophes", "Dates · time · amounts", "Brackets · addresses · symbols", "Short words at speed", "Capitals at speed" };
+                    string[] marks = { "◇", "◒", "✧", "△", "✦", "↗", "»" };
+                    string mark = marks[Math.Max(0, Math.Min(marks.Length - 1, exam.I("stage") - 1))];
+                    var card = ArcadeCard(delegate { StartTypingExam(mode); });
+                    card.MinHeight = 0;
+                    card.Padding = new Thickness(12, 8, 12, 8);
+                    ModeCard(card, LilacPanel, LilacEdge);
+                    var body = Stack();
+                    var header = new DockPanel();
+                    var badge = Label(status, 12, LilacAccent, true);
+                    badge.Margin = new Thickness(10, 0, 0, 0);
+                    DockPanel.SetDock(badge, Dock.Right);
+                    if (status.Length > 0) header.Children.Add(badge);
+                    var title = Label(mark + "   " + exam.S("title"), 15, ReferenceText, true);
+                    title.TextWrapping = TextWrapping.Wrap;
+                    header.Children.Add(title);
+                    body.Children.Add(header);
+                    foreach (var line in new[] { examples[Math.Max(0, Math.Min(examples.Length - 1, exam.I("stage") - 1))], rule, record, last }.Where(value => value.Length > 0))
+                    {
+                        var label = Label(line, 13, line == record ? ReferenceText : ReferenceMuted);
+                        label.TextWrapping = TextWrapping.Wrap;
+                        label.Margin = new Thickness(0, 4, 0, 0);
+                        body.Children.Add(label);
+                    }
+                    card.Content = body;
+                    AutomationProperties.SetAutomationId(card, "TypingExam-" + mode);
+                    AutomationProperties.SetName(card, string.Join(". ", new[] { exam.S("title"), language, rule, status, record, last }));
+                    grid.Children.Add(card);
+                }
+                ArrangeTypingCards(grid, true, supplemental || group.Length == 5 ? 2 : 3);
+                page.Children.Add(grid);
             }
-            ArrangeTypingCards(grid, true, 3);
-            return grid;
+            return page;
         }
 
         private void StartTypingExam(string mode)

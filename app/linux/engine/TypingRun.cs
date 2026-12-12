@@ -173,7 +173,7 @@ internal sealed partial class TypingRun
             title = $"Экзамен · {exam.Title} · {exam.Language}";
             source = exam.Description;
             kind = ContinuousKind.Custom;
-            string target = exam.Draw(random);
+            string target = exam.NextText(profile, random);
             classic = new ClassicTypingPlan([[target]], wholeLesson: true, monotonicSeconds: examClock);
             if (TimedExam)
             {
@@ -587,7 +587,6 @@ internal sealed partial class TypingRun
         if (IsExam)
         {
             bool passed = ExamPassed(score);
-            exam?.Record(profile, passed);
             TypingModeRecords.PreserveHistory(profile);
             var examResult = new TypingResult { Lesson = title, Task = tag, Activity = "TypingPractice", Date = now,
                 Count = (int)score.Count, Errors = (int)score.Errors, Seconds = score.Seconds, Qualified = passed,
@@ -596,7 +595,8 @@ internal sealed partial class TypingRun
                 ExamMinimumCpm = exam?.MinimumCpm ?? 0, ExamErrorLimit = exam?.ErrorLimit ?? 0,
                 ExamTargetLength = TimedExam ? PlannedUnits.Value : 0, ExamFailureReason = TimedExam ? examFailure : null,
                 TimingEvidence = latency.SaveEvidence() };
-            TypingReviewLedger.Register(profile, examResult, AttemptId, title, ReviewMisses(), latency.ReviewEvidence(), Confusions.Evidence());
+            exam?.Record(profile, examResult, Attempt.Target);
+            TypingReviewLedger.Register(profile, examResult, AttemptId, title, ReviewMisses(), latency.ReviewEvidence(), Confusions.Evidence(), Attempt.Target);
             TypingModeRecords.Record(profile, examResult, level, CycleCount, timeLimit);
             profile.Results.Add(examResult);
             if (profile.Results.Count > 500) profile.Results.RemoveRange(0, profile.Results.Count - 500);
@@ -808,6 +808,8 @@ internal sealed partial class TypingRun
             examRemainingSeconds = TimedExam ? (int)Math.Ceiling(examTimeBudget - score.Seconds) : 0,
             examErrorsRemaining = TimedExam ? Math.Max(0, exam.ErrorLimit - (int)score.Errors) : 0,
             examFailureReason = examFailure,
+            paceDelta = TimedExam && !waitingForInput
+                ? (int)score.Count - (int)Math.Floor(score.Seconds * exam.MinimumCpm / 60d) : 0,
             examHint = examBudget?.Revealed == true, examStepErrors = examBudget?.StepErrors ?? 0, examHintsUsed = examBudget?.HintsUsed ?? 0,
             examHintLimit = TimedExam ? 0 : ExamHintBudget.HintLimit, examAttemptsPerHint = TimedExam ? 0 : ExamHintBudget.AttemptsPerHint,
             progressDone = classic?.Count ?? continuous?.AcceptedUnits ?? 0L, progressTotal = PlannedUnits,

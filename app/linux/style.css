@@ -2439,3 +2439,19 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
   margin-top: 5px;
   margin-bottom: 6px;
 }
+
+/* The exam journey keeps the artwork quiet behind legible, distinct stops. */
+.arcade-window .exam-catalog .exam-journey { color: #d7cbe4; font-size: 13px; font-weight: 600; }
+.arcade-window .exam-catalog .exam-group-heading { color: #b7a8c7; font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-top: 5px; }
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile {
+  background: alpha(#261e35, .96); border-color: #675674; padding: 8px 12px; min-height: 0;
+}
+.arcade-window .exam-catalog .exam-skill-mark { color: #d9c4e7; font-size: 20px; min-width: 29px; }
+.arcade-window .exam-catalog .exam-record { color: #e4d7ed; font-size: 13px; font-weight: 600; }
+.arcade-window .exam-catalog .exam-last { color: #bdb1c7; font-size: 12px; }
+.arcade-window.reference-light .exam-catalog .exam-journey,
+.arcade-window.reference-light .exam-catalog .exam-record { color: #493c56; }
+.arcade-window.reference-light .exam-catalog .exam-group-heading,
+.arcade-window.reference-light .exam-catalog .exam-last { color: #65566e; }
+.arcade-window.reference-light .lesson-page .exam-catalog button.training-card.exam-tile { background: alpha(#f4edf8, .97); border-color: #aa99b4; }
+.arcade-window.reference-light .exam-catalog .exam-skill-mark { color: #745a83; }

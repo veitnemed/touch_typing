@@ -302,9 +302,11 @@ namespace TouchTypingStudio
             else if (page == TypingPage)
             {
                 var code = state.D("code");
-                var scene = state.B("isExam") ? DeskSceneKind.Exam :
+                bool examReview = state.B("isReview") && state.S("sourceMode").StartsWith("exam:", StringComparison.Ordinal);
+                var scene = examReview ? DeskSceneKind.TypingExamCatalog : state.B("isExam") ? DeskSceneKind.TypingExam :
                     !code.Exists ? DeskSceneKind.Text :
                     code.S("syntax") == "shell" ? DeskSceneKind.Git : DeskSceneKind.Code;
+                if (state.B("isExam") || examReview) wallpaper.SetExamProgress(library.D("typing").Items("exams").Count(item => item.S("language") == state.S("wantedLayout") && item.B("passed")), true);
                 wallpaper.SetScene(scene, true);
             }
         }
@@ -1042,6 +1044,7 @@ namespace TouchTypingStudio
             {
                 typingExamCriteria = ReferenceLabel("", 14, ReferenceText, true);
                 typingExamCriteria.Margin = new Thickness(0, 3, 0, 5);
+                typingExamCriteria.ToolTip = "Плюс — опережение графика, минус — отставание в знаках.";
                 AutomationProperties.SetAutomationId(typingExamCriteria, "TypingExamCriteria");
                 topRows.Children.Add(typingExamCriteria);
             }
@@ -1410,8 +1413,10 @@ namespace TouchTypingStudio
             {
                 if (typingExamCriteria != null)
                 {
-                    typingExamCriteria.Text = "Ошибок осталось " + state.I("examErrorsRemaining") + " из " + state.I("errorLimit") +
-                        "  ·  Темп от " + state.I("minimumCpm") + " зн/мин";
+                    int delta = state.I("paceDelta");
+                    string pace = state.B("waitingForInput") ? "" : "Темп " + (delta >= 0 ? "+" : "") + delta + " зн.  ·  ";
+                    typingExamCriteria.Text = pace + "Цель " + state.I("minimumCpm") + " зн/мин" +
+                        "  ·  Ошибок осталось " + state.I("examErrorsRemaining") + " из " + state.I("errorLimit");
                     feedback.Text = keyHints.Text = "";
                     feedback.Visibility = Visibility.Collapsed;
                     sceneLabel.Visibility = Visibility.Collapsed;

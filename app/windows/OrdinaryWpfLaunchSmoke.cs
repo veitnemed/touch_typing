@@ -1740,7 +1740,7 @@ internal static partial class LiveUiSmoke
         Check(Name("LiveExamLevel-0").Contains("Сдан"), "returning to level selection shows the earned result");
     }
 
-    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams, bool distinctMistakes)
+    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams, bool distinctMistakes, bool hasExamRecovery)
     {
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
@@ -1857,6 +1857,33 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return Name("TypingCount").StartsWith("2/"); }, "the next correct symbol advances");
                 Key("1");
                 Check(Name("TypingExamCriteria").Contains("5 из 7"), "the next position can count its own mistake");
+                if (hasExamRecovery)
+                {
+                    for (int position = 3; position <= 8; position++)
+                    {
+                        Send(Character(Name("TypingTape")[0]));
+                        Until(delegate { return Name("TypingCount").StartsWith(position + "/"); }, "advance to a distinct exam position");
+                        Key("1");
+                    }
+                    Until(delegate { return Visible("TypingStartReview") && Visible("TypingRepeat"); }, "failed exam offers practice and retry");
+                    CaptureReferenceFrame("ordinary-wpf-exam-recovery");
+                    for (int stage = 1; stage <= 2; stage++)
+                    {
+                        Invoke(stage == 1 ? "TypingStartReview" : "TypingNextReview");
+                        Until(delegate { return Visible("TypingCount") && Name("TypingCount").StartsWith("0/"); }, "start exam practice");
+                        int length = int.Parse(Name("TypingCount").Split('/')[1]);
+                        Check(length >= 75 && length <= 200, "short exam practice has a bounded length");
+                        for (int index = 1; index <= length; index++)
+                        {
+                            Send(Character(Name("TypingTape")[0]));
+                            if (index < length) Until(delegate { return Name("TypingCount").StartsWith(index + "/"); }, "advance practice");
+                        }
+                        Until(delegate { return Visible("PracticeResult") && Exists("TypingExamFeedback"); }, "compare against the failed exam");
+                        Check(Exists("TypingNextReview") == (stage == 1), "only two exam practice stages");
+                    }
+                    Invoke("TypingRepeat");
+                    Until(delegate { return Visible("TypingExamCriteria") && Name("TypingCount").StartsWith("0/"); }, "retry original exam after practice");
+                }
             }
             Key("Esc");
             Until(delegate { return Visible("PracticePauseFinish"); }, "an ordinary pause can end the typing exam");
@@ -2712,7 +2739,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingChoose");
             CheckPersonalCircle(hasTrainingHistory);
             CheckOrdinaryLiveExam(hasFocusRouting);
-            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice, applicationVersion >= new Version(2, 8, 2));
+            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice, applicationVersion >= new Version(2, 8, 2), applicationVersion >= new Version(2, 8, 10));
             if (hasTrainingHistory) CheckExamHistoryReplay(hasTypingThemes);
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);

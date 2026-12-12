@@ -96,7 +96,7 @@ namespace TouchTypingStudio
             {
                 double shortfall = Math.Max(0, threshold - score.N("accuracy"));
                 string comparison = examState.B("examTimed") ? "Темп от " + examState.I("minimumCpm") +
-                    " зн/мин  ·  Ошибок " + misses + " из " + examState.I("errorLimit") :
+                    " зн/мин  ·  Ошибки · " + misses + " при лимите " + examState.I("errorLimit") :
                     "Точность " + score.S("accuracyLabel") + "  ·  Порог " + threshold + "%";
                 if (examState.B("finished") && shortfall > 0)
                     comparison += "  ·  Не хватило " + shortfall.ToString("0.##", CultureInfo.CurrentCulture) + " п. п.";
@@ -106,6 +106,14 @@ namespace TouchTypingStudio
                 var thresholdCard = ArcadeCardPanel(text, new Thickness(12, 9, 12, 9), 8, WarmPanel, WarmEdge);
                 thresholdCard.Margin = new Thickness(0, 0, 0, 14);
                 card.Children.Add(thresholdCard);
+            }
+            if (!shortcuts && score.S("examFeedback").Length > 0)
+            {
+                var feedback = ReferenceLabel(score.S("examFeedback"), 14, ReferenceText, true);
+                feedback.TextWrapping = TextWrapping.Wrap;
+                feedback.Margin = new Thickness(0, 0, 0, 12);
+                AutomationProperties.SetAutomationId(feedback, "TypingExamFeedback");
+                card.Children.Add(feedback);
             }
             if (!shortcuts && score.B("isReview"))
             {
@@ -222,6 +230,7 @@ namespace TouchTypingStudio
             bool corrected = score.B("isReview") || score.B("isHistory");
             string nextRound = score.S("nextReviewId");
             bool followUp = nextRound.Length > 0, offered = shortcuts ? examState.B("reviewAvailable") : followUp || score.B("reviewAvailable");
+            if (!shortcuts && score.B("examTimed") && score.B("examPassed") && !followUp) offered = false;
             Button corrective = null;
             if (shortcuts && offered)
             {
@@ -234,31 +243,50 @@ namespace TouchTypingStudio
             else if (offered)
             {
                 string sourceId = followUp ? nextRound : score.S("attemptId");
-                string caption = followUp ? score.S("nextReviewCaption") : "Работа над ошибками";
+                string caption = followUp ? score.S("nextReviewCaption") :
+                    score.B("examTimed") ? (score.S("examFailureReason") == "time" && misses == 0 ? "Тренировать темп" : "Разобрать ошибки") : "Работа над ошибками";
                 corrective = ReferenceResultAction(caption, delegate {
                     StartMistakeReview(sourceId, score.B(followUp ? "nextReviewRequiresCapture" : "reviewRequiresCapture"));
                 }, followUp ? "TypingNextReview" : "TypingStartReview", 2, true);
                 corrective.Margin = new Thickness(0, 0, 0, 8);
-                corrective.ToolTip = followUp ? "Следующий этап того же объёма. Повторите трудные клавиши и связки." :
-                    "Три этапа по трудным клавишам и связкам этой попытки";
+                corrective.ToolTip = followUp && score.S("sourceMode").StartsWith("exam:", StringComparison.Ordinal) ?
+                    "Контрольный этап проверит сложные клавиши и связки." :
+                    followUp ? "Следующий этап того же объёма. Повторите трудные клавиши и связки." :
+                    score.B("examTimed") ? "Два этапа тренировки по этой попытке" : "Три этапа по трудным клавишам и связкам этой попытки";
                 card.Children.Add(corrective);
             }
             var actions = new UniformGrid { Margin = new Thickness(0, 0, -8, 0) };
-            bool catalogExam = exam && score.S("mode").StartsWith("exam:", StringComparison.Ordinal);
-            bool retryExam = catalogExam && !examState.B("examPassed");
+            string sourceMode = score.B("isReview") ? score.S("sourceMode") : score.S("mode");
+            bool catalogExam = !shortcuts && sourceMode.StartsWith("exam:", StringComparison.Ordinal);
+            bool retryExam = catalogExam && (score.B("isReview") || !examState.B("examPassed"));
+            Action chooseAction = ReturnToPracticeCatalog;
+            if (catalogExam && score.B("isReview"))
+            {
+                chooseAction = delegate {
+                    practiceCatalog = TypingPage;
+                    typingCatalogSection = "exams";
+                    var original = library.D("typing").Items("exams").FirstOrDefault(item => item.S("id") == sourceMode);
+                    if (original != null) typingCourseLanguage = original.S("language", typingCourseLanguage);
+                    practiceOriginButton = "TypingExam-" + sourceMode;
+                    ReturnToPracticeCatalog();
+                };
+            }
             var choose = ReferenceResultAction(catalogExam ? "К экзаменам" : practiceCatalog == HotkeysPage ? "К сочетаниям" :
                 practiceCatalog == EditorPage ? "В редактор" : practiceCatalog == ProgressPage ? "К прогрессу" : "К урокам",
-                ReturnToPracticeCatalog, prefix + "Choose", retryExam ? 0 : 2, true);
+                chooseAction, prefix + "Choose", retryExam ? 0 : 2, true);
             actions.Children.Add(choose);
             Button repeat = null;
-            if (!corrected)
+            if (!corrected || catalogExam && score.B("isReview"))
             {
-                repeat = ReferenceResultAction("Начать сначала", RepeatStudioPractice, prefix + "Repeat", retryExam || shortcuts && !offered ? 2 : 0, true);
+                Action retry = catalogExam ? (Action)delegate { StartTypingExam(sourceMode); } : RepeatStudioPractice;
+                repeat = ReferenceResultAction(catalogExam ? "Пересдать" : "Начать сначала", retry, prefix + "Repeat",
+                    retryExam && corrective == null || shortcuts && !offered ? 2 : 0, true);
                 actions.Children.Add(repeat);
             }
             actions.Columns = actions.Children.Count;
             card.Children.Add(actions);
-            var primary = shortcuts ? corrective ?? repeat ?? choose : retryExam ? repeat ?? choose : choose;
+            var primary = catalogExam ? corrective ?? (retryExam ? repeat : choose) ?? choose :
+                shortcuts ? corrective ?? repeat ?? choose : choose;
             beginControl = primary;
             var scroll = new ScrollViewer { Content = ArcadeCardPanel(card, new Thickness(20), 12, WarmPanel, WarmEdge),
                 MaxWidth = 735, Margin = new Thickness(16), VerticalAlignment = VerticalAlignment.Center,
