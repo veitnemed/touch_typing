@@ -3672,8 +3672,9 @@ class Studio(Gtk.Application):
         if key == "F5" and not self.result_kind and self.mode in ("shortcuts", "typing"):
             self.toggle_shortcut() if self.mode == "shortcuts" else self.start_typing()
             return True
-        if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings", "updates", "components"):
-            destination = {"components": "settings", "shortcut-preset-editor": "shortcut-presets"}
+        if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings", "updates", "components", "selection-catalog"):
+            destination = {"components": "settings", "shortcut-preset-editor": "shortcut-presets",
+                           "selection-catalog": "home"}
             self.navigate(destination.get(self.mode, self.utility_return))
             return True
         if self.result_kind and key == "Esc":

@@ -21,6 +21,7 @@ class SelectionLive(Gtk.Box):
         self.host = host
         self.state = None
         self.pressed = set()
+        self.leave_on_release = False
         self.editor_signature = None
         self.tab_signature = None
         self.switcher_signature = None
@@ -117,6 +118,7 @@ class SelectionLive(Gtk.Box):
             # Releases may go to another application. Forget them at the focus
             # boundary so the next deliberate press cannot remain stuck.
             self.pressed.clear()
+            self.leave_on_release = False
             if self.state and not self.state.get("paused") and not self.state.get("finished"):
                 self.send("selection-pause")
 
@@ -139,9 +141,9 @@ class SelectionLive(Gtk.Box):
             repeat = key in self.pressed
             if key:
                 self.pressed.add(key)
-            if key == "Esc" and self.state.get("paused"):
+            if key == "Esc":
                 if not repeat:
-                    self.host.navigate("selection-catalog")
+                    self.leave_on_release = True
                 return True
             return False
         repeat = key in self.pressed
@@ -158,6 +160,12 @@ class SelectionLive(Gtk.Box):
     def key_up(self, key):
         if key in self.pressed:
             self.pressed.discard(key)
+            # Changing focus on key-down can lose the release and make the
+            # next deliberate Escape look like an auto-repeat in the catalog.
+            if key == "Esc" and self.leave_on_release:
+                self.leave_on_release = False
+                self.host.navigate("selection-catalog")
+                return
             if self.state and not self.state.get("paused") and not self.state.get("finished"):
                 self.send("selection-key", key=key, pressed=False, repeat=False)
 

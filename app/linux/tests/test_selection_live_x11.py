@@ -5,6 +5,7 @@ from test_desktop_289_x11 import DesktopWindow
 from test_preview2_native import QA, codes, ptr, x, xt
 from test_selection_live import gesture
 from test_typing_mixed_native import out
+from gi.repository import GdkX11, Gtk
 
 
 class EditorWindow(DesktopWindow):
@@ -14,6 +15,35 @@ class EditorWindow(DesktopWindow):
         xt.XTestFakeKeyEvent(ptr, code, int(down), 0)
         x.XFlush(ptr)
         yield from self.until(lambda: self.received.get((code, down), 0) > count)
+
+    def tab_to_card(self, card):
+        for _ in range(18):
+            if card.has_focus():
+                yield from QA.chord(self, "Enter")
+                return
+            yield from QA.chord(self, "Tab")
+        raise AssertionError("card cannot be reached with Tab")
+
+    def lose_switcher_focus(self, view, modifier):
+        previous = view.state
+        popup = Gtk.Window(title="QA focus")
+        popup.present()
+        try:
+            yield from self.until(lambda: popup.get_mapped())
+            x.XSetInputFocus(ptr, GdkX11.X11Surface.get_xid(popup.get_surface()), 1, 0)
+            x.XFlush(ptr)
+            yield from self.until(lambda: view.state["paused"])
+            assert not view.state["switcher"]
+            for field in ("active", "solved", "files", "task"):
+                assert view.state[field] == previous[field]
+        finally:
+            xt.XTestFakeKeyEvent(ptr, codes[modifier], 0, 0)
+            x.XFlush(ptr)
+            popup.destroy()
+            self.focus_window()
+        yield from self.until(self.window.is_active)
+        yield from self.chord("Enter")
+        assert not view.state["paused"]
 
     def proof(self, name, scale):
         for _ in range(5):
@@ -25,7 +55,9 @@ class EditorWindow(DesktopWindow):
         for scale, layout in ((100, "EN"), (125, "RU")):
             yield from self.os_layout(layout)
             self.ui_scale.set_percent(scale)
-            self.navigate("home")
+            yield from QA.chord(self, "Alt+2")
+            yield from QA.chord(self, "Alt+1")
+            assert self.mode == "home"
             yield from self.until(lambda: self.home_cards["code"].get_mapped())
             assert [k for k, card in self.home_cards.items() if card.is_sensitive()] == ["code"]
             assert not self.circle_card.is_sensitive()
@@ -33,7 +65,7 @@ class EditorWindow(DesktopWindow):
             if scale == 100:
                 self.engine.process.kill()
                 self.engine.process.wait(timeout=5)
-            yield from self.activate(self.home_cards["code"])
+            yield from self.tab_to_card(self.home_cards["code"])
             assert self.mode == "selection-catalog"
             cards = self.selection_training_cards
             assert len(cards) > 1 and [k for k, card in cards.items() if card.is_sensitive()] == ["selection-tabs"]
@@ -41,7 +73,7 @@ class EditorWindow(DesktopWindow):
             if scale == 125:
                 self.engine.process.kill()
                 self.engine.process.wait(timeout=5)
-            yield from self.activate(cards["selection-tabs"])
+            yield from self.tab_to_card(cards["selection-tabs"])
             assert self.mode == "selection-live"
             view = self.selection
             assert view.state["waitingForInput"] and not view.state["hint"] and not view.state["errors"]
@@ -60,6 +92,8 @@ class EditorWindow(DesktopWindow):
             yield from self.chord("W")
             assert view.state["errors"] == 2 and view.hint.get_visible()
             yield from self.proof("hint", scale)
+            for board in (self.window.get_clipboard(), self.window.get_primary_clipboard()):
+                board.set("QA clipboard " + layout)
             seen = set()
             held_arrow = False
             while not view.state["finished"]:
@@ -81,7 +115,11 @@ class EditorWindow(DesktopWindow):
                     assert view.state["switcher"] and view.switcher.get_visible()
                     if key not in seen:
                         yield from self.proof("switch", scale)
-                    yield from self.physical(modifier, False)
+                    if key not in seen and scale == 100:
+                        yield from self.lose_switcher_focus(view, modifier)
+                        yield from self.chord(modifier + "+" + key)
+                    else:
+                        yield from self.physical(modifier, False)
                 else:
                     yield from self.chord(modifier + "+" + key)
                 assert view.state["errors"] == 2, (modifier, key, before["task"])
@@ -93,6 +131,11 @@ class EditorWindow(DesktopWindow):
             assert len(seen) == 10 and view.state["solved"] == 20
             report = view.state["report"]
             assert report["saved"] and len(report["byShortcut"]) == 10
+            for board in (self.window.get_clipboard(), self.window.get_primary_clipboard()):
+                text = []
+                board.read_text_async(None, lambda board, reply: text.append(board.read_text_finish(reply)))
+                yield from self.until(lambda: bool(text))
+                assert text == ["QA clipboard " + layout], text
             yield from self.proof("result", scale)
             yield from self.chord("Enter")
             assert view.state["session"] != before["session"] and view.state["solved"] == 0
@@ -100,6 +143,8 @@ class EditorWindow(DesktopWindow):
             yield from QA.chord(self, "Esc")
             assert self.mode == "selection-catalog"
             assert self.call("lab-catalog")["selection"]["best"]
+            yield from QA.chord(self, "Esc")
+            assert self.mode == "home"
         print("PASS GTK: all 20 actions at 100% and 125%, RU and EN, results, locks, hints and restart.", flush=True)
 
 

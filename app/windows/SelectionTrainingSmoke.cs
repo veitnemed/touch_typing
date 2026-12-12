@@ -3,14 +3,25 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows.Automation;
 
 internal static partial class LiveUiSmoke
 {
+    private static void CheckEditorOrigin(string context)
+    {
+        var viewport = Find("SelectionEditor").Current.BoundingRectangle;
+        var surface = Find("SelectionCodeSurface").Current.BoundingRectangle;
+        double dx = surface.Left - viewport.Left, dy = surface.Top - viewport.Top;
+        Console.WriteLine("METRIC editor " + context + " left=" + dx.ToString("0.##") + " top=" + dy.ToString("0.##") + " width=" + surface.Width.ToString("0.##"));
+        Check(Math.Abs(dx) <= 8 && dy <= 8, "code stays anchored to the viewport left and top: " + context);
+    }
+
     private static void CompleteSelectionTasks()
     {
         for (int attempt = 0; attempt < 150 && !Exists("SelectionResult"); attempt++)
         {
+            CheckEditorOrigin("task " + attempt);
             string task = Name("SelectionTask");
             string chord;
             if (task.Contains("влево")) chord = "LShift+Left";
@@ -33,6 +44,14 @@ internal static partial class LiveUiSmoke
         {
             string row = Name("SelectionResultRow-" + i);
             Check(row.Contains("Заданий: 2") && row.Contains("Ошибок:") && row.Contains("Точность:"), "shortcut result includes count, errors and accuracy: " + row);
+        }
+        for (int col = 0; col < 6; col++)
+        {
+            string first = col == 0 ? "SelectionResultRow-0" : "SelectionResultCell-0-" + col;
+            string second = col == 0 ? "SelectionResultRow-1" : "SelectionResultCell-1-" + col;
+            double x0 = Find(first).Current.BoundingRectangle.Left, x1 = Find(second).Current.BoundingRectangle.Left;
+            Console.WriteLine("METRIC result column=" + col + " first=" + x0.ToString("0.##") + " second=" + x1.ToString("0.##"));
+            Check(Math.Abs(x0 - x1) <= 2, "result rows share a column alignment: " + col);
         }
         Check(Exists("SelectionRecord") && Name("SelectionRecord").Contains(" с"), "saved record includes elapsed seconds");
     }
@@ -59,6 +78,12 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask"); }, "selection editor");
             Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-model.py") && Visible("SelectionTab-storage.py"), "all Python files have tabs");
             Check(!Visible("SelectionHint"), "hint is hidden initially");
+            CheckEditorOrigin("initial");
+            int[] surfaceId = Find("SelectionCodeSurface").GetRuntimeId();
+            var ctrl = Parse("LCtrl")[0];
+            Send(new[] { ctrl.Down(), ctrl.Up() });
+            Check(surfaceId.SequenceEqual(Find("SelectionCodeSurface").GetRuntimeId()), "modifier press and release do not rebuild the editor");
+            CheckEditorOrigin("after modifier");
             string progress = Name("SelectionProgress");
             var shift = Parse("LShift")[0];
             Send(new[] { shift.Down(), shift.Down(), shift.Down(), shift.Up() });
@@ -80,6 +105,10 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("SelectionResume"); }, "pause before returning to catalog");
             Key("Esc");
             Until(delegate { return Visible("SelectionStart"); }, "second Escape returns to catalog");
+            Key("Esc");
+            Until(delegate { return Visible("HomeClass-code"); }, "Escape in training list returns to Live");
+            Invoke("HomeClass-code");
+            Until(delegate { return Visible("SelectionStart"); }, "reopen VS Code training list");
             Invoke("SelectionStart");
             Until(delegate { return Visible("SelectionEditor"); }, "fresh training after returning to catalog");
             Check(!Visible("SelectionHint"), "hint remains hidden before errors");
@@ -88,6 +117,7 @@ internal static partial class LiveUiSmoke
             Check(!Visible("SelectionHint"), "first error does not reveal hint");
             Key("F12");
             Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 2") && Visible("SelectionHint"); }, "second error reveals hint");
+            CheckEditorOrigin("hint visible");
             CompleteSelectionTasks();
             Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SelectionRepeat"; }, "repeat receives focus");
             CaptureReferenceFrame("selection-result");

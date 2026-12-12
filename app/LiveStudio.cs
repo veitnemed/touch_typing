@@ -1792,6 +1792,12 @@ namespace TouchTypingStudio
             }
             if (!active)
             {
+                if (page == SelectionPage && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    if (!e.IsRepeat) ReturnToLiveCatalog();
+                    e.Handled = true;
+                    return;
+                }
                 if (page == ConfigurePage && Keyboard.Modifiers == ModifierKeys.None && input == Key.F5 &&
                     beginControl != null && beginControl.IsEnabled)
                 {
