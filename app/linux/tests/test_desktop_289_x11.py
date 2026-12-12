@@ -95,7 +95,9 @@ class DesktopWindow(NativeMixed):
         assert self.state["waitingForInput"] and self.state["seconds"] == 0
         yield from self.chord("A")
         recovery = self.typing_recovery_view
-        yield from self.until(lambda: recovery.ring.get_mapped())
+        # Mapping can precede the frame that allocates the newly shown overlay.
+        yield from self.until(lambda: recovery.ring.get_mapped() and
+                              recovery.ring.get_width() > 0 and recovery.ring.get_height() > 0)
         first = recovery.ring.fraction
         assert first > .7 and recovery.status.get_label().isdigit()
         self.inside(recovery.ring)

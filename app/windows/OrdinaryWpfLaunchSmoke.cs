@@ -135,6 +135,29 @@ internal static partial class LiveUiSmoke
         Until(shown, "typing catalog viewport reaches " + id);
     }
 
+    private static void OpenTypingCatalogRow(string id)
+    {
+        RevealTypingCatalogItem(id);
+        // Returning from practice can rebuild the catalog while scroll position
+        // is restored. Resolve visibility and the action on the same live peer.
+        InvokePattern action = null;
+        Until(delegate
+        {
+            try
+            {
+                var row = window.FindFirst(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+                if (row == null || row.Current.ProcessId != app.Id || row.Current.IsOffscreen) return false;
+                action = (InvokePattern)row.GetCurrentPattern(InvokePattern.Pattern);
+                return true;
+            }
+            catch (ElementNotAvailableException) { return false; }
+        }, "ready typing catalog row " + id);
+        // A retry must never dispatch a second click.
+        action.Invoke();
+        Wait(130);
+    }
+
     private static void ExpectTypingTheme(string layout, bool exam = false)
     {
         bool light = hasCuratedPractice ? exam : layout == "RU";
@@ -914,8 +937,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingCatalog-free");
             if (!hasCuratedPractice)
             {
-                RevealTypingCatalogItem("TypingRow-Digits");
-                Invoke("TypingRow-Digits");
+                OpenTypingCatalogRow("TypingRow-Digits");
                 Until(delegate { return Visible("TypingTape"); }, "neutral digit practice starts from the Russian course");
                 ExpectTypingTheme("EN");
                 Send(Character(Name("TypingTape")[0]));
@@ -931,8 +953,7 @@ internal static partial class LiveUiSmoke
             }
             else
             {
-                RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
-                Invoke("TypingRow-WordsDigitsHotkeys");
+                OpenTypingCatalogRow("TypingRow-WordsDigitsHotkeys");
                 Until(delegate { return Visible("TypingTape"); }, "Russian text with command steps opens");
                 const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
                 const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
@@ -1031,8 +1052,7 @@ internal static partial class LiveUiSmoke
         ExpectTypingTheme("EN");
         Invoke("TypingCatalog-free");
         ExpectTypingTheme("EN");
-        RevealTypingCatalogItem("TypingRow-Russian");
-        Invoke("TypingRow-Russian");
+        OpenTypingCatalogRow("TypingRow-Russian");
         Until(delegate { return Visible("TypingTape"); }, "Russian practice card launches from the English-themed mixed catalog");
         ExpectTypingTheme("RU");
         Key("F10");
@@ -1272,8 +1292,7 @@ internal static partial class LiveUiSmoke
                 Check(PythonCardDifficulty("Project") == "Базовый" && PythonCardDifficulty("CodeMixed") == "Сложный",
                     "each Python card keeps its own visible difficulty");
             }
-            RevealTypingCatalogItem("TypingRow-Project");
-            Invoke("TypingRow-Project");
+            OpenTypingCatalogRow("TypingRow-Project");
             Until(delegate { return Visible("CodePracticeTape") && Visible("CodePracticeTitle"); },
                 "Python opens in the four-row terminal");
             var terminal = Find("CodePracticeTape");
@@ -1356,8 +1375,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-free"); }, "the finish action restores the practice catalog");
             if (hasPythonLevels)
             {
-                RevealTypingCatalogItem("TypingRow-CodeMixed");
-                Invoke("TypingRow-CodeMixed");
+                OpenTypingCatalogRow("TypingRow-CodeMixed");
                 Until(delegate { return Visible("CodePracticeTape") && Name("TypingLayoutLabel").Contains("Сложный"); },
                     "the bilingual Python card applies its saved advanced level");
                 Invoke("PracticeStop");
@@ -1400,8 +1418,7 @@ internal static partial class LiveUiSmoke
 
     private static void OpenAssistedPython()
     {
-        RevealTypingCatalogItem("TypingRow-CodeAssist");
-        Invoke("TypingRow-CodeAssist");
+        OpenTypingCatalogRow("TypingRow-CodeAssist");
         Until(delegate { return Visible("CodePracticeTape") &&
             Find("CodePracticeTape").Current.ItemStatus.Contains("автодополнение"); }, "the separate assisted mode opens");
     }
@@ -1517,8 +1534,7 @@ internal static partial class LiveUiSmoke
         try
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
-            RevealTypingCatalogItem("TypingRow-GitBasics");
-            Invoke("TypingRow-GitBasics");
+            OpenTypingCatalogRow("TypingRow-GitBasics");
             Until(delegate { return Visible("CodePracticeTape") && Name("CodePracticeTitle").Contains("Git"); }, "Git has a shell viewport");
             ExpectTypingTheme("EN");
             string[] rows = Find("CodePracticeTape").Current.HelpText.Split('\n');
@@ -1536,8 +1552,7 @@ internal static partial class LiveUiSmoke
             CaptureReferenceFrame("ordinary-wpf-git-terminal");
             Invoke("PracticeStop");
 
-            RevealTypingCatalogItem("TypingRow-CodeMixed");
-            Invoke("TypingRow-CodeMixed");
+            OpenTypingCatalogRow("TypingRow-CodeMixed");
             Until(delegate { return Visible("CodePracticeTape"); }, "mixed Python opens its terminal");
             for (int step = 0; step < 300 && !Name("TypingLayoutCue").EndsWith("RU"); step++)
             {

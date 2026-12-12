@@ -86,8 +86,14 @@ jobs:
           path: ${{ runner.temp }}/desktop-archives
       - name: Install native GTK test dependencies
         run: |
-          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6
+          # Both GTK test environments use only the Ubuntu archive. A runner's
+          # preinstalled vendor repositories should not gate native tests.
+          sources=()
+          if [[ -s /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6
       - name: Check packaged engine, release updates and interrupted installs
         shell: bash
         run: |
@@ -165,8 +171,14 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           set -euo pipefail
-          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get install -y --no-install-recommends gnome-shell ibus gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
+          # Both GTK test environments use only the Ubuntu archive. A runner's
+          # preinstalled vendor repositories should not gate native tests.
+          sources=()
+          if [[ -s /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends gnome-shell ibus gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
           artifacts="$RUNNER_TEMP/desktop-archives"
           test "$(cat "$artifacts/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
           (cd "$artifacts" && sha256sum -c SHA256SUMS.txt)
