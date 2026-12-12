@@ -193,6 +193,25 @@ class NightExpressTests(EditorCase):
             document = self.tap("LShift", key)["files"][3]
             self.assertEqual((len(text), len(text)), (document["anchor"], document["caret"]))
 
+    def test_find_select_all_keeps_ctrl_even_when_a_has_text_and_repeats(self):
+        self.start()
+        self.run_cell()
+        self.tap("LAlt", "2")
+        for ctrl in ("LCtrl", "RCtrl"):
+            self.tap(ctrl, "F")
+            self.write_find("93")
+            self.key(ctrl)
+            for repeat in (False, True):
+                state = self.engine.call("selection-key", key="A", pressed=True, repeat=repeat, character="a")
+                search = state["find"]
+                self.assertEqual(("93", 0, 2), (search["query"], search["anchor"], search["caret"]))
+            self.key(ctrl, False)
+            self.key("A", False)
+            state = self.write_find("417")
+            self.assertEqual("417", state["find"]["query"])
+            self.assertEqual("417", selected_text(state["files"][1]))
+            self.assertEqual(1, state["solved"])
+
     def test_find_matches_the_other_keyboard_layout_when_needed(self):
         self.start()
         # These are the characters a learner actually types with an English

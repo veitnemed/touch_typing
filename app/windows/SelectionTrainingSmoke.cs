@@ -254,6 +254,39 @@ internal static partial class LiveUiSmoke
         return window.FindFirst(TreeScope.Descendants, title) != null;
     }
 
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    private static void CheckSelectionCtrlAcrossFocus(string progress)
+    {
+        const int leftCtrl = 0xa2;
+        var ctrl = Parse("LCtrl")[0];
+        // Exercise both directions: leave the lesson with Ctrl held, then
+        // return holding a second Ctrl press that Windows has already seen.
+        try
+        {
+            Send(new[] { ctrl.Down() });
+            FocusProbeWindow();
+            Until(() => Visible("SelectionResume"), "Live pauses on focus loss with Ctrl held");
+            ReleaseProbeCtrl();
+            SendTo(focusProbe, new[] { ctrl.Down() });
+            Until(() => (GetAsyncKeyState(leftCtrl) & 0x8000) != 0, "the probe holds Ctrl");
+            Focus();
+            Check(Visible("SelectionResume"), "returning focus does not resume a Live lesson");
+            Invoke("SelectionResume");
+            Until(() => Visible("SelectionEditor") && !Exists("SelectionResume"), "resume while holding the external Ctrl");
+            Send(new[] { ctrl.Up() });
+            Until(() => (GetAsyncKeyState(leftCtrl) & 0x8000) == 0, "Windows receives the external Ctrl release");
+            Check(Name("SelectionProgress") == progress, "Ctrl across focus changes leaves the score unchanged");
+        }
+        catch
+        {
+            try { FocusProbeWindow(); ReleaseProbeCtrl(); Focus(); }
+            catch (Exception error) { Console.Error.WriteLine("Ctrl cleanup failed: " + error.Message); }
+            throw;
+        }
+    }
+
     private static void CheckSelectionRecent(string chord)
     {
         var keys = Parse(chord);
@@ -267,17 +300,38 @@ internal static partial class LiveUiSmoke
         finally { Send(new[] { keys[0].Up() }); }
     }
 
-    private static void ExpressFind(string query)
+    private static Stroke[] ExpressSearchKeys(string chord, string digits)
     {
-        Chord("LCtrl+F"); Chord("LCtrl+A");
-        foreach (char character in query) Key(character.ToString());
-        Until(delegate { return SelectionMatches("SelectionFind", node => node.Current.Name.StartsWith(query + ";", StringComparison.Ordinal)); }, "express search " + query);
+        var keys = Parse(chord);
+        return keys.Select(k => k.Down()).Concat(keys.Reverse().Select(k => k.Up()))
+            .Concat(digits.SelectMany(Character)).ToArray();
     }
 
-    private static void ExpressCopy(string tab, string query, int additionalRows)
+    private static void ExpressFind(string query, bool rapid)
+    {
+        if (rapid)
+        {
+            // Check both bursts: dropping the initial digits must not pass
+            // merely because the second burst replaces the whole query.
+            Send(ExpressSearchKeys("LCtrl+F", "93"));
+            Until(() => SelectionMatches("SelectionFind", node => node.Current.Name.StartsWith("93;", StringComparison.Ordinal)),
+                  "Ctrl+F and both initial digits reach the new search box");
+            Send(ExpressSearchKeys("LCtrl+A", query));
+        }
+        else
+        {
+            Chord("LCtrl+F"); Chord("LCtrl+A");
+            foreach (char character in query) Key(character.ToString());
+        }
+        Until(delegate { return SelectionMatches("SelectionFind", node => node.Current.Name.StartsWith(query + ";", StringComparison.Ordinal)); }, "express search " + query);
+        Check(Name("SelectionFind").StartsWith(query + ";", StringComparison.Ordinal),
+              (rapid ? "rapid Ctrl+F, 93, Ctrl+A" : "paced Ctrl+F, Ctrl+A") + " and digits produce exactly " + query);
+    }
+
+    private static void ExpressCopy(string tab, string query, int additionalRows, bool rapid = false)
     {
         Chord("LAlt+" + tab); Until(delegate { return Name("SelectionEditor").StartsWith(tab == "2" ? "orders.csv;" : tab == "3" ? "warehouse.csv;" : "trains.csv;", StringComparison.Ordinal); }, "express CSV opens");
-        ExpressFind(query); Chord("LCtrl+L");
+        ExpressFind(query, rapid); Chord("LCtrl+L");
         Until(delegate { return Visible("SelectionFind"); }, "search remains visible after selecting a row");
         for (int i = 0; i < additionalRows; i++) Chord("LShift+Down");
         Chord("LCtrl+C"); Chord("LAlt+1"); Chord("LCtrl+V");
@@ -444,9 +498,9 @@ internal static partial class LiveUiSmoke
         Key("Esc"); Until(delegate { return Visible("SelectionResume"); }, "Escape pauses the restarted mission");
         Key("Enter"); Until(delegate { return Visible("ExpressCell-0"); }, "Enter resumes the paused mission");
         Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("1 / 4", StringComparison.Ordinal); }, "restarted first cell runs");
-        ExpressCopy("2", "417", 0); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("2 / 4", StringComparison.Ordinal); }, "restarted order is checked");
-        ExpressCopy("3", "071", 2); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("3 / 4", StringComparison.Ordinal); }, "restarted cargo is checked");
-        ExpressCopy("4", "82", 0); Chord("LCtrl+Enter"); Until(delegate { return Visible("ExpressInvoice"); }, "restarted invoice appears");
+        ExpressCopy("2", "417", 0, rapid: true); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("2 / 4", StringComparison.Ordinal); }, "restarted order is checked");
+        ExpressCopy("3", "071", 2, rapid: true); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("3 / 4", StringComparison.Ordinal); }, "restarted cargo is checked");
+        ExpressCopy("4", "82", 0, rapid: true); Chord("LCtrl+Enter"); Until(delegate { return Visible("ExpressInvoice"); }, "restarted invoice appears");
         Key("Esc"); Until(delegate { return Visible("SelectionStart-night-express"); }, "Escape returns from the invoice to the catalog");
     }
 
@@ -507,6 +561,7 @@ internal static partial class LiveUiSmoke
             Send(new[] { shift.Down(), shift.Down(), shift.Down(), shift.Up() });
             Check(Name("SelectionProgress") == progress, "holding Shift and its repeated keydown does not change progress or errors");
             CaptureReferenceFrame("selection-editor");
+            CheckSelectionCtrlAcrossFocus(progress);
             Send(new[] { ctrl.Down() });
             try
             {
