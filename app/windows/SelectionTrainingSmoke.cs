@@ -19,6 +19,23 @@ internal static partial class LiveUiSmoke
         Check(Math.Abs(dx) <= 8 && dy <= 8, "code stays anchored to the viewport left and top: " + context);
     }
 
+    private static bool SelectionCapsLock() { return (GetKeyState(0x14) & 1) != 0; }
+    private static void SetSelectionProbeCapsLock(bool enabled)
+    {
+        Check(GetForegroundWindow() == focusProbe, "Caps Lock changes only in the owned QA probe");
+        if (SelectionCapsLock() != enabled)
+        {
+            var input = new[] {
+                new Input { Type = 1, Data = new InputData { Keyboard = new KeyboardInput { Key = 0x14 } } },
+                new Input { Type = 1, Data = new InputData { Keyboard = new KeyboardInput { Key = 0x14, Flags = 2 } } }
+            };
+            if (SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(Input))) != input.Length)
+                throw new InvalidOperationException("Cannot toggle Caps Lock in the QA probe.");
+            Wait(150);
+        }
+        Until(delegate { return SelectionCapsLock() == enabled; }, "Windows Caps Lock state " + enabled);
+    }
+
     private static void SendSelectionNumLock(IntPtr expectedForeground)
     {
         Check(GetForegroundWindow() == expectedForeground, "Num Lock changes only in an owned QA window");
@@ -43,36 +60,74 @@ internal static partial class LiveUiSmoke
     private static int SelectionSolved()
     { return int.Parse(Name("SelectionProgress").TrimStart().Split(' ')[0]); }
 
-    private static void CheckSelectionKeypadPage(string chord, ref bool numLock)
+    private static int SelectionOffset(string field)
     {
-        SetActiveSelectionNumLock(ref numLock, true);
-        var keys = Parse(chord);
-        var ctrl = keys[0];
-        var keypad = new Stroke(keys[1].Scan, false);
-        string progress = Name("SelectionProgress");
-        int solved = SelectionSolved();
-        string originalHint = Visible("SelectionHint") ? Name("SelectionHint") : "";
-        Send(new[] { ctrl.Down(), keypad.Down(), keypad.Down() });
-        try
+        string help = Find("SelectionEditor").Current.HelpText;
+        foreach (string pair in help.Split(';'))
         {
-            Until(delegate { return Visible("SelectionHint") && Name("SelectionHint").Contains("Num Lock"); }, "numeric mode explains how to use " + chord);
-            Check(Name("SelectionProgress") == progress, "numeric keypad mode changes neither progress nor errors: " + chord);
-            Send(new[] { ctrl.Up() });
-            SetActiveSelectionNumLock(ref numLock, false);
-            Until(delegate { return (Visible("SelectionHint") ? Name("SelectionHint") : "") == originalHint; },
-                "Num Lock change restores the prior hint state");
+            var parts = pair.Split('=');
+            if (parts.Length == 2 && parts[0] == field) return int.Parse(parts[1]);
         }
-        finally { Send(new[] { keypad.Up(), ctrl.Up() }); }
+        throw new InvalidOperationException("Missing editor offset " + field + ": " + help);
+    }
 
-        Send(new[] { ctrl.Down(), keypad.Down() });
-        try
+    private static void CompleteSelectionTasks()
+    {
+        bool numLock = true;
+        SetActiveSelectionNumLock(ref numLock, false);
+        for (int solved = 0; solved < 20; solved++)
         {
-            Until(delegate { return SelectionSolved() == solved + 1; }, "keypad navigation solves " + chord);
-            Send(new[] { keypad.Down(), keypad.Down() });
-            Check(SelectionSolved() == solved + 1 && Name("SelectionProgress").EndsWith("Ошибки: 2", StringComparison.Ordinal),
-                "holding the navigation key gives one credit without errors: " + chord);
+            Until(delegate { return Name("SelectionEditor").StartsWith("source.py;", StringComparison.Ordinal); }, "source file is active");
+            Check(SelectionSolved() == solved, "expected insertion count");
+            CheckEditorOrigin("part " + solved);
+            int start = SelectionOffset("focusStart"), end = SelectionOffset("focusEnd");
+            Check(start >= 0 && end > start, "source target offsets are available");
+            Chord("LCtrl+Home");
+            var down = Parse("Down")[0]; var move = Parse("Right")[0];
+            int line = SelectionOffset("focusLine"), column = SelectionOffset("focusColumn");
+            var movement = Enumerable.Range(0, line).SelectMany(i => new[] { down.Down(), down.Up() })
+                .Concat(Enumerable.Range(0, column).SelectMany(i => new[] { move.Down(), move.Up() })).ToArray();
+            if (movement.Length != 0) Send(movement);
+            var shift = Parse("LShift")[0]; var right = Parse("Right")[0];
+            Send(new[] { shift.Down() }.Concat(Enumerable.Range(start, end - start).SelectMany(i => new[] { right.Down(), right.Up() })).Concat(new[] { shift.Up() }).ToArray());
+            Until(delegate { return SelectionOffset("anchor") == start && SelectionOffset("caret") == end; }, "target selected using physical keys", 15000);
+            Chord("RCtrl+C");
+            Until(delegate { return Name("SelectionDetails").Contains("Буфер готов"); }, "clipboard shows copied target");
+            CheckSelectionRecent("RCtrl+Tab");
+            Until(delegate { return Name("SelectionEditor").StartsWith("main.py;", StringComparison.Ordinal); }, "destination file is active");
+            Chord("RCtrl+V");
+            int expected = solved + 1;
+            Until(delegate { return Exists("SelectionResult") || SelectionSolved() == expected; }, "insertion advances progress");
+            if (expected < 20) Check(!Name("SelectionDetails").Contains("не подходит") && !Name("SelectionDetails").Contains("пуст"), "successful insertion shows cleared buffer without warning");
+            if (expected % 4 == 0 && expected < 20)
+            {
+                Until(delegate { return Name("SelectionHint").Contains("Enter"); }, "completed project offers next project");
+                Check(Visible("SelectionFeedback") && !string.IsNullOrWhiteSpace(Name("SelectionFeedback")), "project console displays its output");
+                Key("Enter");
+            }
+            else if (expected < 20) Chord("RCtrl+Tab");
         }
-        finally { Send(new[] { keypad.Up(), ctrl.Up() }); }
+        Until(delegate { return Exists("SelectionResult"); }, "all 20 insertions completed");
+        Check(Name("SelectionResult").Contains("Ошибки  2") && Name("SelectionResult").Contains("Среднее на вставку"), "result retains errors and average time");
+        Check(Name("SelectionResult").Contains("Проектов  5") && Name("SelectionResult").Contains("Лучшая серия"), "result reports projects and best streak");
+        for (int project = 0; project < 5; project++)
+            Check(Exists("SelectionProject-" + project) && Name("SelectionProject-" + project).StartsWith("✓", StringComparison.Ordinal), "project output appears in results");
+        int rows = 0;
+        while (Exists("SelectionResultRow-" + rows))
+        {
+            string row = Name("SelectionResultRow-" + rows);
+            Check(row.Contains("Нажатий:") && row.Contains("Ошибок:") && row.Contains("Точность:"), "shortcut result includes counts and accuracy");
+            rows++;
+        }
+        Check(rows >= 2, "shortcut statistics are present");
+        for (int col = 0; col < 6; col++)
+        {
+            string first = col == 0 ? "SelectionResultRow-0" : "SelectionResultCell-0-" + col;
+            string second = col == 0 ? "SelectionResultRow-1" : "SelectionResultCell-1-" + col;
+            if (!Exists(second)) break;
+            Check(Math.Abs(Find(first).Current.BoundingRectangle.Left - Find(second).Current.BoundingRectangle.Left) <= 2, "result rows share a column alignment: " + col);
+        }
+        Check(Exists("SelectionRecord") && Name("SelectionRecord").Contains(" с"), "saved record includes elapsed seconds");
     }
 
     private static void CheckSelectionRecent(string chord)
@@ -84,72 +139,15 @@ internal static partial class LiveUiSmoke
         {
             var title = new PropertyCondition(AutomationElement.NameProperty, "ОТКРЫТЫЕ РЕДАКТОРЫ");
             Until(delegate { return window.FindFirst(TreeScope.Descendants, title) != null; }, "Ctrl+Tab opens the editor switcher");
-            Check(Name("SelectionProgress") == before, "Ctrl+Tab waits for right Ctrl release before committing");
+            Check(Name("SelectionProgress") == before, "switch waits for Ctrl release");
         }
         finally { Send(new[] { keys[0].Up() }); }
-    }
-
-    private static void CompleteSelectionTasks()
-    {
-        var testedKeypad = new HashSet<string>();
-        bool numLock = true;
-        for (int attempt = 0; attempt < 150 && !Exists("SelectionResult"); attempt++)
-        {
-            CheckEditorOrigin("task " + attempt);
-            int solved = SelectionSolved();
-            string task = Name("SelectionTask");
-            string chord;
-            if (task.Contains("влево")) chord = "LShift+Left";
-            else if (task.Contains("вправо")) chord = "LShift+Right";
-            else if (task.Contains("вверх")) chord = "LShift+Up";
-            else if (task.Contains("вниз")) chord = "LShift+Down";
-            else if (task.Contains("вкладку слева")) chord = "LCtrl+PageUp";
-            else if (task.Contains("вкладку справа")) chord = "LCtrl+PageDown";
-            else if (task.Contains("предыдущей активной")) chord = "RCtrl+Tab";
-            else if (task.Contains("Скопируйте")) chord = "RCtrl+C";
-            else if (task.Contains("Вставьте")) chord = "RCtrl+V";
-            else if (task.Contains("строк")) chord = "LCtrl+L";
-            else throw new InvalidOperationException("Unknown selection task: " + task);
-            bool arrow = chord.StartsWith("LShift+", StringComparison.Ordinal);
-            if (chord.StartsWith("LCtrl+Page", StringComparison.Ordinal) && testedKeypad.Add(chord))
-                CheckSelectionKeypadPage(chord, ref numLock);
-            else if (arrow && testedKeypad.Add(chord))
-            {
-                SetActiveSelectionNumLock(ref numLock, false);
-                var keys = Parse(chord);
-                var keypad = new Stroke(keys[1].Scan, false);
-                Send(new[] { keys[0].Down(), keypad.Down(), keypad.Up(), keys[0].Up() });
-            }
-            else if (chord == "RCtrl+Tab") CheckSelectionRecent(chord);
-            else Chord(chord);
-            Until(delegate
-            {
-                return Exists("SelectionResult") || SelectionSolved() == solved + 1 || arrow && Name("SelectionTask") != task;
-            }, "task advances after " + chord);
-        }
-        Until(delegate { return Exists("SelectionResult"); }, "all 20 tasks completed");
-        Check(testedKeypad.Count == 6, "physical keypad Page Up, Page Down and four arrows all worked");
-        Check(Name("SelectionResult").Contains("Ошибки  2     Время"), "result retains exactly the two deliberate errors");
-        Check(Name("SelectionResult").Contains("Среднее на задание"), "result reports average time per task");
-        for (int i = 0; i < 10; i++)
-        {
-            string row = Name("SelectionResultRow-" + i);
-            Check(row.Contains("Заданий: 2") && row.Contains("Ошибок:") && row.Contains("Точность:"), "shortcut result includes count, errors and accuracy: " + row);
-        }
-        for (int col = 0; col < 6; col++)
-        {
-            string first = col == 0 ? "SelectionResultRow-0" : "SelectionResultCell-0-" + col;
-            string second = col == 0 ? "SelectionResultRow-1" : "SelectionResultCell-1-" + col;
-            double x0 = Find(first).Current.BoundingRectangle.Left, x1 = Find(second).Current.BoundingRectangle.Left;
-            Console.WriteLine("METRIC result column=" + col + " first=" + x0.ToString("0.##") + " second=" + x1.ToString("0.##"));
-            Check(Math.Abs(x0 - x1) <= 2, "result rows share a column alignment: " + col);
-        }
-        Check(Exists("SelectionRecord") && Name("SelectionRecord").Contains(" с"), "saved record includes elapsed seconds");
     }
 
     internal static int CheckSelectionTraining(string executable, string destination)
     {
         int result = 1;
+        bool? originalCapsLock = null;
         try
         {
             if (String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT")))
@@ -168,13 +166,13 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("SelectionStart"); }, "VS Code training list");
             FocusProbeWindow();
             Wait(100);
-            originalNumLock = ProbeNumLock();
-            SetProbeNumLock(true);
+            originalNumLock = ProbeNumLock(); originalCapsLock = SelectionCapsLock();
+            SetProbeNumLock(true); SetSelectionProbeCapsLock(false);
             Focus();
             Invoke("SelectionStart");
             Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask"); }, "selection editor");
-            Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-model.py") && Visible("SelectionTab-storage.py"), "all Python files have tabs");
-            Check(!Visible("SelectionHint"), "hint is hidden initially");
+            Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-source.py"), "both Python files have tabs");
+            Check(Name("SelectionHint") == "F1 — подсказка", "only F1 is shown initially");
             CheckEditorOrigin("initial");
             int[] surfaceId = Find("SelectionCodeSurface").GetRuntimeId();
             var ctrl = Parse("LCtrl")[0];
@@ -208,19 +206,82 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("SelectionStart"); }, "reopen VS Code training list");
             Invoke("SelectionStart");
             Until(delegate { return Visible("SelectionEditor"); }, "fresh training after returning to catalog");
-            Check(!Visible("SelectionHint"), "hint remains hidden before errors");
-            Key("F12");
-            Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 1"); }, "first error counted");
-            Check(!Visible("SelectionHint"), "first error does not reveal hint");
-            Key("F12");
-            Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 2") && Visible("SelectionHint"); }, "second error reveals hint");
+            Check(Name("SelectionHint") == "F1 — подсказка", "hint remains hidden before errors");
+            Chord("LCtrl+C"); Chord("LCtrl+C");
+            Until(delegate { return Name("SelectionHint") != "F1 — подсказка"; }, "two empty copies reveal the hint");
+            Check(Name("SelectionProgress").Contains("Ошибки: 0"), "empty copies do not count as errors");
+            Key("Esc");
+            Until(delegate { return Visible("SelectionRestart"); }, "pause before testing F1");
+            Invoke("SelectionRestart");
+            Until(delegate { return Visible("SelectionEditor"); }, "restart before testing F1");
+            Key("F1");
+            Until(delegate { return Name("SelectionHint") != "F1 — подсказка"; }, "F1 opens the keyboard hint");
+            Key("F1");
+            Until(delegate { return Name("SelectionHint") == "F1 — подсказка"; }, "F1 hides the keyboard hint");
+            // Numeric keypad mode must not masquerade as cursor navigation.
+            int numericCaret = SelectionOffset("caret");
+            var numericRight = new Stroke(Parse("Right")[0].Scan, false);
+            Send(new[] { numericRight.Down(), numericRight.Up() });
+            Check(SelectionOffset("caret") == numericCaret && Name("SelectionProgress").Contains("Ошибки: 0"), "Num Lock keeps keypad digits from moving the caret or scoring an error");
+            string keypadProgress = Name("SelectionProgress");
+            foreach (string file in new[] { "source.py", "main.py" })
+            {
+                Until(delegate { return Name("SelectionEditor").StartsWith(file + ";", StringComparison.Ordinal); }, "numeric keypad warning tested in " + file);
+                foreach (string key in new[] { "PageUp", "PageDown" })
+                {
+                    var ctrlKey = Parse("LCtrl")[0]; var dedicated = Parse(key)[0]; var keypad = new Stroke(dedicated.Scan, false);
+                    Send(new[] { ctrlKey.Down(), keypad.Down(), keypad.Up(), ctrlKey.Up() });
+                    Until(delegate { return Name("SelectionHint").Contains("Num Lock"); }, "numeric mode explains Ctrl+" + key);
+                    Check(Name("SelectionProgress") == keypadProgress && Name("SelectionEditor").StartsWith(file + ";", StringComparison.Ordinal), "numeric keypad does not switch tabs or change errors");
+                }
+                Chord("LCtrl+Tab");
+            }
+            Until(delegate { return Name("SelectionEditor").StartsWith("source.py;", StringComparison.Ordinal); }, "returned to source");
+            // Exercise the physical keypad in navigation mode before selecting the target.
+            SendSelectionNumLock(trainer);
+            Chord("LCtrl+Home");
+            foreach (string key in new[] { "Right", "Left", "Down", "Up" })
+            {
+                int before = SelectionOffset("caret");
+                var dedicated = Parse(key)[0]; var keypad = new Stroke(dedicated.Scan, false);
+                Send(new[] { keypad.Down(), keypad.Up() });
+                Until(delegate { return SelectionOffset("caret") != before; }, "keypad " + key + " moves the caret with Num Lock off");
+            }
+            Check(SelectionOffset("caret") == 0, "opposite keypad movements return to the start");
+            string beforeKeypadSwitch = Name("SelectionEditor");
+            foreach (string key in new[] { "PageUp", "PageDown" })
+            {
+                var ctrlKey = Parse("LCtrl")[0]; var dedicated = Parse(key)[0]; var keypad = new Stroke(dedicated.Scan, false);
+                Send(new[] { ctrlKey.Down(), keypad.Down(), keypad.Up(), ctrlKey.Up() });
+                Until(delegate { return Name("SelectionEditor") != beforeKeypadSwitch; }, "keypad " + key + " switches files");
+                beforeKeypadSwitch = Name("SelectionEditor");
+            }
+            Check(Name("SelectionProgress").Contains("0 / 20") && Name("SelectionProgress").Contains("Ошибки: 0"), "keypad navigation does not change score");
+            SendSelectionNumLock(trainer);
+            Chord("LCtrl+L");
+            Check(SelectionOffset("anchor") != SelectionOffset("caret"), "Ctrl+L selects the first target line");
+            // Copy an intentionally incomplete fragment and paste twice to exercise real errors.
+            Chord("LCtrl+Home");
+            Chord("LShift+Right");
+            Chord("LCtrl+C");
+            Chord("LCtrl+Tab");
+            Chord("LCtrl+V");
+            Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 1"); }, "wrong fragment counts as an error");
+            Check(Name("SelectionHint") == "F1 — подсказка", "one incorrect insertion does not reveal the hint");
+            Check(Name("SelectionClipboard") != "Буфер: пуст" && Name("SelectionDetails").Contains("не подходит"), "incorrect clipboard contents remain visible");
+            Chord("LCtrl+V");
+            Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 2") && Name("SelectionHint") != "F1 — подсказка"; }, "second wrong insertion counts and reveals the hint");
             CheckEditorOrigin("hint visible");
+            Chord("LCtrl+Tab");
             CompleteSelectionTasks();
             Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SelectionRepeat"; }, "repeat receives focus");
+            var resultScroll = Find("SelectionResultScroll");
+            var scrollPattern = resultScroll.GetCurrentPattern(ScrollPattern.Pattern) as ScrollPattern;
+            Check(scrollPattern != null && (!scrollPattern.Current.VerticallyScrollable || scrollPattern.Current.VerticalScrollPercent <= 0.1), "results remain scrolled to the top after focusing repeat");
             CaptureReferenceFrame("selection-result");
             Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "keyboard repeats training");
-            Console.WriteLine("PASS native WPF selection: 20 tasks, errors, hint, results and keyboard access");
+            Console.WriteLine("PASS native WPF selection: 20 insertions, errors, hint, results and keyboard access");
             result = 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); }
@@ -236,6 +297,11 @@ internal static partial class LiveUiSmoke
                         Wait(100);
                         SetProbeNumLock(originalNumLock.Value);
                         Check(ProbeNumLock() == originalNumLock.Value, "restored the original Num Lock state");
+                    }
+                    if (originalCapsLock.HasValue)
+                    {
+                        FocusProbeWindow(); Wait(100); SetSelectionProbeCapsLock(originalCapsLock.Value);
+                        Check(SelectionCapsLock() == originalCapsLock.Value, "restored the original Caps Lock state");
                     }
                 }
                 catch (Exception error) { Console.Error.WriteLine(error); result = 1; }

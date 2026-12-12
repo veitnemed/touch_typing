@@ -22,6 +22,7 @@ namespace TouchTypingStudio
         internal const int MaxTypingErrorPauseSeconds = 10;
 
         public SelectionRecord SelectionBest;
+        public SelectionRecord AssemblyBest;
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;

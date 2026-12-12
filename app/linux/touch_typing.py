@@ -1672,7 +1672,7 @@ class Studio(Gtk.Application):
         allowed = selected.get("available", False)
         available = button("", lambda: self.navigate("selection-live"), "reference-card", "training-card", "selection-catalog-card")
         best = selected.get("best")
-        detail = "20 заданий в учебном проекте Python"
+        detail = "Соберите 5 коротких скриптов: по 4 вставки в каждом"
         if best:
             detail += f"\nРекорд: {best.get('accuracy', 0):.0f}% · Ошибок: {best.get('errors', 0)} · {best.get('seconds', 0):.0f} сек"
         available.set_child(self.card_face(selected.get("title", "Выделение и переключение вкладок"),

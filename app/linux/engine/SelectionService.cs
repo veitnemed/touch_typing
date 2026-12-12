@@ -22,6 +22,7 @@ internal sealed class LiveAccess(bool archive, SelectionRecord best)
 
 internal sealed partial class PracticeService
 {
+    private readonly AssemblyScripts assemblyDeck = new(Random.Shared);
     private SelectionTraining selection;
     private long? selectionClock;
     private long SelectionNow => selectionClock ?? Environment.TickCount64;
@@ -33,7 +34,7 @@ internal sealed partial class PracticeService
          Environment.GetEnvironmentVariable("NABIRASHKA_UPDATE_OFFLINE") == "1" &&
          !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE")));
 
-    private LiveAccess Access => new(LegacyTraining, profile.SelectionBest);
+    private LiveAccess Access => new(LegacyTraining, profile.AssemblyBest);
 
     private object SelectionCommand(JsonElement message, string command)
     {
@@ -49,8 +50,9 @@ internal sealed partial class PracticeService
                 throw new InvalidOperationException("Эта тренировка пока закрыта.");
             profile = store.Read();
             selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
-            selection = new SelectionTraining(verifyInputs && message.TryGetProperty("seed", out _)
-                ? new Random(Number(message, "seed")) : Random.Shared, profile.SelectionBest);
+            var deck = verifyInputs && message.TryGetProperty("seed", out _)
+                ? new AssemblyScripts(new Random(Number(message, "seed"))) : assemblyDeck;
+            selection = new SelectionTraining(deck.Deal(), profile.AssemblyBest);
             return selection.State(SelectionNow);
         }
         if (selection == null) throw new InvalidOperationException("Сначала откройте тренировку VS Code.");

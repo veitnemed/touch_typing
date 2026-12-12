@@ -2457,20 +2457,38 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
 .arcade-window.reference-light .exam-catalog .exam-skill-mark { color: #745a83; }
 
 /* The focused editor lesson uses the same dark surface at every UI scale. */
-.selection-live { padding: 8px 18px 14px; }
+.selection-live { padding: 6px 16px 10px; }
 .selection-eyebrow { color: #8eaaa5; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-.selection-task { color: #f0f7f4; font-size: 20px; font-weight: 700; }
+.selection-script-title { color: #eef9f3; font-size: 22px; font-weight: 700; }
+.selection-task { color: #f0f7f4; font-size: 18px; font-weight: 700; }
 .selection-progress, .selection-muted { color: #9fb3ad; font-size: 12px; }
+.selection-segment { min-width: 12px; min-height: 7px; background: #394b44; border-radius: 2px; }
+.selection-segment.done { background: #75d1ad; }
+.selection-segment.current { background: #769d8c; }
+.selection-segment-groups.selection-flash .selection-segment.done { background: #d3ffe9; }
+.selection-meta, .selection-indicators { color: #b7c8c0; font-size: 11px; }
+.selection-indicators { color: #90b8a8; }
+.selection-feedback { color: #e4d1aa; font-size: 12px; }
+.selection-feedback.wrong { color: #f2a4a4; }
+.selection-feedback.success { color: #93dfbc; font-weight: 700; }
 .selection-hint { color: #f0d195; background: #403626; border-radius: 6px; padding: 6px 10px; }
 .selection-workspace { background: #1e1e1e; border: 1px solid #46534e; border-radius: 7px; }
 .selection-tabs { background: #252526; }
 .selection-tab { color: #a6a6a6; padding: 9px 10px; border-right: 1px solid #343434; font-size: 12px; }
 .selection-tab.active { color: #f1f1f1; background: #1e1e1e; border-top: 2px solid #6db8a2; }
 .selection-path { color: #999e9b; background: #1e1e1e; padding: 6px; font-size: 11px; }
-.selection-code, .selection-code text { background: #1e1e1e; color: #d4d4d4; caret-color: #ffffff; font-family: monospace; font-size: 13px; }
+.selection-code, .selection-code text { background: #1e1e1e; color: #d4d4d4; caret-color: #ffffff; font-family: monospace; font-size: 15px; }
 .selection-code text selection { background: #264f78; color: #ffffff; }
-.selection-lines { color: #858585; background: #1e1e1e; font-family: monospace; font-size: 13px; padding: 8px 4px 12px 12px; }
-.selection-status { color: white; background: #17668a; padding: 4px 7px; font-size: 11px; }
+.selection-lines { color: #858585; background: #1e1e1e; font-family: monospace; font-size: 15px; padding: 8px 4px 12px 12px; }
+.selection-preview { background: #191c1b; border-left: 1px solid #3a4540; }
+.selection-preview-title { color: #8caaa0; font-size: 11px; font-weight: 700; padding: 9px 12px; background: #202623; }
+.selection-preview-code, .selection-preview-code text { background: #191c1b; color: #8a9b91; font-family: monospace; font-size: 12px; }
+.selection-roomy .selection-code, .selection-roomy .selection-code text, .selection-roomy .selection-lines { font-size: 18px; }
+.selection-terminal { background: #202a26; border-top: 1px solid #496356; padding: 8px 14px; }
+.selection-terminal-title { color: #81a99a; font-size: 10px; font-weight: 700; }
+.selection-terminal-output { color: #d3eee0; font-family: monospace; font-size: 13px; }
+.selection-project-result { color: #bce6ce; font-size: 13px; }
+.selection-status { color: #d7eee7; background: #285d56; padding: 4px 7px; font-size: 11px; }
 .selection-panel { background: #1b2b29; border: 1px solid #43645b; border-radius: 12px; padding: 20px; }
 .selection-panel-title { color: #f0f7f4; font-size: 23px; font-weight: 700; }
 .selection-report-summary { color: #e6f4ee; font-weight: 700; }

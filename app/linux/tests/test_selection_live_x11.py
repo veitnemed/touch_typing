@@ -1,11 +1,13 @@
 """Use XTest, not a mock view or pre-filled result, to complete the Live editor."""
 import subprocess
+from types import SimpleNamespace
 
 from test_desktop_289_x11 import DesktopWindow
 from test_preview2_native import QA, codes, ptr, x, xt
-from test_selection_live import gesture
+from test_selection_live import source_gestures
 from test_typing_mixed_native import out
-from gi.repository import GdkX11, Gtk
+from gi.repository import GdkX11, Graphene, Gtk
+from selection_live import SelectionLive
 
 
 class EditorWindow(DesktopWindow):
@@ -54,8 +56,6 @@ class EditorWindow(DesktopWindow):
         keyboard = self.window.get_display().get_default_seat().get_keyboard()
         digit = "NumPad9" if key == "PageUp" else "NumPad3"
         before = view.state
-        # A randomized session can start on this very task. The two deliberate
-        # errors in exercise() have then already earned a shortcut hint.
         original_hint = view.hint.get_label()
         if not keyboard.get_num_lock_state():
             yield from self.chord("NumLock")
@@ -73,14 +73,53 @@ class EditorWindow(DesktopWindow):
         yield from self.physical(digit, True)
         assert self.last_event["keysym"] in (("KP_Prior", "KP_Page_Up") if key == "PageUp"
                                              else ("KP_Next", "KP_Page_Down"))
-        assert view.state["active"] == (before["active"] + (1 if key == "PageDown" else -1)) % 3
+        assert view.state["active"] == 1 - before["active"]
         # A layout/lock transition before key-up must not leave the old key held.
         yield from self.physical("LCtrl", False)
         yield from self.chord("NumLock")
         yield from self.physical(digit, False)
         assert key not in view.pressed and digit not in view.pressed
         yield from self.chord("NumLock")
-        assert view.state["solved"] == before["solved"] + 1 and not view.state["hint"]
+        assert view.state["solved"] == before["solved"] and not view.state["hint"]
+
+    def check_compact_editor(self):
+        # The outer viewport also contains line numbers. Scrolling only the
+        # inner TextView used to hide a target on line 9 in short windows.
+        source = "def quiet_sign():\n    text = 'Тихий час'\n    icon = '☾'\nvolume = 4\nquiet = hour >= 20\n" \
+                 "hallway = 'восточный'\nprint(f'{icon} {text}')\nmorning = 8\nhour = 21\n"
+        start = source.index("hour = 21")
+        state = dict(active=0, task="Скопируйте строку 9 из source.py в пропуск main.py", files=[
+            dict(name="source.py", text=source, anchor=start, caret=start, focusStart=start, focusEnd=len(source)-1),
+            dict(name="main.py", text="░░░░░", anchor=0, caret=5, focusStart=0, focusEnd=5)])
+        window = Gtk.Window(default_width=1120, default_height=410)
+        window.add_css_class("arcade-window")
+        view = SelectionLive(SimpleNamespace(window=window, call=lambda _: state))
+        window.set_child(view)
+
+        def visible(editor, offset):
+            rect = editor.get_iter_location(editor.get_buffer().get_iter_at_offset(offset))
+            x, y = editor.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, rect.x, rect.y)
+            ok, point = editor.compute_point(view, Graphene.Point().init(x, y))
+            found, bounds = editor.get_ancestor(Gtk.ScrolledWindow).compute_bounds(view)
+            return (ok and found and rect.height > 0 and bounds.get_y() <= point.y
+                    and point.y + rect.height <= bounds.get_y() + bounds.get_height() + 1)
+
+        try:
+            window.present()
+            yield from self.until(lambda: view.preview.get_mapped() and visible(view.editor, start))
+            assert view.scroller.get_vadjustment().get_value() > 0
+            view.render(dict(state, active=1))
+            yield from self.until(lambda: visible(view.preview_editor, start) and visible(view.editor, 0))
+            view.render(dict(state, files=[dict(state["files"][0], anchor=0, caret=0), state["files"][1]]))
+            yield from self.until(lambda: visible(view.editor, 0))
+            # Wait for the preview's kinetic scroll to settle before destroying its frame clock.
+            for _ in range(20):
+                yield
+            assert visible(view.editor, 0)
+        finally:
+            window.set_child(None)
+            window.destroy()
+            self.focus_window()
 
     def exercise(self):
         self.focus_window()
@@ -120,57 +159,92 @@ class EditorWindow(DesktopWindow):
             yield from self.chord("Enter")
             assert not view.state["paused"]
             yield from self.chord("W")
-            assert view.state["errors"] == 1 and not view.hint.get_visible()
-            yield from self.chord("W")
-            assert view.state["errors"] == 2 and view.hint.get_visible()
-            yield from self.proof("hint", scale)
+            assert not view.state["errors"] and view.state["waitingForInput"]
+            yield from self.chord("F1")
+            assert view.hint.get_visible() and "Ctrl + L" in view.hint.get_label()
+            yield from self.chord("F1")
+            assert not view.hint.get_visible()
             for board in (self.window.get_clipboard(), self.window.get_primary_clipboard()):
                 board.set("QA clipboard " + layout)
-            seen = set()
-            held_arrow = False
-            while not view.state["finished"]:
+            yield from self.keypad_tab(view, "PageUp", scale)
+            yield from self.keypad_tab(view, "PageDown", scale)
+            yield from self.chord("LCtrl+Home")
+            yield from self.physical("LShift", True)
+            initial = self.received.get((codes["Right"], True), 0)
+            yield from self.physical("Right", True)
+            yield from self.until(lambda: self.received[(codes["Right"], True)] >= initial + 2)
+            yield from self.physical("Right", False)
+            yield from self.physical("LShift", False)
+            assert view.state["files"][0]["caret"] >= 2
+            yield from self.chord("LCtrl+Home")
+            yield from self.chord("End")
+            yield from self.chord("RShift+Right")
+            yield from self.chord("LCtrl+C")
+            assert view.state["clipboard"] == "\n" and "↵" in view.meta.get_label()
+            yield from self.chord("LCtrl+Home")
+            yield from self.chord("RShift+Right")
+            yield from self.chord("LCtrl+C")
+            assert not view.state["clipboardReady"]
+            yield from self.physical("RCtrl", True)
+            yield from self.physical("Tab", True)
+            yield from self.physical("Tab", False)
+            assert view.state["switcher"] and view.switcher.get_visible()
+            yield from self.proof("switch", scale)
+            if scale == 100:
+                yield from self.lose_switcher_focus(view, "RCtrl")
+                yield from self.chord("RCtrl+Tab")
+            else:
+                yield from self.physical("RCtrl", False)
+            assert view.state["active"] == 1
+            original = view.state["files"][1]["text"]
+            yield from self.chord("RCtrl+V")
+            assert view.state["errors"] == 1 and not view.hint.get_visible()
+            yield from self.chord("RCtrl+V")
+            assert view.state["errors"] == 2 and view.hint.get_visible()
+            assert view.state["files"][1]["text"] == original
+            yield from self.proof("hint", scale)
+            for solved in range(20):
+                if view.state["stageComplete"]:
+                    assert "Enter" in view.feedback.get_label()
+                    assert view.terminal.get_visible() and view.terminal_output.get_label() == view.state["output"]
+                    yield from self.proof("project" + str(solved // 4), scale)
+                    yield from self.chord("Enter")
+                if view.state["active"]:
+                    yield from self.chord("RCtrl+Tab")
                 before = view.state
-                modifier, key = gesture(before["task"])
-                if key in ("Left", "Right", "Up", "Down") and not held_arrow:
-                    yield from self.physical(modifier, True)
-                    initial = self.received.get((codes[key], True), 0)
-                    yield from self.physical(key, True)
-                    yield from self.until(lambda: view.state["solved"] > before["solved"])
-                    yield from self.until(lambda: self.received[(codes[key], True)] >= initial + 2)
-                    yield from self.physical(key, False)
-                    yield from self.physical(modifier, False)
-                    held_arrow = True
-                elif key in ("PageUp", "PageDown") and key not in seen:
-                    yield from self.keypad_tab(view, key, scale)
-                elif key == "Tab":
-                    yield from self.physical(modifier, True)
-                    yield from self.physical(key, True)
-                    yield from self.physical(key, False)
-                    assert view.state["switcher"] and view.switcher.get_visible()
-                    if key not in seen:
-                        yield from self.proof("switch", scale)
-                    if key not in seen and scale == 100:
-                        yield from self.lose_switcher_focus(view, modifier)
-                        yield from self.chord(modifier + "+" + key)
-                    else:
-                        yield from self.physical(modifier, False)
-                else:
-                    yield from self.chord(modifier + "+" + key)
-                assert view.state["errors"] == 2, (modifier, key, before["task"])
-                assert before["task"] != view.state["task"] or before["solved"] < view.state["solved"]
-                if key == "L" and key not in seen:
-                    assert not view.buffer.get_has_selection()
+                file = before["files"][0]
+                offset = file["focusStart"]
+                assert view.buffer.get_iter_at_offset(offset).has_tag(
+                    view.buffer.get_tag_table().lookup("exercise-focus"))
+                if solved in (4, 9, 13, 17):
+                    yield from self.proof("part" + str(solved + 1), scale)
+                for gesture in source_gestures(before):
+                    yield from self.chord(gesture)
+                assert view.state["clipboardReady"], (solved, view.state["clipboard"])
+                assert not view.buffer.get_has_selection()
+                if solved == 0:
                     yield from self.proof("line", scale)
-                seen.add(key)
-            assert len(seen) == 10 and view.state["solved"] == 20
+                yield from self.chord("LCtrl+Tab")
+                assert view.state["active"] == 1
+                if solved == 2:
+                    yield from self.proof("destination", scale)
+                yield from self.chord("RCtrl+V")
+                assert view.state["errors"] == 2 and view.state["solved"] == solved + 1
+                assert view.state["files"][0]["text"] == file["text"]
+            assert view.state["finished"]
             report = view.state["report"]
-            assert report["saved"] and len(report["byShortcut"]) == 10
+            assert report["saved"] and report["bestStreak"] == 19
+            labels = {row["label"] for row in report["byShortcut"]}
+            assert {"Ctrl + C", "Ctrl + V", "Ctrl + L", "Ctrl + Tab", "Ctrl + PageDown", "Ctrl + PageUp"} <= labels
             for board in (self.window.get_clipboard(), self.window.get_primary_clipboard()):
                 text = []
                 board.read_text_async(None, lambda board, reply: text.append(board.read_text_finish(reply)))
                 yield from self.until(lambda: bool(text))
                 assert text == ["QA clipboard " + layout], text
             yield from self.proof("result", scale)
+            assert view.panel_scroll.get_vadjustment().get_value() == 0
+            assert len(view.segments) == 20 and all(s.has_css_class("done") for s in view.segments)
+            assert [p["errors"] for p in report["projects"]] == [2, 0, 0, 0, 0]
             yield from self.chord("Enter")
             assert view.state["session"] != before["session"] and view.state["solved"] == 0
             yield from self.chord("Esc")
@@ -179,7 +253,9 @@ class EditorWindow(DesktopWindow):
             assert self.call("lab-catalog")["selection"]["best"]
             yield from QA.chord(self, "Esc")
             assert self.mode == "home"
-        print("PASS GTK: all 20 actions at 100% and 125%, RU and EN, results, locks, hints and restart.", flush=True)
+        self.ui_scale.set_percent(100)
+        yield from self.check_compact_editor()
+        print("PASS GTK: all 20 insertions at 100% and 125%, RU and EN, results, locks, hints and restart.", flush=True)
 
 
 if __name__ == "__main__":

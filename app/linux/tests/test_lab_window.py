@@ -425,7 +425,7 @@ class LabWindowTest(Studio):
         finally:call(session,api+'.Session','Stop')
 
     def exercise_selection_keypad(self, event, chord):
-        from test_selection_live import gesture
+        from test_selection_live import source_gestures
         self.navigate("home")
         # A newly started Mutter remote session can precede its virtual
         # keyboard. Establish delivery on the home screen before scoring.
@@ -459,27 +459,27 @@ class LabWindowTest(Studio):
                 assert time.monotonic() < deadline, ("Num Lock state did not settle", enabled)
                 yield
 
-        seen = set()
-        for _ in range(60):
+        for keypad in ("NumPad9", "NumPad3"):
             before = view.state
-            if before["finished"]:
-                break
-            modifier, key = gesture(before["task"])
-            if key in ("PageUp", "PageDown"):
-                keypad = "NumPad9" if key == "PageUp" else "NumPad3"
-                yield from set_num_lock(True)
-                yield from chord(modifier + "+" + keypad)
-                assert "Выключите Num Lock" in view.state["hint"] and view.state["solved"] == before["solved"], (
-                    keypad, before["task"], view.state["task"], view.state["hint"], view.state["errors"])
-                yield from set_num_lock(False)
-                yield from chord(modifier + "+" + keypad)
-                assert view.state["solved"] == before["solved"] + 1 and not view.state["hint"]
-                assert view.state["active"] == (before["active"] + (1 if key == "PageDown" else -1)) % 3
-                seen.add(key)
-            else:
-                yield from chord(modifier + "+" + key)
-            assert view.state["errors"] == 0, (key, before["task"], view.state["hint"])
-        assert seen == {"PageUp", "PageDown"} and view.state["finished"] and view.state["solved"] == 20
+            yield from set_num_lock(True)
+            yield from chord("LCtrl+" + keypad)
+            assert "Выключите Num Lock" in view.state["hint"] and view.state["files"] == before["files"]
+            yield from set_num_lock(False)
+            yield from chord("LCtrl+" + keypad)
+            assert not view.state["hint"] and view.state["active"] == 1 - before["active"]
+            assert view.state["solved"] == view.state["errors"] == 0
+        for solved in range(20):
+            if view.state["stageComplete"]:
+                yield from chord("Enter")
+            if view.state["active"]:
+                yield from chord("RCtrl+Tab")
+            for gesture in source_gestures(view.state):
+                yield from chord(gesture)
+            assert view.state["clipboardReady"], (solved, view.state["clipboard"])
+            yield from chord("LCtrl+Tab")
+            yield from chord("LCtrl+V")
+            assert view.state["solved"] == solved + 1 and not view.state["errors"]
+        assert view.state["finished"] and view.state["report"]["scripts"] == 5
         print("PASS GNOME Wayland: 20/20, keypad navigation, Num Lock warning and Ctrl+Tab", flush=True)
 
     def exercise_layout_picker(self, event, chord):
