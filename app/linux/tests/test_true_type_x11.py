@@ -1,5 +1,4 @@
 """Drive a True Type lesson, correction and return through the ordinary GTK window."""
-import os
 import subprocess
 
 from test_typing_mixed_native import DEV, NativeMixed, out, ptr, x, xkb_group
@@ -11,8 +10,8 @@ from app_update import package_version
 class TrueTypeWindow(NativeMixed):
     def __init__(self):
         super().__init__()
-        if os.environ.get("NABIRASHKA_GALLERY") == "1":
-            self.window_size = (1440, 900)
+        # The catalog geometry below measures the four-column layout.
+        self.window_size = (1440, 900)
 
     def activate_button(self, button):
         assert button.grab_focus()

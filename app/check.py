@@ -21,7 +21,8 @@ ENGINE_SUITES = (
     "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_editor_workshop", "test_x11_physical_keyboard",
 )
 GTK_SUITES = (
-    "test_app_update_gtk", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",
+    "test_app_update_gtk", "test_true_type_x11", "test_typing_records_gtk", "test_typing_cycles_native",
+    "test_bilingual_pause_native", "test_paint_x11", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",
     "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
     "test_shortcut_presets_native", "test_live_transitions_native", "test_live_guide_layout_native", "test_typing_mixed_native",
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
@@ -114,12 +115,13 @@ def check_ui(bundle, output):
                              "XDG_RUNTIME_DIR": str(runtime), "TOUCH_TYPING_QA_OUTPUT": str(proof)}
             # Keep regression coverage of the dormant scenarios separate from the public Live catalog.
             archived = suite.startswith(("test_live_", "test_terminal_")) or suite in (
-                "test_exams_native", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_workout_effects_x11")
+                "test_exams_native", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_workout_effects_x11",
+                "test_practice_focus_x11", "test_layout_switch_focus_x11", "test_arcade_surfaces_x11")
             run_env["TOUCH_TYPING_QA_LEGACY_LIVE"] = "1" if archived else "0"
             if archived:
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
             large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11",
-                     "test_workshop_x11", "test_dashboard_x11", "test_workout_effects_x11")
+                     "test_workshop_x11", "test_dashboard_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,

@@ -40,7 +40,7 @@ class PracticeCatalogWindow(NativeMixed):
     def start_card(self, mode):
         assert self.typing_section == "free"
         yield from self.select(self.typing_rows[mode])
-        assert self.workout == "typing" and self.state["mode"] == mode
+        assert self.workout == "typing" and self.state["mode"] == mode, (mode, self.state.get("mode"))
         assert not self.window.has_css_class("reference-light")
 
     def return_from_card(self, mode):
@@ -138,6 +138,15 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.landmark("275-practice-en")
         if hasattr(self, "python_level_pickers"):
             yield from self.check_python_levels()
+        # A new keyboard choice can land before GTK's first frame after Finish.
+        # The delayed scroll restoration must never steal the new focus.
+        self.typing_origin = ("card", "GitBasics", 0)
+        self.return_from_typing()
+        next_card = self.typing_rows["GitAdvanced"]
+        assert next_card.grab_focus()
+        for _ in range(8):
+            yield
+        assert self.window.get_focus() is next_card, "stale restoration stole a new choice"
         for mode in ("GitBasics", "GitAdvanced"):
             yield from self.start_card(mode)
             code = self.state["code"]

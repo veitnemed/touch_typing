@@ -166,7 +166,11 @@ class BilingualPause(NativeMixed):
         yield from QA.chord(self, "Space")
         assert not self.paused and self.window.get_focus() is self.hero
         self.pause_live()
+        assert self.window.get_focus() is self.practice_resume
         yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is self.practice_side_animation
+        yield from self.chord("Shift+Tab")
+        assert self.window.get_focus() is self.practice_finish
         yield from QA.chord(self, "Enter")
         assert self.result_kind == "shortcuts"
         print("PASS GTK stable keyboard layout cues in the bilingual and regular lessons, pause, resume and both themes", flush=True)

@@ -4822,7 +4822,11 @@ class Studio(Gtk.Application):
         kind, key, offset = origin
         widget = (self.true_type_buttons if kind == "true-type" else self.typing_rows).get(key)
         scroller = self.typing_origin_scroller
+        initial_focus = self.window.get_focus()
         def restore(_scroller, _clock):
+            # A Tab or click between the navigation and the first frame wins.
+            if self.window.get_focus() not in (initial_focus, widget) or self.workout or self.typing_session.phase:
+                return GLib.SOURCE_REMOVE
             if scroller.get_root() and widget and widget.get_mapped():
                 widget.grab_focus()
                 adjustment = scroller.get_vadjustment()
@@ -4951,7 +4955,7 @@ class Studio(Gtk.Application):
             self.message("Захват системных клавиш прерван. Продолжите занятие, чтобы запросить его снова.")
         return GLib.SOURCE_REMOVE
 
-    def start_typing(self, *, exam_mode=None, replay=None, true_type=False):
+    def start_typing(self, *, exam_mode=None, replay=None, true_type=False, editor_origin=None):
         if self.typing_session.phase:
             return
         if self.workout:
@@ -4979,7 +4983,10 @@ class Studio(Gtk.Application):
             self.show_layout()
         mode = self.typing_choice
         if replay is None:
-            self.remember_typing_origin("true-type" if true_type else "card", mode)
+            if editor_origin is not None and editor_origin[1] == mode:
+                self.typing_origin = editor_origin
+            else:
+                self.remember_typing_origin("true-type" if true_type else "card", mode)
         exam_mode = (self.typing_exam_toggle.get_active() if exam_mode is None else exam_mode) or mode in self.typing_exams
         options = dict(mode=mode, level=self.typing_level.get_selected(), cycles=choice + 1 if choice < 5 else 0,
                        infinite=choice == 5, seconds=[0, 60, 180, 300, 600][self.typing_time.get_selected()],
@@ -5684,9 +5691,9 @@ class Studio(Gtk.Application):
         mode = "set:" + self.set_id
         self.typing_choice = mode
         self.navigate("typing")
-        self.start_typing(true_type=true_type, exam_mode=False)
-        if self.workout == "typing":
-            self.typing_origin = ("editor-true-type" if true_type else "editor", mode, 0)
+        # Register the return path before the engine replies asynchronously.
+        origin = ("editor-true-type" if true_type else "editor", mode, 0)
+        self.start_typing(true_type=true_type, exam_mode=False, editor_origin=origin)
 
     def save_text(self):
         buffer = self.set_body.get_buffer()
