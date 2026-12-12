@@ -47,8 +47,8 @@ namespace TouchTypingStudio
             selectionDemoFirstKeys = firstKey == null ? "" : firstKey.S("keys");
             if (selectionState.S("app") == "terminal")
             {
-                var beforeEnter = steps.FirstOrDefault(step => step.S("keys") == "Enter" && step.D("state").D("scene").S("terminalInput").Length > 0);
-                if (beforeEnter != null) selectionDemoFirstKeys = beforeEnter.D("state").D("scene").S("terminalInput");
+                var beforeEnter = steps.FirstOrDefault(step => step.S("keys") == "Enter" && step.D("state").S("input").Length > 0);
+                if (beforeEnter != null) selectionDemoFirstKeys = beforeEnter.D("state").S("input");
             }
             selectionDemoSession = selectionState.S("session");
             selectionDemoSavedNotebookScroll = expressNotebookScroll; selectionDemoSavedNotebookCell = expressNotebookCell;
@@ -145,7 +145,7 @@ namespace TouchTypingStudio
                 frame.Children.Add(blocker);
             }
             bool field = selectionLessonId.StartsWith("field-");
-            var panel = new Grid { Background = Ui.Brush("#F51C2733"), MinHeight = field ? 0 : 65,
+            var panel = new Grid { Background = Ui.Brush("#1C2733"), MinHeight = field ? 0 : 65,
                 VerticalAlignment = field ? VerticalAlignment.Stretch : VerticalAlignment.Bottom,
                 Margin = new Thickness(0), ClipToBounds = true };
             panel.ColumnDefinitions.Add(new ColumnDefinition());
@@ -154,8 +154,9 @@ namespace TouchTypingStudio
             string caption = selectionDemoActive ? "ПОКАЗ  " + (selectionDemoIndex + 1) + " / " + selectionDemoSteps.Length +
                 (selectionDemoObjective.Length > 0 ? "  ·  " + selectionDemoObjective : selectionDemoTitle.Length > 0 ? "  ·  " + selectionDemoTitle : "") :
                 "ВАША ОЧЕРЕДЬ" + (selectionDemoObjective.Length > 0 ? "  ·  " + selectionDemoObjective : "");
-            var heading = ExpressText(caption, 11, "#9fc9e3", true); heading.TextTrimming = TextTrimming.CharacterEllipsis;
-            if (selectionDemoActive) heading.ToolTip = selectionDemoTitle;
+            var heading = ExpressText(caption, 11, "#9fc9e3", true);
+            heading.TextWrapping = TextWrapping.Wrap; heading.TextTrimming = TextTrimming.CharacterEllipsis; heading.MaxHeight = 30;
+            heading.ToolTip = caption;
             AutomationProperties.SetAutomationId(heading, "SelectionDemoStatus"); labels.Children.Add(heading);
             string keys = selectionDemoActive ? selectionDemoSteps[selectionDemoIndex].S("keys") : selectionDemoFirstKeys;
             string action = selectionDemoActive ? selectionDemoSteps[selectionDemoIndex].S("action") : selectionDemoFirstAction;
@@ -166,6 +167,7 @@ namespace TouchTypingStudio
             {
                 var keyText = ExpressText(keys, 12, "#d2edff", true);
                 keyText.TextWrapping = TextWrapping.Wrap;
+                AutomationProperties.SetAutomationId(keyText, "SelectionDemoKeys"); AutomationProperties.SetName(keyText, keys);
                 var key = new Border { Child = keyText, Background = Ui.Brush("#36546b"), BorderBrush = Ui.Brush("#7299b2"),
                     BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 3, 7, 3),
                     Margin = new Thickness(0, 0, 9, 0), MaxWidth = 210, VerticalAlignment = VerticalAlignment.Center,
@@ -173,7 +175,7 @@ namespace TouchTypingStudio
                 key.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(.35, 1, TimeSpan.FromMilliseconds(190)));
                 ((ScaleTransform)key.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(.94, 1, TimeSpan.FromMilliseconds(190)));
                 ((ScaleTransform)key.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(.94, 1, TimeSpan.FromMilliseconds(190)));
-                AutomationProperties.SetAutomationId(key, "SelectionDemoKeys"); AutomationProperties.SetName(key, keys); instructionRow.Children.Add(key);
+                instructionRow.Children.Add(key);
             }
             var instruction = new TextBlock { Text = action, TextWrapping = TextWrapping.Wrap, FontSize = 13,
                 Foreground = Ui.Brush("#f0f5f8"), MaxHeight = field ? 38 : 44, VerticalAlignment = VerticalAlignment.Center };

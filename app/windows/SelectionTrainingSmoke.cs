@@ -281,7 +281,9 @@ internal static partial class LiveUiSmoke
         CaptureReferenceFrame("live-first-lesson");
         Key("F7");
         Until(delegate { return !Exists("SelectionDemoSkip") &&
-            SelectionMatches("SelectionDemoKeys", node => node.Current.Name == "pwd"); }, "handover shows the full command");
+            SelectionMatches("SelectionDemoKeys", node => node.Current.Name == "pwd" && !node.Current.IsOffscreen); },
+            "handover shows the full command");
+        CaptureReferenceFrame("live-command-ready");
         Key("F7");
         Until(delegate { return Visible("SelectionDemoSkip"); }, "replay available");
         Key("P"); Key("W"); Key("D"); Key("Enter");
@@ -290,6 +292,7 @@ internal static partial class LiveUiSmoke
             "first key interrupts playback and pwd advances one step");
         Key("F1");
         Until(delegate { return SelectionMatches("TerminalCoachHelp", node => node.Current.Name.Contains("Get-ChildItem")); }, "help follows the current step");
+        CaptureReferenceFrame("live-terminal-help");
         Key("F7");
         Until(delegate { return Visible("SelectionDemoSkip"); }, "second command can be demonstrated");
         CloseFieldMission(first);
@@ -320,7 +323,7 @@ internal static partial class LiveUiSmoke
         const string id = "SelectionStart-field-code-02";
         RevealSelectionLesson(id);
         Find(id).SetFocus(); Key("Enter");
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ячейка 1 из")) && Visible("SelectionTask"); }, "orbital notebook is visible");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ячейка 1 из")) && Visible("SelectionTask"); }, "broadcast notebook is visible");
         var ticket = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"panel_(\d+)").Groups[1].Value;
         Check(ticket.Length == 3, "use the actual exercise number");
         Chord("LAlt+2"); Key("F1");
