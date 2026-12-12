@@ -18,7 +18,7 @@ ENGINE_SUITES = (
     "test_typing_input_outcome", "test_first_correct_input",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
     "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
-    "test_shortcut_presets", "test_shortcut_review", "test_selection_live",
+    "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_x11_physical_keyboard",
 )
 GTK_SUITES = (
     "test_app_update_gtk", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",

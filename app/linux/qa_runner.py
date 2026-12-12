@@ -57,7 +57,9 @@ def main():
                 directory = isolated / folder
                 directory.mkdir(mode=0o700)
                 environment[variable] = str(directory)
-            environment.update(GSETTINGS_BACKEND="keyfile", GDK_BACKEND="wayland", GTK_A11Y="none",
+            # Keep GVFS metadata daemons from recreating files in the temporary
+            # profile while the isolated D-Bus session is shutting down.
+            environment.update(GIO_USE_VFS="local", GSETTINGS_BACKEND="keyfile", GDK_BACKEND="wayland", GTK_A11Y="none",
                                XDG_CURRENT_DESKTOP="GNOME",
                                GSK_RENDERER="cairo", PYTHONDONTWRITEBYTECODE="1")
             command = ["dbus-run-session", "--", sys.executable, str(Path(__file__).resolve()),

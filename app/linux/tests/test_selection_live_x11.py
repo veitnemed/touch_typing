@@ -54,16 +54,21 @@ class EditorWindow(DesktopWindow):
         keyboard = self.window.get_display().get_default_seat().get_keyboard()
         digit = "NumPad9" if key == "PageUp" else "NumPad3"
         before = view.state
+        # A randomized session can start on this very task. The two deliberate
+        # errors in exercise() have then already earned a shortcut hint.
+        original_hint = view.hint.get_label()
         if not keyboard.get_num_lock_state():
             yield from self.chord("NumLock")
         yield from self.chord("LCtrl+" + digit)
         assert self.last_event["keysym"] == "KP_" + digit[-1]
-        assert view.hint.get_visible() and "Num Lock" in view.hint.get_label()
+        assert view.hint.get_visible() and "Выключите Num Lock" in view.hint.get_label()
         for field in ("solved", "task", "active", "files", "errors", "taskErrors"):
             assert view.state[field] == before[field], field
         yield from self.proof(key + "-numlock", scale)
         yield from self.chord("NumLock")
-        assert not keyboard.get_num_lock_state() and not view.hint.get_visible()
+        assert not keyboard.get_num_lock_state()
+        assert view.state["hint"] == before["hint"] and view.hint.get_label() == original_hint
+        assert view.hint.get_visible() == bool(original_hint)
         yield from self.physical("LCtrl", True)
         yield from self.physical(digit, True)
         assert self.last_event["keysym"] in (("KP_Prior", "KP_Page_Up") if key == "PageUp"

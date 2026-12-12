@@ -150,6 +150,13 @@ class LabWindowTest(Studio):
                 captured = self.lab and self.lab.active and not self.lab.state["paused"]
                 event(key, down)
                 yield
+                if self.mode == "selection-live":
+                    # The editor and the legacy lab use separate event paths.
+                    # Mutter may deliver a chord later than our next idle tick.
+                    deadline = time.monotonic() + 4
+                    while self.received.get(observed, 0) == count:
+                        assert time.monotonic() < deadline, ("undelivered editor key", key, down)
+                        yield
                 if captured:
                     for _ in range(100):
                         if self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"]:
@@ -184,7 +191,7 @@ class LabWindowTest(Studio):
                 yield from self.exercise_layout_picker(event, chord)
                 return
             if "--selection-keypad" in sys.argv:
-                yield from self.exercise_selection_keypad(chord)
+                yield from self.exercise_selection_keypad(event, chord)
                 return
             self.navigate('lab')
             if '--gnome-profile' in sys.argv or '--gnome-profile-custom' in sys.argv:
@@ -417,13 +424,41 @@ class LabWindowTest(Studio):
                 assert self.result_kind=='shortcuts'
         finally:call(session,api+'.Session','Stop')
 
-    def exercise_selection_keypad(self, chord):
+    def exercise_selection_keypad(self, event, chord):
         from test_selection_live import gesture
         self.navigate("home")
+        # A newly started Mutter remote session can precede its virtual
+        # keyboard. Establish delivery on the home screen before scoring.
+        shift = next(code for code, key in PHYSICAL.items() if key == "LShift")
+        deadline = time.monotonic() + 6
+        while True:
+            observed = [self.received.get((shift, down), 0) for down in (True, False)]
+            event("LShift", True)
+            yield
+            event("LShift", False)
+            for _ in range(10):
+                yield
+            if all(self.received.get((shift, down), 0) > count for down, count in zip((True, False), observed)):
+                break
+            assert time.monotonic() < deadline, "Mutter virtual keyboard did not become ready"
         self.home_cards["code"].emit("clicked")
         self.selection_training_cards["selection-tabs"].emit("clicked")
         keyboard = self.window.get_display().get_default_seat().get_keyboard()
         view = self.selection
+        deadline = time.monotonic() + 6
+        while not (self.window.is_active() and view.editor.get_mapped() and view.editor.has_focus()):
+            assert time.monotonic() < deadline, "editor did not receive keyboard focus"
+            yield
+
+        def set_num_lock(enabled):
+            if keyboard.get_num_lock_state() != enabled:
+                yield from chord("NumLock")
+            # Lock modifiers are announced separately from the key event.
+            deadline = time.monotonic() + 4
+            while keyboard.get_num_lock_state() != enabled:
+                assert time.monotonic() < deadline, ("Num Lock state did not settle", enabled)
+                yield
+
         seen = set()
         for _ in range(60):
             before = view.state
@@ -432,11 +467,11 @@ class LabWindowTest(Studio):
             modifier, key = gesture(before["task"])
             if key in ("PageUp", "PageDown"):
                 keypad = "NumPad9" if key == "PageUp" else "NumPad3"
-                if not keyboard.get_num_lock_state():
-                    yield from chord("NumLock")
+                yield from set_num_lock(True)
                 yield from chord(modifier + "+" + keypad)
-                assert "Num Lock" in view.state["hint"] and view.state["solved"] == before["solved"]
-                yield from chord("NumLock")
+                assert "Выключите Num Lock" in view.state["hint"] and view.state["solved"] == before["solved"], (
+                    keypad, before["task"], view.state["task"], view.state["hint"], view.state["errors"])
+                yield from set_num_lock(False)
                 yield from chord(modifier + "+" + keypad)
                 assert view.state["solved"] == before["solved"] + 1 and not view.state["hint"]
                 assert view.state["active"] == (before["active"] + (1 if key == "PageDown" else -1)) % 3
