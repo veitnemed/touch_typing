@@ -29,6 +29,7 @@ from platform_linux import (
     active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event,
 )
 from lab_page import LabPage
+from exam_art import ExamArt
 from selection_live import SelectionLive, make_catalog
 from practice_input import PracticeInput
 from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
@@ -3552,7 +3553,7 @@ class Studio(Gtk.Application):
         selection = self.selection
         if selection:
             key = self.physical_keyboard.press(keyval, keycode, editor_navigation=True)
-            return selection.key_down(key)
+            return selection.key_down(key, keyval)
         if keycode in self.control_keycodes:
             return True
         if self.preset_capture:
@@ -4375,9 +4376,6 @@ class Studio(Gtk.Application):
         preferred = self.typing_exams.get(self.typing_choice, {}).get("language") or self.course_language
         stack = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
         stack.add_css_class("exam-catalog")
-        symbols = ("◇", "◒", "✧", "△", "✦", "↗", "»")
-        examples = {"RU": ("дом · свет · путь", "Имена и заглавные буквы", "Реплики, запятые, точки", "Даты · время · суммы", "Скобки · проценты · №", "Короткие слова в быстром ритме", "Заглавные на скорости"),
-                    "EN": ("sky · home · path", "Names and capital letters", "Quotes, commas, apostrophes", "Dates · time · amounts", "Brackets · addresses · symbols", "Short words at speed", "Capitals at speed")}
         for language in ("RU", "EN"):
             entries = sorted((item for item in self.typing_exams.values() if item["language"] == language),
                              key=lambda item: item["stage"])
@@ -4391,33 +4389,50 @@ class Studio(Gtk.Application):
                     continue
                 group_heading = (heading if supplemental else "РАССВЕТ  ·  Все 7 экзаменов сданы" if passed == 7 else
                                  f"{heading}  ·  Всего сдано {passed} из 7")
-                page.append(text(group_heading, "exam-group-heading"))
+                group_label = text(group_heading, "exam-group-heading")
                 grid = catalog_grid(row_gap=7)
+                if supplemental and len(group) == 2:
+                    grid.attach(group_label, 1, 0, 4, 1)
+                    grid.attach(Gtk.Box(), 0, 1, 1, 1)
+                    grid.attach(Gtk.Box(), 5, 1, 1, 1)
+                else:
+                    page.append(group_label)
                 for i, item in enumerate(group):
-                    status = "Сдан" if item["passed"] else ("Повторить" if item["attempts"] else "")
+                    status = "Сдан" if item["passed"] else ("Повторить" if item["attempts"] else "Впереди")
                     conditions = self.typing_exam_requirements(item)
                     record, last = self.typing_exam_history(item)
                     control = button("", lambda mode=item["id"]: self.start_typing_card(None, mode), "exam-tile", "training-card")
-                    mark = text(symbols[min(max(item["stage"] - 1, 0), len(symbols) - 1)], "exam-skill-mark")
-                    title = text(item["title"], "training-card-title", wrap=True)
+                    number = text(f'{item["stage"]:02d} / 07', "exam-step")
+                    status_label = text(status, "exam-status")
+                    status_label.add_css_class("passed" if item["passed"] else "retry" if item["attempts"] else "upcoming")
+                    top = add(row(6), expand(number), status_label)
+                    title = text(item["title"], "exam-event-title", wrap=True)
+                    title.set_width_chars(1)
+                    title.set_max_width_chars(20)
+                    title.set_lines(2)
                     title.set_ellipsize(Pango.EllipsizeMode.END)
-                    heading_row = add(row(10), mark, expand(title))
-                    if status:
-                        heading_row.append(text(status, "exam-status"))
-                    description = text(examples[language][min(max(item["stage"] - 1, 0), 6)], "training-card-detail", wrap=True)
-                    description.set_lines(2)
-                    description.set_ellipsize(Pango.EllipsizeMode.END)
-                    body = add(box(gap=2), heading_row, description, text(conditions, "exam-rule"))
-                    if record:
-                        body.append(text(record, "exam-record"))
-                    if last:
-                        body.append(text(last, "exam-last", wrap=True))
-                    control.set_child(body)
+                    visual_conditions = (f'От\u00a0{item["minimumCpm"]}\u00a0зн/мин\u00a0· до\u00a0{item["errorLimit"]}\u00a0ошибок'
+                                         if item.get("minimumCpm") else conditions)
+                    rule = text(visual_conditions, "exam-rule", wrap=True)
+                    rule.set_wrap_mode(Pango.WrapMode.WORD)
+                    rule.set_width_chars(1)
+                    rule.set_max_width_chars(25)
+                    labels = add(box(gap=5), title, rule)
+                    labels.set_valign(Gtk.Align.CENTER)
+                    picture = ExamArt(item["stage"])
+                    content = add(row(8), expand(labels), picture)
+                    control.set_child(add(box(gap=6), top, content))
                     control.add_css_class("exam-passed" if item["passed"] else "exam-retry" if item["attempts"] else "exam-new")
-                    bind_name(control, f'{item["title"]}, {language}. {conditions}. {status}. {record}. {last}.')
+                    details = ". ".join(part for part in (item["title"] + ", " + language, conditions, status, record, last) if part)
+                    control.set_tooltip_text(details)
+                    bind_name(control, details)
                     self.typing_rows[item["id"]] = control
                     if not supplemental and len(group) == 5:
-                        grid.attach(control, i * 2 if i < 3 else (i - 3) * 3, 0 if i < 3 else 1, 2 if i < 3 else 3, 1)
+                        # Keep every stop the same width; center the second row.
+                        grid.attach(control, i * 2 if i < 3 else 1 + (i - 3) * 2,
+                                    0 if i < 3 else 1, 2, 1)
+                    elif supplemental and len(group) == 2:
+                        grid.attach(control, 1 + i * 2, 1, 2, 1)
                     else:
                         grid.attach(control, i, 0, 1, 1)
                 page.append(grid)
@@ -4425,7 +4440,7 @@ class Studio(Gtk.Application):
         if stack.get_child_by_name(preferred):
             stack.set_visible_child_name(preferred)
         self.exam_levels = stack
-        footer = Gtk.Box(height_request=100, can_target=False)
+        footer = Gtk.Box(height_request=65, can_target=False)
         return add(box(gap=0), stack, footer)
 
     def update_typing_catalog_scene(self):

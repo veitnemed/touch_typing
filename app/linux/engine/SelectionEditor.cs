@@ -12,7 +12,7 @@ internal sealed class SelectionEditor : EditorProject
     private string clipboard = "";
     private int? switchTo;
 
-    internal SelectionEditor(AssemblyScript project) : base(project.Title, $"Получите вывод «{project.Output}»")
+    internal SelectionEditor(AssemblyScript project) : base(project.Title, "Перенесите четыре фрагмента из source.py в main.py")
     {
         script = project;
         source = new("source.py", project.Source);
@@ -24,6 +24,14 @@ internal sealed class SelectionEditor : EditorProject
 
     internal override bool AllowRepeat => true;
     internal override string Output => script.Output;
+    internal override ProjectArtifact Artifact
+    {
+        get
+        {
+            var card = script.Preview;
+            return Preview(card.Kind, card.Caption, card.Start, card.First, card.Second, card.Third);
+        }
+    }
     internal override string Clipboard => clipboard;
     internal override bool ClipboardReady => !Complete && Matches(clipboard);
     internal override object Switcher => switchTo.HasValue ?
@@ -46,7 +54,7 @@ internal sealed class SelectionEditor : EditorProject
             int line = source.Text.AsSpan(0, source.FocusStart).Count('\n') + 1;
             string what = WholeLines ? (Target.Contains('\n') ? $"строки {line}–{line + 1}" : $"строку {line}") :
                 $"фрагмент строки {line}";
-            return $"Скопируйте {what} из source.py в пропуск main.py";
+            return $"Выделите {what} в source.py";
         }
     }
 
@@ -95,7 +103,11 @@ internal sealed class SelectionEditor : EditorProject
             switchTo = 1 - (switchTo ?? Active);
             return default;
         }
-        if (switchTo.HasValue) return default;
+        if (switchTo.HasValue)
+        {
+            if (key.Key == "Esc") CancelSwitch();
+            return default;
+        }
         if (key.Motion || key.Control && key.Key == "L") return Move(key);
         if (!key.Control) return default;
         switch (key.Key)
@@ -106,7 +118,13 @@ internal sealed class SelectionEditor : EditorProject
                 if (source.Anchor == source.Caret) return Explain("Сначала выделите подсвеченный текст");
                 clipboard = source.Selected;
                 ClearFeedback();
-                if (!ClipboardReady) Feedback = Mismatch();
+                if (!ClipboardReady)
+                {
+                    // Let the learner correct the selection before submitting with Paste.
+                    // A tentative copy is neither a success nor a second penalty.
+                    Feedback = Mismatch();
+                    return default;
+                }
                 return new("Ctrl + C", "Скопировать");
             case "V":
                 if (Active == 0) return Explain("Исходник защищён. Вставляйте в main.py");

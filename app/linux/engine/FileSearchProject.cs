@@ -4,7 +4,7 @@ using System.Linq;
 namespace TouchTypingStudio;
 
 // A small, in-memory workspace. Search and preview never touch the user's
-// recent files, real projects or clipboard. The query accepts physical keys.
+// recent files, real projects or clipboard. Keep typed text separate from matching.
 internal sealed class FileSearchProject : EditorProject
 {
     internal sealed record Pair(string Title, string Source, string Left, string Detail, string Right);
@@ -68,10 +68,24 @@ internal sealed class FileSearchProject : EditorProject
         return 3;
     }
 
+    // A user working in RU can search the Latin examples by key position.
+    // Keep the text they actually entered in the picker and in Backspace edits.
+    private static char SearchLetter(char letter)
+    {
+        char c = char.ToLowerInvariant(letter);
+        if (c is not (>= 'а' and <= 'я') && c != 'ё') return c;
+        string latin = TypingKeyboard.Hint(c, Layout.Russian)?.Cap.Base(Layout.English);
+        return latin?.Length == 1 ? latin[0] : c;
+    }
+
+    private bool Narrowed => matches.Length < paths.Length && query.Count(char.IsLetterOrDigit) >= 2;
+    private bool NeedsCorrection => query.Length > 0 && !matches.Contains(Target);
+
     private void Filter(string value)
     {
         query = value;
-        matches = paths.Select(path => (path, rank: Rank(path, query))).Where(m => m.rank >= 0)
+        string search = new(query.Select(SearchLetter).ToArray());
+        matches = paths.Select(path => (path, rank: Rank(path, search))).Where(m => m.rank >= 0)
             .OrderBy(m => m.rank).ThenBy(m => query.Length == 0 ? 0 : m.path.Length)
             .Select(m => m.path).ToArray();
         selected = matches.Length > 0 ? 0 : -1;
@@ -95,9 +109,15 @@ internal sealed class FileSearchProject : EditorProject
         }
     }
 
-    internal override string Task => open ? $"Найдите и откройте {Target}" : $"Откройте быстрый поиск для {Target}";
-    internal override string Guidance() => open ? $"Введите «{Target[..3]}», выберите {Target} и нажмите Enter" :
-        "Ctrl + P — быстрый поиск файла";
+    internal override string Task => !open ? $"Откройте быстрый поиск для {Target}" :
+        NeedsCorrection ? $"Исправьте запрос, чтобы найти {Target}" :
+        !Narrowed ? $"Введите часть имени {Target} · от двух букв" : $"Найдите и откройте {Target}";
+    internal override string Guidance() => !open ? "Ctrl + P — быстрый поиск файла" :
+        NeedsCorrection ? $"Ctrl + Backspace — очистить запрос. Затем введите «{Target[..3]}»." :
+        Narrowed ? $"Выберите {Target} стрелками и нажмите Enter" :
+        $"Введите «{Target[..3]}», выберите {Target} и нажмите Enter";
+    internal override ProjectArtifact Artifact => Preview("ticket", "КАРТОЧКА",
+        "Соберите данные из двух файлов", $"Первый файл · {pair.Source}.py", $"{pair.Left} · …", $"Второй файл · {pair.Detail}.py");
     internal override string Output => $"{pair.Left} · {pair.Right}";
     internal override string FileName => $"{pair.Source}.py + {pair.Detail}.py";
     internal override string Code => string.Join("\n", Files.Skip(1).Select(file => $"# {file.Name}\n{file.Text}"));
@@ -121,9 +141,15 @@ internal sealed class FileSearchProject : EditorProject
         }
         if (key.Bare && key.Enter)
         {
-            if (selected < 0 || matches[selected] != Target)
-                return Miss("Enter", "Открыть файл", selected < 0 ?
-                    "Ничего не найдено. Сократите запрос." : $"Выбран другой файл. Нужен {Target}.");
+            if (selected < 0)
+                return Miss("Enter", "Открыть файл", "Ничего не найдено. Сократите запрос.",
+                    "Если список пуст, удалите последние буквы и проверьте имя перед нажатием Enter.");
+            if (!Narrowed)
+                return Miss("Enter", "Открыть файл", "Введите хотя бы две буквы из имени файла, чтобы сузить список.",
+                    "Сначала наберите две-три буквы имени, затем выберите файл.");
+            if (matches[selected] != Target)
+                return Miss("Enter", "Открыть файл", $"Выбран другой файл. Нужен {Target}.",
+                    "Перед нажатием Enter сверьте имя в выделенной строке с заданием.");
             string name = Target, value = Value;
             var file = new AssemblyDocument(name, $"{(First ? "title" : "detail")} = '{value}'\n");
             Files = [..Files, file];
@@ -141,9 +167,7 @@ internal sealed class FileSearchProject : EditorProject
             Cycle(key.Key == "Up" ? -1 : 1);
             return default;
         }
-        if (key.Ctrl || key.Alt || key.Key.Length != 1) return default;
-        char c = key.Shift && key.Key == "-" ? '_' : char.ToLowerInvariant(key.Key[0]);
-        if (query.Length < QueryLimit && (char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-')) Filter(query + c);
+        if (query.Length < QueryLimit && key.Printable is char c) Filter(query + c);
         return default;
     }
 }

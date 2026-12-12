@@ -161,10 +161,12 @@ internal static partial class LiveUiSmoke
                 string snapshot = node.Current.HelpText;
                 return SelectionOffset(snapshot, "anchor") == start && SelectionOffset(snapshot, "caret") == end;
             }), "target selected using physical keys", 15000);
+            if (solved == 0) CaptureReferenceFrame("selection-source-selected");
             Chord("RCtrl+C");
             Until(() => SelectionMatches("SelectionDetails", node => node.Current.Name.Contains("Буфер готов")), "clipboard shows copied target");
             CheckSelectionRecent("RCtrl+Tab");
             Until(() => SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("main.py;", StringComparison.Ordinal)), "destination file is active");
+            if (solved == 0) CaptureReferenceFrame("selection-destination");
             Chord("RCtrl+V");
             int expected = solved + 1;
             Until(() => expected == 20 ? Exists("SelectionResult") :
@@ -175,6 +177,9 @@ internal static partial class LiveUiSmoke
             {
                 Until(() => SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Enter")), "completed project offers next project");
                 Check(Visible("SelectionFeedback") && !string.IsNullOrWhiteSpace(Name("SelectionFeedback")), "project console displays its output");
+                string art = Visible("SelectionLiveArtwork") ? "SelectionLiveArtwork" : "SelectionLiveArtworkCompact";
+                Check(Visible(art) && Find(art).Current.HelpText.Contains("step=4"), "the completed project has an illustrated result");
+                if (expected == 4) CaptureReferenceFrame("selection-first-project");
                 Key("Enter");
             }
             else if (expected < 20) Chord("RCtrl+Tab");
@@ -184,11 +189,15 @@ internal static partial class LiveUiSmoke
         Check(Name("SelectionResult").Contains("Проектов  5") && Name("SelectionResult").Contains("Лучшая серия"), "result reports projects and best streak");
         for (int project = 0; project < 5; project++)
             Check(Exists("SelectionProject-" + project) && Name("SelectionProject-" + project).StartsWith("✓", StringComparison.Ordinal), "project output appears in results");
+        var statistics = (ExpandCollapsePattern)Find("SelectionResultDetails").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        Check(statistics.Current.ExpandCollapseState == ExpandCollapseState.Collapsed, "statistics are initially tucked away");
+        statistics.Expand();
+        Until(delegate { return Exists("SelectionResultRow-0"); }, "per-command results expand on request");
         int rows = 0;
         while (Exists("SelectionResultRow-" + rows))
         {
             string row = Name("SelectionResultRow-" + rows);
-            Check(row.Contains("Нажатий:") && row.Contains("Ошибок:") && row.Contains("Точность:"), "shortcut result includes counts and accuracy");
+            Check(row.Contains("Попыток:") && row.Contains("Ошибок:") && row.Contains("Точность:"), "shortcut result includes counts and accuracy");
             rows++;
         }
         Check(rows >= 2, "shortcut statistics are present");
@@ -200,6 +209,8 @@ internal static partial class LiveUiSmoke
             Check(Math.Abs(Find(first).Current.BoundingRectangle.Left - Find(second).Current.BoundingRectangle.Left) <= 2, "result rows share a column alignment: " + col);
         }
         Check(Exists("SelectionRecord") && Name("SelectionRecord").Contains(" с"), "saved record includes elapsed seconds");
+        statistics.Collapse();
+        Until(delegate { return statistics.Current.ExpandCollapseState == ExpandCollapseState.Collapsed; }, "statistics collapse again");
     }
 
     private static void CheckSelectionRecent(string chord)
@@ -247,6 +258,7 @@ internal static partial class LiveUiSmoke
             originalNumLock = ProbeNumLock(); originalCapsLock = SelectionCapsLock();
             SetProbeNumLock(true); SetSelectionProbeCapsLock(false);
             Focus();
+            CaptureReferenceFrame("selection-catalog");
             Find("SelectionStart").SetFocus(); Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask"); }, "selection editor opens from keyboard");
             Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-source.py"), "both Python files have tabs");
@@ -266,6 +278,17 @@ internal static partial class LiveUiSmoke
             Send(new[] { shift.Down(), shift.Down(), shift.Down(), shift.Up() });
             Check(Name("SelectionProgress") == progress, "holding Shift and its repeated keydown does not change progress or errors");
             CaptureReferenceFrame("selection-editor");
+            Send(new[] { ctrl.Down() });
+            try
+            {
+                Key("Tab");
+                Until(delegate { return Visible("SelectionSwitcher"); }, "Ctrl+Tab opens a cancellable switcher");
+                Key("Esc");
+                Until(delegate { return !Visible("SelectionSwitcher") && Visible("SelectionEditor"); }, "Escape closes only the switcher");
+            }
+            finally { Send(new[] { ctrl.Up() }); }
+            Check(Name("SelectionEditor").StartsWith("source.py;", StringComparison.Ordinal) && Name("SelectionProgress") == progress,
+                  "cancelled switching leaves the same file and score");
             Key("Tab"); Key("Enter");
             Until(delegate { return Visible("SelectionResume"); }, "keyboard focus and Enter open pause");
             Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SelectionResume"; }, "resume receives focus");
@@ -363,8 +386,12 @@ internal static partial class LiveUiSmoke
             Check(scrollPattern != null && (!scrollPattern.Current.VerticallyScrollable || scrollPattern.Current.VerticalScrollPercent <= 0.1), "results remain scrolled to the top after focusing repeat");
             Check(Visible("SelectionArtifactTitle") && Visible("SelectionArtifactCode") && Name("SelectionArtifactCode").Length > 0, "last project artifact is immediately visible");
             string finalTitle = Name("SelectionArtifactTitle");
+            Check(Visible("SelectionProjectArtwork") && Find("SelectionProjectArtwork").Current.HelpText.Contains("step=4"),
+                  "completed project artwork appears in the report");
+            string finalPicture = Name("SelectionProjectArtwork");
             Find("SelectionProject-0").SetFocus(); Key("Enter");
             Until(delegate { return Name("SelectionArtifactTitle") != finalTitle && Name("SelectionArtifactCode").Length > 0; }, "Enter selects the first project without repeating the lesson");
+            Check(Name("SelectionProjectArtwork") != finalPicture, "the selected project also changes the illustration");
             for (int project = 1; project < 5; project++)
             {
                 Find("SelectionProject-" + project).SetFocus(); Key("Enter");
@@ -384,11 +411,32 @@ internal static partial class LiveUiSmoke
                 Key("Esc"); Until(delegate { return Visible("SelectionRestart"); }, "pause " + id);
                 Invoke("SelectionRestart");
                 Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "restart " + id);
+                if (id == "diagnostics")
+                {
+                    var initialScore = Name("SelectionProgress");
+                    Key("Tab");
+                    Until(delegate { return Find("SelectionPause").Current.HasKeyboardFocus; }, "Tab focuses pause without an error");
+                    Chord("LShift+Tab");
+                    Until(delegate { return !Find("SelectionPause").Current.HasKeyboardFocus; }, "Shift+Tab returns to the editor");
+                    Check(initialScore == Name("SelectionProgress"), "focus navigation is not a diagnostic attempt");
+                    Key("F8");
+                    Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 1; }, "move to first comma");
+                    Chord("LShift+/");
+                    Check(SelectionSolved(Name("SelectionProgress")) == 1 && Name("SelectionProgress").Contains("Ошибки: 1"),
+                          "question mark in English does not fix a missing comma");
+                    Key(",");
+                    Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 2; }, "comma repairs the marked gap");
+                    CaptureReferenceFrame("selection-diagnostics");
+                }
                 if (id == "quick-open")
                 {
                     Chord("LCtrl+P"); Until(delegate { return Visible("SelectionPickerQuery"); }, "quick file picker opens");
+                    Chord("LShift+1");
+                    Until(delegate { return Name("SelectionPickerQuery").Contains("!"); }, "the picker receives the actual shifted character");
+                    Key("Backspace");
                     Send(Parse("Q").SelectMany(k => new[] { k.Down(), k.Up() }).Concat(Parse("W").SelectMany(k => new[] { k.Down(), k.Up() })).ToArray());
                     Until(delegate { return Name("SelectionPickerQuery").Contains("qw"); }, "fast search input updates the picker");
+                    CaptureReferenceFrame("selection-search");
                     Key("Backspace"); Key("Backspace");
                     Until(delegate { return !Name("SelectionPickerQuery").Contains("q"); }, "search responds to deletions");
                     Key("Esc"); Until(delegate { return !Visible("SelectionPickerQuery") && Visible("SelectionEditor"); }, "Escape closes picker without pausing");
@@ -420,14 +468,22 @@ internal static partial class LiveUiSmoke
                     Check(tabs[i].Current.Name.StartsWith((i + 1).ToString(), StringComparison.Ordinal), "notebook positions are visible");
                 Chord("LAlt+" + (tab + 1));
                 Until(delegate { return Name("SelectionTask").Contains("Выполните") && SelectionSolved(Name("SelectionProgress")) == solved + 1; }, "notebook opened by number and progress advances");
+                if (solved == 0)
+                {
+                    Key("Tab");
+                    Until(delegate { return Find("SelectionPause").Current.HasKeyboardFocus; }, "pause accepts keyboard focus before executing a cell");
+                }
                 Chord("LCtrl+Enter"); int expected = solved + 2;
                 Until(delegate { return expected == 20 ? Exists("SelectionResult") : SelectionSolved(Name("SelectionProgress")) == expected; }, "cell advances progress");
                 if (expected < 20)
                 {
                     Check(Exists("SelectionChart"), "cell execution draws actual samples");
+                    Check(Name("SelectionChart").Contains(expected % 4 == 2 ? "5 точек" : "10 точек"), "chart reflects the executed series");
+                    if (expected <= 4) CaptureReferenceFrame("notebook-step-" + expected);
                     if (expected % 4 == 0)
                     {
                         Check(Visible("SelectionFeedback"), "project output is visible");
+                        if (expected == 4) CaptureReferenceFrame("selection-cell-chart");
                         Key("Enter");
                         Until(delegate { return Name("SelectionTask").StartsWith("Откройте ", StringComparison.Ordinal); }, "next notebook pair is ready");
                     }
@@ -435,12 +491,24 @@ internal static partial class LiveUiSmoke
             }
             Check(Exists("SelectionResult") && Exists("SelectionProject-4"), "five notebook projects complete");
             Check(Exists("SelectionNextLesson"), "completion offers the next lesson");
+            CaptureReferenceFrame("selection-cell-result");
             Find("SelectionNextLesson").SetFocus(); Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionTask").Contains("определени") && SelectionSolved(Name("SelectionProgress")) == 0; }, "keyboard opens next lesson");
             Key("F12"); Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 1 && Name("SelectionTask").Contains("Вернитесь"); }, "F12 follows the definition");
             Key("F1"); Until(delegate { return Name("SelectionHint").Contains("Alt + ←") && !Name("SelectionHint").Contains("Ctrl"); }, "Windows return hint matches selected profile");
             Key("F1");
             Chord("LAlt+Left"); Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 2; }, "Windows Alt+Left returns to the call");
+            Check(Name("SelectionTask").Contains("курсор"), "Back leaves the cursor on the call that opened the definition");
+            Key("F12");
+            Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 2 && Name("SelectionProgress").Contains("Ошибки: 1"); },
+                  "a second lookup requires moving to the second call");
+            Key("Down");
+            Until(delegate { return Name("SelectionTask").Contains("определению"); }, "Down reaches the next function name");
+            Key("F12");
+            Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 3; }, "the second lookup follows the cursor");
+            Chord("LAlt+Left");
+            Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 4; }, "both function results form one label");
+            CaptureReferenceFrame("selection-return");
             Key("Esc"); Until(delegate { return Visible("SelectionRestart"); }, "pause next lesson");
             Invoke("SelectionRestart");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionTask").Contains("определени") && SelectionSolved(Name("SelectionProgress")) == 0; }, "repeat retains next lesson");
@@ -484,6 +552,29 @@ internal static partial class LiveUiSmoke
             Invoke("SelectionStart"); Until(delegate { return Visible("SelectionEditor"); }, "open wide editor");
             CheckSelectionOverview(true);
             CaptureReferenceFrame("selection-wide-overview");
+            // On a small monitor the application fits the chosen scale to 960x620 DIP.
+            // Test the user choices against the fitted, real client, including access
+            // to both documents and the first keyboard operation.
+            foreach (int percent in new[] { 100, 125 })
+            {
+                Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "home before checking scale");
+                Invoke("ReferenceNav-settings");
+                Until(delegate { return Exists("StudioInterfaceScale"); }, "scale setting reachable for " + percent);
+                Find("StudioInterfaceScale").SetFocus(); Key("End");
+                for (int step = percent; step < 125; step += 5) Key("Up");
+                var choice = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+                Check(choice.Current.GetSelection().Any(item => item.Current.Name == percent + "%"), "requested editor scale " + percent);
+                Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "scaled home");
+                Invoke("Dashboard-live"); Until(delegate { return Visible("HomeClass-code"); }, "scaled Live");
+                Invoke("HomeClass-code"); Until(delegate { return Visible("SelectionStart"); }, "scaled lesson catalog");
+                Invoke("SelectionStart");
+                Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask") && Visible("SelectionTab-main.py") && Visible("SelectionTab-source.py"); },
+                      "editor and both tabs at " + percent);
+                CheckEditorOrigin("scaled " + percent);
+                Chord("LCtrl+L");
+                Until(delegate { return Name("SelectionTask").Contains("Скопируйте"); }, "text can be selected at " + percent);
+                CaptureReferenceFrame("selection-editor-" + percent);
+            }
             Console.WriteLine("PASS native WPF selection: legacy assembly and new lessons, including 20 notebook steps");
             result = 0;
         }

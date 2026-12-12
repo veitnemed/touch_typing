@@ -1810,6 +1810,12 @@ internal static partial class LiveUiSmoke
         if (hasUpdatedCatalogs) Invoke("TypingCatalog-EN");
         RevealTypingCatalogItem("TypingExam-exam:en-letters");
         if (hasShortWordExams) Check(Name("TypingExam-exam:en-letters").StartsWith("Короткие слова."), "first English exam is titled Short words");
+        if (hasShortWordExams)
+        {
+            string firstExam = Name("TypingExam-exam:en-letters");
+            Check(firstExam.Contains("75 зн/мин") && firstExam.Contains("7 ошибок"), "accessible exam rules survive the compact card");
+            CaptureReferenceFrame("ordinary-wpf-exam-events");
+        }
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
         IntPtr previous = GetKeyboardLayout(thread);

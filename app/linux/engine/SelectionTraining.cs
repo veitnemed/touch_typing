@@ -16,7 +16,7 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
     }
 
     private sealed record ProjectResult(string Title, string Output, int Errors, double Seconds,
-                                        string FileName, string Code, int[] Chart);
+                                        string FileName, string Code, int[] Chart, ProjectArtifact Artifact);
     private readonly Dictionary<string, Score> scores = new();
     private readonly List<ProjectResult> projects = new();
     private readonly Dictionary<string, int> practiceTips = new();
@@ -65,25 +65,25 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
     private bool ShowHint => manualHint ?? (taskErrors >= 2 || Project.Attempts >= 2);
     private bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
 
-    internal void Key(string key, bool pressed, bool repeat, long now)
+    internal void Key(string key, bool pressed, bool repeat, long now, string character = null)
     {
         if (paused || Finished || string.IsNullOrEmpty(key)) return;
-        if (key == "NumLock")
+        if (key is "NumLock" or "CapsLock" or "ScrollLock")
         {
-            if (pressed) keypadNotice = false;
+            if (pressed && key == "NumLock") keypadNotice = false;
             return;
         }
         if (!pressed)
         {
             if (held.Remove(key) && key is "LCtrl" or "RCtrl" && !Ctrl)
-                Track(Project.ReleaseControl(), now);
+                Track(Project.Active, Project.ReleaseControl(), now);
             return;
         }
         if (repeat && !held.Contains(key)) return;
         bool fresh = held.Add(key);
         if (KeyChord.IsModifier(key) || held.Contains("LSuper") || held.Contains("RSuper")) return;
         var stroke = new EditorKey(key, Ctrl, held.Contains("LShift") || held.Contains("RShift"),
-            held.Contains("LAlt") || held.Contains("RAlt"));
+            held.Contains("LAlt") || held.Contains("RAlt"), character);
         // A held arrow can extend a selection. Never replay a command, submit
         // a result twice, or let a held key leak across a focus boundary.
         if (!fresh && (!Project.AllowRepeat || stroke.Alt ||
@@ -92,6 +92,8 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
         {
             if (stroke.Bare && stroke.Enter)
             {
+                // An arrow held on the results screen must not start the next exercise.
+                held.Clear();
                 index++;
                 startedProject = false;
             }
@@ -105,8 +107,7 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
             return;
         }
         int before = Project.Solved;
-        var action = Project.Press(stroke);
-        Track(action, now);
+        Track(Project.Active, Project.Press(stroke), now);
         if (before == Project.Solved) return;
         if (taskErrors == 0) bestStreak = Math.Max(bestStreak, ++streak);
         taskErrors = 0;
@@ -115,14 +116,17 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
         {
             Freeze(now);
             projects.Add(new(Project.Title, Project.Output, projectErrors, (elapsed - projectStart) / 1000d,
-                Project.FileName, Project.Code, Project.Chart));
+                Project.FileName, Project.Code, Project.Chart, Project.Artifact));
             projectStart = elapsed;
             projectErrors = 0;
         }
     }
 
-    private void Track(EditorAction action, long now)
+    private void Track(int previousFile, EditorAction action, long now)
     {
+        // A held arrow belongs to its original editor. Repeats must not
+        // collapse a selection or move the caret in the newly active file.
+        if (previousFile != Project.Active) held.RemoveWhere(EditorKey.IsMotion);
         if (action.Shortcut == null) return;
         if (action.Failed)
         {
@@ -208,7 +212,7 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
         Project.Clipboard, Project.ClipboardReady, Project.Feedback, stageComplete = Project.Complete,
         output = Project.Complete ? Project.Output : "", streak, bestStreak, nextLesson,
         completedProjects = projects.Count, completedProject = Project.Complete && !Finished ? projects[^1] : null,
-        Project.Objective, Project.Milestone, Project.Chart, Project.Picker, Project.Switcher,
+        Project.Objective, Project.Milestone, Project.Chart, Project.Artifact, Project.Picker, Project.Switcher,
         hint = Hint(), taskErrors, errors, solved = Solved, total = EditorProject.Total,
         seconds = Time(now) / 1000d, paused, Finished, waitingForInput = !startedProject, Project.Wrong,
         report = Finished ? Report() : null

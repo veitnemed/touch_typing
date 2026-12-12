@@ -82,6 +82,23 @@ class EditorWindow(DesktopWindow):
         yield from self.chord("NumLock")
         assert view.state["solved"] == before["solved"] and not view.state["hint"]
 
+    @staticmethod
+    def check_assembly_buffers(view):
+        # The display replaces the engine's textured blanks with a quieter
+        # five-character slot without shifting selections or publishing text.
+        active = view.state["active"]
+        for index, buffer in ((active, view.buffer), (1 - active, view.preview_buffer)):
+            file = view.state["files"][index]
+            actual = buffer.get_text(*buffer.get_bounds(), True)
+            assert actual == file["text"].replace("░░░░░", "[···]")
+            assert buffer.get_char_count() == len(file["text"])
+            assert not buffer.get_has_selection()
+            if index == 1 and not view.state["stageComplete"]:
+                left, right = file["focusStart"], file["focusEnd"]
+                assert actual[left:right] == "[···]"
+                if index == active and (file["anchor"], file["caret"]) == (left, right):
+                    assert buffer.get_iter_at_offset(left).has_tag(buffer.get_tag_table().lookup("exercise-selection"))
+
     def check_compact_editor(self):
         # The outer viewport also contains line numbers. Scrolling only the
         # inner TextView used to hide a target on line 9 in short windows.
@@ -150,7 +167,21 @@ class EditorWindow(DesktopWindow):
             view = self.selection
             assert view.state["waitingForInput"] and not view.state["hint"] and not view.state["errors"]
             yield from self.proof("editor", scale)
+            self.check_assembly_buffers(view)
+            tags = view.buffer.get_tag_table()
+            target, selection = tags.lookup("exercise-focus"), tags.lookup("exercise-selection")
+            assert target.get_property("underline-set") and not selection.get_property("underline-set")
+            assert target.get_priority() < selection.get_priority()
             self.inside(view.workspace)
+            # Escape cancels the topmost key switcher. Releasing Ctrl
+            # afterwards must neither switch files nor start the timer.
+            yield from self.physical("LCtrl", True)
+            yield from self.chord("Tab")
+            assert view.state["switcher"]
+            yield from self.chord("Esc")
+            yield from self.physical("LCtrl", False)
+            assert not view.state["paused"] and not view.state["switcher"]
+            assert view.state["active"] == 0 and view.state["waitingForInput"]
             # A real held Escape must not immediately pop the new pause screen.
             initial = self.received.get((codes["Esc"], True), 0)
             yield from self.physical("Esc", True)
@@ -213,6 +244,12 @@ class EditorWindow(DesktopWindow):
                 if view.state["active"]:
                     yield from self.chord("RCtrl+Tab")
                 before = view.state
+                card = before["artifact"]
+                assert card["step"] == solved % 4 and card["title"] == before["scriptTitle"]
+                if self.window.get_width() > 1500:
+                    assert view.terminal.get_visible() and view.artifact_art.get_mapped()
+                    assert view.terminal_output.get_label() == card["detail"]
+                    assert view.artifact_art.step == card["step"] and view.artifact_art.kind == card["kind"]
                 file = before["files"][0]
                 offset = file["focusStart"]
                 assert view.buffer.get_iter_at_offset(offset).has_tag(
@@ -227,11 +264,15 @@ class EditorWindow(DesktopWindow):
                     yield from self.proof("line", scale)
                 yield from self.chord("LCtrl+Tab")
                 assert view.state["active"] == 1
+                self.check_assembly_buffers(view)
                 if solved == 2:
                     yield from self.proof("destination", scale)
                 yield from self.chord("RCtrl+V")
                 assert view.state["errors"] == 2 and view.state["solved"] == solved + 1
                 assert view.state["files"][0]["text"] == file["text"]
+                if solved < 3:
+                    yield from self.proof("project1-stage" + str(solved + 1), scale)
+                assert view.state["artifact"]["step"] == solved % 4 + 1
             assert view.state["finished"]
             report = view.state["report"]
             assert report["saved"] and report["bestStreak"] == 19

@@ -28,7 +28,8 @@ GTK_SUITES = (
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
     "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
     "test_exams_native", "test_desktop_289_x11", "test_exam_recovery_x11",
-    "test_typing_save_retry_x11", "test_selection_live_x11", "test_workshop_x11", "test_dashboard_x11",
+    "test_typing_save_retry_x11", "test_selection_live_x11", "test_workshop_x11", "test_workshop_layout_x11",
+    "test_dashboard_x11", "test_exam_events_x11",
     "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
     "test_arcade_catalog_native", "test_typing_visuals_x11", "test_workout_effects_x11",
 )
@@ -123,7 +124,7 @@ def check_ui(bundle, output, windows_group="all"):
             if archived:
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
             large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11",
-                     "test_workshop_x11", "test_dashboard_x11", "test_workout_effects_x11", "test_true_type_x11")
+                     "test_workshop_x11", "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,

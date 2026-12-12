@@ -22,13 +22,16 @@ internal sealed class DiagnosticProject : EditorProject
     ];
 
     private readonly int[] gaps;
-    private readonly string output;
+    private readonly string output, firstLine, firstItem, secondItem;
     private bool Searching => Solved % 2 == 0;
     internal DiagnosticProject(Order item, Random random)
         : base(item.Title, "Исправьте две ошибки в заказе и проверьте итог")
     {
         int first = random.Next(1, 10), second = random.Next(1, 10);
-        output = $"{item.First} × {first} · {item.Second} × {second}";
+        firstItem = item.First;
+        secondItem = item.Second;
+        firstLine = $"{item.First} × {first}";
+        output = $"{firstLine} · {item.Second} × {second}";
         string prefix = "def line(name, count):\n    return f'{name} × {count}'\n\n";
         string beforeFirst = prefix + $"first = line('{item.First}'";
         string beforeSecond = beforeFirst + $" {first})\nsecond = line('{item.Second}'";
@@ -41,7 +44,10 @@ internal sealed class DiagnosticProject : EditorProject
     internal override string Task => Searching ? "Перейдите к следующей ошибке в файле" :
         "Вставьте запятую между названием и количеством";
     internal override string Guidance() => Searching ? "F8 — перейти к следующей проблеме" :
-        "Запятая после кавычки — клавиша справа от M на английской раскладке";
+        "Запятая после кавычки. EN — справа от M, RU — Shift + клавиша с точкой.";
+    internal override ProjectArtifact Artifact => Preview("receipt", "ЗАКАЗ",
+        "Две позиции для проверки", $"{firstItem} · уточните количество", firstLine,
+        $"{secondItem} · уточните количество");
     internal override string Output => output;
 
     internal override EditorAction Press(EditorKey key)
@@ -55,7 +61,7 @@ internal sealed class DiagnosticProject : EditorProject
             Current.Mark(point, point + 1);
             return Credit("F8", "К ошибке", $"Строка {Solved / 2 + 4} · пропущена запятая");
         }
-        if (!(key.Bare && key.Key == "," || !key.Ctrl && !key.Alt && key.Shift && key.Key == "/"))
+        if (key.Printable != ',')
             return Miss(",", "Вставить запятую", "Курсор уже у ошибки. Нужно разделить два аргумента.");
         Current.Mark(Current.Caret, Current.Caret);
         Current.Insert(",");

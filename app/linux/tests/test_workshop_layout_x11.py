@@ -1,0 +1,89 @@
+"""Run a whole notebook lesson in a compact client with the real GTK layout."""
+import subprocess
+
+from test_editor_workshop import gestures
+from test_selection_live_x11 import EditorWindow
+
+
+class CompactWorkshop(EditorWindow):
+    def __init__(self):
+        super().__init__()
+        self.window_size = (960, 600)
+
+    @staticmethod
+    def top(view):
+        ok, bounds = view.workspace.compute_bounds(view)
+        assert ok
+        return bounds.get_y()
+
+    def check_layout(self, view, expected_y):
+        for _ in range(5):
+            yield
+        self.inside(view.workspace)
+        assert abs(self.top(view) - expected_y) <= 1, (expected_y, self.top(view), view.state["task"])
+        assert view.script_title.get_mapped() and view.script_title.get_label() == view.state["scriptTitle"]
+        assert not view.task.get_layout().is_ellipsized()
+        tabs = list(view.tabs)
+        assert len(tabs) == 4 and len(view.state["files"]) == 4
+        for index, tab in enumerate(tabs):
+            self.inside(tab)
+            assert tab.get_mapped() and not tab.get_layout().is_ellipsized(), tab.get_label()
+            assert view.state["files"][index]["name"] in tab.get_label()
+            assert tab.has_css_class("active") == (index == view.state["active"])
+
+    def exercise(self):
+        self.focus_window()
+        for scale in (100, 125):
+            self.ui_scale.set_percent(scale)
+            self.navigate("selection-live", selection_id="run-cells")
+            view = self.selection
+            yield from self.until(lambda: view.get_mapped() and view.workspace.get_height() > 0)
+            for _ in range(10):
+                yield
+            initial = self.top(view)
+            yield from self.check_layout(view, initial)
+            assert view.indicators.get_mapped() and view.indicators.get_label().count("F1") == 1
+            assert not view.hint.get_visible()
+            yield from self.proof("compact-start", scale)
+            target = int(next(gestures(view.state, "ubuntu"))[-1]) - 1
+            other = next(i for i in range(4) if i not in (target, view.state["active"]))
+            yield from self.chord(f"LAlt+{other+1}")
+            assert view.state["wrong"] and view.state["active"] == other and not view.state["chart"]
+            yield from self.check_layout(view, initial)
+            assert view.feedback.get_mapped()
+            yield from self.proof("compact-error", scale)
+            yield from self.chord("F1")
+            assert view.hint.get_mapped()
+            yield from self.check_layout(view, initial)
+            yield from self.chord("F1")
+            for solved in range(20):
+                if view.state["stageComplete"]:
+                    assert "Enter" in view.feedback.get_label() and not view.indicators.get_visible()
+                    assert not view.meta.get_visible() or "Постройте" not in view.meta.get_label()
+                    yield from self.chord("Enter")
+                for combo in gestures(view.state, "ubuntu"):
+                    yield from self.chord(combo)
+                assert view.state["solved"] == solved + 1
+                if solved + 1 < 20:
+                    yield from self.check_layout(view, initial)
+                if solved == 3:
+                    yield from self.proof("compact-complete", scale)
+            assert view.state["finished"] and view.state["report"]["errors"] == 1
+            yield from self.proof("compact-result", scale)
+            assert len(view.report_project_buttons) == 5
+            for index, choice in enumerate(view.report_project_buttons):
+                heading = choice.get_child().get_first_child()
+                assert heading.get_label() == f"Проект {index+1}"
+                assert not heading.get_layout().is_ellipsized()
+                assert choice.get_tooltip_text() == view.state["report"]["projects"][index]["title"]
+                yield from self.activate(choice)
+                assert choice.has_css_class("active")
+                assert sum(button.has_css_class("active") for button in view.report_project_buttons) == 1
+        print("PASS compact workshop, keyboard, stable placement, all tabs and projects at 100/125%.")
+
+
+if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+    app = CompactWorkshop()
+    result = app.run([])
+    raise SystemExit(1 if app.smoke_failure else result)

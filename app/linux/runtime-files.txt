@@ -10,12 +10,14 @@
 644 paint.py
 644 lab_view.py
 644 selection_live.py
+644 exam_art.py
 644 lab_page.py
 644 practice_widgets.py
 644 lab_notebook.py
 644 lab_explorer.py
 644 lab_editor_lists.py
 644 style.css
+644 workshop.css
 644 icon.png
 644 hands.png
 644 README.md

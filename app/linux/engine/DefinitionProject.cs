@@ -2,8 +2,8 @@ using System;
 
 namespace TouchTypingStudio;
 
-// Follow the two lookups behind a label. On return the evidence is filled
-// in and the next call is selected. An ordinary file switch is not "Back".
+// Each lookup preserves the call-site caret. Back only returns to the caller.
+// The next symbol is a target, never an implicit cursor movement.
 internal sealed class DefinitionProject : EditorProject
 {
     internal sealed record Label(string Title, string Module, string First, string Left, string Second, string Right);
@@ -35,30 +35,44 @@ internal sealed class DefinitionProject : EditorProject
         this.windows = windows;
         Files = [
             new("card.py", $"from {item.Module} import {item.First}, {item.Second}\n\n" +
-                $"title = {item.First}()\ndetail = {item.Second}()\nprint(title, detail, sep=' · ')\n"),
+                $"title = {item.First}()\nextra = {item.Second}()\nprint(title, extra, sep=' · ')\n"),
             new($"{item.Module}.py", $"def {item.First}():\n    return '{item.Left}'\n\n\ndef {item.Second}():\n    return '{item.Right}'\n")
         ];
         LocateCall();
     }
 
-    private void LocateCall()
+    private void LocateCall(bool place = true)
     {
         int start = Current.Text.IndexOf(Symbol + "()", StringComparison.Ordinal);
-        Current.Place(start);
+        if (place) Current.Place(start);
         Current.Mark(start, start + Symbol.Length);
     }
 
+    internal override bool AllowRepeat => true;
+    private bool OnTarget => Current.Caret >= Current.FocusStart && Current.Caret <= Current.FocusEnd;
     internal override string Task => Returning ? $"Вернитесь к вызову {Symbol}() в card.py" :
-        $"Перейдите к определению {Symbol}()";
-    internal override string Guidance() => Returning ? BackShortcut + " — назад к месту вызова" :
-        "F12 — перейти к определению функции";
+        OnTarget ? $"Перейдите к определению {Symbol}()" : $"Поставьте курсор на вызов {Symbol}() в card.py";
+    internal override string Guidance()
+    {
+        if (Returning) return BackShortcut + " — назад к месту вызова";
+        if (OnTarget) return "F12 — перейти к определению функции";
+        int first = Current.Text.IndexOf(label.First + "()", StringComparison.Ordinal);
+        return Solved == 2 && Current.Caret >= first && Current.Caret <= first + Math.Min(label.First.Length, label.Second.Length)
+            ? $"↓ — к вызову {Symbol}() на следующей строке"
+            : $"Стрелками переместите курсор на подсвеченное имя {Symbol} в строке {(Solved == 0 ? 3 : 4)}.";
+    }
+    internal override ProjectArtifact Artifact => Preview("label", "ПОДПИСЬ",
+        "Найдите два значения", $"Найдено · {label.Left}", $"{label.Left} · …", $"Найдено · {label.Right}");
     internal override string Output => $"{label.Left} · {label.Right}";
     internal override string FileName => $"{Files[1].Name} + {Files[0].Name}";
     internal override string Code => $"# {Files[1].Name}\n{Files[1].Text}\n# {Files[0].Name}\n{Files[0].Text}";
     internal override EditorAction Press(EditorKey key)
     {
+        if (key.Motion && !key.Alt) return Move(key);
         if (!Returning)
         {
+            if (!OnTarget)
+                return Miss("F12", "К определению", $"Сначала поставьте курсор на {Symbol}() в подсвеченной строке.");
             if (!(key.Bare && key.Key == "F12"))
                 return Miss("F12", "К определению", $"Откройте реализацию {Symbol}() прямо из строки вызова.");
             Active = 1;
@@ -71,7 +85,7 @@ internal sealed class DefinitionProject : EditorProject
             return Miss(BackShortcut, "К вызову", "Вернитесь по истории переходов в редакторе.");
         Active = 0;
         var action = Credit(BackShortcut, "К вызову", Solved == 1 ? $"Подпись · {label.Left} · …" : Output);
-        if (!Complete) LocateCall();
+        if (!Complete) LocateCall(place: false);
         return action;
     }
 }

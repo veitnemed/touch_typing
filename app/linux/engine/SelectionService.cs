@@ -54,7 +54,9 @@ internal sealed partial class PracticeService
         switch (command)
         {
             case "selection-key":
-                selection.Key(Text(message, "key"), Flag(message, "pressed"), Flag(message, "repeat"), now);
+                selection.Key(Text(message, "key"), Flag(message, "pressed"), Flag(message, "repeat"), now,
+                    message.TryGetProperty("character", out var character) ?
+                        (character.ValueKind == JsonValueKind.String ? character.GetString() : "") : null);
                 if (selection.Finished && !selection.Saved && selection.SaveError == null)
                     selection.Save(store, ref profile);
                 break;

@@ -28,6 +28,8 @@
 ### Где искать код
 
 - Обычные уроки **Live → VS Code** описаны в `app/linux/engine/EditorLessons.cs`. Каждый проект реализует `EditorProject`, а `SelectionTraining` отвечает за счёт, время, очередь проектов и рекорды. Интерфейсы находятся в `app/linux/selection_live.py` и `app/LiveSelectionTraining.cs`. Обновляя шаг, проверяйте состояние до и после нажатия, переключение фокуса, результат проекта и повторный вход. Данные для примеров должны быть учебными и автономными.
+- Макет результата формирует движок. `ProjectArtifact` хранит этап, подпись, вид и детали макета. Для урока «Вкладки и ячейки» используются сами измерения. В GTK отрисовка находится в `selection_live.py` и `workshop.css`, в WPF в `LiveProjectArtwork.cs` и `LiveSelectionTraining.cs`. Не запускайте учебный Python-код внутри приложения.
+- Прохождение всех этапов проверяют `test_editor_workshop.py` и `test_selection_live.py`. Для GTK с настоящими нажатиями используйте `test_workshop_x11.py`, `test_workshop_layout_x11.py`, `test_selection_live_x11.py` и `test_exam_events_x11.py`. В Windows группа `editor` проверяет доступность элементов через UI Automation. Для сравнения экранов используйте отдельный профиль. Проверьте масштабы 100% и 125%. В окне 960×600 должны быть доступны все пять работ, на узком экране результат располагается под редактором.
 - Главный экран называется `dashboard` в GTK и `DashboardPage` в WPF. Прежний идентификатор `home` сохранён для каталога Live. Навигацию проверяют `test_dashboard_x11.py` и `SelectionTrainingSmoke.cs`.
 
 - Правила ввода, прогресса и каталога печати находятся в общем движке `app/linux/engine`. GTK и WPF передают ввод через контроллеры `typing_session.py` и `TypingSessionController.cs`.

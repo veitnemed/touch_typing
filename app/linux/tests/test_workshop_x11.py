@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from test_desktop_289_x11 import DesktopWindow
 from test_editor_workshop import LESSONS, gestures
+from selection_live import ArtifactArt
 from test_preview2_native import QA
 from test_typing_mixed_native import out
 from gi.repository import GdkPixbuf, Gtk
@@ -34,12 +35,28 @@ class Workshop(DesktopWindow):
         assert start["solved"] == 0 and not start["errors"] and not start["hint"]
         self.inside(view.progress_row)
         yield from self.proof(lesson)
+        if lesson == "diagnostics":
+            yield from self.chord("Tab")
+            assert view.pause_button.has_focus()
+            yield from self.chord("LShift+Tab")
+            assert view.editor.has_focus() and not view.state["paused"]
+            assert view.state["errors"] == 0 and view.state["waitingForInput"]
+            yield from self.chord("LShift+Tab")
+            yield from self.chord("Space" if self.scale == 125 else "Enter")
+            yield from self.until(lambda: view.state["paused"])
+            yield from self.chord("Enter")
+            yield from self.until(lambda: not view.state["paused"])
+            assert view.state["errors"] == 0 and view.state["waitingForInput"]
         if lesson == "quick-open":
             for _ in range(2):
                 yield from self.chord("LCtrl+P")
                 assert view.picker.get_mapped() and view.state["solved"] == 1
+                yield from self.chord("LShift+1")
+                assert view.state["picker"]["query"] == "!", view.state["picker"]
+                yield from self.chord("Backspace")
                 yield from self.chord("X")
                 yield from self.chord("X")
+                assert view.state["picker"]["query"] == ("чч" if desktop == "windows" else "xx")
                 assert view.state["picker"]["selected"] == -1
                 yield from self.chord("Esc")
                 assert not view.state["picker"] and not view.state["paused"]
@@ -63,9 +80,25 @@ class Workshop(DesktopWindow):
                 yield from self.chord("Enter")
             assert not view.state["hint"] and view.state["solved"] == step
             for key in gestures(view.state, desktop):
+                if key == "," and desktop == "windows":
+                    key = "LShift+/"  # the 125% walkthrough uses the real Russian XKB layout
+                if lesson == "run-cells" and step == 1 and key == "RCtrl+Enter":
+                    yield from self.chord("Tab")
+                    assert view.pause_button.has_focus()
                 yield from self.chord(key)
             assert view.state["solved"] == step + 1, (lesson, step, view.state["task"], view.state["feedback"])
             assert sum(s.has_css_class("done") for s in view.segments) == step + 1
+            if lesson != "run-cells" and not view.state["finished"]:
+                card = view.state["artifact"]
+                if view.terminal.get_visible():
+                    assert view.terminal_output.get_label() == card["detail"]
+                    assert (view.artifact_art.step, view.artifact_art.kind) == (card["step"], card["kind"])
+                if lesson == "definitions" and step == 1:
+                    caller = view.state["files"][0]
+                    assert caller["caret"] == start["files"][0]["caret"]
+                    assert caller["caret"] < caller["focusStart"] and "курсор" in view.state["task"]
+                if step == 1:
+                    yield from self.proof(lesson + "-halfway")
             if lesson == "run-cells" and step == 1:
                 assert view.chart.get_mapped() and len(view.state["chart"]) == 5
                 yield from self.proof("first-samples")
@@ -79,6 +112,13 @@ class Workshop(DesktopWindow):
             yield from self.activate(button)
             yield from self.until(lambda: button.has_css_class("active"))
             assert view.report_preview.get_last_child().get_label() == report["projects"][i]["code"]
+            artwork = [item for item in children(view.report_preview) if isinstance(item, ArtifactArt)]
+            if lesson == "run-cells":
+                assert not artwork
+            else:
+                job = report["projects"][i]
+                assert len(artwork) == 1 and artwork[0].kind == job["artifact"]["kind"] and artwork[0].step == 4
+                assert job["output"] in {c.get_label() for c in children(view.report_preview) if isinstance(c, Gtk.Label)}
             assert sum(b.has_css_class("active") for b in view.report_project_buttons) == 1
             assert view.state["session"] == start["session"]
         stats = next(c for c in view.panel if isinstance(c, Gtk.Expander))

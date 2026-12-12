@@ -162,7 +162,7 @@ class SelectionTests(EditorCase):
     def test_all_projects_complete_with_only_visible_highlights(self):
         titles = [set() for _ in range(5)]
         previous = [None] * 5
-        sources = set()
+        sources, kinds = set(), set()
         for round_number in range(6):
             state = self.engine.call("selection-start", verifyClock=True)
             self.assertEqual(["source.py", "main.py"], [f["name"] for f in state["files"]])
@@ -180,6 +180,13 @@ class SelectionTests(EditorCase):
                 expected = state["files"][1]["text"]
                 self.assertEqual(expected.count("░░░░░"), 4)
                 targets = set()
+                preview = state["artifact"]
+                self.assertTrue(state["task"].startswith("Выделите"))
+                purpose = state["objective"]
+                kinds.add(preview["kind"])
+                self.assertEqual((title, 0), (preview["title"], preview["step"]))
+                self.assertTrue(preview["caption"])
+                details = {preview["detail"]}
                 for part in range(4):
                     self.assertEqual((stage + 1, part + 1), (state["scriptNumber"], state["part"]))
                     self.assertFalse(state["hint"])
@@ -193,6 +200,13 @@ class SelectionTests(EditorCase):
                     targets.add(fragment)
                     expected = expected.replace("░░░░░", fragment, 1)
                     state = self.solve_piece(state)
+                    card = state["artifact"]
+                    self.assertEqual(card["step"], part + 1)
+                    self.assertEqual(card["title"], title)
+                    self.assertEqual(card["kind"], preview["kind"])
+                    self.assertNotIn(card["detail"], details)
+                    self.assertTrue(0 < len(card["detail"]) <= 48)
+                    details.add(card["detail"])
                     self.assertEqual(state["solved"], stage * 4 + part + 1)
                     self.assertEqual(state["solved"], state["streak"])
                     self.assertEqual(state["files"][1]["text"], expected)
@@ -200,6 +214,8 @@ class SelectionTests(EditorCase):
                     self.assertEqual(state["active"], 1)
                     self.assertFalse(state["clipboardReady"])
                 ast.parse(expected)
+                self.assertEqual(state["output"], state["artifact"]["detail"])
+                self.assertNotIn(state["output"], purpose)
                 self.assertTrue(state["stageComplete"] and state["output"])
                 self.assertNotIn("░", expected)
                 self.assertTrue(all(f["focusStart"] == f["focusEnd"] == -1 for f in state["files"]))
@@ -224,6 +240,10 @@ class SelectionTests(EditorCase):
             self.assertAlmostEqual(sum(p["seconds"] for p in report["projects"]), report["seconds"])
             self.assertEqual([p["title"] for p in report["projects"]], previous)
             self.assertTrue(report["saved"])
+            for job in report["projects"]:
+                self.assertEqual((job["title"], job["output"], 4),
+                                 (job["artifact"]["title"], job["artifact"]["detail"], job["artifact"]["step"]))
+        self.assertEqual(kinds, {"ticket", "signal", "label", "receipt", "compass", "poster", "score"})
         self.assertGreaterEqual(len(sources), 25)
         self.assertFalse(any(m["available"] for m in self.engine.call("lab-catalog")["missions"]))
 
@@ -263,6 +283,40 @@ class SelectionTests(EditorCase):
         self.assertFalse(self.tap("RCtrl", "C")["clipboardReady"])
         self.tap("LCtrl", "Tab")
         return self.tap("LCtrl", "V")
+
+    def test_paste_requires_the_whole_marked_slot_and_recovers_caret(self):
+        for movement in (("Left",), ("LShift", "Left"), ("Right",), ("RShift", "Right")):
+            with self.subTest(movement=movement):
+                start = self.start()
+                self.tap("LCtrl", "L")
+                self.assertTrue(self.tap("LCtrl", "C")["clipboardReady"])
+                self.tap("LCtrl", "Tab")
+                self.tap(*movement)
+                blocked = self.tap("RCtrl", "V")
+                self.assertEqual(0, blocked["solved"])
+                self.assertTrue(blocked["clipboardReady"] and blocked["feedback"])
+                self.assertEqual(start["files"][1], blocked["files"][1])
+                self.assertEqual(start["artifact"], blocked["artifact"])
+                self.assertEqual(1, self.tap("RCtrl", "V")["solved"])
+
+    def test_noop_navigation_and_self_corrected_copy_do_not_add_successful_actions(self):
+        self.start()
+        self.tap("LCtrl", "Home")
+        for _ in range(3):
+            self.tap("LCtrl", "Home")
+        self.tap("LShift", "Right")
+        incomplete = self.tap("LCtrl", "C")
+        self.assertFalse(incomplete["clipboardReady"])
+        self.assertTrue(incomplete["feedback"])
+        self.assertEqual(0, incomplete["errors"])
+        report = self.complete(incomplete)
+        rows = {row["label"]: row for row in report["byShortcut"]}
+        self.assertEqual(20, rows["Ctrl + C"]["tasks"])
+        self.assertEqual(0, report["errors"])
+        self.assertEqual(100, report["accuracy"])
+        baseline = self.complete(self.start())
+        reference = {row["label"]: row["tasks"] for row in baseline["byShortcut"]}
+        self.assertEqual(reference.get("Ctrl + Home", 0) + 1, rows["Ctrl + Home"]["tasks"])
 
     def test_protected_slot_feedback_streak_and_accuracy(self):
         state = self.start()
@@ -358,6 +412,30 @@ class SelectionTests(EditorCase):
             self.engine.call("selection-state")
         self.assertFalse(self.path.exists())
         self.assertNotEqual(state["session"], self.start()["session"])
+
+    def test_escape_cancels_the_switcher_until_control_is_released(self):
+        for ctrl in ("LCtrl", "RCtrl"):
+            with self.subTest(ctrl=ctrl):
+                start = self.start()
+                self.key(ctrl)
+                self.assertEqual(self.tap("Tab")["switcher"]["selected"], 1)
+                closed = self.key("Esc")
+                self.assertIsNone(closed["switcher"])
+                self.assertEqual(closed, self.key("Esc", repeat=True))
+                self.key("Esc", False)
+                self.assertEqual(start, self.key(ctrl, False))
+                self.assertEqual(1, self.tap(ctrl, "Tab")["active"])
+
+    def test_held_motion_cannot_steal_the_slot_after_changing_files(self):
+        for switch in ("Tab", "PageUp", "PageDown"):
+            with self.subTest(switch=switch):
+                self.start()
+                self.key("Right")
+                destination = self.tap("LCtrl", switch)
+                self.assertEqual(destination["active"], 1)
+                self.assertEqual(destination, self.key("Right", repeat=True))
+                self.assertEqual(destination, self.key("Right", False))
+                self.assertNotEqual(destination["files"], self.tap("Right")["files"])
 
     def test_held_arrows_clamp_and_maintain_selection(self):
         self.start()

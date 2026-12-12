@@ -34,10 +34,11 @@ internal sealed class CommentProject : EditorProject
         {
             int start = Math.Min(Current.Caret, Current.Anchor);
             int end = Math.Max(Current.Caret, Current.Anchor);
-            if (start == end || start < Current.FocusStart || end > Current.FocusEnd + 1) return false;
-            int first = Current.Text.IndexOf('\n', Current.FocusStart);
-            int last = Current.Text.LastIndexOf('\n', Current.FocusEnd - 1) + 1;
-            return start < first && end > last;
+            // Ctrl+L and Shift+Down include the newline. Shift+End stops just before it.
+            // Touching part of the target would toggle the comment in a real editor,
+            // but this exercise also requires selecting the indicated lines in full.
+            return start == Current.FocusStart &&
+                   (end == Current.FocusEnd || end == Current.FocusEnd + 1 && Current.Text[Current.FocusEnd] == '\n');
         }
     }
 
@@ -68,13 +69,22 @@ internal sealed class CommentProject : EditorProject
     }
 
     internal override bool AllowRepeat => true;
+    internal override ProjectArtifact Artifact => Preview("poster", "ОБЪЯВЛЕНИЕ",
+        $"{revision.Label} · {revision.Draft}", "Черновик выделен", "Черновик снят с публикации", "Чистовой вариант выбран");
     internal override string Output => $"{revision.Label}: {revision.Final}";
     internal override string Task => Ready ? $"{Operation} выделение" :
         $"Выделите {(Lines == 1 ? "строку" : $"{Lines} строки")} в блоке «{(Publishing ? "Для публикации" : "Черновик")}»";
-    internal override string Guidance() => Ready ?
-        $"Ctrl + / — {(Publishing ? "убрать" : "добавить")} комментарий в каждой строке" :
-        Lines == 1 ? "Ctrl + L — выделить всю отмеченную строку" :
-        $"С первой отмеченной строки нажмите Ctrl + L {Lines} раза. Shift + ↑ сужает выделение.";
+    internal override string Guidance()
+    {
+        if (Ready) return $"Ctrl + / — {(Publishing ? "убрать" : "добавить")} комментарий в каждой строке";
+        if (Current.Anchor == Current.FocusStart && Current.Caret > Current.FocusEnd + 1)
+            return "Shift + ↑ — уберите лишние строки снизу";
+        if ((Current.Anchor == Current.FocusEnd || Current.Anchor == Current.FocusEnd + 1) &&
+            Current.Caret < Current.FocusStart)
+            return "Shift + ↓ — уберите лишние строки сверху";
+        return Lines == 1 ? "На отмеченной строке нажмите Ctrl + L" :
+            $"С первой отмеченной строки нажмите Ctrl + L {Lines} раза";
+    }
 
     internal override EditorAction Press(EditorKey key)
     {

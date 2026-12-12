@@ -5,8 +5,10 @@ namespace TouchTypingStudio;
 
 internal sealed record AssemblyPiece(int Start, int Length);
 
+internal sealed record AssemblyPreview(string Kind, string Caption, string Start, string First, string Second, string Third);
+
 internal sealed record AssemblyScript(string Title, string Source, string Template,
-                                      string Output, AssemblyPiece[] Pieces);
+                                      string Output, AssemblyPiece[] Pieces, AssemblyPreview Preview);
 
 internal sealed class AssemblyScripts(Random random)
 {
@@ -15,13 +17,14 @@ internal sealed class AssemblyScripts(Random random)
         internal Snippet(string code) : this(code, code) { }
     }
 
-    private sealed record Project(string Title, string Template, string Output,
+    private sealed record Project(string Title, AssemblyPreview Preview, string Template, string Output,
                                   Snippet[] Targets, string[] Distractors);
 
     private static readonly Project[][] Levels = [
         // Full lines.
         [
-            new("Билет в планетарий", """
+            new("Билет в планетарий", new("ticket", "БИЛЕТ",
+                "Зал и место ещё не выбраны", "Зал «Купол»", "Ряд 4 · место 7", "Место забронировано"), """
                 ░
                 ░
                 ░
@@ -34,7 +37,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'{hall} · {ticket}')"),
                 ],
                 ["show = 'Небо мая'", "doors_open = '18:30'", "aisle_seats = (1, 12)"]),
-            new("Радиомаяк", """
+            new("Радиомаяк", new("signal", "ЭФИР",
+                "Поиск станции", "Станция «Маяк»", "Частота 108 МГц", "Передатчик включён"), """
                 ░
                 ░
                 signal = f'{station} {band} МГц'
@@ -49,7 +53,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'{signal} · {status}')"),
                 ],
                 ["antenna = 'восток'", "channels = (102, 105)", "backup = False"]),
-            new("Мастерская значков", """
+            new("Мастерская значков", new("score", "ЗАПАС",
+                "Сколько значков останется?", "В наличии 8 значков", "Заказ на 5 значков", "Заказ собран"), """
                 ░
                 ░
                 if requested <= ready:
@@ -64,7 +69,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'Осталось значков: {ready}')"),
                 ],
                 ["design = 'Луна'", "tray = 'верхняя'", "batch_size = 12"]),
-            new("Почтовый штемпель", """
+            new("Почтовый штемпель", new("label", "ПОЧТА",
+                "Заготовка для оттиска", "Место на штемпеле", "Добавлено поле времени", "Порт · 08 часов"), """
                 def stamp(place, hour):
                 ░
                 ░
@@ -81,7 +87,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(stamp(*dispatch))"),
                 ],
                 ["courier = 'дежурный'", "closing = '19:00'", "counter = 2"]),
-            new("Книжная полка", """
+            new("Книжная полка", new("label", "ПОЛКА",
+                "Место для новой книги", "Новая книга «Сказки»", "Книга на первом месте", "На полке две книги"), """
                 shelf = ['Атлас']
                 ░
                 ░
@@ -98,7 +105,8 @@ internal sealed class AssemblyScripts(Random random)
         ],
         // Full lines and individual words.
         [
-            new("Чай по рецепту", """
+            new("Чай по рецепту", new("receipt", "РЕЦЕПТ",
+                "Как заварить чай?", "Две чашки", "Время в минутах", "Сбор с чабрецом"), """
                 blend = 'чабрец'
                 minutes = 4
                 ░
@@ -113,7 +121,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("minutes = 5", "minutes"),
                 ],
                 ["kettle = 'стальной'", "water_ml = 500", "strong = False"]),
-            new("Табло электрички", """
+            new("Табло электрички", new("ticket", "ОТПРАВЛЕНИЕ",
+                "Ожидаем поезд", "Поезд № 18", "Путь 2", "Станция Лесная"), """
                 station = 'Лесная'
                 ░
                 ░
@@ -127,7 +136,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("sample = 'депо'.upper()", "upper"),
                 ],
                 ["departure = '12:40'", "carriages = 6", "stops_here = True"]),
-            new("Лавка мороженого", """
+            new("Лавка мороженого", new("receipt", "ДЕСЕРТ",
+                "Соберите пару вкусов", "Два вкуса через «+»", "Подготовлена подпись", "Манго и пломбир"), """
                 flavors = ('манго', 'пломбир')
                 ░
                 pair = separator.░(░)
@@ -141,7 +151,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("dessert = 'Два шарика'"),
                 ],
                 ["cones = 12", "price = 60", "sauce = 'шоколад'"]),
-            new("Садовые фонарики", """
+            new("Садовые фонарики", new("signal", "ОСВЕЩЕНИЕ",
+                "Что осветит дорожку?", "Фонари", "Считаем поштучно", "Осталось выбрать дорожку"), """
                 path = ('вход', 'арка', 'сад')
                 ░
                 ░
@@ -154,7 +165,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("path = ('двор', 'пруд')", "path"),
                 ],
                 ["color = 'янтарный'", "power = 2", "sensor = True"]),
-            new("Карманный компас", """
+            new("Карманный компас", new("compass", "НАПРАВЛЕНИЕ",
+                "Установите стрелку", "Стрелка вверх", "Угол 0°", "Указатель курса"), """
                 title = 'Курс'
                 north = 'север'
                 ░
@@ -171,7 +183,8 @@ internal sealed class AssemblyScripts(Random random)
         ],
         // Short expressions and full lines.
         [
-            new("Карта звёзд", """
+            new("Карта звёзд", new("poster", "НЕБО",
+                "Выберите звезду", "Карта «Небо»", "Выбран Сириус", "На карте три звезды"), """
                 marks = ('Арктур', 'Вега', 'Сириус')
                 ░
                 name = ░
@@ -185,7 +198,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'{caption}: {name} из {total}')"),
                 ],
                 ["scope = 'север'", "magnification = 8", "visibility = 'ясно'"]),
-            new("Точка разворота", """
+            new("Точка разворота", new("compass", "МАРШРУТ",
+                "Расчёт курса", "Поворот на 45°", "Курс 225°", "Снос на 5 м"), """
                 ░
                 offset = -5
                 heading = ░
@@ -199,7 +213,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'Курс {heading}°, снос {drift} м')"),
                 ],
                 ["dock = 'восточный'", "trips = 2", "wind = 'запад'"]),
-            new("Подсказка квеста", """
+            new("Подсказка квеста", new("ticket", "ПРОПУСК",
+                "Дверь закрыта", "Ключ «МАЯК»", "Первые буквы МАЯ", "Номер 07"), """
                 ░
                 code = '7'
                 prefix = ░
@@ -213,7 +228,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'Дверь: {prefix}-{number}')"),
                 ],
                 ["clue = 'ищи свет'", "tries = 3", "exit_name = 'башня'"]),
-            new("Эко-счётчик", """
+            new("Эко-счётчик", new("score", "СБОР",
+                "Взвесьте три партии", "2 кг + 5 кг + 3 кг", "Общий вес 10 кг", "Начислено 5 баллов"), """
                 ░
                 points = ░
                 reward = ░
@@ -227,7 +243,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'{report} · баллы: {reward}')"),
                 ],
                 ["material = 'бумага'", "bins = 3", "rounded = True"]),
-            new("Витрина пекарни", """
+            new("Витрина пекарни", new("receipt", "ЧЕК",
+                "Расчёт заказа", "Четыре булочки", "Цена 30 руб. за штуку", "Итого 120 руб."), """
                 stock = {'булка': 4, 'хлеб': 2}
                 count = ░
                 ░
@@ -244,7 +261,8 @@ internal sealed class AssemblyScripts(Random random)
         ],
         // Two-line blocks with their indentation and smaller fragments.
         [
-            new("Уличный термометр", """
+            new("Уличный термометр", new("signal", "ПОГОДА",
+                "Ожидаем показание", "Шкала в градусах Цельсия", "На датчике −1°C", "Осталась поправка датчика"), """
                 def badge(value):
                 ░
 
@@ -259,7 +277,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("corrected = reading - 2", "reading - 2"),
                 ],
                 ["season = 'зима'", "outside = True", "forecast = 'снег'"]),
-            new("Острова на карте", """
+            new("Острова на карте", new("compass", "АРХИПЕЛАГ",
+                "Нанесите острова", "Лисий и Китовый", "Метки по алфавиту", "Отмечено два острова"), """
                 pins = []
                 ░
                 for island in islands:
@@ -274,7 +293,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("labels = ' / '.join(pins)", "' / '.join(pins)"),
                 ],
                 ["scale = 5000", "area = 'север'", "marked = False"]),
-            new("Тихий час", """
+            new("Тихий час", new("poster", "РЕЖИМ",
+                "День или ночь?", "Сейчас 21:00", "Уже поздно", "На табличке луна"), """
                 ░
                 if ░:
                 ░
@@ -290,7 +310,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'{icon} {text}')"),
                 ],
                 ["hallway = 'восточный'", "morning = 8", "volume = 4"]),
-            new("Ремонт велосипеда", """
+            new("Ремонт велосипеда", new("score", "МАСТЕРСКАЯ",
+                "Проверка креплений", "Три болта", "Проверяем каждый болт", "Все крепления затянуты"), """
                 ░
                 count = 0
                 while ░:
@@ -305,7 +326,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'Подтянуто: {count}')"),
                 ],
                 ["wheel_size = 26", "spares = 4", "tool = 'ключ'"]),
-            new("Бирки для сада", """
+            new("Бирки для сада", new("label", "САД",
+                "Подготовьте бирку", "Название и день посадки", "Тимьян и мята", "Выбран тимьян"), """
                 def label(plant, day):
                 ░
 
@@ -323,7 +345,8 @@ internal sealed class AssemblyScripts(Random random)
         ],
         // A mix of selections in longer code structures.
         [
-            new("Лунный журнал", """
+            new("Лунный журнал", new("poster", "НАБЛЮДЕНИЯ",
+                "Запись на завтра", "Сегодня пятый день", "Фаза и номер дня", "Молодой месяц"), """
                 phase_names = ('серп', 'диск')
                 ░
 
@@ -340,7 +363,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("next_day = day + 1", "day + 1"),
                 ],
                 ["seeing = 'хорошая'", "clock = '23:15'", "filter_used = False"]),
-            new("Азбука Морзе", """
+            new("Азбука Морзе", new("signal", "СИГНАЛ",
+                "Сообщение для передачи", "Пауза между буквами", "Точки и тире", "Сообщение SOS"), """
                 alphabet = {'S': '...', 'O': '---'}
                 message = 'SOS'
                 ░
@@ -356,7 +380,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(code)"),
                 ],
                 ["dot = '.'", "dash = '-'", "pause_ms = 80"]),
-            new("Парад роботов", """
+            new("Парад роботов", new("score", "ФИНАЛ",
+                "Кто выйдет в финал?", "Список открыт", "Участники на старте", "Финалисты выбраны"), """
                 crew = ('Рэй', 'Искра', 'Маяк')
                 ░
                 for bot in ░:
@@ -371,7 +396,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("names = ' / '.join(shortlist)", "' / '.join(shortlist)"),
                 ],
                 ["mode = 'марш'", "batteries = 4", "speed = 2"]),
-            new("Карманный список", """
+            new("Карманный список", new("label", "СНАРЯЖЕНИЕ",
+                "Разберите вещи", "Три предмета", "По алфавиту", "Карта в начале списка"), """
                 inventory = 'скотч,ключ,карта'
                 items = ░
                 ordered = ░(items)
@@ -385,7 +411,8 @@ internal sealed class AssemblyScripts(Random random)
                     new("print(f'Первый предмет: {report}')"),
                 ],
                 ["pocket = 'боковой'", "capacity = 8", "waterproof = True"]),
-            new("Турнир во дворе", """
+            new("Турнир во дворе", new("score", "ТАБЛО",
+                "Кто победил?", "Впереди «Лисы»", "Три очка и бонус", "На табло «ЛИСЫ»"), """
                 teams = {'Совы': 2, 'Лисы': 3}
                 bonus = 1
                 ░
@@ -452,6 +479,6 @@ internal sealed class AssemblyScripts(Random random)
         }
 
         return new AssemblyScript(project.Title, source.ToString(), project.Template.ReplaceLineEndings("\n") + "\n",
-                                  project.Output, pieces);
+                                  project.Output, pieces, project.Preview);
     }
 }

@@ -16,7 +16,7 @@ internal sealed class AssemblyDocument(string name, string text)
     private int Left => Math.Min(Anchor, Caret);
     private int Right => Math.Max(Anchor, Caret);
     internal string Selected => Text[Left..Right];
-    internal bool AtSlot => Left >= FocusStart && Right <= FocusEnd;
+    internal bool AtSlot => FocusStart >= 0 && Left == FocusStart && Right == FocusEnd;
     internal object View => new { Name, Text, Anchor, Caret, FocusStart, FocusEnd };
 
     internal void Mark(int start, int end)

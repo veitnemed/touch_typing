@@ -29,6 +29,7 @@ internal sealed class CellProject : EditorProject
     private int Batch => Solved / 2;
     private bool Opening => Solved % 2 == 0;
     private int Target => targets[Batch];
+    private bool NeedsTab => Opening || Active != Target;
     private string Name => Files[Target].Name;
 
     // Every four jumps visit all four positions. Avoid a repeated target
@@ -67,8 +68,8 @@ internal sealed class CellProject : EditorProject
         Active = Array.IndexOf(windows, random.Next(3, 5));
     }
 
-    internal override string Task => Opening ? $"Откройте {Name} по номеру вкладки" : $"Выполните ячейку в {Name}";
-    internal override string Guidance() => Opening ? $"Alt + {Target + 1} — вкладка {Name}" :
+    internal override string Task => NeedsTab ? $"Откройте {Name} по номеру вкладки" : $"Выполните ячейку в {Name}";
+    internal override string Guidance() => NeedsTab ? $"Alt + {Target + 1} — вкладка {Name}" :
         "Ctrl + Enter — выполнить ячейку и оставить курсор на месте";
     internal override string Output => $"{series.Unit} · минимум {chart.Min()} · максимум {chart.Max()}";
     internal override int[] Chart => chart;
@@ -80,13 +81,26 @@ internal sealed class CellProject : EditorProject
         $"plt.plot(values, marker='o')\nplt.ylabel('{series.Unit}')\nplt.show()\n";
     internal override EditorAction Press(EditorKey key)
     {
-        if (Opening)
+        bool changeTab = key.Alt && !key.Ctrl && !key.Shift && key.Key is "1" or "2" or "3" or "4";
+        if (changeTab || NeedsTab)
         {
             string shortcut = $"Alt + {Target + 1}";
-            if (!key.Alt || key.Ctrl || key.Shift || key.Key != (Target + 1).ToString())
+            if (changeTab)
+            {
+                // A mistyped number really opens that notebook. Running a different
+                // notebook must not plot the data from the intended one.
+                Current.Mark(-1, -1);
+                Active = key.Key[0] - '1';
+            }
+            if (Active != Target)
                 return Miss(shortcut, "Выбрать вкладку", $"Нужна вкладка {Name}. Считайте слева направо.");
-            Active = Target;
             Current.Mark(0, Current.Text.Length - 1);
+            if (!Opening)
+            {
+                // Returning to the selected cell is a correction, not a second step.
+                ClearFeedback();
+                return default;
+            }
             return Credit(shortcut, "Выбрать вкладку", $"Выбрана ячейка · серия {Batch + 1} из 2");
         }
         if (!key.Control || !key.Enter)
