@@ -2,7 +2,6 @@ using System;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace TouchTypingStudio
@@ -60,18 +59,6 @@ namespace TouchTypingStudio
             if (!finished) progress.Children.Add(SelectionDemoButton());
             Grid.SetColumn(progress, 1); footer.Children.Add(progress);
             Grid.SetRow(footer, 1); frame.Children.Add(footer);
-            if (finished) frame.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
-            {
-                if (e.IsRepeat) return;
-                bool unsaved = !selectionState.B("saved", true);
-                if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None) { e.Handled = true; LeaveSelection(); }
-                else if (unsaved && (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None || e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control))
-                { e.Handled = true; RetryFieldSave(); }
-                else if (!unsaved && e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
-                { e.Handled = true; AdvanceTerminalCoach(); }
-                else if (!unsaved && e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.Control)
-                { e.Handled = true; RestartTerminalCoach(); }
-            };
             center.Content = frame; frame.Focus();
         }
 

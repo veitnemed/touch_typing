@@ -582,6 +582,14 @@ def reveal_catalog_card(card, *_):
     GLib.idle_add(reveal)
 
 
+def catalog_copy(value, style, max_chars=38):
+    """Keep FlowBox's natural width independent of the longest card text."""
+    label = text(value, style, wrap=True)
+    label.set_width_chars(1)
+    label.set_max_width_chars(max_chars)
+    return label
+
+
 def make_terminal_catalog(host, content_root, course):
     """Two independent terminal paths, with the beginner path first."""
     choices = row(4, "terminal-course-tabs")
@@ -631,20 +639,18 @@ def make_terminal_catalog(host, content_root, course):
             status = "✓  ПРОЙДЕНО" if item.get("best") else ""
             card_header = row(8)
             if item.get("icon"):
-                card_header.append(MissionMark(item["icon"]))
+                card_header.append(MissionMark(item["icon"], 28))
             add(card_header, expand(text(f"{kind}  {number:02d}", "workshop-number")),
                 text(status, "workshop-card-tag"))
             content.append(card_header)
-            content.append(text(item.get("title", "Урок" if basics else "Задание"), "workshop-card-title", wrap=True))
-            description = text(item.get("description", ""), "workshop-card-description", wrap=True)
-            description.set_lines(2)
-            description.set_ellipsize(Pango.EllipsizeMode.END)
+            content.append(catalog_copy(item.get("title", "Урок" if basics else "Задание"), "workshop-card-title", 30))
+            description = catalog_copy(item.get("description", ""), "workshop-card-description")
             description.set_vexpand(True)
             content.append(description)
             shortcuts = item.get("shortcuts", "")
             if isinstance(shortcuts, (list, tuple)):
                 shortcuts = " · ".join(str(value) for value in shortcuts)
-            content.append(text(display_shortcut(shortcuts), "workshop-card-keys", wrap=True))
+            content.append(catalog_copy(display_shortcut(shortcuts), "workshop-card-keys"))
             if not basics:
                 best = item.get("best") or {}
                 record = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else " "
@@ -672,14 +678,15 @@ def make_catalog(host, catalog):
     """Present one focused exercise per card, with records close to each lesson."""
     selected = catalog.get("selection") or {}
     lessons = selected.get("lessons") or [{
-        "id": "selection-tabs", "title": "Сборка скриптов",
+        "id": "selection-tabs", "title": "Сборка ночного эфира",
         "description": "Соберите 5 коротких скриптов из готовых фрагментов.",
         "shortcuts": "Выделение · копирование · вкладки", "available": selected.get("available", False),
         "best": selected.get("best"), "total": 20,
     }]
     host.selection_training_cards = {}
     content_root = box(Gtk.Orientation.VERTICAL, 16, "workshop-catalog")
-    content_root.set_halign(Gtk.Align.CENTER)
+    content_root.set_halign(Gtk.Align.FILL)
+    content_root.set_hexpand(True)
     content_root.set_valign(Gtk.Align.START)
     content_root.set_vexpand(False)
     host.page.append(content_root)
@@ -696,9 +703,19 @@ def make_catalog(host, catalog):
     field_assignments = [item for item in assignments if item.get("id") != "night-express"]
     if assignments:
         finished = sum(bool(item.get("best")) for item in assignments)
+        descriptions = {
+            "chrome": "Поиск, вкладки и закладки",
+            "ubuntu": "Файлы и папки Ubuntu",
+            "windows": "Файлы и папки Windows",
+            "code": "Редактор, код и блокноты",
+            "terminal": "Команды в учебной оболочке",
+            "workday": "Задачи в разных приложениях",
+            "circle": "Практика в разных средах",
+        }
+        subtitle = descriptions.get(module, "Практика в учебной среде")
         content_root.append(add(row(12), expand(add(box(Gtk.Orientation.VERTICAL, 3),
             text("Миссии", "journey-section-title"),
-            text(f"{mission_count(len(assignments))} · Работа с учебными файлами", "workshop-intro", wrap=True))),
+            text(f"{mission_count(len(assignments))} · {subtitle}", "workshop-intro", wrap=True))),
             text(f"ПРОЙДЕНО  {finished} / {len(assignments)}", "workshop-count")))
         grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                            min_children_per_line=1, max_children_per_line=3,
@@ -715,20 +732,18 @@ def make_catalog(host, catalog):
             status = "✓  ПРОЙДЕНО" if item.get("best") else step_count(item.get("total", 0))
             card_header = row(8)
             if item.get("icon"):
-                card_header.append(MissionMark(item["icon"]))
+                card_header.append(MissionMark(item["icon"], 28))
             add(card_header, expand(text(f"МИССИЯ  {number:02d}", "workshop-number")),
                 text(status, "workshop-card-tag"))
             content.append(card_header)
-            content.append(text(item.get("title", "Задание"), "workshop-card-title", wrap=True))
-            description = text(item.get("description", ""), "workshop-card-description", wrap=True)
-            description.set_lines(2)
-            description.set_ellipsize(Pango.EllipsizeMode.END)
+            content.append(catalog_copy(item.get("title", "Задание"), "workshop-card-title", 30))
+            description = catalog_copy(item.get("description", ""), "workshop-card-description")
             description.set_vexpand(True)
             content.append(description)
             shortcuts = item.get("shortcuts", "")
             if isinstance(shortcuts, (list, tuple)):
                 shortcuts = " · ".join(str(value) for value in shortcuts)
-            content.append(text(display_shortcut(shortcuts), "workshop-card-keys", wrap=True))
+            content.append(catalog_copy(display_shortcut(shortcuts), "workshop-card-keys"))
             best = item.get("best") or {}
             detail = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else " "
             content.append(text(detail, "workshop-card-detail"))
@@ -785,22 +800,18 @@ def make_catalog(host, catalog):
         card = button("", lambda ident=lesson_id: host.navigate("selection-live", selection_id=ident),
                       "reference-card", "training-card", "workshop-card")
         content = box(Gtk.Orientation.VERTICAL, 7)
-        mark = MissionMark(lesson["icon"]) if lesson.get("icon") else skill_mark(lesson_id)
+        mark = MissionMark(lesson["icon"], 28) if lesson.get("icon") else skill_mark(lesson_id)
         card_header = add(row(8), mark, expand(text(f"УРОК  {number:02d}", "workshop-number")),
                           text("✓  ПРОЙДЕН" if lesson.get("best") else "20 ШАГОВ", "workshop-card-tag"))
         card_header.set_size_request(-1, 36)
         content.append(card_header)
-        title = text(lesson.get("title", "Урок"), "workshop-card-title", wrap=True)
-        title.set_max_width_chars(32)
+        title = catalog_copy(lesson.get("title", "Урок"), "workshop-card-title", 30)
         content.append(title)
-        description = text(lesson.get("description", ""), "workshop-card-description", wrap=True)
-        description.set_max_width_chars(46)
+        description = catalog_copy(lesson.get("description", ""), "workshop-card-description")
         description.set_vexpand(True)
         description.set_yalign(0)
-        description.set_lines(2)
-        description.set_ellipsize(Pango.EllipsizeMode.END)
         content.append(description)
-        content.append(text(display_shortcut(lesson.get("shortcuts", "")), "workshop-card-keys", wrap=True))
+        content.append(catalog_copy(display_shortcut(lesson.get("shortcuts", "")), "workshop-card-keys"))
         best = lesson.get("best")
         detail = (f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)} · {best.get('seconds', 0):.0f} с"
                   if best else "")
@@ -1410,7 +1421,7 @@ class SelectionLive(Gtk.Box):
             part = state.get("part", 1)
             parts = state.get("parts", 4)
             title = state.get("scriptTitle", "Python проект")
-            self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Сборка скриптов").upper())
+            self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Сборка ночного эфира").upper())
             self.script_title.set_label(title)
             label = state.get("progressLabel", "вставок")
             self.progress.set_label(f"ПРОЕКТ {number} / {count}    ·    ШАГ {part} / {parts}    ·    ГОТОВО {solved} / {total} {label}")

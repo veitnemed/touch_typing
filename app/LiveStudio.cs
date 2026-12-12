@@ -1783,7 +1783,8 @@ namespace TouchTypingStudio
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
             if (selectionRunning)
             {
-                if (!e.IsRepeat && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                if (HandleMissionResultKey(input, Keyboard.Modifiers, e.IsRepeat)) e.Handled = true;
+                else if (!e.IsRepeat && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
                 {
                     if (selectionState.B("finished") || selectionState.B("paused")) LeaveSelection();
                     e.Handled = true;

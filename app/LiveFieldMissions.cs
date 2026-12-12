@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace TouchTypingStudio
@@ -152,12 +151,6 @@ namespace TouchTypingStudio
             if (!state.B("finished")) progressColumn.Children.Add(SelectionDemoButton());
             Grid.SetColumn(progressColumn, 1); footer.Children.Add(progressColumn);
             Grid.SetRow(footer, 1); frame.Children.Add(footer);
-            if (state.B("finished")) frame.PreviewKeyDown += delegate (object sender, KeyEventArgs e) {
-                if (e.IsRepeat) return; bool unsaved = !selectionState.B("saved", true);
-                if (unsaved && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; RetryFieldSave(); }
-                else if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Escape) { e.Handled = true; LeaveSelection(); }
-                else if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Enter) { e.Handled = true; if (unsaved) RetryFieldSave(); else RestartSelection(); }
-            };
             center.Content = frame; frame.Focus();
         }
         private void RetryFieldSave()

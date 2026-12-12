@@ -99,7 +99,7 @@ namespace TouchTypingStudio
                 string[] skillIcons = { "window-stack", "browser-tabs", "direction", "words", "punctuation", "document" };
                 var cardHeader = LiveMissionCardHeader("УРОК  " + number.ToString("00"), lesson.S("icon"), skillIcons[Math.Min(number - 1, skillIcons.Length - 1)]);
                 face.Children.Add(cardHeader);
-                var title = ReferenceLabel(lesson.S("title", "Сборка скриптов"), 19, ReferenceText, true);
+                var title = ReferenceLabel(lesson.S("title", "Сборка ночного эфира"), 19, ReferenceText, true);
                 title.Margin = new Thickness(0, 8, 0, 5); title.TextWrapping = TextWrapping.Wrap; face.Children.Add(title);
                 var description = ReferenceLabel(lesson.S("description"), 13, ReferenceMuted, false);
                 description.TextWrapping = TextWrapping.Wrap; face.Children.Add(description);
@@ -172,7 +172,7 @@ namespace TouchTypingStudio
 
         private void SelectionPhysicalKey(int vk, int scan, bool extended, bool down, bool repeat, string text, IntPtr layout)
         {
-            if (!selectionRunning || selectionState.B("paused")) return;
+            if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             string demoKey = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
             if (selectionDemoActive && selectionDemoIgnoreOpeningEnter && !down && (demoKey == "Enter" || demoKey == "NumEnter"))
             { selectionDemoIgnoreOpeningEnter = false; return; }
@@ -186,19 +186,6 @@ namespace TouchTypingStudio
             if (selectionDemoActive)
             { StopSelectionDemo(true, false); DismissSelectionDemoReady(); RenderSelection(); }
             else if (down && selectionDemoReady) { DismissSelectionDemoReady(); RenderSelection(); }
-            if (IsExpressMission(selectionLessonId) && selectionState.B("finished"))
-            {
-                string finalKey = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
-                if (down && !repeat && Keyboard.Modifiers == ModifierKeys.None)
-                {
-                    if (finalKey == "Esc") LeaveSelection();
-                    else if (finalKey == "Enter" || finalKey == "NumEnter") {
-                        if (selectionLessonId.StartsWith("field-") && !selectionState.B("saved", true)) RetryFieldSave(); else RestartSelection();
-                    }
-                }
-                return;
-            }
-            if (selectionState.B("finished")) return;
             // Windows can synthesize extended Shift events around keypad navigation.
             if (scan == 0x22a || scan == 0x236 || extended && (scan == 0x2a || scan == 0x36)) return;
             string key = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
@@ -351,6 +338,25 @@ namespace TouchTypingStudio
             OpenSelectionCatalog();
             if (wasExpress && center.Content == null) ExpressEngineFailure();
         }
+        // The last keystroke suspends the capture and replaces the scene. The new
+        // frame need not have keyboard focus yet, so route results at window level.
+        private bool HandleMissionResultKey(Key input, ModifierKeys modifiers, bool repeat)
+        {
+            if (!selectionState.B("finished") || !IsExpressMission(selectionLessonId)) return false;
+            bool unsaved = selectionLessonId.StartsWith("field-") && !selectionState.B("saved", true);
+            bool coach = selectionState.D("coach").Exists;
+            bool enter = input == Key.Enter && modifiers == ModifierKeys.None;
+            bool save = unsaved && input == Key.S && modifiers == ModifierKeys.Control;
+            bool replay = coach && !unsaved && input == Key.R && modifiers == ModifierKeys.Control;
+            if (!enter && !save && !replay) return false;
+            if (repeat) return true;
+            if (unsaved) RetryFieldSave();
+            else if (replay) RestartTerminalCoach();
+            else if (coach) AdvanceTerminalCoach();
+            else RestartSelection();
+            return true;
+        }
+
         private void RestartSelection()
         {
             StopSelectionDemo(false, false);

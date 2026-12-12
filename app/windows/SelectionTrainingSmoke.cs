@@ -295,7 +295,22 @@ internal static partial class LiveUiSmoke
         CaptureReferenceFrame("live-terminal-help");
         Key("F7");
         Until(delegate { return Visible("SelectionDemoSkip"); }, "second command can be demonstrated");
-        CloseFieldMission(first);
+        Key("F7");
+        Until(delegate { return !Exists("SelectionDemoSkip"); }, "second walkthrough can be skipped");
+        EnterCharacters("dir\n");
+        Until(delegate { return SelectionMatches("TerminalCoachCommand", node => node.Current.Name.StartsWith("type ", StringComparison.Ordinal)); },
+            "PowerShell offers a real file from the directory");
+        string read = Name("TerminalCoachCommand").Split('↵')[0].Trim();
+        Check(read.EndsWith(".txt", StringComparison.Ordinal) && read != "type ideas.txt", "first note is distinct from the independent task");
+        EnterCharacters(read + "\n");
+        Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains("ideas.txt")); }, "last step asks for independent practice");
+        EnterCharacters("type ideas.txt\n");
+        Until(delegate { return Visible("FieldResult") && Visible("TerminalCoachKeys"); }, "PowerShell lesson completed");
+        CaptureReferenceFrame("live-terminal-finished");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("2 / 10")) &&
+            Visible("SelectionDemoSkip"); }, "Enter opens the second lesson and its own demonstration");
+        CloseFieldMission("SelectionStart-field-basics-02");
         Key("Esc"); Until(delegate { return Visible("HomeClass-code"); }, "return from terminal to Live");
     }
 

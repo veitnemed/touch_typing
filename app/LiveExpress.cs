@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -108,23 +107,6 @@ namespace TouchTypingStudio
             BuildExpressEditor(workspace, files, activeFile);
             BuildExpressStatus(frame, activeFile);
             BuildExpressSwitcher(frame, files);
-            if (selectionState.B("finished"))
-            {
-                frame.PreviewKeyDown += delegate (object sender, KeyEventArgs e)
-                {
-                    if (e.IsRepeat || Keyboard.Modifiers != ModifierKeys.None) return;
-                    if (e.Key == Key.Escape)
-                    {
-                        e.Handled = true;
-                        LeaveSelection();
-                    }
-                    else if (e.Key == Key.Enter)
-                    {
-                        e.Handled = true;
-                        RestartSelection();
-                    }
-                };
-            }
             center.Content = frame;
             frame.Focus();
         }

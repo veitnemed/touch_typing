@@ -5,6 +5,8 @@ import time
 
 from test_field_live_x11 import FieldWindow
 from test_preview2_native import QA
+from selection_live import MissionMark
+import cairo
 
 
 class PreviewWindow(FieldWindow):
@@ -94,8 +96,56 @@ class PreviewWindow(FieldWindow):
         assert view.demo.steps[1]["keys"] == keys, view.demo.steps[1]["keys"]
         assert view.demo.steps[0]["state"]["solved"] == view.state["solved"] == 1
 
+    def check_lesson_art(self, known):
+        cards = [c for m in self.selection_catalog["classes"]
+                 for c in m["assignments"] + m.get("terminalLessons", [])]
+        cards.extend(self.selection_catalog["selection"]["lessons"])
+        # Compare actual pixels, so a change of path syntax or a repeated
+        # direction of travel cannot masquerade as a new icon.
+        for item in cards:
+            surface = cairo.ImageSurface(cairo.FORMAT_A8, 24, 24)
+            mark = MissionMark(item["icon"])
+            mark.draw_mark(mark, cairo.Context(surface), 24, 24)
+            surface.flush()
+            pixels = bytes(surface.get_data())
+            assert sum(v > 64 for v in pixels) > 20, item["id"]
+            assert known.setdefault(pixels, item["id"]) == item["id"], (known[pixels], item["id"])
+
+    def assert_lesson_grid(self, module, scale):
+        # A long description used to turn every card in the section into
+        # a full-width banner, including at a width of more than 1600 px.
+        width = self.window.get_width()
+        groups = {}
+        for ident, card in self.selection_training_cards.items():
+            # The train is a full-width feature. Unavailable legacy entries
+            # live inside a collapsed expander and do not belong to the grid.
+            if ident == "night-express" or not card.is_sensitive():
+                continue
+            group = "missions" if ident.startswith("field-") else "editor"
+            found, rect = card.compute_bounds(self.window)
+            coords = rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()
+            assert found and min(coords[2:]) > 0, (ident, coords)
+            assert -.5 <= coords[0] and coords[0] + coords[2] <= width + .5, (ident, coords, width)
+            groups.setdefault(group, []).append(coords)
+        assert len(groups["missions"]) == (9 if module == "code" else 10)
+        if module == "code":
+            assert len(groups["editor"]) == 6
+        for group, cards in groups.items():
+            top = min(y for _, y, _, _ in cards)
+            first = sorted(c for c in cards if abs(c[1] - top) < 1)
+            minimum = 3 if width >= 1600 and scale == 100 else 2 if width * 100 >= 1240 * scale else 1
+            assert len(first) >= minimum, (module, group, width, scale, len(first), first)
+            assert len(first) <= 3
+            # Reserve enough width for the actual key labels, never overlap
+            # cards in the same row, and keep their top/bottom edges aligned.
+            for left, right in zip(first, first[1:]):
+                assert left[0] + left[2] < right[0], (left, right)
+                assert abs(left[2] - right[2]) < 3 and abs(left[3] - right[3]) < 3, (left, right)
+            print("Grid", module, group, scale, width, len(first), flush=True)
+
     def exercise(self):
         self.focus_window()
+        known_icons = {}
         for desktop, scale in (("ubuntu", 100), ("windows", 125)):
             if os.environ.get("FIELD_DESKTOP", desktop) != desktop:
                 continue
@@ -116,6 +166,16 @@ class PreviewWindow(FieldWindow):
                 yield from self.tab_to_card(self.home_cards[module])
                 yield from self.until(lambda: self.mode == "selection-catalog")
                 yield from self.proof(module+"-cards", scale)
+                self.assert_lesson_grid(module, scale)
+                if module == desktop:
+                    self.check_lesson_art(known_icons)
+                if module == "terminal":
+                    yield from self.activate(self.terminal_course_choices["practice"])
+                    yield from self.until(lambda: "field-terminal-01" in self.selection_training_cards)
+                    yield from self.proof("terminal-practice", scale)
+                    self.assert_lesson_grid(module, scale)
+                    yield from self.activate(self.terminal_course_choices["basics"])
+                    yield from self.until(lambda: "field-basics-01" in self.selection_training_cards)
                 for name in lessons:
                     print("Preview", desktop, scale, name, flush=True)
                     yield from self.tab_to_card(self.selection_training_cards[name])
@@ -124,6 +184,7 @@ class PreviewWindow(FieldWindow):
                 yield from QA.chord(self, "Esc")
                 yield from self.until(lambda: self.mode == "home")
             yield from QA.chord(self, "LAlt+2")
+        assert len(known_icons) == (76 if os.environ.get("FIELD_DESKTOP") else 86), len(known_icons)
         print("PASS Live demonstration, replay, shortcuts, no credit, manual handoff and pause.")
 
 
