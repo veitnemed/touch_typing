@@ -11,6 +11,10 @@ on:
         description: Run only the Windows verifier
         type: boolean
         default: false
+      public_update_only:
+        description: Verify the production Windows updater against the published latest release
+        type: boolean
+        default: false
 
 env:
   DESKTOP_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -19,12 +23,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ inputs.release_tag || github.ref_name }}-${{ inputs.windows_only && 'windows' || 'all' }}
+  group: desktop-release-${{ inputs.release_tag || github.ref_name }}-${{ inputs.public_update_only && 'public-update' || inputs.windows_only && 'windows' || 'all' }}
   cancel-in-progress: false
 
 jobs:
   linux:
-    if: inputs.windows_only != true
+    if: inputs.windows_only != true && inputs.public_update_only != true
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -190,6 +194,7 @@ jobs:
           if-no-files-found: ignore
 
   windows:
+    if: inputs.public_update_only != true
     runs-on: windows-latest
     timeout-minutes: 18
     steps:
@@ -288,3 +293,57 @@ jobs:
           name: windows-launch-report
           path: ${{ runner.temp }}/ordinary-launch
           if-no-files-found: ignore
+
+  windows-public-update:
+    if: inputs.public_update_only == true
+    runs-on: windows-latest
+    timeout-minutes: 28
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '2.8.9'
+          - version: '2.8.10'
+          - version: '2.8.11'
+            archive_run: '48961422834'
+            source_sha: '24609f9bdcc5fae67af760974469c8a29cb17b38'
+    env:
+      BASELINE: ${{ matrix.version }}
+      TARGET_TAG: ${{ inputs.release_tag }}
+      BASELINE_SOURCE_SHA: ${{ matrix.source_sha }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch the archived Windows CI build
+        if: matrix.archive_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-archives-1
+          path: ${{ runner.temp }}/baseline-artifacts
+          run-id: ${{ matrix.archive_run }}
+          github-token: ${{ github.token }}
+      - name: Run stock Windows updater against GitHub Releases
+        run: |
+          $arguments = @("$env:BASELINE", "$env:TARGET_TAG")
+          if ($env:BASELINE_SOURCE_SHA) {
+            $arguments += @('--archive', (Join-Path $env:RUNNER_TEMP 'baseline-artifacts'), '--source-sha', $env:BASELINE_SOURCE_SHA)
+          }
+          if ($env:BASELINE -in @('2.8.9', '2.8.10', '2.8.11')) {
+            $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+            $ui = Join-Path $env:RUNNER_TEMP 'VerifyPublicWindowsUpdate.exe'
+            $uiSource = Join-Path $env:GITHUB_WORKSPACE '.github\VerifyPublicWindowsUpdate.cs'
+            & (Join-Path $framework 'csc.exe') /nologo /target:exe /platform:x64 /codepage:65001 "/out:$ui" `
+              "/reference:$framework\WPF\UIAutomationClient.dll" "/reference:$framework\WPF\UIAutomationTypes.dll" `
+              "/reference:$framework\WPF\WindowsBase.dll" "$uiSource"
+            if ($LASTEXITCODE -ne 0) { throw 'Public WPF updater smoke test did not compile' }
+            $arguments += @('--ui-runner', $ui)
+          }
+          python .github/verify_public_desktop_update.py @arguments
