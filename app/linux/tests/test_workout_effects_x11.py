@@ -21,7 +21,10 @@ class WorkoutEffects(DeskScene):
         after = out / (label + "-motion-2.png")
         self.capture_widget_png(before)
         name = stage.attack_name
+        cached = stage.exam_horizon_cache
         yield from self.settle(.43)
+        if stage.scene in ("typing-exams", "typing-exam-active"):
+            assert cached and cached is stage.exam_horizon_cache, "The beacon should reuse the horizon"
         self.capture_widget_png(after)
         assert stage.ambient_frame is not None and stage.attack_name == name, label
         first, later = Picture(before), Picture(after)
@@ -104,14 +107,14 @@ class WorkoutEffects(DeskScene):
         yield from self.typing_paint("GitBasics", "git", animated=True)
 
         yield from self.select(self.typing_catalog_tabs["exams"])
-        catalog_name = self.typing_arcade.attack_name
-        assert catalog_name in SCENE_ATTACK_NAMES
+        assert self.typing_arcade.scene == "typing-exams"
+        assert not self.typing_arcade.attack_name
         scroll = self.typing_origin_scroller.get_vadjustment()
         scroll.set_value(scroll.get_upper() - scroll.get_page_size())
         yield from self.check_ambient("exams", self.typing_arcade)
         settings.set_property("gtk-enable-animations", False)
         assert self.typing_arcade.ambient_frame is None and not self.typing_arcade.tick_id
-        assert self.typing_arcade.attack_name == catalog_name
+        assert not self.typing_arcade.attack_name
         settings.set_property("gtk-enable-animations", True)
         scroll.set_value(0)
         yield from self.select(self.typing_catalog_tabs["RU"])

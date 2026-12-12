@@ -27,6 +27,9 @@
 
 ### Где искать код
 
+- Обычные уроки **Live → VS Code** описаны в `app/linux/engine/EditorLessons.cs`. Каждый проект реализует `EditorProject`, а `SelectionTraining` отвечает за счёт, время, очередь проектов и рекорды. Интерфейсы находятся в `app/linux/selection_live.py` и `app/LiveSelectionTraining.cs`. Обновляя шаг, проверяйте состояние до и после нажатия, переключение фокуса, результат проекта и повторный вход. Данные для примеров должны быть учебными и автономными.
+- Главный экран называется `dashboard` в GTK и `DashboardPage` в WPF. Прежний идентификатор `home` сохранён для каталога Live. Навигацию проверяют `test_dashboard_x11.py` и `SelectionTrainingSmoke.cs`.
+
 - Правила ввода, прогресса и каталога печати находятся в общем движке `app/linux/engine`. GTK и WPF передают ввод через контроллеры `typing_session.py` и `TypingSessionController.cs`.
 - Общая экранная клавиатура GTK, подсказки для пальцев и карта точности находятся в `typing_keyboard.py`. При добавлении модуля GTK внесите его в `app/linux/runtime-files.txt`, который читают сборка и запуск из исходников.
 - Занятие Live в GTK находится в `lab_page.py`. Экранные контролы общие с другими режимами и лежат в `practice_widgets.py`. GTK и WPF применяют ответы Live и горячих клавиш по порядку через `practice_input.py` и `PracticeInputPresentation.cs`.

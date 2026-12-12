@@ -123,7 +123,7 @@ internal sealed partial class PracticeService
         }
         if (command.StartsWith("selection-", StringComparison.Ordinal)) return SelectionCommand(message, command);
         if ((command is "lab-start" or "lab-next-mission" or "circle-settings") &&
-            !Access.ArchivedLesson(Text(message, "mission")))
+            !LegacyTraining)
             throw new InvalidOperationException("Эта тренировка пока закрыта. Откройте VS Code в разделе Live.");
         if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
@@ -182,7 +182,10 @@ internal sealed partial class PracticeService
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
                 return Library();
             case "circle-settings": return CircleSettings(message);
-            case "lab-catalog": return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords), profile.LiveMasteredSkills, Access);
+            case "lab-catalog":
+                return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory,
+                    layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords),
+                    profile.LiveMasteredSkills, Access, menuOnly: Flag(message, "menuOnly"));
             case "lab-next-mission":
                 string suggestApp = Text(message, "app");
                 string suggestEnvironment = RequestedDesktop(message, suggestApp);

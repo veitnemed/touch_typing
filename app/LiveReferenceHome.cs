@@ -52,20 +52,31 @@ namespace TouchTypingStudio
             brand.VerticalAlignment = VerticalAlignment.Center;
             var wordmark = NabirashkaWordmark();
             brand.Children.Add(wordmark);
-            brand.Children.Add(ReferenceLabel("▾", 13, Ui.Brush("#C5BBD4"), true));
             var brandButton = ReferenceButton(null, 7);
             brandButton.Content = brand;
             brandButton.Padding = new Thickness(5, 6, 5, 6);
-            brandButton.ToolTip = "Открыть разделы Nabirashka";
+            brandButton.ToolTip = "На главный экран · Alt+0";
             brandButton.BorderThickness = new Thickness(1);
             brandButton.BorderBrush = Brushes.Transparent;
             brandButton.Background = Brushes.Transparent;
-            AutomationProperties.SetAutomationId(brandButton, "ReferenceNavigation");
-            AutomationProperties.SetName(brandButton, "Nabirashka · Разделы");
-            referenceNavigation = StudioMenu(brandButton);
-            brandButton.ContextMenu = referenceNavigation;
-            brandButton.Click += delegate { referenceNavigation.IsOpen = true; };
-            grid.Children.Add(brandButton);
+            AutomationProperties.SetAutomationId(brandButton, "DashboardBrand");
+            AutomationProperties.SetName(brandButton, "Nabirashka · Главная");
+            brandButton.Click += delegate { NavigateReference(DashboardPage); };
+            var quickMenu = ReferenceButton(null, 7);
+            quickMenu.Content = ReferenceLabel("▾", 13, Ui.Brush("#C5BBD4"), true);
+            quickMenu.Background = Brushes.Transparent;
+            quickMenu.BorderBrush = Brushes.Transparent;
+            quickMenu.Padding = new Thickness(5);
+            quickMenu.ToolTip = "Быстрое меню разделов";
+            AutomationProperties.SetAutomationId(quickMenu, "ReferenceNavigation");
+            AutomationProperties.SetName(quickMenu, "Разделы");
+            referenceNavigation = StudioMenu(quickMenu);
+            quickMenu.ContextMenu = referenceNavigation;
+            quickMenu.Click += delegate { referenceNavigation.IsOpen = true; };
+            var brandGroup = Stack(true);
+            brandGroup.Children.Add(brandButton);
+            brandGroup.Children.Add(quickMenu);
+            grid.Children.Add(brandGroup);
 
             var version = ReferenceLabel("v" + WindowsAppUpdates.DisplayVersion, 12, Ui.Brush("#B6A9C5"), false);
             version.FontFamily = new FontFamily("Consolas");
@@ -196,11 +207,143 @@ namespace TouchTypingStudio
             return b;
         }
 
+        private TextBlock dashboardUpdateStatus;
+
+        private void RefreshDashboardUpdate()
+        {
+            if (dashboardUpdateStatus == null || page != DashboardPage) return;
+            switch (updates.State)
+            {
+                case "available": dashboardUpdateStatus.Text = "Доступна версия " + updates.Target; break;
+                case "ready": dashboardUpdateStatus.Text = "Готово к перезапуску"; break;
+                case "checking": dashboardUpdateStatus.Text = "Проверяем…"; break;
+                case "downloading": dashboardUpdateStatus.Text = "Загружаем…"; break;
+                case "verifying": dashboardUpdateStatus.Text = "Проверяем архив…"; break;
+                case "installing": dashboardUpdateStatus.Text = "Устанавливаем…"; break;
+                case "current": dashboardUpdateStatus.Text = Environment.GetEnvironmentVariable("NABIRASHKA_UPDATE_OFFLINE") == "1" ? "Проверить версию" : "Установлена последняя версия"; break;
+                case "error": case "launch-error": dashboardUpdateStatus.Text = "Подробнее"; break;
+                default: dashboardUpdateStatus.Text = "Проверить версию"; break;
+            }
+        }
+
+        private static FrameworkElement DashboardArt(string kind, Brush accent)
+        {
+            var canvas = new Canvas { Width = 140, Height = 82, HorizontalAlignment = HorizontalAlignment.Right, IsHitTestVisible = false };
+            Action<double, double, double, double, double, double> rect = delegate(double x, double y, double w, double h, double opacity, double radius)
+            {
+                var shape = new Rectangle { Width = w, Height = h, RadiusX = radius, RadiusY = radius, Fill = accent, Opacity = opacity };
+                Canvas.SetLeft(shape, x); Canvas.SetTop(shape, y); canvas.Children.Add(shape);
+            };
+            if (kind == "typing")
+            {
+                rect(4, 10, 132, 64, .2, 8);
+                for (int row = 0; row < 3; row++) for (int col = 0; col < 7; col++)
+                {
+                    double x = 12 + col * 17, y = 18 + row * 14;
+                    rect(x, y + 2, 13, 10, .2, 3);
+                    rect(x, y, 13, 10, row == 1 && (col == 2 || col == 4) ? .95 : .48, 3);
+                }
+                rect(43, 61, 54, 6, .72, 3);
+            }
+            else if (kind == "shortcuts")
+            {
+                rect(8, 20, 63, 49, .35, 7); rect(8, 15, 63, 49, .92, 7);
+                rect(88, 20, 42, 49, .35, 7); rect(88, 15, 42, 49, .92, 7);
+                var ctrl = ReferenceLabel("Ctrl", 19, Ui.Brush("#26182F"), true);
+                Canvas.SetLeft(ctrl, 20); Canvas.SetTop(ctrl, 26); canvas.Children.Add(ctrl);
+                var c = ReferenceLabel("C", 22, Ui.Brush("#26182F"), true);
+                Canvas.SetLeft(c, 102); Canvas.SetTop(c, 24); canvas.Children.Add(c);
+                var plus = ReferenceLabel("+", 16, accent, true); Canvas.SetLeft(plus, 75); Canvas.SetTop(plus, 28); canvas.Children.Add(plus);
+            }
+            else
+            {
+                rect(9, 8, 122, 67, .23, 7); rect(9, 8, 122, 15, .72, 7);
+                foreach (double x in new[] { 18.0, 26.0, 34.0 })
+                {
+                    var dot = new Ellipse { Width = 4, Height = 4, Fill = Ui.Brush("#193329"), Opacity = .8 };
+                    Canvas.SetLeft(dot, x-2); Canvas.SetTop(dot, 13); canvas.Children.Add(dot);
+                }
+                rect(20, 31, 38, 4, .85, 2); rect(28, 41, 62, 4, .55, 2);
+                rect(28, 51, 43, 4, .85, 2); rect(20, 61, 73, 4, .45, 2); rect(100, 30, 20, 30, .22, 3);
+            }
+            return canvas;
+        }
+
+        private FrameworkElement BuildDashboard()
+        {
+            var pageContent = Stack();
+            pageContent.Margin = new Thickness(32, 44, 32, 35);
+            pageContent.MaxWidth = 1120;
+            var title = ReferenceLabel("Что будем тренировать?", 34, ReferenceText, true);
+            title.Margin = new Thickness(0, 0, 0, 26); pageContent.Children.Add(title);
+            var cards = new WrapPanel(); pageContent.Children.Add(cards);
+            var mainCards = new List<Button>();
+            Action<string, string, string, string, string, Brush, Brush, Brush> addMain = delegate(string kind, string caption, string detail, string hint, string destination, Brush fill, Brush edge, Brush accent)
+            {
+                var card = ArcadeCard(delegate { NavigateReference(destination); });
+                card.Margin = new Thickness(0, 0, 14, 14);
+                card.MinHeight = 208; card.Padding = new Thickness(19);
+                ModeCard(card, fill, edge);
+                var body = Stack();
+                var top = new Grid(); top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var kicker = ReferenceLabel(hint, 11, accent, true); kicker.VerticalAlignment = VerticalAlignment.Top;
+                top.Children.Add(kicker); var art = DashboardArt(kind, accent); Grid.SetColumn(art, 1); top.Children.Add(art); body.Children.Add(top);
+                var heading = ReferenceLabel(caption, 21, ReferenceText, true); heading.Margin = new Thickness(0, 8, 0, 0); body.Children.Add(heading);
+                var description = ReferenceLabel(detail, 13, ReferenceMuted, false); description.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(description);
+                var action = ReferenceLabel("Открыть  →", 13, accent, true); action.Margin = new Thickness(0, 19, 0, 0); body.Children.Add(action);
+                card.Content = body; AutomationProperties.SetName(card, caption + ". " + detail);
+                AutomationProperties.SetAutomationId(card, "Dashboard-" + kind); mainCards.Add(card); cards.Children.Add(card);
+            };
+            addMain("typing", "Печать", "Слова, тексты и код на двух раскладках", "01", TypingPage, WarmPanel, WarmEdge, WarmAccent);
+            addMain("shortcuts", "Горячие клавиши", "Команды для редактора, браузера и системы", "02", HotkeysPage, LilacPanel, LilacEdge, LilacAccent);
+            addMain("live", "Live", "Соберите проект в учебном VS Code", "03", LivePage, ArcadePassFill, ArcadePassEdge, ArcadeMint);
+            var section = ReferenceLabel("ЕЩЁ В NABIRASHKA", 11, ReferenceAccent, true);
+            section.Margin = new Thickness(0, 20, 0, 11); pageContent.Children.Add(section);
+            var utilities = new WrapPanel(); pageContent.Children.Add(utilities);
+            var utilityCards = new List<Button>();
+            Action<string, string, string, string> addUtility = delegate(string caption, string detail, string icon, string destination)
+            {
+                var card = ArcadeCard(delegate { NavigateReference(destination); });
+                card.Margin = new Thickness(0, 0, 10, 10); card.Padding = new Thickness(12); card.MinHeight = 68;
+                var face = new Grid(); face.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                face.ColumnDefinitions.Add(new ColumnDefinition()); face.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var image = ReferenceIcon(icon, 23, color: ReferenceAccent); image.Margin = new Thickness(0, 0, 10, 0); face.Children.Add(image);
+                var labels = Stack(); Grid.SetColumn(labels, 1);
+                labels.Children.Add(ReferenceLabel(caption, 13, ReferenceText, true));
+                var subtitle = ReferenceLabel(detail, 12, ReferenceMuted, false); subtitle.Margin = new Thickness(0, 3, 0, 0); labels.Children.Add(subtitle);
+                if (destination == UpdatesPage) dashboardUpdateStatus = subtitle;
+                face.Children.Add(labels); var arrow = ReferenceLabel("↗", 13, ReferenceAccent, true); Grid.SetColumn(arrow, 2); face.Children.Add(arrow);
+                card.Content = face; AutomationProperties.SetName(card, caption); AutomationProperties.SetAutomationId(card, "Dashboard-" + destination);
+                utilities.Children.Add(card); utilityCards.Add(card);
+            };
+            addUtility("Прогресс", "Ваши результаты", "progress", ProgressPage);
+            addUtility("Настройки", "Под себя", "gear", SettingsPage);
+            addUtility("Редактор упражнений", "Свои задания", "learn", EditorPage);
+            addUtility("Обновления", "Проверить версию", "refresh", UpdatesPage);
+            RefreshDashboardUpdate();
+            var scroll = new ScrollViewer { Content = pageContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+            ApplyLiveScrollStyle(scroll);
+            Action reflow = delegate
+            {
+                double width = Math.Max(220, Math.Min(1120, scroll.ActualWidth - pageContent.Margin.Left - pageContent.Margin.Right));
+                int columns = width >= 735 ? 3 : width >= 490 ? 2 : 1;
+                foreach (var card in mainCards) card.Width = Math.Max(100, width / columns - 14);
+                int utilityColumns = width >= 760 ? 4 : width >= 390 ? 2 : 1;
+                foreach (var card in utilityCards) card.Width = Math.Max(100, width / utilityColumns - 10);
+            };
+            scroll.SizeChanged += delegate { reflow(); }; scroll.Loaded += delegate { reflow(); };
+            AutomationProperties.SetAutomationId(scroll, "Dashboard"); AutomationProperties.SetName(scroll, "Главный экран");
+            return scroll;
+        }
+
         private FrameworkElement BuildReferenceHome()
         {
-            var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile);
+            var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile, "menuOnly", true);
             legacyLiveTraining = catalog.B("legacyTraining");
             var classes = catalog.Items("classes").Where(UsesSelectedDesktop).ToArray();
+            var selection = catalog.D("selection");
+            int lessonCount = selection.D("lessons").Exists ? selection.Items("lessons").Count() : selection.B("available") ? 1 : 0;
             var distinctConfirmed = new HashSet<string>(library.Items("liveSkills").Where(item => item.B("confirmed")).Select(item => item.S("key")));
             var main = new Grid { Background = Brushes.Transparent };
             referenceHome = main;
@@ -227,7 +370,7 @@ namespace TouchTypingStudio
                 int completed = shortcuts.Count(id => learned.Contains(id) || distinctConfirmed.Contains("lab/" + app + "/" + id));
                 int percent = shortcuts.Length > 0 ? (int)Math.Round(completed * 100.0 / shortcuts.Length) : 0;
                 Action<bool> applyDensity;
-                var card = BuildReferenceCard(item, percent, completed, shortcuts.Length, app == labApp, out applyDensity);
+                var card = BuildReferenceCard(item, percent, completed, shortcuts.Length, app == labApp, lessonCount, out applyDensity);
                 density.Add(applyDensity);
                 var tile = new Grid();
                 tile.Children.Add(card);
@@ -337,7 +480,7 @@ namespace TouchTypingStudio
             return main;
         }
 
-        private Button BuildReferenceCard(Data course, int percent, int completed, int total, bool selected, out Action<bool> applyDensity)
+        private Button BuildReferenceCard(Data course, int percent, int completed, int total, bool selected, int lessonCount, out Action<bool> applyDensity)
         {
             string app = course.S("id"), title = course.S("title"), summary = course.S("description");
             var heading = ArcadeCardHeader(title, app, large: true);
@@ -346,10 +489,14 @@ namespace TouchTypingStudio
             description.Margin = new Thickness(0, 8, 0, 7);
 
             var footer = Stack();
-            var progress = Label(completed > 0 ? "Освоено " + completed + " из " + total : PresetCount(total), 12, ReferenceMuted);
+            int last = lessonCount % 10, lastTwo = lessonCount % 100;
+            string countLabel = last == 1 && lastTwo != 11 ? "тренировка доступна" :
+                last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "тренировки доступны" : "тренировок доступно";
+            var progress = Label(!legacyLiveTraining ? (course.B("available") ? lessonCount + " " + countLabel : "Скоро появится") :
+                completed > 0 ? "Освоено " + completed + " из " + total : PresetCount(total), 12, ReferenceMuted);
             progress.Margin = new Thickness(0, 0, 0, 5);
             footer.Children.Add(progress);
-            var meter = new LiveArcadeRail { Progress = percent / 100.0, Visibility = percent > 0 ? Visibility.Visible : Visibility.Collapsed };
+            var meter = new LiveArcadeRail { Progress = percent / 100.0, Visibility = legacyLiveTraining && percent > 0 ? Visibility.Visible : Visibility.Collapsed };
             footer.Children.Add(meter);
 
             var button = ArcadeCard(delegate { LaunchLiveCard(app); }, selected);

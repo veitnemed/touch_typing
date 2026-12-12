@@ -16,6 +16,12 @@ namespace TouchTypingStudio
         public double Seconds;
     }
 
+    public sealed class EditorLessonRecord
+    {
+        public string Lesson;
+        public SelectionRecord Best;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -23,6 +29,8 @@ namespace TouchTypingStudio
 
         public SelectionRecord SelectionBest;
         public SelectionRecord AssemblyBest;
+        public List<EditorLessonRecord> EditorLessonBests = new List<EditorLessonRecord>();
+        public bool ShouldSerializeEditorLessonBests() { return EditorLessonBests.Count > 0; }
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;

@@ -89,6 +89,24 @@ internal static partial class LiveUiSmoke
         throw new InvalidOperationException("Missing editor offset " + field + ": " + help);
     }
 
+    private static void RevealSelectionLesson(string id)
+    {
+        var card = Find(id);
+        object pattern;
+        if (card.TryGetCurrentPattern(ScrollItemPattern.Pattern, out pattern))
+            ((ScrollItemPattern)pattern).ScrollIntoView();
+        if (!Visible(id))
+        {
+            var scroll = (ScrollPattern)Find("SelectionCatalogScroll").GetCurrentPattern(ScrollPattern.Pattern);
+            for (int step = 0; step < 30 && !Visible(id) && scroll.Current.VerticallyScrollable; step++)
+            {
+                scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.SmallIncrement);
+                Wait(50);
+            }
+        }
+        Until(delegate { return Visible(id); }, "lesson card is visible: " + id);
+    }
+
     private static void CompleteSelectionTasks()
     {
         bool numLock = true;
@@ -184,26 +202,49 @@ internal static partial class LiveUiSmoke
                 WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false });
             Until(delegate { app.Refresh(); trainer = app.MainWindowHandle; return trainer != IntPtr.Zero; }, "owned training window", 45000);
             window = AutomationElement.FromHandle(trainer); Focus(); TypingProofClient.Fit(app, trainer);
+            Until(delegate { return Visible("Dashboard-live") || Visible("HomeClass-code"); }, "dashboard or Live catalog");
+            if (Visible("Dashboard-live")) Invoke("Dashboard-live");
             Until(delegate { return Visible("HomeClass-code"); }, "Live catalog");
             Check(!Find("HomeClass-chrome").Current.IsEnabled, "Chrome card is locked");
             Check(!Find("OpenPersonalCircle").Current.IsEnabled, "personal circle is locked");
+            Invoke("LabDesktopProfile-windows");
+            Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows shortcuts selected");
             Invoke("HomeClass-code");
             Until(delegate { return Visible("SelectionStart"); }, "VS Code training list");
+            foreach (string id in new[] { "run-cells", "definitions", "comments", "diagnostics", "quick-open" })
+                Check(Exists("SelectionStart-" + id) && Find("SelectionStart-" + id).Current.IsEnabled, "lesson is available: " + id);
             FocusProbeWindow();
             Wait(100);
             originalNumLock = ProbeNumLock(); originalCapsLock = SelectionCapsLock();
             SetProbeNumLock(true); SetSelectionProbeCapsLock(false);
             Focus();
-            Invoke("SelectionStart");
-            Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask"); }, "selection editor");
+            Find("SelectionStart").SetFocus(); Key("Enter");
+            Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask"); }, "selection editor opens from keyboard");
             Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-source.py"), "both Python files have tabs");
             Check(Name("SelectionHint") == "F1 — подсказка", "only F1 is shown initially");
             CheckEditorOrigin("initial");
+            if (Visible("SelectionPreview"))
+            {
+                Until(delegate { return Find("SelectionPreview").Current.HelpText.Contains("viewportWidth="); }, "overview layout is measured");
+                string geometry = Find("SelectionPreview").Current.HelpText;
+                double content = -1, viewport = -1;
+                foreach (string part in geometry.Split(';'))
+                {
+                    var pair = part.Split('='); double value;
+                    if (pair.Length != 2 || !double.TryParse(pair[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value)) continue;
+                    if (pair[0] == "contentWidth") content = value;
+                    if (pair[0] == "viewportWidth") viewport = value;
+                }
+                Check(content > 0 && viewport > 0 && content <= viewport, "overview fits its full code width");
+            }
             int[] surfaceId = Find("SelectionCodeSurface").GetRuntimeId();
             var ctrl = Parse("LCtrl")[0];
             Send(new[] { ctrl.Down(), ctrl.Up() });
             Check(surfaceId.SequenceEqual(Find("SelectionCodeSurface").GetRuntimeId()), "modifier press and release do not rebuild the editor");
             CheckEditorOrigin("after modifier");
+            string beforeUnusedChord = Name("SelectionProgress");
+            Chord("LCtrl+.");
+            Check(Name("SelectionProgress") == beforeUnusedChord && surfaceId.SequenceEqual(Find("SelectionCodeSurface").GetRuntimeId()), "unused Ctrl+period preserves the editor and score");
             string progress = Name("SelectionProgress");
             var shift = Parse("LShift")[0];
             Send(new[] { shift.Down(), shift.Down(), shift.Down(), shift.Up() });
@@ -304,10 +345,116 @@ internal static partial class LiveUiSmoke
             var resultScroll = Find("SelectionResultScroll");
             var scrollPattern = resultScroll.GetCurrentPattern(ScrollPattern.Pattern) as ScrollPattern;
             Check(scrollPattern != null && (!scrollPattern.Current.VerticallyScrollable || scrollPattern.Current.VerticalScrollPercent <= 0.1), "results remain scrolled to the top after focusing repeat");
+            Check(Visible("SelectionArtifactTitle") && Visible("SelectionArtifactCode") && Name("SelectionArtifactCode").Length > 0, "last project artifact is immediately visible");
+            string finalTitle = Name("SelectionArtifactTitle");
+            Find("SelectionProject-0").SetFocus(); Key("Enter");
+            Until(delegate { return Name("SelectionArtifactTitle") != finalTitle && Name("SelectionArtifactCode").Length > 0; }, "Enter selects the first project without repeating the lesson");
+            for (int project = 1; project < 5; project++)
+            {
+                Find("SelectionProject-" + project).SetFocus(); Key("Enter");
+                Check(Find("SelectionProject-" + project).Current.ItemStatus.Contains("Выбран"), "keyboard selects project " + project);
+                Check(Name("SelectionArtifactCode").Length > 0, "selected project has a visible artifact");
+            }
             CaptureReferenceFrame("selection-result");
-            Key("Enter");
+            Find("SelectionRepeat").SetFocus(); Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "keyboard repeats training");
-            Console.WriteLine("PASS native WPF selection: 20 insertions, errors, hint, results and keyboard access");
+            Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "pause before new lessons");
+            Invoke("SelectionLeave"); Until(delegate { return Exists("SelectionStart-run-cells"); }, "new lesson catalog");
+            foreach (string id in new[] { "run-cells", "definitions", "comments", "diagnostics", "quick-open" })
+            {
+                RevealSelectionLesson("SelectionStart-" + id);
+                Invoke("SelectionStart-" + id);
+                Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "start " + id);
+                Key("Esc"); Until(delegate { return Visible("SelectionRestart"); }, "pause " + id);
+                Invoke("SelectionRestart");
+                Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "restart " + id);
+                if (id == "quick-open")
+                {
+                    Chord("LCtrl+P"); Until(delegate { return Visible("SelectionPickerQuery"); }, "quick file picker opens");
+                    Send(Parse("Q").SelectMany(k => new[] { k.Down(), k.Up() }).Concat(Parse("W").SelectMany(k => new[] { k.Down(), k.Up() })).ToArray());
+                    Until(delegate { return Name("SelectionPickerQuery").Contains("qw"); }, "fast search input updates the picker");
+                    Key("Backspace"); Key("Backspace");
+                    Until(delegate { return !Name("SelectionPickerQuery").Contains("q"); }, "search responds to deletions");
+                    Key("Esc"); Until(delegate { return !Visible("SelectionPickerQuery") && Visible("SelectionEditor"); }, "Escape closes picker without pausing");
+                    Check(SelectionSolved(Name("SelectionProgress")) == 1, "opening the picker records one step");
+                    Chord("LCtrl+P"); Until(delegate { return Visible("SelectionPickerQuery"); }, "picker reopens after Escape");
+                    Key("Esc"); Until(delegate { return !Visible("SelectionPickerQuery") && Visible("SelectionEditor"); }, "second Escape closes reopened picker");
+                    Check(SelectionSolved(Name("SelectionProgress")) == 1, "reopening picker does not count twice");
+                    Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "brand returns to dashboard from a lesson");
+                    Invoke("Dashboard-live"); Until(delegate { return Visible("HomeClass-code"); }, "Live opens from dashboard");
+                    Invoke("HomeClass-code"); Until(delegate { return Exists("SelectionStart-quick-open"); }, "lesson catalog opens again");
+                    RevealSelectionLesson("SelectionStart-quick-open"); Invoke("SelectionStart-quick-open");
+                    Until(delegate { return Visible("SelectionEditor") && SelectionSolved(Name("SelectionProgress")) == 0; }, "dashboard exit resets the lesson");
+                }
+                Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "leave " + id);
+                Invoke("SelectionLeave"); Until(delegate { return Exists("SelectionStart-" + id); }, "return to catalog from " + id);
+            }
+            RevealSelectionLesson("SelectionStart-run-cells");
+            Invoke("SelectionStart-run-cells");
+            Until(delegate { return Visible("SelectionEditor"); }, "start cells completion run");
+            for (int solved = 0; solved < 20; solved += 2)
+            {
+                string task = Name("SelectionTask");
+                var tabs = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
+                    .Cast<AutomationElement>().Where(x => x.Current.AutomationId.StartsWith("SelectionTab-", StringComparison.Ordinal))
+                    .OrderBy(x => x.Current.BoundingRectangle.Left).ToArray();
+                int tab = Array.FindIndex(tabs, x => task.Contains(x.Current.AutomationId.Substring("SelectionTab-".Length)));
+                Check(tabs.Length == 4 && tab >= 0 && tab < 4, "task names a visible notebook tab");
+                for (int i = 0; i < tabs.Length; i++)
+                    Check(tabs[i].Current.Name.StartsWith((i + 1).ToString(), StringComparison.Ordinal), "notebook positions are visible");
+                Chord("LAlt+" + (tab + 1));
+                Until(delegate { return Name("SelectionTask").Contains("Выполните") && SelectionSolved(Name("SelectionProgress")) == solved + 1; }, "notebook opened by number and progress advances");
+                Chord("LCtrl+Enter"); int expected = solved + 2;
+                Until(delegate { return expected == 20 ? Exists("SelectionResult") : SelectionSolved(Name("SelectionProgress")) == expected; }, "cell advances progress");
+                if (expected < 20)
+                {
+                    Check(Exists("SelectionChart"), "cell execution draws actual samples");
+                    if (expected % 4 == 0)
+                    {
+                        Check(Visible("SelectionFeedback"), "project output is visible");
+                        Key("Enter");
+                        Until(delegate { return Name("SelectionTask").StartsWith("Откройте ", StringComparison.Ordinal); }, "next notebook pair is ready");
+                    }
+                }
+            }
+            Check(Exists("SelectionResult") && Exists("SelectionProject-4"), "five notebook projects complete");
+            Check(Exists("SelectionNextLesson"), "completion offers the next lesson");
+            Find("SelectionNextLesson").SetFocus(); Key("Enter");
+            Until(delegate { return Visible("SelectionEditor") && Name("SelectionTask").Contains("определени") && SelectionSolved(Name("SelectionProgress")) == 0; }, "keyboard opens next lesson");
+            Key("F12"); Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 1 && Name("SelectionTask").Contains("Вернитесь"); }, "F12 follows the definition");
+            Key("F1"); Until(delegate { return Name("SelectionHint").Contains("Alt + ←") && !Name("SelectionHint").Contains("Ctrl"); }, "Windows return hint matches selected profile");
+            Key("F1");
+            Chord("LAlt+Left"); Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 2; }, "Windows Alt+Left returns to the call");
+            Key("Esc"); Until(delegate { return Visible("SelectionRestart"); }, "pause next lesson");
+            Invoke("SelectionRestart");
+            Until(delegate { return Visible("SelectionEditor") && Name("SelectionTask").Contains("определени") && SelectionSolved(Name("SelectionProgress")) == 0; }, "repeat retains next lesson");
+            Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "pause before switching profile");
+            Invoke("SelectionLeave"); Until(delegate { return Visible("SelectionCatalogBack"); }, "return to lesson catalog");
+            Invoke("SelectionCatalogBack"); Until(delegate { return Visible("LabDesktopProfile-ubuntu"); }, "return to Live profile selector");
+            Invoke("LabDesktopProfile-ubuntu"); Until(delegate { return Name("LabDesktopProfile-ubuntu").Contains("выбрано"); }, "Ubuntu shortcuts selected");
+            Invoke("HomeClass-code"); Until(delegate { return Exists("SelectionStart-definitions"); }, "definitions available with Ubuntu shortcuts");
+            RevealSelectionLesson("SelectionStart-definitions"); Invoke("SelectionStart-definitions");
+            Until(delegate { return Visible("SelectionEditor") && Name("SelectionTask").Contains("определени"); }, "Ubuntu definitions open");
+            Key("F12"); Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 1; }, "Ubuntu F12 follows the definition");
+            Key("F1"); Until(delegate { return Name("SelectionHint").Contains("Ctrl + Alt + −"); }, "Ubuntu return hint matches selected profile");
+            Key("F1");
+            Chord("LCtrl+LAlt+-"); Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 2; }, "Ubuntu Ctrl+Alt+minus returns to the call");
+            foreach (bool paused in new[] { false, true })
+            {
+                if (paused)
+                {
+                    Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "home after updates");
+                    Invoke("Dashboard-live"); Until(delegate { return Visible("HomeClass-code"); }, "open Live again");
+                    Invoke("HomeClass-code"); Until(delegate { return Visible("SelectionStart"); }, "open VS Code again");
+                    Invoke("SelectionStart"); Until(delegate { return Visible("SelectionEditor"); }, "new selection lesson");
+                    Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "pause before opening updates");
+                }
+                Invoke("ReferenceNav-updates");
+                Until(delegate { return Visible("AppUpdateStatus") && !Visible("SelectionEditor"); }, "updates replace the editor");
+                Key("F1"); Wait(180);
+                Check(Visible("AppUpdateStatus") && !Visible("SelectionEditor") && !Visible("SelectionLeave"), "updates release lesson input on both active and paused routes");
+            }
+            Console.WriteLine("PASS native WPF selection: legacy assembly and new lessons, including 20 notebook steps");
             result = 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); }

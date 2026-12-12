@@ -214,7 +214,11 @@ namespace TouchTypingStudio
                         };
                         Action select = delegate {
                             focus();
-                            if (target(key).Length == 0) return;
+                            if (target(key).Length == 0)
+                            {
+                                selectionNote.Text = "Эту клавишу нельзя добавить в тренировку";
+                                return;
+                            }
                             if (!chosen().Remove(key)) chosen().Add(key);
                             updateSelection();
                         };

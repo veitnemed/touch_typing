@@ -173,7 +173,7 @@ namespace TouchTypingStudio
                 SaveTypingErrorPause(pauseSeconds.SelectedIndex);
                 pauseSeconds.SelectedIndex = TypingErrorPauseSeconds;
             };
-            var top = ResponsiveColumns(ArcadeCardPanel(fields, new Thickness(20)), ArcadeCardPanel(aids, new Thickness(20)), 730, 0);
+            var top = ResponsiveColumns(ArcadeCardPanel(fields, new Thickness(20)), ArcadeCardPanel(aids, new Thickness(20)), 850, 0);
             top.Margin = new Thickness(0, 12, 0, 0);
             panel.Children.Add(top);
             panel.Children.Add(BuildShortcutPresetSettings());

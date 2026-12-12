@@ -96,7 +96,7 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.select(self.typing_catalog_tabs["RU"])
         assert not self.practice_languages.get_mapped()
-        assert not self.typing_rows["lesson:reading-ru-words"].get_mapped()
+        assert "lesson:reading-ru-words" not in self.typing_rows
         yield from self.select(self.typing_catalog_tabs["free"])
         yield from self.select(self.practice_language_buttons["EN"])
         self.expect_reading_layout("EN")

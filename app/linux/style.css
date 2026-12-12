@@ -2505,3 +2505,90 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
 .selection-code { padding: 0; border: 0; border-radius: 0; outline: none; }
 .arcade-window textview.selection-code:focus-visible { outline: none; box-shadow: none; }
 .arcade-window button.training-card.selection-catalog-card { min-height: 0; padding: 10px 14px; }
+
+/* VS Code workshop: append after the existing selection styles. */
+.workshop-skill-mark { background: #29473b; border: 1px solid #416b59; border-radius: 6px; padding: 5px; }
+.workshop-gallery { margin-top: 2px; }
+.workshop-project-list { min-width: 250px; }
+.arcade-window button.workshop-project-choice { min-height: 0; padding: 8px 11px; background: #172a24; border: 1px solid #345447; border-radius: 7px; color: #dcefe4; }
+.arcade-window button.workshop-project-choice:hover { background: #264439; border-color: #80ba9e; }
+.arcade-window button.workshop-project-choice.active { background: #294b3c; border-color: #93dfb6; }
+.arcade-window button.workshop-project-choice:focus-visible { outline: 2px solid #b2ebce; outline-offset: -3px; }
+.workshop-project-name { color: #e2f5e9; font-size: 13px; font-weight: 700; }
+.workshop-project-meta { color: #95b6a4; font-size: 11px; }
+.workshop-artifact { background: #14251f; border: 1px solid #416b58; border-radius: 9px; padding: 13px 15px; }
+.workshop-artifact-title { color: #f0faf4; font-size: 17px; font-weight: 700; }
+.workshop-catalog { padding: 2px 0 12px; }
+.workshop-results .selection-panel-title { font-size: 27px; }
+.workshop-results .selection-report-summary { font-size: 14px; }
+.workshop-results .selection-progress { font-size: 13px; }
+.workshop-results button { min-height: 36px; padding: 7px 14px; font-size: 13px; }
+.arcade-window button.workshop-repeat { background: #294b3c; border: 1px solid #78bc9c; color: #d7f9e6; font-weight: 700; }
+.arcade-window button.workshop-repeat:hover { background: #376a51; border-color: #b1efd0; }
+.workshop-intro { color: #a7bbb2; font-size: 13px; }
+.workshop-count { color: #a5cdbb; background: #20352f; border: 1px solid #3c5a4f; border-radius: 14px; padding: 6px 11px; font-size: 10px; font-weight: 700; }
+.workshop-grid > flowboxchild { padding: 0; }
+.arcade-window button.training-card.workshop-card { min-width: 340px; min-height: 155px; padding: 16px 18px; border-radius: 11px; border: 1px solid #3c5b51; background: linear-gradient(135deg, #253b34, #192824); }
+.arcade-window button.training-card.workshop-card:hover { border-color: #8fd7b8; background: #2a473c; }
+.arcade-window button.training-card.workshop-card:focus-visible { outline: 2px solid #b2ebce; outline-offset: -3px; }
+.workshop-number, .workshop-section { color: #83b9a2; font-size: 10px; font-weight: 700; letter-spacing: .7px; }
+.workshop-card-tag { color: #a6d9c0; font-size: 10px; font-weight: 700; }
+.workshop-card-title { color: #f0faf4; font-size: 17px; font-weight: 700; }
+.workshop-card-description { color: #c0d0c7; font-size: 13px; font-weight: normal; }
+.workshop-card-keys { color: #e2d3ac; font-family: monospace; font-size: 11px; }
+.workshop-card-detail { color: #93aa9e; font-size: 11px; }
+.workshop-card-action { color: #9ee3c0; font-size: 13px; font-weight: 700; }
+.workshop-archive { color: #9fb3ad; padding: 8px 0; }
+.workshop-picker { min-width: 360px; background: #252b29; border: 1px solid #729b8a; box-shadow: 0 6px 24px alpha(black, .5); }
+.workshop-picker-query { background: #19221e; border: 1px solid #669a84; color: #e4f7ed; padding: 9px; margin: 3px; font-family: monospace; }
+.workshop-chart { background: alpha(#152b23, .95); border: 1px solid #416b58; border-radius: 7px; padding: 10px 14px; }
+.workshop-project { background: #152622; border: 1px solid #38594d; border-radius: 7px; padding: 9px 12px; color: #dcf4e7; }
+.workshop-result-code { background: #101c18; color: #c4dfcf; font-family: monospace; font-size: 12px; padding: 10px; }
+
+/* The dashboard shares the studio palette but keeps its own clear hierarchy. */
+.dashboard-page { background: transparent; padding: 30px 30px 36px; }
+.dashboard-content { min-width: 0; }
+.dashboard-title { color: #faf6ff; font-size: 34px; font-weight: 800; margin: 0 0 26px; }
+.dashboard-grid, .dashboard-utilities { min-width: 0; }
+.dashboard-grid > flowboxchild, .dashboard-utilities > flowboxchild { padding: 0; }
+button.dashboard-main-card { min-width: 0; min-height: 205px; padding: 19px 19px 17px; border-radius: 14px; border: 1px solid #695175; background: linear-gradient(135deg, #302338, #1d1824); color: #f9f4fc; }
+button.dashboard-main-card.dashboard-typing { background: linear-gradient(135deg, #3b2b21, #241b1b); border-color: #785b48; }
+button.dashboard-main-card.dashboard-shortcuts { background: linear-gradient(135deg, #30223d, #211929); border-color: #6d547d; }
+button.dashboard-main-card.dashboard-live { background: linear-gradient(135deg, #293333, #192422); border-color: #4e7169; }
+button.dashboard-main-card:hover { border-color: #d3b2ee; filter: brightness(1.13); }
+button.dashboard-main-card:focus-visible, button.dashboard-utility:focus-visible { outline: 2px solid #e1c4ff; outline-offset: -3px; }
+.dashboard-card-kicker { color: #d3b9df; font: bold 10px "DejaVu Sans Mono", monospace; letter-spacing: .3px; }
+.dashboard-card-title { color: #fffaff; font-size: 21px; font-weight: 800; margin-top: 8px; }
+.dashboard-card-detail { color: #c9becd; font-size: 13px; font-weight: normal; margin-top: 6px; }
+.dashboard-card-action { color: #e1c2f3; font-size: 13px; font-weight: 700; margin-top: 19px; }
+.dashboard-section { color: #b69bd1; font: bold 11px "DejaVu Sans Mono", monospace; letter-spacing: .8px; margin-top: 32px; margin-bottom: 11px; }
+button.dashboard-utility { min-width: 0; min-height: 58px; padding: 12px; border: 1px solid #4d4057; border-radius: 10px; background: #211b29; color: #e9d8f6; }
+button.dashboard-utility:hover { background: #30243b; border-color: #9274a5; }
+.dashboard-utility-title { color: #f6f0fa; font-weight: 700; font-size: 13px; }
+.dashboard-utility-detail { color: #b4a8ba; font-size: 12px; font-weight: normal; }
+.dashboard-utility-arrow { color: #a68bb5; }
+window.reference-light .dashboard-page { background: transparent; }
+window.reference-light .dashboard-section { color: #735289; }
+window.reference-light .dashboard-title { color: #281d30; }
+window.reference-light button.dashboard-main-card.dashboard-typing { background: linear-gradient(135deg, #fff5e5, #f7e7d8); border-color: #c7a687; }
+window.reference-light button.dashboard-main-card.dashboard-shortcuts { background: linear-gradient(135deg, #fbf3ff, #eadcf3); border-color: #bba2ca; }
+window.reference-light button.dashboard-main-card.dashboard-live { background: linear-gradient(135deg, #eefaf4, #dceee6); border-color: #9dbfb0; }
+window.reference-light .dashboard-card-kicker, window.reference-light .dashboard-card-action { color: #735085; }
+window.reference-light .dashboard-card-title, window.reference-light .dashboard-utility-title { color: #2b2030; }
+window.reference-light .dashboard-card-detail, window.reference-light .dashboard-utility-detail { color: #66596b; }
+window.reference-light button.dashboard-utility { background: #fffaff; border-color: #d0c3d5; color: #654876; }
+window.reference-light button.dashboard-utility:hover { background: #f0e5f5; }
+
+/* Compact catalogs and a visible, keyboard-operable practice entry point. */
+.preset-grid > flowboxchild { padding: 0; }
+.arcade-window .hotkey-theme .shortcut-set-card { padding: 11px 13px; }
+.arcade-window .hotkey-theme .shortcut-set-card .preset-keycaps { margin: 0; }
+.preset-empty-record { color: #c7b1c2; font-size: 12px; font-weight: normal; }
+.arcade-window .progress-practice { margin: 0; padding: 0 0 8px; border-top: 0; border-bottom: 1px solid @arcade_edge; }
+.arcade-window .progress-keyboard .cap.progress-key-available { border-color: #b7a4c9; }
+.arcade-window .progress-keyboard .cap.progress-key-available:hover { outline: 2px solid #e8d2ff; outline-offset: -2px; }
+.arcade-window .progress-practice-controls { margin: 0; }
+.arcade-window .studio-settings-card { padding: 13px; }
+.arcade-window .editor-form { padding: 17px; }
+.arcade-window .progress-page .terminal-heading { font-size: 32px; margin-bottom: 5px; }
+.arcade-window .progress-page .progress-card { margin-top: 3px; }

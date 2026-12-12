@@ -9,12 +9,9 @@ internal sealed record ProjectExercise(string Path, string Name, int Tier, strin
 
 internal sealed partial class TypingRun
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const int MaxClassicDraftLength = 2_000_000, MaxLessonDraftLength = 4_000_000;
     private static bool HasAuthoredCycleBounds(string mode) =>
         mode != null && mode.StartsWith("lesson:", StringComparison.Ordinal) && TypingCurriculum.IsSourceLesson(mode[7..]);
-    internal static readonly ProjectExercise[] Project = JsonSerializer.Deserialize<ProjectExercise[]>(
-        typeof(TypingRun).Assembly.GetManifestResourceStream("TouchTyping.Engine.piling-python.json")!, Json);
     private readonly Lesson lesson;
     private readonly TypingExam exam;
     private readonly ExamHintBudget examBudget;
@@ -133,7 +130,7 @@ internal sealed partial class TypingRun
             return (TypingCurriculum.Find(mode[7..]) ?? Lessons.Find(mode[7..]))?.Title;
         if (mode.StartsWith("project:", StringComparison.Ordinal))
             return PythonTypingMaterial.Files.GetValueOrDefault(mode[8..])?.Title ??
-                NeutralProject.Exercises.Concat(Project).FirstOrDefault(block => block.Name == mode[8..])?.Name;
+                NeutralProject.Exercises.FirstOrDefault(block => block.Name == mode[8..])?.Name;
         if (mode.StartsWith("set:", StringComparison.Ordinal))
         {
             var set = profile.PracticeSets.Find(item => item.Id == mode[4..] && item.Kind != PracticeSetKind.Shortcuts);
@@ -283,7 +280,7 @@ internal sealed partial class TypingRun
                 }
                 else if (mode.StartsWith("project:", StringComparison.Ordinal))
                 {
-                    var item = NeutralProject.Exercises.Concat(Project).FirstOrDefault(block => block.Name == mode[8..])
+                    var item = NeutralProject.Exercises.FirstOrDefault(block => block.Name == mode[8..])
                         ?? throw new ArgumentException("Фрагмент проекта не найден.");
                     title = item.Name;
                     source = item.Path;

@@ -119,10 +119,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(search, "ShortcutSearch");
             body.Children.Add(LibraryField("Найти действие или сочетание", search));
             body.Children.Add(LibraryField("Группа", groupSelect));
-            var rowScroll = Scroll(rows);
-            rowScroll.MaxHeight = 510;
-            rowScroll.Focusable = false;
-            body.Children.Add(rowScroll);
+            body.Children.Add(rows);
             var options = Stack();
             var selection = ReferenceLabel("", 21, ReferenceText, true);
             selection.Margin = new Thickness(0, 0, 0, 12);
@@ -138,8 +135,16 @@ namespace TouchTypingStudio
             options.Children.Add(settings);
             beginControl.Margin = new Thickness(0, 12, 0, 0);
             options.Children.Add(beginControl);
-            root.Children.Add(ResponsiveColumns(ArcadeCardPanel(options, fill: PlumPanel, edge: PlumEdge),
-                ArcadeCardPanel(body, fill: PlumPanel, edge: PlumEdge), 790, 352, railOnLeft: false));
+            var optionCard = ArcadeCardPanel(options, fill: PlumPanel, edge: PlumEdge);
+            var libraryCard = ArcadeCardPanel(body, fill: PlumPanel, edge: PlumEdge);
+            var columns = ResponsiveColumns(optionCard, libraryCard, 790, 352, railOnLeft: false);
+            columns.SizeChanged += delegate
+            {
+                if (columns.ActualWidth >= 790) return;
+                Grid.SetRow(optionCard, 0); Grid.SetRow(libraryCard, 1);
+                optionCard.Margin = new Thickness(0, 0, 0, 15);
+            };
+            root.Children.Add(columns);
 
             Data[] visible = new Data[0];
             bool updatingTasks = false;
@@ -263,6 +268,8 @@ namespace TouchTypingStudio
             var contents = new Grid();
             contents.ColumnDefinitions.Add(new ColumnDefinition());
             contents.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            contents.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            contents.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var titleLabel = ReferenceLabel(title, 14, ReferenceText, true);
             titleLabel.TextWrapping = TextWrapping.Wrap;
             contents.Children.Add(titleLabel);
@@ -271,6 +278,16 @@ namespace TouchTypingStudio
             keys.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(keys, 1);
             contents.Children.Add(keys);
+            contents.SizeChanged += delegate
+            {
+                bool narrow = contents.ActualWidth < 310;
+                Grid.SetColumn(keys, narrow ? 0 : 1);
+                Grid.SetColumnSpan(titleLabel, narrow ? 2 : 1);
+                Grid.SetColumnSpan(keys, narrow ? 2 : 1);
+                Grid.SetRow(keys, narrow ? 1 : 0);
+                keys.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                keys.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(8, 0, 0, 0);
+            };
             launch.Content = contents;
             row.Children.Add(launch);
             return row;

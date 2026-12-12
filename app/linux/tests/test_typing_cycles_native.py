@@ -66,7 +66,7 @@ class TypingCycles(QA):
 
     def exercise(self):
         self.focus_window()
-        assert self.mode == "home"
+        assert self.mode == "dashboard"
         yield from self.chord("Alt+2")
         assert self.mode == "typing"
         checkpoint = out / "typing-native-checkpoint.json"

@@ -27,6 +27,7 @@ class OptionsWindow(TypingCycles):
         self.typing_pick.set_selected(self.typing_indexes["Bilingual"])
         assert [p.get_selected() for p in (self.typing_level, self.typing_cycles, self.typing_time)] == [2, 3, 1]
         self.typing_rows["Bilingual"].emit("clicked")
+        yield from self.wait_for_typing_reply()
         assert self.state["level"] == 2 and self.state["cycles"] == 4 and self.state["timeLimit"] == 60
         yield from self.chord("Esc")
         assert self.paused and self.practice_pause_layer.get_mapped()

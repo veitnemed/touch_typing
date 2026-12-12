@@ -45,7 +45,7 @@ class EditorWindow(DesktopWindow):
             self.focus_window()
         yield from self.until(self.window.is_active)
         yield from self.chord("Enter")
-        assert not view.state["paused"]
+        yield from self.until(lambda: not view.state["paused"])
 
     def proof(self, name, scale):
         for _ in range(5):
@@ -139,7 +139,8 @@ class EditorWindow(DesktopWindow):
             yield from self.tab_to_card(self.home_cards["code"])
             assert self.mode == "selection-catalog"
             cards = self.selection_training_cards
-            assert len(cards) > 1 and [k for k, card in cards.items() if card.is_sensitive()] == ["selection-tabs"]
+            assert len(cards) > 1 and [k for k, card in cards.items() if card.is_sensitive()] == [
+                "selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open"]
             yield from self.proof("catalog", scale)
             if scale == 125:
                 self.engine.process.kill()
@@ -245,8 +246,16 @@ class EditorWindow(DesktopWindow):
             assert view.panel_scroll.get_vadjustment().get_value() == 0
             assert len(view.segments) == 20 and all(s.has_css_class("done") for s in view.segments)
             assert [p["errors"] for p in report["projects"]] == [2, 0, 0, 0, 0]
-            yield from self.chord("Enter")
-            assert view.state["session"] != before["session"] and view.state["solved"] == 0
+            # Enter acts on the focused control, including projects and replay.
+            yield from self.activate(view.report_project_buttons[0])
+            yield from self.until(lambda: view.report_project_buttons[0].has_css_class("active"))
+            assert view.state["session"] == before["session"]
+            assert view.report_preview.get_last_child().get_label() == report["projects"][0]["code"]
+            replay = next(b for group in view.panel if isinstance(group, Gtk.Box) for b in group
+                          if isinstance(b, Gtk.Button) and b.get_label() == "Повторить")
+            yield from self.activate(replay)
+            yield from self.until(lambda: view.state["session"] != before["session"])
+            assert view.state["solved"] == 0
             yield from self.chord("Esc")
             yield from QA.chord(self, "Esc")
             assert self.mode == "selection-catalog"

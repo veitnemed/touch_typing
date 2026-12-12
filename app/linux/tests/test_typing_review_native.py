@@ -35,7 +35,7 @@ class ReviewWindow(TypingCycles):
 
     def exercise(self):
         self.focus_window()
-        assert self.mode == "home"
+        assert self.mode == "dashboard"
         catalog = self.call("typing-save-set", title="Порог исправления · 391", content=("save notes " * 40)[:391])
         selected = catalog["typing"]["sets"][-1]["id"]
         yield from self.chord("Alt+2")

@@ -326,6 +326,11 @@ class ArcadeMeter(Gtk.ProgressBar):
             self.tone = tone
 
 
+@lru_cache(maxsize=2)
+def exam_motion_ink(light):
+    return rgba("#b8785c" if light else "#ffd29a")
+
+
 class ArcadeFeedback(Gtk.Widget):
     """Draw original pixel effects from accepted actions, never from input capture."""
 
@@ -413,6 +418,7 @@ class ArcadeFeedback(Gtk.Widget):
             self.attack_name = next_scene_attack() if scene == "exams" else None
             self.attack_caption = None
             self.ambient_until = 0
+            self.ambient_frame = None
             if preview:
                 self.mark_activity()
             self.queue_draw()
@@ -565,7 +571,12 @@ class ArcadeFeedback(Gtk.Widget):
         now = GLib.get_monotonic_time()
         animate = (now < self.ambient_until and self.motion_focus()
                    and self.get_settings().get_property("gtk-enable-animations"))
-        frame = (now // 50_000) % 120 if animate else None
+        # The exam glow changes slowly; ten distinct frames per second are
+        # sufficient and do not rebuild the cached landscape.
+        if animate and self.scene in ("typing-exams", "typing-exam-active"):
+            frame = (now // 100_000 % 60) * 2
+        else:
+            frame = (now // 50_000) % 120 if animate else None
         if frame != self.ambient_frame:
             self.ambient_frame = frame
             self.queue_draw()
@@ -675,6 +686,8 @@ class ArcadeFeedback(Gtk.Widget):
     def draw_lesson_scene(self, snapshot, width, height):
         if self.scene in ("typing-exams", "typing-exam-active"):
             self.draw_exam_horizon(snapshot, width, height)
+            if self.ambient_frame is not None:
+                self.draw_exam_motion(snapshot, width, height)
             return True
         draw_height = round(self.SCENE_REFERENCE_HEIGHT * min(width / 1280, height / 660))
         draw_width = round(draw_height * SCENE_SPRITE_WIDTH / SCENE_ATLAS_HEIGHT)
@@ -784,6 +797,24 @@ class ArcadeFeedback(Gtk.Widget):
         image = texture(surface)
         self.exam_horizon_cache = key, image
         snapshot.append_texture(image, Graphene.Rect().init(0, top, width, h))
+
+    def draw_exam_motion(self, snapshot, width, height):
+        """Animate only a small lantern glow and water glints over the cached horizon."""
+        h = min(height * .24, max(55, 145 * min(width / 1280, height / 660)))
+        top = height - h
+        phase = self.ambient_frame * math.tau / 120
+        pulse = .5 + .5 * math.sin(phase)
+        light = self.scene == "typing-exam-active"
+        snapshot.push_opacity((.10 if light else .15) + (.10 if light else .14) * pulse)
+        snapshot.append_texture(halo("#cf8057" if light else "#ffc28a"),
+                                Graphene.Rect().init(width * .827, top + h * .30, width * .08, h * .42))
+        snapshot.pop()
+        ink = exam_motion_ink(light)
+        snapshot.push_opacity((.14 if light else .19) + (.14 if light else .18) * pulse)
+        for x, y, w in ((.782, .846, .027), (.752, .882, .018), (.777, .920, .028)):
+            snapshot.append_color(ink, Graphene.Rect().init(width * x, top + h * y,
+                                                           width * w, max(.7, h * .007)))
+        snapshot.pop()
 
     def draw_attack_caption(self, snapshot, top, scale):
         size = min(12, max(7, round(scale * 20)))

@@ -22,6 +22,7 @@ class KeyboardView(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self.add_css_class("keyboard")
         self.cells, self.aux_caps, self.aux_groups = {}, {}, {}
+        self._painted = {}
         self.function_row = function_row
         self.monochrome = monochrome
         self.fixed_deck = bool(matebook_deck)
@@ -127,20 +128,31 @@ class KeyboardView(Gtk.Box):
         visible = (targets - set(aliases.values())) | set(aliases) | activity
         for group, grid in self.aux_groups.items():
             grid.set_visible(any(k in self.aux_caps and self.aux_caps[k]["group"] == group for k in visible))
+        language = "ru" if layout == "RU" else "en"
+        shifted = bool(held & {"LShift", "RShift"})
+        base = (language, shifted, matebook, profile.get("fnMode"))
         for key, (cell, cap) in self.cells.items():
-            if key == "Print":
-                cell.set_visible(not matebook)
             same_key = ("F11", "Print") if key == "F11" and matebook else (key,)
             finger = next((finger_map[item] for item in (*same_key, aliases.get(key)) if item in finger_map),
                           cap.get("finger", ""))
+            target = key in aliases or key in targets or len(same_key) == 2 and "Print" in targets
+            down = key in held or len(same_key) == 2 and "Print" in held
+            # This cache belongs to one fixed set of GTK cells. A layout or
+            # Shift change repaints every caption, a normal stroke only the
+            # previous and next keys. Progress overlays own separate styles.
+            appearance = (base, finger, aliases.get(key), target, down, miss in same_key)
+            if self._painted.get(key) == appearance:
+                continue
+            self._painted[key] = appearance
+            if key == "Print":
+                cell.set_visible(not matebook)
             color_class = f"finger-{finger}" if isinstance(finger, int) and 0 <= finger <= 9 else "finger-unassigned"
             for style in cell.get_css_classes():
                 if style.startswith("finger-") and style != color_class:
                     cell.remove_css_class(style)
             cell.add_css_class(color_class)
-            language = "ru" if layout == "RU" else "en"
             caption = cap[language]
-            if "LShift" in held or "RShift" in held:
+            if shifted:
                 caption = cap.get(language + "Shift") or caption
             label = {"LSuper": "⊞", "RSuper": "⊞", "Space": "Пробел", "Print": "PrtSc",
                      "CapsLock": "Caps Lock"}.get(key, caption)
@@ -162,9 +174,7 @@ class KeyboardView(Gtk.Box):
                 cell.set_tooltip_text("PrtSc · снимок экрана без Fn")
             else:
                 cell.set_tooltip_text(key_label(key))
-            for name, enabled in (("target", key in aliases or any(item in targets for item in same_key)),
-                                  ("held", any(item in held for item in same_key)),
-                                  ("miss", miss in same_key)):
+            for name, enabled in (("target", target), ("held", down), ("miss", miss in same_key)):
                 if enabled:
                     cell.add_css_class(name)
                 else:
@@ -299,7 +309,7 @@ class TypingProgressView(Gtk.Box):
         practice = box(Gtk.Orientation.VERTICAL, 8, "progress-practice")
         heading = text("Работа над ошибками", "progress-practice-heading")
         heading.set_xalign(.5)
-        self.selection_note = text("Выберите клавиши на клавиатуре", "progress-selection-note", wrap=True)
+        self.selection_note = text("Нажмите буквы на схеме или используйте стрелки и пробел", "progress-selection-note", wrap=True)
         self.selection_note.set_xalign(.5)
         self.words_only = Gtk.CheckButton(label="Только слова в нижнем регистре")
         self.words_only.set_halign(Gtk.Align.CENTER)
@@ -308,8 +318,11 @@ class TypingProgressView(Gtk.Box):
         self.start_button = button("Начать тренировку", self.begin_review, "reference-primary")
         self.start_button.set_halign(Gtk.Align.CENTER)
         self.start_button.set_sensitive(False)
-        add(practice, heading, self.selection_note, self.words_only, self.start_button)
-        add(self, self.guide, self.details, legend, practice)
+        controls = row(12, "progress-practice-controls")
+        controls.set_halign(Gtk.Align.CENTER)
+        add(controls, heading, self.words_only, self.start_button)
+        add(practice, controls, self.selection_note)
+        add(self, practice, self.guide, self.details, legend)
 
     def chosen(self):
         return self.selected_keys.setdefault((self.layout, self.layer), set())
@@ -329,9 +342,14 @@ class TypingProgressView(Gtk.Box):
         invalid_words = self.words_only.get_active() and any(not self.target(key).isalpha() for key in selected)
         self.start_button.set_sensitive(bool(self.start_review and selected and not invalid_words))
         note = ("Для режима слов выберите только буквы" if invalid_words else
-                f"Выбрано клавиш: {len(selected)}" if selected else "Выберите клавиши на клавиатуре")
+                f"Выбрано клавиш: {len(selected)} · нажмите ещё раз, чтобы убрать" if selected else
+                "Выберите клавиши на схеме · используйте также стрелки и пробел")
         self.selection_note.set_label(note)
         for key, (cell, _) in self.keys.items():
+            if self.target(key):
+                cell.add_css_class("progress-key-available")
+            else:
+                cell.remove_css_class("progress-key-available")
             if key in selected:
                 cell.add_css_class("progress-key-chosen")
             else:
@@ -398,7 +416,7 @@ class TypingProgressView(Gtk.Box):
             self.details.set_label(self.keys[key][0].get_tooltip_text())
         else:
             self.details.set_label("Выберите клавишу, чтобы увидеть точность." if self.accuracy else
-                                   "Точность появится после первых нажатий в разделе «Печать».")
+                                   "Точность появится после первых нажатий в разделе «Печать». Клавиши уже можно выбрать для тренировки.")
         bind_name(self.guide.board, "Клавиатура · " + self.details.get_label())
 
     def paint(self, layout, accuracy, layer="base"):
@@ -414,10 +432,11 @@ class TypingProgressView(Gtk.Box):
             detail = ("нет данных" if percent is None else
                       f"{percent}% · {sample['correct']} из {sample['attempts']} верно")
             caption = " ".join(cell.get_label().splitlines())
+            selectable = "можно выбрать для тренировки" if self.target(key) else "нельзя выбрать для тренировки"
             label = f"{caption} · {detail}"
             if sample.get("legacyAttempts"):
                 label += f" · до обновления {sample['legacyCorrect']} из {sample['legacyAttempts']}"
             cell.set_tooltip_text(label)
-            bind_name(cell, label)
+            bind_name(cell, label + " · " + selectable)
         self.update_selection()
         self.select_key(self.selected)

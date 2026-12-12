@@ -19,6 +19,7 @@ namespace TouchTypingStudio
     internal sealed partial class LiveStudio : Window
     {
         private const string HomePage = "Главная";
+        private const string DashboardPage = "Начало";
         private const string LivePage = "Live";
         private const string ConfigurePage = "Настроить Live";
         private const string LiveExamPage = "Экзамены Live";
@@ -212,7 +213,8 @@ namespace TouchTypingStudio
             }
             library = initialLibrary;
             HydrateDesktopProfile(initialLibrary);
-            ShowPage(string.IsNullOrEmpty(initial) ? LivePage : initial);
+            updates.Changed += RefreshDashboardUpdate;
+            ShowPage(string.IsNullOrEmpty(initial) || initial == HomePage ? DashboardPage : initial);
         }
 
         private bool ConfirmActiveClose()
@@ -450,6 +452,7 @@ namespace TouchTypingStudio
             UpdateHeader();
             switch (page)
             {
+                case DashboardPage: beginControl = null; center.Content = BuildDashboard(); break;
                 case ConfigurePage: beginControl = null; center.Content = BuildLiveConfigure(); break;
                 case LiveExamPage: beginControl = null; center.Content = BuildLiveExamCatalog(); break;
                 case TypingPage: center.Content = BuildTyping(); break;
@@ -1070,10 +1073,11 @@ namespace TouchTypingStudio
                 topRows.Children.Add(cueRow);
             }
             feedback = Label("", 13, Dim);
-            feedback.TextWrapping = TextWrapping.NoWrap;
+            feedback.TextWrapping = TextWrapping.Wrap;
             feedback.TextTrimming = TextTrimming.CharacterEllipsis;
             feedback.Margin = new Thickness(1, 7, 0, 0);
-            feedback.Height = 21;
+            feedback.MinHeight = 21;
+            feedback.MaxHeight = 42;
             if (coding) AutomationProperties.SetAutomationId(feedback, "CodePracticeHint");
             topRows.Children.Add(feedback);
             sceneLabel = Label("", 13, Ink);
@@ -1810,10 +1814,11 @@ namespace TouchTypingStudio
                     return;
                 }
                 if (HandleReferenceResultKey(input)) { e.Handled = true; return; }
-                if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0 && (input == Key.D1 || input == Key.D2 || input == Key.D3 || input == Key.D6))
+                if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0 && (input == Key.D0 || input == Key.D1 || input == Key.D2 || input == Key.D3 || input == Key.D6))
                 {
                     e.Handled = true;
-                    if (input == Key.D6) OpenHotkeys();
+                    if (input == Key.D0) NavigateReference(DashboardPage);
+                    else if (input == Key.D6) OpenHotkeys();
                     else ShowPage(new[] { LivePage, TypingPage, EditorPage }[input - Key.D1]);
                 }
                 else if (Keyboard.Modifiers == ModifierKeys.None && (input == Key.F5 ||

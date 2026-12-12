@@ -231,7 +231,7 @@ class NativeMixed(TypingCycles):
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
-        assert self.mode == "home"
+        assert self.mode == "dashboard"
         yield from self.chord("Alt+2")
         assert self.mode == "typing"
         self.typing_catalog_tabs["free"].grab_focus()

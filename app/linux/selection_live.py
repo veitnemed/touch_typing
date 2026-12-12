@@ -5,9 +5,9 @@ import keyword
 import re
 import tokenize
 
-from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, GLib, Graphene, Gtk, Pango
 
-from studio_widgets import add, box, button, clear, expand, row, text
+from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, text
 
 
 def display_shortcut(value):
@@ -15,10 +15,135 @@ def display_shortcut(value):
     return re.sub(r"\b(?:Left|Right|Up|Down)\b", lambda match: arrows[match.group()], value or "")
 
 
+def skill_mark(lesson_id):
+    paths = {
+        "selection-tabs": '<rect x="3" y="4" width="13" height="12" rx="2"/><path d="M8 8h7 M8 11h5 M11 20h8a2 2 0 0 0 2-2V9"/>',
+        "run-cells": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18 M9 4v5 M11 12l5 3-5 3z"/>',
+        "definitions": '<path d="M4 5h7v5H4z M13 14h7v5h-7z M11 7h3a3 3 0 0 1 3 3v4 M7 10v4a3 3 0 0 0 3 3h3"/>',
+        "comments": '<path d="M5 5h14 M5 10h10 M5 15h14 M5 20h10 M3 3l-2 5 M3 13l-2 5"/>',
+        "diagnostics": '<path d="M12 3 22 20H2z M12 9v5 M12 17v.2"/>',
+        "quick-open": '<circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5.5 5.5 M7 10h6 M10 7v6"/>',
+    }
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+           '<g fill="none" stroke="#9bd5bb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+           + paths.get(lesson_id, paths["selection-tabs"]) + '</g></svg>')
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.write(svg.encode("utf-8")); loader.close()
+    picture = Gtk.Picture.new_for_pixbuf(loader.get_pixbuf())
+    picture.set_size_request(24, 24)
+    picture.add_css_class("workshop-skill-mark")
+    picture.set_can_target(False)
+    return picture
+
+
+def reveal_catalog_card(card, *_):
+    if not card.has_focus():
+        return
+    def reveal():
+        scroller = card.get_ancestor(Gtk.ScrolledWindow)
+        if not scroller or not card.has_focus():
+            return GLib.SOURCE_REMOVE
+        found, bounds = card.compute_bounds(scroller)
+        if found:
+            adjustment = scroller.get_vadjustment()
+            top, bottom = bounds.get_y(), bounds.get_y() + bounds.get_height()
+            offset = top if top < 0 else max(0, bottom - scroller.get_height())
+            if offset:
+                adjustment.set_value(max(adjustment.get_lower(), min(adjustment.get_value() + offset,
+                                      adjustment.get_upper() - adjustment.get_page_size())))
+        return GLib.SOURCE_REMOVE
+    GLib.idle_add(reveal)
+
+
+def make_catalog(host, catalog):
+    """Present one focused exercise per card, with records close to each lesson."""
+    selected = catalog.get("selection") or {}
+    lessons = selected.get("lessons") or [{
+        "id": "selection-tabs", "title": "Сборка скриптов",
+        "description": "Соберите 5 коротких скриптов из готовых фрагментов.",
+        "shortcuts": "Выделение · копирование · вкладки", "available": selected.get("available", False),
+        "best": selected.get("best"), "total": 20,
+    }]
+    host.selection_training_cards = {}
+    content_root = box(Gtk.Orientation.VERTICAL, 16, "workshop-catalog")
+    content_root.set_halign(Gtk.Align.CENTER)
+    host.page.append(content_root)
+    content_root.append(catalog_heading("VS Code", back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet")))
+    completed = sum(1 for lesson in lessons if lesson.get("best"))
+    intro = add(row(12), expand(add(box(Gtk.Orientation.VERTICAL, 3),
+        text("Тренировки", "journey-section-title"),
+        text("Один навык за раз · 5 небольших проектов в каждом уроке", "workshop-intro", wrap=True))),
+        text(f"ПРОЙДЕНО  {completed} / {len(lessons)}", "workshop-count"))
+    content_root.append(intro)
+    grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                       min_children_per_line=1, max_children_per_line=3,
+                       column_spacing=12, row_spacing=12)
+    grid.set_valign(Gtk.Align.START)
+    grid.set_vexpand(False)
+    grid.set_halign(Gtk.Align.FILL)
+    grid.set_hexpand(True)
+    grid.add_css_class("workshop-grid")
+    for number, lesson in enumerate(lessons, 1):
+        lesson_id = lesson.get("id", "selection-tabs")
+        allowed = lesson.get("available", False)
+        card = button("", lambda ident=lesson_id: host.navigate("selection-live", selection_id=ident),
+                      "reference-card", "training-card", "workshop-card")
+        content = box(Gtk.Orientation.VERTICAL, 7)
+        mark = skill_mark(lesson_id)
+        mark.set_can_shrink(False)
+        card_header = add(row(8), mark, expand(text(f"УРОК  {number:02d}", "workshop-number")),
+                          text("✓  ПРОЙДЕН" if lesson.get("best") else "20 ШАГОВ", "workshop-card-tag"))
+        card_header.set_size_request(-1, 36)
+        content.append(card_header)
+        title = text(lesson.get("title", "Урок"), "workshop-card-title", wrap=True)
+        title.set_max_width_chars(32)
+        content.append(title)
+        description = text(lesson.get("description", ""), "workshop-card-description", wrap=True)
+        description.set_max_width_chars(46)
+        description.set_vexpand(True)
+        description.set_yalign(0)
+        description.set_lines(2)
+        description.set_ellipsize(Pango.EllipsizeMode.END)
+        content.append(description)
+        content.append(text(display_shortcut(lesson.get("shortcuts", "")), "workshop-card-keys", wrap=True))
+        best = lesson.get("best")
+        detail = (f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)} · {best.get('seconds', 0):.0f} с"
+                  if best else "")
+        # Reserve one line in every card so records do not move the action.
+        content.append(text(detail or " ", "workshop-card-detail", wrap=True))
+        content.append(text("Начать урок  →" if allowed else "Скоро появится", "workshop-card-action"))
+        card.set_child(content)
+        card.connect("notify::has-focus", reveal_catalog_card)
+        card.set_sensitive(allowed)
+        bind_name(card, f"Урок {number}. {lesson.get('title', '')}. {detail}.")
+        host.selection_training_cards[lesson_id] = card
+        grid.insert(card, -1)
+    content_root.append(grid)
+    missions = [m for m in catalog.get("missions", ()) if m.get("app") == "code" and m.get("title")]
+    if missions:
+        archive = Gtk.Expander(label="Другие тренировки · скоро")
+        archive.add_css_class("workshop-archive")
+        archive_box = box(Gtk.Orientation.VERTICAL, 6)
+        seen = set()
+        for mission in missions:
+            title = mission["title"]
+            if title in seen:
+                continue
+            seen.add(title)
+            locked = button(title + "  ·  скоро", lambda: None, "reference-card", "selection-locked")
+            locked.set_sensitive(False)
+            host.selection_training_cards[mission.get("id", title)] = locked
+            archive_box.append(locked)
+        archive.set_child(archive_box)
+        content_root.append(archive)
+
+
 class SelectionLive(Gtk.Box):
-    def __init__(self, host):
+    def __init__(self, host, lesson_id="selection-tabs"):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.host = host
+        self.lesson_id = lesson_id or "selection-tabs"
+        self.desktop_profile = host.lab_desktop_profile() if hasattr(host, "lab_desktop_profile") else None
         self.state = None
         self.pressed = set()
         self.leave_on_release = False
@@ -26,6 +151,10 @@ class SelectionLive(Gtk.Box):
         self.tab_signature = None
         self.switcher_signature = None
         self.panel_signature = None
+        self.report_gallery = None
+        self.report_list = None
+        self.report_preview = None
+        self.report_project_buttons = []
         self.last_solved = None
         self.flash_timer = None
         self.preview_signature = None
@@ -35,7 +164,8 @@ class SelectionLive(Gtk.Box):
         self.surface_handlers = []
         self.add_css_class("selection-live")
         self.script_title = text("", "selection-script-title")
-        heading = add(box(Gtk.Orientation.VERTICAL, 2), text("VS CODE  /  СБОРКА СКРИПТОВ", "selection-eyebrow"), self.script_title)
+        self.eyebrow = text("VS CODE", "selection-eyebrow")
+        heading = add(box(Gtk.Orientation.VERTICAL, 2), self.eyebrow, self.script_title)
         self.header = add(row(12), expand(heading), button("Пауза  Esc", self.pause, "reference-quiet"))
         self.append(self.header)
         self.task = text("", "selection-task", wrap=True)
@@ -104,6 +234,20 @@ class SelectionLive(Gtk.Box):
         self.switcher.set_valign(Gtk.Align.CENTER)
         self.switcher.set_can_target(False)
         editor_overlay.add_overlay(self.switcher)
+        self.picker = box(Gtk.Orientation.VERTICAL, 0, "selection-switcher", "workshop-picker")
+        self.picker.set_halign(Gtk.Align.CENTER)
+        self.picker.set_valign(Gtk.Align.START)
+        self.picker.set_margin_top(20)
+        self.picker.set_can_target(False)
+        editor_overlay.add_overlay(self.picker)
+        self.chart = Gtk.Picture()
+        self.chart.set_size_request(240, 90)
+        self.chart.add_css_class("workshop-chart")
+        self.chart.set_halign(Gtk.Align.END)
+        self.chart.set_valign(Gtk.Align.START)
+        self.chart.set_margin_end(18)
+        self.chart.set_margin_top(20)
+        editor_overlay.add_overlay(self.chart)
         self.hint.set_halign(Gtk.Align.CENTER)
         self.hint.set_valign(Gtk.Align.END)
         self.hint.set_margin_start(16)
@@ -120,13 +264,13 @@ class SelectionLive(Gtk.Box):
         self.preview_editor.set_cursor_visible(False)
         self.preview_editor.set_can_target(False)
         self.preview_editor.set_monospace(True)
-        self.preview_editor.set_wrap_mode(Gtk.WrapMode.NONE)
+        self.preview_editor.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.preview_editor.set_left_margin(12)
         self.preview_editor.set_top_margin(10)
         self.preview_editor.add_css_class("selection-preview-code")
         self.preview_buffer = self.preview_editor.get_buffer()
         self.preview_buffer.create_tag("target", background="#403b2d", foreground="#d7cba8")
-        self.preview_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+        self.preview_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                                  vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
         self.preview_scroll.set_child(self.preview_editor)
         self.preview_scroll.set_vexpand(True)
@@ -136,7 +280,7 @@ class SelectionLive(Gtk.Box):
         self.terminal.set_valign(Gtk.Align.END)
         self.terminal.set_halign(Gtk.Align.FILL)
         self.terminal.set_can_target(False)
-        self.terminal_title = text("ВЫВОД  ·  PYTHON", "selection-terminal-title")
+        self.terminal_title = text("РЕЗУЛЬТАТ ПРОЕКТА", "selection-terminal-title")
         self.terminal_output = text("", "selection-terminal-output", wrap=True)
         self.terminal_output.set_lines(2)
         self.terminal_output.set_ellipsize(Pango.EllipsizeMode.END)
@@ -155,7 +299,30 @@ class SelectionLive(Gtk.Box):
         self.append(self.panel_scroll)
         self.connect("map", self.on_map)
         self.connect("unmap", self.on_unmap)
-        self.render(host.call("selection-start"))
+        self.render(self.start())
+
+    def start(self):
+        if self.desktop_profile is None:  # Minimal presentation host used by native rendering checks.
+            return self.host.call("selection-start")
+        return self.host.call("selection-start", id=self.lesson_id, desktopProfile=self.desktop_profile)
+
+    @staticmethod
+    def update_chart(picture, values):
+        samples = [max(0, min(100, int(value))) for value in values]
+        if not samples:
+            return
+        points = [(12 + i * 206 / max(1, len(samples) - 1), 66 - value * .48)
+                  for i, value in enumerate(samples)]
+        path = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+        dots = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3" fill="#9ae3bf"/>' for x, y in points)
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="230" height="78" viewBox="0 0 230 78">'
+               f'<path d="M12 66 H218" stroke="#416b58" fill="none"/>'
+               f'<polyline points="{path}" fill="none" stroke="#9ae3bf" stroke-width="2.5"/>{dots}</svg>')
+        loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+        loader.write(svg.encode("utf-8"))
+        loader.close()
+        picture.set_pixbuf(loader.get_pixbuf())
+        bind_name(picture, "График: " + ", ".join(str(value) for value in samples))
 
     def schedule_responsive_layout(self, *_):
         if self.layout_timer:
@@ -166,9 +333,15 @@ class SelectionLive(Gtk.Box):
         self.layout_timer = None
         width, height = self.get_width(), self.get_height()
         size = (width >= 1050, width >= 1000 and height >= 650)
+        if self.report_gallery:
+            wide = width >= 1100
+            orientation = Gtk.Orientation.HORIZONTAL if wide else Gtk.Orientation.VERTICAL
+            if self.report_gallery.get_orientation() != orientation:
+                self.report_gallery.set_orientation(orientation)
+                self.report_list.set_orientation(Gtk.Orientation.VERTICAL if wide else Gtk.Orientation.HORIZONTAL)
         if size != self.layout_size:
             self.layout_size = size
-            self.preview.set_visible(size[0])
+            self.preview.set_visible(size[0] and self.lesson_id == "selection-tabs")
             if size[1]:
                 self.add_css_class("selection-roomy")
             else:
@@ -206,7 +379,14 @@ class SelectionLive(Gtk.Box):
     def send(self, operation, **payload):
         state = self.host.call(operation, **payload)
         if state:
-            self.render(state)
+            # Release events and modifiers often change only the internal
+            # keyboard state or clock. Neither needs a GTK reconstruction.
+            if (operation == "selection-key" and self.state is not None
+                    and self.state.keys() == state.keys()
+                    and all(k == "seconds" or self.state[k] == v for k, v in state.items())):
+                self.state = state
+            else:
+                self.render(state)
         elif self.host.engine.disconnected:
             # Never replay a key or a save after a transport failure.
             self.host.navigate("selection-catalog", manual=False)
@@ -234,7 +414,9 @@ class SelectionLive(Gtk.Box):
         self.editor.grab_focus()
 
     def restart(self):
-        self.send("selection-start")
+        state = self.start()
+        if state:
+            self.render(state)
         self.editor.grab_focus()
 
     def key_down(self, key):
@@ -244,11 +426,22 @@ class SelectionLive(Gtk.Box):
             repeat = key in self.pressed
             if key:
                 self.pressed.add(key)
-            if key in ("Enter", "NumEnter") and self.state.get("finished"):
+            if key in ("Enter", "NumEnter"):
+                # Holding the last key in a project must not activate a newly
+                # focused button. Respect tab navigation on both overlays.
+                if repeat:
+                    return True
                 focused = self.get_root().get_focus() if self.get_root() else None
-                if isinstance(focused, Gtk.Button) and focused.is_ancestor(self.panel):
+                if isinstance(focused, Gtk.Expander):
+                    focused.set_expanded(not focused.get_expanded())
+                    return True
+                if isinstance(focused, Gtk.Button) or focused and focused.is_ancestor(self.panel):
                     return False
-                if not repeat:
+                # A focus-in event can arrive before GTK restores the default
+                # button after switching back from another application.
+                if self.state.get("paused"):
+                    self.resume()
+                else:
                     self.restart()
                 return True
             if key == "Esc":
@@ -259,7 +452,9 @@ class SelectionLive(Gtk.Box):
         repeat = key in self.pressed
         if key == "Esc":
             self.pressed.add(key)
-            if not repeat:
+            if self.state.get("picker") is not None:
+                self.send("selection-key", key=key, pressed=True, repeat=repeat)
+            elif not repeat:
                 self.pause()
             return True
         if key:
@@ -321,8 +516,10 @@ class SelectionLive(Gtk.Box):
         part = state.get("part", 1)
         parts = state.get("parts", 4)
         title = state.get("scriptTitle", "Python проект")
+        self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Сборка скриптов").upper())
         self.script_title.set_label(title)
-        self.progress.set_label(f"СКРИПТ {number} / {count}    ·    ВСТАВКА {part} / {parts}    ·    {solved} / {total}")
+        label = state.get("progressLabel", "вставок")
+        self.progress.set_label(f"ПРОЕКТ {number} / {count}    ·    ШАГ {part} / {parts}    ·    ГОТОВО {solved} / {total} {label}")
         for index, segment in enumerate(self.segments):
             if index < solved:
                 segment.add_css_class("done")
@@ -347,12 +544,17 @@ class SelectionLive(Gtk.Box):
         if len(clip_lines) > 2:
             preview += "\n…"
         clip_text = ("Буфер готов: " + preview) if state.get("clipboardReady") else ("Буфер: " + preview if preview else "Буфер пуст")
-        self.meta.set_label(clip_text)
+        objective = state.get("objective", "")
+        milestone = state.get("milestone", "")
+        details = [objective, milestone]
+        if self.lesson_id == "selection-tabs" and clip:
+            details.append(clip_text)
+        self.meta.set_label("  ·  ".join(filter(None, details)) or clip_text)
         self.indicators.set_label(f"Серия {state.get('streak', 0)}  ·  Ошибки {state.get('errors', 0)}  ·  F1 подсказка")
         complete = state.get("stageComplete", False)
         feedback = state.get("feedback", "") or ""
         if complete:
-            feedback = "Enter — следующий скрипт"
+            feedback = "Enter — следующий проект"
         self.terminal_output.set_label(str(state.get("output", "") or ""))
         self.terminal.set_visible(bool(complete) and not paused and not finished)
         self.feedback.set_label(feedback)
@@ -380,16 +582,43 @@ class SelectionLive(Gtk.Box):
         if panel_signature != self.panel_signature:
             self.panel_signature = panel_signature
             clear(self.panel)
+            self.report_gallery = self.report_list = self.report_preview = None
+            self.report_project_buttons = []
             if paused:
+                self.panel.remove_css_class("workshop-results")
+                self.panel.set_halign(Gtk.Align.FILL)
+                self.panel.set_size_request(-1, -1)
                 resume = button("Продолжить", self.resume, "reference-primary")
                 add(self.panel, text("Пауза", "selection-panel-title"), text("Продолжите тренировку, когда будете готовы.", "selection-muted"),
                     add(row(8), resume, button("Начать сначала", self.restart),
                         button("В каталог", lambda: self.host.navigate("selection-catalog"))))
-                GLib.idle_add(lambda: (resume.grab_focus(), GLib.SOURCE_REMOVE)[1])
+                # Pick the default immediately, before the next physical key.
+                # A late idle handler can steal focus from the user's Tab.
+                resume.grab_focus()
             elif finished:
-                self.render_report(state.get("report") or {})
+                self.panel.add_css_class("workshop-results")
+                self.panel.set_halign(Gtk.Align.CENTER)
+                self.panel.set_size_request(min(880, max(0, self.get_width() - 40)), -1)
+                self.render_report(state.get("report") or {}, state)
         if paused or finished:
             return
+        picker = state.get("picker")
+        clear(self.picker)
+        self.picker.set_visible(picker is not None)
+        if picker is not None:
+            self.picker.append(text("⌕  " + (picker.get("query") or "Поиск файла"), "workshop-picker-query"))
+            items = picker.get("items") or []
+            if not items:
+                self.picker.append(text("Нет совпадений", "selection-switcher-row"))
+            for index, item in enumerate(items):
+                entry = text("◈   " + item, "selection-switcher-row")
+                if index == picker.get("selected"):
+                    entry.add_css_class("active")
+                self.picker.append(entry)
+        self.chart.set_visible(bool(state.get("chart")))
+        if state.get("chart"):
+            self.update_chart(self.chart, state["chart"])
+        self.preview.set_visible(bool(self.layout_size and self.layout_size[0] and self.lesson_id == "selection-tabs"))
         files = state.get("files") or []
         active = state.get("active", 0)
         if not (0 <= active < len(files)):
@@ -400,7 +629,8 @@ class SelectionLive(Gtk.Box):
             self.tab_signature = tab_signature
             clear(self.tabs)
             for index, name in enumerate(names):
-                tab = text("  ◈  " + name + "   ", "selection-tab")
+                prefix = f"{index + 1}  ·  " if self.lesson_id == "run-cells" else "◈  "
+                tab = text("  " + prefix + name + "   ", "selection-tab")
                 if index == active:
                     tab.add_css_class("active")
                 self.tabs.append(tab)
@@ -418,7 +648,7 @@ class SelectionLive(Gtk.Box):
                         if index == switcher.get("selected"):
                             entry.add_css_class("active")
                         self.switcher.append(entry)
-        if len(files) > 1:
+        if self.lesson_id == "selection-tabs" and len(files) > 1:
             other = files[1 if active == 0 else 0]
             other_text = other.get("text", "")
             other_start, other_end = other.get("focusStart", -1), other.get("focusEnd", -1)
@@ -436,7 +666,7 @@ class SelectionLive(Gtk.Box):
                     GLib.timeout_add(50, self.scroll_preview_to_target)
         file = files[active]
         source = file.get("text", "")
-        self.path.set_label("  PYTHON PROJECT  ›  " + file.get("name", ""))
+        self.path.set_label("  ПРОЕКТ  ›  " + file.get("name", ""))
         end = len(source)
         caret = max(0, min(end, file.get("caret", 0)))
         anchor = max(0, min(end, file.get("anchor", caret)))
@@ -467,8 +697,10 @@ class SelectionLive(Gtk.Box):
         col = caret - source.rfind("\n", 0, caret)
         self.lines.set_markup("\n".join(f'<span foreground="#e6e6e6">{i}</span>' if i == line else str(i)
                                         for i in range(1, source.count("\n") + 2)))
-        target = "Готово" if complete else "Фрагмент" if active == 0 else "Пропуск"
-        self.status.set_label(f"  {target}  ·  Python    UTF-8                         Ln {line}, Col {col}  ")
+        target = "Готово" if complete else "Редактор"
+        name = file.get("name", "")
+        language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "Python"
+        self.status.set_label(f"  {target}  ·  {language}    UTF-8                         Ln {line}, Col {col}  ")
         GLib.idle_add(self.scroll_to_caret)
         if self.host.window.is_active():
             self.editor.grab_focus()
@@ -540,13 +772,71 @@ class SelectionLive(Gtk.Box):
                                              min(value, adjustment.get_upper() - page)))
         return GLib.SOURCE_REMOVE
 
-    def render_report(self, report):
+    def show_project(self, projects, index):
+        if not self.report_preview or not 0 <= index < len(projects):
+            return
+        for i, choice in enumerate(self.report_project_buttons):
+            if i == index:
+                choice.add_css_class("active")
+            else:
+                choice.remove_css_class("active")
+        project = projects[index]
+        clear(self.report_preview)
+        add(self.report_preview, text(f"ПРОЕКТ {index + 1} / {len(projects)}", "workshop-section"),
+            text(project.get("title", ""), "workshop-artifact-title", wrap=True))
+        if project.get("output"):
+            self.report_preview.append(text(str(project["output"]), "selection-project-result", wrap=True))
+        if project.get("chart"):
+            chart = Gtk.Picture()
+            chart.set_size_request(240, 90)
+            chart.set_halign(Gtk.Align.START)
+            chart.add_css_class("workshop-chart")
+            self.update_chart(chart, project["chart"])
+            self.report_preview.append(chart)
+        if project.get("fileName"):
+            self.report_preview.append(text(project["fileName"], "workshop-section"))
+        if project.get("code"):
+            code = text(str(project["code"]), "workshop-result-code", wrap=True)
+            code.set_max_width_chars(65)
+            code.set_selectable(True)
+            self.report_preview.append(code)
+
+    def render_report(self, report, state):
         add(self.panel, text("Тренировка завершена", "selection-panel-title"),
-            text(f"Точность {report.get('accuracy', 0):.0f}%   ·   Ошибок {report.get('errors', 0)}   ·   {report.get('seconds', 0):.0f} сек   ·   {report.get('averageSeconds', 0):.1f} сек на вставку", "selection-report-summary"))
-        for project in report.get("projects", []):
-            seconds = f"{project.get('seconds', 0):.1f}".replace(".", ",")
-            self.panel.append(text(f"✓  {project.get('title', '')}   ·   {project.get('output', '')}   ·   {seconds} с   ·   ошибок {project.get('errors', 0)}", "selection-project-result", wrap=True))
-        self.panel.append(text(f"Собрано проектов: {report.get('scripts', 5)}   ·   Лучшая серия: {report.get('bestStreak', 0)}", "selection-progress"))
+            text(f"Точность {report.get('accuracy', 0):.0f}%   ·   Ошибок {report.get('errors', 0)}   ·   {report.get('seconds', 0):.0f} сек   ·   {report.get('averageSeconds', 0):.1f} сек на шаг", "selection-report-summary"))
+        projects = report.get("projects", [])
+        self.panel.append(text(f"Завершено проектов: {len(projects)} из 5  ·  Лучшая серия: {report.get('bestStreak', 0)}", "selection-progress"))
+        actions = row(8)
+        next_lesson = state.get("nextLesson")
+        if next_lesson:
+            actions.append(button("Следующий урок  →  " + next_lesson.get("title", ""),
+                                  lambda: self.host.navigate("selection-live", selection_id=next_lesson["id"]), "reference-primary"))
+        actions.append(button("Повторить", self.restart, *( ("workshop-repeat",) if next_lesson else ("reference-primary",))))
+        actions.append(button("В каталог", lambda: self.host.navigate("selection-catalog")))
+        self.panel.append(actions)
+        if projects:
+            self.panel.append(text("ВАШИ ПРОЕКТЫ", "workshop-section"))
+            self.report_gallery = box(Gtk.Orientation.HORIZONTAL if self.get_width() >= 1100 else Gtk.Orientation.VERTICAL,
+                                      12, "workshop-gallery")
+            wide = self.get_width() >= 1100
+            self.report_list = box(Gtk.Orientation.VERTICAL if wide else Gtk.Orientation.HORIZONTAL, 5, "workshop-project-list")
+            self.report_list.set_homogeneous(True)
+            self.report_preview = expand(box(Gtk.Orientation.VERTICAL, 7, "workshop-artifact"))
+            for index, project in enumerate(projects):
+                project_button = button("", lambda i=index: self.show_project(projects, i), "workshop-project-choice")
+                project_title = text(f"{index + 1:02d}   {project.get('title', '')}", "workshop-project-name")
+                project_title.set_ellipsize(Pango.EllipsizeMode.END)
+                project_title.set_max_width_chars(18)
+                project_title.set_width_chars(8)
+                project_button.set_child(add(box(Gtk.Orientation.VERTICAL, 2), project_title,
+                    text(f"{project.get('seconds', 0):.1f} с  ·  ошибок {project.get('errors', 0)}".replace(".", ","),
+                         "workshop-project-meta")))
+                bind_name(project_button, f"Проект {index + 1}. {project.get('title', '')}. Показать результат.")
+                self.report_project_buttons.append(project_button)
+                self.report_list.append(project_button)
+            add(self.report_gallery, self.report_list, self.report_preview)
+            self.panel.append(self.report_gallery)
+            self.show_project(projects, len(projects) - 1)
         best = report.get("best")
         if best:
             record = "✦  Новый рекорд" if report.get("saved") and report.get("newRecord") else "Рекорд"
@@ -567,11 +857,13 @@ class SelectionLive(Gtk.Box):
                 if column == 1:
                     cell.set_hexpand(True)
                 grid.attach(cell, column, index, 1, 1)
-        self.panel.append(grid)
+        if report.get("byShortcut"):
+            statistics = Gtk.Expander(label="Статистика по действиям")
+            statistics.add_css_class("workshop-project")
+            statistics.set_child(grid)
+            self.panel.append(statistics)
         if report.get("saveError"):
             self.panel.append(text(report["saveError"], "selection-hint", wrap=True))
             self.panel.append(button("Повторить сохранение", lambda: self.send("selection-result")))
-        retry = button("Повторить", self.restart, "reference-primary")
-        self.panel.append(add(row(8), retry, button("В каталог", lambda: self.host.navigate("selection-catalog"))))
         # Do not focus the bottom button: GTK would scroll past the results.
         GLib.idle_add(lambda: (self.panel_scroll.get_vadjustment().set_value(0), GLib.SOURCE_REMOVE)[1])

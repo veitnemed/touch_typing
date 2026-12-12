@@ -1097,7 +1097,7 @@ internal static class LabTests
         Check(result.GetProperty("newRecord").GetBoolean(), "New record only after full session");
         Check(Create("chrome").SessionRecord().Completed == false, "Early finish record excluded");
         var scene = new LabScene("code", "EN");
-        Check(scene.Active.Body.Contains("np.fft.fft"), "Code source comes from piling fixture");
+        Check(scene.Active.Body.Contains("np.fft.rfft"), "The starter code uses a synthetic audio example");
         scene.Apply("comment"); Check(scene.Active.Body != scene.Active.Tab.SavedBody, "Editor dirty content");
         scene.Apply("save"); Check(scene.Active.Body == scene.Active.Tab.SavedBody, "Save writes document snapshot");
         var files = new LabScene("files", "EN");
@@ -1191,7 +1191,7 @@ internal static class LabTests
         var editor = Create("code");
         editor.Resume();
         string body = editor.Scene.Active.Body;
-        editor.Scene.Active.Cursor = body.IndexOf("np.fft.fft", StringComparison.Ordinal);
+        editor.Scene.Active.Cursor = body.IndexOf("np.fft.rfft", StringComparison.Ordinal);
         if (editor.Scene.Active.Cursor < 0) editor.Scene.Active.Cursor = 0;
         int beforeFind = editor.Scene.Active.Cursor;
         Chord(editor, "Ctrl+F");

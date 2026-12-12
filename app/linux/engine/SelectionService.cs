@@ -1,28 +1,22 @@
 using System;
-using System.Collections.Generic;
 using System.Text.Json;
 
 namespace TouchTypingStudio;
 
-// All clients and direct route requests use the same release policy. To open a
-// follow-up lesson, register its id and threshold against the saved result.
-internal sealed class LiveAccess(bool archive, SelectionRecord best)
+// The workshop is separate from the archived Live scenarios. Only the
+// existing isolated QA entry points may run the latter.
+internal sealed class LiveAccess(bool archive, StudioProfile profile)
 {
     internal static readonly LiveAccess Default = new(false, null);
     internal bool Archive => archive;
     internal bool Module(string app) => archive || app == "code";
-    // No follow-ups are enabled yet, even after a perfect run. Rules can use
-    // both elapsed time and the hit/miss counts from the same completed run.
-    private static readonly Dictionary<string, Predicate<SelectionRecord>> FollowUps = new(StringComparer.Ordinal);
-    internal bool ArchivedLesson(string id) => archive ||
-        (!string.IsNullOrEmpty(id) && FollowUps.TryGetValue(id, out var eligible) &&
-         SelectionTraining.Valid(best) && eligible(best));
-    internal object Best => SelectionTraining.Record(best);
+    internal object Best => SelectionTraining.Record(profile?.AssemblyBest);
+    internal object Lessons(string environment) => EditorLesson.Catalog(profile, environment);
 }
 
 internal sealed partial class PracticeService
 {
-    private readonly AssemblyScripts assemblyDeck = new(Random.Shared);
+    private readonly EditorDeck editorDeck = new(Random.Shared);
     private SelectionTraining selection;
     private long? selectionClock;
     private long SelectionNow => selectionClock ?? Environment.TickCount64;
@@ -34,7 +28,7 @@ internal sealed partial class PracticeService
          Environment.GetEnvironmentVariable("NABIRASHKA_UPDATE_OFFLINE") == "1" &&
          !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE")));
 
-    private LiveAccess Access => new(LegacyTraining, profile.AssemblyBest);
+    private LiveAccess Access => new(LegacyTraining, profile);
 
     private object SelectionCommand(JsonElement message, string command)
     {
@@ -46,13 +40,13 @@ internal sealed partial class PracticeService
         }
         if (command == "selection-start")
         {
-            if (Text(message, "id") is not ("" or SelectionTraining.Id))
-                throw new InvalidOperationException("Эта тренировка пока закрыта.");
+            var lesson = EditorLesson.Find(Text(message, "id"));
             profile = store.Read();
-            selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
+            var windowsProfile = RequestedDesktop(message) == "windows";
             var deck = verifyInputs && message.TryGetProperty("seed", out _)
-                ? new AssemblyScripts(new Random(Number(message, "seed"))) : assemblyDeck;
-            selection = new SelectionTraining(deck.Deal(), profile.AssemblyBest);
+                ? new EditorDeck(new Random(Number(message, "seed"))) : editorDeck;
+            selection = new SelectionTraining(lesson, deck.Deal(lesson, windowsProfile), lesson.Best(profile));
+            selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
             return selection.State(SelectionNow);
         }
         if (selection == null) throw new InvalidOperationException("Сначала откройте тренировку VS Code.");

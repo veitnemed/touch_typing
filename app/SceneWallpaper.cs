@@ -54,6 +54,10 @@ namespace TouchTypingStudio
         private bool lesson, motion;
         private int examPassed;
         private bool examStarted, examEpilogue;
+        private DrawingGroup examHorizonCache;
+        private Size examHorizonSize;
+        private int cachedExamPassed = -1;
+        private bool cachedExamLight, cachedExamStarted, cachedExamEpilogue;
         private Window owner;
         private Rect? artworkViewport;
         private Size artworkViewportSize;
@@ -244,6 +248,8 @@ namespace TouchTypingStudio
             attackCaption = null;
             scene = kind;
             lesson = activeLesson;
+            timer.Interval = TimeSpan.FromMilliseconds(
+                kind == DeskSceneKind.TypingExam || kind == DeskSceneKind.TypingExamCatalog ? 100 : 66);
             RenderOptions.SetBitmapScalingMode(this,
                 Artwork.ContainsKey(scene) ? BitmapScalingMode.HighQuality : BitmapScalingMode.NearestNeighbor);
             RefreshVisibility();
@@ -332,7 +338,9 @@ namespace TouchTypingStudio
         {
             if (scene == DeskSceneKind.TypingExam || scene == DeskSceneKind.TypingExamCatalog)
             {
-                DrawExamHorizon(dc, view, scene == DeskSceneKind.TypingExam);
+                bool light = scene == DeskSceneKind.TypingExam;
+                DrawExamHorizon(dc, view, light);
+                if (timer.IsEnabled) DrawExamMotion(dc, view, light, ambientClock.Elapsed.TotalSeconds);
                 return;
             }
             Lazy<PracticeArtwork> asset;
@@ -372,6 +380,40 @@ namespace TouchTypingStudio
         }
 
         private void DrawExamHorizon(DrawingContext dc, Rect view, bool light)
+        {
+            if (examHorizonCache == null || examHorizonSize != view.Size || cachedExamLight != light ||
+                cachedExamPassed != examPassed || cachedExamStarted != examStarted || cachedExamEpilogue != examEpilogue)
+            {
+                var drawing = new DrawingGroup();
+                using (var context = drawing.Open()) DrawExamHorizonCore(context, view, light);
+                drawing.Freeze();
+                examHorizonCache = drawing;
+                examHorizonSize = view.Size; cachedExamLight = light; cachedExamPassed = examPassed;
+                cachedExamStarted = examStarted; cachedExamEpilogue = examEpilogue;
+            }
+            dc.DrawDrawing(examHorizonCache);
+        }
+
+        private static readonly Brush ExamNightGlow = Glow("#FFC28A"), ExamDayGlow = Glow("#CF8057");
+        private static readonly Brush ExamNightGlint = Ink("#FFD29A"), ExamDayGlint = Ink("#B8785C");
+
+        private static void DrawExamMotion(DrawingContext dc, Rect view, bool light, double seconds)
+        {
+            double h = Math.Min(view.Height * .24, Math.Max(55, 145 * Math.Min(view.Width / 1280, view.Height / 660)));
+            double top = view.Bottom - h, w = view.Width;
+            double pulse = .5 + .5 * Math.Sin(seconds * 2 * Math.PI / 6);
+            dc.PushOpacity((light ? .10 : .15) + (light ? .10 : .14) * pulse);
+            dc.DrawRectangle(light ? ExamDayGlow : ExamNightGlow, null, new Rect(.827 * w, top + .30 * h, .08 * w, .42 * h));
+            dc.Pop();
+            dc.PushOpacity((light ? .14 : .19) + (light ? .14 : .18) * pulse);
+            var ink = light ? ExamDayGlint : ExamNightGlint;
+            double[] lines = { .782,.846,.027, .752,.882,.018, .777,.920,.028 };
+            for (int i = 0; i < lines.Length; i += 3)
+                dc.DrawRectangle(ink, null, new Rect(lines[i] * w, top + lines[i + 1] * h, lines[i + 2] * w, Math.Max(.7, h * .007)));
+            dc.Pop();
+        }
+
+        private void DrawExamHorizonCore(DrawingContext dc, Rect view, bool light)
         {
             double h = Math.Min(view.Height * .24, Math.Max(55, 145 * Math.Min(view.Width / 1280, view.Height / 660)));
             double top = view.Bottom - h, w = view.Width;

@@ -36,7 +36,7 @@ def source_gestures(state):
     yield "RCtrl+C"
 
 
-class SelectionTests(unittest.TestCase):
+class EditorCase(unittest.TestCase):
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=str(self.data),
@@ -83,6 +83,8 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(state["finished"])
         return state["report"]
 
+
+class SelectionTests(EditorCase):
     def test_archive_flag_cannot_open_an_ordinary_profile(self):
         with patch.dict(os.environ, GITHUB_ACTIONS="true", TOUCH_TYPING_QA_LEGACY_LIVE="1",
                         XDG_DATA_HOME=str(self.data), NABIRASHKA_UPDATE_OFFLINE="1", NABIRASHKA_DEV_PROFILE=""):
@@ -91,7 +93,7 @@ class SelectionTests(unittest.TestCase):
             with self.assertRaisesRegex(EngineError, "закрыта"):
                 engine.call("lab-start", app="chrome", mission="chrome-reader", routeKind="mission")
 
-    def test_only_one_route_on_both_desktops_even_with_legacy_history(self):
+    def test_only_code_module_is_open_on_both_desktops_even_with_legacy_history(self):
         engine = self.open(False)
         for desktop in ("ubuntu", "windows"):
             catalog = engine.call("lab-catalog", desktopProfile=desktop)

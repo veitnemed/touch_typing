@@ -49,6 +49,19 @@ internal static partial class LiveUiSmoke
         Check(window.Current.ProcessId == app.Id, "only the process we launched is exercised");
         Focus();
         TypingProofClient.Fit(app, trainer);
+        Until(delegate { return Visible("Dashboard-live") || Visible("HomeClass-chrome"); }, "ordinary dashboard or legacy Live catalog");
+        if (Visible("Dashboard-live"))
+        {
+            Check(Visible("DashboardBrand"), "dashboard has a separate home button");
+            Find("Dashboard-live").SetFocus(); Key("Enter");
+            Until(delegate { return Visible("HomeClass-code"); }, "keyboard opens Live from the dashboard");
+            Find("DashboardBrand").SetFocus(); Key("Enter");
+            Until(delegate { return Visible("Dashboard-live"); }, "keyboard activates the brand home button");
+            Chord("Alt+1");
+            Until(delegate { return Visible("HomeClass-code"); }, "Alt+1 opens Live");
+            Chord("Alt+0");
+            Until(delegate { return Visible("Dashboard-live"); }, "Alt+0 opens the dashboard");
+        }
         Chord("Alt+1");
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); },
               "visible ordinary Live catalog");
@@ -800,9 +813,9 @@ internal static partial class LiveUiSmoke
     private static void CheckClassicKeyboardPresentation(string productVersion)
     {
         Check(Name("HeaderVersion").Contains(productVersion.Split('+')[0]), "the title bar shows the archive version");
-        var title = Find("ReferenceNavigation").Current.BoundingRectangle;
+        var title = Find(Exists("DashboardBrand") ? "DashboardBrand" : "ReferenceNavigation").Current.BoundingRectangle;
         var version = Find("HeaderVersion").Current.BoundingRectangle;
-        Check(version.Left >= title.Right - 1 && version.Width > 0, "version is visible beside the terminal title");
+        Check(version.Left >= title.Right - 1 && version.Width > 0, "version is visible beside the brand");
         var zoom = Find("StudioInterfaceScale");
         Func<string> zoomChoice = delegate
         {

@@ -499,7 +499,7 @@ namespace TouchTypingStudio
         private readonly WindowsAppUpdates updates = new WindowsAppUpdates();
         private Button updateBadge;
 
-        private void OpenUpdates() { if (!active) ShowPage(UpdatesPage); }
+        private void OpenUpdates() { if (!active) NavigateReference(UpdatesPage); }
         private void OpenUpdatesFromMenu()
         {
             if (active) return;
