@@ -17,6 +17,7 @@ namespace TouchTypingStudio
 
         private void OpenLiveConfigure(string app)
         {
+            if (!legacyLiveTraining) { if (app == "code") OpenSelectionCatalog(); return; }
             if (active || !EnsureMenuEngine()) return;
             labApp = app;
             NavigateReference(ConfigurePage);

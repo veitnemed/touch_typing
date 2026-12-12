@@ -57,6 +57,21 @@ class LabWindowTest(Studio):
         if operation == "lab-start":
             payload["seed"] = int(os.environ.get("TOUCH_TYPING_QA_SEED", "7"))
         return super().call(operation, **payload)
+    def wait_for_typing_reply(self):
+        session = getattr(self, "typing_session", None)
+        deadline = time.monotonic() + 6
+        while session and (session.phase or session.pending):
+            if time.monotonic() >= deadline:
+                raise AssertionError(("typing response did not settle", session.phase, session.pending))
+            yield
+
+    def wait_for_practice_input(self):
+        session = getattr(self, "practice_input", None)
+        deadline = time.monotonic() + 6
+        while session and session.input_pending:
+            assert time.monotonic() < deadline, "Live or hotkey input did not settle"
+            yield
+
     def capture_widget_png(self, path, widget=None):
         # GtkWidgetPaintable is populated on a widget's rendered frame. A mapped
         # widget can briefly produce no node just after a layout/style update.
@@ -135,12 +150,20 @@ class LabWindowTest(Studio):
                 captured = self.lab and self.lab.active and not self.lab.state["paused"]
                 event(key, down)
                 yield
+                if self.mode == "selection-live":
+                    # The editor and the legacy lab use separate event paths.
+                    # Mutter may deliver a chord later than our next idle tick.
+                    deadline = time.monotonic() + 4
+                    while self.received.get(observed, 0) == count:
+                        assert time.monotonic() < deadline, ("undelivered editor key", key, down)
+                        yield
                 if captured:
                     for _ in range(100):
                         if self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"]:
                             break
                         yield
                     assert self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"], ("undelivered key", key, down)
+            yield from self.wait_for_practice_input()
         def hold(key, presses=3):
             observed = (keycodes[key] + 8, True)
             count = self.received.get(observed, 0)
@@ -166,6 +189,9 @@ class LabWindowTest(Studio):
                 return
             if "--layout-picker" in sys.argv:
                 yield from self.exercise_layout_picker(event, chord)
+                return
+            if "--selection-keypad" in sys.argv:
+                yield from self.exercise_selection_keypad(event, chord)
                 return
             self.navigate('lab')
             if '--gnome-profile' in sys.argv or '--gnome-profile-custom' in sys.argv:
@@ -398,14 +424,87 @@ class LabWindowTest(Studio):
                 assert self.result_kind=='shortcuts'
         finally:call(session,api+'.Session','Stop')
 
+    def exercise_selection_keypad(self, event, chord):
+        from test_selection_live import source_gestures
+        self.navigate("home")
+        # A newly started Mutter remote session can precede its virtual
+        # keyboard. Establish delivery on the home screen before scoring.
+        shift = next(code for code, key in PHYSICAL.items() if key == "LShift")
+        deadline = time.monotonic() + 6
+        while True:
+            observed = [self.received.get((shift, down), 0) for down in (True, False)]
+            event("LShift", True)
+            yield
+            event("LShift", False)
+            for _ in range(10):
+                yield
+            if all(self.received.get((shift, down), 0) > count for down, count in zip((True, False), observed)):
+                break
+            assert time.monotonic() < deadline, "Mutter virtual keyboard did not become ready"
+        self.home_cards["code"].emit("clicked")
+        self.selection_training_cards["selection-tabs"].emit("clicked")
+        keyboard = self.window.get_display().get_default_seat().get_keyboard()
+        view = self.selection
+        deadline = time.monotonic() + 6
+        while not (self.window.is_active() and view.editor.get_mapped() and view.editor.has_focus()):
+            assert time.monotonic() < deadline, "editor did not receive keyboard focus"
+            yield
+
+        def set_num_lock(enabled):
+            if keyboard.get_num_lock_state() != enabled:
+                yield from chord("NumLock")
+            # Lock modifiers are announced separately from the key event.
+            deadline = time.monotonic() + 4
+            while keyboard.get_num_lock_state() != enabled:
+                assert time.monotonic() < deadline, ("Num Lock state did not settle", enabled)
+                yield
+
+        for keypad in ("NumPad9", "NumPad3"):
+            before = view.state
+            yield from set_num_lock(True)
+            yield from chord("LCtrl+" + keypad)
+            assert "Выключите Num Lock" in view.state["hint"] and view.state["files"] == before["files"]
+            yield from set_num_lock(False)
+            yield from chord("LCtrl+" + keypad)
+            assert not view.state["hint"] and view.state["active"] == 1 - before["active"]
+            assert view.state["solved"] == view.state["errors"] == 0
+        for solved in range(20):
+            if view.state["stageComplete"]:
+                yield from chord("Enter")
+            if view.state["active"]:
+                yield from chord("RCtrl+Tab")
+            for gesture in source_gestures(view.state):
+                yield from chord(gesture)
+            assert view.state["clipboardReady"], (solved, view.state["clipboard"])
+            yield from chord("LCtrl+Tab")
+            yield from chord("LCtrl+V")
+            assert view.state["solved"] == solved + 1 and not view.state["errors"]
+        assert view.state["finished"] and view.state["report"]["scripts"] == 5
+        print("PASS GNOME Wayland: 20/20, keypad navigation, Num Lock warning and Ctrl+Tab", flush=True)
+
     def exercise_layout_picker(self, event, chord):
         layout = self.native_layout
 
         def wait_until(condition, description):
             deadline = time.monotonic() + 4
             while not condition():
-                assert time.monotonic() < deadline, (description, self.window.is_active(), layout(), self.paused)
+                assert time.monotonic() < deadline, (description, self.window.is_active(), layout(), self.paused,
+                        self.state.get("progressDone"), self.state.get("errors"), self.state.get("key"),
+                        getattr(self, "last_character", ""), self.received)
                 yield
+
+        def type_next(position):
+            yield from wait_until(lambda: self.window.is_active() and self.typing_hero.has_focus()
+                                  and not self.focus_loss and not self.typing_session.phase, "typing owns input")
+            key = self.state["key"]
+            code = next(code for code, physical in PHYSICAL.items() if physical == key)
+            presses = self.received.get((code, True), 0)
+            event(key, True)
+            try:
+                yield from wait_until(lambda: self.received.get((code, True), 0) > presses, "typing key arrived")
+            finally:
+                event(key, False)
+            yield from wait_until(lambda: self.state["progressDone"] == position, "typing input counted")
 
         def switch(held):
             previous = layout()
@@ -429,28 +528,37 @@ class LabWindowTest(Studio):
 
         self.navigate("typing")
         self.start_typing_card(None, "WordsDigits")
-        yield from wait_until(lambda: self.window.is_active() and layout() in ("EN", "RU"), "ready")
+        yield from wait_until(lambda: self.workout == "typing" and self.window.is_active() and
+                              layout() in ("EN", "RU") and self.typing_hero.has_focus(), "ready")
         assert self.workout == "typing" and not self.paused
-        yield from chord(self.state["key"])
-        assert self.state["progressDone"] == 1
+        yield from type_next(1)
         checkpoint = self.call("library")["typing"].get("draft")
         yield from switch(held=True)
         yield from switch(held=False)
         assert self.call("library")["typing"].get("draft") == checkpoint, "layout switch saved a manual pause"
-        yield from chord(self.state["key"])
-        assert self.state["progressDone"] == 2
+        yield from type_next(2)
         yield from chord("Esc")
         assert self.paused
         yield from switch(held=True)
         yield from chord("Space")
+        yield from self.wait_for_typing_reply()
         assert not self.paused
 
         decoy = Gtk.ApplicationWindow(application=self, title="Другое окно")
         try:
             decoy.present()
-            yield from wait_until(lambda: decoy.is_active() and self.paused, "real focus loss still pauses")
+            yield from wait_until(lambda: decoy.is_active() and self.focus_loss, "the other window takes focus")
+            yield from self.wait_for_typing_reply()
+            started = self.call("typing-state", layout=layout())["seconds"]
+            deadline = time.monotonic() + 1.2
+            while time.monotonic() < deadline:
+                yield
+            assert self.call("typing-state", layout=layout())["seconds"] == started, "clock ran outside the trainer"
         finally:
             decoy.close()
+        self.window.present()
+        yield from wait_until(lambda: self.window.is_active() and self.paused and
+                              self.practice_pause_layer.get_visible(), "genuine focus loss pauses on return")
         print("PASS GNOME Win+Space while typing and paused, held picker, quick switch, Esc and genuine focus loss", flush=True)
 
     def exercise_system_shortcut(self, chord, capture_png, output):
@@ -492,17 +600,27 @@ class LabWindowTest(Studio):
         assert self.state["skill"]["id"] == "window-left"
         assert self.guide.board.has_css_class("monochrome")
         capture_png(output / "system-shortcut-native-captured.png")
-        yield from chord(physical_chord())
-        assert self.state["solved"] == 1 and inhibited()
+        resolve = self.resolve_capture
 
-        # Revoking the real compositor permission keeps the current action
-        # and offers the existing training substitute. The button retries.
-        self.window.get_surface().restore_system_shortcuts()
-        for _ in range(180):
-            if self.state["inputMode"] == "substitute":
-                break
-            yield
-        assert self.state["inputMode"] == "substitute" and self.state["solved"] == 1
+        def postpone_next_step_grant():
+            if self.state["solved"] == 1 and inhibited():
+                return GLib.SOURCE_REMOVE
+            return resolve()
+
+        # Exercise the race where the next step waits while the old
+        # compositor grant is still physically active on this surface.
+        self.resolve_capture = postpone_next_step_grant
+        try:
+            yield from chord(physical_chord())
+            assert self.state["solved"] == 1 and self.state["inputMode"] == "waiting" and inhibited(), self.state
+            self.window.get_surface().restore_system_shortcuts()
+            deadline = monotonic() + 4
+            while self.state["inputMode"] != "substitute" and monotonic() < deadline:
+                yield
+            assert self.state["inputMode"] == "substitute" and self.state["solved"] == 1, (
+                self.state["inputMode"], self.state["solved"], inhibited(), self.capture_granted, self.window.is_active())
+        finally:
+            self.resolve_capture = resolve
         self.switch_capture()
         yield from acquire()
         assert self.state["solved"] == 1
@@ -522,6 +640,7 @@ class LabWindowTest(Studio):
         yield from acquire()
         yield from chord("RSuper+Space")
         assert self.state["solved"] == 1 and inhibited()
+        yield from acquire()
         self.window.get_surface().restore_system_shortcuts()
         for _ in range(180):
             if self.state.get("canVerifyNativeLayout"):

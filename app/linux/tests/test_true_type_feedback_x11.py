@@ -83,7 +83,9 @@ class FeedbackWindow(NativeMixed):
             self.capture_widget_png(header_file, self.reference_home_header)
             header = Picture(header_file)
             assert max(header.at(header.width // 2, header.height // 2)[:3]) < 30
-            assert sum(min(rgb[:3]) > 220 for rgb in header.region(15, 4, 200, header.height - 4)) > 100
+            contrast_pixels = sum(min(rgb[:3]) >= 140 and max(rgb[:3]) >= 220
+                                  for rgb in header.region(15, 4, 200, header.height - 4))
+            assert contrast_pixels > 100, contrast_pixels
 
             baseline_file = out / ("264-" + lang.lower() + "-alarm-idle.png")
             self.capture_widget_png(baseline_file, self.typing_arcade)
@@ -156,7 +158,7 @@ class FeedbackWindow(NativeMixed):
         yield from self.chord(wrong)
         assert not self.state["trueType"] and not any(event[0] == "alarm" for event in self.typing_arcade.events)
         assert not self.typing_text.typed_tail
-        if self.state.get("errorPause") and hasattr(self.typing_recovery_view, "resume"):
+        if self.state.get("errorPause") and not self.practice_content.get_sensitive():
             yield from self.chord("Esc")
             assert self.paused and self.practice_pause_layer.get_mapped()
             yield from self.activate_button(self.practice_finish)

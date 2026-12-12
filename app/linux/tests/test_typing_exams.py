@@ -12,7 +12,7 @@ from platform_linux import Engine
 from test_registered_keyboard import SETUP
 
 
-class TypingExams(unittest.TestCase):
+class ExamFixture(unittest.TestCase):
     def setUp(self):
         self.directory = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": self.directory}))
@@ -39,17 +39,27 @@ class TypingExams(unittest.TestCase):
     def type_next(self, state):
         return self.engine.call("typing-key", text=state["after"][0], layout=state["wantedLayout"])
 
+    def assert_input_ignored(self, state):
+        result = self.type_next(state)
+        self.assertEqual(result.pop("inputOutcome")["kind"], "skip")
+        expected = state.copy()
+        expected.pop("inputOutcome")
+        self.assertEqual(result, expected)
+
     def change_clock(self, seconds):
         self.assertEqual(self.engine.call("typing-exam-test-clock", seconds=seconds), "ok")
 
+
+class TypingExams(ExamFixture):
     def test_curriculum_on_each_layout_and_independent_grading(self):
         catalog = self.library["typing"]["exams"]
-        self.assertEqual((len(catalog), len({row["id"] for row in catalog})), (10, 10))
+        self.assertEqual((len(catalog), len({row["id"] for row in catalog})), (14, 14))
         for lang in ("EN", "RU"):
             rows = [row for row in catalog if row["language"] == lang]
-            self.assertEqual([row["stage"] for row in rows], list(range(1, 6)))
-            self.assertEqual([row["minimumCpm"] for row in rows], [75, 90, 110, 130, 150])
-            self.assertEqual([row["errorLimit"] for row in rows], [7, 7, 5, 5, 3])
+            self.assertEqual([row["stage"] for row in rows], list(range(1, 8)))
+            self.assertEqual([row["minimumCpm"] for row in rows], [75, 90, 110, 130, 150, 120, 120])
+            self.assertEqual([row["errorLimit"] for row in rows], [7, 7, 5, 5, 3, 5, 5])
+            self.assertEqual([row["supplemental"] for row in rows], [False] * 5 + [True, True])
         alphabets = {"RU": "абвгдеёжзийклмнопрстуфхцчшщъыьэюя", "EN": string.ascii_lowercase}
         for exam in catalog:
             with self.subTest(exam=exam["id"]):
@@ -72,8 +82,8 @@ class TypingExams(unittest.TestCase):
                         for cap in row:
                             supported.update(cap[k] for k in (lang, lang + "Shift") if len(cap[k]) == 1)
                     self.assertLessEqual(set(sample), supported)
-                    if exam["stage"] == 1:
-                        self.assertEqual(exam["title"], "Короткие слова")
+                    if exam["stage"] in (1, 6):
+                        self.assertIn("Короткие слова", exam["title"])
                         self.assertEqual(set(sample), set(alphabets[exam["language"]] + " "))
                         words = sample.split(" ")
                         self.assertTrue(all(2 <= len(word) <= 5 for word in words))
@@ -82,11 +92,16 @@ class TypingExams(unittest.TestCase):
                     if exam["stage"] == 2:
                         self.assertTrue(any(c.isupper() for c in sample))
                         self.assertTrue(all(c.isalpha() or c == " " for c in sample))
-                    if exam["stage"] >= 3:
+                    if exam["stage"] == 7:
+                        words = sample.split()
+                        self.assertTrue(all(word.istitle() and word.isalpha() for word in words))
+                        self.assertEqual(len(words), len(set(words)))
+                        self.assertEqual(set("".join(words).lower()), set(alphabets[exam["language"]]))
+                    if 3 <= exam["stage"] <= 5:
                         self.assertTrue(any(c in string.punctuation for c in sample))
                     if exam["stage"] == 3:
                         self.assertFalse(any(c.isdigit() for c in sample))
-                    if exam["stage"] >= 4:
+                    if exam["stage"] in (4, 5):
                         self.assertTrue(any(c.isdigit() for c in sample))
                     if exam["stage"] == 4:
                         self.assertRegex(sample, r"\b[0-9]{2}[:][0-9]{2}\b")
@@ -108,13 +123,39 @@ class TypingExams(unittest.TestCase):
                 vocabulary = {frozenset(re.findall(r"[^\W\d_]+", text.lower())) for text in samples}
                 # Shuffling the same words, or changing the figures inside the same exercises, is insufficient.
                 self.assertEqual(len(vocabulary), len(samples))
-                if exam["stage"] == 1:
+                if exam["stage"] in (1, 6):
                     letter_set = set(samples[0])
                     for text in samples:
                         words = text.split(" ")
                         self.assertEqual(set(text), letter_set)
                         self.assertTrue(all(2 <= len(word) <= 5 and word.islower() for word in words))
                         self.assertEqual(len(words), len(set(words)))
+
+    def test_supplemental_exams_allow_five_misses_and_observe_the_120_cpm_deadline(self):
+        for language in ("ru", "en"):
+            for kind in ("short", "caps"):
+                mode = f"exam:{language}-{kind}-120"
+                for failure in ("", "time", "errors"):
+                    with self.subTest(mode=mode, failure=failure):
+                        state = self.start(mode, verifyExamClock=True)
+                        target = state["progressTotal"]
+                        self.assertEqual(state["examTimeLimitSeconds"], target / 2)
+                        state = self.type_next(state)
+                        for miss in range(1, 7 if failure == "errors" else 6):
+                            for wrong in ("!", "1"):
+                                state = self.engine.call("typing-key", text=wrong, layout=language.upper())
+                                self.assertEqual(state["errors"], miss)
+                                self.assertEqual(state["finished"], miss == 6)
+                            if miss < 6:
+                                state = self.type_next(state)
+                        if failure != "errors":
+                            while state["progressDone"] < target - 1:
+                                state = self.type_next(state)
+                            self.change_clock(state["examTimeLimitSeconds"] + (.001 if failure == "time" else -.001))
+                            state = self.type_next(state)
+                        self.assertTrue(state["finished"])
+                        self.assertEqual(state["examFailureReason"], failure)
+                        self.assertEqual(state["examPassed"], not failure)
 
     def test_error_allowance_next_error_locks_and_history_survive_restart(self):
         mode = "exam:en-letters"
@@ -140,8 +181,8 @@ class TypingExams(unittest.TestCase):
                 final = self.engine.call("typing-key", text="/", layout="EN")
                 self.assertEqual(final["examFailureReason"], "errors")
                 self.assertEqual(final["progressDone"], allowed + 1)
-                self.assertEqual(final, self.type_next(final))
-                self.assertEqual(final, self.engine.call("typing-resume", layout="EN"))
+                self.assert_input_ignored(final)
+                self.assertEqual(dict(final, inputOutcome=None), self.engine.call("typing-resume", layout="EN"))
                 self.assertIsNone(self.engine.call("library")["typing"]["draft"])
             self.assertTrue(final["finished"])
             self.assertEqual(final["examPassed"], should_pass)
@@ -177,13 +218,13 @@ class TypingExams(unittest.TestCase):
         self.assertEqual((paused["seconds"], paused["examRemainingSeconds"]), (20, initial["timeLimit"] - 20))
         self.change_clock(1200)
         self.assertEqual(self.engine.call("typing-state"), paused)
-        self.assertEqual(self.type_next(paused), paused)
+        self.assert_input_ignored(paused)
         self.engine.call("typing-resume")
         self.change_clock(1200 + full - 20 + .001)
         expired = self.engine.call("typing-state")
         self.assertTrue(expired["finished"] and expired["examFailed"] and not expired["running"])
         self.assertEqual((expired["examRemainingSeconds"], expired["examFailureReason"], expired["progressDone"]), (0, "time", 1))
-        self.assertEqual(self.type_next(expired), expired)
+        self.assert_input_ignored(expired)
         result = self.engine.call("typing-result")["state"]
         self.assertEqual(result["examFailureReason"], "time")
         self.assertFalse(result["reviewAvailable"])

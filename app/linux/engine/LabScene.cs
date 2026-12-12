@@ -243,8 +243,8 @@ internal sealed partial class LabScene
         else
         {
             Terminal.CreateFolder("~/project/src");
-            foreach (var group in TypingRun.Project.GroupBy(item => item.Path))
-                Terminal.StoreFile("~/project/" + group.Key, string.Join("\n\n", group.Select(item => item.Code)) + "\n");
+            foreach (var sample in AudioExamples)
+                Terminal.StoreFile("~/project/" + sample.Path, sample.Code);
         }
         foreach (var path in ProjectDocuments()) originalFiles[path] = Terminal.ReadFile(path);
         Layout = layout == "RU" ? "RU" : "EN";
@@ -331,7 +331,7 @@ internal sealed partial class LabScene
             window.Tabs.Add(new LabTab("Документация Python", "https://docs.python.org/3/", "Python\nДокументация языка Python.\nФункции, модули и примеры."));
             window.Tabs.Add(NeutralWorkspace
                 ? new LabTab("Учебный проект task-list", NeutralProject.ProjectPage, NeutralProject.ProjectBody)
-                : new LabTab("Проект piling-main", "https://github.com/veitnemed/piling-main", "piling-main\nСигналы, спектр и направляющие векторы."));
+                : new LabTab("Проект audio-lab", "https://practice.local/audio-lab", "audio-lab\nЗвуки, громкость и частоты."));
         }
         else if (app == "code")
         {
@@ -1100,7 +1100,7 @@ internal sealed partial class LabScene
             "https://docs.python.org/3/" => ("Документация Python", "Python\nДокументация языка Python.\nФункции, модули и примеры."),
             NeutralProject.ProjectPage => ("Учебный проект task-list", NeutralProject.ProjectBody),
             NeutralProject.GuidePage => ("Как вести список задач", NeutralProject.GuideBody),
-            "https://github.com/veitnemed/piling-main" => ("Проект piling-main", "piling-main\nСигналы, спектр и направляющие векторы."),
+            "https://practice.local/audio-lab" => ("Проект audio-lab", "audio-lab\nЗвуки, громкость и частоты."),
             "https://practice.local/spectrum" => ("Методика расчёта спектра", "Спектр сигнала\nПрямое преобразование возвращает комплексный спектр.\nЦентрированный спектр позволяет сопоставить частоты.\nМатериалы и отчёт доступны ниже."),
             _ => ("Учебная страница", url)
         });

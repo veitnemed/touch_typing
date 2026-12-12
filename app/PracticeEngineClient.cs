@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
@@ -56,21 +57,57 @@ namespace TouchTypingStudio
         }
     }
 
+    internal sealed class PracticeEngineReply
+    {
+        internal readonly Data Value;
+        internal readonly string Notice;
+
+        internal PracticeEngineReply(Data value, string notice)
+        {
+            Value = value;
+            Notice = notice;
+        }
+    }
+
     internal sealed class PracticeEngineClient : IDisposable
     {
+        private const int RequestTimeoutMs = 4000;
+        private const string DisconnectedMessage = "Связь с учебным движком потеряна. Повторите запуск из меню.";
+        private const string TimeoutMessage = "Учебный движок не ответил. Повторите запуск из меню.";
         private readonly Process process;
         private readonly StreamWriter input;
+        private readonly Thread worker;
+        private readonly object gate = new object();
+        private readonly Queue<PendingRequest> queue = new Queue<PendingRequest>();
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 12 * 1024 * 1024 };
+        private PendingRequest current;
+        private volatile bool disconnected, closing;
         public string Notice { get; private set; }
-        public bool NeedsReconnect { get { return disconnected || process.HasExited; } }
-        private bool disconnected;
-        private static readonly HashSet<string> BoundedRequests = new HashSet<string>
+        public bool NeedsReconnect { get { return disconnected || closing || process.HasExited; } }
+
+        private sealed class PendingRequest
         {
-            "configure", "lab-catalog", "shortcut-start", "lab-start", "typing-start",
-            "typing-continue", "typing-review-start", "typing-key-accuracy", "practice-history", "mode-options", "circle-settings",
-            "shortcut-presets", "shortcut-preset-save", "shortcut-preset-delete", "shortcut-preset-reset",
-            "typing-dictionaries", "typing-dictionary-install", "typing-dictionary-remove"
-        };
+            internal readonly string Command;
+            internal readonly object[] Fields;
+            internal readonly int Timeout;
+            internal readonly TaskCompletionSource<PracticeEngineReply> Result =
+                new TaskCompletionSource<PracticeEngineReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal Timer Deadline;
+
+            internal PendingRequest(string command, int timeout, object[] fields)
+            {
+                Command = command;
+                Fields = fields;
+                Timeout = timeout;
+            }
+
+            internal void Finish(PracticeEngineReply value, Exception error)
+            {
+                if (Deadline != null) Deadline.Dispose();
+                if (error == null) Result.TrySetResult(value);
+                else Result.TrySetException(error);
+            }
+        }
 
         public PracticeEngineClient(string executable, bool verify)
         {
@@ -82,63 +119,158 @@ namespace TouchTypingStudio
                 StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Path.GetDirectoryName(executable)
             });
             input = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
+            Notice = "";
+            worker = new Thread(Run) { IsBackground = true, Name = "Nabirashka engine transport" };
+            worker.Start();
+        }
+
+        internal void CheckProtocol()
+        {
+            Data response;
+            try { response = Call("hello"); }
+            catch (InvalidOperationException error)
+            {
+                throw new IOException("Версии интерфейса и учебного движка несовместимы. Распакуйте приложение целиком.", error);
+            }
+            if (response.I("protocolVersion") != 1 || !response.Items("capabilities").Any(item => item.Value() == "typing-input-outcome"))
+                throw new IOException("Версии интерфейса и учебного движка несовместимы. Распакуйте приложение целиком.");
         }
 
         public Data Call(string command, params object[] fields)
         {
-            var message = new Dictionary<string, object> { { "command", command } };
-            for (int i = 0; i < fields.Length; i += 2) message.Add((string)fields[i], fields[i + 1]);
-            if (disconnected) throw new IOException("Связь с учебным движком потеряна. Повторите запуск из меню.");
-            string request = json.Serialize(message);
-            string response;
-            try
-            {
-                if (BoundedRequests.Contains(command))
-                {
-                    var pending = Task.Run(() => Exchange(request));
-                    if (Task.WhenAny(pending, Task.Delay(4000)).GetAwaiter().GetResult() != pending)
-                    {
-                        pending.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-                        throw new IOException("Учебный движок не ответил. Повторите запуск из меню.");
-                    }
-                    response = pending.GetAwaiter().GetResult();
-                }
-                else response = Exchange(request);
-                if (response == null) throw new IOException("Учебный движок завершился. Повторите запуск из меню.");
-            }
-            catch (IOException) { disconnected = true; throw; }
-            Data reply;
-            try { reply = new Data(json.DeserializeObject(response)); }
-            catch (ArgumentException error)
-            {
-                disconnected = true;
-                throw new IOException("Ответ учебного движка повреждён. Повторите запуск из меню.", error);
-            }
-            Notice = reply.S("storageError");
-            if (!reply.B("ok")) throw new InvalidOperationException(reply.S("error", "Не удалось выполнить действие."));
-            return reply.D("value");
+            var reply = Wait(CallAsync(command, fields), RequestTimeoutMs);
+            Notice = reply.Notice;
+            return reply.Value;
         }
 
-        private string Exchange(string request)
+        internal Task<PracticeEngineReply> CallAsync(string command, params object[] fields)
         {
-            input.WriteLine(request);
-            return process.StandardOutput.ReadLine();
+            return CallAsync(command, RequestTimeoutMs, fields);
+        }
+
+        internal Task<PracticeEngineReply> CallAsync(string command, int timeout, params object[] fields)
+        {
+            return Enqueue(command, timeout, fields).Result.Task;
+        }
+
+        internal PracticeEngineReply Wait(Task<PracticeEngineReply> pending, int timeout)
+        {
+            try
+            {
+                if (!pending.Wait(timeout)) Disconnect(new IOException(TimeoutMessage), pending);
+            }
+            catch (AggregateException) { } // GetResult below preserves the original error.
+            return pending.GetAwaiter().GetResult();
+        }
+
+        private PendingRequest Enqueue(string command, int timeout, object[] fields)
+        {
+            var request = new PendingRequest(command, timeout, fields);
+            lock (gate)
+            {
+                if (disconnected || closing)
+                {
+                    request.Finish(null, new IOException(DisconnectedMessage));
+                    return request;
+                }
+                queue.Enqueue(request);
+                Monitor.Pulse(gate);
+            }
+            return request;
+        }
+
+        private void Run()
+        {
+            try
+            {
+                while (true)
+                {
+                    PendingRequest request;
+                    lock (gate)
+                    {
+                        while (queue.Count == 0 && !disconnected && !closing) Monitor.Wait(gate);
+                        if (disconnected || queue.Count == 0) return;
+                        current = request = queue.Dequeue();
+                        request.Deadline = new Timer(delegate { Disconnect(new IOException(TimeoutMessage), request.Result.Task); },
+                            null, request.Timeout, Timeout.Infinite);
+                    }
+                    var message = new Dictionary<string, object> { { "command", request.Command } };
+                    for (int i = 0; i < request.Fields.Length; i += 2)
+                        message.Add((string)request.Fields[i], request.Fields[i + 1]);
+                    input.WriteLine(json.Serialize(message));
+                    var response = process.StandardOutput.ReadLine();
+                    if (response == null) throw new IOException("Учебный движок завершился. Повторите запуск из меню.");
+                    Data reply;
+                    try { reply = new Data(json.DeserializeObject(response)); }
+                    catch (Exception error)
+                    {
+                        if (!(error is ArgumentException || error is InvalidOperationException)) throw;
+                        throw new IOException("Ответ учебного движка повреждён. Повторите запуск из меню.", error);
+                    }
+                    if (!reply.D("ok").Exists) throw new IOException("Учебный движок вернул неполный ответ.");
+                    lock (gate)
+                    {
+                        current = null;
+                        request.Finish(new PracticeEngineReply(reply.D("value"), reply.S("storageError")),
+                            reply.B("ok") ? null : new InvalidOperationException(reply.S("error", "Не удалось выполнить действие.")));
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                Disconnect(error as IOException ?? new IOException(DisconnectedMessage, error));
+            }
+            finally
+            {
+                try { input.Dispose(); }
+                catch (IOException) { }
+            }
+        }
+
+        private void Disconnect(IOException error, Task timedOut = null)
+        {
+            lock (gate)
+            {
+                if (disconnected || timedOut != null && timedOut.IsCompleted) return;
+                disconnected = true;
+                if (current != null) current.Finish(null, error);
+                foreach (var request in queue) request.Finish(null, error);
+                queue.Clear();
+                Monitor.PulseAll(gate);
+            }
+            // Stopping the owned child unblocks the pipe without holding up an input event.
+            Task.Run((Action)KillChild);
+        }
+
+        private void KillChild()
+        {
+            try { if (!process.HasExited) process.Kill(); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
         }
 
         public void Dispose()
         {
+            lock (gate)
+            {
+                if (closing) return;
+                closing = true;
+                Monitor.PulseAll(gate);
+            }
             try
             {
-                if (disconnected && !process.HasExited) process.Kill();
-                input.Dispose();
+                if (!worker.Join(400))
+                {
+                    Disconnect(new IOException(DisconnectedMessage));
+                    KillChild();
+                    worker.Join(400);
+                }
+                if (!process.WaitForExit(800)) KillChild();
             }
-            catch (IOException) { }
             catch (InvalidOperationException) { }
             finally
             {
-                try { if (!process.WaitForExit(800)) process.Kill(); }
-                catch (InvalidOperationException) { }
-                finally { process.Dispose(); }
+                process.Dispose();
             }
         }
     }

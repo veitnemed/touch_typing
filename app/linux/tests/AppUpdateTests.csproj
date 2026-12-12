@@ -5,6 +5,9 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Derive the supported stable history at build time, including local QA builds. -->
+    <ReleaseNotes Include="../../docs/releases/v*.md" />
+    <AssemblyMetadata Include="UpdateHistory" Value="@(ReleaseNotes->'%(Filename)', ',')" />
     <Compile Include="AppUpdateTests.cs;../engine/AppUpdate.cs;../engine/GithubRelease.cs;../engine/UpdateInstallation.cs;../engine/UpdateArchive.cs" />
   </ItemGroup>
 </Project>

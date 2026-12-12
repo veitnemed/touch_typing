@@ -109,8 +109,11 @@ namespace TouchTypingStudio
         private Button labEnglishInput;
         private string labInputProblem;
 
+        private bool legacyLiveTraining;
+
         private void LaunchLiveCard(string app)
         {
+            if (!legacyLiveTraining) { if (app == "code") OpenSelectionCatalog(); return; }
             if (active || !EnsureMenuEngine()) return;
             labApp = app;
             var options = Request("mode-options", "scope", "live", "mode", LiveOptionId);
@@ -137,6 +140,7 @@ namespace TouchTypingStudio
             bool defaultBudget = false, int? actionOverride = null, int? timeOverride = null, bool adaptiveGuide = false,
             bool examMode = false, string desktopOverride = null, string guidanceOverride = null)
         {
+            if (!legacyLiveTraining) return;
             if (active || !EnsureMenuEngine()) return;
             if (Keyboard.Modifiers != ModifierKeys.None)
             {
@@ -455,13 +459,7 @@ namespace TouchTypingStudio
             {
                 if (key.Length == 0 || nativeRepeat || (down ? !pressed.Add(key) : !pressed.Remove(key))) return;
                 if (down && key == "Esc" && !state.B("sceneUsesEscape") && !pressed.Any(IsModifier)) { PauseLab(); return; }
-                bool examBareSpace = WorkoutBareSpace(key, down);
-                var exam = Request("lab-key", "key", key, "pressed", down);
-                if (exam.Exists)
-                {
-                    RecordWorkoutPaint(exam, WorkoutPaintInput.Live, examBareSpace);
-                    RenderLab(exam);
-                }
+                QueueLabKey(WorkoutBareSpace(key, down), "key", key, "pressed", down);
                 return;
             }
             // Only targeted QA runs expose these physical navigation keys, never typed text.
@@ -514,14 +512,19 @@ namespace TouchTypingStudio
                 if (!InLiveExam && key == "F7" && !state.D("task").S("keys").Split('+').Contains("F7")) { ToggleLabAid(false); return; }
             }
             bool bareSpace = WorkoutBareSpace(key, down);
-            var next = Request("lab-key", "key", key, "pressed", down, "nativeLayout", KnownNativeLessonLayout(inputLayout) ?? "",
+            QueueLabKey(bareSpace, "key", key, "pressed", down, "nativeLayout", KnownNativeLessonLayout(inputLayout) ?? "",
                 "text", key == "Print" && down
                 ? labDesktop.CapturePng(state.D("scene").B("debugDay") && (pressed.Contains("LAlt") || pressed.Contains("RAlt"))) : value ?? "");
-            if (next.Exists)
+        }
+
+        private void QueueLabKey(bool bareSpace, params object[] fields)
+        {
+            QueuePracticeInput("lab-key", next =>
             {
+                if (!labActive || !next.Exists) return;
                 RecordWorkoutPaint(next, WorkoutPaintInput.Live, bareSpace);
                 RenderLab(next);
-            }
+            }, false, fields);
         }
 
         private void RenderLab(Data next)

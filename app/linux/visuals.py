@@ -326,6 +326,11 @@ class ArcadeMeter(Gtk.ProgressBar):
             self.tone = tone
 
 
+@lru_cache(maxsize=2)
+def exam_motion_ink(light):
+    return rgba("#b8785c" if light else "#ffd29a")
+
+
 class ArcadeFeedback(Gtk.Widget):
     """Draw original pixel effects from accepted actions, never from input capture."""
 
@@ -347,6 +352,8 @@ class ArcadeFeedback(Gtk.Widget):
         self.desk = desk
         self.scene = None
         self.attack_name = None
+        self.exam_progress = (0, False, False)
+        self.exam_horizon_cache = None
         self.attack_caption = None
         self.ambient_frame = None
         self.ambient_until = 0
@@ -411,8 +418,15 @@ class ArcadeFeedback(Gtk.Widget):
             self.attack_name = next_scene_attack() if scene == "exams" else None
             self.attack_caption = None
             self.ambient_until = 0
+            self.ambient_frame = None
             if preview:
                 self.mark_activity()
+            self.queue_draw()
+
+    def set_exam_progress(self, passed, started=False, epilogue=False):
+        progress = (max(0, min(7, int(passed))), bool(started), bool(epilogue))
+        if progress != self.exam_progress:
+            self.exam_progress = progress
             self.queue_draw()
 
     def paint_stroke(self, kind="ink"):
@@ -557,7 +571,12 @@ class ArcadeFeedback(Gtk.Widget):
         now = GLib.get_monotonic_time()
         animate = (now < self.ambient_until and self.motion_focus()
                    and self.get_settings().get_property("gtk-enable-animations"))
-        frame = (now // 50_000) % 120 if animate else None
+        # The exam glow changes slowly; ten distinct frames per second are
+        # sufficient and do not rebuild the cached landscape.
+        if animate and self.scene in ("typing-exams", "typing-exam-active"):
+            frame = (now // 100_000 % 60) * 2
+        else:
+            frame = (now // 50_000) % 120 if animate else None
         if frame != self.ambient_frame:
             self.ambient_frame = frame
             self.queue_draw()
@@ -665,6 +684,11 @@ class ArcadeFeedback(Gtk.Widget):
                     snapshot.append_color(ink, Graphene.Rect().init(x - stroke / 2, y - 3, stroke, 6))
 
     def draw_lesson_scene(self, snapshot, width, height):
+        if self.scene in ("typing-exams", "typing-exam-active"):
+            self.draw_exam_horizon(snapshot, width, height)
+            if self.ambient_frame is not None:
+                self.draw_exam_motion(snapshot, width, height)
+            return True
         draw_height = round(self.SCENE_REFERENCE_HEIGHT * min(width / 1280, height / 660))
         draw_width = round(draw_height * SCENE_SPRITE_WIDTH / SCENE_ATLAS_HEIGHT)
         density = self.get_scale_factor()
@@ -683,6 +707,114 @@ class ArcadeFeedback(Gtk.Widget):
         if self.ambient_frame is not None:
             self.draw_scene_motion(snapshot, top, scale, origins)
         return True
+
+    def draw_exam_horizon(self, snapshot, width, height):
+        # A shallow transparent landscape leaves the exercises and cards unobstructed.
+        h = min(height * .24, max(55, 145 * min(width / 1280, height / 660)))
+        top = height - h
+        key = (width, round(h), self.scene, self.exam_progress)
+        if self.exam_horizon_cache and self.exam_horizon_cache[0] == key:
+            snapshot.append_texture(self.exam_horizon_cache[1], Graphene.Rect().init(0, top, width, h))
+            return
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, max(1, round(h)))
+        ctx = cairo.Context(surface)
+        ctx.scale(width, round(h))
+        passed, started, epilogue = self.exam_progress
+        dawn = min(1.0, (passed + (.4 if started and passed == 0 else 0) + (.8 if epilogue else 0)) / 7.8)
+        light = self.scene == "typing-exam-active"
+
+        def mix(a, b):
+            return tuple(x + (y - x) * dawn for x, y in zip(a, b))
+        def fill(color, alpha):
+            ctx.set_source_rgba(*color, alpha)
+        def shape(points, color, alpha):
+            fill(color, alpha)
+            ctx.move_to(*points[0])
+            for point in points[1:]: ctx.line_to(*point)
+            ctx.close_path(); ctx.fill()
+
+        sky = cairo.LinearGradient(0, 0, 0, 1)
+        glow = mix((.48,.37,.58), (.99,.62,.48)) if not light else mix((.70,.57,.72), (.99,.69,.52))
+        sky.add_color_stop_rgba(0, *glow, 0)
+        sky.add_color_stop_rgba(.55, *glow, .12 if not light else .15)
+        sky.add_color_stop_rgba(.82, *glow, .23 if not light else .24)
+        sky.add_color_stop_rgba(1, *glow, .07)
+        ctx.rectangle(0, 0, 1, 1); ctx.set_source(sky); ctx.fill()
+
+        # Long, irregular silhouettes, with gentle slopes and broken rocky ridges.
+        distant = mix((.40,.38,.53), (.65,.47,.54)) if not light else mix((.47,.47,.58), (.64,.48,.54))
+        shape([(0,.71),(.045,.65),(.08,.57),(.105,.55),(.12,.58),(.15,.55),(.18,.61),
+               (.205,.57),(.235,.47),(.255,.43),(.27,.44),(.29,.50),(.315,.52),(.34,.61),
+               (.37,.58),(.405,.50),(.425,.51),(.46,.59),(.49,.61),(.54,.70),(1,.73),(1,1),(0,1)], distant, .36 if not light else .34)
+        mid = mix((.30,.31,.43), (.50,.37,.42)) if not light else mix((.40,.45,.53), (.53,.44,.47))
+        shape([(0,.84),(.06,.79),(.11,.77),(.15,.79),(.19,.76),(.23,.78),(.27,.72),
+               (.31,.69),(.34,.73),(.39,.75),(.43,.71),(.47,.73),(.51,.70),(.55,.74),
+               (.60,.78),(.66,.80),(.72,.79),(1,.81),(1,1),(0,1)], mid, .32 if not light else .28)
+        water = mix((.29,.34,.45), (.59,.42,.43)) if not light else mix((.46,.53,.60), (.66,.53,.52))
+        fill(water, .21 if not light else .22); ctx.rectangle(0,.79,1,.21); ctx.fill()
+        # A low, diffuse wash leads the eye from the lighthouse over the water.
+        beam = cairo.LinearGradient(.59,.87,.86,.87)
+        beam.add_color_stop_rgba(0, 1,.76,.53,0)
+        beam.add_color_stop_rgba(1, 1,.76,.53,.14 if not light else .12)
+        ctx.move_to(.58,.87); ctx.line_to(.865,.755); ctx.line_to(.865,.80); ctx.line_to(.58,.94)
+        ctx.close_path(); ctx.set_source(beam); ctx.fill()
+        coast = mix((.22,.23,.33), (.39,.29,.35)) if not light else mix((.35,.41,.49), (.47,.38,.41))
+        shape([(.58,1),(.60,.975),(.63,.94),(.66,.91),(.69,.91),(.71,.89),(.74,.90),(.77,.88),(.79,.89),
+               (.81,.86),(.825,.85),(.84,.80),(.85,.805),(.86,.78),(.875,.79),(.89,.81),
+               (.91,.80),(.93,.82),(.95,.79),(.97,.80),(1,.77),(1,1),(.58,1)], coast, .72 if not light else .57)
+        foreground = mix((.17,.19,.27), (.31,.23,.29)) if not light else mix((.30,.36,.44), (.40,.32,.36))
+        shape([(.76,1),(.79,.97),(.81,.98),(.83,.94),(.85,.95),(.87,.91),(.89,.92),
+               (.91,.89),(.94,.91),(.96,.88),(.98,.89),(1,.87),(1,1)], foreground, .52 if not light else .40)
+
+        moonx, moony = .72, .29 + .13 * dawn
+        moon = mix((.86,.85,.93),(1,.79,.64)) if not light else mix((.55,.50,.65),(.78,.51,.47))
+        fill(moon, .82 if not light else .55)
+        ctx.save(); ctx.translate(moonx,moony); ctx.scale(1 / width, 1 / h)
+        ctx.arc(0,0,max(3.5,min(7,h*.052)),0,math.tau); ctx.fill(); ctx.restore()
+        reflection = mix((.75,.74,.85),(.98,.72,.56)) if not light else mix((.48,.50,.62),(.72,.52,.49))
+        fill(reflection, .38 if not light else .36)
+        for x,y,w in ((.706,.82,.028),(.713,.855,.020),(.702,.885,.027),(.715,.915,.017),(.703,.95,.029),(.718,.975,.012)):
+            ctx.rectangle(x,y,w,.006); ctx.fill()
+        fill((.99,.75,.53) if not light else (.72,.43,.33), .26 if not light else .25)
+        for x,y,w in ((.78,.845,.035),(.745,.88,.025),(.77,.918,.038)):
+            ctx.rectangle(x,y,w,.005); ctx.fill()
+
+        # A soft halo keeps the lantern luminous without adding visual noise.
+        ctx.save(); ctx.translate(.867,.51); ctx.scale(.035,.20)
+        lantern_glow = cairo.RadialGradient(0,0,0,0,0,1)
+        lantern_glow.add_color_stop_rgba(0, 1,.73,.43, .22 if not light else .15)
+        lantern_glow.add_color_stop_rgba(1, 1,.73,.43, 0)
+        ctx.set_source(lantern_glow); ctx.arc(0,0,1,0,math.tau); ctx.fill(); ctx.restore()
+        # A compact lighthouse: masonry, shadow side, gallery, lantern and roof.
+        tower = mix((.78,.76,.78),(.94,.81,.70)) if not light else mix((.61,.58,.64),(.73,.60,.57))
+        shape([(.860,.80),(.863,.55),(.871,.55),(.875,.80)], tower, .96 if not light else .85)
+        shape([(.870,.56),(.871,.56),(.875,.80),(.871,.80)], foreground, .25)
+        fill(foreground, .72); ctx.rectangle(.859,.535,.017,.018); ctx.fill()
+        fill(tower, .92); ctx.rectangle(.862,.485,.011,.050); ctx.fill()
+        fill((1,.76,.43), .94); ctx.rectangle(.864,.493,.007,.031); ctx.fill()
+        shape([(.859,.485),(.8675,.448),(.876,.485)], foreground, .88)
+        fill(foreground, .75); ctx.rectangle(.8635,.655,.003,.035); ctx.fill()
+        image = texture(surface)
+        self.exam_horizon_cache = key, image
+        snapshot.append_texture(image, Graphene.Rect().init(0, top, width, h))
+
+    def draw_exam_motion(self, snapshot, width, height):
+        """Animate only a small lantern glow and water glints over the cached horizon."""
+        h = min(height * .24, max(55, 145 * min(width / 1280, height / 660)))
+        top = height - h
+        phase = self.ambient_frame * math.tau / 120
+        pulse = .5 + .5 * math.sin(phase)
+        light = self.scene == "typing-exam-active"
+        snapshot.push_opacity((.10 if light else .15) + (.10 if light else .14) * pulse)
+        snapshot.append_texture(halo("#cf8057" if light else "#ffc28a"),
+                                Graphene.Rect().init(width * .827, top + h * .30, width * .08, h * .42))
+        snapshot.pop()
+        ink = exam_motion_ink(light)
+        snapshot.push_opacity((.14 if light else .19) + (.14 if light else .18) * pulse)
+        for x, y, w in ((.782, .846, .027), (.752, .882, .018), (.777, .920, .028)):
+            snapshot.append_color(ink, Graphene.Rect().init(width * x, top + h * y,
+                                                           width * w, max(.7, h * .007)))
+        snapshot.pop()
 
     def draw_attack_caption(self, snapshot, top, scale):
         size = min(12, max(7, round(scale * 20)))

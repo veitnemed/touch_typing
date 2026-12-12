@@ -62,6 +62,7 @@ class NativeMixed(TypingCycles):
         yield from super().chord(label)
         for _ in range(100):
             if all(self.received.get(event, 0) > prior for event, prior in receipts.items()):
+                yield from self.wait_for_typing_reply()
                 return
             yield
         raise AssertionError(("undelivered keyboard input", label, self.last_event))
@@ -119,6 +120,7 @@ class NativeMixed(TypingCycles):
                 yield
             assert clicked, ("native click was not activated", card.get_label(), last_position,
                              self.window.get_focus(), self.mode, self.workout)
+            yield from self.wait_for_typing_reply()
         finally:
             if card.handler_is_connected(handler):
                 card.disconnect(handler)
@@ -229,7 +231,7 @@ class NativeMixed(TypingCycles):
     def exercise(self):
         self.focus_window()
         yield from self.os_layout("EN")
-        assert self.mode == "home"
+        assert self.mode == "dashboard"
         yield from self.chord("Alt+2")
         assert self.mode == "typing"
         self.typing_catalog_tabs["free"].grab_focus()

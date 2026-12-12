@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -267,17 +268,27 @@ internal static class AppUpdateTests
         Check(result.GetProperty("state").GetString() == "ready" &&
               result.GetProperty("version").GetString() == target && result.GetProperty("entry").GetString() == entry,
             "released " + version + " executable resolves the new installed archive");
+        // Release each ~100 MB extraction before unpacking the next baseline.
+        // On any failure Main removes the entire isolated sandbox in finally.
+        Directory.Delete(folder, true);
+    }
+
+    private static string[] UpdateHistory(Version target)
+    {
+        // 2.7.2 did not ship with its own notes. Keep the compatibility check.
+        string history = typeof(AppUpdateTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(a => a.Key == "UpdateHistory").Value;
+        return history.Split(',').Append("v2.7.2")
+            .Where(item => item.StartsWith('v') && AppUpdate.TryVersionNumber(item[1..], out var prior) &&
+                prior >= new Version(2, 6, 0) && prior < target)
+            .Select(item => item[1..]).Distinct().OrderBy(AppUpdate.VersionNumber).ToArray();
     }
 
     private static async Task VerifyPackage(string archive, string number, string sandbox, string[] baselines)
     {
         Version version = AppUpdate.VersionNumber(number);
-        string[] installedVersions = new[] {
-            "2.6.0", "2.6.1", "2.6.2", "2.6.3", "2.6.4", "2.6.5", "2.6.6", "2.6.7", "2.6.8", "2.6.9", "2.7.0", "2.7.1", "2.7.2", "2.7.3", "2.7.4", "2.7.5", "2.7.6", "2.7.7", "2.7.8", "2.7.9", "2.8.0", "2.8.1",
-            "2.8.2", "2.8.3", "2.8.4"
-        }
-            .Where(item => AppUpdate.VersionNumber(item) < version).ToArray();
-        if (installedVersions.Length == 0) installedVersions = ["0.0.0"];
+        string[] installedVersions = UpdateHistory(version);
+        Check(installedVersions.Length > 0 && installedVersions[0] == "2.6.0", "previous releases start at 2.6.0");
         string previous = installedVersions[0];
         bool windows = OperatingSystem.IsWindows();
         var remote = new Remote(windows, number) { Payload = File.ReadAllBytes(archive) };
@@ -343,7 +354,14 @@ internal static class AppUpdateTests
         {
             if (args is ["--verify-package", var archive, var version, .. var baselines])
                 await VerifyPackage(archive, version, sandbox.FullName, baselines);
-            else if (args.Length == 0) foreach (bool windows in new[] { false, true }) await CheckPlatform(sandbox.FullName, windows);
+            else if (args.Length == 0)
+            {
+                var history = UpdateHistory(new Version(2, 8, 14));
+                Check(history.Length == 34 && history[0] == "2.6.0" && history[^1] == "2.8.13" &&
+                    history.Contains("2.7.2") && !history.Contains("2.8.14"), "history covers stable versions only, before the target, in numeric order");
+                Check(UpdateHistory(new Version(2, 6, 0)).Length == 0, "history excludes versions before in-app updates");
+                foreach (bool windows in new[] { false, true }) await CheckPlatform(sandbox.FullName, windows);
+            }
             else throw new ArgumentException("Ожидалось --verify-package АРХИВ ВЕРСИЯ [АРХИВЫ ПРЕДЫДУЩИХ ВЕРСИЙ].");
         }
         finally { sandbox.Delete(true); }

@@ -1,0 +1,186 @@
+"""Run the same desktop checks locally and in CI against an explicit build."""
+import argparse
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS = ROOT / "app/linux/tests"
+ENGINE_SUITES = (
+    "test_launcher", "test_release_manifest", "test_check_groups", "test_engine_menu_transport", "test_active_keyboard_layout",
+    "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
+    "test_typing_accuracy_storage", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
+    "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes",
+    "test_typing_input_outcome", "test_first_correct_input",
+    "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
+    "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
+    "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_editor_workshop", "test_x11_physical_keyboard",
+)
+GTK_SUITES = (
+    "test_app_update_gtk", "test_true_type_x11", "test_typing_records_gtk", "test_typing_cycles_native",
+    "test_bilingual_pause_native", "test_paint_x11", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",
+    "test_typing_error_pause_x11", "test_true_type_feedback_x11", "test_live_pause_focus_x11",
+    "test_shortcut_presets_native", "test_live_transitions_native", "test_live_guide_layout_native", "test_typing_mixed_native",
+    "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
+    "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
+    "test_exams_native", "test_desktop_289_x11", "test_exam_recovery_x11",
+    "test_typing_save_retry_x11", "test_selection_live_x11", "test_workshop_x11", "test_workshop_layout_x11",
+    "test_dashboard_x11", "test_exam_events_x11",
+    "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
+    "test_arcade_catalog_native", "test_typing_visuals_x11", "test_workout_effects_x11",
+)
+
+
+def dependency(executable, setting=None):
+    path = (os.environ.get(setting) if setting else None) or shutil.which(executable)
+    if not path:
+        raise RuntimeError(f"Для этой проверки нужен {executable}.")
+    return path
+
+
+def test_environment(bundle):
+    runtime = "TouchTyping.Engine.exe" if platform.system() == "Windows" else "TouchTyping.Engine"
+    engine = bundle / "engine" / runtime
+    if not engine.is_file():
+        raise ValueError(f"Не найден движок {engine}. Укажите распакованную сборку.")
+    return os.environ | {"TOUCH_TYPING_ENGINE": str(engine),
+        "PYTHONPATH": os.pathsep.join(map(str, (ROOT, bundle, ROOT / "app/linux", TESTS)))}
+
+
+def check_engine(bundle):
+    env = test_environment(bundle)
+    if platform.system() == "Windows":
+        dotnet = dependency("dotnet", "TOUCH_TYPING_DOTNET")
+        for regression in ("SharedRegression", "TypingLatencyTests", "TypingReviewTests"):
+            subprocess.run([dotnet, "run", "--project", str(TESTS / (regression + ".csproj")), "-c", "Release"],
+                           cwd=ROOT, env=env, check=True)
+        return
+    if not env.get("TOUCH_TYPING_BASELINE_DIR"):
+        with tempfile.TemporaryDirectory(prefix="nabirashka-baselines-") as root:
+            version = (ROOT / "VERSION").read_text(encoding="utf-8-sig").strip().partition("-")[0]
+            subprocess.run([sys.executable, ".github/fetch_desktop_baselines.py", "linux", root, "--before", version],
+                           cwd=ROOT, check=True)
+            env["TOUCH_TYPING_BASELINE_DIR"] = root
+            subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", *ENGINE_SUITES], cwd=ROOT, env=env, check=True)
+        return
+    subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", *ENGINE_SUITES], cwd=ROOT, env=env, check=True)
+
+
+def check_ui(bundle, output, windows_group="all"):
+    if platform.system() == "Windows":
+        apps = list(bundle.glob("Nabirashka-*.exe"))
+        if len(apps) != 1:
+            raise ValueError(f"В папке {bundle} должен быть один файл Nabirashka-*.exe.")
+        if os.environ.get("GITHUB_ACTIONS") != "true":
+            raise RuntimeError("Нативные проверки Windows требуют отдельного рабочего стола GitHub Actions.")
+        powershell = shutil.which("pwsh") or dependency("powershell")
+        application = ("-Application", str(apps[0]))
+        checks = (
+            ("Test-SelectionTraining.ps1", "selection", application),
+            ("Test-OrdinaryWpfLaunch.ps1", "ordinary", application),
+            ("Test-TypingReview.ps1", "typing-review", (*application, "-VerifySaveRetry")),
+            ("Test-MenuEngineTransport.ps1", "transport", ()),
+        )
+        if windows_group != "all":
+            checks = tuple(check for check in checks if (check[1] == "selection") == (windows_group == "editor"))
+        if any((output / proof).exists() for _, proof, _ in checks):
+            output = Path(tempfile.mkdtemp(prefix="run-", dir=output))
+        failed = []
+        for script, proof, options in checks:
+            test_env = os.environ | {"TOUCH_TYPING_QA_LEGACY_LIVE": "0"}
+            if proof == "ordinary":
+                test_env.update(TOUCH_TYPING_QA_LEGACY_LIVE="1",
+                                NABIRASHKA_DEV_PROFILE=str(output / proof / "profile"))
+            result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-File",
+                                     str(ROOT / "app/windows" / script), *options, "-OutputDirectory", str(output / proof)],
+                                    cwd=ROOT, env=test_env)
+            if result.returncode:
+                failed.append(f"{script} ({result.returncode})")
+        if failed:
+            raise RuntimeError("Не прошли проверки Windows: " + ", ".join(failed))
+        return
+    env = test_environment(bundle) | {"GDK_BACKEND": "x11", "GSK_RENDERER": "cairo", "GTK_A11Y": "none",
+                                      "GSETTINGS_BACKEND": "memory", "NABIRASHKA_UPDATE_OFFLINE": "1"}
+    xvfb = dependency("xvfb-run")
+    for suite in GTK_SUITES:
+        with tempfile.TemporaryDirectory(prefix="nabirashka-native-") as profile:
+            data, runtime = Path(profile) / "data", Path(profile) / "runtime"
+            data.mkdir(mode=0o700)
+            runtime.mkdir(mode=0o700)
+            (Path(profile) / "qa").mkdir(mode=0o700)
+            proof = output / suite
+            proof.mkdir(parents=True, exist_ok=True)
+            run_env = env | {"TOUCH_TYPING_QA_DATA_ROOT": str(Path(profile) / "qa"), "XDG_DATA_HOME": str(data),
+                             "XDG_RUNTIME_DIR": str(runtime), "TOUCH_TYPING_QA_OUTPUT": str(proof)}
+            # Keep regression coverage of the dormant scenarios separate from the public Live catalog.
+            archived = suite.startswith(("test_live_", "test_terminal_")) or suite in (
+                "test_exams_native", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_workout_effects_x11",
+                "test_practice_focus_x11", "test_layout_switch_focus_x11", "test_arcade_surfaces_x11")
+            run_env["TOUCH_TYPING_QA_LEGACY_LIVE"] = "1" if archived else "0"
+            if archived:
+                run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
+            large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11",
+                     "test_workshop_x11", "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
+            size = "1920x1080x24" if suite in large else "1280x720x24"
+            subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
+                            "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
+                           cwd=ROOT, timeout=150, check=True)
+
+
+def check_release(archive, baselines, baseline_dir):
+    if not archive.is_file():
+        raise ValueError(f"Файл архива не найден: {archive}")
+    version = (ROOT / "VERSION").read_text(encoding="utf-8-sig").strip()
+    dotnet = dependency("dotnet", "TOUCH_TYPING_DOTNET")
+    command = [dotnet, "run", "--project", str(TESTS / "AppUpdateTests.csproj"), "-c", "Release"]
+    subprocess.run(command, cwd=ROOT, check=True)
+    if "-beta." in version:
+        print("Проверка обновления из стабильных выпусков применяется к стабильным архивам.")
+        return
+    if baseline_dir is not None:
+        suffix = "-windows-x64.zip" if platform.system() == "Windows" else "-linux-x64.tar.gz"
+        baseline_names = [line.split()[1] for line in (ROOT / ".github/desktop-baselines.sha256")
+                          .read_text(encoding="utf-8").splitlines()]
+        candidate = tuple(map(int, version.split(".")))
+        for name in baseline_names:
+            if not name.endswith(suffix):
+                continue
+            archived = name.removeprefix("touch-typing-v").removesuffix(suffix)
+            if tuple(map(int, archived.split("."))) < candidate:
+                baselines.append(baseline_dir / name)
+    if not baselines:
+        raise ValueError("Укажите хотя бы один прошлый стабильный архив или --baseline-dir.")
+    subprocess.run([*command, "--no-build", "--", "--verify-package", str(archive), version, *map(str, baselines)],
+                   cwd=ROOT, check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Проверки собранной Набирашки")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("engine", "ui"):
+        commands.add_parser(name).add_argument("bundle", type=Path)
+    commands.choices["ui"].add_argument("--output", type=Path, default=Path("typing-check-results"))
+    commands.choices["ui"].add_argument("--windows-group", choices=("all", "editor", "desktop"), default="all")
+    release = commands.add_parser("release")
+    release.add_argument("archive", type=Path)
+    release.add_argument("baselines", type=Path, nargs="*")
+    release.add_argument("--baseline-dir", type=Path)
+    args = parser.parse_args()
+    if args.command == "engine":
+        check_engine(args.bundle.resolve())
+    elif args.command == "ui":
+        check_ui(args.bundle.resolve(), args.output.resolve(), args.windows_group)
+    else:
+        check_release(args.archive.resolve(), [archive.resolve() for archive in args.baselines],
+                      args.baseline_dir.resolve() if args.baseline_dir is not None else None)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        raise SystemExit(str(error)) from error

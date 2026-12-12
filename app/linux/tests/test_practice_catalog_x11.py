@@ -40,7 +40,7 @@ class PracticeCatalogWindow(NativeMixed):
     def start_card(self, mode):
         assert self.typing_section == "free"
         yield from self.select(self.typing_rows[mode])
-        assert self.workout == "typing" and self.state["mode"] == mode
+        assert self.workout == "typing" and self.state["mode"] == mode, (mode, self.state.get("mode"))
         assert not self.window.has_css_class("reference-light")
 
     def return_from_card(self, mode):
@@ -64,13 +64,29 @@ class PracticeCatalogWindow(NativeMixed):
             card = self.typing_rows[mode].get_parent()
             assert measured and bounds.get_y() >= card.get_height() - 1
             assert bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= frame.get_width() + 1
-        assert pickers[manual].grab_focus()
+        picker = pickers[manual]
+        assert picker.grab_focus()
+        # Open immediately, even when focus has jumped below the viewport.
+        # GTK 4.14 cannot place its popover on an off-screen anchor.
         yield from self.chord("Space")
+        from gi.repository import Gtk
+        popup = next(child for child in picker if isinstance(child, Gtk.Popover))
+        for _ in range(60):
+            focused = self.window.get_focus()
+            if popup.get_mapped() and focused and focused.is_ancestor(popup):
+                break
+            yield
+        else:
+            raise AssertionError(("Python difficulty popup did not receive focus", focused))
+        found, area = picker.compute_bounds(self.typing_origin_scroller)
+        bottom = area.get_y() + area.get_height()
+        assert found and area.get_y() >= -1 and bottom <= self.typing_origin_scroller.get_height() + 1, (
+            "menu anchor outside the catalog", area.get_y(), bottom, self.typing_origin_scroller.get_height())
         # The open GTK popover owns its arrow and Enter events.
         yield from QA.chord(self, "Down")
         yield from QA.chord(self, "Down")
         yield from QA.chord(self, "Enter")
-        assert pickers[manual].get_selected() == 2 and not self.workout
+        assert picker.get_selected() == 2 and not self.workout, (picker.get_selected(), self.workout)
         pickers[assist].set_selected(1)
         assert self.typing_level.get_selected() == 1
         assert [pickers[mode].get_selected() for mode in (manual, assist, mixed)] == [2, 1, 0]
@@ -96,7 +112,7 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.chord("Alt+2")
         yield from self.select(self.typing_catalog_tabs["RU"])
         assert not self.practice_languages.get_mapped()
-        assert not self.typing_rows["lesson:reading-ru-words"].get_mapped()
+        assert "lesson:reading-ru-words" not in self.typing_rows
         yield from self.select(self.typing_catalog_tabs["free"])
         yield from self.select(self.practice_language_buttons["EN"])
         self.expect_reading_layout("EN")
@@ -138,6 +154,15 @@ class PracticeCatalogWindow(NativeMixed):
         yield from self.landmark("275-practice-en")
         if hasattr(self, "python_level_pickers"):
             yield from self.check_python_levels()
+        # A new keyboard choice can land before GTK's first frame after Finish.
+        # The delayed scroll restoration must never steal the new focus.
+        self.typing_origin = ("card", "GitBasics", 0)
+        self.return_from_typing()
+        next_card = self.typing_rows["GitAdvanced"]
+        assert next_card.grab_focus()
+        for _ in range(8):
+            yield
+        assert self.window.get_focus() is next_card, "stale restoration stole a new choice"
         for mode in ("GitBasics", "GitAdvanced"):
             yield from self.start_card(mode)
             code = self.state["code"]

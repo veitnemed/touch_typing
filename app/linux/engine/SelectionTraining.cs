@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace TouchTypingStudio;
+
+// One clock and scoring policy for all editor lessons. No file on the user's
+// disk is opened or executed. Completed documents live only in this session.
+internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] deck, SelectionRecord previous)
+{
+    private sealed class Score(string title)
+    {
+        internal readonly string Title = title;
+        internal int Tasks, Errors;
+        internal long Milliseconds;
+    }
+
+    private sealed record ProjectResult(string Title, string Output, int Errors, double Seconds,
+                                        string FileName, string Code, int[] Chart, ProjectArtifact Artifact);
+    private readonly Dictionary<string, Score> scores = new();
+    private readonly List<ProjectResult> projects = new();
+    private readonly Dictionary<string, int> practiceTips = new();
+    private readonly HashSet<string> held = new();
+    private readonly string session = Guid.NewGuid().ToString("N");
+    private readonly object nextLesson = lesson.Next();
+    private int index;
+    private EditorProject Project => deck[index];
+    private int Solved => index * EditorProject.Parts + Project.Solved;
+    private long elapsed, lastAction, projectStart;
+    private int projectErrors;
+    private long? runningSince;
+    private bool paused, newRecord, keypadNotice, startedProject;
+    private bool? manualHint;
+    private int taskErrors, errors, streak, bestStreak;
+    private SelectionRecord best = Valid(previous) ? previous : null;
+    internal bool Saved { get; private set; }
+    internal string SaveError { get; private set; }
+    internal bool Finished => Solved == EditorProject.Total;
+
+    private long Time(long now) => elapsed + (runningSince.HasValue ? Math.Max(0, now - runningSince.Value) : 0);
+
+    private void Freeze(long now)
+    {
+        elapsed = Time(now);
+        runningSince = null;
+        Project.CancelSwitch();
+        keypadNotice = false;
+    }
+
+    internal void Pause(long now)
+    {
+        if (Finished || paused) return;
+        paused = true;
+        Freeze(now);
+        held.Clear();
+    }
+
+    internal void Resume(long now)
+    {
+        if (!paused) return;
+        paused = false;
+        if (startedProject && !Project.Complete) runningSince = now;
+    }
+
+    private bool ShowHint => manualHint ?? (taskErrors >= 2 || Project.Attempts >= 2);
+    private bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
+
+    internal void Key(string key, bool pressed, bool repeat, long now, string character = null)
+    {
+        if (paused || Finished || string.IsNullOrEmpty(key)) return;
+        if (key is "NumLock" or "CapsLock" or "ScrollLock")
+        {
+            if (pressed && key == "NumLock") keypadNotice = false;
+            return;
+        }
+        if (!pressed)
+        {
+            if (held.Remove(key) && key is "LCtrl" or "RCtrl" && !Ctrl)
+                Track(Project.Active, Project.ReleaseControl(), now);
+            return;
+        }
+        if (repeat && !held.Contains(key)) return;
+        bool fresh = held.Add(key);
+        if (KeyChord.IsModifier(key) || held.Contains("LSuper") || held.Contains("RSuper")) return;
+        var stroke = new EditorKey(key, Ctrl, held.Contains("LShift") || held.Contains("RShift"),
+            held.Contains("LAlt") || held.Contains("RAlt"), character);
+        // A held arrow can extend a selection. Never replay a command, submit
+        // a result twice, or let a held key leak across a focus boundary.
+        if (!fresh && (!Project.AllowRepeat || stroke.Alt ||
+            !stroke.Motion && !(key == "Backspace" && Project is FileSearchProject))) return;
+        if (Project.Complete)
+        {
+            if (stroke.Bare && stroke.Enter)
+            {
+                // An arrow held on the results screen must not start the next exercise.
+                held.Clear();
+                index++;
+                startedProject = false;
+            }
+            return;
+        }
+        keypadNotice = Project is SelectionEditor && stroke.Control && key is "NumPad9" or "NumPad3";
+        if (keypadNotice) return;
+        if (key == "F1" && stroke.Bare)
+        {
+            manualHint = !ShowHint;
+            return;
+        }
+        int before = Project.Solved;
+        Track(Project.Active, Project.Press(stroke), now);
+        if (before == Project.Solved) return;
+        if (taskErrors == 0) bestStreak = Math.Max(bestStreak, ++streak);
+        taskErrors = 0;
+        manualHint = null;
+        if (Project.Complete)
+        {
+            Freeze(now);
+            projects.Add(new(Project.Title, Project.Output, projectErrors, (elapsed - projectStart) / 1000d,
+                Project.FileName, Project.Code, Project.Chart, Project.Artifact));
+            projectStart = elapsed;
+            projectErrors = 0;
+        }
+    }
+
+    private void Track(int previousFile, EditorAction action, long now)
+    {
+        // A held arrow belongs to its original editor. Repeats must not
+        // collapse a selection or move the caret in the newly active file.
+        if (previousFile != Project.Active) held.RemoveWhere(EditorKey.IsMotion);
+        if (action.Shortcut == null) return;
+        if (action.Failed)
+        {
+            errors++;
+            projectErrors++;
+            taskErrors++;
+            practiceTips[action.Advice] = practiceTips.GetValueOrDefault(action.Advice) + 1;
+            streak = 0;
+            if (taskErrors == 2) manualHint = null;
+        }
+        else
+        {
+            startedProject = true;
+            runningSince ??= now;
+        }
+        long time = Time(now);
+        if (!scores.TryGetValue(action.Shortcut, out var score))
+            scores.Add(action.Shortcut, score = new(action.Title));
+        score.Milliseconds += time - lastAction;
+        score.Tasks++;
+        if (action.Failed) score.Errors++;
+        lastAction = time;
+    }
+
+    // Only submitted steps count. Extra navigation neither pads nor damages a record.
+    private static double Accuracy(int correct, int errors) => 100d * correct / ((double)correct + errors);
+    internal static bool Valid(SelectionRecord entry) => entry != null && entry.Correct == EditorProject.Total &&
+        entry.Errors >= 0 && double.IsFinite(entry.Seconds) && entry.Seconds >= 0;
+    internal static object Record(SelectionRecord entry) => !Valid(entry) ? null : new
+    {
+        accuracy = Accuracy(entry.Correct, entry.Errors), entry.Errors, entry.Seconds,
+        averageSeconds = entry.Seconds / EditorProject.Total
+    };
+
+    internal void Save(ProfileStore store, ref StudioProfile profile)
+    {
+        if (!Finished || Saved) return;
+        var attempt = new SelectionRecord { Correct = Solved, Errors = errors, Seconds = elapsed / 1000d };
+        bool improved = false;
+        var updated = store.Update(current => improved = lesson.Submit(current, attempt));
+        SaveError = store.Error;
+        if (SaveError != null) return;
+        profile = updated;
+        best = lesson.Best(updated);
+        newRecord = improved;
+        Saved = true;
+    }
+
+    private object Report()
+    {
+        var rows = scores.Select(pair => new
+        {
+            label = pair.Key, pair.Value.Title, pair.Value.Tasks, pair.Value.Errors,
+            accuracy = Accuracy(pair.Value.Tasks - pair.Value.Errors, pair.Value.Errors),
+            averageSeconds = pair.Value.Milliseconds / (1000d * pair.Value.Tasks)
+        }).ToArray();
+        return new
+        {
+            accuracy = Accuracy(Solved, errors), errors, seconds = elapsed / 1000d,
+            averageSeconds = elapsed / (1000d * EditorProject.Total), byShortcut = rows,
+            weakest = rows.Where(r => r.Errors != 0).OrderBy(r => r.accuracy).Take(3).Select(r => r.label),
+            scripts = projects.Count, projects, bestStreak, Project.Output,
+            advice = practiceTips.Count == 0 ? "" : practiceTips.MaxBy(pair => pair.Value).Key,
+            best = Record(best), newRecord, Saved, saveError = SaveError ?? ""
+        };
+    }
+
+    private string Hint()
+    {
+        if (Finished) return "";
+        if (keypadNotice) return "Выключите Num Lock и повторите нажатие";
+        if (Project.Complete) return "Enter — следующий проект";
+        return ShowHint ? Project.Guidance() : "";
+    }
+
+    internal object State(long now) => new
+    {
+        session, title = lesson.Title, lessonId = lesson.Id, lessonTitle = lesson.Title,
+        progressLabel = Project is SelectionEditor ? "вставок" : "шагов",
+        Project.Active, files = Project.Files.Select(file => file.View), task = Project.Complete ? "Проект готов" : Project.Task,
+        scriptTitle = Project.Title, scriptNumber = index + 1, scriptCount = deck.Length,
+        part = Math.Min(Project.Solved + 1, EditorProject.Parts), parts = EditorProject.Parts,
+        Project.Clipboard, Project.ClipboardReady, Project.Feedback, stageComplete = Project.Complete,
+        output = Project.Complete ? Project.Output : "", streak, bestStreak, nextLesson,
+        completedProjects = projects.Count, completedProject = Project.Complete && !Finished ? projects[^1] : null,
+        Project.Objective, Project.Milestone, Project.Chart, Project.Artifact, Project.Picker, Project.Switcher,
+        hint = Hint(), taskErrors, errors, solved = Solved, total = EditorProject.Total,
+        seconds = Time(now) / 1000d, paused, Finished, waitingForInput = !startedProject, Project.Wrong,
+        report = Finished ? Report() : null
+    };
+}

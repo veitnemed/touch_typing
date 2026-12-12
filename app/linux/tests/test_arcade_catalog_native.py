@@ -32,6 +32,7 @@ class ArcadeCatalog(TypingCycles):
     def exercise(self):
         self.focus_window()
         width, height = self.window_size
+        yield from self.chord("Alt+1")
         os_selector = self.live_os_choices["ubuntu"].get_parent()
         assert self.live_os_choices["ubuntu"].get_active()
         assert set(control.get_label() for control in self.live_os_choices.values()) == {"Ubuntu", "Windows"}
@@ -49,7 +50,11 @@ class ArcadeCatalog(TypingCycles):
         assert self.typing_catalog_tabs["course"].has_css_class("selected")
         cards = [self.typing_rows[mode] for mode in self.typing_section_modes["EN"][:4]]
         bounds = [card.compute_bounds(self.window)[1] for card in cards]
-        assert len({rect.get_y() for rect in bounds}) == 1
+        assert len({rect.get_y() for rect in bounds[:3]}) == 1
+        # The fourth card wraps on small windows. Its left edge must still line up.
+        assert (bounds[3].get_y() == bounds[0].get_y() or
+                bounds[3].get_y() >= bounds[0].get_y() + bounds[0].get_height()
+                and bounds[3].get_x() == bounds[0].get_x())
         assert all(card.has_css_class("training-card") for card in cards)
         assert all(90 <= rect.get_height() < rect.get_width() for rect in bounds)
         assert all(rect.get_x() + rect.get_width() <= self.window.get_width() for rect in bounds)
@@ -152,10 +157,11 @@ class ArcadeCatalog(TypingCycles):
         assert self.typing_timer.get_label() == self.clock_text(self.state["examRemainingSeconds"])
         yield from self.landmark(f"arcade-exam-active-{width}")
         yield from self.type_words(self.state["progressTotal"])
-        result = self.page.get_first_child().get_child()
-        if isinstance(result, Gtk.Viewport):
-            result = result.get_child()
-        assert result.has_css_class("amber-result") and result.has_css_class("result-passed")
+        # Reaching the final character and committing the score are separate replies.
+        yield from self.wait_for_typing_reply()
+        assert self.result_kind == "typing"
+        panels = [child for child in descendants(self.page) if child.has_css_class("amber-result")]
+        assert len(panels) == 1 and panels[0].has_css_class("result-passed")
         yield from self.landmark(f"arcade-exam-result-{width}")
         print(f"PASS arcade GTK {width}×{height}: separate catalogs, meter phases, results and exam accents", flush=True)
 

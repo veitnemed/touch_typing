@@ -2445,7 +2445,7 @@ internal static partial class LiveUiSmoke
     private static bool WaitForTypingRecovery(bool resume = true)
     {
         Until(delegate { return Visible("TypingRecoveryResume") && Find("TypingRecoveryResume").Current.IsEnabled ||
-            Visible("TypingRecoveryReady") && Name("TypingRecoveryReady") == "Введите нужный знак"; },
+            Visible("TypingRecoveryReady"); },
             "typing error countdown reached zero");
         bool modal = Visible("TypingRecoveryResume");
         if (modal && resume)

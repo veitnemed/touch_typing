@@ -8,6 +8,9 @@ namespace TouchTypingStudio;
 internal sealed partial class PracticeService
 {
     private TypingReviewSession review;
+    // An abandoned selection is only a recipe in this process. Persist its
+    // ticket together with a completed result, never as a suspended exercise.
+    private TypingReviewTicket keyReviewSource;
 
     private void PersistReview(bool pause = false, bool force = false)
     {
@@ -16,7 +19,9 @@ internal sealed partial class PracticeService
         if (r.Conflict) throw new InvalidOperationException(freshAttempts ? "Эту работу над ошибками уже завершили в другом окне." :
             "Эту работу уже продолжили в другом окне. Вернитесь к занятиям и откройте сохранённую попытку.");
         if (pause) r.Run.Pause(); // clears pressed modifiers; time closed/on pause is not practice time
-        if (freshAttempts && !r.Run.Completed) return;
+        var selectedSource = keyReviewSource?.SourceId == r.SourceId ? keyReviewSource : null;
+        bool newAttempt = freshAttempts || selectedSource != null;
+        if (newAttempt && !r.Run.Completed) return;
         int position = r.Run.Position, errors = r.Run.Errors;
         double seconds = r.Run.Seconds;
         int units = position + errors;
@@ -26,9 +31,15 @@ internal sealed partial class PracticeService
             (units == r.WrittenAt || seconds - r.SavedSeconds < 3.0)) return;
         if (units == r.WrittenAt && seconds == r.SavedSeconds && !r.Run.Completed && !recoveryChanged) return;
         bool applied = false;
-        Save(p => applied = TypingReviewLedger.Update(p, r.SourceId, r.Revision, position,
-            errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, freshAttempts, r.Deck,
-            r.Run.Latency.SaveEvidence(), r.Run.Latency.ReviewEvidence(), r.Run.Confusions.Evidence(), r.Run.TypedTextCount));
+        Save(p =>
+        {
+            if (selectedSource != null && TypingReviewLedger.Find(p, r.SourceId) == null)
+                p.TypingReviews.Add(new TypingReviewTicket { SourceId = selectedSource.SourceId, SourceMode = selectedSource.SourceMode,
+                    Title = selectedSource.Title, Weights = selectedSource.Weights });
+            applied = TypingReviewLedger.Update(p, r.SourceId, r.Revision, position,
+                errors, seconds, ReviewMisses(r.Run.Mistakes), r.Run.Completed, r.Deck.Units.Length, errorPauseUntil, newAttempt, r.Deck,
+                r.Run.Latency.SaveEvidence(), r.Run.Latency.ReviewEvidence(), r.Run.Confusions.Evidence(), r.Run.TypedTextCount);
+        });
         // ProfileStore may return the mutated in-memory object after an I/O failure.
         // Never mark a finished result or advance the local revision until disk succeeded.
         if (store.Error != null) throw new InvalidOperationException(store.Error);
@@ -55,6 +66,54 @@ internal sealed partial class PracticeService
             throw new InvalidOperationException("Для этой работы над ошибками требуется захват системных клавиш.");
     }
 
+    private static ReviewMiss[] SelectedReviewKeys(JsonElement message)
+    {
+        string language = Text(message, "layout"), layer = Text(message, "layer");
+        if (language is not ("RU" or "EN") || layer is not ("base" or "symbols"))
+            throw new ArgumentException("Выберите раскладку и слой клавиатуры.");
+        if (!message.TryGetProperty("keys", out var list) || list.ValueKind != JsonValueKind.Array ||
+            list.GetArrayLength() is < 1 or > 64)
+            throw new ArgumentException("Выберите хотя бы одну клавишу.");
+        var layout = language == "RU" ? Layout.Russian : Layout.English;
+        bool wordsOnly = Flag(message, "wordsOnly");
+        var caps = TypingKeyboard.Rows.SelectMany(row => row).ToDictionary(cap => cap.PhysicalName, StringComparer.Ordinal);
+        var targets = new HashSet<char>();
+        foreach (var item in list.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !caps.TryGetValue(item.GetString(), out var cap))
+                throw new ArgumentException("Выбрана неизвестная клавиша.");
+            string value = layer == "symbols" ? cap.Shifted(layout) : cap.PhysicalName == "Space" ? " " : cap.Base(layout);
+            if (value.Length != 1 || TypingKeyboard.Hint(value[0], layout)?.PhysicalName != cap.PhysicalName)
+                throw new ArgumentException("Для этой клавиши нет символа на выбранном слое.");
+            if (wordsOnly && !char.IsLetter(value[0]))
+                throw new ArgumentException("Для упражнения «Только слова» выберите буквы.");
+            targets.Add(wordsOnly ? char.ToLowerInvariant(value[0]) : value[0]);
+        }
+        return targets.Order().Select(c => new ReviewMiss("text", c.ToString(), language, 1)).ToArray();
+    }
+
+    private void LeaveRunForReview()
+    {
+        if (review != null && !review.Conflict) PersistReview(pause: true, force: true);
+        if (review == null && (typing != null || mixedTyping != null))
+        {
+            SuspendTyping();
+            if (typingConflictNotice != null) throw new InvalidOperationException(typingConflictNotice);
+        }
+        if (store.Error != null) throw new InvalidOperationException(store.Error);
+    }
+
+    private object AcceptReview(TypingReviewSession opened, JsonElement message, string language)
+    {
+        review = opened;
+        review.Run.PhysicalHands = Flag(message, "physicalHands");
+        review.Run.SetLayoutBindings(forward, backward);
+        review.Run.SetGuide(profile.RightHandChord, rightAltMode, windows);
+        typing = null;
+        mixedTyping = null;
+        return review.State(language);
+    }
+
     private bool TryReviewCommand(JsonElement m, out object response)
     {
         response = null;
@@ -67,10 +126,25 @@ internal sealed partial class PracticeService
                 allowLegacyCommandReview: !freshAttempts);
             return true;
         }
+        if (command == "typing-key-review-start")
+        {
+            var targets = SelectedReviewKeys(m);
+            var current = store.Read();
+            if (store.Error != null) throw new InvalidOperationException(store.Error);
+            var source = new TypingReviewTicket { SourceId = "keys/" + Guid.NewGuid().ToString("N"),
+                SourceMode = Flag(m, "wordsOnly") ? TypingReviewLedger.SelectedWordsMode : TypingReviewLedger.SelectedKeysMode,
+                Title = "Выбранные клавиши", Weights = TypingReviewPlan.Save(targets) };
+            var opened = new TypingReviewSession(TypingReviewLedger.ForFreshAttempt(current, source), ErrorPauseSetting(m));
+            LeaveRunForReview();
+            keyReviewSource = source;
+            response = AcceptReview(opened, m, lang);
+            return true;
+        }
         if (command == "typing-review-start")
         {
             string id = Text(m, "sourceId");
-            if (!freshAttempts && review?.SourceId == id && !review.Conflict && !review.FinishedOnDisk)
+            bool selected = keyReviewSource?.SourceId == id;
+            if (!freshAttempts && !selected && review?.SourceId == id && !review.Conflict && !review.FinishedOnDisk)
             {
                 RequireReviewCapture(review.RequiresCapture, m);
                 review.Run.PhysicalHands = Flag(m, "physicalHands");
@@ -81,20 +155,14 @@ internal sealed partial class PracticeService
             // Do not destroy a main/older review draft on a malformed or repeated request.
             var current = store.Read();
             if (store.Error != null) throw new InvalidOperationException(store.Error);
-            var available = TypingReviewLedger.Find(current, id);
+            var available = TypingReviewLedger.Find(current, id) ?? (selected ? keyReviewSource : null);
             if (available == null || available.Completed) throw new ArgumentException("Для этой попытки работа над ошибками недоступна.");
             if (freshAttempts && MixedTypingRun.IsRetiredCommandMode(TypingReviewLedger.SourceMode(current, available)))
                 throw new InvalidOperationException(MixedTypingRun.CommandModeNotice);
             RequireReviewCapture(available.SystemCapture, m);
-            if (review != null && !review.Conflict) PersistReview(pause: true, force: true);
-            if (review == null && (typing != null || mixedTyping != null))
-            {
-                SuspendTyping();
-                if (typingConflictNotice != null) throw new InvalidOperationException(typingConflictNotice);
-            }
-            if (store.Error != null) throw new InvalidOperationException(store.Error);
+            LeaveRunForReview();
             TypingReviewSession opened = null;
-            if (freshAttempts)
+            if (freshAttempts || selected)
             {
                 opened = new TypingReviewSession(TypingReviewLedger.ForFreshAttempt(current, available), ErrorPauseSetting(m));
                 RequireReviewCapture(opened.RequiresCapture, m);
@@ -105,13 +173,7 @@ internal sealed partial class PracticeService
                 RequireReviewCapture(opened.RequiresCapture, m);
             });
             if (store.Error != null) throw new InvalidOperationException(store.Error);
-            review = opened;
-            review.Run.PhysicalHands = Flag(m, "physicalHands");
-            review.Run.SetLayoutBindings(forward, backward);
-            review.Run.SetGuide(profile.RightHandChord, rightAltMode, windows);
-            typing = null;
-            mixedTyping = null;
-            response = review.State(lang);
+            response = AcceptReview(opened, m, lang);
             return true;
         }
         if (review == null)
@@ -130,6 +192,7 @@ internal sealed partial class PracticeService
                 durable, entries, windows, confusions?.Evidence());
             return true;
         }
+        TypingInputOutcome? inputOutcome = null;
         switch (command)
         {
             case "typing-start": case "typing-continue":
@@ -137,12 +200,14 @@ internal sealed partial class PracticeService
                 review = null;
                 return false; // main run creation is kept in its original code path
             case "typing-physical":
-                review.Run.Physical(Text(m, "key"), Flag(m, "pressed")); PersistReview(); break;
-            case "typing-key":
-                review.Run.Enter(Text(m, "text"), TypingInputLayout(m), ObserveTypingKey, Text(m, "physicalKey"));
+                inputOutcome = review.Run.PhysicalInput(TypingInput.NormalizeKey(Text(m, "key")), Flag(m, "pressed"));
                 PersistReview();
                 break;
-            case "typing-recovery-resume": review.Run.ResumeAfterError(); PersistReview(); break;
+            case "typing-key":
+                inputOutcome = RecordTypingInput(review.Run.Enter(ReadTypingInput(m)));
+                PersistReview();
+                break;
+            case "typing-recovery-resume": break; // Legacy clients cannot bypass the input gate.
             case "typing-result":
                 PersistReview(pause: true, force: true);
                 var latest = store.Read();
@@ -155,7 +220,7 @@ internal sealed partial class PracticeService
             case "typing-resume": RequireReviewCapture(review.RequiresCapture, m); review.Run.Resume(); break;
             default: return false;
         }
-        response = review.State(lang);
+        response = review.State(lang, inputOutcome);
         if (freshAttempts && command == "typing-suspend") review = null;
         return true;
     }

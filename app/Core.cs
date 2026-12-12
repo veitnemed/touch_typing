@@ -10,11 +10,27 @@ using System.Xml.Serialization;
 
 namespace TouchTypingStudio
 {
+    public sealed class SelectionRecord
+    {
+        public int Correct, Errors;
+        public double Seconds;
+    }
+
+    public sealed class EditorLessonRecord
+    {
+        public string Lesson;
+        public SelectionRecord Best;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
         internal const int MaxTypingErrorPauseSeconds = 10;
 
+        public SelectionRecord SelectionBest;
+        public SelectionRecord AssemblyBest;
+        public List<EditorLessonRecord> EditorLessonBests = new List<EditorLessonRecord>();
+        public bool ShouldSerializeEditorLessonBests() { return EditorLessonBests.Count > 0; }
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;
@@ -35,7 +51,7 @@ namespace TouchTypingStudio
         public string TypingPracticeLayout;
         public string TypingCodeLibrary;
         public int TypingErrorPauseSeconds = DefaultTypingErrorPauseSeconds;
-        public string KeyboardProfile = "matebook-d16";
+        public string KeyboardProfile = TypingKeyboard.DefaultProfile;
         public string FnMode = "hotkeys";
         public bool RightHandChord = true;
         public string WindowsLayoutForward, WindowsLayoutBackward;
@@ -169,6 +185,7 @@ namespace TouchTypingStudio
         public string SourceId, Title, SourceMode;
         public string Weights, Plan, Mistakes, TimingEvidence, ReviewTimingEvidence;
         public string ConfusionEvidence, ReviewConfusionEvidence;
+        public ExamReviewBaseline ExamBaseline;
         public bool SystemCapture;
         public int Position, Errors, Revision;
         public int FocusLength;
@@ -179,11 +196,29 @@ namespace TouchTypingStudio
         public bool ShouldSerializeErrorPauseUntil() { return ErrorPauseUntil != 0; }
     }
 
+    public class ExamReviewBaseline
+    {
+        [XmlAttribute] public string Keys; // Preserve a space-only focus across XML reads.
+        public string Examples;
+        public int Hits, Misses, Cpm;
+    }
+
+    public class ExamAttemptSummary
+    {
+        public int Done, Total, Errors, Cpm;
+        public string Reason;
+        public bool Passed;
+    }
+
     public class TypingExamProgress
     {
         public string Mode;
         public int Attempts;
         public bool Passed;
+        public int BestCpm;
+        public ExamAttemptSummary Last;
+        public string RecentPhrases, PreviousPhrases;
+        public bool ShouldSerializeBestCpm() { return BestCpm > 0; }
     }
 
     public class TypingResult
@@ -250,6 +285,8 @@ namespace TouchTypingStudio
         internal readonly string GateName;
         public readonly string Root;
         public string Error { get; private set; }
+
+        internal void ClearError() { Error = null; }
 
         public ProfileStore(bool verification, string dataRoot = null)
         {

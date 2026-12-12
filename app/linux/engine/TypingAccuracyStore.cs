@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace TouchTypingStudio;
 
-internal sealed record TypingAccuracyEntry(string Layout, string Key, long Attempts, long Correct);
+internal sealed record TypingAccuracyEntry(string Layout, string Key, long Attempts, long Correct, string Layer = null);
 
 internal sealed class TypingAccuracyStore : IDisposable
 {
@@ -48,9 +48,19 @@ internal sealed class TypingAccuracyStore : IDisposable
 
     internal void Add(IEnumerable<TypingAccuracyEntry> batch) => Access(batch);
 
-    internal Dictionary<string, object> Read(string layout) => Access([])
-        .Where(row => row.Layout == layout)
-        .ToDictionary(row => row.Key, row => (object)new { row.Correct, row.Attempts }, StringComparer.Ordinal);
+    internal Dictionary<string, object> Read(string layout, string layer) => Access([])
+        .Where(row => row.Layout == layout && (layer.Length == 0 || row.Layer == layer || layer == "base" && row.Layer == null))
+        .GroupBy(row => row.Key, StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => Sample(group, layer), StringComparer.Ordinal);
+
+    private static object Sample(IEnumerable<TypingAccuracyEntry> rows, string layer)
+    {
+        if (layer.Length == 0) return new { Correct = rows.Sum(row => row.Correct), Attempts = rows.Sum(row => row.Attempts) };
+        var known = rows.SingleOrDefault(row => row.Layer == layer);
+        var legacy = rows.SingleOrDefault(row => row.Layer == null);
+        return new { Correct = known?.Correct ?? 0, Attempts = known?.Attempts ?? 0,
+            LegacyCorrect = legacy?.Correct ?? 0, LegacyAttempts = legacy?.Attempts ?? 0 };
+    }
 
     private TypingAccuracyEntry[] Access(IEnumerable<TypingAccuracyEntry> batch)
     {
@@ -61,7 +71,7 @@ internal sealed class TypingAccuracyStore : IDisposable
             catch (AbandonedMutexException) { acquired = true; }
             if (!acquired) throw new IOException("Хранилище точности клавиш занято.");
 
-            var totals = new Dictionary<(string Layout, string Key), TypingAccuracyEntry>();
+            var totals = new Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry>();
             bool exists = false;
             using (var stream = OpenExisting())
             {
@@ -107,12 +117,12 @@ internal sealed class TypingAccuracyStore : IDisposable
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    private static void Merge(Dictionary<(string Layout, string Key), TypingAccuracyEntry> totals, TypingAccuracyEntry row)
+    private static void Merge(Dictionary<(string Layout, string Key, string Layer), TypingAccuracyEntry> totals, TypingAccuracyEntry row)
     {
         if (row is null || row.Layout is not ("RU" or "EN") || string.IsNullOrEmpty(row.Key) || row.Key.Length > 64 ||
-            row.Attempts <= 0 || row.Correct < 0 || row.Correct > row.Attempts)
+            row.Attempts <= 0 || row.Correct < 0 || row.Correct > row.Attempts || row.Layer is not (null or "base" or "symbols"))
             throw new InvalidDataException("Файл содержит некорректные счётчики клавиш.");
-        var key = (row.Layout, row.Key);
+        var key = (row.Layout, row.Key, row.Layer);
         totals[key] = totals.TryGetValue(key, out var previous)
             ? row with { Attempts = checked(row.Attempts + previous.Attempts), Correct = checked(row.Correct + previous.Correct) }
             : row;

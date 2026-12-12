@@ -42,9 +42,10 @@ class TypingErrorPauseTests(unittest.TestCase):
             time.sleep((remaining + 35) / 1000)
         state = self.engine.call("typing-state", layout="EN")
         self.assertEqual(state["errorPause"]["remainingMs"], 0)
+        self.assertTrue(state["errorPause"]["awaitingCorrect"])
         return state
 
-    def test_timed_text_pauses_until_explicit_resume_without_typing_space(self):
+    def test_timed_text_stays_frozen_until_the_expected_space(self):
         state = self.start("WordsEN", seconds=1)
         while state["after"][0] != " ":
             state = self.char(state["after"][0])
@@ -66,11 +67,9 @@ class TypingErrorPauseTests(unittest.TestCase):
         self.assertEqual(self.char(" ")["progressDone"], position)
         self.assertIsNotNone(self.resume()["errorPause"])
         self.assertIsNotNone(self.engine.call("typing-resume", layout="EN")["errorPause"])
-        self.assertIsNotNone(self.char(" ")["errorPause"])
-        state = self.resume()
-        self.assertIsNone(state["errorPause"])
-        self.assertEqual((state["progressDone"], state["errors"], state["seconds"]), (position, 1, 0))
+        self.assertIsNotNone(self.resume()["errorPause"])
         state = self.char(" ")
+        self.assertIsNone(state["errorPause"])
         self.assertEqual((state["progressDone"], state["errors"], state["seconds"]), (position + 1, 1, 0))
         time.sleep(1.08)
         state = self.engine.call("typing-state", layout="EN")
@@ -101,14 +100,14 @@ class TypingErrorPauseTests(unittest.TestCase):
                                  (state["id"], state["after"], 1, 0))
                 self.assertIsNotNone(restored["errorPause"])
                 self.wait_ready()
-                self.assertIsNotNone(self.char(expected)["errorPause"])
-                self.assertEqual(self.resume()["progressDone"], 0)
+                self.assertIsNotNone(self.resume()["errorPause"])
+                self.assertEqual(self.char(" ")["progressDone"], 0)
                 correct = self.char(expected)
                 self.assertIsNone(correct["errorPause"])
                 self.assertEqual(correct["progressDone"], 1)
                 self.engine.call("typing-stop", layout="EN")
 
-    def test_correction_waits_for_explicit_resume_after_reopening_and_clears_it_durably(self):
+    def test_correction_waits_for_the_target_after_reopening_and_clears_it_durably(self):
         catalog = self.engine.call("typing-save-set", title="Фиксированный учебный текст", content="a" * 400)
         mode = catalog["typing"]["sets"][-1]["id"]
         state = self.engine.call("typing-start", mode=mode, layout="EN", seed=4)
@@ -127,9 +126,12 @@ class TypingErrorPauseTests(unittest.TestCase):
         self.assertEqual((restored["progressDone"], restored["errors"], restored["seconds"]), (0, 1, 0))
         self.assertIsNotNone(restored["errorPause"])
         self.wait_ready()
-        self.assertIsNotNone(self.char(expected)["errorPause"])
-        self.assertIsNone(self.resume()["errorPause"])
-        self.assertEqual(self.char(expected)["progressDone"], 1)
+        self.assertIsNotNone(self.resume()["errorPause"])
+        wrong = self.char("x" if expected != "x" else "z")
+        self.assertEqual((wrong["progressDone"], wrong["errors"], wrong["seconds"]), (0, 1, 0))
+        corrected = self.char(expected)
+        self.assertEqual(corrected["progressDone"], 1)
+        self.assertIsNone(corrected["errorPause"])
         self.reopen()
         restored = self.engine.call("typing-review-start", **options)
         self.assertIsNone(restored["errorPause"])

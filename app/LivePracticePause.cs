@@ -60,7 +60,19 @@ namespace TouchTypingStudio
             sawLayoutPicker = NativeLayoutPickerVisible() ||
                 (WindowsKeyHeld() && (Native.GetAsyncKeyState(0x20) & 0x8000) != 0);
             focusLossTime.Restart();
-            if (!Request("practice-hold", "scope", page == TypingPage ? "typing" : "shortcuts").Exists)
+            if (page == TypingPage)
+            {
+                focusPauseSession = practiceSurface;
+                paused = true;
+                pressed.Clear();
+                typingSuppressText = false;
+                typingSession.Send("practice-hold", new object[] { "scope", "typing" }, reply =>
+                {
+                    if (reply == null && focusPauseSession != null) PauseSession();
+                });
+                return;
+            }
+            if (!Request("practice-hold", "scope", "shortcuts").Exists)
             {
                 PauseSession();
                 return;
@@ -81,7 +93,11 @@ namespace TouchTypingStudio
                 if (!returning && (pickerVisible || WindowsKeyHeld() ||
                     focusLossTime.ElapsedMilliseconds < 450)) return;
                 bool switched = returning && (sawLayoutPicker || KeyboardLayout(0) != layoutBeforeDeactivation);
-                if (switched) TogglePause();
+                if (switched)
+                {
+                    TogglePause();
+                    if (page == TypingPage) { focusPauseSession = null; return; }
+                }
                 if (paused) PauseSession();
             }
             focusPauseSession = null;
@@ -209,9 +225,12 @@ namespace TouchTypingStudio
             if (input == Key.Tab && (mods == ModifierKeys.None || mods == ModifierKeys.Shift)) return;
             e.Handled = true;
             if (mods != ModifierKeys.None || e.IsRepeat) return;
-            if (input == Key.Escape) { EndPracticeSession(false); return; }
-            if (key == EndKey()) { FinishSession(); return; }
-            if (key == PracticePauseAlternate()) { TogglePause(); return; }
+            if (!typingSaveFailed)
+            {
+                if (input == Key.Escape) { EndPracticeSession(false); return; }
+                if (key == EndKey()) { FinishSession(); return; }
+                if (key == PracticePauseAlternate()) { TogglePause(); return; }
+            }
             if (input != Key.Enter && input != Key.Space) return;
             var focused = Keyboard.FocusedElement as Button;
             armedPauseAction = focused != null && practicePause.IsAncestorOf(focused) ? focused : practiceResume;

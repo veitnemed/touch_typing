@@ -1,0 +1,103 @@
+"""Test the primary launcher, all return paths and deferred catalog creation."""
+from test_desktop_289_x11 import DesktopWindow
+from test_preview2_native import QA
+from test_typing_mixed_native import out
+
+
+class Dashboard(DesktopWindow):
+    sections = ("typing", "shortcut-presets", "home", "progress", "settings", "editor", "updates")
+
+    def ready(self):
+        yield from self.until(lambda: self.mode == "dashboard" and all(c.get_width() > 0 and c.get_mapped()
+                              for c in self.dashboard_cards.values()))
+        assert tuple(self.dashboard_cards) == self.sections
+        for _ in range(6):
+            yield
+
+    def go_home(self):
+        yield from self.click_card(self.home_button)
+        yield from self.ready()
+        assert self.selection is None and not self.workout and not self.result_kind
+        assert not self.navigation_menu.get_popover().get_visible()
+        assert not self.window.has_css_class("reference-light")
+
+    def keyboard(self, key, mode):
+        yield from QA.chord(self, key)
+        yield from self.until(lambda: self.mode == mode)
+
+    def verify_lazy_catalog(self):
+        # A first visit constructs just the current language. Hidden tabs
+        # stay absent until selected, then retain their own state and records.
+        active = self.typing_section
+        assert active in ("RU", "EN")
+        other = "EN" if active == "RU" else "RU"
+        assert not self.typing_catalog_stack.get_child_by_name(other)
+        assert not self.typing_catalog_stack.get_child_by_name("free")
+        assert not self.typing_catalog_stack.get_child_by_name("exams")
+        first = self.typing_rows[self.typing_section_modes[active][0]]
+        for section in (other, "free", "exams", "course", active):
+            yield from self.activate(self.typing_catalog_tabs[section])
+            name = self.course_language if section == "course" else section
+            assert self.typing_catalog_stack.get_visible_child_name() == name
+            assert self.typing_catalog_stack.get_visible_child().get_mapped()
+        assert first.get_mapped() and self.typing_rows[self.typing_section_modes[active][0]] is first
+        # A newly materialised section must fit before the next timer tick.
+        width = self.body.get_width()
+        available = self.catalog_columns(width - 2 * self.catalog_inset(width) - 40)
+        assert all(current == min(maximum, available)
+                   for _, _, maximum, current, _ in self.typing_card_grids)
+        card = self.typing_catalog_tabs["free"]
+        yield from self.activate(card)
+        code = self.typing_rows["CodeAssist"]
+        yield from self.activate(code)
+        assert self.workout == "typing"
+        yield from self.go_home()
+
+    def exercise(self):
+        self.focus_window()
+        assert self.mode == "dashboard"
+        for scale in (100, 125):
+            self.ui_scale.set_percent(scale)
+            yield from self.ready()
+            assert self.ui_scale.factor == scale / 100
+            self.capture_widget_png(out / f"dashboard-{scale}.png")
+            boxes = [self.inside(button) for button in self.dashboard_cards.values()]
+            for group in (boxes[:3], boxes[3:]):
+                assert max(b.get_y() for b in group) - min(b.get_y() for b in group) < 1
+                assert len({round(b.get_height()) for b in group}) == 1
+                for a, b in zip(group, group[1:]):
+                    assert a.get_x() + a.get_width() <= b.get_x()
+            for destination in self.sections:
+                yield from self.click_card(self.dashboard_cards[destination])
+                yield from self.until(lambda: self.mode == destination)
+                assert not self.navigation_menu.get_popover().get_visible()
+                if destination == "typing" and scale == 100:
+                    yield from self.verify_lazy_catalog()
+                elif destination == "home":
+                    yield from self.activate(self.home_cards["code"])
+                    yield from self.activate(self.selection_training_cards["comments"])
+                    yield from self.chord("LCtrl+L")
+                    assert self.selection.state["solved"] == 1
+                    yield from self.go_home()
+                elif destination in ("settings", "updates"):
+                    yield from self.keyboard("Esc", "dashboard")
+                    yield from self.ready()
+                else:
+                    yield from self.go_home()
+            yield from self.keyboard("Alt+1", "home")
+            yield from self.keyboard("Alt+0", "dashboard")
+            yield from self.ready()
+            yield from self.activate(self.dashboard_cards["shortcut-presets"])
+            assert self.mode == "shortcut-presets"
+            yield from self.activate(self.home_button)
+            yield from self.ready()
+            yield from self.open_navigation("progress")
+            assert self.typing_progress_view.guide.board.get_mapped()
+            yield from self.go_home()
+        print("PASS: seven dashboard routes and returns, brand, keyboard, menu, lazy panes at 100/125%.", flush=True)
+
+
+if __name__ == "__main__":
+    app = Dashboard()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

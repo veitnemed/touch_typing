@@ -74,8 +74,8 @@ internal sealed partial class PracticeService
     private object MixedInputState(JsonElement m)
     {
         if (mixedTyping == null) throw new InvalidOperationException("Сначала выберите упражнение на ввод.");
-        mixedTyping.Physical(Text(m, "key"), Flag(m, "pressed"));
+        var outcome = mixedTyping.PhysicalInput(TypingInput.NormalizeKey(Text(m, "key")), Flag(m, "pressed"));
         if (mixedTyping.Finished) FinishMixedTyping();
-        return mixedTyping.State(Text(m, "layout"));
+        return mixedTyping.State(Text(m, "layout"), outcome);
     }
 }

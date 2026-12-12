@@ -1,4 +1,4 @@
-"""Emit the stable release metadata used when the public GitHub API is rate-limited."""
+"""Emit metadata for an exact desktop release tag."""
 import hashlib
 import json
 from pathlib import Path
@@ -6,9 +6,9 @@ import re
 import sys
 
 
-def stable_manifest(tag, directory):
-    if not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", tag):
-        raise ValueError("A stable vX.Y.Z release tag is required")
+def release_manifest(tag, directory):
+    if not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}(?:-beta[.][1-9][0-9]*)?", tag):
+        raise ValueError("Expected a vX.Y.Z or vX.Y.Z-beta.N tag")
     names = (f"touch-typing-{tag}-linux-x64.tar.gz", f"touch-typing-{tag}-windows-x64.zip", "SHA256SUMS.txt")
     assets = []
     for name in names:
@@ -20,4 +20,4 @@ def stable_manifest(tag, directory):
 
 
 if __name__ == "__main__":
-    print(json.dumps(stable_manifest(sys.argv[1], Path(sys.argv[2])), indent=2))
+    print(json.dumps(release_manifest(sys.argv[1], Path(sys.argv[2])), indent=2))

@@ -10,10 +10,19 @@ internal sealed record LabReportArtifact(string Path, string Content, bool Downl
 
 internal sealed partial class LabScene
 {
+    // Isolated compatibility scenarios still refer to these three paths.
+    // The sample data is synthetic and is never offered as typing material.
+    private static readonly (string Path, string Code)[] AudioExamples =
+    [
+        ("src/signals.py", "def taps():\n    return [1, 0, 0, 1, 0, 1, 0, 0]\n\n\ndef silence(count):\n    return [0] * count\n"),
+        ("src/model.py", "def volume(samples):\n    return max(map(abs, samples), default=0)\n"),
+        ("src/spectrum.py", "import numpy as np\n\n\ndef fft(values):\n    return np.fft.rfft(values)\n")
+    ];
+
     private const string Project = "/home/student/project";
     private const string LegacyReport = "spectrum-report.txt";
     internal string Report => NeutralWorkspace ? NeutralProject.ReportName : LegacyReport;
-    private const string ReportBody = "piling-main · спектральный анализ\nstatus: draft\nsource: src/spectrum.py\n";
+    private const string ReportBody = "audio-lab · спектральный анализ\nstatus: draft\nsource: src/spectrum.py\n";
     private string fileTransfer = "";
     private bool fileCut;
     private long trashSequence;
@@ -25,7 +34,7 @@ internal sealed partial class LabScene
             Terminal.Exists("/home/student/Downloads/" + Report));
     private static readonly LabEntry[] LegacyLinks = [
         new("Методика расчёта спектра", "https://practice.local/spectrum", "page"),
-        new("Исходники piling-main", "https://github.com/veitnemed/piling-main", "page"),
+        new("Исходники audio-lab", "https://practice.local/audio-lab", "page"),
         new("Документация Python", "https://docs.python.org/3/", "page"),
         new("Скачать отчёт спектрального анализа", LegacyReport, "download")];
     private LabEntry[] Links => NeutralWorkspace ? NeutralProject.Links : LegacyLinks;
@@ -269,7 +278,7 @@ internal sealed partial class LabScene
         if (!WindowsDesktop && (app is "ubuntu" or "workday")) Workspace = variant % 2;
         if (app == "code" && !NeutralWorkspace)
         {
-            var example = TypingRun.Project[variant];
+            var example = AudioExamples[variant];
             Active.Tab.Title = NameOf(example.Path); Active.Tab.Url = Project + "/" + example.Path;
             Active.Tab.Body = Active.Tab.SavedBody = Terminal.ReadFile(Active.Tab.Url);
         }

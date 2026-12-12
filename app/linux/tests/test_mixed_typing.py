@@ -70,7 +70,11 @@ class MixedTypingTest(unittest.TestCase):
                         # Either side; wrong OS character must not change chord matching.
                         self.key("RCtrl"); s=self.key("V", text="м")
                         self.assertEqual(s["progressDone"], index+1)
-                        self.assertEqual(self.key("V")["progressDone"], index+1)
+                        self.assertEqual(s["inputOutcome"]["kind"], "correct")
+                        self.assertEqual(s["inputOutcome"]["physicalKey"], "V")
+                        repeat = self.key("V")
+                        self.assertEqual(repeat["progressDone"], index+1)
+                        self.assertEqual(repeat["inputOutcome"]["kind"], "skip")
                         self.assertEqual(self.text("м")["progressDone"], index+1)
                         self.key("V", False); s = self.key("RCtrl", False)
                     else:
@@ -207,8 +211,11 @@ class MixedTypingTest(unittest.TestCase):
     def test_mixed_switches_and_restarts_without_crediting_paste_or_layout_switch(self):
         s=self.start("WordsDigitsHotkeys", cycles=2)
         total = s["progressTotal"]; self.assertEqual(total,sum(s["cycleLengths"]))
-        seen=set()
-        for _ in range(24):
+        expected = {("text", "EN"), ("text", "RU"), ("command", "RU"), ("command", "EN")}
+        seen = set()
+        # A longer dictionary label can move the second shortcut past the
+        # first 24 characters. Follow both phrases before testing the restart.
+        for _ in range(64):
             seen.add((s["expectedKind"],s["wantedLayout"]))
             i=s["progressDone"]
             if s["expectedKind"] == "text":
@@ -217,7 +224,9 @@ class MixedTypingTest(unittest.TestCase):
                 self.assertEqual((s["progressDone"],s["errors"]),(i,before_errors))
                 self.assertEqual(self.text(s["after"]+" to paste")["progressDone"],i)
             s=self.answer(s); self.assertEqual(s["progressDone"],i+1)
-        self.assertEqual(seen,{("text","EN"),("text","RU"),("command","RU"),("command","EN")})
+            if seen == expected:
+                break
+        self.assertEqual(seen, expected)
         snapshot=(s["progressDone"],s["expected"],s["after"],s["progressTotal"],s["cycleLengths"])
         self.engine.call("typing-pause")
         self.assertEqual(self.answer(s)["progressDone"], snapshot[0])
@@ -240,10 +249,12 @@ class MixedTypingTest(unittest.TestCase):
         while not same["finished"]:
             same = other.call("typing-key", text=self.glyph(same), layout="RU")
         self.assertIsNone(other.call("library")["typing"]["draft"])
-        # Closing the stale paused original once (and EOF again), or pressing an
-        # old card, must not put the already-completed ID back in the catalog.
+        # Suspending an unchanged checkpoint is harmless. Saving a stale
+        # result reports the conflict so the old window can explicitly leave.
         self.engine.call("typing-suspend")
-        self.engine.call("typing-stop")
+        with self.assertRaisesRegex(EngineError, "другом окне"):
+            self.engine.call("typing-stop")
+        self.assertEqual(self.engine.call("typing-discard"), "ok")
         self.engine.close()
         self.engine = Engine(verify=True)
         with self.assertRaises(EngineError):

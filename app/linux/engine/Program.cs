@@ -98,7 +98,17 @@ internal sealed partial class PracticeService
     {
         typingConflictNotice = null;
         string command = Text(message, "command");
+        // A retry gets its own profile-write decision. Earlier read or save
+        // errors cannot invalidate a result that was already saved.
+        if (command is "typing-stop" or "typing-suspend" or "typing-discard") store.ClearError();
         FlushTypingKeyAccuracyAtBoundary(command);
+        if (command == "typing-discard")
+        {
+            typing = null;
+            mixedTyping = null;
+            review = null;
+            return "ok";
+        }
         if (freshAttempts && command == "typing-continue")
             throw new InvalidOperationException("Откройте упражнение в разделе «Печать». Новая попытка начинается с первого задания.");
         if (freshAttempts && command == "typing-start" && MixedTypingRun.IsRetiredCommandMode(Text(message, "mode")))
@@ -111,8 +121,13 @@ internal sealed partial class PracticeService
             mixedTyping?.SetGuide(profile.RightHandChord, alt, windows);
             review?.Run.SetGuide(profile.RightHandChord, alt, windows);
         }
+        if (command.StartsWith("selection-", StringComparison.Ordinal)) return SelectionCommand(message, command);
+        if ((command is "lab-start" or "lab-next-mission" or "circle-settings") &&
+            !LegacyTraining)
+            throw new InvalidOperationException("Эта тренировка пока закрыта. Откройте VS Code в разделе Live.");
         if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
+        TypingInputOutcome? inputOutcome = null;
         switch (command)
         {
             case "practice-hold":
@@ -126,7 +141,7 @@ internal sealed partial class PracticeService
                         else typing?.Pause();
                         break;
                     case "shortcuts": run?.Pause(); break;
-                    case "live": lab?.Pause(); break;
+                    case "live": lab?.Pause(); selection?.Pause(SelectionNow); break;
                     default: throw new ArgumentException("Неизвестный режим тренировки.");
                 }
                 return true;
@@ -167,7 +182,10 @@ internal sealed partial class PracticeService
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
                 return Library();
             case "circle-settings": return CircleSettings(message);
-            case "lab-catalog": return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords), profile.LiveMasteredSkills);
+            case "lab-catalog":
+                return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory,
+                    layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords),
+                    profile.LiveMasteredSkills, Access, menuOnly: Flag(message, "menuOnly"));
             case "lab-next-mission":
                 string suggestApp = Text(message, "app");
                 string suggestEnvironment = RequestedDesktop(message, suggestApp);
@@ -451,16 +469,14 @@ internal sealed partial class PracticeService
                 return TypingState(message);
             case "typing-physical": return MixedInputState(message);
             case "typing-key":
-                if (mixedTyping != null)
-                    mixedTyping.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey, Text(message, "physicalKey"));
-                else typing?.Enter(Text(message, "text"), TypingInputLayout(message), ObserveTypingKey, Text(message, "physicalKey"));
+                var input = ReadTypingInput(message);
+                inputOutcome = RecordTypingInput(mixedTyping?.Enter(input) ?? typing?.Enter(input));
                 verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true;
                 break;
             case "typing-recovery-resume":
-                if (mixedTyping != null) mixedTyping.ResumeAfterError(); else typing?.ResumeAfterError();
-                break;
+                break; // Legacy clients cannot bypass the input gate.
             case "typing-code-edit":
-                typing?.CodeEdit(Text(message, "key"), TypingInputLayout(message), ObserveTypingKey);
+                inputOutcome = RecordTypingInput(typing?.CodeEdit(Text(message, "key"), TypingInputLayout(message)));
                 verifyProfile = typing?.Finished == true;
                 break;
             case "typing-state": verifyProfile = mixedTyping?.Finished ?? typing?.Finished == true; break;
@@ -473,7 +489,8 @@ internal sealed partial class PracticeService
             case "typing-pause": SuspendTyping(close: false); break;
             case "typing-suspend":
                 SuspendTyping();
-                if (!freshAttempts || StorageError != null) break;
+                if (StorageError is { } suspendError) throw new InvalidOperationException(suspendError);
+                if (!freshAttempts) break;
                 var abandoned = TypingState(message);
                 typing = null;
                 mixedTyping = null;
@@ -483,18 +500,22 @@ internal sealed partial class PracticeService
                     throw new InvalidOperationException("Для продолжения Win/Super требуется захват системных клавиш.");
                 if (mixedTyping != null) mixedTyping.Resume(); else typing?.Resume();
                 break;
-            case "typing-stop": FinishTyping(); break;
-            case "typing-key-accuracy": return ReadTypingKeyAccuracy(Text(message, "layout"));
+            case "typing-stop":
+                FinishTyping();
+                if (StorageError is { } stopError) throw new InvalidOperationException(stopError);
+                break;
+            case "typing-key-accuracy": return ReadTypingKeyAccuracy(Text(message, "layout"), Text(message, "layer"));
             case "typing-records":
                 return TypingModeRecords.ForCards(profile, Number(message, "level"),
                     Flag(message, "infinite") ? 0 : Number(message, "cycles", 1),
                     Number(message, "seconds"), Number(message, "round", -1), Text(message, "layout"), Flag(message, "courseOverview"));
             case "typing-result": return mixedTyping?.Result(Text(message, "layout")) ?? typing?.Result(Text(message, "layout"));
+            case "hello": return new { protocolVersion = 1, capabilities = new[] { "typing-input-outcome" } };
             case "ping": return "ok";
             default: throw new ArgumentException("Неизвестная команда.");
         }
         if (verifyProfile) FinishTyping();
-        return TypingState(message);
+        return TypingState(message, inputOutcome);
     }
 
     private object LabState(bool startBlocked = false)
@@ -654,6 +675,11 @@ internal sealed partial class PracticeService
 
     private Skill[] Skills() => ShortcutCatalog.All(profile, layout, forward, backward);
 
+    private static object DescribeKeyboardCap(AuxiliaryCap cap) => new
+    {
+        cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
+    };
+
     private object Library(string selectedId = "")
     {
         var history = profile.ShortcutHistory.ToLookup(item => item.Skill);
@@ -661,18 +687,18 @@ internal sealed partial class PracticeService
         {
             layout, forward, backward, rightAltMode, selectedId,
             skills = Skills().Select(skill => new { skill, editable = !skill.BuiltIn, score = ShortcutScore.From(history[skill.Id]) }),
+            shortcutPresetRules = ShortcutPresetRules,
             keyboard = TypingKeyboard.Rows.Select(row => row.Select(cap => new
             {
                 key = ShortcutCatalog.KeyName(cap), cap.Units, cap.Finger, cap.Anchor,
                 en = cap.English, ru = cap.Russian, enShift = cap.EnglishShift, ruShift = cap.RussianShift
             })),
-            keyboardAux = TypingKeyboard.Auxiliary.Select(cap => new
+            keyboardAux = TypingKeyboard.Auxiliary.Select(DescribeKeyboardCap),
+            matebookDeck = TypingKeyboard.MateBookDeck.Select(DescribeKeyboardCap),
+            keyboardProfiles = TypingKeyboard.Profiles.Select(model => new
             {
-                cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
-            }),
-            matebookDeck = TypingKeyboard.MateBookDeck.Select(cap => new
-            {
-                cap.Key, cap.Label, cap.Group, cap.Alias, cap.Column, cap.Row, cap.Width, cap.Height
+                model.Id, model.Title, model.SupportsFn, model.Columns, model.Rows,
+                deck = model.Deck.Select(DescribeKeyboardCap)
             }),
             liveSkills = profile.ShortcutHistory.Where(a => a.Mission != null).GroupBy(a => a.Skill).Select(group =>
             {
@@ -703,8 +729,11 @@ internal sealed partial class PracticeService
             typingPracticeLayout = profile.TypingPracticeLayout is "RU" or "EN" ? profile.TypingPracticeLayout : initialTypingPracticeLayout ?? "RU",
             typingCodeLibrary = PythonCompletion.Library(profile.TypingCodeLibrary),
             typingErrorPauseSeconds = CurrentTypingErrorPauseSeconds,
+            typingReviewErrorPauseSeconds = TypingReviewSession.EffectiveErrorPauseSeconds(CurrentTypingErrorPauseSeconds),
+            minTypingReviewErrorPauseSeconds = TypingReviewSession.MinimumErrorPauseSeconds,
             maxTypingErrorPauseSeconds = StudioProfile.MaxTypingErrorPauseSeconds,
-            profile.KeyboardProfile, profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
+            keyboardProfile = TypingKeyboard.FindProfile(profile.KeyboardProfile)?.Id ?? TypingKeyboard.DefaultProfile,
+            profile.MonochromeKeyboard, profile.FnMode, desktopProfile = LabScene.DesktopEnvironment(profile.LabDesktopEnvironment)
         };
     }
 
@@ -789,6 +818,19 @@ internal sealed partial class PracticeService
                 throw new ArgumentException("Выберите допустимую длительность паузы после ошибки.");
             errorPauseSeconds = seconds;
         }
+        string selectedKeyboard = null, selectedFnMode = null;
+        if (message.TryGetProperty("keyboardProfile", out var requestedKeyboard))
+        {
+            if (requestedKeyboard.ValueKind != JsonValueKind.String ||
+                TypingKeyboard.FindProfile(selectedKeyboard = requestedKeyboard.GetString()) == null)
+                throw new ArgumentException("Неизвестный профиль клавиатуры.");
+        }
+        if (message.TryGetProperty("fnMode", out var requestedFnMode))
+        {
+            if (requestedFnMode.ValueKind != JsonValueKind.String ||
+                (selectedFnMode = requestedFnMode.GetString()) is not ("hotkeys" or "functions"))
+                throw new ArgumentException("Выберите режим Fn: hotkeys или functions.");
+        }
         string savedEnvironment = message.TryGetProperty("desktopProfile", out _) ? RequestedDesktop(message) : null;
         string savedForward = windows && message.TryGetProperty("forward", out _)
             ? WindowsLayoutBinding(Text(message, "forward")) : null;
@@ -801,6 +843,7 @@ internal sealed partial class PracticeService
         bool updatedPracticeLayout = false;
         string previousCodeLibrary = null;
         bool updatedCodeLibrary = false;
+        string previousKeyboard = profile.KeyboardProfile, previousFnMode = profile.FnMode;
         Save(current =>
         {
             if (message.TryGetProperty("keys", out var keys)) current.ShowKeys = keys.GetBoolean();
@@ -828,17 +871,15 @@ internal sealed partial class PracticeService
             }
             if (errorPauseSeconds.HasValue) current.TypingErrorPauseSeconds = errorPauseSeconds.Value;
             if (message.TryGetProperty("monochromeKeyboard", out var mono)) current.MonochromeKeyboard = mono.GetBoolean();
-            if (message.TryGetProperty("keyboardProfile", out var keyboardProfile))
+            if (selectedKeyboard != null)
             {
-                string value = keyboardProfile.GetString();
-                if (value is not ("matebook-d16" or "standard")) throw new ArgumentException("Неизвестный профиль клавиатуры.");
-                current.KeyboardProfile = value;
+                previousKeyboard = current.KeyboardProfile;
+                current.KeyboardProfile = selectedKeyboard;
             }
-            if (message.TryGetProperty("fnMode", out var fnMode))
+            if (selectedFnMode != null)
             {
-                string value = fnMode.GetString();
-                if (value is not ("hotkeys" or "functions")) throw new ArgumentException("Выберите режим Fn: hotkeys или functions.");
-                current.FnMode = value;
+                previousFnMode = current.FnMode;
+                current.FnMode = selectedFnMode;
             }
             if (message.TryGetProperty("paired", out var paired)) current.RightHandChord = paired.GetBoolean();
             if (savedEnvironment != null) current.LabDesktopEnvironment = savedEnvironment;
@@ -862,6 +903,8 @@ internal sealed partial class PracticeService
         if (previousCodeSplash.HasValue && store.Error != null) profile.TypingCodeSplash = previousCodeSplash.Value;
         if (updatedPracticeLayout && store.Error != null) profile.TypingPracticeLayout = previousPracticeLayout;
         if (updatedCodeLibrary && store.Error != null) profile.TypingCodeLibrary = previousCodeLibrary;
+        if (selectedKeyboard != null && store.Error != null) profile.KeyboardProfile = previousKeyboard;
+        if (selectedFnMode != null && store.Error != null) profile.FnMode = previousFnMode;
         if (errorPauseSeconds == 0 && CurrentTypingErrorPauseSeconds == 0)
         {
             typing?.ClearErrorPause();
@@ -1056,7 +1099,11 @@ internal sealed partial class PracticeService
         string active = Text(message, "layout");
         return active is "RU" or "EN" ? active : layout;
     }
-    private object TypingState(JsonElement message) => mixedTyping?.State(Text(message, "layout")) ?? typing?.State(TypingInputLayout(message));
+    private TypingInput ReadTypingInput(JsonElement message) =>
+        new(Text(message, "text"), TypingInputLayout(message), TypingInput.NormalizeKey(Text(message, "physicalKey")));
+
+    private object TypingState(JsonElement message, TypingInputOutcome? inputOutcome = null) =>
+        mixedTyping?.State(Text(message, "layout"), inputOutcome) ?? typing?.State(TypingInputLayout(message), inputOutcome);
 
     private int CurrentTypingErrorPauseSeconds =>
         Math.Clamp(profile.TypingErrorPauseSeconds, 0, StudioProfile.MaxTypingErrorPauseSeconds);

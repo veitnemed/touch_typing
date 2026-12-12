@@ -1161,7 +1161,7 @@ class MissionTest(unittest.TestCase):
                     self.assertEqual((state["scenarioStep"], state["task"]["id"]), (22, "screenshot"))
                     self.assertIsNone(state["reportArtifact"])
                     files = {item["path"]: item["content"] for item in state["scene"]["terminal"]["files"]}
-                    expected = "# piling-main · спектральный анализ\nstatus: draft\nsource: src/spectrum.py\n"
+                    expected = "# audio-lab · спектральный анализ\nstatus: draft\nsource: src/spectrum.py\n"
                     self.assertEqual(files["/home/student/project/spectrum-report.txt"], expected)
                     self.assertEqual(files["/home/student/Downloads/spectrum-report.txt"], expected)
                     self.assertTrue(engine.call("lab-stop")["saved"])

@@ -100,7 +100,7 @@ internal static class TypingReviewPlan
 
     internal static ReviewDeck Build(string sourceId, IEnumerable<ReviewMiss> observations, int? variant = null, int focusLength = 0,
         IEnumerable<TypingLatencyObservation> timing = null, IEnumerable<TypingConfusion> confusions = null,
-        IReadOnlyDictionary<string, string[]> extraWords = null)
+        IReadOnlyDictionary<string, string[]> extraWords = null, bool selectedKeys = false)
     {
         var slow = (timing ?? []).Where(ValidTiming).Take(20).ToArray();
         var vocabulary = new TypingReviewWords(extraWords);
@@ -109,9 +109,9 @@ internal static class TypingReviewPlan
             .GroupBy(m => (m.Kind, m.Value, m.Layout))
             .Select(group => (group.Key.Kind, group.Key.Value, group.Key.Layout, Weight: group.Sum(m => (decimal)m.Count)))
             .OrderByDescending(m => m.Weight).ThenBy(m => m.Layout, StringComparer.Ordinal)
-            .ThenBy(m => m.Kind, StringComparer.Ordinal).ThenBy(m => m.Value, StringComparer.Ordinal).Take(24))
+            .ThenBy(m => m.Kind, StringComparer.Ordinal).ThenBy(m => m.Value, StringComparer.Ordinal).Take(selectedKeys ? 64 : 24))
         {
-            focus.Add(new Focus(Weight(miss.Weight), Targets(miss.Kind, miss.Value, miss.Layout, vocabulary)
+            focus.Add(new Focus(Weight(miss.Weight), Targets(miss.Kind, miss.Value, miss.Layout, vocabulary, selectedKeys)
                 .Select(group => new Choice([group])).ToArray(), miss.Value));
         }
         foreach (var pair in slow.Where(item => item.Kind == "pair").DistinctBy(item => (item.Value, item.Layout))
@@ -134,21 +134,27 @@ internal static class TypingReviewPlan
             ? rng.Next(Minimum + band * width, Minimum + (band + 1) * width)
             : rng.Next(Minimum, Maximum + 1);
 
+        var active = focus.OrderByDescending(item => item.Weight).Take(selectedKeys ? 64 : 24).ToArray();
+        var minimumCosts = active.Select(target => target.Choices.Min(choice => choice.Cost)).ToArray();
+        int coverageBudget = selectedKeys ? minimumCosts.Sum() : 0;
+        // The extra unit keeps the optional filler budget out of the one-unit gap.
+        length = Math.Max(length, coverageBudget + 1);
+
         var groups = new List<Group>();
         var recent = new Dictionary<string, Queue<string>> { ["EN"] = new(), ["RU"] = new() };
         int remaining = length + 1; // reserve one separator per group, then omit the final one
 
         // Cover the most useful observations first; thereafter pick by weight
         // adjusted for the number of groups already dedicated to each target.
-        var active = focus.OrderByDescending(item => item.Weight).Take(24).ToArray();
-        foreach (var target in active)
+        for (int i = 0; i < active.Length; i++)
         {
             if (remaining == 0) break;
-            Add(target);
+            if (selectedKeys) coverageBudget -= minimumCosts[i];
+            Add(active[i], coverageBudget);
         }
         while (remaining > 0)
         {
-            if (active.OrderByDescending(item => item.Priority).Any(Add)) continue;
+            if (active.OrderByDescending(item => item.Priority).Any(target => Add(target, 0))) continue;
             // Use a short genuine word of the exact size needed. This keeps a
             // rare target's last word whole instead of cutting it to fit.
             string layout = groups[^1].Layout;
@@ -170,9 +176,9 @@ internal static class TypingReviewPlan
         }
         return new(units.ToArray(), ends, HasTypedSeparators: true, FocusedRound: focusLength > 0);
 
-        bool Add(Focus target)
+        bool Add(Focus target, int reserved)
         {
-            var fit = target.Choices.Where(choice => choice.Cost <= remaining && remaining - choice.Cost != 1).ToArray();
+            var fit = target.Choices.Where(choice => choice.Cost <= remaining - reserved && remaining - choice.Cost - reserved != 1).ToArray();
             if (fit.Length == 0) return false;
             var fresh = fit.Where(choice => choice.Groups.All(group => !recent[choice.Layout].Contains(group.Label)))
                 .ToArray();
@@ -184,6 +190,11 @@ internal static class TypingReviewPlan
                 var local = candidates.Where(choice => choice.Groups.Any(group => group.Kind == "text" &&
                     vocabulary.FromLocal(group.Layout, group.Label))).ToArray();
                 if (local.Length > 0) candidates = local;
+            }
+            else if (target.Key is { Length: 1 } && char.IsLower(target.Key[0]) && rng.Next(4) == 0)
+            {
+                var repeated = candidates.Where(choice => choice.Groups.Any(group => group.Keys.Count(key => key == target.Key) > 1)).ToArray();
+                if (repeated.Length > 0) candidates = repeated;
             }
             var selected = candidates[rng.Next(candidates.Length)];
             AddChoice(selected);
@@ -206,10 +217,23 @@ internal static class TypingReviewPlan
 
     private static double Weight(decimal count) => Math.Sqrt((double)Math.Clamp(count, 1, 10_000));
 
-    private static Group[] Targets(string kind, string value, string layout, TypingReviewWords vocabulary)
+    private static Group[] Targets(string kind, string value, string layout, TypingReviewWords vocabulary, bool selected = false)
     {
-        if (kind == "text" && vocabulary.Find(layout, value) is { Length: > 0 } options)
-            return options.Select(word => Group.Text(layout, word)).ToArray();
+        if (kind == "text")
+        {
+            string[] options = vocabulary.Find(layout, value);
+            if (value.Length == 1 && char.IsLetter(value[0]))
+            {
+                if (options.Length < 12)
+                    options = options.Concat(TypingReviewWords.Pseudo(layout, value).Take(28)).ToArray();
+                if (selected)
+                    options = options.Concat(TypingReviewWords.Pseudo(layout, value, compact: true).Take(16)).ToArray();
+                if (char.IsLower(value[0]) && options.Count(word => word.Count(c => c == value[0]) > 1) < 6)
+                    options = options.Concat(TypingReviewWords.Pseudo(layout, value, repeated: true).Take(16)).ToArray();
+            }
+            if (options.Length > 0)
+                return options.Distinct(StringComparer.Ordinal).Select(word => Group.Text(layout, word)).ToArray();
+        }
         // A number, punctuation mark, or physical command is a standalone
         // exercise group. Repeat only these non-lexical keys to fill a round.
         int versions = kind == "text" && char.IsLetter(value[0]) ? 1 : 3;
@@ -222,8 +246,13 @@ internal static class TypingReviewPlan
         var together = expected.Where(group => group.Label.Contains(pair.Typed, StringComparison.Ordinal)).ToArray();
         if (together.Length > 0)
             return together.Select(group => new Choice([group])).ToArray();
-        // Alternate two real words when no single word contains both keys.
-        // For symbols the same distinction is practised as separate actions.
+        if (pair.Expected.All(char.IsLower) && pair.Typed.All(char.IsLower))
+        {
+            var alternating = TypingReviewWords.Pseudo(pair.Layout, pair.Expected + pair.Typed, repeated: true)
+                .Concat(TypingReviewWords.Pseudo(pair.Layout, pair.Typed + pair.Expected, repeated: true)).ToArray();
+            if (alternating.Length > 0)
+                return alternating.Select(word => new Choice([Group.Text(pair.Layout, word)])).ToArray();
+        }
         return Alternating(expected, Targets("text", pair.Typed, pair.Layout, vocabulary));
     }
 
@@ -233,6 +262,8 @@ internal static class TypingReviewPlan
         if (words.Length > 0)
             return words.Select(word => new Choice([Group.Text(layout, word)])).ToArray();
         if (!pair.All(char.IsLetter)) return [new Choice([Group.Text(layout, pair)])];
+        var pseudo = TypingReviewWords.Pseudo(layout, pair);
+        if (pseudo.Length > 0) return pseudo.Select(word => new Choice([Group.Text(layout, word)])).ToArray();
         return Alternating(Targets("text", pair[..1], layout, vocabulary), Targets("text", pair[1..], layout, vocabulary));
     }
 

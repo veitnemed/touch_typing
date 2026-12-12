@@ -14,10 +14,10 @@ class CodePracticeNative(NativeMixed):
         self.window_size = (960, 600) if os.environ.get("NABIRASHKA_SMALL") == "1" else (1440, 900)
         self.seed_completion = None
 
-    def call(self, operation, **payload):
+    def engine_options(self, operation, payload):
         if self.seed_completion is not None and operation == "typing-start" and payload["mode"] == "CodeAssist":
             payload["seed"] = self.seed_completion
-        return super().call(operation, **payload)
+        return super().engine_options(operation, payload)
 
     def start_card(self, mode):
         if self.mode != "typing":

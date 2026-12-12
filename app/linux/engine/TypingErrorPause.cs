@@ -12,6 +12,7 @@ internal sealed class TypingErrorPause
     internal bool Pending => SavedDeadline != 0;
     internal void Clear() => SavedDeadline = 0;
     internal bool Ready => Pending && RemainingMs == 0;
+    internal bool CountingDown => Pending && RemainingMs > 0;
     private int RemainingMs => (int)Math.Max(0, deadline - Environment.TickCount64);
 
     internal TypingErrorPause(Func<int> readSeconds, long savedDeadline = 0)
@@ -37,5 +38,10 @@ internal sealed class TypingErrorPause
         return true;
     }
 
-    internal object Snapshot() => Pending ? new { remainingMs = RemainingMs, durationMs } : null;
+    internal object Snapshot()
+    {
+        if (!Pending) return null;
+        int remainingMs = RemainingMs;
+        return new { remainingMs, durationMs, awaitingCorrect = remainingMs == 0 };
+    }
 }

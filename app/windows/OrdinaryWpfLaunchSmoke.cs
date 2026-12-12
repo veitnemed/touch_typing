@@ -49,6 +49,19 @@ internal static partial class LiveUiSmoke
         Check(window.Current.ProcessId == app.Id, "only the process we launched is exercised");
         Focus();
         TypingProofClient.Fit(app, trainer);
+        Until(delegate { return Visible("Dashboard-live") || Visible("HomeClass-chrome"); }, "ordinary dashboard or legacy Live catalog");
+        if (Visible("Dashboard-live"))
+        {
+            Check(Visible("DashboardBrand"), "dashboard has a separate home button");
+            Find("Dashboard-live").SetFocus(); Key("Enter");
+            Until(delegate { return Visible("HomeClass-code"); }, "keyboard opens Live from the dashboard");
+            Find("DashboardBrand").SetFocus(); Key("Enter");
+            Until(delegate { return Visible("Dashboard-live"); }, "keyboard activates the brand home button");
+            Chord("Alt+1");
+            Until(delegate { return Visible("HomeClass-code"); }, "Alt+1 opens Live");
+            Chord("Alt+0");
+            Until(delegate { return Visible("Dashboard-live"); }, "Alt+0 opens the dashboard");
+        }
         Chord("Alt+1");
         Until(delegate { return Visible("HomeDashboard") && Visible("HomeClass-chrome"); },
               "visible ordinary Live catalog");
@@ -133,6 +146,29 @@ internal static partial class LiveUiSmoke
             Wait(150);
         }
         Until(shown, "typing catalog viewport reaches " + id);
+    }
+
+    private static void OpenTypingCatalogRow(string id)
+    {
+        RevealTypingCatalogItem(id);
+        // Returning from practice can rebuild the catalog while scroll position
+        // is restored. Resolve visibility and the action on the same live peer.
+        InvokePattern action = null;
+        Until(delegate
+        {
+            try
+            {
+                var row = window.FindFirst(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+                if (row == null || row.Current.ProcessId != app.Id || row.Current.IsOffscreen) return false;
+                action = (InvokePattern)row.GetCurrentPattern(InvokePattern.Pattern);
+                return true;
+            }
+            catch (ElementNotAvailableException) { return false; }
+        }, "ready typing catalog row " + id);
+        // A retry must never dispatch a second click.
+        action.Invoke();
+        Wait(130);
     }
 
     private static void ExpectTypingTheme(string layout, bool exam = false)
@@ -752,11 +788,74 @@ internal static partial class LiveUiSmoke
         Check(Name("TypingProgressDetails") == englishKey.Current.Name, "keyboard selection reads the EN key details");
         Invoke("TypingProgress-RU");
         Check(Name(key) == russian, "switching languages preserves the Russian figures");
+        if (Visible("TypingProgressLayer-symbols"))
+        {
+            Invoke("TypingProgress-EN");
+            Check(Name("TypingProgressKey-1").StartsWith("1", StringComparison.Ordinal), "base map displays the number key");
+            Invoke("TypingProgressLayer-symbols");
+            Until(delegate { return Name("TypingProgressKey-1").StartsWith("!", StringComparison.Ordinal); },
+                "the Shift layer displays the shifted symbol on the same key");
+            Invoke("TypingProgressKey-1");
+            Check(!Find("TypingProgressStartReview").Current.IsEnabled, "word-only exercises reject symbol selections");
+            ((TogglePattern)Find("TypingProgressWordsOnly").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            Check(Find("TypingProgressStartReview").Current.IsEnabled, "symbol exercise can start from the map");
+            Invoke("TypingProgressStartReview");
+            Until(delegate { return Visible("TypingTape") && Name("TypingCount").StartsWith("0/"); },
+                "selected-symbol exercise opens as a new attempt");
+            Invoke("PracticeStop");
+            Until(delegate { return Visible("TypingProgressLayer-symbols"); }, "closing the selected-key exercise returns to Progress");
+            Invoke("TypingProgressLayer-base");
+        }
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-RU"); }, "typing catalog restored after progress");
     }
 
-    private static void CheckLockedShell(Version applicationVersion)
+    private static void CheckClassicKeyboardPresentation(string productVersion)
+    {
+        Check(Name("HeaderVersion").Contains(productVersion.Split('+')[0]), "the title bar shows the archive version");
+        var title = Find(Exists("DashboardBrand") ? "DashboardBrand" : "ReferenceNavigation").Current.BoundingRectangle;
+        var version = Find("HeaderVersion").Current.BoundingRectangle;
+        Check(version.Left >= title.Right - 1 && version.Width > 0, "version is visible beside the brand");
+        var zoom = Find("StudioInterfaceScale");
+        Func<string> zoomChoice = delegate
+        {
+            var selection = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+            return selection.Current.GetSelection().Select(item => item.Current.Name).FirstOrDefault();
+        };
+        zoom.SetFocus();
+        Key("End");
+        for (int i = 0; i < 5; i++) Key("Up");
+        Check(zoomChoice() == "100%", "100 percent selected in the scale picker");
+        var keyboard = Find("LiveHardwareKeyboard");
+        keyboard.SetFocus();
+        Key("End");
+        Key("Up");
+        Invoke("ReferenceNav-progress");
+        Until(delegate { return Visible("TypingProgressKey-F1") && Visible("TypingProgressKey-NumPad1"); },
+            "full-size ANSI profile includes F-row and number pad in Progress");
+        CaptureReferenceFrame("ordinary-wpf-ansi-100");
+
+        Invoke("ReferenceNav-settings");
+        Find("StudioInterfaceScale").SetFocus();
+        Key("End");
+        Check(zoomChoice() == "125%", "125 percent selected in the scale picker");
+        Find("LiveHardwareKeyboard").SetFocus();
+        Key("End");
+        Invoke("ReferenceNav-progress");
+        Until(delegate { return Visible("TypingProgressKey-F1") && !Exists("TypingProgressKey-NumPad1"); },
+            "TKL preserves the F-row and removes the number pad");
+        Check(Visible("HeaderVersion") && IsWithinLiveClient("TypingProgressKey-Left"),
+            "header and navigation keys remain visible at the fitted 125-percent setting");
+        CaptureReferenceFrame("ordinary-wpf-tkl-125");
+
+        Invoke("ReferenceNav-settings");
+        Find("StudioInterfaceScale").SetFocus();
+        Key("Home");
+        Find("LiveHardwareKeyboard").SetFocus();
+        Key("Home");
+    }
+
+    private static void CheckLockedShell(Version applicationVersion, string productVersion)
     {
         CaptureTypingPalette("ordinary-wpf-locked-catalog", false, false);
         Check(!Exists("ReferenceMenu"), "the right-hand dropdown was removed");
@@ -773,14 +872,33 @@ internal static partial class LiveUiSmoke
         if (applicationVersion >= new Version(2, 6, 9))
         {
             var version = FindNavigationItem("ReferenceNav-version");
-            Check(version != null && version.Current.Name == "Версия " + applicationVersion, "left menu shows the running version");
+            string releaseLabel = (productVersion ?? "").Split('+')[0];
+            bool preview = releaseLabel.StartsWith(applicationVersion + "-beta.", StringComparison.Ordinal);
+            Check(version != null && version.Current.Name == "Версия " + (preview ? releaseLabel : applicationVersion.ToString()),
+                "left menu shows the running version");
             var updates = FindNavigationItem("ReferenceNav-updates");
             Check(updates != null, "updates are accessible from the left menu");
+            if (preview) Check(updates.Current.ItemStatus.Contains("Установка вручную"), "a beta stays out of automatic updates");
             if (hasUpdatedCatalogs)
             {
                 Check(updates.Current.Name == "Обновления" && updates.Current.ItemStatus.Length > 0 &&
                     FindNavigationItem("ReferenceNav-components") == null, "refresh has an accessible status and dictionaries are in Settings");
                 Invoke("ReferenceNav-settings");
+                if (Visible("HeaderVersion")) CheckClassicKeyboardPresentation(productVersion);
+                if (Visible("StudioInterfaceScale"))
+                {
+                    var zoom = Find("StudioInterfaceScale");
+                    double headerHeight = Find("ReferenceNavigation").Current.BoundingRectangle.Height;
+                    zoom.SetFocus();
+                    Key("Home");
+                    Key("Down");
+                    Until(delegate { return Find("ReferenceNavigation").Current.BoundingRectangle.Height < headerHeight * .8; },
+                        "60 percent scales the application header along with settings");
+                    Find("StudioInterfaceScale").SetFocus();
+                    Key("Home");
+                    Until(delegate { return Find("ReferenceNavigation").Current.BoundingRectangle.Height >= headerHeight * .96; },
+                        "automatic scaling restores the comfortable viewport");
+                }
                 Invoke("StudioDictionaries");
             }
             else Invoke("ReferenceNav-components");
@@ -832,8 +950,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingCatalog-free");
             if (!hasCuratedPractice)
             {
-                RevealTypingCatalogItem("TypingRow-Digits");
-                Invoke("TypingRow-Digits");
+                OpenTypingCatalogRow("TypingRow-Digits");
                 Until(delegate { return Visible("TypingTape"); }, "neutral digit practice starts from the Russian course");
                 ExpectTypingTheme("EN");
                 Send(Character(Name("TypingTape")[0]));
@@ -849,8 +966,7 @@ internal static partial class LiveUiSmoke
             }
             else
             {
-                RevealTypingCatalogItem("TypingRow-WordsDigitsHotkeys");
-                Invoke("TypingRow-WordsDigitsHotkeys");
+                OpenTypingCatalogRow("TypingRow-WordsDigitsHotkeys");
                 Until(delegate { return Visible("TypingTape"); }, "Russian text with command steps opens");
                 const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
                 const string english = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
@@ -949,8 +1065,7 @@ internal static partial class LiveUiSmoke
         ExpectTypingTheme("EN");
         Invoke("TypingCatalog-free");
         ExpectTypingTheme("EN");
-        RevealTypingCatalogItem("TypingRow-Russian");
-        Invoke("TypingRow-Russian");
+        OpenTypingCatalogRow("TypingRow-Russian");
         Until(delegate { return Visible("TypingTape"); }, "Russian practice card launches from the English-themed mixed catalog");
         ExpectTypingTheme("RU");
         Key("F10");
@@ -1083,20 +1198,29 @@ internal static partial class LiveUiSmoke
             Check(Name("TypingCount") == count, "the same physical key on EN cannot advance the RU exercise");
             Until(delegate { return Visible("TypingRecoveryCountdown"); }, "wrong-layout glyph starts the typing challenge");
             bool timedPanel = Visible("TypingRecoveryTitle") && Name("TypingRecoveryTitle") == "Пауза после ошибки";
+            bool waitsForSymbol = timedPanel && !Visible("TypingRecoveryResume");
             if (timedPanel)
             {
                 string firstTick = Name("TypingRecoveryCountdown");
-                Check(firstTick.StartsWith("Осталось "), "the modal announces the remaining whole seconds");
+                string firstRing = Find("TypingRecoveryCountdown").Current.ItemStatus;
+                int remaining;
+                Check(int.TryParse(firstTick, out remaining) && remaining > 0 || firstTick.StartsWith("Осталось "),
+                    "the modal announces the remaining whole seconds");
                 Key("Space");
                 Check(Visible("TypingRecoveryTitle") && Name("TypingCount") == count, "a Space during countdown is consumed");
                 Until(delegate { return Name("TypingRecoveryCountdown") != firstTick; }, "the visible countdown ticks in place");
+                if (firstRing.EndsWith("%", StringComparison.Ordinal))
+                {
+                    string remainingRing = Find("TypingRecoveryCountdown").Current.ItemStatus;
+                    Check(int.Parse(remainingRing.TrimEnd('%')) < int.Parse(firstRing.TrimEnd('%')), "the countdown arc loses length");
+                }
             }
             if (hasTrainingHistory)
-                Check(Name("TypingRecoveryCountdown").StartsWith("Осталось") &&
+                Check((waitsForSymbol || Name("TypingRecoveryCountdown").StartsWith("Осталось")) &&
                       fieldBeforeMistake.Equals(Find("TypingTape").Current.BoundingRectangle),
                     "the countdown announces its time without moving the ribbon");
             if (Visible("TypingRecoveryTitle"))
-                Check(!Find("TypingTape").Current.IsEnabled && !Find("TypingRecoveryResume").Current.IsEnabled,
+                Check(!Find("TypingTape").Current.IsEnabled && (waitsForSymbol || !Find("TypingRecoveryResume").Current.IsEnabled),
                     "the recovery panel gates input and the continue action during the countdown");
             var fieldBeforeSwitch = Find("TypingTape").Current.BoundingRectangle;
             var cueBeforeSwitch = Find("TypingLayoutCue").Current.BoundingRectangle;
@@ -1106,7 +1230,13 @@ internal static partial class LiveUiSmoke
             Check(fieldBeforeSwitch.Equals(Find("TypingTape").Current.BoundingRectangle) &&
                   cueBeforeSwitch.Equals(Find("TypingLayoutCue").Current.BoundingRectangle),
                 "switching the layout leaves the cue and typing field at the same positions");
-            if (timedPanel)
+            if (waitsForSymbol)
+            {
+                Check(!WaitForTypingRecovery(false), "the countdown switches to the expected-symbol gate");
+                Key("Space");
+                Check(Name("TypingCount") == count && Visible("TypingRecoveryReady"), "an unrelated Space does not advance or restart the clock");
+            }
+            else if (timedPanel)
             {
                 Check(WaitForTypingRecovery(false) && Name("TypingRecoveryCountdown") == "Нажмите пробел, чтобы продолжить",
                     "the ready state stays on the same error modal");
@@ -1175,8 +1305,7 @@ internal static partial class LiveUiSmoke
                 Check(PythonCardDifficulty("Project") == "Базовый" && PythonCardDifficulty("CodeMixed") == "Сложный",
                     "each Python card keeps its own visible difficulty");
             }
-            RevealTypingCatalogItem("TypingRow-Project");
-            Invoke("TypingRow-Project");
+            OpenTypingCatalogRow("TypingRow-Project");
             Until(delegate { return Visible("CodePracticeTape") && Visible("CodePracticeTitle"); },
                 "Python opens in the four-row terminal");
             var terminal = Find("CodePracticeTape");
@@ -1259,14 +1388,31 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("TypingCatalog-free"); }, "the finish action restores the practice catalog");
             if (hasPythonLevels)
             {
-                RevealTypingCatalogItem("TypingRow-CodeMixed");
-                Invoke("TypingRow-CodeMixed");
+                OpenTypingCatalogRow("TypingRow-CodeMixed");
                 Until(delegate { return Visible("CodePracticeTape") && Name("TypingLayoutLabel").Contains("Сложный"); },
                     "the bilingual Python card applies its saved advanced level");
                 Invoke("PracticeStop");
                 Until(delegate { return Visible("TypingCatalog-free"); }, "advanced Python returns to the practice catalog");
-                RevealTypingCatalogItem("PythonDifficulty-CodeMixed");
-                Select("PythonDifficulty-CodeMixed", 0);
+                const string difficulty = "PythonDifficulty-CodeMixed";
+                RevealTypingCatalogItem(difficulty, fullyVisible: true);
+                Until(delegate
+                {
+                    // Catalog reconstruction and scroll/focus restoration can replace
+                    // the visible combo before UI Automation attaches to the new peer.
+                    if (!Visible(difficulty)) return false;
+                    try
+                    {
+                        if (SelectionName(difficulty) == "Базовый") return true;
+                        Select(difficulty, 0);
+                        return SelectionName(difficulty) == "Базовый";
+                    }
+                    catch (ElementNotAvailableException) { return false; }
+                    catch (InvalidOperationException failure)
+                    {
+                        if (failure.Message == "Missing UI element " + difficulty) return false;
+                        throw;
+                    }
+                }, "the rebuilt Python card can restore its basic difficulty");
             }
         }
         finally { SendMessage(trainer, 0x50, IntPtr.Zero, previous); }
@@ -1285,8 +1431,7 @@ internal static partial class LiveUiSmoke
 
     private static void OpenAssistedPython()
     {
-        RevealTypingCatalogItem("TypingRow-CodeAssist");
-        Invoke("TypingRow-CodeAssist");
+        OpenTypingCatalogRow("TypingRow-CodeAssist");
         Until(delegate { return Visible("CodePracticeTape") &&
             Find("CodePracticeTape").Current.ItemStatus.Contains("автодополнение"); }, "the separate assisted mode opens");
     }
@@ -1366,22 +1511,30 @@ internal static partial class LiveUiSmoke
     private static void CheckCuratedPractice(bool hasLongWordPractice)
     {
         Invoke("TypingCatalog-lessons");
+        Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course language selector is ready");
         Invoke("TypingCatalog-RU");
+        Until(delegate { return Visible("TypingCatalog-RU") && Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана"; },
+            "Course has selected Russian");
         Check(!Exists("TypingGroup-reading"), "Course no longer includes authored reading panels");
         Invoke("TypingCatalog-free");
+        Until(delegate { return Visible("TypingPractice-EN"); }, "the Practice language selector is ready");
         Invoke("TypingPractice-EN");
         string[] curated = { "Project", "CodeAssist", "CodeMixed", "GitBasics", "GitAdvanced",
             "Bilingual", "BilingualDigits", "BilingualSymbols", "lesson:reading-en-words" };
+        Until(delegate { return Exists("TypingRow-lesson:reading-en-words"); }, "English Practice has displayed its readings");
         Check(curated.All(id => Exists("TypingRow-" + id)) && !Exists("TypingRow-lesson:reading-ru-words") &&
             !Exists("TypingRow-English") && !Exists("TypingMode"), "Practice contains its shared routes and only the selected readings");
         if (hasLongWordPractice)
             Check(Exists("TypingRow-lesson:reading-en-longwords") && Exists("TypingTrueType-lesson:reading-en-longwords") &&
                 !Exists("TypingRow-lesson:reading-ru-longwords"), "English Practice offers its connected long-word text and True Type");
         Invoke("TypingCatalog-lessons");
+        Until(delegate { return Visible("TypingCatalog-RU"); }, "the Course restores its language selector");
         Check(Find("TypingCatalog-RU").Current.ItemStatus == "Выбрана", "Practice layout has not changed Course");
         Invoke("TypingCatalog-free");
+        Until(delegate { return Visible("TypingPractice-EN"); }, "Practice restores its language selector");
         Check(Find("TypingPractice-EN").Current.ItemStatus == "Выбрана", "Practice retains its own layout");
         Invoke("TypingPractice-RU");
+        Until(delegate { return Exists("TypingRow-lesson:reading-ru-words"); }, "Russian Practice has displayed its readings");
         Check(Exists("TypingRow-lesson:reading-ru-words") && !Exists("TypingRow-lesson:reading-en-words") &&
             Exists("TypingRow-CodeMixed") && Exists("TypingRow-GitBasics"), "the Practice switch filters only authored readings");
         if (hasLongWordPractice)
@@ -1394,8 +1547,7 @@ internal static partial class LiveUiSmoke
         try
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
-            RevealTypingCatalogItem("TypingRow-GitBasics");
-            Invoke("TypingRow-GitBasics");
+            OpenTypingCatalogRow("TypingRow-GitBasics");
             Until(delegate { return Visible("CodePracticeTape") && Name("CodePracticeTitle").Contains("Git"); }, "Git has a shell viewport");
             ExpectTypingTheme("EN");
             string[] rows = Find("CodePracticeTape").Current.HelpText.Split('\n');
@@ -1413,8 +1565,7 @@ internal static partial class LiveUiSmoke
             CaptureReferenceFrame("ordinary-wpf-git-terminal");
             Invoke("PracticeStop");
 
-            RevealTypingCatalogItem("TypingRow-CodeMixed");
-            Invoke("TypingRow-CodeMixed");
+            OpenTypingCatalogRow("TypingRow-CodeMixed");
             Until(delegate { return Visible("CodePracticeTape"); }, "mixed Python opens its terminal");
             for (int step = 0; step < 300 && !Name("TypingLayoutCue").EndsWith("RU"); step++)
             {
@@ -1617,7 +1768,7 @@ internal static partial class LiveUiSmoke
         Check(Name("LiveExamLevel-0").Contains("Сдан"), "returning to level selection shows the earned result");
     }
 
-    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams, bool distinctMistakes)
+    private static void CheckOrdinaryTypingExam(bool hasTypingThemes, bool hasShortWordExams, bool distinctMistakes, bool hasExamRecovery)
     {
         Chord("Alt+2");
         Until(delegate { return Visible("TypingCatalog-exams"); }, "typing exam entry");
@@ -1659,12 +1810,40 @@ internal static partial class LiveUiSmoke
         if (hasUpdatedCatalogs) Invoke("TypingCatalog-EN");
         RevealTypingCatalogItem("TypingExam-exam:en-letters");
         if (hasShortWordExams) Check(Name("TypingExam-exam:en-letters").StartsWith("Короткие слова."), "first English exam is titled Short words");
+        if (hasShortWordExams)
+        {
+            string firstExam = Name("TypingExam-exam:en-letters");
+            Check(firstExam.Contains("75 зн/мин") && firstExam.Contains("7 ошибок"), "accessible exam rules survive the compact card");
+            CaptureReferenceFrame("ordinary-wpf-exam-events");
+        }
         uint pid;
         uint thread = GetWindowThreadProcessId(trainer, out pid);
         IntPtr previous = GetKeyboardLayout(thread);
         try
         {
             SetNativeLessonLayout(thread, "00000409", 0x0409);
+            if (Exists("TypingExam-exam:en-short-120"))
+            {
+                foreach (string kind in new[] { "short", "caps" })
+                {
+                    string id = "TypingExam-exam:en-" + kind + "-120";
+                    RevealTypingCatalogItem(id);
+                    Invoke(id);
+                    Until(delegate { return Visible("TypingCount") && Name("TypingCount").StartsWith("0/"); },
+                        "supplemental exam starts empty");
+                    Check(Name("TypingExamCriteria").Contains("5 из 5") && Name("TypingExamCriteria").Contains("120 зн/мин"),
+                        "supplemental exam requires 120 characters per minute and allows five mistakes");
+                    char opening = Name("TypingTape")[0];
+                    Check(char.IsUpper(opening) == (kind == "caps"), "supplemental exam shows the intended case");
+                    Send(Character(opening));
+                    Until(delegate { return Name("TypingCount").StartsWith("1/"); }, "the opening glyph starts the exam");
+                    Key("Esc");
+                    Until(delegate { return Visible("PracticePauseFinish"); }, "supplemental exam can pause");
+                    Invoke("PracticePauseFinish");
+                    Until(delegate { return Visible("TypingCatalog-exams"); }, "supplemental exam returns to its catalog");
+                }
+                RevealTypingCatalogItem("TypingExam-exam:en-letters");
+            }
             Invoke("TypingExam-exam:en-letters");
             Until(delegate { return Visible("TypingCount"); }, "letter exam begins");
             if (hasTypingThemes) ExpectTypingTheme("EN", exam: true);
@@ -1712,6 +1891,33 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return Name("TypingCount").StartsWith("2/"); }, "the next correct symbol advances");
                 Key("1");
                 Check(Name("TypingExamCriteria").Contains("5 из 7"), "the next position can count its own mistake");
+                if (hasExamRecovery)
+                {
+                    for (int position = 3; position <= 8; position++)
+                    {
+                        Send(Character(Name("TypingTape")[0]));
+                        Until(delegate { return Name("TypingCount").StartsWith(position + "/"); }, "advance to a distinct exam position");
+                        Key("1");
+                    }
+                    Until(delegate { return Visible("TypingStartReview") && Visible("TypingRepeat"); }, "failed exam offers practice and retry");
+                    CaptureReferenceFrame("ordinary-wpf-exam-recovery");
+                    for (int stage = 1; stage <= 2; stage++)
+                    {
+                        Invoke(stage == 1 ? "TypingStartReview" : "TypingNextReview");
+                        Until(delegate { return Visible("TypingCount") && Name("TypingCount").StartsWith("0/"); }, "start exam practice");
+                        int length = int.Parse(Name("TypingCount").Split('/')[1]);
+                        Check(length >= 75 && length <= 200, "short exam practice has a bounded length");
+                        for (int index = 1; index <= length; index++)
+                        {
+                            Send(Character(Name("TypingTape")[0]));
+                            if (index < length) Until(delegate { return Name("TypingCount").StartsWith(index + "/"); }, "advance practice");
+                        }
+                        Until(delegate { return Visible("PracticeResult") && Exists("TypingExamFeedback"); }, "compare against the failed exam");
+                        Check(Exists("TypingNextReview") == (stage == 1), "only two exam practice stages");
+                    }
+                    Invoke("TypingRepeat");
+                    Until(delegate { return Visible("TypingExamCriteria") && Name("TypingCount").StartsWith("0/"); }, "retry original exam after practice");
+                }
             }
             Key("Esc");
             Until(delegate { return Visible("PracticePauseFinish"); }, "an ordinary pause can end the typing exam");
@@ -2436,7 +2642,8 @@ internal static partial class LiveUiSmoke
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
                 throw new InvalidOperationException("This check is for an isolated GitHub Actions Windows user only.");
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            var profile = Path.Combine(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE") ??
+                                       Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                        "TouchTypingStudio", "progress.xml");
             // The same isolated runner has already launched the ordinary
             // typing test. It may have authentic typing history, but must
@@ -2546,7 +2753,7 @@ internal static partial class LiveUiSmoke
                 right = next.Right;
             }
             CaptureReferenceFrame("ordinary-wpf-04-typing-catalog");
-            if (hasLockedShell) CheckLockedShell(applicationVersion);
+            if (hasLockedShell) CheckLockedShell(applicationVersion, fileVersion.ProductVersion);
             else if (hasTypingThemes) CheckTypingThemePolicy();
             bool hasPhysicalKeyProgress = applicationVersion >= new Version(2, 8, 5);
             if (hasPhysicalKeyProgress) CheckTypingKeypadProgress();
@@ -2567,7 +2774,7 @@ internal static partial class LiveUiSmoke
             Invoke("TypingChoose");
             CheckPersonalCircle(hasTrainingHistory);
             CheckOrdinaryLiveExam(hasFocusRouting);
-            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice, applicationVersion >= new Version(2, 8, 2));
+            CheckOrdinaryTypingExam(hasTypingThemes, updatedPractice, applicationVersion >= new Version(2, 8, 2), applicationVersion >= new Version(2, 8, 10));
             if (hasTrainingHistory) CheckExamHistoryReplay(hasTypingThemes);
             CheckRecordedLoop();
             CheckShortcutPresets(hasFocusRouting, updatedPractice, configurablePresets);

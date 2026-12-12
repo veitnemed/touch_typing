@@ -94,6 +94,7 @@ class PaintWindow(NativeMixed):
             self.navigate("typing")
             yield from self.activate_button(self.typing_catalog_tabs["free"])
             self.start_typing_card(None, custom, true_type=True)
+            yield from self.wait_for_typing_reply()
             assert self.workout == "typing" and self.state["mode"] == custom
             stage = self.typing_arcade
             yield from self.click_card(self.typing_paint_toggle)

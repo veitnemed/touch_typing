@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$Application,
-    [Parameter(Mandatory=$true)][string]$OutputDirectory
+    [Parameter(Mandatory=$true)][string]$OutputDirectory,
+    [switch]$VerifySaveRetry
 )
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Application).ProviderPath
@@ -56,7 +57,9 @@ try {
         "/reference:$framework\System.Windows.Forms.dll" `
         (Join-Path $PSScriptRoot 'LiveUiSmoke.cs') (Join-Path $PSScriptRoot 'TypingReviewWindowSmoke.cs') (Join-Path $PSScriptRoot 'TypingProofClient.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Review test driver did not compile.' }
-    & $fixture $exe $out | Tee-Object -FilePath (Join-Path $out 'windows-typing-review.log')
+    $steps = @($exe, $out)
+    if ($VerifySaveRetry) { $steps += '--verify-save-retry' }
+    & $fixture @steps | Tee-Object -FilePath (Join-Path $out 'windows-typing-review.log')
     if ($LASTEXITCODE -ne 0) { throw 'Native WPF correction test failed; inspect the recorded UI and log.' }
 } finally {
     $env:TOUCH_TYPING_QA_DATA_ROOT = $old

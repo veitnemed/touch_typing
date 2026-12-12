@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch a verified stable release or start the current checkout with --dev."""
+"""Launch a verified release or start the current checkout with --dev."""
 
 import hashlib
 import json
@@ -15,6 +15,7 @@ import tarfile
 import tempfile
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, build_opener
+from uuid import uuid4
 import zipfile
 
 
@@ -104,51 +105,114 @@ def extract_verified(stream, package, temporary):
     return temporary / "touch-typing-linux-x64"
 
 
+def usable_installation(root, entry, windows):
+    if windows:
+        required = (entry, entry + ".config", "engine/TouchTyping.Engine.exe",
+                    "engine/TouchTyping.Engine.dll", "engine/coreclr.dll")
+    else:
+        required = (entry, "VERSION", "runtime-files.txt", "engine/TouchTyping.Engine",
+                    "engine/TouchTyping.Engine.dll", "engine/libcoreclr.so")
+    try:
+        if not all((root / file).is_file() and (root / file).stat().st_size for file in required):
+            return False
+        version_file = root / "VERSION"
+        if version_file.is_file() and version_file.read_text(encoding="utf-8-sig").strip() != VERSION:
+            return False
+        if not windows:
+            for line in (root / "runtime-files.txt").read_text(encoding="utf-8").splitlines():
+                _, path = line.split(maxsplit=1)
+                check_name(path)
+                if not (root / path).is_file():
+                    return False
+            return os.access(root / "engine/TouchTyping.Engine", os.X_OK)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def cached_installation(parent, edition, entry, windows):
+    try:
+        name = (parent / (edition + ".current")).read_text(encoding="ascii").strip()
+        if re.fullmatch(re.escape(edition) + r"-[a-f0-9]{32}", name):
+            repaired = parent / name
+            if usable_installation(repaired, entry, windows):
+                return repaired
+    except (OSError, ValueError):
+        pass
+    original = parent / edition
+    return original if usable_installation(original, entry, windows) else None
+
+
 def unpack(package, cache):
     name = f"touch-typing-v{VERSION}-{package}"
     manifest_path = cache / "update.json"
     opener = build_opener(ReleaseRedirect())
     manifest, (expected_size, checksum) = read_manifest(manifest_path, name, opener)
     windows = package.endswith(".zip")
-    destination = cache / checksum[:16] / ("windows-x64" if windows else "linux-x64")
+    parent = cache / checksum[:16]
+    edition = "windows-x64" if windows else "linux-x64"
     entry = f"Nabirashka-{VERSION}.exe" if windows else "touch_typing.py"
-    if (destination / entry).is_file() and manifest_path.is_file():
-        return destination / entry
+    cached = cached_installation(parent, edition, entry, windows)
+    if cached is not None and manifest_path.is_file():
+        return cached / entry
 
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=destination.parent) as stage:
+    parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=parent) as stage:
         temporary = Path(stage)
-        archive = PACKAGES / name
-        if not archive.is_file():
-            archive = temporary / name
-            downloaded = 0
-            with opener.open(RELEASE + "/" + name, timeout=30) as source, archive.open("wb") as target:
-                for block in iter(lambda: source.read(1024 * 1024), b""):
-                    downloaded += len(block)
-                    if downloaded > expected_size:
-                        raise ValueError(f"Размер {name} больше указанного в манифесте.")
-                    target.write(block)
-        if archive.stat().st_size != expected_size:
-            raise ValueError(f"Неверный размер архива {name}.")
-        with archive.open("rb") as stream:
-            digest = hashlib.sha256()
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(block)
-            if digest.hexdigest() != checksum:
-                raise ValueError(f"Контрольная сумма архива не совпадает: {name}")
-            stream.seek(0)
-            staged = extract_verified(stream, package, temporary)
-        if not (staged / entry).is_file():
-            raise ValueError(f"В архиве отсутствует {entry}")
-        try:
-            staged.rename(destination)
-        except OSError:
-            if not (destination / entry).is_file():
-                raise
+        if cached is None:
+            cached = install_archive(temporary, package, parent / edition, entry, name, (expected_size, checksum), opener)
         staged_manifest = temporary / "update.json"
         staged_manifest.write_text(json.dumps(manifest), encoding="utf-8")
         staged_manifest.replace(manifest_path)
-    return destination / entry
+    return cached / entry
+
+
+def install_archive(temporary, package, target, entry, name, verification, opener):
+    expected_size, checksum = verification
+    windows = package.endswith(".zip")
+    archive = PACKAGES / name
+    if not archive.is_file():
+        archive = temporary / name
+        downloaded = 0
+        with opener.open(RELEASE + "/" + name, timeout=30) as source, archive.open("wb") as target:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                downloaded += len(block)
+                if downloaded > expected_size:
+                    raise ValueError(f"Размер {name} больше указанного в манифесте.")
+                target.write(block)
+    if archive.stat().st_size != expected_size:
+        raise ValueError(f"Неверный размер архива {name}.")
+    with archive.open("rb") as stream:
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        if digest.hexdigest() != checksum:
+            raise ValueError(f"Контрольная сумма архива не совпадает: {name}")
+        stream.seek(0)
+        staged = extract_verified(stream, package, temporary)
+    if not usable_installation(staged, entry, windows):
+        raise ValueError(f"Архив содержит неполную установку «Nabirashka» {VERSION}.")
+
+    parent, edition = target.parent, target.name
+    installed = cached_installation(parent, edition, entry, windows)
+    if installed is not None:
+        return installed
+    if not target.exists():
+        try:
+            return staged.rename(target)
+        except OSError:
+            installed = cached_installation(parent, edition, entry, windows)
+            if installed is not None:
+                return installed
+            if not target.exists():
+                raise
+    # Keep the old slot intact. Windows may still have files open there.
+    # The pointer changes only after the replacement has been fully installed.
+    repaired = staged.rename(parent / (edition + "-" + uuid4().hex))
+    pointer = temporary / "current"
+    pointer.write_text(repaired.name + "\n", encoding="ascii")
+    pointer.replace(parent / (edition + ".current"))
+    return repaired
 
 
 def launch(entry, args, env=None):

@@ -211,7 +211,10 @@ button.class-button.selected { border-color: #e95420; background: #4c313a; color
   font-size: 20px; font-weight: 700; border-radius: 11px; color: #fff;
   background: linear-gradient(150deg,#7757ff,#522fba); padding: 0 6px;
 }
-.reference-wordmark { color: #fff; font-size: 22px; font-weight: 700; }
+.reference-wordmark { color: #d3baff; font: bold 24px "DejaVu Sans Mono", monospace; letter-spacing: 0.4px; }
+.reference-prompt { color: #a7b9ff; font: bold 25px "DejaVu Sans Mono", monospace; }
+.reference-disclosure { color: #c5bbd4; font-size: 13px; }
+.reference-version { color: #b6a9c5; font: 12px "DejaVu Sans Mono", monospace; margin-left: 8px; }
 .reference-header button.reference-nav { padding: 8px 9px; font-size: 13px; min-height: 23px; border: 1px solid transparent; }
 .reference-header button.reference-nav.active {
   background: linear-gradient(160deg, #8e6aff, #6b40ed); color: #fff; border-color: #9b77ff;
@@ -268,7 +271,7 @@ window.reference-light button.reference-card { background: #f8f3ff; border-color
 window.reference-light button.reference-card:focus-visible { background: #eee1ff; border-color: #945cdb; }
 window.reference-light .reference-meter trough { background: #d7c8ed; }
 
-.reference-header .reference-brand { margin-right: 22px; }
+.reference-header .reference-brand { margin-right: 0; }
 .reference-header .reference-window-controls button { min-width: 18px; padding: 1px 2px; border: none; background: transparent; color: inherit; }
 .reference-header .reference-window-controls button:hover { background: #383058; }
 .reference-header .reference-icon-control button { border: 1px solid transparent; background: transparent; color: #d3c4ff; min-width: 18px; padding: 1px; }
@@ -1405,7 +1408,7 @@ window.arcade-window.reference-light .reference-header {
   background: @arcade_panel; border: 1px solid @arcade_edge; border-radius: 4px;
 }
 .arcade-window .reference-wordmark {
-  font: bold 17px "DejaVu Sans Mono", monospace; letter-spacing: .035em;
+  font: bold 22px "DejaVu Sans Mono", monospace; letter-spacing: .035em;
 }
 .arcade-window .nabirashka-mark {
   color: @arcade_aqua; background: @arcade_panel; border: 1px solid @arcade_edge;
@@ -1573,6 +1576,16 @@ window.arcade-window.reference-light .reference-header {
 .arcade-window .progress-key-details { color: @arcade_text; min-height: 22px; }
 .arcade-window .progress-legend { color: @arcade_dim; font-size: 13px; }
 .arcade-window .progress-swatch { min-width: 13px; min-height: 13px; border: 1px solid; border-radius: 4px; }
+.arcade-window .recovery-panel { padding: 22px 24px; }
+.arcade-window .pause-countdown-number { color: @arcade_text; font-size: 30px; font-weight: bold; }
+.arcade-window.reference-light .pause-countdown-number { color: @light_ink; }
+.arcade-window .typing-recovery-prompt { color: @arcade_violet; font-weight: bold; }
+.arcade-window .progress-keyboard .cap.progress-key-chosen {
+  border-color: #f7eaff; box-shadow: inset 0 0 0 2px #64428c, inset 0 0 0 4px #f4e7ff;
+}
+.arcade-window .progress-practice { margin-top: 12px; padding-top: 16px; border-top: 1px solid @arcade_edge; }
+.arcade-window .progress-practice-heading { color: @arcade_text; font-size: 18px; font-weight: bold; }
+.arcade-window .progress-selection-note { color: @arcade_dim; }
 .arcade-window .live-os-choices button.typing-language-choice {
   min-width: 62px; padding: 0 9px;
 }
@@ -2065,6 +2078,10 @@ window.arcade-window.reference-light .reference-header,
 window.arcade-window .reference-header {
   background: #000; color: #fff; border-color: #3d3549;
 }
+window.arcade-window .scaled-titlebar,
+window.arcade-window .scaled-titlebar windowhandle.titlebar {
+  background: #000; border: 0; box-shadow: none; padding: 0; margin: 0;
+}
 .arcade-window.reference-light .reference-header button,
 .arcade-window.reference-light .reference-header .reference-wordmark,
 .arcade-window.reference-light .reference-header .reference-layout { color: #fff; }
@@ -2422,3 +2439,88 @@ window.arcade-window .lesson-page.hotkey-theme progressbar.arcade-meter.lesson-p
   margin-top: 5px;
   margin-bottom: 6px;
 }
+
+/* The exam journey keeps the artwork quiet behind legible, distinct stops. */
+.arcade-window .exam-catalog .exam-journey { color: #d7cbe4; font-size: 13px; font-weight: 600; }
+.arcade-window .exam-catalog .exam-group-heading { color: #b7a8c7; font-size: 11px; font-weight: 700; letter-spacing: .08em; margin-top: 5px; }
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile {
+  background: alpha(#261e35, .96); border-color: #675674; padding: 8px 12px; min-height: 0;
+}
+.arcade-window .exam-catalog .exam-skill-mark { color: #d9c4e7; font-size: 20px; min-width: 29px; }
+.arcade-window .exam-catalog .exam-record { color: #e4d7ed; font-size: 13px; font-weight: 600; }
+.arcade-window .exam-catalog .exam-last { color: #bdb1c7; font-size: 12px; }
+.arcade-window.reference-light .exam-catalog .exam-journey,
+.arcade-window.reference-light .exam-catalog .exam-record { color: #493c56; }
+.arcade-window.reference-light .exam-catalog .exam-group-heading,
+.arcade-window.reference-light .exam-catalog .exam-last { color: #65566e; }
+.arcade-window.reference-light .lesson-page .exam-catalog button.training-card.exam-tile { background: alpha(#f4edf8, .97); border-color: #aa99b4; }
+.arcade-window.reference-light .exam-catalog .exam-skill-mark { color: #745a83; }
+
+@import url("workshop.css");
+
+/* The dashboard shares the studio palette but keeps its own clear hierarchy. */
+.dashboard-page { background: transparent; padding: 30px 30px 36px; }
+.dashboard-content { min-width: 0; }
+.dashboard-title { color: #faf6ff; font-size: 34px; font-weight: 800; margin: 0 0 26px; }
+.dashboard-grid, .dashboard-utilities { min-width: 0; }
+.dashboard-grid > flowboxchild, .dashboard-utilities > flowboxchild { padding: 0; }
+button.dashboard-main-card { min-width: 0; min-height: 205px; padding: 19px 19px 17px; border-radius: 14px; border: 1px solid #695175; background: linear-gradient(135deg, #302338, #1d1824); color: #f9f4fc; }
+button.dashboard-main-card.dashboard-typing { background: linear-gradient(135deg, #3b2b21, #241b1b); border-color: #785b48; }
+button.dashboard-main-card.dashboard-shortcuts { background: linear-gradient(135deg, #30223d, #211929); border-color: #6d547d; }
+button.dashboard-main-card.dashboard-live { background: linear-gradient(135deg, #293333, #192422); border-color: #4e7169; }
+button.dashboard-main-card:hover { border-color: #d3b2ee; filter: brightness(1.13); }
+button.dashboard-main-card:focus-visible, button.dashboard-utility:focus-visible { outline: 2px solid #e1c4ff; outline-offset: -3px; }
+.dashboard-card-kicker { color: #d3b9df; font: bold 10px "DejaVu Sans Mono", monospace; letter-spacing: .3px; }
+.dashboard-card-title { color: #fffaff; font-size: 21px; font-weight: 800; margin-top: 8px; }
+.dashboard-card-detail { color: #c9becd; font-size: 13px; font-weight: normal; margin-top: 6px; }
+.dashboard-card-action { color: #e1c2f3; font-size: 13px; font-weight: 700; margin-top: 19px; }
+.dashboard-section { color: #b69bd1; font: bold 11px "DejaVu Sans Mono", monospace; letter-spacing: .8px; margin-top: 32px; margin-bottom: 11px; }
+button.dashboard-utility { min-width: 0; min-height: 58px; padding: 12px; border: 1px solid #4d4057; border-radius: 10px; background: #211b29; color: #e9d8f6; }
+button.dashboard-utility:hover { background: #30243b; border-color: #9274a5; }
+.dashboard-utility-title { color: #f6f0fa; font-weight: 700; font-size: 13px; }
+.dashboard-utility-detail { color: #b4a8ba; font-size: 12px; font-weight: normal; }
+.dashboard-utility-arrow { color: #a68bb5; }
+window.reference-light .dashboard-page { background: transparent; }
+window.reference-light .dashboard-section { color: #735289; }
+window.reference-light .dashboard-title { color: #281d30; }
+window.reference-light button.dashboard-main-card.dashboard-typing { background: linear-gradient(135deg, #fff5e5, #f7e7d8); border-color: #c7a687; }
+window.reference-light button.dashboard-main-card.dashboard-shortcuts { background: linear-gradient(135deg, #fbf3ff, #eadcf3); border-color: #bba2ca; }
+window.reference-light button.dashboard-main-card.dashboard-live { background: linear-gradient(135deg, #eefaf4, #dceee6); border-color: #9dbfb0; }
+window.reference-light .dashboard-card-kicker, window.reference-light .dashboard-card-action { color: #735085; }
+window.reference-light .dashboard-card-title, window.reference-light .dashboard-utility-title { color: #2b2030; }
+window.reference-light .dashboard-card-detail, window.reference-light .dashboard-utility-detail { color: #66596b; }
+window.reference-light button.dashboard-utility { background: #fffaff; border-color: #d0c3d5; color: #654876; }
+window.reference-light button.dashboard-utility:hover { background: #f0e5f5; }
+
+/* Compact catalogs and a visible, keyboard-operable practice entry point. */
+.preset-grid > flowboxchild { padding: 0; }
+.arcade-window .hotkey-theme .shortcut-set-card { padding: 11px 13px; }
+.arcade-window .hotkey-theme .shortcut-set-card .preset-keycaps { margin: 0; }
+.preset-empty-record { color: #c7b1c2; font-size: 12px; font-weight: normal; }
+.arcade-window .progress-practice { margin: 0; padding: 0 0 8px; border-top: 0; border-bottom: 1px solid @arcade_edge; }
+.arcade-window .progress-keyboard .cap.progress-key-available { border-color: #b7a4c9; }
+.arcade-window .progress-keyboard .cap.progress-key-available:hover { outline: 2px solid #e8d2ff; outline-offset: -2px; }
+.arcade-window .progress-practice-controls { margin: 0; }
+.arcade-window .studio-settings-card { padding: 13px; }
+.arcade-window .editor-form { padding: 17px; }
+.arcade-window .progress-page .terminal-heading { font-size: 32px; margin-bottom: 5px; }
+.arcade-window .progress-page .progress-card { margin-top: 3px; }
+
+/* Seven quiet stops along the exam coast. */
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile {
+  min-width: 0; min-height: 0; padding: 11px 12px; border-radius: 10px;
+  background: linear-gradient(140deg, #292139, #191723); border-color: #675773;
+}
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile:hover {
+  background: linear-gradient(140deg, #382a4c, #241d30); border-color: #c4a4dc;
+}
+.arcade-window .lesson-page .exam-catalog button.training-card.exam-tile:focus-visible {
+  outline: 2px solid #e1c4ff; outline-offset: -3px; border-color: #e1c4ff;
+}
+.arcade-window .exam-catalog .exam-event-title { color: #f7effb; font-size: 16px; font-weight: 700; }
+.arcade-window .exam-catalog .exam-step { color: #b7a3c6; font: bold 10px "DejaVu Sans Mono", monospace; }
+.arcade-window .exam-catalog .exam-rule { color: #c7c1d0; font-size: 12px; font-weight: 500; }
+.arcade-window .exam-catalog .exam-status { min-width: 0; border-radius: 5px; padding: 2px 6px; font-size: 11px; font-weight: 700; }
+.arcade-window .exam-catalog .exam-status.upcoming { color: #c6b8cf; background: #352a40; }
+.arcade-window .exam-catalog .exam-status.passed { color: #b9ead0; background: #203d32; }
+.arcade-window .exam-catalog .exam-status.retry { color: #f7d09e; background: #4a352a; }

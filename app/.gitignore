@@ -2,6 +2,7 @@
 /TouchTyping-*.exe.config
 /*.lnk
 /previews/
+/packages/
 /release/
 /linux/**/bin/
 /linux/**/obj/

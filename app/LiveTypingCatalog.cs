@@ -112,7 +112,12 @@ namespace TouchTypingStudio
                 content.Children.Clear();
                 string section = typingCatalogSection;
                 bool practice = section == "free", exams = section == "exams";
-                wallpaper.SetScene(exams ? DeskSceneKind.ExamCatalog : DeskSceneKind.None);
+                if (exams)
+                {
+                    int passed = library.D("typing").Items("exams").Count(item => item.S("language") == typingCourseLanguage && item.B("passed"));
+                    wallpaper.SetExamProgress(passed, epilogue: passed == 7);
+                }
+                wallpaper.SetScene(exams ? DeskSceneKind.TypingExamCatalog : DeskSceneKind.None);
                 wallpaper.SetMotion(exams && TypingSceneMotionEnabled);
                 title.Text = exams ? "› ЭКЗАМЕНЫ_" : typingHeading;
                 AutomationProperties.SetName(title, exams ? "Экзамены" : TypingPage);
@@ -144,7 +149,7 @@ namespace TouchTypingStudio
                     beginControl = null;
                     content.Children.Add(BuildTypingExamCatalog(typingCourseLanguage));
                     if (!SystemParameters.HighContrast)
-                        content.Children.Add(new Border { Height = 140, IsHitTestVisible = false });
+                        content.Children.Add(new Border { Height = 100, IsHitTestVisible = false });
                     ApplyStudioTheme();
                     return;
                 }
@@ -152,22 +157,17 @@ namespace TouchTypingStudio
                 {
                     var texts = reading.Where(item => item.S("language") == practiceLayout).ToArray();
                     if (texts.Length > 0) AddTypingCourseGroup(content, texts, options, "reading", "Связный текст", 4);
-                    string[] headings = { "Код", "Терминал", "Комбинирование" };
-                    string[] keys = { "code", "terminal", "combining" };
-                    string[][] groups = {
-                        new[] { "Project", "CodeAssist", "CodeMixed" },
-                        new[] { "GitBasics", "GitAdvanced" },
-                        new[] { "Bilingual", "BilingualDigits", "BilingualSymbols" }
-                    };
-                    for (int i = 0; i < groups.Length; i++)
+                    foreach (var group in library.D("typing").Items("practiceGroups"))
                     {
-                        var entries = groups[i].Where(options.ContainsKey).Select(id => options[id]).ToArray();
+                        var entries = group.Items("modes").Select(item => item.Value()).Where(options.ContainsKey)
+                            .Select(id => options[id]).ToArray();
                         if (entries.Length == 0) continue;
-                        var heading = TypingSectionHeading(headings[i]);
-                        AutomationProperties.SetAutomationId(heading, "TypingGroup-" + keys[i]);
+                        string groupId = group.S("id");
+                        var heading = TypingSectionHeading(group.S("title"));
+                        AutomationProperties.SetAutomationId(heading, "TypingGroup-" + groupId);
                         if (!SystemParameters.HighContrast) heading.Foreground = WarmAccent;
                         content.Children.Add(heading);
-                        bool python = keys[i] == "code";
+                        bool python = groupId == "code";
                         if (python)
                         {
                             var guide = Label(PythonDifficultyGuide, 13, ReferenceMuted);
@@ -501,12 +501,21 @@ namespace TouchTypingStudio
                 RoundProgress = "Пройдено подходов " + completed + " из " + total + "." };
             typingRows.Add(row);
             var groups = lesson.Items("keyGroups").ToArray();
+            bool pythonSymbols = option.Value.StartsWith("lesson:python-symbols-", StringComparison.Ordinal);
             int sourceId = lesson.I("sourceLessonId");
             int tint = name.Length == 0 ? 0 : char.ToLowerInvariant(name[0]) % CardKeyColors.Length;
-            var title = CourseTitleKeys(name, groups, russian, tint, reading);
+            var shownGroups = option.Value.EndsWith("python-symbols-3", StringComparison.Ordinal) ? groups.Skip(groups.Length - 3).ToArray() : groups;
+            var title = CourseTitleKeys(name, shownGroups, russian, tint, reading);
             title.Margin = new Thickness(0, 0, sourceId > 0 && groups.Length != 0 ? 23 : 0, 0);
             var face = Stack();
             face.VerticalAlignment = VerticalAlignment.Center;
+            if (pythonSymbols)
+            {
+                var heading = ReferenceLabel(name, 16, ReferenceText, true);
+                heading.Margin = new Thickness(0, 0, 0, 8);
+                face.Children.Add(heading);
+                card.ToolTip = "Клавиши: " + lesson.S("specimen");
+            }
             face.Children.Add(title);
             if (reading)
             {
