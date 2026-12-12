@@ -187,6 +187,7 @@ namespace TouchTypingStudio
             };
             Closed += delegate
             {
+                StopSelectionDemo(false, false);
                 if (selectionCapture != null) selectionCapture.Dispose();
                 StopLabCapture();
                 StopSystemTypingCapture();

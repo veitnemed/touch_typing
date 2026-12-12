@@ -190,6 +190,9 @@ class LabWindowTest(Studio):
             if "--layout-picker" in sys.argv:
                 yield from self.exercise_layout_picker(event, chord)
                 return
+            if "--field-live" in sys.argv:
+                yield from self.exercise_field_live(event, chord)
+                return
             if "--selection-keypad" in sys.argv:
                 yield from self.exercise_selection_keypad(event, chord)
                 return
@@ -423,6 +426,83 @@ class LabWindowTest(Studio):
                 self.stop()
                 assert self.result_kind=='shortcuts'
         finally:call(session,api+'.Session','Stop')
+
+    def exercise_field_live(self, event, chord):
+        """Use only the disposable GNOME compositor started by qa_runner."""
+        assert os.environ["WAYLAND_DISPLAY"] == "training-qa"
+        assert self.window.get_display().__gtype__.name == "GdkWaylandDisplay"
+        self.navigate("home")
+        self.live_os_choices["windows"].emit("clicked")
+        self.home_cards["windows"].emit("clicked")
+        self.selection_training_cards["field-windows-02"].emit("clicked")
+        view = self.selection
+        surface = self.window.get_surface()
+
+        def inhibited():
+            return bool(surface.get_property("shortcuts-inhibited"))
+
+        def acquire():
+            acknowledged = False
+            started = time.monotonic()
+            while time.monotonic() - started < 12:
+                if inhibited() and view.shortcut_access == "captured" and self.window.is_active():
+                    assert not view.state["paused"]
+                    return
+                if (not acknowledged and time.monotonic() - started > .65 and view.capture_pending
+                        and not self.window.is_active() and not inhibited()):
+                    # The headless compositor's consent dialog owns this event.
+                    event("Enter", True)
+                    yield
+                    event("Enter", False)
+                    acknowledged = True
+                yield
+            raise AssertionError(("shortcut capture failed", view.shortcut_access, view.state["paused"],
+                                  self.window.is_active(), inhibited(), acknowledged))
+
+        def released():
+            deadline = time.monotonic() + 4
+            while inhibited():
+                assert time.monotonic() < deadline, "desktop keyboard was not released"
+                yield
+            assert view.capture_surface is None and not view.capture_pending
+
+        yield from acquire()
+        before = view.state["scene"]["activeWindow"]
+        event("LAlt", True)
+        try:
+            yield from chord("Tab")
+            assert view.state["scene"]["switcher"] and view.state["scene"]["activeWindow"] == before
+            for _ in range(10):
+                yield
+            self.capture_widget_png(Path(os.environ["TOUCH_TYPING_QA_OUTPUT"]) / "explorer-switcher.png")
+        finally:
+            event("LAlt", False)
+        for _ in range(15):
+            yield
+        assert view.state["scene"]["activeWindow"] != before and not view.state["scene"]["switcher"]
+        yield from chord("LSuper+Left")
+        assert view.state["scene"]["desktopOverlay"] == "snap", view.state["scene"]["desktopOverlay"]
+        yield from chord("Esc")
+        assert inhibited() and not view.state["paused"] and not view.state["scene"]["desktopOverlay"]
+        yield from chord("Esc")
+        assert view.state["paused"]
+        yield from released()
+        yield from chord("Enter")
+        yield from acquire()
+        yield from chord("LSuper+D")
+        assert view.state["scene"]["showDesktop"]
+        yield from chord("LSuper+D")
+        assert not view.state["scene"]["showDesktop"]
+        self.navigate("home")
+        yield from released()
+        self.home_cards["chrome"].emit("clicked")
+        self.selection_training_cards["field-chrome-01"].emit("clicked")
+        for _ in range(10):
+            yield
+        assert self.selection.capture_surface is None and not inhibited()
+        yield from chord("LCtrl+2")
+        assert self.selection.state["active"] == 1
+        self.navigate("home")
 
     def exercise_selection_keypad(self, event, chord):
         from test_selection_live import source_gestures

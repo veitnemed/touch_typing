@@ -23,15 +23,19 @@ namespace TouchTypingStudio
         protected override AutomationPeer OnCreateAutomationPeer()
         { return new FrameworkElementAutomationPeer(this); }
 
-        internal LabSceneView() { ClipToBounds = true; MinHeight = 180; }
+        internal LabSceneView() { ClipToBounds = true; MinHeight = 180; FieldGridColumns = 1; }
         internal bool WitnessPythonEditor { get; set; }
+        internal bool FieldFinished { get; set; }
+        internal int FieldGridColumns { get; private set; }
 
         internal void ResetViewport()
         {
             explorerMenu = false;
+            fieldRibbonKind = ""; fieldRibbonPage = 0; fieldRibbonLastIndex = -1;
             notebookMenu = "";
             notebookViewports.Clear();
             terminalScroll.Clear();
+            fieldTerminalWheelOverride = false; fieldTerminalHistory = -1; fieldTerminalZoom = int.MinValue; fieldTerminalOutputStamp = "";
             fieldScroll.Clear();
             terminalListStart = 0;
             previousTerminal = "";
@@ -230,6 +234,7 @@ namespace TouchTypingStudio
                 System.Windows.Automation.AutomationProperties.SetItemType(this, PythonEditorWitness(scene, editor));
             else if (witnessBrowser)
                 System.Windows.Automation.AutomationProperties.SetItemType(this, BrowserPracticeWitness(scene));
+            if (scene.D("presentationApp").Exists) UpdateFieldAccessibility();
             InvalidateVisual();
         }
 
@@ -249,6 +254,7 @@ namespace TouchTypingStudio
         {
             if (ActualWidth < 1 || ActualHeight < 1) return;
             context = dc;
+            fieldMailBounds = Rect.Empty;
             notebookHits.Clear();
             notebookTarget = null;
             notebookMenuVisible = false;
@@ -256,8 +262,14 @@ namespace TouchTypingStudio
             NotebookStartFrame(1, 0, 0);
             bool immersive = (classApp == "chrome" || classApp == "code" || classApp == "terminal") && NotebookInteractionClear() &&
                 scene.Items("windows").Any(item => item.B("active") && item.S("app") == classApp && item.S("state") != "minimized");
-            bool windowsImmersive = immersive && (classApp == "terminal" || classApp == "chrome" || classApp == "code" && scene.Items("windows").Any(
+            bool windowsImmersive = immersive && (scene.D("presentationApp").Exists || classApp == "terminal" || classApp == "chrome" || classApp == "code" && scene.Items("windows").Any(
                 item => item.B("active") && item.S("app") == "code" && item.D("notebook").Exists));
+            if (classApp == "terminal" && scene.D("terminalWindow").Exists && !scene.D("terminalWindow").B("maximized", true) && NotebookInteractionClear())
+            {
+                DrawFieldTerminalDesktop(dc);
+                FinishSceneFrame();
+                return;
+            }
             if (scene.S("desktopStyle") == "win10" && !windowsImmersive)
             {
                 DrawSimulatedWindows10(dc);
@@ -276,13 +288,17 @@ namespace TouchTypingStudio
             dc.PushTransform(new ScaleTransform(scale, scale));
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, WidthUnits, HeightUnits), 10, 10));
             DrawUbuntuGrayWallpaper(dc);
-            Rectangle(0, 0, 1200, 28, "#151519");
-            Text("●  Обзор", 15, 6, 11, "#EEEEF0");
-            AddNotebookHit(new Rect(0, 0, 106, 28), ExplorerPrefix + "gnome-overview", "Обзор приложений и окон");
-            Text(scene.S("gnomePractice") == "workspaces" ? "Ubuntu  ·  рабочий стол " +
-                (scene.I("workspace") + 1) + " из " + scene.I("workspaceCount") : "Ubuntu  ·  учебный рабочий стол",
-                469, 6, 11, "#CCCCD4");
-            Text(scene.S("layout", "EN").ToLowerInvariant() + "    ◉    ◖)    ▰", 1080, 6, 11, "#E5E5E8");
+            if (scene.D("presentationApp").Exists) DrawFieldGnomeBar();
+            else
+            {
+                Rectangle(0, 0, 1200, 28, "#151519");
+                Text("●  Обзор", 15, 6, 11, "#EEEEF0");
+                AddNotebookHit(new Rect(0, 0, 106, 28), ExplorerPrefix + "gnome-overview", "Обзор приложений и окон");
+                Text(scene.S("gnomePractice") == "workspaces" ? "Ubuntu  ·  рабочий стол " +
+                    (scene.I("workspace") + 1) + " из " + scene.I("workspaceCount") : "Ubuntu  ·  учебный рабочий стол",
+                    469, 6, 11, "#CCCCD4");
+                Text(scene.S("layout", "EN").ToLowerInvariant() + "    ◉    ◖)    ▰", 1080, 6, 11, "#E5E5E8");
+            }
             var windows = scene.Items("windows").Where(w => w.S("state") != "closed" && w.S("state") != "minimized" &&
                 w.I("workspace") == scene.I("workspace")).OrderBy(w => w.B("active") ? 1 : 0).ToArray();
             if (scene.B("showDesktop")) windows = new Data[0];
@@ -306,7 +322,7 @@ namespace TouchTypingStudio
             }
             NotebookWindow(new Rect(0, 0, WidthUnits, HeightUnits));
             if (scene.B("overview")) DrawOverview();
-            DrawDock();
+            if (scene.D("presentationApp").Exists) DrawFieldGnomeDock(); else DrawDock();
             if (scene.B("switcher")) DrawSwitcher();
             if (scene.B("screenshot")) DrawScreenshot();
             dc.Pop(); dc.Pop(); dc.Pop();
@@ -337,9 +353,8 @@ namespace TouchTypingStudio
             {
                 if (classApp == "terminal")
                 {
-                    dc.PushTransform(new TranslateTransform(0, -29));
-                    DrawTerminal(window, width, height + 29, -29);
-                    dc.Pop();
+                    if (scene.D("terminalWindow").Exists) DrawFieldTerminal(window, width, height);
+                    else { dc.PushTransform(new TranslateTransform(0, -29)); DrawTerminal(window, width, height + 29, -29); dc.Pop(); }
                 }
                 else DrawWindow(window, new Rect(0, 0, width, height));
             }
@@ -426,11 +441,19 @@ namespace TouchTypingStudio
                 if (gnomeDesktop) GnomeCaptionHits(window, bounds.Width, 97);
                 DrawCode(window, bounds.Width, bounds.Height);
                 DrawEditorClosePrompt(window, bounds.Width, bounds.Height);
+                DrawFieldEditorSwitcher(window, bounds.Width, bounds.Height);
                 context.Pop(); context.Pop();
                 return;
             }
             if (app == "files")
             {
+                if (window.D("fieldPage").Exists && scene.S("desktopStyle") != "win10")
+                {
+                    DrawFieldNautilus(window, bounds.Width, bounds.Height, gnomeDesktop);
+                    DrawFieldConfirmation(window, bounds.Width, bounds.Height);
+                    context.Pop(); context.Pop();
+                    return;
+                }
                 var width = bounds.Width;
                 Rectangle(0, 0, width, 29, window.B("active") ? "#F6F4F2" : "#ECEAE7");
                 DrawFilesCaption(window, width);
@@ -550,8 +573,17 @@ namespace TouchTypingStudio
             {
                 double x = 125 + i % 3 * 347, y = 132 + i / 3 * 165;
                 Rounded(x, y, 312, 134, "#333A49", 10);
-                Icon(window.S("app"), x + 132, y + 25, 40);
-                Text(window.S("title"), x + 22, y + 90, 12, "#E4EBF5", 270);
+                if (scene.D("presentationApp").Exists)
+                {
+                    DrawFieldWindowPreview(window, new Rect(x + 6, y + 5, 300, 103));
+                    Icon(window.S("app"), x + 10, y + 111, 16);
+                    Text(FieldWindowTitle(window), x + 32, y + 111, 12, "#E4EBF5", 267);
+                }
+                else
+                {
+                    Icon(window.S("app"), x + 132, y + 25, 40);
+                    Text(window.S("title"), x + 22, y + 90, 12, "#E4EBF5", 270);
+                }
                 AddNotebookHit(new Rect(x, y, 312, 134), ExplorerPrefix + "gnome-preview", window.S("title"), path: window.S("id"));
                 i++;
             }
@@ -583,6 +615,11 @@ namespace TouchTypingStudio
             var windows = scene.Items("switchChoices").Select(id => candidates.FirstOrDefault(w => w.S("id") == id.Value()))
                 .Where(w => w != null).ToArray();
             if (windows.Length == 0) return;
+            if (scene.D("presentationApp").Exists && scene.S("desktopStyle") == "win10")
+            {
+                DrawFieldWindowsSwitcher(windows, width, height);
+                return;
+            }
             int count = Math.Min(windows.Length, Math.Max(1, Math.Min(7, (int)((width - 30) / 106))));
             int selected = Array.FindIndex(windows, w => w.S("id") == scene.S("switchTarget"));
             int first = Math.Max(0, selected - count + 1);

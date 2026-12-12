@@ -49,6 +49,28 @@ namespace TouchTypingStudio
             return bool.TryParse(S(key), out result) ? result : fallback;
         }
 
+        internal bool Same(Data other) { return SameValue(value, other == null ? null : other.value); }
+        private static bool SameValue(object a, object b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            var da = a as Dictionary<string, object>; var db = b as Dictionary<string, object>;
+            if (da != null || db != null)
+            {
+                if (da == null || db == null || da.Count != db.Count) return false;
+                foreach (var item in da) { object other; if (!db.TryGetValue(item.Key, out other) || !SameValue(item.Value, other)) return false; }
+                return true;
+            }
+            var aa = a as object[]; var ab = b as object[];
+            if (aa != null || ab != null)
+            {
+                if (aa == null || ab == null || aa.Length != ab.Length) return false;
+                for (int i = 0; i < aa.Length; i++) if (!SameValue(aa[i], ab[i])) return false;
+                return true;
+            }
+            return a.Equals(b);
+        }
+
         public IEnumerable<Data> Items(string key) { return D(key).Items(); }
         public IEnumerable<Data> Items()
         {

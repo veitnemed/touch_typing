@@ -227,7 +227,7 @@ namespace TouchTypingStudio
             if (addressWidth >= 90*unit)
             {
                 AddChromeSurfaceHit(window,new Rect(x+addressWidth-31*unit,nav+5*unit,29*unit,34*unit),"bookmark","Сохранить в закладки · Ctrl+D");
-                if (saved.Contains(url)) Text("★",x+addressWidth-24*unit,nav+9*unit,17*unit,ChromeFocus,19*unit);
+                if (window.D("fieldPage").Exists ? window.D("fieldPage").B("bookmarked") : saved.Contains(url)) Text("★",x+addressWidth-24*unit,nav+9*unit,17*unit,ChromeFocus,19*unit);
                 else DrawChromeMark("star",x+addressWidth-24*unit,nav+14*unit,16*unit,ChromeIcon,dark);
             }
             AddChromeSurfaceHit(window,new Rect(w-(roomy?136:47)*unit,nav+4*unit,26*unit,34*unit),"downloads","Загрузки · Ctrl+J");
@@ -448,7 +448,9 @@ namespace TouchTypingStudio
             string status = window.S("status");
             bool showStatus = status.Length > 0 && status != "Готово";
             double bottom = h - (showStatus ? 24 : url == "chrome://history" ? 0 : 8);
-            if (window.D("sourceReview").Exists)
+            if (window.D("fieldPage").Exists)
+                DrawFieldPage(window, w, pageTop, bottom);
+            else if (window.D("sourceReview").Exists)
                 DrawChromeSourceReview(window, w, pageTop, bottom);
             else if (url == "chrome://history")
                 DrawChromeHistory(window, w, pageTop, bottom, entries);
@@ -475,6 +477,7 @@ namespace TouchTypingStudio
             }
             DrawChromeTabSearch(window, w, Math.Min(pageTop,42), h);
             DrawChromeMenu(window, w, h, pageTop);
+            DrawFieldConfirmation(window, w, h);
         }
 
         private void DrawSearchPage(Data window, double width, double top, double bottom, bool home,

@@ -12,9 +12,23 @@ class CodeEditorSurface:
     def workbench_mark(self, name, x, y, size, color):
         """Draw common editor icons without relying on optional font glyphs."""
         color = self.foreground(color)
-        paths = (((2, 11), (2, 2), (10, 2), (10, 4)),
-                 ((2, 11), (4, 11)), ((5, 5), (14, 5), (14, 14), (5, 14), (5, 5))) if name == "copy" else (
-                 ((4, 5.5), (4, 10.5)), ((11.5, 6), (11.5, 7.5), (9.5, 9.5), (4, 9.5)))
+        marks = {
+            "copy": (((2, 11), (2, 2), (10, 2), (10, 4)), ((2, 11), (4, 11)),
+                     ((5, 5), (14, 5), (14, 14), (5, 14), (5, 5))),
+            "files": (((2.5, 11), (2.5, 2), (9.5, 2), (11.5, 4), (11.5, 5)),
+                      ((5, 5), (11.5, 5), (13.5, 7), (13.5, 14), (5, 14), (5, 5))),
+            "search": (((10.5, 10.5), (14, 14)),),
+            "branch": (((4, 5.5), (4, 10.5)), ((11.5, 6), (11.5, 7.5), (9.5, 9.5), (4, 9.5))),
+            "terminal": (((1.5, 2.5), (14.5, 2.5), (14.5, 13.5), (1.5, 13.5), (1.5, 2.5)),
+                         ((4, 5), (6.5, 7), (4, 9)), ((8, 10), (12, 10))),
+            "extensions": (((1.8, 2), (7, 2), (7, 7), (1.8, 7), (1.8, 2)),
+                           ((9, 2), (14.2, 2), (14.2, 7), (9, 7), (9, 2)),
+                           ((1.8, 9), (7, 9), (7, 14), (1.8, 14), (1.8, 9)),
+                           ((9, 9), (14.2, 9), (14.2, 14), (9, 14), (9, 9))),
+            "editors": (((2, 2.5), (14, 2.5), (14, 6), (2, 6), (2, 2.5)),
+                        ((2, 9.5), (14, 9.5), (14, 13), (2, 13), (2, 9.5))),
+        }
+        paths = marks.get(name, ())
         scale, stroke = size / 16, size * 1.35 / 16
         for path in paths:
             for (x1, y1), (x2, y2) in zip(path, path[1:]):
@@ -31,6 +45,11 @@ class CodeEditorSurface:
                 outer, inner = 2.65 * scale, 1.3 * scale
                 self.fill(color, mx - outer, my - outer, 2 * outer, 2 * outer, outer)
                 self.fill(CODE_BG, mx - inner, my - inner, 2 * inner, 2 * inner, inner)
+        elif name == "search":
+            cx, cy = x + 6.3 * scale, y + 6.3 * scale
+            outer, inner = 4.7 * scale, 3.2 * scale
+            self.fill(color, cx - outer, cy - outer, 2 * outer, 2 * outer, outer)
+            self.fill(CODE_BG, cx - inner, cy - inner, 2 * inner, 2 * inner, inner)
 
     def code_file_icon(self, name, x, y):
         if name.lower().endswith(".ipynb"):
@@ -254,7 +273,7 @@ class CodeEditorSurface:
         self.fill(CODE_BG, x, y, rail, max(1, h - 19))
         self.fill(CODE_BORDER, x + rail - 1, y, 1, h - 19)
         step = 44 if wide else 33
-        for i, icon in enumerate(("▤", "⌕", "", "›_", "▦", "☷")):
+        for i, icon in enumerate(("files", "search", "branch", "terminal", "extensions", "editors")):
             if y + 28 + i * step >= y + h - 19:
                 break
             active_icon = {"explorer": 0, "project-search": 1, "changes": 2, "extensions": 4}.get(window.get("view"), 0)
@@ -272,8 +291,9 @@ class CodeEditorSurface:
                     self.label(badge,bx+(17-self.text_width(badge,10))/2,by+1,10,"#ffffff",width=15)
                 self._nb_hit((x,y+i*step,rail,step),"explorer:scm-open","Source Control · Git")
             else:
-                self.label(icon, x + (12 if wide else 8), y + 9 + i * step,
-                           (16 if wide else 14) if i == 3 else (21 if wide else 18), color)
+                size = 20 if wide else 17
+                self.workbench_mark(icon, x + (rail - size) / 2,
+                                    y + i * step + (step - size) / 2, size, color)
                 actions = {0: ("explorer", "Проводник файлов"), 1: ("search", "Поиск по проекту"),
                            3: ("terminal", "Показать или скрыть терминал"), 4: ("extensions", "Расширения"),
                            5: ("editors", "Открытые редакторы")}
@@ -321,8 +341,10 @@ class CodeEditorSurface:
                         depth = entry.get("path","").count("/") - window.get("projectRootDepth", 3) - 1
                         left = x+rail+8+13*max(0,depth)
                         folder = entry.get("kind") == "folder"
-                        self.label(("⌄" if entry["path"] in expanded else "›") if folder else "▤",
-                                   left, row_y+2, 12, CODE_MUTED)
+                        if folder:
+                            self.label("⌄" if entry["path"] in expanded else "›", left, row_y+2, 12, CODE_MUTED)
+                        else:
+                            self.code_file_icon(entry.get("title", ""), left, row_y+3)
                         left += 15
                         width = max(2, x+rail+sidebar-left-4)
                         if idx == selected and window.get("focus") == "file-name":
@@ -410,11 +432,11 @@ class CodeEditorSurface:
         bottom = h * .54 if window.get("panel") else h - 19
         lines_visible = max(1, int((bottom - body_top) / line_h))
         def document(path, body, left, active, syntax, notebook):
-            self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED, width=pane - 22)
             if notebook:
-                self.notebook_page(window, notebook, path, left, y + body_top - 20, pane,
-                                   (h * .54 if window.get("panel") else h - 20) - body_top + 20, active)
+                self.notebook_page(window, notebook, path, left, y + tab_h, pane,
+                                   (h * .54 if window.get("panel") else h - 20) - tab_h, active)
                 return
+            self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED, width=pane - 22)
             cursor = window.get("bodyCursor", 0) if active else 0
             line_num = body.encode("utf-16-le")[:cursor * 2].decode("utf-16-le", "ignore").count("\n")
             first = max(0, line_num - lines_visible + 1)

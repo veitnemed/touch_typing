@@ -29,12 +29,12 @@ namespace TouchTypingStudio
         private ScrollViewer selectionEditorScroll;
         private string selectionScrollFile = "", selectionLastRenderedFile = "";
         private int selectionLastRenderedCaret = -1;
+        private bool terminalPracticeTab;
         private readonly Dictionary<string, Point> selectionScrollPositions = new Dictionary<string, Point>();
 
         private void OpenSelectionCatalog()
         {
             if (active || selectionRunning || !EnsureMenuEngine()) return;
-            labApp = "code";
             page = SelectionPage;
             beginControl = null;
             var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile, "menuOnly", true);
@@ -42,13 +42,51 @@ namespace TouchTypingStudio
             var back = ActionButton("‹  К списку Live", ReturnToLiveCatalog);
             back.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(back, "SelectionCatalogBack"); root.Children.Add(back);
-            var heading = TerminalHeading("VS Code"); heading.Margin = new Thickness(0, 20, 0, 6); root.Children.Add(heading);
-            root.Children.Add(ReferenceLabel("Тренировки для работы с редактором", 15, ReferenceMuted, false));
-            var lessons = catalog.D("selection").Items("lessons").ToArray();
-            if (lessons.Length == 0) lessons = new[] { catalog.D("selection") };
+            var selectedClass = catalog.Items("classes").FirstOrDefault(x => x.S("id") == labApp);
+            var heading = TerminalHeading(selectedClass != null ? selectedClass.S("title") : "VS Code"); heading.Margin = new Thickness(0, 20, 0, 6); root.Children.Add(heading);
+            var story = ReferenceLabel("Взлом КОНТУРа  /  Перехват эфира", 13, ReferenceAccent, true);
+            story.Margin = new Thickness(0, 0, 0, 5); story.TextWrapping = TextWrapping.Wrap;
+            AutomationProperties.SetAutomationId(story, "LiveStory"); root.Children.Add(story);
+            root.Children.Add(ReferenceLabel(labApp == "terminal" ? (labDesktopProfile == "windows" ? "PowerShell" : "Bash") + " · Все действия проходят в учебных файлах" : "Практические задания для работы без мыши", 15, ReferenceMuted, false));
+            var assignments = selectedClass == null ? new Data[0] : selectedClass.Items("assignments").ToArray();
+            Button terminalTab = null;
+            if (labApp == "terminal")
+            {
+                var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) };
+                var basics = ActionButton("С нуля", delegate { terminalPracticeTab = false; OpenSelectionCatalog(); }, !terminalPracticeTab);
+                var practice = ActionButton("Практика", delegate { terminalPracticeTab = true; OpenSelectionCatalog(); }, terminalPracticeTab);
+                AutomationProperties.SetAutomationId(basics, "TerminalCourseBasics");
+                AutomationProperties.SetAutomationId(practice, "TerminalCoursePractice");
+                AutomationProperties.SetHelpText(basics, "Пошаговые уроки для начинающих");
+                AutomationProperties.SetHelpText(practice, "Практические миссии терминала");
+                tabs.Children.Add(basics); tabs.Children.Add(practice); root.Children.Add(tabs);
+                terminalTab = terminalPracticeTab ? practice : basics;
+                if (!terminalPracticeTab) assignments = selectedClass == null ? new Data[0] : selectedClass.Items("terminalLessons").ToArray();
+            }
+            var mission = catalog.D("selection").D("mission");
+            if (labApp == "code" && assignments.Length > 0)
+            {
+                if (mission.Exists && mission.B("available") && !assignments.Any(x => x.S("id") == "night-express")) assignments = new[] { mission }.Concat(assignments).ToArray();
+                assignments = assignments.OrderBy(x => x.S("id") == "night-express" ? 0 : 1).ToArray();
+            }
+            Button assignmentCard = assignments.Length > 0 ? BuildFieldAssignmentCards(root, assignments, labApp == "terminal" && !terminalPracticeTab) : null;
+            Button missionCard = null;
+            if (labApp == "code" && mission.Exists && mission.B("available") && !assignments.Any(x => x.S("id") == "night-express"))
+            {
+                missionCard = ArcadeCard(delegate { StartSelection("night-express"); });
+                missionCard.Margin = new Thickness(0, 20, 0, 0); missionCard.MinHeight = 85;
+                ModeCard(missionCard, Ui.Brush("#211f27"), Ui.Brush("#50485a"));
+                var missionFace = Stack();
+                var missionBadge = LiveMissionBadge(mission.S("icon")); if (missionBadge != null) missionFace.Children.Add(missionBadge);
+                missionFace.Children.Add(ReferenceLabel("МИССИЯ  ·  " + mission.S("title", "Ночной экспресс"), 18, ReferenceText, true));
+                var missionDescription = ReferenceLabel(mission.S("description"), 13, ReferenceMuted, false); missionDescription.TextWrapping = TextWrapping.Wrap; missionFace.Children.Add(missionDescription);
+                missionCard.Content = missionFace; AutomationProperties.SetAutomationId(missionCard, "SelectionStart-night-express"); root.Children.Add(missionCard);
+            }
+            var lessons = labApp == "code" ? catalog.D("selection").Items("lessons").ToArray() : new Data[0];
+            if (labApp == "code" && lessons.Length == 0) lessons = new[] { catalog.D("selection") };
             int completed = lessons.Count(x => x.D("best").Exists);
             var count = ReferenceLabel("ОСВОЕНО  " + completed + " / " + lessons.Length, 12, Ui.Brush("#c9acf1"), true);
-            count.Margin = new Thickness(0, 20, 0, 8); root.Children.Add(count);
+            count.Margin = new Thickness(0, 20, 0, 8); if (lessons.Length > 0) root.Children.Add(count);
             var cards = new WrapPanel { Orientation = Orientation.Horizontal };
             Button first = null; int lessonIndex = 0;
             foreach (var lesson in lessons)
@@ -59,13 +97,11 @@ namespace TouchTypingStudio
                 ModeCard(card, Ui.Brush("#211f27"), Ui.Brush("#50485a"));
                 var face = Stack();
                 string[] skillIcons = { "window-stack", "browser-tabs", "direction", "words", "punctuation", "document" };
-                var cardHeader = ArcadeCardHeader("УРОК  " + number.ToString("00"), skillIcons[Math.Min(number - 1, skillIcons.Length - 1)], ReferenceAccent);
+                var cardHeader = LiveMissionCardHeader("УРОК  " + number.ToString("00"), lesson.S("icon"), skillIcons[Math.Min(number - 1, skillIcons.Length - 1)]);
                 face.Children.Add(cardHeader);
                 var title = ReferenceLabel(lesson.S("title", "Сборка скриптов"), 19, ReferenceText, true);
                 title.Margin = new Thickness(0, 8, 0, 5); title.TextWrapping = TextWrapping.Wrap; face.Children.Add(title);
-                var descriptions = new Dictionary<string, string> { { "selection-tabs", "Соберите скрипты из фрагментов." }, { "run-cells", "Запустите ячейки и постройте график." }, { "definitions", "Найдите определение и вернитесь к вызову." }, { "comments", "Отключите черновик, включите чистовик." }, { "diagnostics", "Найдите и исправьте ошибки." }, { "quick-open", "Откройте нужные файлы по имени." } };
-                string descriptionText; if (!descriptions.TryGetValue(id, out descriptionText)) descriptionText = lesson.S("description");
-                var description = ReferenceLabel(descriptionText, 13, ReferenceMuted, false);
+                var description = ReferenceLabel(lesson.S("description"), 13, ReferenceMuted, false);
                 description.TextWrapping = TextWrapping.Wrap; face.Children.Add(description);
                 var keys = ReferenceLabel(lesson.S("shortcuts"), 12, ReferenceAccent, true); keys.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(keys);
                 var best = lesson.D("best");
@@ -87,31 +123,38 @@ namespace TouchTypingStudio
             root.Children.Add(cards);
             var archive = new Expander { Header = "Другие тренировки · скоро", Foreground = ReferenceMuted, Margin = new Thickness(0, 12, 0, 0) };
             var archived = Stack();
-            foreach (var mission in catalog.Items("missions").Where(x => x.S("app") == "code"))
+            foreach (var archivedMission in catalog.Items("missions").Where(x => x.S("app") == "code"))
             {
                 var old = ArcadeCard(null); old.IsEnabled = false; old.Focusable = false;
                 old.Margin = new Thickness(0, 0, 0, 8);
-                old.Content = ReferenceLabel("🔒  " + mission.S("title", mission.S("name", "Тренировка VS Code")) + " · Скоро", 15, ReferenceMuted, false);
+                old.Content = ReferenceLabel("🔒  " + archivedMission.S("title", archivedMission.S("name", "Тренировка VS Code")) + " · Скоро", 15, ReferenceMuted, false);
                 archived.Children.Add(old);
             }
-            archive.Content = archived; root.Children.Add(archive);
+            archive.Content = archived; if (labApp == "code") root.Children.Add(archive);
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionCatalogScroll");
             ApplyLiveScrollStyle(scroll); center.Content = scroll;
-            UpdateHeader(); if (first != null) first.Focus();
+            UpdateHeader();
+            if (terminalTab != null) terminalTab.Focus();
+            else if (assignmentCard != null) assignmentCard.Focus(); else if (missionCard != null) missionCard.Focus(); else if (first != null) first.Focus();
         }
 
         private void StartSelection() { StartSelection("selection-tabs"); }
-        private void StartSelection(string id)
+        private void StartSelection(string id, bool allowHeldModifiers = false)
         {
-            if (Keyboard.Modifiers != ModifierKeys.None) { SetNotice("Отпустите модификаторы, затем начните тренировку."); return; }
-            if (!EnsureMenuEngine()) return;
+            StopSelectionDemo(false, false);
+            if (!allowHeldModifiers && Keyboard.Modifiers != ModifierKeys.None) { SetNotice("Отпустите модификаторы, затем начните тренировку."); return; }
+            if (!EnsureMenuEngine()) { if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return; }
             selectionLessonId = id;
-            var next = Request("selection-start", "id", id, "desktopProfile", labDesktopProfile);
-            if (!next.Exists) return;
+            var next = id == "night-express" && verifyMode ?
+                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile, "verifyClock", true, "seed", 417) :
+                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile);
+            if (!next.Exists) { if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return; }
             selectionRunning = true; selectionState = next;
+            if (IsExpressMission(id)) { selectionPauseButton = null; SetExpressShell(true); }
             selectionModifiers.Clear(); selectionTabConsumed = selectionPickerEscapeDown = false;
             selectionKeypadDown.Clear();
+            if (fieldScene != null) fieldScene.ResetViewport();
             selectionScrollPositions.Clear(); selectionEditorScroll = null; selectionScrollFile = ""; selectionLastRenderedFile = ""; selectionLastRenderedCaret = -1;
             try
             {
@@ -120,18 +163,46 @@ namespace TouchTypingStudio
             }
             catch (Exception error)
             {
-                selectionRunning = false; Request("selection-leave");
+                selectionRunning = false; Request("selection-leave"); SetExpressShell(false);
                 SetNotice("Не удалось перехватить клавиатуру: " + error.Message); OpenSelectionCatalog(); return;
             }
             RenderSelection();
+            StartSelectionDemo(true);
         }
 
         private void SelectionPhysicalKey(int vk, int scan, bool extended, bool down, bool repeat, string text, IntPtr layout)
         {
-            if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
+            if (!selectionRunning || selectionState.B("paused")) return;
+            string demoKey = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
+            if (selectionDemoActive && selectionDemoIgnoreOpeningEnter && !down && (demoKey == "Enter" || demoKey == "NumEnter"))
+            { selectionDemoIgnoreOpeningEnter = false; return; }
+            if (demoKey == "F7" && !selectionState.B("finished"))
+            {
+                if (down && !repeat) { if (selectionDemoActive) StopSelectionDemo(true, true); else StartSelectionDemo(); }
+                return;
+            }
+            if (down && selectionDemoActive && demoKey == "Esc")
+            { StopSelectionDemo(false, false); PauseSelection(); return; }
+            if (selectionDemoActive)
+            { StopSelectionDemo(true, false); DismissSelectionDemoReady(); RenderSelection(); }
+            else if (down && selectionDemoReady) { DismissSelectionDemoReady(); RenderSelection(); }
+            if (IsExpressMission(selectionLessonId) && selectionState.B("finished"))
+            {
+                string finalKey = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
+                if (down && !repeat && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    if (finalKey == "Esc") LeaveSelection();
+                    else if (finalKey == "Enter" || finalKey == "NumEnter") {
+                        if (selectionLessonId.StartsWith("field-") && !selectionState.B("saved", true)) RetryFieldSave(); else RestartSelection();
+                    }
+                }
+                return;
+            }
+            if (selectionState.B("finished")) return;
             // Windows can synthesize extended Shift events around keypad navigation.
             if (scan == 0x22a || scan == 0x236 || extended && (scan == 0x2a || scan == 0x36)) return;
             string key = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
+            if (String.IsNullOrEmpty(key)) key = PhysicalKey(KeyInterop.KeyFromVirtualKey(vk));
             string alias = TypingKeyboard.NavigationAlias(key);
             if (alias != null)
             {
@@ -150,7 +221,9 @@ namespace TouchTypingStudio
             {
                 // An overlay closes on key-down; forward repeats and the matching
                 // release even after it disappears from the next state.
-                if (down && (selectionState.D("picker").Exists || selectionState.D("switcher").Exists)) selectionPickerEscapeDown = true;
+                bool consumesEscape = selectionLessonId.StartsWith("field-") ? selectionState.B("consumesEscape") :
+                    selectionState.D("picker").Exists || selectionState.D("switcher").Exists || selectionState.D("find").Exists;
+                if (down && consumesEscape) selectionPickerEscapeDown = true;
                 if (!selectionPickerEscapeDown) { if (down && !repeat) PauseSelection(); return; }
                 if (!down) selectionPickerEscapeDown = false;
             }
@@ -163,7 +236,7 @@ namespace TouchTypingStudio
                 if (down && repeat) return;
             }
             bool shiftOnly = selectionModifiers.Count > 0 && selectionModifiers.All(value => value == "LShift" || value == "RShift");
-            bool focusTab = !selectionState.D("picker").Exists && !selectionState.D("switcher").Exists &&
+            bool focusTab = !selectionLessonId.StartsWith("field-") && !selectionState.D("picker").Exists && !selectionState.D("switcher").Exists &&
                 (selectionModifiers.Count == 0 || shiftOnly);
             if (key == "Tab" && (selectionTabConsumed || down && focusTab))
             {
@@ -191,12 +264,19 @@ namespace TouchTypingStudio
             }
             // Match shortcuts by key position, but interpret text under the
             // active layout. Never send text from an unrelated lesson.
-            bool typing = down && (selectionState.D("picker").Exists || selectionLessonId == "diagnostics");
-            var next = typing ?
-                Request("selection-key", "key", key, "pressed", true, "repeat", repeat, "character", text ?? "") :
-                Request("selection-key", "key", key, "pressed", down, "repeat", repeat);
-            if (!next.Exists) { LeaveSelection(); return; }
-            bool changed = !SelectionVisualEqual(selectionState, next);
+            bool typing = down && (selectionState.D("picker").Exists || selectionLessonId == "diagnostics" || selectionLessonId == "night-express" && selectionState.D("find").Exists);
+            Data next;
+            if (selectionLessonId.StartsWith("field-"))
+            {
+                var fieldWindow = selectionState.D("scene").Items("windows").FirstOrDefault(w => w.B("active"));
+                if (fieldWindow != null && fieldWindow.S("app") == "files")
+                    next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "", "gridColumns", fieldScene == null ? 1 : fieldScene.FieldGridColumns);
+                else next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "");
+            }
+            else if (typing) next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "");
+            else next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat);
+            if (!next.Exists) { if (IsExpressMission(selectionLessonId)) ExpressEngineFailure(); else LeaveSelection(); return; }
+            bool changed = selectionLessonId.StartsWith("field-") ? !FieldVisualEqual(selectionState, next) : (selectionLessonId == "night-express" ? !ExpressVisualEqual(selectionState, next) : !SelectionVisualEqual(selectionState, next));
             selectionState = next;
             if (next.B("finished") && selectionCapture != null) selectionCapture.Suspend(true);
             if (changed) RenderSelection();
@@ -242,37 +322,46 @@ namespace TouchTypingStudio
 
         private void PauseSelection()
         {
+            StopSelectionDemo(false, false);
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             if (selectionCapture != null) selectionCapture.Suspend(true);
             selectionModifiers.Clear(); selectionTabConsumed = selectionPickerEscapeDown = false;
             selectionKeypadDown.Clear();
             var next = Request("selection-pause");
-            if (!next.Exists) { LeaveSelection(); return; }
+            if (!next.Exists) { if (IsExpressMission(selectionLessonId)) ExpressEngineFailure(); else LeaveSelection(); return; }
             selectionState = next;
             RenderSelection();
         }
         private void ResumeSelection()
         {
             var next = Request("selection-resume");
-            if (!next.Exists) { LeaveSelection(); return; }
+            if (!next.Exists) { if (IsExpressMission(selectionLessonId)) ExpressEngineFailure(); else LeaveSelection(); return; }
             selectionState = next;
             if (selectionCapture != null) selectionCapture.Resume();
             RenderSelection();
         }
         private void LeaveSelection()
         {
+            StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;
             if (selectionRunning) Request("selection-leave");
-            selectionRunning = false; selectionState = Data.Empty; OpenSelectionCatalog();
+            bool wasExpress = IsExpressMission(selectionLessonId);
+            selectionRunning = false; selectionState = Data.Empty; SetExpressShell(false);
+            if (wasExpress) center.Content = null;
+            OpenSelectionCatalog();
+            if (wasExpress && center.Content == null) ExpressEngineFailure();
         }
         private void RestartSelection()
         {
+            StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;
             selectionRunning = false; StartSelection(selectionLessonId);
         }
-        private void RenderSelection()
+        private void RenderSelectionCore()
         {
             if (!selectionRunning) return;
+            if (selectionLessonId.StartsWith("field-") && !selectionState.B("paused")) { RenderFieldMission(); return; }
+            if (selectionLessonId == "night-express" && !selectionState.B("paused")) { RenderExpress(); return; }
             selectionEditorScroll = null;
             if (selectionState.B("finished")) { RenderSelectionResult(); return; }
             if (selectionState.B("paused")) { RenderSelectionPause(); return; }
@@ -286,6 +375,7 @@ namespace TouchTypingStudio
             pauseButton.VerticalAlignment = VerticalAlignment.Top;
             AutomationProperties.SetAutomationId(pauseButton, "SelectionPause");
             DockPanel.SetDock(pauseButton, Dock.Right); top.Children.Add(pauseButton);
+            var demoButton = SelectionDemoButton(); DockPanel.SetDock(demoButton, Dock.Right); top.Children.Add(demoButton);
             var labels = Stack();
             var task = ReferenceLabel(selectionState.S("task"), 19, Brushes.White, true);
             task.TextWrapping = TextWrapping.Wrap;

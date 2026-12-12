@@ -1,0 +1,711 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace TouchTypingStudio;
+
+internal sealed partial class LabScene
+{
+    internal LabScene(VirtualTerminal fieldTerminal)
+    {
+        Terminal = fieldTerminal;
+        WindowsDesktop = Terminal.IsPowerShell;
+        if (WindowsDesktop) WorkspaceCount = 1;
+        Layout = "EN";
+        Clipboard = "pwd";
+        var window = Open("terminal");
+        window.Title = Terminal.FieldTitle;
+        EnsureEditorTerminal(window);
+    }
+
+    internal object FieldTerminalSnapshot(int historyOffset, object terminalWindow)
+    {
+        var snapshot = JsonSerializer.SerializeToNode(Snapshot(), Program.Json).AsObject();
+        snapshot["presentationApp"] = "terminal";
+        snapshot["historyOffset"] = historyOffset;
+        snapshot["terminalWindow"] = JsonSerializer.SerializeToNode(terminalWindow, Program.Json);
+        snapshot["terminal"]["prompt"] = Terminal.FieldPrompt;
+        return snapshot;
+    }
+
+    internal TerminalCommandResult SubmitFieldTerminal(TerminalCourse course = null)
+    {
+        var window = Active;
+        string command = TerminalInput;
+        var result = course?.Submit(command) ?? Terminal.ExecuteField(command);
+        if (!string.IsNullOrWhiteSpace(command))
+        {
+            commands.Add(command);
+            if (commands.Count > 160) commands.RemoveAt(0);
+        }
+        commandIndex = commands.Count;
+        historyDraft = "";
+        TerminalInput = "";
+        window.Cursor = 0;
+        window.Title = Terminal.FieldTitle;
+        window.Status = result.Success ? "Команда выполнена" : "Проверьте команду";
+        Version++;
+        return result;
+    }
+
+    internal void CancelFieldTerminal(bool interrupt)
+    {
+        if (interrupt) Terminal.FieldNote(Terminal.FieldPrompt + TerminalInput + "^C");
+        Apply("terminal-cancel");
+        commandIndex = commands.Count;
+        historyDraft = "";
+    }
+
+    internal void FieldEraseWord(bool left, bool kill)
+    {
+        var window = Active;
+        if (!window.Selected)
+        {
+            int edge = window.Cursor;
+            if (kill)
+            {
+                while (edge > 0 && char.IsWhiteSpace(TerminalInput[edge - 1])) edge--;
+                while (edge > 0 && !char.IsWhiteSpace(TerminalInput[edge - 1])) edge--;
+            }
+            else edge = WordBoundary(TerminalInput, edge, left);
+            window.Select(window.Cursor, edge);
+        }
+        if (!window.Selected) return;
+        if (kill) killedText = Slice(window, TerminalInput);
+        Insert(window, "");
+    }
+
+    internal bool FieldCanInsert(string text, int limit) =>
+        TerminalInput.Length - (Active.End - Active.Start) + text.Length <= limit;
+
+    internal void FieldPaste(string action, int limit)
+    {
+        if (FieldCanInsert(action == "terminal-yank" ? killedText : Clipboard, limit))
+            Apply(action);
+    }
+
+    internal void CompleteFieldTerminal(bool backwards, int limit)
+    {
+        var window = Active;
+        string line = TerminalInput;
+        int caret = window.Cursor;
+        bool windows = Terminal.IsPowerShell;
+        if (window.Completion is { } current && current.Applied == line &&
+            current.Caret == caret && current.Options.Length > 1)
+        {
+            if (windows)
+            {
+                int next = (current.Index + current.Options.Length + (backwards ? -1 : 1)) %
+                    current.Options.Length;
+                Complete(current, current.Options[next], next);
+            }
+            return;
+        }
+
+        var (start, end, command, verb, prefix) = ShellTokenAt(line, caret, windows);
+        string[] matches = Terminal.CompleteFieldWord(prefix, command, verb).ToArray();
+        var source = new ShellCompletion(line[..start], line[end..], matches, -1, line, caret);
+        if (matches.Length > 0 && (windows || matches.Length == 1))
+        {
+            int index = backwards ? matches.Length - 1 : 0;
+            Complete(source, matches[index], index);
+            return;
+        }
+        if (matches.Length > 1)
+        {
+            string common = matches[0];
+            foreach (string option in matches.Skip(1))
+            {
+                int equal = 0;
+                while (equal < common.Length && equal < option.Length && common[equal] == option[equal])
+                    equal++;
+                if (equal > 0 && char.IsHighSurrogate(common[equal - 1])) equal--;
+                common = common[..equal];
+            }
+            if (common.Length > prefix.Length) { Complete(source, common, -1); return; }
+        }
+        window.Completion = source;
+        window.Status = "";
+        Version++;
+
+        void Complete(ShellCompletion completion, string option, int index)
+        {
+            ApplyCompletion(window, completion, option, index);
+            if (TerminalInput.Length > limit)
+            {
+                TerminalInput = line;
+                window.Cursor = caret;
+                return;
+            }
+            if (windows && (option.EndsWith('\\') || option.EndsWith('/')) &&
+                TerminalInput[window.Cursor - 1] == '\'')
+            {
+                // Continue typing inside the quoted directory path.
+                window.Cursor--;
+                if (window.Completion is { } applied)
+                    window.Completion = applied with { Caret = window.Cursor };
+            }
+        }
+    }
+
+}
+
+internal sealed partial class VirtualTerminal
+{
+    internal const string FieldRoot = Home + "/station";
+    private const string FieldWindowsHome = @"C:\Users\Student";
+    private string[] fieldBrief = [];
+
+    internal static VirtualTerminal NewFieldWorkspace(bool windows)
+    {
+        var shell = new VirtualTerminal { IsPowerShell = windows };
+        shell.files.Clear();
+        shell.directories.RemoveWhere(path => path.StartsWith(Home + "/", StringComparison.Ordinal));
+        shell.directories.Add(FieldRoot);
+        shell.history.Clear();
+        shell.Cwd = FieldRoot;
+        return shell;
+    }
+
+    internal string FieldPrompt => IsPowerShell ? $"PS {FieldWindowsPath(Cwd)}> " : Prompt;
+    internal string FieldTitle => IsPowerShell ? "Windows PowerShell" : $"student@ubuntu: {Abbreviate(Cwd)}";
+    internal void FieldNote(params string[] lines)
+    {
+        history.AddRange(lines);
+        TrimFieldTranscript();
+    }
+
+    internal void TrimFieldTranscript()
+    {
+        const int limit = 160;
+        if (history.Count > limit) history.RemoveRange(0, history.Count - limit);
+    }
+    internal void FieldClear() => history.Clear();
+    internal void SetFieldBrief(string[] lines) => fieldBrief = lines;
+
+    private static readonly string[] FieldWindowsCommands =
+    [
+        "Add-Content", "Clear-Host", "Copy-Item", "Get-ChildItem", "Get-Content", "Get-Help",
+        "Get-History", "Get-Location", "Measure-Object", "mkdir", "Move-Item", "New-Item",
+        "Remove-Item", "Rename-Item", "Select-Object", "Select-String", "Set-Content", "Set-Location",
+        "Sort-Object", "Test-Path", "Write-Output"
+    ];
+
+    private static readonly Dictionary<string, string> FieldWindowsAliases =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["cat"] = "Get-Content", ["gc"] = "Get-Content", ["type"] = "Get-Content",
+            ["cd"] = "Set-Location", ["sl"] = "Set-Location", ["pwd"] = "Get-Location",
+            ["ls"] = "Get-ChildItem", ["dir"] = "Get-ChildItem", ["gci"] = "Get-ChildItem",
+            ["cp"] = "Copy-Item", ["copy"] = "Copy-Item", ["mv"] = "Move-Item",
+            ["move"] = "Move-Item", ["rm"] = "Remove-Item", ["del"] = "Remove-Item",
+            ["md"] = "mkdir", ["ren"] = "Rename-Item", ["rni"] = "Rename-Item",
+            ["echo"] = "Write-Output", ["clear"] = "Clear-Host", ["cls"] = "Clear-Host",
+            ["history"] = "Get-History", ["h"] = "Get-History", ["sls"] = "Select-String",
+            ["sort"] = "Sort-Object", ["select"] = "Select-Object"
+        };
+
+    internal static string FieldVerb(string word, bool windows) => windows
+        ? FieldWindowsAliases.GetValueOrDefault(word, word).ToLowerInvariant()
+        : word;
+
+    private static readonly Dictionary<string, string[]> FieldWindowsFlags =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Add-Content"] = ["-Path", "-LiteralPath", "-Value"],
+            ["Copy-Item"] = ["-Path", "-LiteralPath", "-Destination", "-Recurse", "-Force"],
+            ["Get-ChildItem"] = ["-Path", "-LiteralPath", "-Filter", "-Recurse", "-File", "-Directory", "-Name", "-Force"],
+            ["Get-Content"] = ["-Path", "-LiteralPath", "-Tail", "-TotalCount", "-Raw"],
+            ["Measure-Object"] = ["-Line", "-Word", "-Character"],
+            ["mkdir"] = ["-Path", "-Force"],
+            ["Move-Item"] = ["-Path", "-LiteralPath", "-Destination", "-Force"],
+            ["New-Item"] = ["-Path", "-Name", "-ItemType", "-Value", "-Force"],
+            ["Remove-Item"] = ["-Path", "-LiteralPath", "-Recurse", "-Force"],
+            ["Rename-Item"] = ["-Path", "-LiteralPath", "-NewName"],
+            ["Select-Object"] = ["-ExpandProperty", "-First", "-Last"],
+            ["Select-String"] = ["-Pattern", "-Path", "-LiteralPath", "-SimpleMatch", "-CaseSensitive", "-NotMatch"],
+            ["Set-Content"] = ["-Path", "-LiteralPath", "-Value"],
+            ["Set-Location"] = ["-Path", "-LiteralPath"],
+            ["Sort-Object"] = ["-Unique", "-Descending", "-CaseSensitive"],
+            ["Test-Path"] = ["-Path", "-LiteralPath"],
+            ["Write-Output"] = ["-InputObject"]
+        };
+
+    private const string FieldSwitches =
+        "|-recurse|-force|-file|-directory|-raw|-line|-word|-character|" +
+        "-simplematch|-casesensitive|-notmatch|-unique|-descending|";
+
+    private sealed class FieldArguments
+    {
+        private readonly Queue<string> positional = new();
+        private readonly Dictionary<string, string> named = new(StringComparer.OrdinalIgnoreCase);
+        private readonly string command;
+
+        internal FieldArguments(string command, List<PsWord> words)
+        {
+            this.command = command;
+            string[] flags = FieldWindowsFlags.GetValueOrDefault(command) ?? [];
+            for (int i = 1; i < words.Count; i++)
+            {
+                var word = words[i];
+                if (word.Quoted || !word.Value.StartsWith('-'))
+                {
+                    positional.Enqueue(word.Value);
+                    continue;
+                }
+                if (!flags.Contains(word.Value, StringComparer.OrdinalIgnoreCase))
+                    throw Error(command, "неподдерживаемый параметр " + word.Value);
+                string name = word.Value.ToLowerInvariant();
+                bool isSwitch = (name == "-name" && command.Equals("Get-ChildItem",
+                    StringComparison.OrdinalIgnoreCase)) || FieldSwitches.Contains("|" + name + "|",
+                    StringComparison.Ordinal);
+                string value = "";
+                if (!isSwitch)
+                {
+                    if (++i == words.Count || !words[i].Quoted && words[i].Value.StartsWith('-'))
+                        throw Error(command, "после " + name + " нужно значение");
+                    value = words[i].Value;
+                }
+                if (!named.TryAdd(name, value)) throw Error(command, "параметр повторён " + name);
+            }
+        }
+
+        internal bool Has(string name) => named.ContainsKey(name);
+        internal string Named(string name) => named.GetValueOrDefault(name);
+        internal string Value(string name, string fallback = null) =>
+            Named(name) ?? (positional.TryDequeue(out string value) ? value : fallback);
+
+        internal string Required(string name) => Value(name) ??
+            throw Error(command, "укажите " + name);
+
+        internal string Path(string fallback = null)
+        {
+            if (Has("-Path") && Has("-LiteralPath"))
+                throw Error(command, "укажите один путь");
+            return Named("-LiteralPath") ?? Value("-Path", fallback);
+        }
+
+        internal int? Count(string name)
+        {
+            string value = Named(name);
+            if (value == null) return null;
+            if (int.TryParse(value, out int result) && result >= 0) return result;
+            throw Error(command, "после " + name + " нужно неотрицательное число");
+        }
+
+        internal IEnumerable<string> Rest()
+        {
+            while (positional.TryDequeue(out string value)) yield return value;
+        }
+
+        internal void Check()
+        {
+            if (positional.Count != 0) throw Error(command, "лишние позиционные аргументы");
+        }
+    }
+
+    private sealed record FieldLine(string Text, string Path = null, int Number = 0)
+    {
+        internal string Display => Path == null ? Text : $"{Path}:{Number}:{Text}";
+    }
+
+    internal TerminalCommandResult ExecuteField(string command)
+    {
+        bool windows = IsPowerShell;
+        var comparison = windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string line = command.Trim();
+        if (line.Equals("briefing", comparison) || line.Equals("help", comparison) ||
+            windows && line.Equals("Get-Help", comparison))
+        {
+            string[] output = line.Equals("briefing", comparison) ? fieldBrief :
+                windows
+                    ? ["Файлы: dir, cd, type, copy, move, ren. Папки: mkdir.",
+                       "Запись: New-Item, Set-Content, Add-Content, Remove-Item, >, >>.",
+                       "Поиск: Select-String, Sort-Object. Конвейер соединяется через |.",
+                       "briefing — перечитать задание, Get-History — история команд."]
+                    : ["Файлы: ls, cd, cat, cp, mv, mkdir, rm, find.",
+                       "Строки: grep, head, tail, sort, uniq, wc. Конвейер соединяется через |.",
+                       "Запись: echo, > заменяет файл, >> дописывает к нему.",
+                       "briefing — перечитать задание, history — история команд."];
+            FieldRemember(command);
+            return FieldResult(true, output);
+        }
+
+        if (!windows) return Execute(command);
+        FieldRemember(command);
+        if (line.Length == 0) return FieldResult(true, []);
+        try { return FieldResult(true, RunFieldWindows(line)); }
+        catch (ArgumentException error) { return FieldResult(false, [error.Message]); }
+        catch (RegexMatchTimeoutException)
+        {
+            return FieldResult(false, ["Select-String: слишком сложное выражение"]);
+        }
+    }
+
+    private TerminalCommandResult FieldResult(bool success, string[] output)
+    {
+        LastSuccess = success;
+        LastOutput = output;
+        FieldNote(output);
+        return new(success, output);
+    }
+
+    private void FieldRemember(string command)
+    {
+        LastCommand = command;
+        FieldNote(FieldPrompt + command);
+        if (string.IsNullOrWhiteSpace(command)) return;
+        commandHistory.Add(command);
+        if (commandHistory.Count > 160) commandHistory.RemoveAt(0);
+    }
+
+    private static string FieldWindowsPath(string path) => path == Home ? FieldWindowsHome :
+        FieldWindowsHome + path[Home.Length..].Replace('/', '\\');
+
+    private string FieldPath(string input, bool validateNames = false)
+    {
+        if (string.IsNullOrEmpty(input)) throw Error("path", "укажите путь");
+        string path = input.Replace('\\', '/');
+        string windowsHome = FieldWindowsHome.Replace('\\', '/');
+        if (path.Equals(windowsHome, StringComparison.OrdinalIgnoreCase)) path = Home;
+        else if (path.StartsWith(windowsHome + "/", StringComparison.OrdinalIgnoreCase))
+            path = Home + path[windowsHome.Length..];
+        else if (path.Contains(':') || path.StartsWith('/'))
+            throw Error("path", "учебные файлы находятся в " + FieldWindowsHome);
+        if (validateNames)
+        {
+            foreach (string part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+                if (part is not ("." or "..")) CheckFieldWindowsName(part);
+        }
+        path = Resolve(path);
+        if (!Within(path, Home)) throw Error("path", "путь выходит из пользовательской папки");
+        string current = Home;
+        foreach (string component in path[Home.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries))
+            current = FindFieldChild(current, component) ?? Combine(current, component);
+        return current;
+    }
+
+    private string FindFieldChild(string directory, string name) => Children(directory)
+        .FirstOrDefault(candidate => Name(candidate).Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private static void CheckFieldWindowsName(string name)
+    {
+        if (string.IsNullOrEmpty(name) || name.EndsWith(' ') || name.EndsWith('.') ||
+            name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c)))
+            throw Error("path", "недопустимое имя: " + name);
+        string stem = name.Split('.', 2)[0].TrimEnd(' ').ToUpperInvariant();
+        if (stem is "CON" or "PRN" or "AUX" or "NUL" || stem.Length == 4 &&
+            (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) &&
+            "123456789¹²³".Contains(stem[3]))
+            throw Error("path", "зарезервированное имя: " + name);
+    }
+
+    private void MakeFieldDirectory(string verb, string destination, bool force)
+    {
+        if (files.ContainsKey(destination) || !force && directories.Contains(destination))
+            throw Error(verb, "элемент уже существует");
+        for (string parent = Parent(destination); Within(parent, Home); parent = Parent(parent))
+            if (files.ContainsKey(parent)) throw Error(verb, "родительский путь является файлом");
+        MakeDirectories(["-p", destination]);
+    }
+
+    private void RenameFieldItem(string verb, string source, string name)
+    {
+        CheckFieldWindowsName(name);
+        if (!Exists(source)) throw Error(verb, "путь не найден");
+        string parent = Parent(source);
+        string existing = FindFieldChild(parent, name);
+        string destination = Resolve(Combine(parent, name));
+        if (existing != null && (existing != source || destination == source))
+            throw Error(verb, "элемент с таким именем уже существует");
+        CopyMove([source, destination], true);
+    }
+
+    private IEnumerable<string> FieldPaths(string input, bool literal = false)
+    {
+        string path = FieldPath(input);
+        if (literal || !Name(path).Contains('*') && !Name(path).Contains('?')) return [path];
+        string pattern = Name(path).ToUpperInvariant();
+        return Children(Parent(path)).Where(p => Wildcard(Name(p).ToUpperInvariant(), pattern))
+            .Order(StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal IEnumerable<string> CompleteFieldWord(string prefix, bool command, string verb) =>
+        IsPowerShell ? CompleteFieldWindows(prefix, command, verb)
+            : CompleteWord(prefix, command, verb).Concat(
+                command && "briefing".StartsWith(prefix, StringComparison.Ordinal) ? ["briefing"] : []);
+
+    private IEnumerable<string> CompleteFieldWindows(string prefix, bool command, string verb)
+    {
+        var comparison = StringComparison.OrdinalIgnoreCase;
+        if (command)
+            return FieldWindowsCommands.Concat(["briefing"])
+                .Where(name => name.StartsWith(prefix, comparison));
+        verb = FieldVerb(verb, true);
+        if (prefix.StartsWith('-'))
+            return (FieldWindowsFlags.GetValueOrDefault(verb) ?? [])
+                .Where(name => name.StartsWith(prefix, comparison));
+        int slash = Math.Max(prefix.LastIndexOf('/'), prefix.LastIndexOf('\\'));
+        string folder = prefix[..(slash + 1)];
+        string directory;
+        try { directory = FieldPath(folder.Length == 0 ? "." : folder); }
+        catch (ArgumentException) { return []; }
+        string separator = folder.EndsWith('/') ? "/" : "\\";
+        return Children(directory).Order(StringComparer.OrdinalIgnoreCase)
+            .Where(item => !verb.Equals("Set-Location", comparison) || directories.Contains(item))
+            .Select(Name).Where(name => name.StartsWith(prefix[(slash + 1)..], comparison))
+            .Select(name => folder + name + (directories.Contains(Combine(directory, name)) ? separator : ""));
+    }
+
+    private string[] RunFieldWindows(string line)
+    {
+        var commands = new List<string>();
+        int start = 0;
+        char quote = '\0';
+        string redirect = null;
+        bool append = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (quote != '\0')
+            {
+                if (c != quote) continue;
+                if (i + 1 < line.Length && line[i + 1] == quote) i++;
+                else quote = '\0';
+                continue;
+            }
+            if (c is '\'' or '"') { quote = c; continue; }
+            if (c is not ('|' or '>')) continue;
+            commands.Add(line[start..i]);
+            if (c == '>')
+            {
+                append = i + 1 < line.Length && line[i + 1] == '>';
+                var target = PowerShellWords(line[(i + (append ? 2 : 1))..]);
+                if (target.Count != 1) throw Error("PowerShell", "после > укажите один файл");
+                redirect = FieldPath(target[0].Value);
+                start = line.Length;
+                break;
+            }
+            start = i + 1;
+        }
+        if (redirect == null) commands.Add(line[start..]);
+        if (commands.Count > 16) throw Error("PowerShell", "слишком длинный конвейер");
+        var input = Array.Empty<FieldLine>();
+        foreach (string stage in commands)
+        {
+            var words = PowerShellWords(stage);
+            if (words.Count == 0 || words[0].Quoted) throw Error("PowerShell", "ожидалось имя команды");
+            input = RunFieldWindowsStage(words, input);
+        }
+        if (redirect == null) return input.Select(item => item.Display).ToArray();
+        FieldWrite(redirect, input.Select(item => item.Display), append);
+        return [];
+    }
+
+    private void FieldWrite(string path, IEnumerable<string> lines, bool append) =>
+        Write(path, (append ? files.GetValueOrDefault(path, "") : "") + JoinLines(lines));
+
+    private FieldLine[] RunFieldWindowsStage(List<PsWord> words, FieldLine[] input)
+    {
+        string verb = FieldVerb(words[0].Value, true);
+        var args = new FieldArguments(verb, words);
+        string source, destination;
+        string[] output;
+        switch (verb)
+        {
+            case "get-location":
+                output = [FieldWindowsPath(Cwd)];
+                break;
+            case "set-location":
+                string next = FieldPath(args.Path("~"));
+                if (!directories.Contains(next)) throw Error(verb, "каталог не найден");
+                args.Check();
+                Cwd = next;
+                Version++;
+                return [];
+            case "get-childitem":
+                output = FieldWindowsChildren(args);
+                break;
+            case "get-content":
+                source = args.Path() ?? throw Error(verb, "укажите путь");
+                string[] filesToRead = FieldPaths(source, args.Has("-LiteralPath")).ToArray();
+                if (filesToRead.Length == 0) throw Error(verb, "файл не найден");
+                int? tail = args.Count("-Tail"), first = args.Count("-TotalCount");
+                if (tail.HasValue && first.HasValue) throw Error(verb, "выберите -Tail или -TotalCount");
+                output = filesToRead.SelectMany(path => args.Has("-Raw") ? [File(path).TrimEnd('\n')]
+                    : tail is int t ? Lines(File(path)).TakeLast(t)
+                    : first is int f ? Lines(File(path)).Take(f) : Lines(File(path))).ToArray();
+                break;
+            case "copy-item":
+            case "move-item":
+                source = FieldPath(args.Path() ?? throw Error(verb, "укажите источник"));
+                destination = FieldPath(args.Required("-Destination"));
+                args.Check();
+                CopyMove(args.Has("-Recurse") ? ["-r", source, destination] : [source, destination],
+                    verb == "move-item");
+                return [];
+            case "rename-item":
+                source = FieldPath(args.Path() ?? throw Error(verb, "укажите путь"), validateNames: true);
+                string newName = args.Required("-NewName");
+                args.Check();
+                RenameFieldItem(verb, source, newName);
+                return [];
+            case "remove-item":
+                source = args.Path() ?? throw Error(verb, "укажите путь");
+                var operands = FieldPaths(source, args.Has("-LiteralPath")).ToList();
+                args.Check();
+                if (operands.Count == 0) throw Error(verb, "путь не найден");
+                if (args.Has("-Recurse")) operands.Insert(0, "-r");
+                Remove(operands.ToArray());
+                return [];
+            case "mkdir":
+            case "new-item":
+                string path = args.Path(verb == "mkdir" ? null : ".") ??
+                    throw Error(verb, "укажите путь");
+                string name = args.Named("-Name");
+                string type = verb == "mkdir" ? "Directory" : args.Named("-ItemType") ?? "File";
+                args.Check();
+                bool directory = type.Equals("Directory", StringComparison.OrdinalIgnoreCase);
+                destination = FieldPath(name == null ? path : path.TrimEnd('/', '\\') + "\\" + name,
+                    validateNames: directory);
+                if (directory)
+                {
+                    MakeFieldDirectory(verb, destination, args.Has("-Force"));
+                }
+                else if (type.Equals("File", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!args.Has("-Force") && Exists(destination))
+                        throw Error(verb, "элемент уже существует");
+                    Write(destination, args.Named("-Value") ?? "");
+                }
+                else throw Error(verb, "доступны -ItemType Directory и File");
+                output = [FieldWindowsPath(destination)];
+                break;
+            case "set-content":
+            case "add-content":
+                destination = FieldPath(args.Path() ?? throw Error(verb, "укажите файл"));
+                string value = args.Value("-Value");
+                args.Check();
+                if (value == null && input.Length == 0)
+                    throw Error(verb, "укажите -Value или передайте строки по конвейеру");
+                FieldWrite(destination, value == null ? input.Select(item => item.Display) : [value],
+                    verb == "add-content");
+                return [];
+            case "test-path":
+                output = [Exists(FieldPath(args.Path() ?? throw Error(verb, "укажите путь")))
+                    ? "True" : "False"];
+                break;
+            case "select-string":
+                return FieldSelectString(verb, args, input);
+            case "select-object":
+                return FieldSelectObject(verb, args, input);
+            case "sort-object":
+                var comparer = args.Has("-CaseSensitive") ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+                IEnumerable<FieldLine> sorted = args.Has("-Descending")
+                    ? input.OrderByDescending(item => item.Text, comparer)
+                    : input.OrderBy(item => item.Text, comparer);
+                if (args.Has("-Unique")) sorted = sorted.DistinctBy(item => item.Text, comparer);
+                args.Check();
+                return sorted.ToArray();
+            case "measure-object":
+                var lines = input.SelectMany(item => item.Text.Split('\n')).ToArray();
+                var measured = new List<string>();
+                if (args.Has("-Line")) measured.Add($"Lines      : {lines.Length}");
+                if (args.Has("-Word"))
+                    measured.Add($"Words      : {lines.Sum(item => item.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length)}");
+                if (args.Has("-Character"))
+                    measured.Add($"Characters : {lines.Sum(item => item.Length)}");
+                output = measured.Count > 0 ? measured.ToArray() : [$"Count : {input.Length}"];
+                break;
+            case "write-output":
+                value = args.Value("-InputObject");
+                output = (value == null ? input.Select(item => item.Text)
+                    : new[] { value }.Concat(args.Rest())).ToArray();
+                break;
+            case "get-history":
+                output = commandHistory.Select((command, index) => $"{index + 1}  {command}").ToArray();
+                break;
+            case "clear-host":
+                args.Check();
+                FieldClear();
+                return [];
+            default:
+                throw Error(verb, "команда не поддерживается в учебной PowerShell. Введите help.");
+        }
+        args.Check();
+        return output.Select(item => new FieldLine(item)).ToArray();
+    }
+
+    private string[] FieldWindowsChildren(FieldArguments args)
+    {
+        string[] roots = FieldPaths(args.Path("."), args.Has("-LiteralPath")).ToArray();
+        string pattern = args.Named("-Filter")?.ToUpperInvariant();
+        var output = new List<string>();
+        foreach (string root in roots)
+        {
+            if (!Exists(root)) throw Error("Get-ChildItem", "путь не найден");
+            var entries = !directories.Contains(root) ? [root] : args.Has("-Recurse")
+                ? files.Keys.Concat(directories).Where(item => item != root && Within(item, root))
+                : Children(root);
+            string Display(string item)
+            {
+                if (!args.Has("-Recurse"))
+                    return Name(item) + (directories.Contains(item) && !args.Has("-Name") ? "\\" : "");
+                if (!args.Has("-Name")) return FieldWindowsPath(item);
+                return item == root ? Name(item) : item[(root.Length + 1)..].Replace('/', '\\');
+            }
+            output.AddRange(entries.Where(item => args.Has("-Force") || !Name(item).StartsWith('.'))
+                .Where(item => pattern == null || Wildcard(Name(item).ToUpperInvariant(), pattern))
+                .Where(item => !args.Has("-File") || files.ContainsKey(item))
+                .Where(item => !args.Has("-Directory") || directories.Contains(item))
+                .Order(StringComparer.OrdinalIgnoreCase).Select(Display));
+        }
+        return output.ToArray();
+    }
+
+    private FieldLine[] FieldSelectString(string verb, FieldArguments args, FieldLine[] input)
+    {
+        string pattern = args.Required("-Pattern");
+        string source = args.Path();
+        args.Check();
+        bool exact = args.Has("-SimpleMatch");
+        bool caseSensitive = args.Has("-CaseSensitive");
+        var comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        Regex matcher = null;
+        if (!exact)
+        {
+            try
+            {
+                matcher = new Regex(pattern, RegexOptions.CultureInvariant |
+                    (caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase),
+                    TimeSpan.FromMilliseconds(50));
+            }
+            catch (ArgumentException) { throw Error(verb, "неверное регулярное выражение"); }
+        }
+        IEnumerable<FieldLine> numbered = source == null
+            ? input.Select((item, index) => new FieldLine(item.Text, null, index + 1))
+            : FieldPaths(source, args.Has("-LiteralPath")).SelectMany(path =>
+                Lines(File(path)).Select((text, index) => new FieldLine(text, Name(path), index + 1)));
+        return numbered.Where(item => (exact ? item.Text.Contains(pattern, comparison)
+            : matcher.IsMatch(item.Text)) != args.Has("-NotMatch")).ToArray();
+    }
+
+    private static FieldLine[] FieldSelectObject(string verb, FieldArguments args, FieldLine[] input)
+    {
+        IEnumerable<FieldLine> selected = input;
+        if (args.Count("-First") is int first) selected = selected.Take(first);
+        if (args.Count("-Last") is int last) selected = selected.TakeLast(last);
+        string property = args.Named("-ExpandProperty");
+        args.Check();
+        if (property == null) return selected.ToArray();
+        return selected.Select(item => property.ToLowerInvariant() switch
+        {
+            "line" => new FieldLine(item.Text),
+            "linenumber" => new FieldLine(item.Number.ToString()),
+            "path" => new FieldLine(item.Path ?? ""),
+            _ => throw Error(verb, "доступны свойства Line, LineNumber и Path")
+        }).ToArray();
+    }
+}

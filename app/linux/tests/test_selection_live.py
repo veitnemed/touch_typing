@@ -93,12 +93,14 @@ class SelectionTests(EditorCase):
             with self.assertRaisesRegex(EngineError, "закрыта"):
                 engine.call("lab-start", app="chrome", mission="chrome-reader", routeKind="mission")
 
-    def test_only_code_module_is_open_on_both_desktops_even_with_legacy_history(self):
+    def test_public_missions_open_on_both_desktops_without_unsealing_legacy_history(self):
         engine = self.open(False)
         for desktop in ("ubuntu", "windows"):
             catalog = engine.call("lab-catalog", desktopProfile=desktop)
             self.assertFalse(catalog["legacyTraining"])
-            self.assertEqual(["code"], [e["id"] for e in catalog["classes"] if e["available"]])
+            self.assertEqual([desktop, "chrome", "code", "terminal", "workday", "circle"],
+                             [e["id"] for e in catalog["classes"] if e["available"]])
+            self.assertTrue(all(len(e["assignments"]) == 10 for e in catalog["classes"]))
             self.assertTrue(catalog["selection"]["available"])
             for key in ("recordedMissions", "exams", "missions"):
                 self.assertFalse(any(m["available"] for m in catalog[key]))

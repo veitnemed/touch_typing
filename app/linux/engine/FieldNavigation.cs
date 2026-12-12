@@ -1,0 +1,384 @@
+using System;
+using System.Linq;
+
+namespace TouchTypingStudio;
+
+internal sealed partial class FieldBoard
+{
+    private QuickInput input = new(96);
+    private string field = "";
+    private FieldOp confirmation;
+    private bool cancelSelected;
+    private int quickIndex;
+
+    private FieldPage[] ProjectFiles => plan.Pages.Where(p => p.Kind == "code").ToArray();
+
+    private FieldPage[] QuickMatches()
+    {
+        if (Page.Kind != "code") return [];
+        return ProjectFiles.Where(p => p.Title.Contains(input.Text, StringComparison.OrdinalIgnoreCase) ||
+            p.Title.Contains(ExpressFind.OtherLayout(input.Text), StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
+    private void SelectQuick(FieldPage next)
+    {
+        EndInput();
+        OpenDocument(next);
+        Notice("");
+    }
+
+    private void EndInput()
+    {
+        fileMenu = "";
+        field = "";
+        input = new(96);
+    }
+
+    private void BeginInput(string kind, string initial = "")
+    {
+        field = kind;
+        quickIndex = 0;
+        input = new(96);
+        foreach (char c in initial) input.Edit(new("", false, false, false, c.ToString()));
+        if (initial.Length > 0) input.Edit(new("A", true, false, false));
+        Notice("");
+        if (kind == "find" && Page.Files)
+        {
+            // Esc keeps the last query. A later selection in the unfiltered
+            // folder must never leak into a new search or its context menu.
+            Page.Query = input.Text;
+            if (Page.Query.Length > 0) Find(0);
+            else if (Visit(Page).Location == null) Page.Seek(Page.Cursor);
+        }
+    }
+
+    private void Confirm(FieldOp op, string message)
+    {
+        BeginInput("confirm", message);
+        confirmation = op;
+        cancelSelected = false;
+        Notice("");
+    }
+
+    private object Confirmation(FieldPage p)
+    {
+        if (p != Page || field != "confirm" || p.Current == null) return null;
+        bool file = confirmation == FieldOp.Discard;
+        return new
+        {
+            kind = file ? "delete" : "bookmark",
+            name = file ? p.Current[0] : p.Current[1] + " · " + p.Source.Title,
+            detail = file ? string.Join(" · ", p.Current.Skip(1)) : p.Address,
+            cancel = cancelSelected
+        };
+    }
+
+    private bool ChooseConfirmation(bool cancel)
+    {
+        if (field != "confirm") return false;
+        EndInput();
+        if (cancel) Notice("");
+        else CompleteConfirmation();
+        return true;
+    }
+
+    private int[] Hits(string text)
+    {
+        if (text.Length == 0) return [];
+        var folders = Page.Files && Visit(Page).Location is { } location ? DirectoryRows(location) : null;
+        int[] Matches(string q) => Enumerable.Range(0, folders?.Length ?? Page.Rows.Count).Where(i =>
+            Page.Files ? (folders == null ? Page.Rows[i][0] : folders[i].Title)
+                .Contains(q, StringComparison.OrdinalIgnoreCase)
+                : Page.Rows[i].Any(v => v.Contains(q, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var rows = Matches(text);
+        return rows.Length > 0 ? rows : Matches(ExpressFind.OtherLayout(text));
+    }
+
+    private void Find(int delta)
+    {
+        if (Page.Query.Length == 0) { BeginInput("find"); return; }
+        var rows = Hits(Page.Query);
+        if (rows.Length == 0) { Notice("Совпадений нет"); return; }
+        bool insideDirectory = Page.Files && Visit(Page).Location != null;
+        int i = Array.IndexOf(rows, insideDirectory ? Visit(Page).Index : Page.Cursor);
+        int next = delta == 0 || i < 0 ? 0 : (i + delta + rows.Length) % rows.Length;
+        Page.Detail = false;
+        if (insideDirectory) Visit(Page).Index = rows[next];
+        else Page.Seek(rows[next]);
+        Notice($"Совпадение {next + 1} из {rows.Length}");
+    }
+
+    private void Edit(EditorKey key)
+    {
+        if (field == "confirm")
+        {
+            if (key.Key == "Tab" && !key.Ctrl && !key.Alt || key.Bare && key.Key is "Left" or "Right")
+                cancelSelected = !cancelSelected;
+            else if (key.Bare && (key.Enter || key.Key == "Space")) ChooseConfirmation(cancelSelected);
+            return;
+        }
+        // File names, project paths and URLs created by the exercise are
+        // ASCII. Search still accepts the actual text in either layout.
+        if ((field is "quick" or "folder" or "rename" || field == "address" && !Page.Files) &&
+            key.Printable is > (char)127 &&
+            (key with { Character = null }).Printable is char physical)
+            key = key with { Character = physical.ToString() };
+        if (field == "quick" && key.Bare && (key.Enter || key.Key is "Up" or "Down"))
+        {
+            var tabs = QuickMatches();
+            if (tabs.Length == 0) { Notice("Файл не найден"); return; }
+            quickIndex = Math.Clamp(quickIndex, 0, tabs.Length - 1);
+            if (key.Enter) SelectQuick(tabs[quickIndex]);
+            else quickIndex = (quickIndex + (key.Key == "Up" ? -1 : 1) + tabs.Length) % tabs.Length;
+            return;
+        }
+        if (field == "find" && key.Enter && !key.Ctrl && !key.Alt)
+        {
+            if (Page.Files && Visit(Page).Location != null && !key.Shift && Hits(input.Text) is [var match])
+            {
+                Visit(Page).Index = match;
+                EndInput();
+                DirectoryKey(Press("Enter"));
+            }
+            else Find(key.Shift ? -1 : 1);
+            return;
+        }
+        if (key.Enter && key.Bare)
+        {
+            string value = input.Text.Trim();
+            if (value.Length == 0) { Notice("Пустое поле. Введите значение или нажмите Esc"); return; }
+            switch (field)
+            {
+                case "line":
+                    if (int.TryParse(value, out int line) && line >= 1 && line <= Page.Rows.Count)
+                    {
+                        Page.Seek(line - 1);
+                        EndInput();
+                        Notice("Строка " + line);
+                    }
+                    else Notice($"Номер строки от 1 до {Page.Rows.Count}");
+                    return;
+                case "address":
+                    Location(value);
+                    return;
+                case "folder": case "rename":
+                    ApplyName(value);
+                    return;
+            }
+        }
+        string before = input.Text;
+        if (key.Control && key.Key == "V" && clip != null)
+        {
+            foreach (char c in clip.Text.Take(96))
+                if (!char.IsControl(c)) input.Edit(key with { Key = "", Ctrl = false, Character = c.ToString() });
+        }
+        else input.Edit(key);
+        if (before == input.Text) return;
+        Notice("");
+        if (field == "find")
+        {
+            Page.Query = input.Text;
+            if (Page.Query.Length > 0) Find(0);
+        }
+        else if (field == "quick")
+        {
+            quickIndex = 0;
+            Notice(QuickMatches().FirstOrDefault()?.Title ?? "Нет такого файла");
+        }
+    }
+
+    private bool MatchesAddress(string value, FieldGoal goal)
+    {
+        bool IsAddress(string address)
+        {
+            string Normalize(string s)
+            {
+                if (goal.Page.Browser && s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s[8..];
+                if (goal.Page.Files && Page.Files) return TypedPath(s);
+                return s.TrimEnd('/');
+            }
+            return string.Equals(Normalize(address), Normalize(goal.Value), goal.Page.Kind == "ubuntu"
+                ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+        }
+        return IsAddress(value) || IsAddress(ExpressFind.OtherLayout(value));
+    }
+
+    private void Location(string value)
+    {
+        var g = Goal;
+        if (field == "address" && g.Action == FieldOp.Address && MatchesAddress(value, g))
+        {
+            if (!temporary.ContainsKey(Page) || g.Page.Files != Page.Files ||
+                Page.Files && !ForAddress(Page))
+            {
+                Notice(Page.Files && windows ? "Сначала откройте новое окно: Ctrl+N" :
+                    "Сначала откройте новую вкладку: Ctrl+T");
+                return;
+            }
+            EndInput();
+            ResolveAddress(g.Page);
+            Accept();
+            return;
+        }
+        if (Page.Files)
+        {
+            if (Travel(TypedPath(value)) || Travel(TypedPath(ExpressFind.OtherLayout(value)))) return;
+            Notice("Адреса нет в учебном пространстве");
+            return;
+        }
+        if (IsSite && (FollowAddress(value) || FollowAddress(ExpressFind.OtherLayout(value)))) return;
+        Notice("Адреса нет в учебном пространстве");
+    }
+
+    private bool BrowserKey(EditorKey k)
+    {
+        if (!IsSite) return false;
+        if (k.Ctrl && k.Shift && !k.Alt && k.Key == "T")
+        {
+            if (!RestoreBrowserTab()) Notice("Нет закрытых страниц для восстановления");
+            return true;
+        }
+        if (k.Control && k.Key == "D")
+        {
+            if (Page.Detail) Confirm(FieldOp.Bookmark, "Добавить в закладки · " + Page.Current[0]);
+            else Notice("Чтобы сохранить запись, сначала откройте её клавишей Enter");
+            return true;
+        }
+        if (k.Bare && k.Enter && !At(Desk) && Page.Current != null)
+        {
+            NavigateSite(Page.Source, Page.Cursor, true);
+            Notice("Страница открыта  ·  Alt+← — к списку");
+            return true;
+        }
+        return false;
+    }
+
+    private bool FilesKey(EditorKey k)
+    {
+        if (!Page.Files) return false;
+        var g = Goal;
+        if (k.Control && (k.Key == "N" || !windows && k.Key == "T"))
+        {
+            NewFolderView(k.Key == "N");
+            return true;
+        }
+        if (k.Bare && k.Enter && At(Desk) && g.Action == FieldOp.OpenFolder)
+        {
+            if (Page.Selected is [var i] && Page.Rows[i][0] == g.Value) return EnterDeliveryFolder();
+            Notice("Выберите папку «" + g.Value + "»");
+            return true;
+        }
+        if (k.Ctrl && k.Shift && !k.Alt && k.Key == "N")
+        {
+            if (At(Desk) && g.Action == FieldOp.Folder) BeginInput("folder");
+            else Notice("Сейчас новая папка не нужна");
+            return true;
+        }
+        if (k.Bare && k.Key is "Delete" or "F2")
+        {
+            // Ctrl+arrow moves the focus rectangle while leaving the original
+            // selection intact. Rename and Delete act on the selected item.
+            int[] selected = Page.Selected;
+            if (selected.Length != 1)
+            {
+                Notice("Выберите один файл");
+                return true;
+            }
+            if (Page.Cursor != selected[0]) Page.Seek(selected[0]);
+        }
+        if (k.Bare && k.Key == "F2")
+        {
+            if (g.Action != FieldOp.Rename || !At(g.Page) || Page.Current == null)
+                Notice("Выберите нужный файл перед переименованием");
+            else
+            {
+                string name = Page.Current[0];
+                int dot = name.LastIndexOf('.');
+                BeginInput("rename", name);
+                if (dot > 0) input.Select(0, dot);
+            }
+            return true;
+        }
+        if (k.Bare && k.Key == "Delete")
+        {
+            if (g.Action == FieldOp.Discard && Page.Current != null)
+                Confirm(FieldOp.Discard, "В корзину · " + Page.Current[0]);
+            else Notice("Здесь ничего удалять не нужно");
+            return true;
+        }
+        if (k.Control && k.Key == "Z")
+        {
+            if (g.Action == FieldOp.Undo && discarded.HasValue && At(discarded.Value.Page))
+            {
+                var old = discarded.Value;
+                ChangeFolder(Page.Source, () => Page.Rows.Insert(old.Position, old.Row));
+                Page.Seek(old.Position);
+                discarded = null;
+                revision++;
+                Accept();
+            }
+            else Notice("В этой папке сейчас нечего отменять");
+            return true;
+        }
+        return false;
+    }
+
+    private void CompleteConfirmation()
+    {
+        var g = Goal;
+        if (confirmation != g.Action || !AtTarget())
+        {
+            Reject(g.Problem.Length > 0 ? g.Problem : "Проверьте выбранную запись");
+            return;
+        }
+        if (confirmation == FieldOp.Discard)
+        {
+            discarded = (Page.Source, Page.Cursor, Page.Current);
+            ChangeFolder(Page.Source, () => Page.Rows.RemoveAt(Page.Cursor));
+            Page.Seek(Page.Cursor);
+            revision++;
+        }
+        Accept();
+    }
+
+    private void ApplyName(string value)
+    {
+        var g = Goal;
+        if (g.Action == FieldOp.Rename && !AtTarget())
+        {
+            Reject("Выберите файл " + g.Key);
+            EndInput();
+            return;
+        }
+        if (field == "rename")
+        {
+            int dot = Page.Current[0].LastIndexOf('.');
+            if (dot > 0 && !value.Contains('.')) value += Page.Current[0][dot..];
+        }
+        if (value != g.Value && ExpressFind.OtherLayout(value) != g.Value)
+        {
+            Reject("Нужно имя «" + g.Value + "»");
+            input.Edit(new("A", true, false, false));
+            return;
+        }
+        if (field == "folder")
+        {
+            Desk.StoredRows.Add([g.Value, "Сейчас", "Папка"]);
+            Page.Seek(Page.Rows.Count - 1);
+        }
+        else
+        {
+            string path = FolderPath(Page) + "/";
+            if (starred.Remove(path + Page.Current[0])) starred.Add(path + g.Value);
+            Page.Current[0] = g.Value;
+        }
+        revision++;
+        EndInput();
+        Accept();
+    }
+
+    private bool AtTarget() => At(Goal.Page) && Goal.Index >= 0 &&
+        Page.Count == Goal.Count && (Goal.Batch != null
+            ? Goal.Batch.All(row => Page.Selected.Contains(Page.Rows.IndexOf(row)))
+            : (Page.Marked != null ? Page.Marked.Contains(Goal.Row) : Page.First == Goal.Index));
+}

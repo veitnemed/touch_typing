@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-internal sealed record EditorLesson(string Id, string Title, string Description, string Shortcuts)
+internal sealed record EditorLesson(string Id, string Title, string Description, string Shortcuts, int Steps = EditorProject.Total)
 {
     internal const string Assembly = "selection-tabs";
     internal const string Cells = "run-cells";
@@ -15,12 +15,12 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     private static readonly EditorLesson[] All =
     [
-        new(Assembly, "Сборка скриптов", "Переносите строки и фрагменты между двумя файлами.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V"),
-        new(Cells, "Вкладки и ячейки", "Запустите нужные ячейки и постройте график.", "Alt+1…4 · Ctrl+Enter"),
-        new(Definitions, "К определению и обратно", "Найдите источник каждого значения и вернитесь к вызову.", "F12 · Ctrl+Alt+−"),
-        new(Comments, "Комментарии", "Отключите черновик и включите чистовую версию.", "Ctrl+L · Ctrl+/"),
-        new(Diagnostics, "Поиск ошибок", "Перейдите к ошибкам и восстановите пропущенные запятые.", "F8 · запятая"),
-        new(Search, "Быстрое открытие", "Соберите пару файлов по коротким фрагментам имён.", "Ctrl+P · Enter")
+        new(Assembly, "Сборка ночного эфира", "Соберите из фрагментов заставки и табло на замену рекламе КОНТУРа.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V"),
+        new(Cells, "Графики витрин", "Запустите ячейки с данными и проверьте, как меняется ночной показ.", "Alt+1…4 · Ctrl+Enter"),
+        new(Definitions, "Источники афиши", "Найдите два значения для новой подписи и вернитесь к вызову функции.", "F12 · Ctrl+Alt+−"),
+        new(Comments, "Подмена объявления", "Закомментируйте старый текст КОНТУРа и включите новый.", "Ctrl+L · Ctrl+/"),
+        new(Diagnostics, "Запятые на табло", "Перейдите к ошибкам и восстановите две запятые в списке для показа.", "F8 · запятая"),
+        new(Search, "Два файла в монтажной", "Найдите файлы по части имени и соберите карточку для нового показа.", "Ctrl+P · Enter")
     ];
 
     internal static EditorLesson Find(string id) => string.IsNullOrEmpty(id) ? All[0] :
@@ -28,7 +28,7 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     internal static object Catalog(StudioProfile profile, string environment) =>
         All.Select(lesson => new {
-            lesson.Id, lesson.Title, lesson.Description, available = true, total = EditorProject.Total,
+            lesson.Id, lesson.Title, lesson.Description, icon = LiveBadges.For(lesson.Id), available = true, total = EditorProject.Total,
             shortcuts = lesson.Id == Definitions && environment == "windows" ? "F12 · Alt+←" : lesson.Shortcuts,
             best = SelectionTraining.Record(lesson.Best(profile))
         });
@@ -44,14 +44,14 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
     internal SelectionRecord Best(StudioProfile profile)
     {
         if (Id == Assembly) return profile?.AssemblyBest;
-        return profile?.EditorLessonBests?.Where(r => r?.Lesson == Id && SelectionTraining.Valid(r.Best))
+        return profile?.EditorLessonBests?.Where(r => r?.Lesson == Id && SelectionTraining.Valid(r.Best, Steps))
             .Select(r => r.Best).OrderBy(r => r.Errors).ThenBy(r => r.Seconds).FirstOrDefault();
     }
 
     internal bool Submit(StudioProfile profile, SelectionRecord attempt)
     {
         var previous = Best(profile);
-        if (SelectionTraining.Valid(previous) && (previous.Errors < attempt.Errors ||
+        if (SelectionTraining.Valid(previous, Steps) && (previous.Errors < attempt.Errors ||
             previous.Errors == attempt.Errors && previous.Seconds <= attempt.Seconds)) return false;
         if (Id == Assembly) profile.AssemblyBest = attempt;
         else
@@ -109,10 +109,13 @@ internal sealed class EditorDeck(Random random)
         }
     }
 
-    internal EditorProject[] Deal(EditorLesson lesson, bool windows)
+    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows)
     {
         if (lesson.Id == EditorLesson.Assembly)
-            return Array.ConvertAll(scripts.Deal(), p => (EditorProject)new SelectionEditor(p));
+        {
+            var pieces = scripts.Deal();
+            return () => Array.ConvertAll(pieces, p => (EditorProject)new SelectionEditor(p));
+        }
 
         int bankSize = lesson.Id switch
         {
@@ -126,11 +129,19 @@ internal sealed class EditorDeck(Random random)
         if (!bags.TryGetValue(lesson.Id, out var bag)) bags[lesson.Id] = bag = new(bankSize);
         int[] indices = bag.Take(random);
         int[] tabs = lesson.Id == EditorLesson.Cells ? CellProject.TabOrder(random) : null;
+        // The player and the demonstration have the same cards, tab order and
+        // values but separate documents. A replay must not draw another hand.
+        int seed = random.Next();
+        return () => Create(lesson.Id, windows, indices, tabs, new Random(seed));
+    }
+
+    private static EditorProject[] Create(string id, bool windows, int[] indices, int[] tabs, Random random)
+    {
         var result = new EditorProject[EditorProject.Count];
         for (int i = 0; i < result.Length; i++)
         {
             int index = indices[i];
-            result[i] = lesson.Id switch
+            result[i] = id switch
             {
                 EditorLesson.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
                 EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows),

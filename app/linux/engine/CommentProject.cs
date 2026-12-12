@@ -10,16 +10,16 @@ internal sealed class CommentProject : EditorProject
     internal sealed record Revision(string Title, string File, string Label, string Draft, string Final);
     internal static readonly Revision[] Bank =
     [
-        new("Время концерта", "concert", "Начало", "вечером", "19:30"),
-        new("Маршрут автобуса", "bus", "Остановка", "депо", "Площадь Мира"),
-        new("Новое меню", "bakery", "Сегодня", "пробный хлеб", "багет с кунжутом"),
-        new("Книжная полка", "books", "Раздел", "в обработке", "Путешествия"),
-        new("Сезонный абонемент", "passcard", "Доступ", "по приглашению", "каждый день"),
-        new("Куда плывём", "ferry", "Рейс", "тестовый", "Причал 5 — Маяк"),
-        new("Расписание катка", "ice", "Сеанс", "отменён", "с 12:00 до 13:15"),
-        new("Подпись к фото", "album", "Снято", "место неизвестно", "на закате у моря"),
-        new("Адрес мастерской", "studio", "Вход", "со двора", "с набережной"),
-        new("Пункт выдачи", "parcel", "Статус", "проверка", "можно забирать")
+        new("Свободный вечер", "concert", "В программе", "отчёт КОНТУРа", "концерт в 19:30"),
+        new("Касса без очереди", "cashdesk", "Вход", "по билетам", "свободный"),
+        new("Добро пожаловать на нулевой", "floor", "Открытый этаж", "верхний", "нулевой"),
+        new("На экране один кадр", "frame", "В эфире", "новый тариф КОНТУРа", "фильм «Тень динамика»"),
+        new("Выставка после закрытия", "gallery", "Доступ", "до 18:00", "с 20:00 до полуночи"),
+        new("Стрелка во двор", "arrow", "Показ", "в главном зале", "под Синими арками"),
+        new("Пауза вместо заставки", "blackout", "Студия", "рекламная пауза", "живая музыка"),
+        new("Подпись на фасаде", "facade", "Автор", "студия КОНТУРа", "мастерская «Шов»"),
+        new("Программа над сценой", "marquee", "Сейчас", "выступление директора", "«Хор на крыше»"),
+        new("Финал за полночь", "encore", "Следующий номер", "конец программы", "выступление на бис")
     ];
 
     private readonly Revision revision;
@@ -52,7 +52,7 @@ internal sealed class CommentProject : EditorProject
     private static string Comment(string text) => "# " + text.Replace("\n", "\n# ");
 
     internal CommentProject(Revision item, int index)
-        : base(item.Title, "Отключите черновик и включите чистовую версию")
+        : base(item.Title, "Снимите старое объявление КОНТУРа и поставьте новое")
     {
         revision = item;
         draft = Message(item.Label, item.Draft, 1 + index / 2);
@@ -70,7 +70,7 @@ internal sealed class CommentProject : EditorProject
 
     internal override bool AllowRepeat => true;
     internal override ProjectArtifact Artifact => Preview("poster", "ОБЪЯВЛЕНИЕ",
-        $"{revision.Label} · {revision.Draft}", "Черновик выделен", "Черновик снят с публикации", "Чистовой вариант выбран");
+        $"{revision.Label} · {revision.Draft}", "Старый текст выделен", "Старый текст снят", "Выбран текст на замену");
     internal override string Output => $"{revision.Label}: {revision.Final}";
     internal override string Task => Ready ? $"{Operation} выделение" :
         $"Выделите {(Lines == 1 ? "строку" : $"{Lines} строки")} в блоке «{(Publishing ? "Для публикации" : "Черновик")}»";

@@ -1,5 +1,6 @@
 """Native snapshots of simulated Ubuntu and Windows desktops and application windows."""
 import base64
+from datetime import datetime
 
 import gi
 gi.require_version("Gsk", "4.0")
@@ -15,23 +16,66 @@ from lab_render import (CODE_FOCUS, CODE_SELECTION, CODE_SYNTAX, LIGHT_CODE_SYNT
 from lab_explorer import ExplorerSurface
 from lab_editor_lists import EDITOR_CLOSE_CHOICES, EditorListsSurface
 
+_GNOME_DARK_SURFACES = {
+    '#ffffff':'#1c1c1e', '#ebebeb':'#353536', '#ededed':'#303032',
+    '#ececec':'#303032', '#d8d8d8':'#444446', '#d4d4d4':'#4a4a4b',
+    '#d9d9d9':'#4a4a4b', '#dedede':'#545456', '#e4e4e4':'#38383a',
+    '#e7e7e7':'#454547', '#333336':'#eeeeef',
+    '#a1a1a1':'#89898b', '#fafafa':'#39393b', '#e9e9e9':'#505052',
+    '#dbdbdb':'#515153', '#e5e5e5':'#515153', '#efefef':'#424244',
+    '#bebec0':'#939395', '#e88d73':'#a8563b', '#ea8d74':'#a8563b',
+    '#e5b6a9':'#94503a', '#e79c84':'#973f21', '#c8c8c8':'#68686a',
+    '#88898b':'#707072', '#36363a':'#eeeeef', '#444548':'#eeeeef',
+    '#4d4d4f':'#e7e7e8', '#303137':'#eeeeef', '#646568':'#aaa9aa',
+    '#bfc0c1':'#69696b', '#d1d1d1':'#5c5c5e', '#8b8b8b':'#a3a3a5',
+    '#777779':'#adadaf', '#252525':'#eeeeef',
+}
+_GNOME_DARK_FOREGROUND = {
+    '#303137':'#eeeeef', '#4a4b4d':'#eeeeef', '#4e4f51':'#eeeeef',
+    '#414246':'#eeeeef', '#414144':'#eeeeef', '#424244':'#eeeeef',
+    '#343437':'#eeeeef', '#333336':'#eeeeef',
+    '#4f5053':'#e0e0e1', '#252525':'#eeeeef', '#444548':'#eeeeef',
+    '#8b8b8b':'#a4a4a6', '#8d8e90':'#a1a1a3', '#a0a1a2':'#828284',
+    '#99999b':'#a8a8aa', '#a4a4a5':'#777779', '#aaaaaa':'#88888a',
+}
+
 class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSurface, TerminalSurface,
                   FileManagerSurface, NotebookSurface, ExplorerSurface, EditorListsSurface):
     __gtype_name__ = "TouchTypingLabDesktop"
+    # Rendering helpers are also used by headless archived scenes that do not
+    # construct a GTK widget.  Theme projection is opt-in for each instance.
+    _field_gnome_dark = False
+    _field_gnome_paint = False
 
     def __init__(self):
         super().__init__()
         self.scene = {}
         self.icons = {}
         self.field_scroll = {}
+        self._field_files_scroll = {}
+        self._field_files_view = None
+        self._field_win_ribbon_pages = {}
+        self._field_win_ribbon_view = None
+        self.field_grid_columns = 1
         self._terminal_scroll = {}
         self._terminal_view = None
         self._terminal_wrap = ((), 0, [])
         self.presentation_app = "ubuntu"
         self.reference_chrome = False
         self.light_theme = False
+        self._field_gnome_dark = False
+        self._field_gnome_paint = False
+        self._gnome_settings = {}
+        source = Gio.SettingsSchemaSource.get_default()
+        for name in ("org.gnome.desktop.interface", "org.gnome.shell.extensions.dash-to-dock"):
+            schema = source.lookup(name, True) if source else None
+            if schema:
+                settings = Gio.Settings.new_full(schema, None, None)
+                settings.connect("changed", lambda *_: self.queue_draw())
+                self._gnome_settings[name] = (schema, settings)
         self.chrome_surface_command = None
         self.terminal_command = self.picker_command = None
+        self.confirmation_command = None
         self.editor_surface_command = None
         self.browser_history_command = None
         self.browser_tab_command = None
@@ -49,6 +93,10 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         self._explorer_menu = False
         self._notebook_views.clear()
         self._terminal_scroll.clear()
+        self._field_files_scroll.clear()
+        self._field_win_ribbon_pages.clear()
+        self._field_win_ribbon_view = None
+        self._field_files_view = None
         self.field_scroll.clear()
         self.queue_draw()
 
@@ -141,7 +189,7 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             rounded = Gsk.RoundedRect()
             rounded.init_from_rect(rect, radius)
             self.snapshot.push_rounded_clip(rounded)
-        tone = LIGHT_SURFACES.get(value, value) if self.light_theme else value
+        tone = _GNOME_DARK_SURFACES.get(value.lower(), value) if self._field_gnome_paint and self._field_gnome_dark else (LIGHT_SURFACES.get(value, value) if self.light_theme else value)
         self.snapshot.append_color(ink(tone), rect)
         if radius:
             self.snapshot.pop()
@@ -164,7 +212,30 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         return self.text_layout(value, size).get_size()[0] / Pango.SCALE
 
     def foreground(self, value):
+        if self._field_gnome_paint and self._field_gnome_dark:
+            return _GNOME_DARK_FOREGROUND.get(value.lower(), value)
         return LIGHT_FOREGROUND.get(value.lower(), value) if self.light_theme else value
+
+    def field_gnome_preferences(self):
+        def read(schema_name, key, fallback):
+            entry = self._gnome_settings.get(schema_name)
+            if not entry or not entry[0].has_key(key):
+                return fallback
+            try:
+                return entry[1].get_value(key).unpack()
+            except (TypeError, ValueError, GLib.Error):
+                return fallback
+        interface = "org.gnome.desktop.interface"
+        dock = "org.gnome.shell.extensions.dash-to-dock"
+        scheme = read(interface, "color-scheme", "default")
+        theme = read(interface, "gtk-theme", "")
+        dark = scheme == "prefer-dark" or (scheme != "prefer-light" and "dark" in str(theme).lower())
+        position = str(read(dock, "dock-position", "LEFT")).upper()
+        if position not in ("LEFT", "RIGHT", "BOTTOM", "TOP"):
+            position = "LEFT"
+        size = read(dock, "dash-max-icon-size", 48)
+        size = max(16, min(64, size)) if isinstance(size, int) else 48
+        return dark, position, bool(read(dock, "extend-height", True)), size
 
     def label(self, value, x, y, size=13, color="#eeeeef", width=None, mono=False, bold=False,
               *, family="Noto Sans"):
@@ -185,7 +256,8 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
 
     def field(self, value, window, x, y, width, size, color, offset=0, focused=True,
               mono=True, scroll_key=None, *, family="Noto Sans", line_break=0,
-              syntax=(), selection_color="#35629b", caret_color=None, manual_scroll=None):
+              syntax=(), selection_color="#35629b", caret_color=None, manual_scroll=None,
+              caret_style="line", caret_background="#291726"):
         """Draw one line using the same shaped layout for its text, selection and caret."""
         if width <= 0:
             return
@@ -255,7 +327,17 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         self.snapshot.append_layout(layout, ink(self.foreground(color)))
         self.snapshot.restore()
         if draw_caret:
-            self.fill(self.foreground(caret_color or color), x + caret_x, y + 1, 1.5, size * 1.35)
+            if caret_style == "block":
+                cell_width = self.text_width("M", size) if not mono else self.text_layout("M", size, mono=True).get_size()[0] / Pango.SCALE
+                if not mono:
+                    cell_width = self.text_layout("M", size, family=family).get_size()[0] / Pango.SCALE
+                self.fill(self.foreground(caret_color or color), x + caret_x, y + 1, cell_width, size * 1.35)
+                position = max(0, caret - offset) * 2
+                glyph = encoded[position:position + 4].decode("utf-16-le", errors="ignore")[:1]
+                if glyph:
+                    self.label(glyph, x + caret_x, y, size, caret_background, mono=mono, family=family)
+            else:
+                self.fill(self.foreground(caret_color or color), x + caret_x, y + 1, 1.5, size * 1.35)
         self.snapshot.pop()
 
     def app_icon(self, app, x, y, size=30):
@@ -284,6 +366,9 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             self.snapshot.translate(point)
             paintable.snapshot(self.snapshot, size, size)
             self.snapshot.restore()
+            return
+        if app == "code" and self.scene.get("fieldMission"):
+            self.snapshot.append_texture(win_shell_glyph("code"), self.rect(x, y, size, size))
             return
         colors = {"code": "#007acc", "terminal": "#4a2347", "ubuntu": "#e95420"}
         self.fill(colors.get(app, "#555763"), x, y, size, size, 7)
@@ -358,21 +443,27 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         self.start_notebook_frame()
         self.start_explorer_frame()
         self._terminal_view = None
+        self._field_files_view = None
+        self._field_win_ribbon_view = None
         self.snapshot = snapshot
         width, height = self.get_width(), self.get_height()
-        if self.presentation_app == "terminal" and not any(self.scene.get(key) for key in
+        if self.presentation_app == "terminal" and not getattr(self, "_field_terminal_shell", False) and not any(self.scene.get(key) for key in
                 ("overview", "switcher", "desktopOverlay", "showDesktop")):
             terminal = next((w for w in self.scene.get("windows", []) if w.get("active")
                              and w.get("app") == "terminal" and w.get("state") != "minimized"), None)
             if terminal:
-                self.terminal(terminal, 0, 0, width, height)
+                if self.scene.get("fieldMission"):
+                    self.field_terminal_window(terminal, width, height)
+                else:
+                    self.terminal(terminal, 0, 0, width, height)
                 self.draw_capture_feedback(width, height)
                 self.snapshot = None
                 return
         if self.scene.get("desktopStyle") == "win10" and (self.presentation_app not in ("chrome", "code")
                 or self.scene.get("desktopOverlay") or self.scene.get("switcher") or self.scene.get("showDesktop")
                 or not any(v.get("active") and v.get("app") == self.presentation_app for v in self.scene.get("windows", []))):
-            self.draw_win10(width, height)
+            self.draw_win10(width, height, omit_windows=getattr(self, "_field_terminal_shell", False))
+            self.field_editor_switcher(width, height)
             self.draw_capture_feedback(width, height)
             self.snapshot = None
             return
@@ -390,27 +481,49 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 self.label("Окно закрыто. Откройте приложение сочетанием из задания.",
                            24, height * .48, 15, width=width - 48)
             self.draw_capture_feedback(width, height)
+            self.field_editor_switcher(width, height)
             self.snapshot = None
             return
         self.ubuntu_wallpaper(width, height)
-        self.fill("#261f2b", 0, 0, width, 25)
+        field_gnome = bool(self.scene.get("fieldMission"))
+        if field_gnome:
+            self._field_gnome_dark, dock_position, dock_extended, dock_size = self.field_gnome_preferences()
+        self.fill("#201e24" if self.scene.get("fieldMission") else "#261f2b", 0, 0, width, 25)
         workspace = self.scene.get("workspace", 0)
-        self.label("Деятельность", 12, 4, 11, bold=True)
-        self._nb_hit((0, 0, 108, 25), "explorer:gnome-overview", "Обзор приложений и окон")
-        self.label("Рабочий стол " + str(workspace + 1), width / 2 - 55, 4, 11)
-        self.label(self.scene.get("layout", "EN").lower() + "    ◉    ◖    ⏻", width - 125, 4, 11)
-        self.fill("#241e2c", 0, 25, 51, height - 25)
+        if self.scene.get("fieldMission"):
+            # Current GNOME uses a compact workspaces indicator and centred clock.
+            self.fill("#eeeeef", 12, 9, 17, 7, 4)
+            self.fill("#88858a", 32, 10, 5, 5, 3)
+            self._nb_hit((2, 0, 43, 25), "explorer:gnome-overview", "Обзор приложений и окон")
+            now = datetime.now().astimezone()
+            month = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[now.month - 1]
+            clock = self.scene.get("clock") or f"{month} {now.day} {now.strftime('%H:%M')}"
+            clock_w = self.text_width(clock, 11)
+            self.label(clock, (width - clock_w) / 2, 4, 11, "#eeeeef", bold=True)
+            if width >= 340:
+                self.label(str(self.scene.get("layout", "EN")).lower(), width - 117, 5, 10, "#eeeeef")
+                self.field_gnome_symbolic("wifi", width - 85, 6, 13, "#eeeeef")
+                self.field_gnome_symbolic("audio", width - 65, 6, 13, "#eeeeef")
+                self.field_gnome_symbolic("battery", width - 45, 6, 13, "#eeeeef")
+                self.label("⌄", width - 23, 3, 12, "#eeeeef")
+        else:
+            self.label("Деятельность", 12, 4, 11, bold=True)
+            self._nb_hit((0, 0, 108, 25), "explorer:gnome-overview", "Обзор приложений и окон")
+            self.label("Рабочий стол " + str(workspace + 1), width / 2 - 55, 4, 11)
+            self.label(self.scene.get("layout", "EN").lower() + "    ◉    ◖    ⏻", width - 125, 4, 11)
         dock = self.scene.get("dock", [])
         dock_targets = set(self.scene.get("gnomeDockTargets", ()))
-        spacing = min(43, (height - 40) / max(1, len(dock)))
         running_apps = {window.get("app") for window in self.scene.get("windows", [])}
-        for index, app in enumerate(dock):
-            top = 29 + index * spacing
-            self.app_icon(app, 12, top + 3, min(30, spacing - 4))
-            if app in running_apps:
-                self.fill("#f6ae78", 4, top + spacing / 2 - 3, 5, 5, 3)
-            if app in dock_targets:
-                self._nb_hit((2, top, 45, spacing), "explorer:gnome-dock", "Файлы" if app == "files" else self.win10_caption(app), path=app)
+        if not field_gnome:
+            self.fill("#241e2c", 0, 25, 51, height - 25)
+            spacing = min(43, (height - 40) / max(1, len(dock)))
+            for index, app in enumerate(dock):
+                top = 29 + index * spacing
+                self.app_icon(app, 12, top + 3, min(30, spacing - 4))
+                if app in running_apps:
+                    self.fill("#f6ae78", 4, top + spacing / 2 - 3, 5, 5, 3)
+                if app in dock_targets:
+                    self._nb_hit((2, top, 45, spacing), "explorer:gnome-dock", "Файлы" if app == "files" else self.win10_caption(app), path=app)
         windows = [window for window in self.scene.get("windows", [])
                    if window.get("workspace", 0) == workspace and window.get("state") != "minimized"
                    and not self.scene.get("showDesktop")]
@@ -418,7 +531,8 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         if windows and not self.scene.get("overview"):
             active = windows[-1]
             state = active.get("state")
-            if state in ("maximized", "fullscreen"):
+            if state in ("maximized", "fullscreen") or (self.scene.get("fieldTabPreview") and
+                                                           any(window.get("fieldPage") for window in windows)):
                 windows = [active]
             elif self.scene.get("gnomeWindows"):
                 windows = windows[-2:]
@@ -430,15 +544,27 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         if self.scene.get("overview"):
             windows = [] if self.scene.get("search") else [window for window in self.scene.get("windows", [])
                                                             if window.get("workspace", 0) == workspace][-6:]
+        if getattr(self, "_field_terminal_shell", False):
+            windows = []
         for index, window in enumerate(windows):
-            x, y, w, h = self.window_bounds(window, index, width, height, self.scene.get("gnomeWindows", False))
+            if field_gnome:
+                x, y, w, h = self.field_gnome_window_bounds(window, index, width, height, dock_position, dock_size)
+            else:
+                x, y, w, h = self.window_bounds(window, index, width, height, self.scene.get("gnomeWindows", False))
             if self.scene.get("overview"):
                 rows = (len(windows) + 1) // 2
                 w, h = (width - 115) / 2, (height - 83) / max(1, rows) - 10
                 x = 65 + index % 2 * (w + 12)
                 y = 66 + (index // 2) * (h + 9)
             if self.scene.get("overview"):
-                if window.get("state") == "minimized":
+                if self.scene.get("fieldMission"):
+                    self.fill("#33313b", x, y, w, h, 7)
+                    self.field_window_preview(window, x + 3, y + 3, w - 6, max(1, h - 27))
+                    caption = self.field_window_caption(window)
+                    caption_w = self.text_width(caption, 11)
+                    self.label(caption, x + max(8, (w - caption_w) / 2), y + h - 20,
+                               11, "#f0eef1", width=w - 16)
+                elif window.get("state") == "minimized":
                     self.fill("#30303b", x, y, w, h, 8)
                     self.app_icon(window["app"], x + (w - 30) / 2, y + max(3, h / 2 - 30), 30)
                     self.label(window.get("title", ""), x + 12, y + h / 2 + 5, 11, width=w - 24)
@@ -447,6 +573,9 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 self._nb_hit((x, y, w, h), "explorer:gnome-preview", window.get("title", "Открыть окно"), path=window["id"])
             else:
                 self.draw_window(window, x, y, w, h, gnome_desktop=True)
+        if field_gnome:
+            self.field_gnome_dock(width, height, dock, dock_targets, running_apps, dock_position, dock_extended, dock_size)
+        self.field_editor_switcher(width, height)
         if self.scene.get("overview"):
             self.fill("#24232e", width * .27, 30, width * .48, 27, 13)
             self.label("Поиск приложений  " + str(self.scene.get("search", "")), width * .29, 35, 11)
@@ -470,23 +599,25 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 self._nb_hit((width - 30, 61 + i * 18, 24, 18), "explorer:gnome-workspace", f"Рабочий стол {i + 1}", path=str(i))
         switcher = self.scene.get("switcher")
         if switcher:
-            self.fill("#292833", width * .25, height * .35, width * .5, 90, 12)
-            self.label("Переключение окон", width * .28, height * .35 + 8, 12)
-            choices = [v for v in self.scene.get("windows", []) if v.get("workspace") == workspace]
+            choices = [v for v in self.scene.get("windows", []) if v.get("workspace", 0) == workspace]
             ids = self.scene.get("switchChoices")
             if ids:
                 by_id = {entry["id"]: entry for entry in choices}
                 choices = [by_id[identity] for identity in ids if identity in by_id]
-            same_app = bool(ids) and self.scene.get("gnomePractice") == "same-app"
-            for i, candidate in enumerate(choices):
-                left = width / 2 + (i - len(choices) / 2) * 75 + 15
-                if candidate["id"] == self.scene.get("switchTarget"):
-                    self.fill("#818498", left - 6, height * .35 + 29, 47, 47, 8)
-                self.app_icon(candidate["app"], left, height * .35 + 35, 35)
-                if same_app:
-                    # Same icons are not sufficient to choose the intended window.
-                    caption = candidate.get("url") or candidate.get("title", "")
-                    self.label(caption.rsplit("/", 1)[-1], left - 12, height * .35 + 68, 10, width=74)
+            if self.scene.get("fieldMission"):
+                self.field_gnome_switcher(width, height, choices, self.scene.get("switchTarget"))
+            else:
+                self.fill("#292833", width * .25, height * .35, width * .5, 90, 12)
+                self.label("Переключение окон", width * .28, height * .35 + 8, 12)
+                same_app = bool(ids) and self.scene.get("gnomePractice") == "same-app"
+                for i, candidate in enumerate(choices):
+                    left = width / 2 + (i - len(choices) / 2) * 75 + 15
+                    if candidate["id"] == self.scene.get("switchTarget"):
+                        self.fill("#818498", left - 6, height * .35 + 29, 47, 47, 8)
+                    self.app_icon(candidate["app"], left, height * .35 + 35, 35)
+                    if same_app:
+                        caption = candidate.get("url") or candidate.get("title", "")
+                        self.label(caption.rsplit("/", 1)[-1], left - 12, height * .35 + 68, 10, width=74)
         self.draw_capture_feedback(width, height)
         self.snapshot = None
 
@@ -506,6 +637,164 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             caption = "Снимок в учебном буфере" if self.scene.get("screenshotCopied") else (
                 "Снимок сделан" if exam else "Снимок сделан  ·  Ctrl+C — скопировать")
             self.label(caption, width - min(310, width - 80), 40, 10)
+
+    def field_terminal_desktop(self, width, height, powershell):
+        """Paint the same desktop shell behind an unmaximized terminal."""
+        snapshot = self.snapshot
+        self._field_terminal_shell = True
+        try:
+            self.do_snapshot(snapshot)
+        finally:
+            self._field_terminal_shell = False
+            self.snapshot = snapshot
+        if powershell:
+            return 0, 0, width, max(1, height - min(36, height * .15))
+        _, position, _, size = self.field_gnome_preferences()
+        return self.field_gnome_window_bounds({"state": "maximized"}, 0, width, height, position, size)
+
+    def field_editor_switcher(self, width, height):
+        picker = self.scene.get("fieldEditorSwitcher")
+        if not self.scene.get("fieldMission") or not picker or getattr(self, "_field_terminal_shell", False):
+            return
+        rows = picker.get("rows") or []
+        if not rows:
+            return
+        selected = picker.get("index", 0)
+        selected = max(0, min(len(rows) - 1, selected if isinstance(selected, int) else 0))
+        w = min(560, max(180, width - 32))
+        x, y = (width - w) / 2, min(58, max(12, height * .08))
+        visible = min(len(rows), max(1, int((height - y - 45) / 29)), 9)
+        first = max(0, min(len(rows) - visible, selected - visible + 1))
+        h = 40 + visible * 29
+        self.fill("rgba(0,0,0,.4)", x + 3, y + 5, w, h, 5)
+        self.fill("#303136", x, y, w, h, 5)
+        self.fill("#45464d", x + 8, y + 7, w - 16, 25, 3)
+        self.label("Открытые редакторы", x + 16, y + 12, 12, "#dddddf", width=w - 32)
+        for i in range(first, first + visible):
+            yy = y + 37 + (i - first) * 29
+            item = rows[i]
+            name = str(item.get("title") or item.get("path") or "") if isinstance(item, dict) else str(item)
+            if i == selected:
+                self.fill("#094771", x + 4, yy, w - 8, 27, 2)
+            self.code_file_icon(name.replace("\\", "/").split("/")[-1], x + 12, yy + 5)
+            self.label(name, x + 34, yy + 6, 12, "#ffffff" if i == selected else "#d8d8d8", width=w - 45)
+        self._nb_hit((0, 0, width, height), "field-dialog:block", None)
+
+    def field_confirmation(self, window, x, y, width, height, win10):
+        if not self.scene.get("fieldMission") or not window.get("active") or getattr(self, "_preview_rendering", False):
+            return
+        page = window.get("fieldPage") or {}
+        confirm = page.get("confirmation") or {}
+        kind = confirm.get("kind")
+        if kind not in ("delete", "bookmark"):
+            return
+        name, detail = str(confirm.get("name") or ""), str(confirm.get("detail") or "")
+        cancelled = bool(confirm.get("cancel"))
+        self._nb_hit((0, 0, self.get_width(), self.get_height()), "field-dialog:block", None)
+        if kind == "bookmark":
+            w, h = min(350, width - 16), min(190, height - 12)
+            px, py = x + width - w - 8, y + 65
+            py = min(py, y + height - h - 6)
+            self.fill("rgba(0,0,0,.25)", px + 2, py + 4, w, h, 8)
+            self.fill("#f5f6f7", px, py, w, h, 8)
+            self.label("Новая закладка", px + 17, py + 15, 15, "#202124", bold=True, width=w - 34)
+            self.label("Название", px + 17, py + 48, 11, "#5f6368")
+            self.fill("#ffffff", px + 17, py + 67, w - 34, 30, 4)
+            self.label(name, px + 25, py + 74, 12, "#202124", width=w - 50)
+            self.label(detail, px + 17, py + 104, 11, "#5f6368", width=w - 34)
+            self.field_confirmation_button(px + w - 190, py + h - 46, 80, 31, "Отмена", "cancel", cancelled, "chrome")
+            self.field_confirmation_button(px + w - 101, py + h - 46, 84, 31, "Готово", "accept", not cancelled, "chrome")
+            return
+        w, h = min(450, width - 20), min(195, height - 20)
+        px, py = x + (width - w) / 2, y + (height - h) / 2
+        if win10:
+            self.fill("rgba(0,0,0,.3)", px + 4, py + 4, w, h)
+            self.fill("#ffffff", px, py, w, h)
+            self.fill("#d5dde5", px, py, w, 1)
+            self.label("Удаление файла", px + 12, py + 9, 12, "#202020", width=w - 30)
+            self.fill("#e8f3fb", px + 20, py + 46, 32, 32, 16)
+            self.label("?", px + 31, py + 49, 18, "#297db4", bold=True)
+            self.label("Переместить этот объект в корзину?", px + 65, py + 45, 13, "#202020", width=w - 80)
+            self.label(name, px + 65, py + 75, 12, "#202020", bold=True, width=w - 80)
+            self.label(detail, px + 65, py + 96, 11, "#66717a", width=w - 80)
+            self.fill("#f2f2f2", px, py + h - 49, w, 49)
+            self.field_confirmation_button(px + w - 185, py + h - 40, 78, 28, "Да", "accept", not cancelled, "windows")
+            self.field_confirmation_button(px + w - 98, py + h - 40, 78, 28, "Нет", "cancel", cancelled, "windows")
+        else:
+            dark = self.field_gnome_preferences()[0]
+            self.fill("rgba(0,0,0,.28)", x, y, width, height)
+            self.fill("#292929" if dark else "#fafafa", px, py, w, h, 14)
+            fg, muted = ("#f1f1f1", "#b3b3b3") if dark else ("#303033", "#777779")
+            self.label("Переместить в корзину?", px + 24, py + 25, 16, fg, bold=True, width=w - 48)
+            self.label(name, px + 24, py + 63, 13, fg, width=w - 48)
+            self.label(detail, px + 24, py + 87, 11, muted, width=w - 48)
+            self.field_confirmation_button(px + 18, py + h - 54, (w - 46) / 2, 36, "Отмена", "cancel", cancelled, "gnome-dark" if dark else "gnome")
+            self.field_confirmation_button(px + 28 + (w - 46) / 2, py + h - 54, (w - 46) / 2, 36, "В корзину", "accept", not cancelled, "gnome-dark" if dark else "gnome")
+
+    def field_confirmation_button(self, x, y, width, height, caption, action, selected, style):
+        if style == "windows":
+            self.fill("#0078d7" if selected else "#a5a5a5", x, y, width, height)
+            self.fill("#ffffff" if selected else "#e5e5e5", x + 1, y + 1, width - 2, height - 2)
+            fg = "#202020"
+        elif style == "chrome":
+            self.fill("#1a73e8" if action == "accept" else "#e7e9ec", x, y, width, height, 5)
+            if selected:
+                self.fill("#86afe5", x + 2, y + 2, width - 4, 1)
+            fg = "#ffffff" if action == "accept" else "#3c4043"
+        else:
+            dark = style == "gnome-dark"
+            self.fill("#a5432c" if action == "accept" else "#505050" if dark else "#e7e7e7", x, y, width, height, 8)
+            if selected:
+                self.fill("#e3977c" if action == "accept" else "#999999", x + 4, y + 3, width - 8, 2)
+            fg = "#ffffff" if action == "accept" or dark else "#303033"
+        tw = self.text_width(caption, 12)
+        self.label(caption, x + max(6, (width - tw) / 2), y + (height - 16) / 2, 12, fg, width=width - 12)
+        if self.confirmation_command:
+            self._nb_hit((x, y, width, height), "confirmation:" + action, caption)
+
+    @staticmethod
+    def field_gnome_window_bounds(window, index, width, height, position, size):
+        margin = size + 12
+        left, right = (margin if position == "LEFT" else 0), (margin if position == "RIGHT" else 0)
+        top = 25 + (margin if position == "TOP" else 0)
+        bottom = margin if position == "BOTTOM" else 0
+        available_w, available_h = max(90, width - left - right), max(50, height - top - bottom)
+        state = window.get("state", "normal")
+        if state in ("maximized", "fullscreen"):
+            return left, top, available_w, available_h
+        if state in ("left", "right"):
+            w = available_w / 2
+            return left + (w if state == "right" else 0), top, w, available_h
+        slot = max(0, min(1, window.get("normalSlot", index)))
+        w, h = available_w * .72, available_h * .8
+        return left + (available_w - w) * (.15 + .7 * slot), top + (available_h - h) * (.24 + .52 * slot), w, h
+
+    def field_gnome_dock(self, width, height, dock, targets, running, position, extended, size):
+        if not dock:
+            return
+        horizontal = position in ("BOTTOM", "TOP")
+        span = width if horizontal else max(1, height - 25)
+        step = min(size + 6, max(16, (span - 12) / len(dock)))
+        icon = min(size, step - 6)
+        length = min(span, step * len(dock) + 12)
+        thickness = icon + 12
+        if horizontal:
+            dx, dy = ((width - length) / 2 if not extended else 0), (height - thickness if position == "BOTTOM" else 25)
+            dw, dh = (length if not extended else width), thickness
+        else:
+            dx, dy = (0 if position == "LEFT" else width - thickness), (25 + (height - 25 - length) / 2 if not extended else 25)
+            dw, dh = thickness, (length if not extended else height - 25)
+        self.fill("rgba(34,30,39,.88)", dx, dy, dw, dh, 11 if not extended else 0)
+        for i, app in enumerate(dock):
+            ix = dx + 6 + i * step if horizontal else dx + (dw - icon) / 2
+            iy = dy + (dh - icon) / 2 - 2 if horizontal else dy + 6 + i * step
+            self.app_icon(app, ix, iy, icon)
+            if app in running:
+                self.fill("#e9a875", ix + icon / 2 - 2 if horizontal else dx + 2,
+                          dy + dh - 5 if horizontal else iy + icon / 2 - 2, 4, 4, 2)
+            if app in targets:
+                self._nb_hit((ix - 3, iy - 3, icon + 6, icon + 6), "explorer:gnome-dock",
+                             "Файлы" if app == "files" else self.win10_caption(app), path=app)
 
     @staticmethod
     def window_bounds(window, index, width, height, stable_normal=False):
@@ -536,6 +825,17 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                          path=window["id"])
         if app == "chrome":
             self.chrome(window, x, y, w, h)
+            self.field_confirmation(window, x, y, w, h, win10)
+            self.snapshot.pop()
+            return
+        if app == "files" and not win10 and window.get("fieldPage") is not None:
+            old = self._field_gnome_paint
+            self._field_gnome_paint = bool(self.scene.get("fieldMission"))
+            try:
+                self.field_gnome_files(window, x, y, w, h)
+            finally:
+                self._field_gnome_paint = old
+            self.field_confirmation(window, x, y, w, h, win10)
             self.snapshot.pop()
             return
         if win10:
@@ -570,6 +870,7 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 self._nb_hit((x + w - 83 + index * 27, y, 27, 27), "explorer:gnome-" + action, title, path=window["id"])
         if app == "files":
             self.files(window, x, y + 27, w, h - 27, win10=win10)
+            self.field_confirmation(window, x, y, w, h, win10)
         elif app == "code":
             self.code(window, x, y + 27, w, h - 27)
             self.editor_close_prompt(window, x, y + 27, w, h - 27)

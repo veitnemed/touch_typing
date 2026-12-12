@@ -152,7 +152,8 @@ class Workshop(DesktopWindow):
             yield from self.until(lambda: self.lab_desktop_profile() == desktop)
             yield from self.activate(self.home_cards["code"])
             assert self.mode == "selection-catalog"
-            assert [k for k, card in self.selection_training_cards.items() if card.is_sensitive()] == list(LESSONS)
+            assert [k for k, card in self.selection_training_cards.items() if card.is_sensitive()] == (
+                [f"field-code-{i:02}" for i in range(2, 11)] + ["night-express"] + list(LESSONS))
             yield from self.proof("catalog")
             yield from self.activate(self.selection_training_cards["run-cells"])
             for lesson in LESSONS[1:]:

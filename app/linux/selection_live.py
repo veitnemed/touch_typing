@@ -19,6 +19,317 @@ def display_shortcut(value):
     return re.sub(r"\b(?:Left|Right|Up|Down)\b", lambda match: arrows[match.group()], value or "")
 
 
+def mission_count(total):
+    ending = "миссия" if total % 10 == 1 and total % 100 != 11 else (
+        "миссии" if 2 <= total % 10 <= 4 and not 12 <= total % 100 <= 14 else "миссий")
+    return f"{total} {ending}"
+
+
+def step_count(total):
+    try:
+        total = int(total)
+    except (TypeError, ValueError):
+        total = 0
+    ending = "ШАГ" if total % 10 == 1 and total % 100 != 11 else (
+        "ШАГА" if 2 <= total % 10 <= 4 and not 12 <= total % 100 <= 14 else "ШАГОВ")
+    return f"{total} {ending}"
+
+
+class MissionMark(ReferenceCanvas):
+    """Draw the engine's small, absolute SVG path without loading an image."""
+    def __init__(self, path, size=24):
+        self.path = str(path or "")[:4096]
+        super().__init__(self.draw_mark, size)
+        self.set_size_request(size, size)
+        self.set_valign(Gtk.Align.CENTER)
+        self.add_css_class("workshop-skill-mark")
+
+    def draw_mark(self, _widget, cr, width, height):
+        tokens = re.findall(r"[MLCZ]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?", self.path)
+        cr.save()
+        size = min(width, height)
+        cr.translate((width - size) / 2, (height - size) / 2)
+        cr.scale(size / 24, size / 24)
+        cr.set_source_rgb(206 / 255, 185 / 255, 237 / 255)
+        cr.set_line_width(1.65)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        index, command = 0, None
+        try:
+            while index < len(tokens):
+                if tokens[index] in ("M", "L", "C", "Z"):
+                    command = tokens[index]
+                    index += 1
+                    if command == "Z":
+                        cr.close_path()
+                        command = None
+                        continue
+                count = {"M": 2, "L": 2, "C": 6}.get(command, 0)
+                if not count or index + count > len(tokens):
+                    break
+                points = [float(value) for value in tokens[index:index + count]]
+                if not all(math.isfinite(value) and abs(value) <= 1000 for value in points):
+                    break
+                index += count
+                if command == "M":
+                    cr.move_to(*points)
+                    command = "L"
+                elif command == "L":
+                    cr.line_to(*points)
+                else:
+                    cr.curve_to(*points)
+            cr.stroke()
+        except (ValueError, TypeError):
+            pass
+        cr.restore()
+
+
+class LiveDemonstration:
+    """Play immutable engine snapshots while the real session stays untouched."""
+    def __init__(self, owner, overlay, target, present, restore, *, inline=False):
+        self.owner, self.present, self.restore = owner, present, restore
+        self.inline = inline
+        self.active = False
+        self.state = None
+        self.session = ""
+        self.steps = []
+        self.released_keys = []
+        self.index = -1
+        self.objective = ""
+        self.timer = 0
+        self.reveal_timer = 0
+        self.notice_timer = 0
+        self.panel = box(Gtk.Orientation.VERTICAL, 5, "live-demo-panel")
+        self.panel.set_halign(Gtk.Align.FILL if inline else Gtk.Align.END)
+        self.panel.set_valign(Gtk.Align.FILL if inline else Gtk.Align.END)
+        if inline:
+            self.panel.add_css_class("live-demo-inline")
+            self.panel.set_margin_start(3)
+            self.panel.set_margin_end(3)
+            self.panel.set_margin_top(2)
+            self.panel.set_margin_bottom(4)
+        else:
+            self.panel.set_margin_end(14)
+            self.panel.set_margin_bottom(12)
+            self.panel.set_size_request(250, -1)
+        self.title = text("ПОКАЗ", "live-demo-title")
+        self.skip_button = button("Пропустить", lambda: self.stop(notify=True, notice=True), "live-demo-skip")
+        self.objective_label = text("", "live-demo-objective")
+        self.objective_label.set_hexpand(True)
+        self.objective_label.set_width_chars(1)
+        self.objective_label.set_ellipsize(Pango.EllipsizeMode.END)
+        heading = add(row(8), self.title, self.objective_label, self.skip_button)
+        self.keys = text("", "live-demo-keys", wrap=True)
+        self.action = text("", "live-demo-action", wrap=True)
+        self.action.set_max_width_chars(42)
+        if inline:
+            self.action.set_lines(2)
+            self.action.set_width_chars(1)
+            self.action.set_ellipsize(Pango.EllipsizeMode.END)
+        self.frame_revealer = Gtk.Revealer()
+        self.frame_revealer.set_transition_type(Gtk.RevealerTransitionType.CROSSFADE)
+        self.frame_revealer.set_transition_duration(160)
+        if inline:
+            self.keys.set_max_width_chars(26)
+            self.action.set_hexpand(True)
+            self.frame_revealer.set_child(add(row(12), self.keys, self.action))
+        else:
+            self.frame_revealer.set_child(add(box(Gtk.Orientation.VERTICAL, 4), self.keys, self.action))
+        add(self.panel, heading, self.frame_revealer)
+        self.panel.set_visible(False)
+        overlay.add_overlay(self.panel)
+        overlay.set_measure_overlay(self.panel, False)
+        click = Gtk.GestureClick()
+        click.set_button(0)
+        click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        click.connect("pressed", self._on_surface_press)
+        target.add_controller(click)
+        scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.BOTH_AXES)
+        scroll.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        scroll.connect("scroll", self._on_surface_scroll)
+        target.add_controller(scroll)
+
+    def _on_surface_press(self, gesture, _count, _x, _y):
+        if self.active:
+            self.stop(notify=True)
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+
+    def _on_surface_scroll(self, _controller, _dx, _dy):
+        if self.active:
+            self.stop(notify=True)
+        return False
+
+    def _set_trigger_label(self):
+        if self.inline:
+            return
+        label = "Пропустить · F7" if self.active else "Показать · F7"
+        trigger = getattr(self.owner, "demo_button", None)
+        if trigger:
+            trigger.set_label(label)
+        canvas = getattr(self.owner, "canvas", None)
+        coach_trigger = getattr(canvas, "coach_demo_button", None)
+        if coach_trigger:
+            coach_trigger.set_label(label)
+
+    def _set_inline_visible(self, visible):
+        canvas = getattr(self.owner, "canvas", None)
+        if self.inline and canvas is not None and hasattr(canvas, "set_demo_hud_visible"):
+            canvas.set_demo_hud_visible(visible)
+        elif self.inline and hasattr(self.owner, "set_demo_hud_visible"):
+            self.owner.set_demo_hud_visible(visible)
+
+    def request(self):
+        if not self.owner.state or self.owner.state.get("paused") or self.owner.state.get("finished"):
+            return False
+        if self.active:
+            self.stop(notify=True, notice=True)
+        data = self.owner.host.call("selection-demo",
+                                    windowFallback=getattr(self.owner, "shortcut_access", "inactive") != "captured") or {}
+        raw_steps = data.get("steps") if isinstance(data, dict) else None
+        steps = [step for step in raw_steps
+                 if isinstance(step, dict) and isinstance(step.get("state"), dict)] if isinstance(raw_steps, list) else []
+        if not steps:
+            # The engine may have started its preview clock even when no
+            # renderable frames were returned. Resume the real session now.
+            self.owner.host.call("selection-demo-end", session=(self.owner.state or {}).get("session", ""))
+            return False
+        self._clear_timers()
+        if hasattr(self.owner, "begin_demo_view"):
+            self.owner.begin_demo_view()
+        self.steps, self.index = steps, -1
+        self.released_keys = []
+        self.objective = str(data.get("objective") or data.get("title") or "")
+        self.panel.set_tooltip_text(self.objective or None)
+        self.session = (self.owner.state or {}).get("session", "")
+        self.active = True
+        self._set_trigger_label()
+        self._set_inline_visible(True)
+        self.panel.set_visible(True)
+        self.skip_button.set_visible(True)
+        if self.owner.get_mapped():
+            self._next()
+        else:
+            # A freshly constructed page has not been attached yet. Do not
+            # spend the learner's first demonstration before it is visible.
+            self.timer = GLib.timeout_add(60, self._wait_for_map)
+        return True
+
+    def _wait_for_map(self):
+        if not self.active:
+            self.timer = 0
+            return GLib.SOURCE_REMOVE
+        if not self.owner.get_mapped():
+            return GLib.SOURCE_CONTINUE
+        self.timer = 0
+        self._next()
+        return GLib.SOURCE_REMOVE
+
+    def toggle(self):
+        if self.active:
+            self.stop(notify=True, notice=True)
+        else:
+            self.request()
+
+    def _clear_timers(self):
+        for name in ("timer", "reveal_timer", "notice_timer"):
+            source = getattr(self, name)
+            if source:
+                GLib.source_remove(source)
+                setattr(self, name, 0)
+
+    def _reveal(self):
+        self.reveal_timer = 0
+        if self.active:
+            self.frame_revealer.set_reveal_child(True)
+        return GLib.SOURCE_REMOVE
+
+    def _next(self):
+        self.timer = 0
+        if not self.active:
+            return GLib.SOURCE_REMOVE
+        self.index += 1
+        if self.index >= len(self.steps):
+            self.stop(notify=True, notice=True)
+            return GLib.SOURCE_REMOVE
+        step = self.steps[self.index]
+        self.state = step["state"]
+        self.title.set_label(f"ПОКАЗ  ·  {self.index + 1} / {len(self.steps)}")
+        self.keys.set_label(str(step.get("keys") or ""))
+        self.keys.set_visible(bool(step.get("keys")))
+        action = str(step.get("action") or self.objective)
+        self.action.set_label(action)
+        objective = self.objective if self.objective.strip().casefold() != action.strip().casefold() else ""
+        self.objective_label.set_label(objective)
+        self.objective_label.set_tooltip_text(objective or None)
+        self.action.set_tooltip_text(action or None)
+        self.frame_revealer.set_reveal_child(False)
+        if self.reveal_timer:
+            GLib.source_remove(self.reveal_timer)
+        self.reveal_timer = GLib.timeout_add(45, self._reveal)
+        self.present(self.state)
+        duration = step.get("ms", 1200)
+        duration = max(300, min(2000, int(duration))) if isinstance(duration, (int, float)) and math.isfinite(duration) else 1200
+        self.timer = GLib.timeout_add(duration, self._next)
+        return GLib.SOURCE_REMOVE
+
+    def _hide_notice(self):
+        self.notice_timer = 0
+        self.panel.set_visible(False)
+        self._set_inline_visible(False)
+        return GLib.SOURCE_REMOVE
+
+    def stop(self, *, notify=False, notice=False, restore=True):
+        was_active = self.active
+        first = next((step for step in self.steps if step.get("keys")), self.steps[0] if self.steps else {})
+        first_action = str(first.get("action") or "")
+        first_keys = str(first.get("keys") or "")
+        # Typing demonstrations may show a command one character per frame.
+        if len(first_keys) == 1:
+            chars = []
+            for step in self.steps:
+                keys = str(step.get("keys") or "")
+                if not keys:
+                    continue
+                if len(keys) == 1 and keys.isprintable():
+                    chars.append(keys)
+                else:
+                    break
+            if chars:
+                first_keys = "".join(chars)
+        self._clear_timers()
+        self.active, self.state = False, None
+        self._set_trigger_label()
+        self.steps, self.index = [], -1
+        if was_active and hasattr(self.owner, "end_demo_view"):
+            self.owner.end_demo_view(restore)
+        if was_active and notify:
+            self.owner.host.call("selection-demo-end", session=self.session)
+        if was_active and restore:
+            self.restore()
+        released, self.released_keys = self.released_keys, []
+        if was_active and restore:
+            for key in released:
+                self.owner.send("selection-key", key=key, pressed=False, repeat=False, character="")
+        if was_active and notice:
+            self.title.set_label("ВАША ОЧЕРЕДЬ")
+            self.skip_button.set_visible(False)
+            self.keys.set_label(first_keys)
+            self.keys.set_visible(bool(first_keys))
+            self.action.set_label(first_action)
+            self.frame_revealer.set_reveal_child(bool(first_action or first_keys))
+            self.panel.set_visible(True)
+            self.notice_timer = GLib.timeout_add(2400, self._hide_notice)
+        else:
+            self.panel.set_visible(False)
+            self._set_inline_visible(False)
+
+    def dismiss_notice(self):
+        if not self.active and self.notice_timer:
+            self._clear_timers()
+            self.panel.set_visible(False)
+            self._set_inline_visible(False)
+
+
 class SkillMark(ReferenceCanvas):
     """The catalog glyphs are drawn with Cairo, without image loaders."""
     def __init__(self, lesson_id):
@@ -62,6 +373,33 @@ class SkillMark(ReferenceCanvas):
         elif kind == "quick-open":
             cr.arc(10, 10, 6, 0, math.tau); cr.stroke()
             line((14.5, 14.5), (20, 20)); line((7, 10), (13, 10)); line((10, 7), (10, 13))
+
+
+class ExpressMark(ReferenceCanvas):
+    """A small train drawn in the catalogue's accent color."""
+
+    def __init__(self):
+        super().__init__(self.draw_train, 30)
+        self.set_size_request(30, 30)
+        self.set_valign(Gtk.Align.CENTER)
+
+    def draw_train(self, _widget, cr, width, height):
+        cr.save()
+        cr.scale(width / 30, height / 30)
+        cr.set_source_rgb(.81, .70, .91)
+        cr.set_line_width(1.6)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.rectangle(6, 3, 18, 19)
+        cr.move_to(6, 13); cr.line_to(24, 13)
+        cr.move_to(15, 3); cr.line_to(15, 13)
+        cr.move_to(10, 22); cr.line_to(7, 27)
+        cr.move_to(20, 22); cr.line_to(23, 27)
+        cr.move_to(9, 25); cr.line_to(21, 25)
+        cr.stroke()
+        cr.arc(10, 18, 1, 0, math.tau)
+        cr.arc(20, 18, 1, 0, math.tau)
+        cr.fill()
+        cr.restore()
 
 
 def skill_mark(lesson_id):
@@ -244,6 +582,92 @@ def reveal_catalog_card(card, *_):
     GLib.idle_add(reveal)
 
 
+def make_terminal_catalog(host, content_root, course):
+    """Two independent terminal paths, with the beginner path first."""
+    choices = row(4, "terminal-course-tabs")
+    choices.set_halign(Gtk.Align.CENTER)
+    choices.set_accessible_role(Gtk.AccessibleRole.GROUP)
+    bind_name(choices, "Раздел терминала")
+    host.terminal_course_choices = {}
+    section = box(Gtk.Orientation.VERTICAL, 12)
+    initial = getattr(host, "terminal_course_tab", "basics")
+    if initial not in ("basics", "practice"):
+        initial = "basics"
+
+    def show(tab):
+        host.terminal_course_tab = tab
+        for key, control in host.terminal_course_choices.items():
+            if key == tab:
+                control.add_css_class("selected")
+            else:
+                control.remove_css_class("selected")
+        host.selection_training_cards = {}
+        clear(section)
+        basics = tab == "basics"
+        items = course.get("terminalLessons" if basics else "assignments") or []
+        completed = sum(bool(item.get("best")) for item in items)
+        profile = host.lab_desktop_profile() if callable(getattr(host, "lab_desktop_profile", None)) else "ubuntu"
+        shell = "PowerShell" if profile == "windows" else "Bash"
+        introduction = (f"Начните без опыта: короткие уроки {shell} в учебных файлах."
+                        if basics else f"Применяйте {shell} в заданиях с учебными файлами.")
+        section.append(add(row(12), expand(text(introduction, "workshop-intro", wrap=True)),
+                           text(f"ПРОЙДЕНО  {completed} / {len(items)}", "workshop-count")))
+        if not items:
+            section.append(text("Уроки пока недоступны." if basics else "Задания пока недоступны.",
+                                "workshop-intro", wrap=True))
+            return
+        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                           min_children_per_line=1, max_children_per_line=3,
+                           column_spacing=12, row_spacing=12)
+        grid.set_valign(Gtk.Align.START)
+        grid.set_hexpand(True)
+        grid.add_css_class("workshop-grid")
+        for number, item in enumerate(items, 1):
+            ident = item.get("id", "")
+            card = button("", lambda ident=ident: host.navigate("selection-live", selection_id=ident),
+                          "reference-card", "training-card", "workshop-card", "field-assignment-card")
+            content = box(Gtk.Orientation.VERTICAL, 7)
+            kind = "УРОК" if basics else "МИССИЯ"
+            status = "✓  ПРОЙДЕНО" if item.get("best") else ""
+            card_header = row(8)
+            if item.get("icon"):
+                card_header.append(MissionMark(item["icon"]))
+            add(card_header, expand(text(f"{kind}  {number:02d}", "workshop-number")),
+                text(status, "workshop-card-tag"))
+            content.append(card_header)
+            content.append(text(item.get("title", "Урок" if basics else "Задание"), "workshop-card-title", wrap=True))
+            description = text(item.get("description", ""), "workshop-card-description", wrap=True)
+            description.set_lines(2)
+            description.set_ellipsize(Pango.EllipsizeMode.END)
+            description.set_vexpand(True)
+            content.append(description)
+            shortcuts = item.get("shortcuts", "")
+            if isinstance(shortcuts, (list, tuple)):
+                shortcuts = " · ".join(str(value) for value in shortcuts)
+            content.append(text(display_shortcut(shortcuts), "workshop-card-keys", wrap=True))
+            if not basics:
+                best = item.get("best") or {}
+                record = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else " "
+                content.append(text(record, "workshop-card-detail"))
+            content.append(text("Начать урок  →" if basics else "Начать задание  →", "workshop-card-action"))
+            card.set_child(content)
+            card.set_sensitive(bool(item.get("available")))
+            card.connect("notify::has-focus", reveal_catalog_card)
+            bind_name(card, f"{kind.title()} {number}. {item.get('title', '')}. {status}")
+            host.selection_training_cards[ident] = card
+            grid.insert(card, -1)
+            card.get_parent().set_focusable(False)
+        section.append(grid)
+
+    for key, caption in (("basics", "С нуля"), ("practice", "Практика")):
+        control = button(caption, lambda key=key: show(key), "terminal-course-tab")
+        host.terminal_course_choices[key] = control
+        choices.append(control)
+    content_root.append(choices)
+    content_root.append(section)
+    show(initial)
+
+
 def make_catalog(host, catalog):
     """Present one focused exercise per card, with records close to each lesson."""
     selected = catalog.get("selection") or {}
@@ -259,12 +683,93 @@ def make_catalog(host, catalog):
     content_root.set_valign(Gtk.Align.START)
     content_root.set_vexpand(False)
     host.page.append(content_root)
-    content_root.append(catalog_heading("VS Code", back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet")))
+    module = getattr(host, "selection_module", "code")
+    course = next((item for item in catalog.get("classes", ()) if item.get("id") == module), {})
+    content_root.append(catalog_heading(course.get("title", "VS Code"), back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet")))
+    if not catalog.get("legacyTraining", False):
+        content_root.append(add(row(6, "live-story-line"), text("Взлом КОНТУРа", "live-story-brand"),
+                                text("/  Перехват эфира", "live-story-caption")))
+    if module == "terminal" and "terminalLessons" in course:
+        make_terminal_catalog(host, content_root, course)
+        return
+    assignments = course.get("assignments") or []
+    field_assignments = [item for item in assignments if item.get("id") != "night-express"]
+    if assignments:
+        finished = sum(bool(item.get("best")) for item in assignments)
+        content_root.append(add(row(12), expand(add(box(Gtk.Orientation.VERTICAL, 3),
+            text("Миссии", "journey-section-title"),
+            text(f"{mission_count(len(assignments))} · Работа с учебными файлами", "workshop-intro", wrap=True))),
+            text(f"ПРОЙДЕНО  {finished} / {len(assignments)}", "workshop-count")))
+        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                           min_children_per_line=1, max_children_per_line=3,
+                           column_spacing=12, row_spacing=12)
+        grid.set_valign(Gtk.Align.START)
+        grid.set_hexpand(True)
+        grid.add_css_class("workshop-grid")
+        first_number = 2 if module == "code" and len(field_assignments) < len(assignments) else 1
+        for number, item in enumerate(field_assignments, first_number):
+            ident = item.get("id", "")
+            card = button("", lambda ident=ident: host.navigate("selection-live", selection_id=ident),
+                          "reference-card", "training-card", "workshop-card", "field-assignment-card")
+            content = box(Gtk.Orientation.VERTICAL, 7)
+            status = "✓  ПРОЙДЕНО" if item.get("best") else step_count(item.get("total", 0))
+            card_header = row(8)
+            if item.get("icon"):
+                card_header.append(MissionMark(item["icon"]))
+            add(card_header, expand(text(f"МИССИЯ  {number:02d}", "workshop-number")),
+                text(status, "workshop-card-tag"))
+            content.append(card_header)
+            content.append(text(item.get("title", "Задание"), "workshop-card-title", wrap=True))
+            description = text(item.get("description", ""), "workshop-card-description", wrap=True)
+            description.set_lines(2)
+            description.set_ellipsize(Pango.EllipsizeMode.END)
+            description.set_vexpand(True)
+            content.append(description)
+            shortcuts = item.get("shortcuts", "")
+            if isinstance(shortcuts, (list, tuple)):
+                shortcuts = " · ".join(str(value) for value in shortcuts)
+            content.append(text(display_shortcut(shortcuts), "workshop-card-keys", wrap=True))
+            best = item.get("best") or {}
+            detail = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else " "
+            content.append(text(detail, "workshop-card-detail"))
+            content.append(text("Начать задание  →", "workshop-card-action"))
+            card.set_child(content)
+            card.set_sensitive(bool(item.get("available")))
+            card.connect("notify::has-focus", reveal_catalog_card)
+            bind_name(card, f"Миссия {number}. {item.get('title', '')}. {detail}")
+            host.selection_training_cards[ident] = card
+            grid.insert(card, -1)
+            card.get_parent().set_focusable(False)
+        if module != "code":
+            content_root.append(grid)
+            return
     completed = sum(1 for lesson in lessons if lesson.get("best"))
     intro = add(row(12), expand(add(box(Gtk.Orientation.VERTICAL, 3),
         text("Тренировки", "journey-section-title"),
         text("Один навык за раз · 5 небольших проектов в каждом уроке", "workshop-intro", wrap=True))),
         text(f"ПРОЙДЕНО  {completed} / {len(lessons)}", "workshop-count"))
+    mission = selected.get("mission") or {}
+    host.express_card = None
+    if mission.get("id") == "night-express":
+        card = button("", lambda: host.navigate("selection-live", selection_id="night-express"),
+                      "reference-card", "express-mission-card")
+        express_icon = mission.get("icon") or next((item.get("icon") for item in assignments
+                                                     if item.get("id") == "night-express"), None)
+        body = add(row(16), MissionMark(express_icon, 30) if express_icon else ExpressMark(),
+                   expand(add(box(Gtk.Orientation.VERTICAL, 3),
+                              text(mission.get("title", "Ночной экспресс"), "workshop-card-title"),
+                              text(mission.get("description", ""), "workshop-card-description", wrap=True))),
+                   text("✓  ПРОЙДЕНО" if mission.get("best") else "4 ШАГА", "workshop-card-tag"),
+                   text("Начать  →", "workshop-card-action"))
+        body.set_valign(Gtk.Align.CENTER)
+        card.set_child(body); card.set_sensitive(bool(mission.get("available")))
+        card.connect("notify::has-focus", reveal_catalog_card)
+        bind_name(card, "Миссия. " + mission.get("title", "Ночной экспресс"))
+        host.express_card = card
+        host.selection_training_cards["night-express"] = card
+        content_root.append(card)
+    if assignments:
+        content_root.append(grid)
     content_root.append(intro)
     grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                        min_children_per_line=1, max_children_per_line=3,
@@ -274,21 +779,13 @@ def make_catalog(host, catalog):
     grid.set_halign(Gtk.Align.FILL)
     grid.set_hexpand(True)
     grid.add_css_class("workshop-grid")
-    descriptions = {
-        "selection-tabs": "Соберите скрипты из фрагментов.",
-        "run-cells": "Запустите ячейки и постройте график.",
-        "definitions": "Найдите определение и вернитесь к вызову.",
-        "comments": "Отключите черновик, включите чистовик.",
-        "diagnostics": "Найдите и исправьте ошибки.",
-        "quick-open": "Откройте нужные файлы по имени.",
-    }
     for number, lesson in enumerate(lessons, 1):
         lesson_id = lesson.get("id", "selection-tabs")
         allowed = lesson.get("available", False)
         card = button("", lambda ident=lesson_id: host.navigate("selection-live", selection_id=ident),
                       "reference-card", "training-card", "workshop-card")
         content = box(Gtk.Orientation.VERTICAL, 7)
-        mark = skill_mark(lesson_id)
+        mark = MissionMark(lesson["icon"]) if lesson.get("icon") else skill_mark(lesson_id)
         card_header = add(row(8), mark, expand(text(f"УРОК  {number:02d}", "workshop-number")),
                           text("✓  ПРОЙДЕН" if lesson.get("best") else "20 ШАГОВ", "workshop-card-tag"))
         card_header.set_size_request(-1, 36)
@@ -296,7 +793,7 @@ def make_catalog(host, catalog):
         title = text(lesson.get("title", "Урок"), "workshop-card-title", wrap=True)
         title.set_max_width_chars(32)
         content.append(title)
-        description = text(descriptions.get(lesson_id, lesson.get("description", "")), "workshop-card-description", wrap=True)
+        description = text(lesson.get("description", ""), "workshop-card-description", wrap=True)
         description.set_max_width_chars(46)
         description.set_vexpand(True)
         description.set_yalign(0)
@@ -371,8 +868,9 @@ class SelectionLive(Gtk.Box):
         heading = add(box(Gtk.Orientation.VERTICAL, 4), self.eyebrow, self.task, self.script_title)
         self.pause_button = button("Пауза  Esc", self.pause, "reference-quiet")
         self.pause_button.set_valign(Gtk.Align.START)
-        self.header = add(row(12), expand(heading), self.pause_button)
-        self.append(self.header)
+        self.demo_button = button("Показать · F7", self.toggle_demo, "live-demo-trigger")
+        self.demo_button.set_valign(Gtk.Align.START)
+        self.header = add(row(12), expand(heading), self.demo_button, self.pause_button)
         self.progress = text("", "selection-progress")
         self.segments = []
         self.segment_groups = row(9, "selection-segment-groups")
@@ -384,7 +882,6 @@ class SelectionLive(Gtk.Box):
                 self.segments.append(segment)
             self.segment_groups.append(group)
         self.progress_row = add(row(12), expand(self.progress), self.segment_groups)
-        self.append(self.progress_row)
         # One reserved two-line status area: goal/clipboard, feedback and F1
         # share the same allocation so errors and completed stages do not jump.
         self.meta = text("", "selection-meta", wrap=True)
@@ -398,7 +895,10 @@ class SelectionLive(Gtk.Box):
         self.indicators = text("", "selection-indicators")
         self.meta_row = add(row(12), expand(self.meta), expand(self.feedback), self.indicators)
         self.meta_row.set_size_request(-1, 40)
-        self.append(self.meta_row)
+        self.info_content = add(box(Gtk.Orientation.VERTICAL, 6), self.header, self.progress_row, self.meta_row)
+        self.info_overlay = Gtk.Overlay(child=self.info_content)
+        self.info_overlay.set_size_request(-1, 120)
+        self.append(self.info_overlay)
         self.hint = text("", "selection-hint", wrap=True)
         self.workspace = box(Gtk.Orientation.VERTICAL, 0, "selection-workspace")
         self.tabs = row(0, "selection-tabs")
@@ -530,7 +1030,8 @@ class SelectionLive(Gtk.Box):
             self.workspace.append(self.terminal)
         self.status = text("Python    UTF-8", "selection-status")
         self.workspace.append(self.status)
-        self.append(expand(self.workspace, True))
+        self.workspace_overlay = Gtk.Overlay(child=self.workspace)
+        self.append(expand(self.workspace_overlay, True))
         self.panel = box(Gtk.Orientation.VERTICAL, 10, "selection-panel")
         self.panel.set_valign(Gtk.Align.START)
         self.panel_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -539,7 +1040,43 @@ class SelectionLive(Gtk.Box):
         self.append(self.panel_scroll)
         self.connect("map", self.on_map)
         self.connect("unmap", self.on_unmap)
+        self.demo_state = None
+        self._rendering_demo = False
+        self.demo = LiveDemonstration(self, self.info_overlay, self.workspace,
+                                      self.show_demo_frame, self.restore_demo_frame, inline=True)
+        self.demo_panel = self.demo.panel
         self.render(self.start())
+        if self.state:
+            self.demo.request()
+
+    @property
+    def demo_active(self):
+        return bool(getattr(self, "demo", None) and self.demo.active)
+
+    def toggle_demo(self):
+        self.demo.toggle()
+
+    def set_demo_hud_visible(self, visible):
+        self.info_content.set_opacity(0.0 if visible else 1.0)
+        self.info_content.set_can_target(not visible)
+
+    def show_demo_frame(self, state):
+        real = self.state
+        saved_best, saved_solved = self.previous_best, self.last_solved
+        self.demo_state = state
+        self.hint.set_visible(False)
+        self._rendering_demo = True
+        try:
+            self.render(state)
+        finally:
+            self.state = real
+            self.previous_best, self.last_solved = saved_best, saved_solved
+            self._rendering_demo = False
+
+    def restore_demo_frame(self):
+        self.demo_state = None
+        if self.state:
+            self.render(self.state)
 
     def start(self):
         if self.desktop_profile is None:  # Minimal presentation host used by native rendering checks.
@@ -660,6 +1197,7 @@ class SelectionLive(Gtk.Box):
         GLib.idle_add(self.focus_editor)
 
     def on_unmap(self, *_):
+        self.demo.stop(notify=False)
         if self.layout_timer:
             GLib.source_remove(self.layout_timer)
             self.layout_timer = None
@@ -692,12 +1230,14 @@ class SelectionLive(Gtk.Box):
         return state
 
     def leave(self):
+        self.demo.stop(notify=False, restore=False)
         self.pressed.clear()
         self.ui_keys.clear()
         self.host.call("selection-leave")
 
     def focus(self, active):
         if not active:
+            self.demo.stop(notify=False)
             # Releases may go to another application. Forget them at the focus
             # boundary so the next deliberate press cannot remain stuck.
             self.pressed.clear()
@@ -707,6 +1247,7 @@ class SelectionLive(Gtk.Box):
                 self.send("selection-pause")
 
     def pause(self):
+        self.demo.stop(notify=False)
         if self.state and not self.state.get("finished") and not self.state.get("paused"):
             self.send("selection-pause")
 
@@ -715,14 +1256,25 @@ class SelectionLive(Gtk.Box):
         self.editor.grab_focus()
 
     def restart(self):
+        self.demo.stop(notify=True, restore=False)
         state = self.start()
         if state:
             self.render(state)
+            self.demo.request()
         self.editor.grab_focus()
 
     def key_down(self, key, keyval=None):
         if not self.state:
             return True
+        if key == "F7":
+            if key not in self.ui_keys:
+                self.ui_keys.add(key)
+                self.demo.toggle()
+            return True
+        if self.demo.active:
+            self.demo.stop(notify=True)
+        else:
+            self.demo.dismiss_notice()
         if key in self.ui_keys:
             return True
         if self.state.get("paused") or self.state.get("finished"):
@@ -797,6 +1349,9 @@ class SelectionLive(Gtk.Box):
             return
         if key in self.pressed:
             self.pressed.discard(key)
+            if self.demo.active:
+                self.demo.released_keys.append(key)
+                return
             # Changing focus on key-down can lose the release and make the
             # next deliberate Escape look like an auto-repeat in the catalog.
             if key == "Esc" and self.leave_on_release:
@@ -835,98 +1390,100 @@ class SelectionLive(Gtk.Box):
                 self.previous_best = old_report["best"]
         self.state = state
         finished, paused = state.get("finished"), state.get("paused")
-        self.task.set_label(state.get("task", ""))
-        if state.get("wrong"):
-            self.task.add_css_class("selection-wrong")
-        else:
-            self.task.remove_css_class("selection-wrong")
-        solved = state.get("solved", 0)
-        if self.last_solved is not None and solved > self.last_solved:
-            self.segment_groups.add_css_class("selection-flash")
-            if self.flash_timer:
-                GLib.source_remove(self.flash_timer)
-            self.flash_timer = GLib.timeout_add(650, self.end_flash)
-        self.last_solved = solved
-        total = max(1, state.get("total", 20))
-        number = state.get("scriptNumber", 1)
-        count = state.get("scriptCount", 5)
-        part = state.get("part", 1)
-        parts = state.get("parts", 4)
-        title = state.get("scriptTitle", "Python проект")
-        self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Сборка скриптов").upper())
-        self.script_title.set_label(title)
-        label = state.get("progressLabel", "вставок")
-        self.progress.set_label(f"ПРОЕКТ {number} / {count}    ·    ШАГ {part} / {parts}    ·    ГОТОВО {solved} / {total} {label}")
-        for index, segment in enumerate(self.segments):
-            if index < solved:
-                segment.add_css_class("done")
-            else:
-                segment.remove_css_class("done")
-            if index == solved and solved < total:
-                segment.add_css_class("current")
-            else:
-                segment.remove_css_class("current")
-        clip = state.get("clipboard", "") or ""
-        # Preserve line breaks while keeping long copied fragments compact.
-        clip_lines = clip.split("\n") if clip else []
-        if clip.endswith("\n"):
-            clip_lines.pop()  # The separator already represents the final line break.
-        def preview_line(line):
-            if not line:
-                return "↵"
-            if not line.strip():
-                line = line.replace(" ", "·").replace("\t", "→")
-            return line[:48] + ("…" if len(line) > 48 else "")
-        preview = "\n".join(preview_line(line) for line in clip_lines[:2])
-        if len(clip_lines) > 2:
-            preview += "\n…"
-        clip_text = ("Буфер готов: " + preview) if state.get("clipboardReady") else ("Буфер: " + preview if preview else "Буфер пуст")
-        objective = state.get("objective", "")
-        milestone = state.get("milestone", "")
-        artifact_on_side = (bool(state.get("artifact")) and self.get_width() >= 1120
-                            and self.get_height() >= 560)
-        if self.lesson_id == "run-cells" and state.get("chart"):
-            details = [objective.split(" · ", 1)[0]]
-        elif artifact_on_side:
-            details = [objective]
-        else:
-            details = [objective, milestone]
-        if self.lesson_id == "selection-tabs" and clip:
-            details.append(clip_text)
         complete = state.get("stageComplete", False)
-        if complete:
-            details = [clip_text] if clip else []
-        meta = "  ·  ".join(filter(None, details))
-        if not meta and not complete and not objective:
-            meta = clip_text
-        self.meta.set_label(meta)
-        self.meta.set_visible(bool(meta) and not paused and not finished)
-        self.indicators.set_label("F1  ·  подсказка")
-        self.indicators.set_visible(not complete and not paused and not finished)
-        feedback = state.get("feedback", "") or ""
-        if complete:
-            feedback = "Enter — следующий проект"
-        self.terminal_output.set_label(str(state.get("output", "") or ""))
-        self.feedback.set_label(feedback)
-        self.feedback.set_visible(bool(feedback) and not paused and not finished)
-        if state.get("wrong"):
-            self.feedback.add_css_class("wrong")
-        else:
-            self.feedback.remove_css_class("wrong")
-        if complete or ("Готово!" in feedback and not state.get("wrong")):
-            self.feedback.add_css_class("success")
-        else:
-            self.feedback.remove_css_class("success")
-        hint = display_shortcut(state.get("hint", ""))
-        self.hint.set_label(hint)
-        self.hint.set_visible(bool(hint) and not complete and not finished and not paused)
-        self.workspace.set_visible(not paused and not finished)
-        self.task.set_visible(not paused and not finished)
-        self.progress_row.set_visible(not paused and not finished)
-        self.meta_row.set_visible(not paused and not finished)
-        if paused or finished:
-            self.feedback.set_visible(False)
-        self.header.set_visible(not paused and not finished)
+        if not getattr(self, "_rendering_demo", False):
+            self.task.set_label(state.get("task", ""))
+            if state.get("wrong"):
+                self.task.add_css_class("selection-wrong")
+            else:
+                self.task.remove_css_class("selection-wrong")
+            solved = state.get("solved", 0)
+            if not getattr(self, "_rendering_demo", False) and self.last_solved is not None and solved > self.last_solved:
+                self.segment_groups.add_css_class("selection-flash")
+                if self.flash_timer:
+                    GLib.source_remove(self.flash_timer)
+                self.flash_timer = GLib.timeout_add(650, self.end_flash)
+            self.last_solved = solved
+            total = max(1, state.get("total", 20))
+            number = state.get("scriptNumber", 1)
+            count = state.get("scriptCount", 5)
+            part = state.get("part", 1)
+            parts = state.get("parts", 4)
+            title = state.get("scriptTitle", "Python проект")
+            self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Сборка скриптов").upper())
+            self.script_title.set_label(title)
+            label = state.get("progressLabel", "вставок")
+            self.progress.set_label(f"ПРОЕКТ {number} / {count}    ·    ШАГ {part} / {parts}    ·    ГОТОВО {solved} / {total} {label}")
+            for index, segment in enumerate(self.segments):
+                if index < solved:
+                    segment.add_css_class("done")
+                else:
+                    segment.remove_css_class("done")
+                if index == solved and solved < total:
+                    segment.add_css_class("current")
+                else:
+                    segment.remove_css_class("current")
+            clip = state.get("clipboard", "") or ""
+            # Preserve line breaks while keeping long copied fragments compact.
+            clip_lines = clip.split("\n") if clip else []
+            if clip.endswith("\n"):
+                clip_lines.pop()  # The separator already represents the final line break.
+            def preview_line(line):
+                if not line:
+                    return "↵"
+                if not line.strip():
+                    line = line.replace(" ", "·").replace("\t", "→")
+                return line[:48] + ("…" if len(line) > 48 else "")
+            preview = "\n".join(preview_line(line) for line in clip_lines[:2])
+            if len(clip_lines) > 2:
+                preview += "\n…"
+            clip_text = ("Буфер готов: " + preview) if state.get("clipboardReady") else ("Буфер: " + preview if preview else "Буфер пуст")
+            objective = state.get("objective", "")
+            milestone = state.get("milestone", "")
+            artifact_on_side = (bool(state.get("artifact")) and self.get_width() >= 1120
+                                and self.get_height() >= 560)
+            if self.lesson_id == "run-cells" and state.get("chart"):
+                details = [objective.split(" · ", 1)[0]]
+            elif artifact_on_side:
+                details = [objective]
+            else:
+                details = [objective, milestone]
+            if self.lesson_id == "selection-tabs" and clip:
+                details.append(clip_text)
+            complete = state.get("stageComplete", False)
+            if complete:
+                details = [clip_text] if clip else []
+            meta = "  ·  ".join(filter(None, details))
+            if not meta and not complete and not objective:
+                meta = clip_text
+            self.meta.set_label(meta)
+            self.meta.set_visible(bool(meta) and not paused and not finished)
+            self.indicators.set_label("F1  ·  подсказка")
+            self.indicators.set_visible(not complete and not paused and not finished)
+            feedback = state.get("feedback", "") or ""
+            if complete:
+                feedback = "Enter — следующий проект"
+            self.terminal_output.set_label(str(state.get("output", "") or ""))
+            self.feedback.set_label(feedback)
+            self.feedback.set_visible(bool(feedback) and not paused and not finished)
+            if state.get("wrong"):
+                self.feedback.add_css_class("wrong")
+            else:
+                self.feedback.remove_css_class("wrong")
+            if complete or ("Готово!" in feedback and not state.get("wrong")):
+                self.feedback.add_css_class("success")
+            else:
+                self.feedback.remove_css_class("success")
+            hint = display_shortcut(state.get("hint", ""))
+            self.hint.set_label(hint)
+            self.hint.set_visible(bool(hint) and not complete and not finished and not paused)
+            self.workspace.set_visible(not paused and not finished)
+            self.task.set_visible(not paused and not finished)
+            self.progress_row.set_visible(not paused and not finished)
+            self.meta_row.set_visible(not paused and not finished)
+            if paused or finished:
+                self.feedback.set_visible(False)
+            self.header.set_visible(not paused and not finished)
         self.panel_scroll.set_visible(bool(paused or finished))
         panel_signature = ("paused" if paused else "finished" if finished else "active", repr(state.get("report")))
         if panel_signature != self.panel_signature:
@@ -1075,7 +1632,7 @@ class SelectionLive(Gtk.Box):
         language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "Python"
         self.status.set_label(f"  {target}  ·  {language}    UTF-8                         Ln {line}, Col {col}  ")
         GLib.idle_add(self.scroll_to_caret)
-        if self.host.window.is_active() and not self.pause_button.has_focus():
+        if not getattr(self, "_rendering_demo", False) and self.host.window.is_active() and not self.pause_button.has_focus():
             self.editor.grab_focus()
 
     def end_flash(self):
@@ -1084,10 +1641,11 @@ class SelectionLive(Gtk.Box):
         return GLib.SOURCE_REMOVE
 
     def update_editor_width(self):
-        if not self.state or not self.state.get("files"):
+        state = self.demo_state or self.state
+        if not state or not state.get("files"):
             return GLib.SOURCE_REMOVE
-        active = self.state.get("active", 0)
-        files = self.state["files"]
+        active = state.get("active", 0)
+        files = state["files"]
         if not 0 <= active < len(files):
             return GLib.SOURCE_REMOVE
         layout = self.editor.create_pango_layout("")

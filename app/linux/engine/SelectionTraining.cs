@@ -6,7 +6,7 @@ namespace TouchTypingStudio;
 
 // One clock and scoring policy for all editor lessons. No file on the user's
 // disk is opened or executed. Completed documents live only in this session.
-internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] deck, SelectionRecord previous)
+internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProject[] deck, SelectionRecord previous) : EditorSession
 {
     private sealed class Score(string title)
     {
@@ -21,7 +21,6 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
     private readonly List<ProjectResult> projects = new();
     private readonly Dictionary<string, int> practiceTips = new();
     private readonly HashSet<string> held = new();
-    private readonly string session = Guid.NewGuid().ToString("N");
     private readonly object nextLesson = lesson.Next();
     private int index;
     private EditorProject Project => deck[index];
@@ -33,9 +32,10 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
     private bool? manualHint;
     private int taskErrors, errors, streak, bestStreak;
     private SelectionRecord best = Valid(previous) ? previous : null;
-    internal bool Saved { get; private set; }
-    internal string SaveError { get; private set; }
-    internal bool Finished => Solved == EditorProject.Total;
+    internal override bool Paused => paused;
+    // Count Enter between projects too: a completed project has its own screen.
+    internal override int PreviewIndex => Solved + index;
+    internal override bool Finished => Solved == EditorProject.Total;
 
     private long Time(long now) => elapsed + (runningSince.HasValue ? Math.Max(0, now - runningSince.Value) : 0);
 
@@ -47,7 +47,7 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
         keypadNotice = false;
     }
 
-    internal void Pause(long now)
+    internal override void Pause(long now)
     {
         if (Finished || paused) return;
         paused = true;
@@ -55,7 +55,7 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
         held.Clear();
     }
 
-    internal void Resume(long now)
+    internal override void Resume(long now)
     {
         if (!paused) return;
         paused = false;
@@ -65,7 +65,7 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
     private bool ShowHint => manualHint ?? (taskErrors >= 2 || Project.Attempts >= 2);
     private bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
 
-    internal void Key(string key, bool pressed, bool repeat, long now, string character = null)
+    internal override void Key(string key, bool pressed, bool repeat, long now, string character = null)
     {
         if (paused || Finished || string.IsNullOrEmpty(key)) return;
         if (key is "NumLock" or "CapsLock" or "ScrollLock")
@@ -153,15 +153,15 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
 
     // Only submitted steps count. Extra navigation neither pads nor damages a record.
     private static double Accuracy(int correct, int errors) => 100d * correct / ((double)correct + errors);
-    internal static bool Valid(SelectionRecord entry) => entry != null && entry.Correct == EditorProject.Total &&
+    internal static bool Valid(SelectionRecord entry, int total = EditorProject.Total) => entry != null && entry.Correct == total &&
         entry.Errors >= 0 && double.IsFinite(entry.Seconds) && entry.Seconds >= 0;
-    internal static object Record(SelectionRecord entry) => !Valid(entry) ? null : new
+    internal static object Record(SelectionRecord entry, int total = EditorProject.Total) => !Valid(entry, total) ? null : new
     {
         accuracy = Accuracy(entry.Correct, entry.Errors), entry.Errors, entry.Seconds,
-        averageSeconds = entry.Seconds / EditorProject.Total
+        averageSeconds = entry.Seconds / total
     };
 
-    internal void Save(ProfileStore store, ref StudioProfile profile)
+    internal override void Save(ProfileStore store, ref StudioProfile profile)
     {
         if (!Finished || Saved) return;
         var attempt = new SelectionRecord { Correct = Solved, Errors = errors, Seconds = elapsed / 1000d };
@@ -202,7 +202,7 @@ internal sealed class SelectionTraining(EditorLesson lesson, EditorProject[] dec
         return ShowHint ? Project.Guidance() : "";
     }
 
-    internal object State(long now) => new
+    internal override object State(long now) => new
     {
         session, title = lesson.Title, lessonId = lesson.Id, lessonTitle = lesson.Title,
         progressLabel = Project is SelectionEditor ? "вставок" : "шагов",

@@ -22,16 +22,20 @@ namespace TouchTypingStudio
         private string[] terminalWrapSource = new string[0];
         private List<string> terminalWrapRows = new List<string>();
         private int terminalWrapColumns;
+        private bool fieldTerminalWheelOverride;
+        private int fieldTerminalWheelOffset, fieldTerminalHistory = -1, fieldTerminalZoom = int.MinValue;
+        private string fieldTerminalOutputStamp = "";
 
         private void ScrollTerminalOutput(int delta)
         {
             terminalView.Offset = Math.Min(terminalOutputLimit, Math.Max(0, terminalView.Offset + delta));
+            if (scene.D("terminalWindow").Exists) { fieldTerminalWheelOverride = true; fieldTerminalWheelOffset = terminalView.Offset; }
             InvalidateVisual();
         }
 
         private bool TerminalOutputWheel(Point position, int delta)
         {
-            if (terminalView == null || terminalOutputLimit == 0 || delta == 0 ||
+            if (terminalView == null || terminalOutputLimit == 0 || delta == 0 || scene.D("terminalWindow").B("menu") ||
                 !NotebookInteractionClear() || !terminalOutputBounds.Contains(position)) return false;
             ScrollTerminalOutput(Math.Sign(delta) * Math.Max(1, Math.Abs(delta) / 40));
             return true;
@@ -45,9 +49,9 @@ namespace TouchTypingStudio
             return true;
         }
 
-        private List<string> TerminalRows(string[] output, double width)
+        private List<string> TerminalRows(string[] output, double width, double size = 13)
         {
-            int columns = Math.Max(1, (int)(width / Math.Max(1, SceneText("0", 13, "#FFFFFF", true).WidthIncludingTrailingWhitespace)));
+            int columns = Math.Max(1, (int)(width / Math.Max(1, SceneText("0", size, "#FFFFFF", true).WidthIncludingTrailingWhitespace)));
             if (columns == terminalWrapColumns && output.SequenceEqual(terminalWrapSource)) return terminalWrapRows;
             var result = new List<string>();
             foreach (string group in output)
@@ -84,6 +88,7 @@ namespace TouchTypingStudio
             if (view.Command != command || view.Input != input || view.Location != location)
             {
                 view.Offset = 0;
+                if (scene.D("terminalWindow").Exists) fieldTerminalWheelOverride = false;
                 view.Command = command;
                 view.Input = input;
                 view.Location = location;
@@ -92,12 +97,25 @@ namespace TouchTypingStudio
             var completion = focused && view.Offset == 0 ? window.D("terminalCompletion") : Data.Empty;
             var options = completion.Items("options").Select(item => item.Value()).ToArray();
             int selected = completion.I("index", -1);
-            const double rowHeight = 20;
+            bool fieldTerminal = scene.D("terminalWindow").Exists && !embedded;
+            int zoom = fieldTerminal ? Math.Max(-1, Math.Min(1, scene.D("terminalWindow").I("zoom"))) : 0;
+            double fontSize = fieldTerminal ? 13 + zoom * 2 : 13, rowHeight = fieldTerminal ? fontSize * 1.55 : 20;
             double left = x + 16, contentWidth = width - 36;
             int capacity = Math.Max(0, (int)((height - 30) / rowHeight));
             int shelf = completion.Exists ? Math.Min(3, Math.Min(Math.Max(1, options.Length), Math.Max(0, capacity - 1))) : 0;
             int visible = capacity - shelf;
-            var output = TerminalRows(terminal.Items("output").Select(item => item.Value()).ToArray(), contentWidth);
+            var rawOutput = terminal.Items("output").Select(item => item.Value()).ToArray();
+            if (fieldTerminal) { string stamp = rawOutput.Length + ":" + (rawOutput.Length == 0 ? "" : rawOutput[rawOutput.Length - 1]); if (stamp != fieldTerminalOutputStamp) { fieldTerminalOutputStamp = stamp; fieldTerminalWheelOverride = false; } }
+            var output = TerminalRows(rawOutput, contentWidth, fontSize);
+            if (scene.D("historyOffset").Exists)
+            {
+                int count = Math.Min(rawOutput.Length, Math.Max(0, scene.I("historyOffset")));
+                int offset = count == 0 ? 0 : TerminalRows(rawOutput.Skip(rawOutput.Length - count).ToArray(), contentWidth, fontSize).Count;
+                output = TerminalRows(rawOutput, contentWidth, fontSize);
+                int history = scene.I("historyOffset");
+                if (fieldTerminal && (history != fieldTerminalHistory || zoom != fieldTerminalZoom)) { fieldTerminalWheelOverride = false; fieldTerminalHistory = history; fieldTerminalZoom = zoom; }
+                view.Offset = Math.Min(fieldTerminal && fieldTerminalWheelOverride ? fieldTerminalWheelOffset : offset, Math.Max(0, output.Count - visible));
+            }
             int limit = Math.Max(0, output.Count - visible);
             view.Offset = Math.Min(view.Offset, limit);
             if (active)
@@ -115,8 +133,11 @@ namespace TouchTypingStudio
             int end = output.Count - view.Offset, first = Math.Max(0, end - visible);
             bool powershell = terminal.S("shell") == "powershell";
             for (int index = first; index < end; index++)
-                Text(output[index], left, y + 8 + (index - first) * rowHeight, 13,
-                    powershell ? "#E7EFFB" : "#E4DCE6", contentWidth, 1, true);
+            {
+                double lineY = y + 8 + (index - first) * rowHeight;
+                if (fieldTerminal) DrawFieldTerminalLine(output[index], left, lineY, contentWidth, fontSize, powershell);
+                else Text(output[index], left, lineY, 13, powershell ? "#E7EFFB" : "#E4DCE6", contentWidth, 1, true);
+            }
             if (limit != 0)
             {
                 double track = Math.Max(1, height - 18);
@@ -129,7 +150,7 @@ namespace TouchTypingStudio
             double baseline = y + 8 + (end - first) * rowHeight;
             if (view.Offset != 0)
             {
-                Text("История вывода · До конца: " + view.Offset, left, baseline, 11, "#A9BACB", contentWidth);
+                if (!fieldTerminal) Text("История вывода · До конца: " + view.Offset, left, baseline, 11, "#A9BACB", contentWidth);
                 return;
             }
             if (terminal.B("followingLog"))
@@ -138,7 +159,9 @@ namespace TouchTypingStudio
                     "Просмотр открыт · ожидаются новые записи", left, baseline, 12, "#F1C77C", contentWidth);
                 return;
             }
-            TerminalField(window, left, baseline, contentWidth);
+            if (FieldFinished) return;
+            if (fieldTerminal) DrawFieldTerminalInput(window, left, baseline, contentWidth, fontSize, powershell);
+            else TerminalField(window, left, baseline, contentWidth);
             if (shelf == 0) return;
             first = Math.Max(0, selected - shelf + 1);
             if (options.Length == 0) options = new[] { "Нет вариантов дополнения" };

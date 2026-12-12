@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+
+namespace TouchTypingStudio;
+
+// A lesson is an ordered workflow. Its card and the actual session are derived
+// from the same steps, including the final practice without an example.
+internal sealed partial class TerminalCourse
+{
+    internal const int Variants = 6;
+    private const int Count = 10;
+    private sealed record Step(string Task, string Sample, string Why, string Help, string Result, bool Recall = false);
+    private sealed record Lesson(string Title, string Description, string Keys, string Summary,
+        Dictionary<string, string> Files, Step[] Steps);
+
+    private readonly Lesson lesson;
+    private readonly VirtualTerminal shell;
+    private readonly int index;
+    private bool retry;
+
+    internal int Solved { get; private set; }
+    internal bool Finished => Solved == lesson.Steps.Length;
+    private Step Current => Finished ? null : lesson.Steps[Solved];
+    internal string Sample => Current?.Sample ?? "";
+    internal string Explanation => Current?.Why ?? "";
+    internal string Task => Current?.Task ?? (index + 1 == Count ? "Эфир перехвачен" : "Урок завершён");
+    internal string Feedback { get; private set; } = "";
+
+    private static string Id(int index) => $"field-basics-{index + 1:00}";
+
+    internal static IEnumerable<(int Index, EditorLesson Card)> Catalog(bool windows)
+    {
+        for (int i = 0; i < Count; ++i)
+        {
+            var plan = Plan(i, windows, 0);
+            yield return (i, new(Id(i), plan.Title, plan.Description, plan.Keys, plan.Steps.Length));
+        }
+    }
+
+    internal TerminalCourse(int index, int variant, VirtualTerminal shell)
+    {
+        this.index = index;
+        this.shell = shell;
+        lesson = Plan(index, shell.IsPowerShell, variant);
+        shell.BeginLesson(lesson.Files);
+    }
+
+    internal void ResumeAt(int checkpoint) => Solved = Math.Clamp(checkpoint, 0, lesson.Steps.Length);
+
+    internal string Hint(bool show) => show && !Finished ? Current.Help : "";
+
+    internal object Coach(bool show)
+    {
+        bool example = !Finished && (!Current.Recall || show || retry);
+        return new
+        {
+            number = index + 1, shell = shell.IsPowerShell ? "PowerShell" : "Bash",
+            explanation = Current?.Why ?? "", command = example ? Current.Sample : "",
+            help = Hint(show), recall = Current?.Recall ?? false, guided = example,
+            nextId = index + 1 == Count ? "" : Id(index + 1),
+            summary = Finished ? lesson.Summary : "", keys = Finished ? lesson.Keys : ""
+        };
+    }
+
+    internal TerminalCommandResult Submit(string command)
+    {
+        Step step = Current;
+        if (string.IsNullOrWhiteSpace(command)) return shell.ExecuteField(command);
+        string line = command.Trim();
+        var comparison = shell.IsPowerShell ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (line.Equals("help", comparison) || line.Equals("briefing", comparison) ||
+            shell.IsPowerShell && line.Equals("Get-Help", comparison))
+        {
+            retry = true;
+            Feedback = "Подсказка открыта. Наберите команду под заданием.";
+            return shell.LessonHelp(command, step.Task, step.Sample, step.Help);
+        }
+        var result = shell.TryLessonCommand(command, step.Sample, out bool advanced, out string tip);
+        if (advanced)
+        {
+            Solved++;
+            retry = false;
+            Feedback = step.Result;
+        }
+        else
+        {
+            if (!result.Success) retry = true;
+            Feedback = tip;
+        }
+        return result;
+    }
+}

@@ -353,10 +353,16 @@ namespace TouchTypingStudio
             pageContent.MaxWidth = 1120;
             var profile = BuildDesktopProfileChoice(delegate { center.Content = BuildReferenceHome(); });
             pageContent.Children.Add(profile);
-            var headline = TerminalHeading("Практика без мыши");
+            var headline = TerminalHeading(legacyLiveTraining ? "Практика без мыши" : "Взлом КОНТУРа");
             AutomationProperties.SetAutomationId(headline, "HomeTitle");
-            headline.Margin = new Thickness(0, 0, 0, 15);
+            headline.Margin = new Thickness(0, 0, 0, legacyLiveTraining ? 15 : 4);
             pageContent.Children.Add(headline);
+            if (!legacyLiveTraining)
+            {
+                var premise = ReferenceLabel("Перехватите эфир. Замените рекламу своей музыкой и видео.", 13, ReferenceMuted, false);
+                premise.TextWrapping = TextWrapping.Wrap; premise.Margin = new Thickness(0, 0, 0, 15);
+                AutomationProperties.SetAutomationId(premise, "LivePremise"); pageContent.Children.Add(premise);
+            }
 
             var grid = new Grid();
             pageContent.Children.Add(grid);
@@ -406,8 +412,9 @@ namespace TouchTypingStudio
 
             if (cards.Count > 0)
             {
+                if (legacyLiveTraining)
+                {
                 var circle = ArcadeCard(delegate { ShowPage(CirclePage); });
-                if (!legacyLiveTraining) { circle.IsEnabled = false; circle.Focusable = false; }
                 var circleDetail = ReferenceLabel(legacyLiveTraining ? "Чередуйте задания из выбранных сред." : "🔒  Скоро", 14, ReferenceMuted, false);
                 var circleBody = Stack();
                 circleBody.Children.Add(ArcadeCardHeader(CirclePage, "circle", large: true));
@@ -417,6 +424,7 @@ namespace TouchTypingStudio
                 AutomationProperties.SetName(circle, CirclePage);
                 AutomationProperties.SetAutomationId(circle, "OpenPersonalCircle");
                 cards.Add(circle);
+                }
                 Action<int, bool> arrange = delegate(int columns, bool compact)
                 {
                     foreach (var card in cards)
@@ -489,10 +497,19 @@ namespace TouchTypingStudio
             description.Margin = new Thickness(0, 8, 0, 7);
 
             var footer = Stack();
+            var assignments = course.Items("assignments").Where(x => x.B("available")).ToArray();
             int last = lessonCount % 10, lastTwo = lessonCount % 100;
             string countLabel = last == 1 && lastTwo != 11 ? "тренировка доступна" :
                 last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "тренировки доступны" : "тренировок доступно";
-            var progress = Label(!legacyLiveTraining ? (course.B("available") ? lessonCount + " " + countLabel : "Скоро появится") :
+            string publicProgress = course.B("available") ? lessonCount + " " + countLabel : "Скоро появится";
+            if (assignments.Length > 0)
+            {
+                int done = assignments.Count(x => x.D("best").Exists);
+                publicProgress = assignments.Length + " миссий" + (app == "code" ? " · " + lessonCount + " уроков" : "") + " · пройдено " + done;
+                int basics = course.Items("terminalLessons").Count();
+                if (app == "terminal" && basics > 0) publicProgress = assignments.Length + " миссий · " + basics + " уроков";
+            }
+            var progress = Label(!legacyLiveTraining ? publicProgress :
                 completed > 0 ? "Освоено " + completed + " из " + total : PresetCount(total), 12, ReferenceMuted);
             progress.Margin = new Thickness(0, 0, 0, 5);
             footer.Children.Add(progress);
@@ -506,10 +523,9 @@ namespace TouchTypingStudio
                 meter.Height = compact ? 4 : 6;
             };
             button.Content = CatalogCardFace(heading, description, footer);
-            AutomationProperties.SetName(button, title + ". " + summary + " Прогресс: " + percent + "%.");
+            AutomationProperties.SetName(button, title + ". " + summary + " " + (legacyLiveTraining ? "Прогресс: " + percent + "%" : publicProgress) + ".");
             AutomationProperties.SetAutomationId(button, "HomeClass-" + app);
-            button.ToolTip = "Подтверждено сочетаний в текущей раскладке: " + completed + " из " + total +
-                ". Открыть тренировку.";
+            button.ToolTip = legacyLiveTraining ? "Подтверждено сочетаний в текущей раскладке: " + completed + " из " + total + ". Открыть тренировку." : publicProgress + ". Открыть каталог.";
             return button;
         }
 

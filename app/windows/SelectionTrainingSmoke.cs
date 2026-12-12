@@ -240,6 +240,130 @@ internal static partial class LiveUiSmoke
         finally { Send(new[] { keys[0].Up() }); }
     }
 
+    private static void ExpressFind(string query)
+    {
+        Chord("LCtrl+F"); Chord("LCtrl+A");
+        foreach (char character in query) Key(character.ToString());
+        Until(delegate { return SelectionMatches("SelectionFind", node => node.Current.Name.StartsWith(query + ";", StringComparison.Ordinal)); }, "express search " + query);
+    }
+
+    private static void ExpressCopy(string tab, string query, int additionalRows)
+    {
+        Chord("LAlt+" + tab); Until(delegate { return Name("SelectionEditor").StartsWith(tab == "2" ? "orders.csv;" : tab == "3" ? "warehouse.csv;" : "trains.csv;", StringComparison.Ordinal); }, "express CSV opens");
+        ExpressFind(query); Chord("LCtrl+L");
+        Until(delegate { return Visible("SelectionFind"); }, "search remains visible after selecting a row");
+        for (int i = 0; i < additionalRows; i++) Chord("LShift+Down");
+        Chord("LCtrl+C"); Chord("LAlt+1"); Chord("LCtrl+V");
+    }
+
+    private static void CloseFieldMission(string id)
+    {
+        Key("Esc");
+        Until(delegate { return Visible("SelectionResume"); }, "field mission paused");
+        Invoke("SelectionLeave");
+        Until(delegate { return Exists(id) && !Exists("SelectionResume"); }, "back to the same module");
+    }
+
+    private static void CheckTerminalBasics()
+    {
+        const string first = "SelectionStart-field-basics-01";
+        Invoke("HomeClass-terminal");
+        Until(delegate { return Visible(first); }, "beginner terminal opens first");
+        for (int i = 1; i <= 10; i++)
+            Check(Find("SelectionStart-field-basics-" + i.ToString("00")).Current.IsEnabled, "guided terminal lesson available");
+        Invoke("TerminalCoursePractice");
+        Until(delegate { return Visible("SelectionStart-field-terminal-01") && !Exists(first); }, "terminal practice is separate");
+        Invoke("TerminalCourseBasics");
+        Until(delegate { return Visible(first); }, "terminal basics restored");
+        Find(first).SetFocus(); Key("Enter");
+        Until(delegate { return Visible("SelectionDemoSkip") && Visible("SelectionDemoStatus") &&
+            SelectionMatches("TerminalCoachShell", node => node.Current.Name == "PowerShell"); }, "PowerShell walkthrough is playing");
+        CaptureReferenceFrame("live-first-lesson");
+        Key("F7");
+        Until(delegate { return !Exists("SelectionDemoSkip") &&
+            SelectionMatches("SelectionDemoKeys", node => node.Current.Name == "pwd"); }, "handover shows the full command");
+        Key("F7");
+        Until(delegate { return Visible("SelectionDemoSkip"); }, "replay available");
+        Key("P"); Key("W"); Key("D"); Key("Enter");
+        Until(delegate { return !Exists("SelectionDemoStatus") &&
+            SelectionMatches("TerminalCoachCommand", node => node.Current.Name.StartsWith("dir", StringComparison.Ordinal)); },
+            "first key interrupts playback and pwd advances one step");
+        Key("F1");
+        Until(delegate { return SelectionMatches("TerminalCoachHelp", node => node.Current.Name.Contains("Get-ChildItem")); }, "help follows the current step");
+        Key("F7");
+        Until(delegate { return Visible("SelectionDemoSkip"); }, "second command can be demonstrated");
+        CloseFieldMission(first);
+        Key("Esc"); Until(delegate { return Visible("HomeClass-code"); }, "return from terminal to Live");
+    }
+
+    private static void CheckFieldBrowser()
+    {
+        Invoke("HomeClass-chrome");
+        const string first = "SelectionStart-field-chrome-01";
+        Until(delegate { return Visible(first); }, "Chrome has its own training catalog");
+        for (int i = 1; i <= 10; i++)
+            Check(Find("SelectionStart-field-chrome-" + i.ToString("00")).Current.IsEnabled, "Chrome mission available");
+        Check(!Exists("SelectionStart"), "VS Code drills stay out of Chrome");
+        Find(first).SetFocus(); Key("Enter");
+        Until(delegate { return Visible("SelectionTask") && Visible("FieldScene") && Find("FieldScene").Current.HelpText.Contains("Ночной эфир"); }, "live Chrome workspace");
+        Chord("LCtrl+2"); Key("Home"); Key("Enter"); Chord("LCtrl+L");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("address: https://airtime.test/s")); }, "address is the selected screening");
+        CaptureReferenceFrame("live-field-chrome-address");
+        Chord("LCtrl+C"); Chord("LCtrl+1"); Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ночной эфир") && !node.Current.HelpText.Contains("address: ")) && Name("SelectionProgress").Contains("1 / 3"); }, "paste awaiting validation");
+        CloseFieldMission(first);
+        Key("Esc"); Until(delegate { return Visible("HomeClass-code"); }, "return from Chrome to the launcher");
+    }
+
+    private static void CheckFieldNotebook()
+    {
+        const string id = "SelectionStart-field-code-02";
+        RevealSelectionLesson(id);
+        Find(id).SetFocus(); Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ячейка 1 из")) && Visible("SelectionTask"); }, "orbital notebook is visible");
+        var ticket = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"panel_(\d+)").Groups[1].Value;
+        Check(ticket.Length == 3, "use the actual exercise number");
+        Chord("LAlt+2"); Key("F1");
+        Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("к строке ")); }, "target line available via F1");
+        string source = System.Text.RegularExpressions.Regex.Match(Name("SelectionHint"), @"к строке (\d+)").Groups[1].Value;
+        Check(source.Length > 0, "source line from the visible prompt");
+        Chord("LCtrl+G");
+        foreach (char digit in source) Key(digit.ToString());
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("line: " + source + ".")); }, "editor go-to-line");
+        Key("Enter"); Chord("LCtrl+L"); Chord("LCtrl+C");
+        Chord("LAlt+1"); Chord("LCtrl+V"); Chord("LCtrl+Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("2 / 4")); }, "copied Python cell executed");
+        Key("Up");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ячейка 1 из") &&
+            node.Current.HelpText.Contains("panel_" + ticket) && node.Current.HelpText.Contains("✓")); }, "accepted value remains visible in notebook");
+        CaptureReferenceFrame("live-field-notebook-cell");
+        CloseFieldMission(id);
+    }
+
+    private static void CheckNightExpress()
+    {
+        RevealSelectionLesson("SelectionStart-night-express"); Find("SelectionStart-night-express").SetFocus(); Key("Enter");
+        Until(delegate { return Visible("ExpressCell-0") && Name("SelectionProgress").StartsWith("0 / 4", StringComparison.Ordinal); }, "express opens from keyboard");
+        Check(!Exists("ExpressCell-3"), "fourth cell is hidden before cargo is checked");
+        Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("1 / 4", StringComparison.Ordinal); }, "first cell runs");
+        ExpressCopy("2", "417", 0); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("2 / 4", StringComparison.Ordinal); }, "order is checked");
+        ExpressCopy("3", "071", 2); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("3 / 4", StringComparison.Ordinal) && Exists("ExpressCell-3"); }, "cargo is checked and fourth cell appears");
+        ExpressCopy("4", "56", 0); Chord("LCtrl+Enter"); Until(delegate { return SelectionMatches("ExpressOutput-3", node => node.Current.Name.Contains("trains.csv")); }, "short train produces a visible error");
+        ExpressCopy("4", "82", 0);
+        var ctrl = Parse("LCtrl")[0]; var enter = Parse("Enter")[0]; Send(new[] { ctrl.Down(), enter.Down() });
+        try { Until(delegate { return Visible("ExpressInvoice"); }, "invoice appears in the notebook"); Send(new[] { enter.Down(), enter.Down() }); Check(Visible("ExpressInvoice"), "held Ctrl+Enter does not restart the mission"); }
+        finally { Send(new[] { enter.Up(), ctrl.Up() }); }
+        CaptureReferenceFrame("night-express-invoice");
+        Key("Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("0 / 4", StringComparison.Ordinal); }, "Enter restarts after the invoice");
+        Key("Esc"); Until(delegate { return Visible("SelectionResume"); }, "Escape pauses the restarted mission");
+        Key("Enter"); Until(delegate { return Visible("ExpressCell-0"); }, "Enter resumes the paused mission");
+        Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("1 / 4", StringComparison.Ordinal); }, "restarted first cell runs");
+        ExpressCopy("2", "417", 0); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("2 / 4", StringComparison.Ordinal); }, "restarted order is checked");
+        ExpressCopy("3", "071", 2); Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("3 / 4", StringComparison.Ordinal); }, "restarted cargo is checked");
+        ExpressCopy("4", "82", 0); Chord("LCtrl+Enter"); Until(delegate { return Visible("ExpressInvoice"); }, "restarted invoice appears");
+        Key("Esc"); Until(delegate { return Visible("SelectionStart-night-express"); }, "Escape returns from the invoice to the catalog");
+    }
+
     internal static int CheckSelectionTraining(string executable, string destination)
     {
         int result = 1;
@@ -258,12 +382,14 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Visible("Dashboard-live") || Visible("HomeClass-code"); }, "dashboard or Live catalog");
             if (Visible("Dashboard-live")) Invoke("Dashboard-live");
             Until(delegate { return Visible("HomeClass-code"); }, "Live catalog");
-            Check(!Find("HomeClass-chrome").Current.IsEnabled, "Chrome card is locked");
-            Check(!Find("OpenPersonalCircle").Current.IsEnabled, "personal circle is locked");
+            Check(Find("HomeClass-chrome").Current.IsEnabled, "Chrome practice is available");
+            Check(Find("HomeClass-circle").Current.IsEnabled, "personal circuit is available");
             Invoke("LabDesktopProfile-windows");
             Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows shortcuts selected");
+            CheckTerminalBasics();
+            CheckFieldBrowser();
             Invoke("HomeClass-code");
-            Until(delegate { return Visible("SelectionStart"); }, "VS Code training list");
+            Until(delegate { return Exists("SelectionStart"); }, "VS Code training list");
             foreach (string id in new[] { "run-cells", "definitions", "comments", "diagnostics", "quick-open" })
                 Check(Exists("SelectionStart-" + id) && Find("SelectionStart-" + id).Current.IsEnabled, "lesson is available: " + id);
             FocusProbeWindow();
@@ -272,8 +398,12 @@ internal static partial class LiveUiSmoke
             SetProbeNumLock(true); SetSelectionProbeCapsLock(false);
             Focus();
             CaptureReferenceFrame("selection-catalog");
-            Find("SelectionStart").SetFocus(); Key("Enter");
+            CheckNightExpress();
+            CheckFieldNotebook();
+            RevealSelectionLesson("SelectionStart"); Find("SelectionStart").SetFocus(); Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask"); }, "selection editor opens from keyboard");
+            if (Visible("SelectionDemoSkip")) Key("F7");
+            Until(delegate { return !Exists("SelectionDemoStatus") && Visible("SelectionEditor"); }, "editor returns to manual input");
             Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-source.py"), "both Python files have tabs");
             Check(Name("SelectionHint") == "F1 — подсказка", "only F1 is shown initially");
             CheckEditorOrigin("initial");
@@ -317,12 +447,12 @@ internal static partial class LiveUiSmoke
             Key("Esc");
             Until(delegate { return Visible("SelectionResume"); }, "pause before returning to catalog");
             Key("Esc");
-            Until(delegate { return Visible("SelectionStart"); }, "second Escape returns to catalog");
+            Until(delegate { return Exists("SelectionStart"); }, "second Escape returns to catalog");
             Key("Esc");
             Until(delegate { return Visible("HomeClass-code"); }, "Escape in training list returns to Live");
             Invoke("HomeClass-code");
-            Until(delegate { return Visible("SelectionStart"); }, "reopen VS Code training list");
-            Invoke("SelectionStart");
+            Until(delegate { return Exists("SelectionStart"); }, "reopen VS Code training list");
+            RevealSelectionLesson("SelectionStart"); Invoke("SelectionStart");
             Until(delegate { return Visible("SelectionEditor"); }, "fresh training after returning to catalog");
             Check(Name("SelectionHint") == "F1 — подсказка", "hint remains hidden before errors");
             Chord("LCtrl+C"); Chord("LCtrl+C");
@@ -538,8 +668,8 @@ internal static partial class LiveUiSmoke
                 {
                     Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "home after updates");
                     Invoke("Dashboard-live"); Until(delegate { return Visible("HomeClass-code"); }, "open Live again");
-                    Invoke("HomeClass-code"); Until(delegate { return Visible("SelectionStart"); }, "open VS Code again");
-                    Invoke("SelectionStart"); Until(delegate { return Visible("SelectionEditor"); }, "new selection lesson");
+                    Invoke("HomeClass-code"); Until(delegate { return Exists("SelectionStart"); }, "open VS Code again");
+                    RevealSelectionLesson("SelectionStart"); Invoke("SelectionStart"); Until(delegate { return Visible("SelectionEditor"); }, "new selection lesson");
                     Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "pause before opening updates");
                 }
                 Invoke("ReferenceNav-updates");
@@ -557,8 +687,8 @@ internal static partial class LiveUiSmoke
             Check(scaleChoice.Current.GetSelection().Any(item => item.Current.Name == "80%"), "wide 80-percent layout selected");
             Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "back home after scaling");
             Invoke("Dashboard-live"); Until(delegate { return Visible("HomeClass-code"); }, "open wide Live");
-            Invoke("HomeClass-code"); Until(delegate { return Visible("SelectionStart"); }, "open wide lesson catalog");
-            Invoke("SelectionStart"); Until(delegate { return Visible("SelectionEditor"); }, "open wide editor");
+            Invoke("HomeClass-code"); Until(delegate { return Exists("SelectionStart"); }, "open wide lesson catalog");
+            RevealSelectionLesson("SelectionStart"); Invoke("SelectionStart"); Until(delegate { return Visible("SelectionEditor"); }, "open wide editor");
             CheckSelectionOverview(true);
             CaptureReferenceFrame("selection-wide-overview");
             // On a small monitor the application fits the chosen scale to 960x620 DIP.
@@ -575,14 +705,25 @@ internal static partial class LiveUiSmoke
                 Check(choice.Current.GetSelection().Any(item => item.Current.Name == percent + "%"), "requested editor scale " + percent);
                 Invoke("DashboardBrand"); Until(delegate { return Visible("Dashboard-live"); }, "scaled home");
                 Invoke("Dashboard-live"); Until(delegate { return Visible("HomeClass-code"); }, "scaled Live");
-                Invoke("HomeClass-code"); Until(delegate { return Visible("SelectionStart"); }, "scaled lesson catalog");
-                Invoke("SelectionStart");
+                Invoke("HomeClass-code"); Until(delegate { return Exists("SelectionStart"); }, "scaled lesson catalog");
+                RevealSelectionLesson("SelectionStart"); Invoke("SelectionStart");
                 Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask") && Visible("SelectionTab-main.py") && Visible("SelectionTab-source.py"); },
                       "editor and both tabs at " + percent);
                 CheckEditorOrigin("scaled " + percent);
                 Chord("LCtrl+L");
                 Until(delegate { return Name("SelectionTask").Contains("Скопируйте"); }, "text can be selected at " + percent);
                 CaptureReferenceFrame("selection-editor-" + percent);
+                Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "pause before scaled express"); Invoke("SelectionLeave");
+                Until(delegate { return Visible("SelectionStart-night-express"); }, "scaled express catalog");
+                Find("SelectionStart-night-express").SetFocus(); Key("Enter");
+                Until(delegate { return Visible("ExpressCell-0") && Visible("SelectionTab-trains.csv") && Visible("SelectionProgress"); }, "express controls fit at " + percent);
+                var workspaceBounds = Find("SelectionEditor").Current.BoundingRectangle;
+                var lastTabBounds = Find("SelectionTab-trains.csv").Current.BoundingRectangle;
+                Check(workspaceBounds.Width > 200 && workspaceBounds.Height > 150 && lastTabBounds.Right <= window.Current.BoundingRectangle.Right, "express workspace and tabs remain readable at " + percent);
+                Chord("LCtrl+Enter"); Until(delegate { return Name("SelectionProgress").StartsWith("1 / 4", StringComparison.Ordinal); }, "express keyboard at " + percent);
+                CaptureReferenceFrame("night-express-" + percent);
+                Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "pause scaled express"); Invoke("SelectionLeave");
+                Until(delegate { return Visible("SelectionStart-night-express"); }, "leave scaled express");
             }
             Console.WriteLine("PASS native WPF selection: legacy assembly and new lessons, including 20 notebook steps");
             result = 0;

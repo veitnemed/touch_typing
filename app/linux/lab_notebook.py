@@ -102,6 +102,7 @@ class NotebookSurface:
 
     def setup_notebook_surface(self):
         self.notebook_command = None
+        self.field_page_command = None
         self._notebook_hits = []
         self._notebook_views = {}
         self._notebook_view = None
@@ -115,6 +116,10 @@ class NotebookSurface:
         click.set_button(Gdk.BUTTON_PRIMARY)
         click.connect("pressed", self._on_nb_pointer_press)
         self.add_controller(click)
+        secondary = Gtk.GestureClick()
+        secondary.set_button(Gdk.BUTTON_SECONDARY)
+        secondary.connect("pressed", self._on_nb_secondary_press)
+        self.add_controller(secondary)
         motion = Gtk.EventControllerMotion()
         motion.connect("enter", self._on_nb_pointer_move)
         motion.connect("motion", self._on_nb_pointer_move)
@@ -154,11 +159,40 @@ class NotebookSurface:
         self.set_cursor_from_name("default")
         self.set_tooltip_text(None)
 
+    def _on_nb_secondary_press(self, gesture, _count, x, y):
+        if not self.scene.get("fieldMission") or not self.explorer_command:
+            return
+        for box, action, _label, _cell, _clicks, _offset, path in reversed(self._notebook_hits):
+            if not contains(box, x, y):
+                continue
+            if action == "explorer:manager-open":
+                continue
+            if action == "explorer:manager-select":
+                self.grab_focus()
+                self.explorer_command("manager-context", path)
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            return
+
     def _on_nb_pointer_press(self, gesture, count, x, y):
         for box, action, _label, cell, clicks, offset, path in reversed(self._notebook_hits):
             if count < clicks or not contains(box, x, y):
                 continue
             self.grab_focus()
+            if action == "field-dialog:block":
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+                return
+            if action.startswith("confirmation:") and self.confirmation_command:
+                self.confirmation_command(action.split(":", 1)[1])
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+                return
+            if action in ("field-ribbon:previous", "field-ribbon:next"):
+                self.field_win_ribbon_scroll(-1 if action.endswith("previous") else 1)
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+                return
+            if action.startswith("field-page:") and self.field_page_command:
+                self.field_page_command(action.split(":", 1)[1], cell)
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+                return
             if (self.editor_list_hotspot(action,path,cell) or self.chrome_surface_hotspot(action,path,cell) or self.explorer_hotspot(action,path) or self.browser_history_hotspot(action,path)
                     or self.browser_tab_hotspot(action,path)):
                 gesture.set_state(Gtk.EventSequenceState.CLAIMED)
@@ -178,7 +212,9 @@ class NotebookSurface:
         self.close_workspace_menus()
 
     def _on_nb_scroll(self, controller, dx, dy):
-        if self.explorer_menu_wheel(dx,dy) or self.terminal_wheel(dy):
+        if self.field_win_ribbon_wheel(dx, dy):
+            return True
+        if self.explorer_menu_wheel(dx,dy) or self.terminal_wheel(dy) or self.field_files_wheel(dy):
             return True
         if not self._notebook_view or (self._notebook_pointer_pos is not None and
                 not contains(self._notebook_view.bounds, *self._notebook_pointer_pos)):
@@ -244,13 +280,21 @@ class NotebookSurface:
         return True
 
     def _nb_hit(self, box, action, title, cell=-1, clicks=1, offset=None, path=""):
-        if self.scene.get("examMode"):
+        if self.scene.get("examMode") or getattr(self, "_preview_rendering", False):
             return
-        desktop_pin = action=="explorer:desktop-taskbar" and self.scene.get("showDesktop") and not self.scene.get("overview")
+        desktop_pin = action in ("explorer:desktop-taskbar", "explorer:desktop-show-desktop") and self.scene.get("showDesktop") and not self.scene.get("overview")
         overview_control = action in ("explorer:gnome-dock", "explorer:gnome-overview", "explorer:gnome-result",
                                       "explorer:gnome-preview", "explorer:gnome-workspace")
         desktop_control = (desktop_pin or overview_control) and not any(
             self.scene.get(key) for key in ("switcher", "screenshot", "desktopOverlay"))
+        # Field Windows overlays own their background and their controls;
+        # underlying window hits remain disabled until the overlay closes.
+        field_desktop = (self.scene.get("fieldMission") and self.scene.get("desktopStyle") == "win10"
+                         and action in ("explorer:desktop-start", "explorer:desktop-search",
+                                        "explorer:desktop-task-view", "explorer:desktop-launch",
+                                        "explorer:desktop-choose", "explorer:desktop-dismiss")
+                         and not any(self.scene.get(key) for key in ("switcher", "screenshot", "overview")))
+        desktop_control = desktop_control or field_desktop
         if (not (self.terminal_command or self.picker_command or self.notebook_command or self.explorer_command or self.browser_history_command or self.chrome_surface_command)
                 or not self.notebook_interaction_clear() and not desktop_control):
             return

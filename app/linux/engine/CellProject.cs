@@ -11,16 +11,16 @@ internal sealed class CellProject : EditorProject
 
     internal static readonly Series[] Bank =
     [
-        new("Свет в зимнем саду", "Свет, %", "light", [12, 21, 43, 62, 85, 92, 81, 64, 47, 19]),
-        new("Заряд велосипеда", "Батарея, %", "charge", [98, 91, 83, 74, 62, 64, 48, 41, 28, 16]),
-        new("Очередь на каток", "Человек", "rink", [11, 23, 18, 45, 59, 71, 66, 42, 27, 8]),
-        new("Утренний трамвай", "Пассажиры", "tram", [7, 29, 42, 70, 65, 88, 63, 54, 25, 4]),
-        new("Ветер у маяка", "Порывы, км/ч", "wind", [24, 33, 54, 30, 58, 76, 80, 57, 48, 39]),
-        new("Мастерская печати", "Листы", "paper", [18, 32, 29, 62, 77, 42, 50, 81, 75, 96]),
-        new("Дорожка в парке", "Бегуны", "track", [14, 53, 61, 43, 8, 24, 60, 85, 37, 26]),
-        new("Крыша обсерватории", "Облачность, %", "cloud", [92, 88, 49, 74, 51, 61, 37, 21, 12, 8]),
-        new("Заказы в пекарне", "Заказы", "bread", [24, 54, 87, 67, 45, 16, 49, 63, 44, 13]),
-        new("Паромная переправа", "Машины", "ferry", [9, 37, 43, 11, 34, 54, 78, 13, 30, 39])
+        new("Пробуждение витрины", "Яркость, %", "glow", [12, 21, 43, 62, 85, 92, 81, 64, 47, 19]),
+        new("Джингл затихает", "Громкость, %", "fade", [98, 91, 83, 74, 62, 64, 48, 41, 28, 16]),
+        new("Толпа на нулевом", "Зрители", "visitors", [11, 23, 18, 45, 59, 71, 66, 42, 27, 8]),
+        new("Окна после рекламы", "Светящиеся окна", "windows", [7, 29, 42, 70, 65, 88, 63, 54, 25, 4]),
+        new("Фонарь на крыше", "Длина вспышки, мс", "flashes", [24, 33, 54, 30, 58, 76, 80, 57, 48, 39]),
+        new("Стена заполняется афишами", "Афиши", "prints", [18, 32, 29, 62, 77, 42, 50, 81, 75, 96]),
+        new("Ритм вместо логотипа", "Длительность кадра, мс", "frames", [14, 53, 61, 43, 8, 24, 60, 85, 37, 26]),
+        new("Из темноты в кадр", "Затемнение, %", "shade", [92, 88, 49, 74, 51, 61, 37, 21, 12, 8]),
+        new("Табло голосует за бис", "Голоса зрителей", "encore", [24, 54, 87, 67, 45, 16, 49, 63, 44, 13]),
+        new("Строка над сценой", "Символы в строке", "captions", [9, 37, 43, 11, 34, 54, 78, 13, 30, 39])
     ];
 
     private readonly Series series;
@@ -28,7 +28,7 @@ internal sealed class CellProject : EditorProject
     private int[] chart = [];
     private int Batch => Solved / 2;
     private bool Opening => Solved % 2 == 0;
-    private int Target => targets[Batch];
+    internal int Target => targets[Batch];
     private bool NeedsTab => Opening || Active != Target;
     private string Name => Files[Target].Name;
 
@@ -49,7 +49,7 @@ internal sealed class CellProject : EditorProject
     }
 
     internal CellProject(Series data, int firstTab, int secondTab, Random random)
-        : base(data.Title, $"Постройте график по двум сериям замеров · {data.Unit}")
+        : base(data.Title, $"Проверьте ночной показ по двум сериям данных · {data.Unit}")
     {
         series = data;
         // The distractors are other sample windows, not alternate names for the same cell.

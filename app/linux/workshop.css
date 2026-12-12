@@ -51,6 +51,15 @@
 .workshop-catalog { padding: 0 0 10px; }
 .workshop-grid > flowboxchild { padding: 0; }
 .arcade-window button.training-card.workshop-card { min-width: 340px; min-height: 160px; padding: 17px 19px; border-radius: 12px; border: 1px solid #554b60; background: linear-gradient(135deg, #29252f, #201e25); }
+.arcade-window button.training-card.workshop-card.field-assignment-card { min-width: 300px; min-height: 140px; padding: 13px 16px; }
+.field-assignment-card .workshop-card-title { font-size: 16px; }
+.field-assignment-card .workshop-card-description { font-size: 13px; }
+.terminal-course-tabs { background: #211e28; border: 1px solid #554b60; border-radius: 9px; padding: 3px; }
+.live-story-brand { color: #e6c6ff; font-size: 11px; font-weight: 800; }
+.live-story-caption { color: #b7adbf; font-size: 11px; }
+.arcade-window button.terminal-course-tab { color: #d3c8dc; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 7px 18px; }
+.arcade-window button.terminal-course-tab.selected { color: #fff; background: #51405f; border-color: #9c7eb2; }
+.arcade-window button.terminal-course-tab:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -3px; }
 .arcade-window button.training-card.workshop-card:hover { border-color: #c7a8e7; background: #322a3a; }
 .arcade-window button.training-card.workshop-card:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -3px; }
 .workshop-skill-mark { background: #393044; border: 1px solid #655374; border-radius: 8px; padding: 6px; }
@@ -131,3 +140,53 @@
 .workshop-live-solo { padding: 18px; }
 .workshop-live-solo .workshop-live-title { font-size: 19px; }
 .workshop-live-solo .selection-terminal-output { font-size: 17px; }
+
+/* The mission card belongs only to the VS Code training catalogue. */
+.arcade-window button.reference-card.express-mission-card { min-height: 0; padding: 14px 18px; }
+.express-mission-icon { color: #b7a3d8; font-size: 24px; }
+
+/* The Live HUD stays outside the simulated desktop's viewport. */
+.field-live-hud { background: #17212d; border-top: 2px solid #445f79; padding: 8px 18px; }
+.field-live-task { color: #f2f5f8; font-size: 13px; font-weight: 700; }
+.field-live-feedback { color: #bdccd9; font-size: 12px; }
+.field-live-feedback.field-live-error { color: #ffb1a2; }
+.field-live-hint, .field-live-controls { color: #a9bfce; font-size: 11px; }
+.field-live-count { color: #d8e5ee; font-size: 11px; font-weight: 700; }
+.field-live-progress trough { min-height: 4px; background: #3b4e60; border-radius: 2px; }
+.field-live-progress progress { min-height: 4px; background: #74b9dd; border-radius: 2px; }
+.field-coach-hud { background: #17212d; border-top: 2px solid #445f79; padding: 8px 18px; }
+.field-coach-task { color: #f2f5f8; font-size: 13px; font-weight: 700; }
+.field-coach-shell { color: #c3d4e4; font-size: 11px; font-weight: 700; }
+.field-coach-explanation { color: #c8d6e0; font-size: 12px; }
+.field-coach-example { background: #101923; border: 1px solid #3c5164; border-radius: 6px; padding: 5px 9px; }
+.field-coach-example-label, .field-coach-enter { color: #abc0d0; font-size: 11px; }
+.field-coach-command { color: #f7e3b1; font-family: monospace; font-size: 13px; }
+.field-coach-feedback { color: #c8d6e0; font-size: 11px; }
+.field-coach-feedback.field-live-error { color: #ffb1a2; }
+.field-coach-help { color: #a9bfce; font-size: 11px; }
+.live-demo-panel { background: #192b3a; border: 1px solid #6c9cbe; border-radius: 9px; padding: 8px 10px; }
+.live-demo-panel.live-demo-inline { background: #17212d; border: 0; border-top: 2px solid #445f79; border-radius: 0; padding: 8px 18px; }
+.live-demo-dock { background: #101923; border-top: 1px solid #364b5d; padding: 7px 14px; min-height: 57px; }
+.live-demo-dock-hint { color: #a9bfce; font-size: 11px; }
+.live-demo-title { color: #c8e8ff; font-size: 10px; font-weight: 700; }
+.live-demo-objective { color: #b7cbd9; font-size: 11px; }
+.live-demo-keys { color: #f7e3b1; background: #293d4e; border: 1px solid #58758b; border-radius: 5px; padding: 3px 7px; font-family: monospace; font-size: 12px; font-weight: 700; }
+.live-demo-action { color: #edf4f9; font-size: 12px; }
+.arcade-window button.live-demo-trigger { color: #d3e9f8; background: #294254; border: 1px solid #58768e; border-radius: 6px; padding: 4px 8px; font-size: 11px; }
+.arcade-window button.live-demo-skip { color: #dcebf6; background: #314b60; border: 1px solid #69879e; border-radius: 5px; padding: 3px 7px; font-size: 10px; }
+.arcade-window button.live-demo-trigger:focus-visible, .arcade-window button.live-demo-skip:focus-visible { outline: 2px solid #c6e4ff; outline-offset: -3px; }
+.arcade-window button.field-coach-primary { background: #315f84; color: #fff; padding: 5px 12px; }
+.arcade-window button.field-coach-secondary { background: #293b4b; color: #e6edf4; padding: 5px 12px; }
+.arcade-window button.field-coach-primary:focus-visible, .arcade-window button.field-coach-secondary:focus-visible { outline: 2px solid #c6e4ff; outline-offset: -3px; }
+.field-live-modal { background: #202c39; border: 1px solid #607184; border-radius: 8px; padding: 20px; min-width: 290px; }
+.field-live-modal-title { color: #f3f5f7; font-size: 18px; font-weight: 700; }
+.field-live-modal-text { color: #e7eef5; font-size: 13px; }
+.field-live-switcher-active { background: #39566f; padding: 5px 8px; border-radius: 4px; }
+.arcade-window button.field-live-modal-button { background: #303f4e; color: #f5f6f8; padding: 7px 12px; }
+.arcade-window button.field-live-modal-button.selected { background: #315b7e; }
+
+/* Public Live landing: compact title, spacious, balanced module cards. */
+.live-public-home .live-home-heading { color: #d2b6f4; font-family: monospace; font-weight: 700; font-size: 28px; }
+.live-public-home .live-home-subtitle { color: #bcb3c9; font-size: 13px; }
+.arcade-window .reference-home.live-public-home button.reference-card.training-card,
+.arcade-window .reference-home.live-public-home.compact-catalog button.reference-card.training-card { min-height: 120px; }

@@ -124,7 +124,7 @@ internal sealed partial class PracticeService
         if (command.StartsWith("selection-", StringComparison.Ordinal)) return SelectionCommand(message, command);
         if ((command is "lab-start" or "lab-next-mission" or "circle-settings") &&
             !LegacyTraining)
-            throw new InvalidOperationException("Эта тренировка пока закрыта. Откройте VS Code в разделе Live.");
+            throw new InvalidOperationException("Эта тренировка пока закрыта. Выберите миссию в разделе Live.");
         if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
         TypingInputOutcome? inputOutcome = null;

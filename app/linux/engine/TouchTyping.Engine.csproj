@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="reading-passages.json" />
+    <EmbeddedResource Include="live-badges.json" LogicalName="live-badges.json" />
     <Compile Include="../../Core.cs;../../ShortcutProfile.cs;../../ContinuousTyping.cs;../../PracticeCorpus.cs;../../PracticeScenes.cs;../../Training.cs;../../Course.cs;../../MotionPractice.cs;../../PythonDrills.cs;../../KeyboardMap.cs;../../PracticeRecords.cs;../../PracticeSetInput.cs;../../ChallengePlanner.cs;../../RouteCatalog.cs;../../WorkbenchTasks.cs;../../WorkbenchPractice.cs" LinkBase="Shared"/>
   </ItemGroup>
 </Project>

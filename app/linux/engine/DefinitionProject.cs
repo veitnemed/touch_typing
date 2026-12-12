@@ -9,27 +9,28 @@ internal sealed class DefinitionProject : EditorProject
     internal sealed record Label(string Title, string Module, string First, string Left, string Second, string Right);
     internal static readonly Label[] Bank =
     [
-        new("Бирка для посылки", "shipping", "city", "Рига", "shelf", "Стеллаж 8"),
-        new("Киноафиша", "cinema", "film", "Северное лето", "showtime", "19:20"),
-        new("Табло вокзала", "station", "direction", "Озёрная", "platform", "Путь 5"),
-        new("Напиток дня", "menu", "drink", "Какао", "topping", "Корица"),
-        new("Походный маршрут", "trail", "start", "Водопад", "finish", "Перевал"),
-        new("Любимая пластинка", "records", "artist", "Метеоры", "album", "Зелёный винил"),
-        new("Пропуск в читальный зал", "library", "room", "Рукописи", "desk", "Стол 12"),
-        new("Лодочная станция", "harbour", "boat", "Бриз", "pier", "Причал 3"),
-        new("Выставка", "gallery", "author", "Лев Невский", "painting", "Набережная"),
-        new("Путеводитель", "guide", "museum", "Дом часов", "street", "Садовая, 6")
+        new("Табличка для лифта", "elevator", "floor", "Нулевой этаж", "room", "Зал старых экранов"),
+        new("Фильм после джингла", "airtime", "film", "Пыль на стекле", "showtime", "19:20"),
+        new("Вход на вечерний показ", "entrance", "hall", "Лунный двор", "door", "Арка 5"),
+        new("Смена подписи к ролику", "credits", "workshop", "Призма", "piece", "Край афиши"),
+        new("Коридор вместо витрины", "passage", "start", "Медные крыши", "finish", "Сухой канал"),
+        new("Пластинка для эфира", "recording", "choir", "Хор на крыше", "record", "Окна горят"),
+        new("Титры в подвале", "cellar", "screen", "Экран под лестницей", "caption", "Музей витрин"),
+        new("Пауза в расписании", "interlude", "concert", "Угольный джаз", "stage", "Сцена 3"),
+        new("Чьё имя под плакатом", "poster", "alias", "Шов", "picture", "Длинный спуск"),
+        new("Выставка из двух залов", "layout", "first_hall", "Стекольный ряд", "second_hall", "Синие арки")
     ];
 
     private readonly Label label;
     private readonly bool windows;
     private bool Returning => Active == 1;
     private string Symbol => Solved < 2 ? label.First : label.Second;
+    internal bool Windows => windows;
     private string BackShortcut => windows ? "Alt + ←" : "Ctrl + Alt + −";
     private string Value => Solved < 2 ? label.Left : label.Right;
 
     internal DefinitionProject(Label item, bool windows)
-        : base(item.Title, "Проверьте два источника и соберите подпись")
+        : base(item.Title, "Проследите два источника и проверьте подпись для нового показа")
     {
         label = item;
         this.windows = windows;
@@ -62,7 +63,7 @@ internal sealed class DefinitionProject : EditorProject
             : $"Стрелками переместите курсор на подсвеченное имя {Symbol} в строке {(Solved == 0 ? 3 : 4)}.";
     }
     internal override ProjectArtifact Artifact => Preview("label", "ПОДПИСЬ",
-        "Найдите два значения", $"Найдено · {label.Left}", $"{label.Left} · …", $"Найдено · {label.Right}");
+        "Новая подпись ждёт двух значений", $"Найдено · {label.Left}", $"{label.Left} · …", $"Найдено · {label.Right}");
     internal override string Output => $"{label.Left} · {label.Right}";
     internal override string FileName => $"{Files[1].Name} + {Files[0].Name}";
     internal override string Code => $"# {Files[1].Name}\n{Files[1].Text}\n# {Files[0].Name}\n{Files[0].Text}";

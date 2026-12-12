@@ -10,7 +10,8 @@ internal sealed partial class LabScene
     private const string RecentFiles = "@recent-files";
     private readonly List<string> recentFiles = [];
 
-    private LabEntry[] FilePlaces() => WindowsDesktop
+    private LabEntry[] FilePlaces() => FilePlaces(WindowsDesktop);
+    internal static LabEntry[] FilePlaces(bool windows) => windows
         ? [new("Быстрый доступ", RecentFiles, "star"), new("Рабочий стол", FilesHome + "/Desktop", "desktop"),
             new("Загрузки", FilesHome + "/Downloads", "download"), new("Документы", FilesHome + "/Documents", "file"),
             new("Изображения", FilesHome + "/Pictures", "picture"), new("Этот компьютер", "/", "desktop"),

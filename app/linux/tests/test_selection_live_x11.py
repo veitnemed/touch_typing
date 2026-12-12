@@ -19,7 +19,7 @@ class EditorWindow(DesktopWindow):
         yield from self.until(lambda: self.received.get((code, down), 0) > count)
 
     def tab_to_card(self, card):
-        for _ in range(18):
+        for _ in range(36):
             if card.has_focus():
                 yield from QA.chord(self, "Enter")
                 return
@@ -110,7 +110,19 @@ class EditorWindow(DesktopWindow):
             dict(name="main.py", text="░░░░░", anchor=0, caret=5, focusStart=0, focusEnd=5)])
         window = Gtk.Window(default_width=1120, default_height=410)
         window.add_css_class("arcade-window")
-        view = SelectionLive(SimpleNamespace(window=window, call=lambda _: state))
+        requests = []
+
+        def compact_session(operation, **payload):
+            requests.append(operation)
+            if operation == "selection-demo":
+                assert isinstance(payload["windowFallback"], bool)
+                return {"steps": []}
+            assert operation in ("selection-start", "selection-demo-end")
+            return state
+
+        view = SelectionLive(SimpleNamespace(window=window, call=compact_session))
+        assert requests == ["selection-start", "selection-demo", "selection-demo-end"]
+        assert not view.demo_active
         window.set_child(view)
 
         def visible(editor, offset):
@@ -147,8 +159,9 @@ class EditorWindow(DesktopWindow):
             yield from QA.chord(self, "Alt+1")
             assert self.mode == "home"
             yield from self.until(lambda: self.home_cards["code"].get_mapped())
-            assert [k for k, card in self.home_cards.items() if card.is_sensitive()] == ["code"]
-            assert not self.circle_card.is_sensitive()
+            assert [k for k, card in self.home_cards.items() if card.is_sensitive()] == [
+                self.lab_desktop_profile(), "chrome", "code", "terminal", "workday", "circle"]
+            assert self.circle_card is self.home_cards["circle"] and self.circle_card.is_sensitive()
             yield from self.proof("live", scale)
             if scale == 100:
                 self.engine.process.kill()
@@ -156,7 +169,8 @@ class EditorWindow(DesktopWindow):
             yield from self.tab_to_card(self.home_cards["code"])
             assert self.mode == "selection-catalog"
             cards = self.selection_training_cards
-            assert len(cards) > 1 and [k for k, card in cards.items() if card.is_sensitive()] == [
+            assert self.express_card.is_sensitive()
+            assert [k for k, card in cards.items() if card.is_sensitive()] == [f"field-code-{i:02}" for i in range(2, 11)] + ["night-express"] + [
                 "selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open"]
             yield from self.proof("catalog", scale)
             if scale == 125:

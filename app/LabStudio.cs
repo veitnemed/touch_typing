@@ -113,7 +113,7 @@ namespace TouchTypingStudio
 
         private void LaunchLiveCard(string app)
         {
-            if (!legacyLiveTraining) { if (app == "code") OpenSelectionCatalog(); return; }
+            if (!legacyLiveTraining) { labApp = app; OpenSelectionCatalog(); return; }
             if (active || !EnsureMenuEngine()) return;
             labApp = app;
             var options = Request("mode-options", "scope", "live", "mode", LiveOptionId);

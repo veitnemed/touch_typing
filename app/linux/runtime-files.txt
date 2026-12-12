@@ -10,6 +10,9 @@
 644 paint.py
 644 lab_view.py
 644 selection_live.py
+644 express_view.py
+644 field_view.py
+644 night_express.py
 644 exam_art.py
 644 lab_page.py
 644 practice_widgets.py
@@ -25,7 +28,10 @@
 644 lab_render.py
 644 lab_desktop_shell.py
 644 lab_file_manager.py
+644 lab_nautilus.py
+644 lab_explorer_ribbon.py
 644 lab_browser.py
+644 lab_field_pages.py
 644 lab_code_editor.py
 644 lab_terminal_view.py
 644 shortcut_preset_editor.py

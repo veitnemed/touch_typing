@@ -1,0 +1,441 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace TouchTypingStudio;
+
+// A workspace is transient. Search, cursor, selection, edits and clipboard never
+// cross a mission boundary and do not touch the user's desktop or clipboard.
+internal sealed partial class FieldBoard : FieldSession
+{
+    private readonly FieldPlan plan;
+    private readonly string app;
+    private readonly List<FieldPage> recent;
+    private readonly Stack<FieldPage> closed = [];
+    private readonly Stack<FieldPage> dismissed = [];
+    private readonly List<string[]> log = [];
+    private readonly bool windows;
+    private FieldPage Desk => plan.Desk;
+    private FieldPage Page => recent[0];
+    private FieldPage[] Visible => plan.Pages.Where(p => !p.Hidden).ToArray();
+    private int Active => Array.IndexOf(Visible, Page);
+    private FieldGoal Goal => Finished ? null : plan.Goals[Solved];
+    private readonly HashSet<FieldOp> practiced = [];
+    private readonly HashSet<string> bookmarks = [];
+    private int completed, mistakes;
+    private bool failed, manualHint;
+    private string feedback = "";
+    private int preview = -1;
+    private bool previewAlt;
+    private int revision;
+    private sealed record Clip(FieldPage Page, string[][] Rows, bool Cut, bool Link, string Text,
+        int Revision, bool Partial = false);
+    private Clip clip, pending;
+    private (FieldPage Page, int Position)? origin;
+    private (FieldPage Page, int Position, string[] Row)? discarded;
+    protected override int Solved => completed;
+
+    internal FieldBoard(FieldEntry entry, bool windows, FieldPlan plan) : base(entry, windows)
+    {
+        app = entry.App;
+        this.windows = windows;
+        this.plan = plan;
+        if (plan.Goals.Count != Total || Total < 1)
+            throw new InvalidOperationException("Не удалось собрать задание.");
+        if (windows)
+            for (int i = 0; i < plan.Pages.Count; i++)
+                if (plan.Pages[i].Files) plan.Pages[i].FileWindow = "explorer-" + i;
+        recent = [.. Visible];
+        desktop = new LabScene(windows ? "windows" : "ubuntu", "EN", true)
+        {
+            GnomeWindows = !windows, Clipboard = ""
+        };
+        BindWindows();
+        Remember(Page);
+        foreach (var g in plan.Goals.Where(g => g.Action == FieldOp.Restore)) closed.Push(g.Page);
+    }
+
+    private void Notice(string message)
+    {
+        failed = false;
+        feedback = message;
+    }
+
+    private void Reject(string reason)
+    {
+        failed = true;
+        feedback = reason;
+        mistakes++;
+        Errors++;
+    }
+
+    private void Accept()
+    {
+        var g = Goal;
+        AppendDraft(g);
+        log.Add([g.Label, g.Output, "Готово"]);
+        if (g.Action == FieldOp.Bookmark) bookmarks.Add(Page.Address);
+        practiced.Add(g.Action);
+        completed++;
+        clip = null;
+        if (!Finished && Goal.Action == FieldOp.Back && origin == null)
+            throw new InvalidOperationException("Для возврата нужна исходная позиция.");
+        pending = null;
+        mistakes = 0;
+        manualHint = false;
+        Notice(g.Output);
+        if (Finished) Notice(plan.Result);
+    }
+
+    private void Activate(FieldPage next)
+    {
+        preview = -1;
+        if (next == null || next.Hidden) return;
+        if (next == Page) { FocusPage(next); return; }
+        EndInput();
+        recent.Remove(next);
+        recent.Insert(0, next);
+        FocusPage(next);
+        Notice("");
+    }
+
+    protected override bool Released()
+    {
+        if (preview < 0 || (previewAlt ? Alt : Ctrl)) return false;
+        int choice = preview;
+        Activate(recent[choice]);
+        return choice != 0;
+    }
+
+    protected override void CancelSwitch()
+    {
+        preview = -1;
+        typePrefix = "";
+        desktop.Switcher = false;
+        desktop.SwitchTarget = null;
+        desktop.SwitchChoices = [];
+    }
+
+    private bool CloseDocument(FieldPage page)
+    {
+        if (page == null || page.Hidden) return false;
+        if (temporary.ContainsKey(page)) { RemoveTemporary(page); return true; }
+        if (recent.Count(p => !temporary.ContainsKey(p)) <= 1)
+        {
+            Notice("Последнее окно занятия. Esc — пауза");
+            return false;
+        }
+        if (page.Browser && Goal.Action == FieldOp.Close && page == Goal.Page && page.Source == Goal.Page) return CloseBrowserTab(page);
+        bool active = Page == page;
+        dismissed.Push(page);
+        page.Hidden = true;
+        recent.Remove(page);
+        if (active) EndInput();
+        BindWindows();
+        if (active) FocusPage(Page);
+        Notice("Закрыто: " + page.Title + "  ·  Ctrl+Shift+T — вернуть");
+        return true;
+    }
+
+    private bool ReopenDocument()
+    {
+        if (!dismissed.TryPop(out var tab)) return false;
+        tab.Hidden = false;
+        Activate(tab);
+        return true;
+    }
+
+    // Navigation history can reopen a closed document. Keep the undo-close
+    // order of every other tab.
+    private void OpenDocument(FieldPage page)
+    {
+        if (page.Hidden)
+        {
+            var others = dismissed.Where(q => q != page).Reverse().ToArray();
+            dismissed.Clear();
+            foreach (var other in others) dismissed.Push(other);
+            page.Hidden = false;
+        }
+        Activate(page);
+    }
+
+    private bool Switch(EditorKey k)
+    {
+        if (Page.Files && !windows && k.Control && k.Key is "1" or "2") return false;
+        if (k.Key == "Tab" && k.Ctrl != k.Alt)
+        {
+            if (k.Alt || Page.Kind == "code")
+            {
+                PreviewSwitch(k);
+            }
+            else Cycle(k.Shift, true);
+            return true;
+        }
+        if (preview >= 0)
+        {
+            if (k.Key == "Esc") preview = -1;
+            return true;
+        }
+        if (k.Control && k.Key is "PageDown" or "PageUp")
+        {
+            Cycle(k.Key == "PageUp");
+            return true;
+        }
+        if (!k.Shift && k.Ctrl != k.Alt && k.Key.Length == 1 && k.Key[0] is >= '1' and <= '9')
+        {
+            var tabs = InDesktop && (Page.Browser && k.Ctrl || Page.Kind == "code" && k.Alt || Page.Files && !windows && k.Alt)
+                ? Hosted(Host(Page)) : Visible;
+            int index = k.Key == "9" && k.Ctrl && Page.Browser ? tabs.Length - 1 : k.Key[0] - '1';
+            if (index < tabs.Length) Activate(tabs[index]);
+            else Notice("Такой вкладки сейчас нет");
+            return true;
+        }
+        return false;
+    }
+
+    private void Cycle(bool backwards, bool sameWindow = false)
+    {
+        var tabs = sameWindow ? Hosted(Host(Page)) : Visible;
+        Activate(tabs[(Array.IndexOf(tabs, Page) + tabs.Length + (backwards ? -1 : 1)) % tabs.Length]);
+    }
+
+    protected override bool Input(EditorKey k)
+    {
+        if (!k.Printable.HasValue || field != "" || !Page.Files) typePrefix = "";
+        if (k.Key == "F1" && k.Bare && preview < 0)
+        {
+            manualHint = !manualHint;
+            return false;
+        }
+        if (fileMenu != "") return MenuKey(k);
+        if (field == "confirm" || (!windows && field is "folder" or "rename"))
+        {
+            int beforeConfirm = Solved;
+            if (k.Key == "Esc") { EndInput(); Notice(""); }
+            else Edit(k);
+            return Solved != beforeConfirm || k.Printable.HasValue && field is "folder" or "rename";
+        }
+        if (HandleDesktop(k)) return false;
+        if (preview < 0 && k.Ctrl && k.Shift && !k.Alt && k.Key == "T")
+        {
+            if (IsSite && RestoreBrowserTab()) return true;
+            if (dismissed.Count > 0) return ReopenDocument();
+        }
+        if (preview < 0 && k.Control && k.Key == "W") return CloseDocument(Page);
+        int previous = Solved, errors = Errors;
+        var before = Page;
+        int cursor = Page.Cursor;
+        int caret = Page.Editor ? Page.Document.Caret : 0;
+        if (Switch(k)) return before != Page;
+        Operate(k);
+        return errors == Errors && (previous != Solved || before != Page || cursor != Page.Cursor ||
+            Page.Editor && caret != Page.Document.Caret ||
+            k.Printable.HasValue && field != "" || pending != null || clip != null);
+    }
+
+    private void Operate(EditorKey k)
+    {
+        if (BrowserTools(k) || Page.Files && (InspectKey(k) || SearchListKey(k)) || DirectoryKey(k)) return;
+        if (Goal.Action == FieldOp.Back && k.Alt && (k.Key == "Left" || k.Ctrl && k.Key == "-"))
+        {
+            CodeKey(k);
+            return;
+        }
+        if (k.Key == "Esc") { EndInput(); Notice(""); return; }
+        if (k.Key == "F" && k.Control || k.Control && k.Key == "E" && Page.Files)
+        {
+            BeginInput("find", Page.Query);
+            return;
+        }
+        if (k.Key == "F3" && !k.Ctrl && !k.Alt) { Find(k.Shift ? -1 : 1); return; }
+        if (Page.Editor || app == "code")
+        {
+            if (k.Key == "P" && k.Control) { BeginInput("quick"); return; }
+            if (k.Key == "G" && k.Control && Page.Editor) { BeginInput("line"); return; }
+            if (k.Key == "L" && k.Control && Page.Editor)
+            {
+                EndInput();
+                Page.MoveEditor(k);
+                Notice("Выделено строк: " + Page.Count);
+                return;
+            }
+        }
+        if (k.Control && k.Key == "L" && Page.Files)
+        {
+            BeginInput("address", FolderAddress(Page));
+            return;
+        }
+        if (field == "address" && k.Control && k.Key == "C" && Page.Source.Browser)
+        {
+            if (input.Text != Page.Address) { Notice("Сначала откройте нужную страницу"); return; }
+            if (Math.Abs(input.Anchor - input.Caret) != input.Text.Length)
+            {
+                Notice("Выделите весь адрес с помощью Ctrl+L");
+                return;
+            }
+            EndInput();
+            Copy(false, true);
+            return;
+        }
+        if (field == "find" && (k.Control && k.Key is "C" or "X" || k.Key is "Up" or "Down" || k.Key == "Tab"))
+        {
+            if (Page.Query.Length > 0 && Hits(Page.Query).Length == 0)
+            {
+                Notice("Совпадений нет. Измените запрос или нажмите Esc");
+                return;
+            }
+            EndInput();
+            if (Page.Files && Visit(Page).Location != null)
+            {
+                DirectoryKey(k);
+                return;
+            }
+        }
+        if (field.Length > 0)
+        {
+            Edit(k);
+            return;
+        }
+        if (app == "code" && Page == Desk && k.Bare && k.Key is "Up" or "Down")
+        {
+            MoveCell(k.Key == "Up" ? -1 : 1);
+            return;
+        }
+        if (Page.MoveEditor(k)) { Notice(""); return; }
+        if (k.Control && k.Key is "C" or "X") { Copy(k.Key == "X", false); return; }
+        if (k.Control && k.Key == "V") { Paste(); return; }
+        if (k.Enter && (k.Control || k.Bare) && At(Desk) && !Page.Files)
+        {
+            Commit(k);
+            return;
+        }
+        if (BrowserKey(k) || FilesKey(k) || CodeKey(k)) return;
+        if (k.Alt || Page.Detail || Page.Editor) return;
+        int delta = k.Key switch
+        {
+            "Down" => 1, "Up" => -1, "PageUp" => -7, "PageDown" => 7,
+            "Tab" => k.Shift ? -1 : 1, "Home" => -Page.Rows.Count, "End" => Page.Rows.Count, _ => 0
+        };
+        if (delta != 0 && Page.Rows.Count != 0)
+        {
+            Page.Seek(Page.Cursor + delta, k.Shift && k.Key != "Tab");
+            Notice("");
+        }
+        else if (k.Bare && k.Key == "Space" && Page.Current != null)
+            Page.Anchor = Page.Anchor < 0 ? Page.Cursor : -1;
+        else if (k.Bare && k.Enter) Notice("F1 — показать действие для этого шага");
+    }
+
+    private void Copy(bool cut, bool link)
+    {
+        if (At(Desk) || Page.Current == null || cut && !Page.Files)
+        {
+            Notice("Скопируйте данные из вкладки с источником");
+            return;
+        }
+        var rows = Page.Selected.Select(i => Page.Rows[i]).ToArray();
+        if (rows.Length == 0) { Notice("Сначала выберите файл"); return; }
+        if (link && !Page.Detail)
+        {
+            Notice("Это адрес списка. Откройте запись клавишей Enter");
+            return;
+        }
+        string str = link ? Page.Address :
+            string.Join("\n", rows.Select(r => Page.Files ? r[0] : string.Join(" · ", r)));
+        bool partial = false;
+        if (Page.Editor && Page.Anchor >= 0)
+        {
+            string selected = Page.Document.Selected;
+            partial = selected != str && selected != str + "\n";
+            if (partial) str = selected;
+        }
+        clip = new(Page.Source, rows, cut, link, str, revision, partial);
+        if (partial) { Notice("Скопирован фрагмент · " + str.Length + " зн."); return; }
+        Notice(link ? "Ссылка скопирована" : (cut ? "К перемещению: " : "Скопировано: ") +
+            (rows.Length == 1 ? rows[0][0].Trim() : rows.Length + " строк"));
+    }
+
+    private bool Correct(Clip c)
+    {
+        var g = Goal;
+        return g.Action is FieldOp.Copy or FieldOp.Move or FieldOp.Link &&
+            c != null && !c.Partial && c.Revision == revision && c.Page == g.Page &&
+            c.Cut == (g.Action == FieldOp.Move) && c.Link == (g.Action == FieldOp.Link) &&
+            c.Rows.Length == g.Count && g.Index >= 0 &&
+            (g.Batch != null ? g.Batch.All(c.Rows.Contains) : c.Rows.SequenceEqual(g.Page.StoredRows.Skip(g.Index).Take(g.Count)));
+    }
+
+    private string Explain(Clip c)
+    {
+        if (c.Page != Goal.Page) return "Другой источник. Откройте «" + Goal.Page.Title + "»";
+        if (c.Partial) return "Скопирован фрагмент строки. Выделите строку целиком через Ctrl+L";
+        if (c.Revision != revision) return "Данные изменились. Скопируйте их снова";
+        if (Goal.Action == FieldOp.Link && !c.Link) return "Нужна ссылка на запись из адресной строки";
+        if (c.Cut != (Goal.Action == FieldOp.Move)) return c.Cut
+            ? "Оригинал должен остаться на месте. Скопируйте его" : "Файл нужно переместить. Используйте вырезание";
+        if (c.Rows.Length != Goal.Count) return $"Выбрано строк: {c.Rows.Length}. Нужно: {Goal.Count}";
+        if (c.Rows[0] != Goal.Row && Goal.Problem.Length > 0) return Goal.Problem;
+        return "Выбрана другая запись. Сверьте её с заданием";
+    }
+
+    private void Paste()
+    {
+        if (!At(Desk)) { Notice("Откройте «" + Desk.Title + "», чтобы вставить"); return; }
+        if (Goal.Action is not (FieldOp.Copy or FieldOp.Move or FieldOp.Link))
+        {
+            Notice("Вставка здесь не нужна. F1 — подсказка");
+            return;
+        }
+        if (clip == null) { Notice("Буфер пуст. Сначала скопируйте данные"); return; }
+        if (Desk.Files)
+        {
+            if (!Correct(clip)) { Reject(Explain(clip)); return; }
+            ChangeFolder(clip.Page, () =>
+            {
+                foreach (var row in clip.Rows)
+                {
+                    Desk.StoredRows.Add(row);
+                    if (clip.Cut)
+                    {
+                        if (starred.Remove(Canonical(clip.Page.Path) + "/" + row[0]))
+                            starred.Add(Canonical(Desk.Path) + "/" + row[0]);
+                        clip.Page.StoredRows.Remove(row);
+                    }
+                    else clip.Page.StoredRows[clip.Page.StoredRows.IndexOf(row)] = (string[])row.Clone();
+                }
+            });
+            Page.Seek(Desk.StoredRows.Count - 1);
+            revision++;
+            Accept();
+            return;
+        }
+        pending = clip;
+        if (app == "code") PrepareCell();
+        Notice(clip.Partial ? "Вставлен фрагмент строки" :
+            clip.Rows[0][0].Trim() + (clip.Rows.Length > 1 ? $"  ·  строк: {clip.Rows.Length}" : ""));
+    }
+
+    private void Commit(EditorKey k)
+    {
+        bool needsCtrl = app == "code" || Goal.Action == FieldOp.Send;
+        if (needsCtrl && !k.Control)
+        {
+            Notice(Goal.Action == FieldOp.Send ? "Ctrl+Enter — отправить" : "Ctrl+Enter — выполнить ячейку");
+            return;
+        }
+        if (app == "code" && !CheckCell()) return;
+        if (Goal.Action is FieldOp.Send or FieldOp.Run)
+        {
+            Accept();
+            return;
+        }
+        if (pending == null) { Notice("Здесь ещё нет данных. F1 — подсказка"); return; }
+        if (Correct(pending)) Accept();
+        else
+        {
+            Reject(Explain(pending));
+            if (clip == pending) clip = null;
+            pending = null;
+        }
+    }
+}

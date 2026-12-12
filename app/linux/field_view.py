@@ -1,0 +1,266 @@
+"""The Live mission host for the existing simulated desktop surfaces."""
+
+from gi.repository import Gtk, Pango
+
+from lab_view import DesktopView
+from studio_widgets import add, box, button, clear, expand, row, text
+
+
+class FieldCanvas(Gtk.Box):
+    """Use the same application windows and desktop as archived Live lessons."""
+
+    def __init__(self, owner):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.owner = owner
+        self.set_hexpand(True)
+        self.set_vexpand(True)
+        self.add_css_class("field-live")
+        self.desktop = DesktopView()
+        self.desktop.reference_chrome = True
+        self.desktop.notebook_command = lambda action, cell, offset: self.pointer(
+            "notebook", action, cell=cell, offset=offset)
+        self.desktop.chrome_surface_command = lambda action, owner_id, slot: self.pointer(
+            "chrome", action, owner=owner_id, slot=slot)
+        self.desktop.explorer_command = lambda action, path: self.pointer(
+            "explorer", action, **({} if action == "desktop-show-desktop" else {"path": path}))
+        self.desktop.editor_surface_command = lambda action, owner_id, slot: self.pointer(
+            "editor", action, owner=owner_id, slot=slot)
+        self.desktop.picker_command = lambda action, index: self.pointer("picker", action, index=index)
+        self.desktop.terminal_command = lambda action, ident: self.pointer("terminal", action, id=ident)
+        self.desktop.browser_history_command = lambda action, path: self.pointer("browser-history", action, path=path)
+        self.desktop.browser_tab_command = lambda action, index: self.pointer("browser-tabs", action, index=index)
+        self.desktop.field_page_command = lambda action, index: self.pointer("field-page", action, index=index)
+        self.desktop.confirmation_command = lambda action: self.pointer("confirmation", action)
+        self.stage = Gtk.Overlay()
+        self.stage.set_hexpand(True)
+        self.stage.set_vexpand(True)
+        self.stage.set_child(self.desktop)
+        self.layer = box(Gtk.Orientation.VERTICAL, 0, "field-live-layer")
+        self.layer.set_halign(Gtk.Align.FILL)
+        self.layer.set_valign(Gtk.Align.FILL)
+        self.layer.set_hexpand(True)
+        self.layer.set_vexpand(True)
+        self.layer.set_visible(False)
+        self.stage.add_overlay(self.layer)
+        self.append(expand(self.stage, True))
+        self.task = text("", "field-live-task", wrap=True)
+        self.feedback = text("", "field-live-feedback", wrap=True)
+        self.hint = text("", "field-live-hint", wrap=True)
+        self.task.set_hexpand(True)
+        self.status = text("", "field-live-count")
+        self.progress = Gtk.ProgressBar()
+        self.progress.add_css_class("field-live-progress")
+        self.progress.set_size_request(96, -1)
+        self.controls = text("", "field-live-controls")
+        detail = add(box(Gtk.Orientation.VERTICAL, 3), self.task, self.feedback, self.hint)
+        detail.set_hexpand(True)
+        sidebar = add(box(Gtk.Orientation.VERTICAL, 6), self.status, self.progress, self.controls)
+        self.demo_button = button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
+        sidebar.append(self.demo_button)
+        sidebar.set_size_request(145, -1)
+        self.hud = add(row(16, "field-live-hud"), detail, sidebar)
+        self.coach_task = text("", "field-coach-task", wrap=True)
+        self.coach_task.set_hexpand(True)
+        self.coach_shell = text("", "field-coach-shell")
+        self.coach_demo_button = button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
+        self.coach_explanation = text("", "field-coach-explanation", wrap=True)
+        self.coach_example_label = text("Пример", "field-coach-example-label")
+        self.coach_command = text("", "field-coach-command", wrap=True)
+        self.coach_command.set_hexpand(True)
+        self.coach_enter = text("Enter ↵", "field-coach-enter")
+        self.coach_example = add(row(10, "field-coach-example"), self.coach_example_label,
+                                 self.coach_command, self.coach_enter)
+        self.coach_feedback = text("", "field-coach-feedback", wrap=True)
+        self.coach_help = text("", "field-coach-help", wrap=True)
+        self.coach_actions = row(8, "field-coach-actions")
+        self.coach_next = button("Далее", lambda: owner.advance_coach(), "field-coach-primary")
+        self.coach_repeat = button("Повторить", owner.restart, "field-coach-secondary")
+        self.coach_catalog = button("К урокам", owner.go_catalog, "field-coach-secondary")
+        add(self.coach_actions, self.coach_next, self.coach_repeat, self.coach_catalog)
+        self.coach_hud = add(box(Gtk.Orientation.VERTICAL, 4, "field-coach-hud"),
+                             add(row(12), self.coach_task, self.coach_shell, self.coach_demo_button),
+                             self.coach_explanation, self.coach_example,
+                             self.coach_feedback, self.coach_help, self.coach_actions)
+        self.coach_hud.set_visible(False)
+        self.hud_content = add(box(Gtk.Orientation.VERTICAL, 0), self.hud, self.coach_hud)
+        self.hud_overlay = Gtk.Overlay(child=self.hud_content)
+        self.hud_overlay.set_size_request(-1, 120)
+        self.hud_overlay.set_hexpand(True)
+        self.append(self.hud_overlay)
+        self.set_focusable(True)
+
+    def set_demo_hud_visible(self, visible):
+        # Opacity preserves the exact allocation while replacing every HUD
+        # element with the demonstration; no stale controls shine through.
+        self.hud_content.set_opacity(0.0 if visible else 1.0)
+        self.hud_content.set_can_target(not visible)
+
+    def grab_focus(self):
+        return self.desktop.grab_focus()
+
+    def pointer(self, source, action, **payload):
+        demo = getattr(self.owner, "demo", None)
+        if demo and demo.active:
+            demo.stop(notify=True)
+            return
+        state = self.owner.state or {}
+        if state.get("paused") or state.get("finished"):
+            return
+        scene = state.get("scene") or {}
+        active = next((window for window in scene.get("windows", ()) if window.get("active")), {})
+        # windowId guards the event against a focus change; an inactive
+        # desktop target is carried separately in the action's path.
+        target = active.get("id", "")
+        self.owner.send("selection-pointer", session=state.get("session", ""), windowId=target,
+                        source=source, action=action, **payload)
+
+    def key_action(self, key):
+        self.owner.key_down(key)
+        self.owner.key_up(key)
+
+    def redraw(self):
+        state = getattr(self.owner, "demo_state", None) or self.owner.state or {}
+        scene = state.get("scene") or {}
+        # Text cursors in transient fields belong to the field, not the
+        # selected row or the editor buffer. Keep the native widgets in sync
+        # with the per-window field projection when it is present.
+        text_focus = {"url", "find", "file-address", "file-search", "file-name", "quick-open", "goto-line"}
+        windows = []
+        for source in scene.get("windows", ()):
+            window = dict(source)
+            page = window.get("fieldPage") or {}
+            if window.get("focus") in text_focus and page.get("field") and "input" in page:
+                window["input"] = page.get("input") or ""
+                caret = page.get("caret", 0)
+                anchor = page.get("inputAnchor", -1)
+                window["cursor"] = caret
+                window["anchor"] = anchor if isinstance(anchor, int) and anchor >= 0 else caret
+            windows.append(window)
+        if "windows" in scene:
+            scene = dict(scene, windows=windows, fieldMission=True)
+            if isinstance(state.get("preview"), int) and state["preview"] >= 0:
+                scene["fieldTabPreview"] = True
+                if (not scene.get("switcher") and state.get("switcher") and
+                        any(window.get("active") and window.get("app") == "code" for window in windows)):
+                    scene["fieldEditorSwitcher"] = {"rows": state["switcher"], "index": state["preview"]}
+        self.desktop.presentation_app = scene.get("presentationApp") or ("windows" if state.get("windows") else "ubuntu")
+        self.desktop.update(scene)
+        finished, paused = bool(state.get("finished")), bool(state.get("paused"))
+        if getattr(self.owner, "demo_active", False):
+            self.show_overlay(state, scene, paused, finished)
+            return
+        task = state.get("task") or ""
+        if isinstance(task, dict):
+            task = task.get("title") or task.get("text") or ""
+        feedback = state.get("saveError") or state.get("feedback") or ""
+        hint = state.get("hint") or ""
+        if getattr(self.owner, "shortcut_access", "inactive") == "fallback" and state.get("windowFallback"):
+            hint = state["windowFallback"]
+        coach = state.get("coach")
+        self.hud.set_visible(not bool(coach))
+        self.coach_hud.set_visible(bool(coach))
+        if coach:
+            self.redraw_coach(state, coach, task, feedback, hint, finished)
+        if finished:
+            self.task.set_label(feedback or task or "Задание выполнено")
+            self.feedback.set_label(f"Ошибок: {state.get('errors', 0)}  ·  {state.get('seconds', 0):.0f} с" +
+                                    ("  ·  Новый рекорд" if state.get("newRecord") else ""))
+            self.hint.set_label("Enter / Ctrl+S — сохранить  ·  Esc — в каталог" if state.get("saveError") else
+                                "Enter — ещё раз  ·  Esc — в каталог")
+        else:
+            self.task.set_label(task)
+            messages = [part for part in (feedback, hint) if part]
+            if len(messages) == 2 and messages[0].split() == messages[1].split():
+                messages.pop()
+            # Keep guidance and feedback on the same flowing line, so a new
+            # message does not add a whole extra row to the desktop HUD.
+            self.feedback.set_label("  ·  ".join(messages))
+            self.hint.set_label("")
+        self.feedback.set_visible(bool(self.feedback.get_label()))
+        self.hint.set_visible(bool(self.hint.get_label()))
+        if state.get("failed") or state.get("saveError"):
+            self.feedback.add_css_class("field-live-error")
+        else:
+            self.feedback.remove_css_class("field-live-error")
+        solved, total = state.get("solved", 0), state.get("total", 0)
+        solved = solved if isinstance(solved, int) else 0
+        total = total if isinstance(total, int) else 0
+        step = min(total, solved + 1) if total else solved
+        self.status.set_label(f"{'ГОТОВО' if finished else 'ШАГ'}  {step} / {total}")
+        self.progress.set_fraction(max(0, min(1, solved / total)) if total else 0)
+        modal = bool(state.get("consumesEscape")) or bool(state.get("switcher")) or any(
+            scene.get(name) for name in ("overview", "desktopOverlay", "switcher")) or state.get("field") not in (None, "", "terminal")
+        controls = "Esc · отмена   ·   F1" if modal else "Esc · пауза   ·   F1"
+        if getattr(self.owner, "shortcut_access", "inactive") == "pending":
+            controls = "Разрешите системные клавиши"
+        self.controls.set_label("" if finished else controls)
+        self.controls.set_visible(not finished)
+        self.show_overlay(state, scene, paused, finished)
+
+    def redraw_coach(self, state, coach, task, feedback, hint, finished):
+        number = coach.get("number")
+        shell = coach.get("shell") or ("PowerShell" if state.get("windows") else "Bash")
+        self.coach_shell.set_label(f"{shell}  ·  Урок {number}" if number else shell)
+        self.coach_task.set_label(task or ("Урок завершён" if finished else "Задание"))
+        self.coach_actions.set_visible(finished)
+        self.coach_example.set_visible(True)
+        self.coach_feedback.set_visible(True)
+        self.coach_help.set_visible(True)
+        if finished:
+            self.coach_explanation.set_label(coach.get("summary") or feedback or "Урок завершён.")
+            self.coach_example_label.set_label("Памятка")
+            self.coach_command.set_label(coach.get("keys") or "Повторите изученные команды в практике.")
+            self.coach_enter.set_label("")
+            error = state.get("saveError") or ""
+            self.coach_feedback.set_label(error or f"Ошибок: {state.get('errors', 0)}  ·  {state.get('seconds', 0):.0f} с")
+            next_id = coach.get("nextId") or ""
+            self.coach_next.set_label("Повторить сохранение" if error else "Следующий урок" if next_id else "К урокам")
+            self.coach_repeat.set_sensitive(not bool(error))
+            self.coach_help.set_label("Enter / Ctrl+S — сохранить  ·  Esc — к урокам" if error else
+                                      ("Enter — следующий урок" if next_id else "Enter — к урокам") +
+                                      "  ·  Ctrl+R — повторить  ·  Esc — к урокам")
+        else:
+            self.coach_explanation.set_label(coach.get("explanation") or " ")
+            command = coach.get("command") or ""
+            self.coach_example_label.set_label("Пример" if command else "Самостоятельно")
+            self.coach_command.set_label(command or ("Вспомните нужную команду." if coach.get("recall")
+                                                      else "Выполните задание самостоятельно."))
+            self.coach_enter.set_label("Enter ↵" if command else "")
+            self.coach_feedback.set_label(feedback or " ")
+            help_text = coach.get("help") or hint or ""
+            self.coach_help.set_label((help_text + "  ·  " if help_text else "") +
+                                      "F1 — помощь  ·  Backspace — исправить")
+        if state.get("failed") or state.get("saveError"):
+            self.coach_feedback.add_css_class("field-live-error")
+        else:
+            self.coach_feedback.remove_css_class("field-live-error")
+
+    def show_overlay(self, state, scene, paused, finished):
+        clear(self.layer)
+        self.layer.set_visible(False)
+        if paused:
+            card = add(box(Gtk.Orientation.VERTICAL, 14, "field-live-modal"), text("Пауза", "field-live-modal-title"))
+            actions = row(8)
+            for i, (name, action) in enumerate((("Продолжить", self.owner.resume), ("Заново", self.owner.restart),
+                                                 ("В каталог", self.owner.go_catalog))):
+                control = button(name, action, "field-live-modal-button")
+                if i == self.owner.pause_selection:
+                    control.add_css_class("selected")
+                actions.append(control)
+            card.append(actions)
+        elif (state.get("field") == "confirm" and not finished and not any(
+                window.get("active") and (window.get("fieldPage") or {}).get("confirmation")
+                for window in scene.get("windows", ()))):
+            card = add(box(Gtk.Orientation.VERTICAL, 12, "field-live-modal"),
+                       text("Подтверждение", "field-live-modal-title"),
+                       text(state.get("input") or "", "field-live-modal-text", wrap=True),
+                       add(row(8), button("Подтвердить", lambda: self.key_action("Enter"), "field-live-modal-button"),
+                           button("Отмена", lambda: self.key_action("Esc"), "field-live-modal-button")))
+        else:
+            return
+        card.set_halign(Gtk.Align.CENTER)
+        card.set_valign(Gtk.Align.CENTER)
+        self.layer.append(expand(box(), True))
+        self.layer.append(card)
+        self.layer.append(expand(box(), True))
+        self.layer.set_visible(True)

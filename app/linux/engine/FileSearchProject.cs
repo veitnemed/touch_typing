@@ -10,16 +10,16 @@ internal sealed class FileSearchProject : EditorProject
     internal sealed record Pair(string Title, string Source, string Left, string Detail, string Right);
     internal static readonly Pair[] Bank =
     [
-        new("Прогноз на завтра", "district", "Центр", "weather", "Облачно"),
-        new("Сбор на экскурсию", "meeting", "У фонтана", "schedule", "Суббота в 11:00"),
-        new("Сеанс в планетарии", "program", "Жизнь звёзд", "hall", "Малый зал"),
-        new("Стойка регистрации", "flight", "Рейс 312", "counter", "Стойка 7"),
-        new("Детская библиотека", "shelf", "Верхняя полка", "topic", "Морские истории"),
-        new("Пункт велопроката", "location", "Северный вход", "hours", "До 20:00"),
-        new("Радиоэфир", "station", "Волна", "broadcast", "Джаз в полночь"),
-        new("Билет на спектакль", "show", "Снежный город", "seat", "Ряд 4, место 8"),
-        new("Зимний фестиваль", "stage", "Сцена на льду", "event", "Танцы под звёздами"),
-        new("Точка на карте", "island", "Сосновый остров", "landmark", "Старый маяк")
+        new("Где поднимется занавес", "atrium", "Зал под стеклом", "curtain", "Начало в 20:00"),
+        new("Полоса на бегущей строке", "ribbon", "Конец рекламы", "midnight", "После полуночи"),
+        new("Фильм для дальней стены", "loop", "Свет внизу", "wall", "Третий экран"),
+        new("Фонарь в фойе", "lobby", "Вход под аркой", "beacon", "Тёплый круг"),
+        new("Голос вместо пресс-релиза", "notices", "Открытый микрофон", "minutes", "Пять минут на голос"),
+        new("Табличка на фасаде", "facade", "Медные крыши", "plaque", "Музей витрин"),
+        new("Хор после тишины", "chorus", "Город без вывесок", "volume", "Громкость 40%"),
+        new("Надпись под лестницей", "shadow", "Тёмный лифт", "stairs", "Нулевой этаж"),
+        new("Выпуск без имени КОНТУРа", "program", "Последний свет", "credits", "Мастерская «Искра»"),
+        new("Цвет на вечерней стене", "canvas", "Меловая рамка", "lantern", "Свет после 21:00")
     ];
 
     private const int Page = 5, QueryLimit = 64;
@@ -30,11 +30,11 @@ internal sealed class FileSearchProject : EditorProject
     private int selected;
     private string query = "";
     private bool First => Solved < 2;
-    private string Target => (First ? pair.Source : pair.Detail) + ".py";
+    internal string Target => (First ? pair.Source : pair.Detail) + ".py";
     private string Value => First ? pair.Left : pair.Right;
 
     internal FileSearchProject(Pair data, Random random)
-        : base(data.Title, "Найдите два файла и соберите данные для одной карточки")
+        : base(data.Title, "Найдите два файла монтажной и соберите карточку на замену объявлению КОНТУРа")
     {
         pair = data;
         Files = [new("brief.md", $"# {data.Title}\n\n1. {data.Source}.py\n2. {data.Detail}.py\n")];

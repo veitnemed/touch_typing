@@ -18,7 +18,7 @@ ENGINE_SUITES = (
     "test_typing_input_outcome", "test_first_correct_input",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
     "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
-    "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_editor_workshop", "test_x11_physical_keyboard",
+    "test_shortcut_presets", "test_shortcut_review", "test_selection_live", "test_night_express", "test_field_assignments", "test_field_desktop", "test_field_folders", "test_field_terminal", "test_terminal_basics", "test_field_previews", "test_live_visual_fields", "test_editor_workshop", "test_x11_physical_keyboard",
 )
 GTK_SUITES = (
     "test_app_update_gtk", "test_true_type_x11", "test_typing_records_gtk", "test_typing_cycles_native",
@@ -28,7 +28,7 @@ GTK_SUITES = (
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
     "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
     "test_exams_native", "test_desktop_289_x11", "test_exam_recovery_x11",
-    "test_typing_save_retry_x11", "test_selection_live_x11", "test_workshop_x11", "test_workshop_layout_x11",
+    "test_typing_save_retry_x11", "test_selection_live_x11", "test_night_express_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_basics_x11", "test_field_previews_x11", "test_workshop_x11", "test_workshop_layout_x11",
     "test_dashboard_x11", "test_exam_events_x11",
     "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
     "test_arcade_catalog_native", "test_typing_visuals_x11", "test_workout_effects_x11",
@@ -123,7 +123,7 @@ def check_ui(bundle, output, windows_group="all"):
             run_env["TOUCH_TYPING_QA_LEGACY_LIVE"] = "1" if archived else "0"
             if archived:
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
-            large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11",
+            large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_basics_x11", "test_field_previews_x11",
                      "test_workshop_x11", "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",

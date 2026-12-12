@@ -30,7 +30,8 @@ from platform_linux import (
 )
 from lab_page import LabPage
 from exam_art import ExamArt
-from selection_live import SelectionLive, make_catalog
+from selection_live import MissionMark, SelectionLive, make_catalog
+from express_view import ExpressView
 from practice_input import PracticeInput
 from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
@@ -846,6 +847,9 @@ class Studio(Gtk.Application):
     def set_lesson_header(self, active=False):
         self.window.set_size_request(360, 260)
         self.reference_title_handle.set_visible(not active)
+        titlebar = self.window.get_titlebar()
+        if titlebar is not None:
+            titlebar.set_visible(not active)
 
     def update_can_navigate(self):
         return not (self.workout or self.recording or self.lab and self.lab.active)
@@ -959,13 +963,14 @@ class Studio(Gtk.Application):
     def open_reference_module(self, module, launch=None):
         if self.workout or self.lab and self.lab.active or not self.ensure_menu_engine():
             return
-        catalog = self.call("lab-catalog", menuOnly=True)
+        catalog = self.call("lab-catalog", desktopProfile=self.lab_desktop_profile(), menuOnly=True)
         if catalog is None:
             return
         if not catalog.get("legacyTraining", False):
             allowed = any(course.get("id") == module and course.get("available", False)
                           for course in catalog.get("classes", ()))
-            if module == "code" and allowed and launch is None:
+            if allowed and launch is None:
+                self.selection_module = module
                 self.navigate("selection-catalog")
             return
         circle = bool((launch or {}).get("circle"))
@@ -1746,12 +1751,27 @@ class Studio(Gtk.Application):
         board = box(Gtk.Orientation.VERTICAL, 16, "reference-board")
         board.set_valign(Gtk.Align.START)
         self.reference_catalog_board = board
-        catalog = self.call("lab-catalog", menuOnly=True) or {}
+        catalog = self.call("lab-catalog", desktopProfile=self.lab_desktop_profile(), menuOnly=True) or {}
         legacy = bool(catalog.get("legacyTraining", False))
+        if not legacy:
+            scene.add_css_class("live-public-home")
+            board.set_valign(Gtk.Align.CENTER)
+            inset = max(0, (self.window.get_width() - 1250) // 2)
+            board.set_margin_start(inset)
+            board.set_margin_end(inset)
         classes = catalog.get("classes", ())
         recorded = {item["id"]: item["title"] for item in catalog.get("recordedMissions", ())}
         commands = Gtk.CenterBox()
-        commands.set_center_widget(catalog_heading("Практика без мыши"))
+        if legacy:
+            commands.set_center_widget(catalog_heading("Практика без мыши"))
+        else:
+            intro = box(Gtk.Orientation.VERTICAL, 4, "live-home-intro")
+            heading = text("> Взлом КОНТУРа_", "live-home-heading")
+            subtitle = text("Перехватите эфир. Замените рекламу своей музыкой и видео.", "live-home-subtitle", wrap=True)
+            subtitle.set_lines(2)
+            subtitle.set_ellipsize(Pango.EllipsizeMode.END)
+            add(intro, heading, subtitle)
+            commands.set_start_widget(intro)
         commands.set_end_widget(self.live_environment_selector())
         commands.add_css_class("reference-catalog-head")
         board.append(commands)
@@ -1791,11 +1811,25 @@ class Studio(Gtk.Application):
                 add(status, expand(meter), text(f"{tally} из {total}" if tally else "Освоить сочетания", "training-card-label"))
             else:
                 selection = catalog.get("selection") or {}
-                count = len(selection["lessons"]) if isinstance(selection.get("lessons"), list) else int(bool(selection.get("available")))
-                noun = "тренировка" if count % 10 == 1 and count % 100 != 11 else (
-                    "тренировки" if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14 else "тренировок")
-                status = text("🔒  Скоро появится" if locked else f"{count} {noun} {'доступна' if noun == 'тренировка' else 'доступны' if noun == 'тренировки' else 'доступно'}", "selection-card-status")
-            tile.set_child(self.card_face(title, detail, self.card_glyph(module, large=True), status, action=not locked))
+                count = len(course.get("assignments") or ())
+                noun = "миссия" if count % 10 == 1 and count % 100 != 11 else (
+                    "миссии" if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14 else "миссий")
+                caption = f"{count} {noun}"
+                if module in ("code", "terminal"):
+                    lessons_count = len((selection.get("lessons") if module == "code" else course.get("terminalLessons")) or ())
+                    lesson_noun = "урок" if lessons_count % 10 == 1 and lessons_count % 100 != 11 else (
+                        "урока" if 2 <= lessons_count % 10 <= 4 and not 12 <= lessons_count % 100 <= 14 else "уроков")
+                    caption += f" · {lessons_count} {lesson_noun}"
+                status = text("🔒  Скоро появится" if locked else caption, "selection-card-status")
+            if not legacy and course.get("icon"):
+                glyph = Gtk.CenterBox(orientation=Gtk.Orientation.VERTICAL)
+                glyph.set_center_widget(MissionMark(course["icon"], 32))
+                glyph.add_css_class("training-card-glyph")
+                glyph.set_size_request(48, 48)
+                glyph.set_valign(Gtk.Align.CENTER)
+            else:
+                glyph = self.card_glyph("infinity" if module == "circle" else module, large=True)
+            tile.set_child(self.card_face(title, detail, glyph, status, action=not locked))
             self.home_cards[module] = tile
             card_group = Gtk.Overlay(child=tile)
             if legacy:
@@ -1806,17 +1840,12 @@ class Studio(Gtk.Application):
                 card_group.add_overlay(settings)
             column, line = index % 3, index // 3
             modules.attach(card_group, column, line, 1, 1)
-        if classes:
+        self.circle_card = self.home_cards.get("circle")
+        if classes and legacy:
             circle = button("Мой круг", lambda: self.navigate("circle"), "reference-card", "training-card")
-            bind_name(circle, "Мой круг" if legacy else "Мой круг. Скоро появится")
-            if legacy:
-                circle.set_child(self.card_face("Мой круг", text("Чередуйте задания из выбранных сред.", wrap=True),
-                                                self.card_glyph("infinity", large=True)))
-            else:
-                circle.set_sensitive(False)
-                circle.add_css_class("selection-locked")
-                circle.set_child(self.card_face("Мой круг", text("🔒  Скоро появится", wrap=True),
-                                                self.card_glyph("infinity", large=True), action=False))
+            bind_name(circle, "Мой круг")
+            circle.set_child(self.card_face("Мой круг", text("Чередуйте задания из выбранных сред.", wrap=True),
+                                            self.card_glyph("infinity", large=True)))
             self.circle_card = circle
             modules.attach(circle, len(classes) % 3, len(classes) // 3, 1, 1)
         modules.set_vexpand(False)
@@ -1957,11 +1986,20 @@ class Studio(Gtk.Application):
             catalog = self.call("lab-catalog", desktopProfile=self.lab_desktop_profile(), menuOnly=True)
             if catalog is None:
                 return
-            code_available = any(course.get("id") == "code" and course.get("available", False)
-                                 for course in catalog.get("classes", ()))
+            module = getattr(self, "selection_module", "code")
+            course = next((item for item in catalog.get("classes", ()) if item.get("id") == module), {})
+            code_available = bool(course.get("available", False))
             info = catalog.get("selection") or {}
             allowed = any(lesson.get("id") == selection_id and lesson.get("available")
                           for lesson in info.get("lessons", (info,)))
+            if selection_id == "night-express":
+                allowed = bool((info.get("mission") or {}).get("available"))
+            elif selection_id.startswith("field-"):
+                allowed = any(item.get("id") == selection_id and item.get("available")
+                              for item in (*(course.get("assignments") or ()),
+                                           *(course.get("terminalLessons") or ())))
+                if page == "selection-live" and module == "terminal":
+                    self.terminal_course_tab = "basics" if selection_id.startswith("field-basics-") else "practice"
             self.selection_catalog = catalog
             if not code_available or page == "selection-live" and not allowed:
                 page = "home"
@@ -1990,7 +2028,7 @@ class Studio(Gtk.Application):
         if self.workout:
             self.stop(show_result=False)
         self.shortcut_preset = ""
-        self.set_lesson_header()
+        self.set_lesson_header(page == "selection-live" and (selection_id == "night-express" or selection_id.startswith("field-")))
         self.recording = False
         self.result_kind = None
         self.mode = page
@@ -2023,8 +2061,9 @@ class Studio(Gtk.Application):
         if page != "typing":
             self.apply_reference_theme()
         if page == "selection-live":
-            self.selection = SelectionLive(self, selection_id)
+            self.selection = ExpressView(self, selection_id) if selection_id == "night-express" or selection_id.startswith("field-") else SelectionLive(self, selection_id)
             if not self.selection.state:
+                self.set_lesson_header()
                 error = self.banner.get_label()
                 self.selection = None
                 fallback = box(Gtk.Orientation.VERTICAL, 12, "page")
@@ -3553,6 +3592,12 @@ class Studio(Gtk.Application):
         selection = self.selection
         if selection:
             key = self.physical_keyboard.press(keyval, keycode, editor_navigation=True)
+            if not key:
+                name = Gdk.keyval_name(keyval) or ""
+                key = {"Return": "Enter", "Escape": "Esc", "space": "Space", "BackSpace": "Backspace", "Control_L": "LCtrl", "Control_R": "RCtrl", "Shift_L": "LShift", "Shift_R": "RShift", "Alt_L": "LAlt", "Alt_R": "RAlt"}.get(name, name.upper() if len(name) == 1 else name)
+            if not hasattr(selection, "fallback_keycodes"):
+                selection.fallback_keycodes = {}
+            selection.fallback_keycodes[keycode] = key
             return selection.key_down(key, keyval)
         if keycode in self.control_keycodes:
             return True
@@ -3856,6 +3901,7 @@ class Studio(Gtk.Application):
         selection = self.selection
         if selection:
             key = self.physical_keyboard.release(keyval, keycode)
+            key = getattr(selection, "fallback_keycodes", {}).pop(keycode, key)
             if key not in self.physical_keyboard.down.values():
                 selection.key_up(key)
             return
@@ -3990,6 +4036,10 @@ class Studio(Gtk.Application):
             self.page.set_margin_start(inset)
             self.page.set_margin_end(inset)
         if self.mode == "home" and getattr(self, "reference_catalog", None):
+            if self.reference_catalog.has_css_class("live-public-home"):
+                inset = max(0, (width - 1250) // 2)
+                self.reference_catalog_board.set_margin_start(inset)
+                self.reference_catalog_board.set_margin_end(inset)
             if 0 < height <= 800:
                 self.reference_catalog.add_css_class("compact-catalog")
             else:

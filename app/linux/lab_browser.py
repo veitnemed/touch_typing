@@ -2,13 +2,14 @@
 
 from functools import partial
 from math import atan2, degrees, hypot
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 
 from gi.repository import Graphene, Pango
 from lab_render import ink
+from lab_field_pages import FieldPagesSurface
 
 
-class BrowserSurface:
+class BrowserSurface(FieldPagesSurface):
     def chrome_mark(self, kind, x, y, size, color, background="#3d3d3d"):
         """Small vector browser marks; no missing-glyph squares on either theme."""
         color = self.foreground(color)
@@ -179,6 +180,8 @@ class BrowserSurface:
         hit((ox+margin_l,nav_y+5*unit,max(0,ow-margin_l-margin_r),35*unit), "address", "Адрес страницы · Ctrl+L")
         editing = window.get("focus") == "url" and window.get("active", True)
         address = window.get("input","") if editing else window.get("url","")
+        if not editing and window.get("fieldPage") is not None:
+            address = unquote(address)
         dark = "#292b28" if editing else "#32332f"
         if editing:
             self.fill("#a7c6fa", ox, nav_y+5*unit, ow, 35*unit, 18*unit)
@@ -202,7 +205,8 @@ class BrowserSurface:
             label(visible, ox+text_indent,nav_y+12*unit,14*unit,"#f3f3f3",width=address_width)
         if ow>=90*unit:
             hit((ox+ow-31*unit,nav_y+5*unit,29*unit,34*unit),"bookmark","Сохранить в закладки · Ctrl+D")
-            saved = window.get("url") in window.get("savedBookmarks",[])
+            saved = ((window.get("fieldPage") or {}).get("bookmarked", False) or
+                     window.get("url") in window.get("savedBookmarks",[]))
             if saved:
                 label("★", ox+ow-24*unit, nav_y+9*unit, 17*unit, "#a7c6fa", width=19*unit)
             else:
@@ -256,7 +260,9 @@ class BrowserSurface:
         bottom = y + h - (24 if show_status else 0 if url == "chrome://history" else 8)
         entries = window.get("entries", [])
         search_home = url in ("https://www.google.com/","about:blank")
-        if search_home or url.startswith("https://www.google.com/search?q="):
+        if window.get("fieldPage") is not None:
+            self.field_site(window, x, top, w, bottom)
+        elif search_home or url.startswith("https://www.google.com/search?q="):
             self.browser_search_page(window, x, top, w, bottom, search_home, body, entries, scale)
         elif window.get("sourceReview"):
             self.chrome_source_review(window, x, top, w, bottom)

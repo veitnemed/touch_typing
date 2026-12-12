@@ -14,7 +14,7 @@ internal sealed record LabTask(string Id, string Title, string Keys, string Hint
 internal static partial class LabCatalog
 {
     internal static readonly string[] Apps = ["ubuntu", "windows", "chrome", "code", "terminal", "workday"];
-    internal static string Title(string app) => app switch { "workday" => "Рабочий день", "ubuntu" => "Ubuntu", "windows" => "Windows 10", "chrome" => "Chrome", "code" => "VS Code", _ => "Терминал" };
+    internal static string Title(string app) => app switch { "circle" => "Мой круг", "workday" => "Рабочий день", "ubuntu" => "Ubuntu", "windows" => "Windows 10", "chrome" => "Chrome", "code" => "VS Code", _ => "Терминал" };
     private static LabTask T(string id, string title, string keys, string action, int level = 0, string hint = "") =>
         new(id, title, keys, hint.Length == 0 ? "Удерживайте модификаторы и нажмите основную клавишу." : hint, Action: action, Level: level);
     internal static readonly LabTask[] Shortcuts =
@@ -153,6 +153,7 @@ internal static partial class LabCatalog
 
     private static IEnumerable<LabTask> CatalogTasks(string app, string environment)
     {
+        if (app == "circle") return [];
         if (app == "windows" || app == "workday" && environment == "windows")
             return WindowsTasks.Concat(Shortcuts.Where(task => FilesIds.Contains(task.Id)))
                 .Select(task => task.Id == "file-search-open" ? task with { Keys = "Ctrl+E" } : task);
@@ -185,20 +186,31 @@ internal static partial class LabCatalog
         return new {
             desktopProfile = environment, desktopProfiles = profiles,
             legacyTraining = access.Archive, selection = new { id = EditorLesson.Assembly, title = EditorLesson.Find(EditorLesson.Assembly).Title, app = "code",
-                total = EditorProject.Total, available = access.Module("code"), best = access.Best, lessons = access.Lessons(environment) },
+                total = EditorProject.Total, available = access.Module("code"), best = access.Best, mission = access.Mission, lessons = access.Lessons(environment) },
             recordedMissions = LiveCourse.Missions.Where(m => m.Id == LiveCourse.RecordedNavigation &&
                 LabScene.MissionEnvironment(m) == environment).Select(m => new { m.Id, m.App, available = access.Archive, Title = LiveCourse.RecordedNavigationTitle, m.Level }),
             exams = VisibleApps(environment).SelectMany(app => Enumerable.Range(0, 3).Select(level =>
                 new { app, level, available = access.Archive, total = LiveExam.Total, required = LiveExam.Required,
                     bestCorrect = examBests.GetValueOrDefault((app, level)), passed = examBests.GetValueOrDefault((app, level)) >= LiveExam.Required })),
             recommendations = menuOnly ? [] : LiveStartingLevel.Recommend(history, layout, environment), drafts = draftRows,
-            classes = VisibleApps(environment).Select(app => new {
-                id = app, available = access.Module(app), title = app == "terminal" && environment == "windows" ? "PowerShell" : Title(app), description = app switch {
+            classes = (access.Archive ? VisibleApps(environment) : VisibleApps(environment).Append("circle")).Select(app => new {
+                assignments = access.Archive ? Array.Empty<object>() : access.Assignments(app, environment),
+                terminalLessons = !access.Archive && app == "terminal"
+                    ? access.Assignments(app, environment, basics: true) : Array.Empty<object>(),
+                id = app, available = access.Module(app), title = app == "terminal" && environment == "windows" ? "PowerShell" : Title(app), description = !access.Archive ? app switch {
+                    "chrome" => "Поиск на странице, ссылки, вкладки и закладки",
+                    "ubuntu" => "Папки, файлы и поиск в Ubuntu",
+                    "windows" => "Проводник, поиск и организация файлов",
+                    "code" => "Блокноты, навигация и правка кода",
+                    "workday" => "Соберите результат из нескольких приложений",
+                    "circle" => "Повторяйте связки действий в разных окнах",
+                    _ => "С нуля до самостоятельной работы с файлами и папками"
+                } : app switch {
                     "workday" => "Общее рабочее место, файлы и окна приложений",
                     "ubuntu" => "Окна, рабочие столы и системные сочетания",
                     "windows" => "Пуск, Проводник, окна и виртуальные рабочие столы Windows 10",
                     "chrome" => "Вкладки, навигация, поиск и адресная строка",
-                    "code" => access.Archive ? "Файлы, код, блокноты, панели и встроенный терминал" : "Сборка скриптов, навигация, правка и запуск ячеек",
+                    "code" => "Файлы, код, блокноты, панели и встроенный терминал",
                     _ => environment == "windows" ? "PowerShell: обновить копию, сверить загрузку, проверить место. Дополнительный Bash доступен в параметрах." :
                         "Ubuntu Bash: обновить копию, сверить загрузку, проверить место"
                 },

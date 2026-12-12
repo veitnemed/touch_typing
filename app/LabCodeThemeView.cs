@@ -17,6 +17,14 @@ namespace TouchTypingStudio
         // No Primer override: inherited VS Code dark selection and its half-alpha inactive state.
         private const string CodeSelection = "#264F78", CodeInactiveSelection = "#80264F78";
         private const double CodeFontSize = 14;
+        private static readonly Geometry[] CodeActivityIcons = {
+            Geometry.Parse("M7,3 H15 L19,7 V20 H7 Z M15,3 V7 H19 M4,6 H2 V23 H15 V20"),
+            Geometry.Parse("M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 M14.3,14.3 L20,20"),
+            null,
+            Geometry.Parse("M2,4 H22 V20 H2 Z M6,9 L9,12 L6,15 M12,16 H17"),
+            Geometry.Parse("M3,3 H10 V10 H3 Z M3,13 H10 V20 H3 Z M13,13 H20 V20 H13 Z M14,3 L20,2 L21,8 L15,9 Z"),
+            Geometry.Parse("M3,4 H21 M3,10 H21 M3,16 H21 M7,20 H17")
+        };
 
         private static string CodeRelativePath(Data window)
         {
@@ -54,12 +62,11 @@ namespace TouchTypingStudio
         {
             Rectangle(0, 29, width, h - 50, CodeCanvas);
             Rectangle(width - 1, 29, 1, h - 50, CodeBorder);
-            string[] glyphs = { "▤", "⌕", "", "›_", "▦", "☷" };
             string[] actions = { "explorer", "search", "", "terminal", "extensions", "editors" };
             string[] titles = { "Проводник файлов", "Поиск по проекту", "", "Показать или скрыть терминал", "Расширения", "Открытые редакторы" };
             string view = window.S("view");
             int current = view == "project-search" ? 1 : view == "changes" ? 2 : view == "extensions" ? 4 : 0;
-            for (int index = 0; index < glyphs.Length && 39 + index * 44 < h - 66; index++)
+            for (int index = 0; index < actions.Length && 39 + index * 44 < h - 66; index++)
             {
                 double y = 29 + index * 44;
                 if (current == index && window.B("sidebar", true)) Rectangle(0, y, 2, 44, CodeForeground);
@@ -78,7 +85,10 @@ namespace TouchTypingStudio
                 }
                 else
                 {
-                    Text(glyphs[index], 12, y + (index == 3 ? 13 : 9), index == 3 ? 16 : 23, tint, 29);
+                    var pen = new Pen(SceneInk(tint), 1.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+                    context.PushTransform(new TranslateTransform((width - 24) / 2, y + 10));
+                    context.DrawGeometry(null, pen, CodeActivityIcons[index]);
+                    context.Pop();
                     AddEditorSurfaceHit(window, new Rect(0, y, width, 44), actions[index], titles[index]);
                 }
             }

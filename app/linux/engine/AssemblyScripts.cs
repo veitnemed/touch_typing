@@ -23,410 +23,410 @@ internal sealed class AssemblyScripts(Random random)
     private static readonly Project[][] Levels = [
         // Full lines.
         [
-            new("Билет в планетарий", new("ticket", "БИЛЕТ",
-                "Зал и место ещё не выбраны", "Зал «Купол»", "Ряд 4 · место 7", "Место забронировано"), """
+            new("Последнее место в зале", new("ticket", "СВОБОДНЫЙ ПОКАЗ",
+                "Билет КОНТУРа ждёт замены", "Зал «Своды»", "Ряд 4 · место 7", "Бесплатное место отмечено"), """
                 ░
                 ░
                 ░
                 ░
-                """, "Купол · ряд 4, место 7",
+                """, "Своды · ряд 4, место 7",
                 [
-                    new("hall = 'Купол'"),
+                    new("hall = 'Своды'"),
                     new("row, seat = 4, 7"),
                     new("ticket = f'ряд {row}, место {seat}'"),
                     new("print(f'{hall} · {ticket}')"),
                 ],
-                ["show = 'Небо мая'", "doors_open = '18:30'", "aisle_seats = (1, 12)"]),
-            new("Радиомаяк", new("signal", "ЭФИР",
-                "Поиск станции", "Станция «Маяк»", "Частота 108 МГц", "Передатчик включён"), """
+                ["show = 'Пыль на стекле'", "doors_open = '18:30'", "aisle_seats = (1, 12)"]),
+            new("Заголовок для ночного канала", new("signal", "НОЧНОЙ ЭФИР",
+                "На заставке ещё имя КОНТУРа", "Студия «Парус»", "Номер канала 108", "Запись хора готова"), """
                 ░
                 ░
-                signal = f'{station} {band} МГц'
+                signal = f'{station} · канал {channel}'
 
                 ░
                 ░
-                """, "Маяк 108 МГц · в эфире",
+                """, "Парус · канал 108 · в эфире",
                 [
-                    new("station = 'Маяк'"),
-                    new("band = 108"),
+                    new("station = 'Парус'"),
+                    new("channel = 108"),
                     new("status = 'в эфире'"),
                     new("print(f'{signal} · {status}')"),
                 ],
-                ["antenna = 'восток'", "channels = (102, 105)", "backup = False"]),
-            new("Мастерская значков", new("score", "ЗАПАС",
-                "Сколько значков останется?", "В наличии 8 значков", "Заказ на 5 значков", "Заказ собран"), """
+                ["studio = 'верхняя'", "editions = (102, 105)", "preview = False"]),
+            new("Резерв ночного эфира", new("score", "ЭКРАНЫ КОНТУРА",
+                "Решите, где прервётся реклама", "В сети восемь экранов", "Пять займёт подпольный клип", "Остальные экраны ждут своей очереди"), """
                 ░
                 ░
                 if requested <= ready:
                 ░
                 ░
-                """, "Осталось значков: 3",
+                """, "Свободно экранов: 3",
                 [
                     new("ready = 8"),
                     new("requested = 5"),
-                    new("def fulfill(ready, requested):\n    ready -= requested",
+                    new("def reserve(ready, requested):\n    ready -= requested",
                         "    ready -= requested"),
-                    new("print(f'Осталось значков: {ready}')"),
+                    new("print(f'Свободно экранов: {ready}')"),
                 ],
-                ["design = 'Луна'", "tray = 'верхняя'", "batch_size = 12"]),
-            new("Почтовый штемпель", new("label", "ПОЧТА",
-                "Заготовка для оттиска", "Место на штемпеле", "Добавлено поле времени", "Порт · 08 часов"), """
+                ["floor = 'нулевой'", "row = 'задний'", "capacity = 12"]),
+            new("Плашка к открытию", new("label", "ВРЕМЯ ПОКАЗА",
+                "Пустая плашка вместо логотипа", "Название станет заглавными", "На плашке появится час", "Назначено время для двора"), """
                 def stamp(place, hour):
                 ░
                 ░
 
                 ░
                 ░
-                """, "ПОРТ · 08:00",
+                """, "ДВОР · 08:00",
                 [
-                    new("def postmark(place):\n    city = place.upper()",
+                    new("def heading(place):\n    city = place.upper()",
                         "    city = place.upper()"),
                     new("def sample(city, hour):\n    return f'{city} · {hour}:00'",
                         "    return f'{city} · {hour}:00'"),
-                    new("dispatch = ('порт', '08')"),
+                    new("dispatch = ('двор', '08')"),
                     new("print(stamp(*dispatch))"),
                 ],
-                ["courier = 'дежурный'", "closing = '19:00'", "counter = 2"]),
-            new("Книжная полка", new("label", "ПОЛКА",
-                "Место для новой книги", "Новая книга «Сказки»", "Книга на первом месте", "На полке две книги"), """
-                shelf = ['Атлас']
+                ["font = 'крупный'", "closing = '19:00'", "screen = 2"]),
+            new("Хор выходит первым", new("label", "ПОРЯДОК ЭФИРА",
+                "Заставка КОНТУРа стоит первой", "В программе появится хор", "Хор поставлен перед заставкой", "В программе два номера"), """
+                program = ['Заставка']
                 ░
                 ░
                 ░
                 ░
-                """, "Книг: 2 · первой стоит Сказки",
+                """, "К началу: Хор · всего номеров 2",
                 [
-                    new("book = 'Сказки'"),
-                    new("shelf.insert(0, book)"),
-                    new("label = f'Книг: {len(shelf)}'"),
-                    new("print(f'{label} · первой стоит {shelf[0]}')"),
+                    new("number = 'Хор'"),
+                    new("program.insert(0, number)"),
+                    new("label = f'всего номеров {len(program)}'"),
+                    new("print(f'К началу: {program[0]} · {label}')"),
                 ],
-                ["loan_days = 14", "section = 'детская'", "bookmark = 'синий'"]),
+                ["rehearsal = 'двор'", "seconds = 14", "subtitle = False"]),
         ],
         // Full lines and individual words.
         [
-            new("Чай по рецепту", new("receipt", "РЕЦЕПТ",
-                "Как заварить чай?", "Две чашки", "Время в минутах", "Сбор с чабрецом"), """
-                blend = 'чабрец'
+            new("Цвет на четыре минуты", new("receipt", "ПЛАН ПОДСВЕТКИ",
+                "КОНТУР оставил холодную подсветку", "Включатся две панели", "Время показа в минутах", "Подготовлен янтарный свет"), """
+                color = 'янтарный'
                 minutes = 4
                 ░
                 ░
-                drink = f'{░}: {cups} чашки'
-                print(f'{drink} за {░} {unit}')
-                """, "чабрец: 2 чашки за 4 мин",
+                label = f'Свет {░} · {panels} панели'
+                print(f'{label} на {░} {unit}')
+                """, "Свет янтарный · 2 панели на 4 мин",
                 [
-                    new("cups = 2"),
+                    new("panels = 2"),
                     new("unit = 'мин'"),
-                    new("blend = 'мята'", "blend"),
+                    new("color = 'меловой'", "color"),
                     new("minutes = 5", "minutes"),
                 ],
-                ["kettle = 'стальной'", "water_ml = 500", "strong = False"]),
-            new("Табло электрички", new("ticket", "ОТПРАВЛЕНИЕ",
-                "Ожидаем поезд", "Поезд № 18", "Путь 2", "Станция Лесная"), """
-                station = 'Лесная'
+                ["surface = 'стекло'", "brightness = 50", "fade = False"]),
+            new("Второй экран", new("ticket", "СЕТКА ПОКАЗА",
+                "Какой экран сменит рекламу?", "Назначен выпуск № 18", "Второй экран свободен", "Для зала «Арка» готов заголовок"), """
+                room = 'Арка'
                 ░
                 ░
                 sign = ░.░()
-                print(f'{sign} · {train}, путь {platform}')
-                """, "ЛЕСНАЯ · № 18, путь 2",
+                print(f'{sign} · {episode}, экран {screen}')
+                """, "АРКА · № 18, экран 2",
                 [
-                    new("train = '№ 18'"),
-                    new("platform = 2"),
-                    new("station = 'Садовая'", "station"),
-                    new("sample = 'депо'.upper()", "upper"),
+                    new("episode = '№ 18'"),
+                    new("screen = 2"),
+                    new("room = 'Двор'", "room"),
+                    new("sample = 'своды'.upper()", "upper"),
                 ],
-                ["departure = '12:40'", "carriages = 6", "stops_here = True"]),
-            new("Лавка мороженого", new("receipt", "ДЕСЕРТ",
-                "Соберите пару вкусов", "Два вкуса через «+»", "Подготовлена подпись", "Манго и пломбир"), """
-                flavors = ('манго', 'пломбир')
+                ["airtime = '12:40'", "rooms = 6", "preview = True"]),
+            new("Новое сочетание для витрины", new("receipt", "ДВА ЦВЕТА",
+                "Новая витрина ждёт палитру", "Два цвета через «+»", "Подготовлена подпись", "Пара оттенков для показа"), """
+                colors = ('охра', 'индиго')
                 ░
                 pair = separator.░(░)
                 ░
-                print(f'{dessert}: {pair}')
-                """, "Два шарика: манго + пломбир",
+                print(f'{caption}: {pair}')
+                """, "Палитра: охра + индиго",
                 [
                     new("separator = ' + '"),
-                    new("topping = ' '.join(('орех', 'какао'))", "join"),
-                    new("flavors = ('дыня', 'груша')", "flavors"),
-                    new("dessert = 'Два шарика'"),
+                    new("tint = ' '.join(('медь', 'серебро'))", "join"),
+                    new("colors = ('шалфей', 'мел')", "colors"),
+                    new("caption = 'Палитра'"),
                 ],
-                ["cones = 12", "price = 60", "sauce = 'шоколад'"]),
-            new("Садовые фонарики", new("signal", "ОСВЕЩЕНИЕ",
-                "Что осветит дорожку?", "Фонари", "Считаем поштучно", "Осталось выбрать дорожку"), """
-                path = ('вход', 'арка', 'сад')
+                ["layers = 12", "width = 60", "background = 'матовый'"]),
+            new("Стрелки для нулевого", new("signal", "СХЕМА ВЫСТАВКИ",
+                "В схеме появится нулевой этаж", "Добавлены отметки", "Считаем поштучно", "У схемы три остановки"), """
+                path = ('арка', 'фойе', 'нулевой')
                 ░
                 ░
-                print(f'{lamp}: {░(░)} {unit}')
-                """, "Фонари: 3 шт.",
+                print(f'{caption}: {░(░)} {unit}')
+                """, "Метки: 3 шт.",
                 [
-                    new("lamp = 'Фонари'"),
+                    new("caption = 'Метки'"),
                     new("unit = 'шт.'"),
-                    new("size = len(('двор', 'пруд'))", "len"),
-                    new("path = ('двор', 'пруд')", "path"),
+                    new("size = len(('двор', 'крыша'))", "len"),
+                    new("path = ('двор', 'крыша')", "path"),
                 ],
-                ["color = 'янтарный'", "power = 2", "sensor = True"]),
-            new("Карманный компас", new("compass", "НАПРАВЛЕНИЕ",
-                "Установите стрелку", "Стрелка вверх", "Угол 0°", "Указатель курса"), """
-                title = 'Курс'
-                north = 'север'
+                ["color = 'янтарный'", "size_px = 2", "preview = True"]),
+            new("Указатель вместо эмблемы", new("compass", "ТАБЛИЧКА У ЛИФТА",
+                "Эмблему сменит указатель", "Стрелка вверх", "Угол 0°", "Кнопка добавлена в макет"), """
+                title = 'Указатель'
+                target = 'в зал'
                 ░
                 ░
                 print(f'{░}: {░} {arrow} {degrees}°')
-                """, "Курс: север ↑ 0°",
+                """, "Указатель: в зал ↑ 0°",
                 [
                     new("arrow = '↑'"),
                     new("degrees = 0"),
-                    new("title = 'Ориентир'", "title"),
-                    new("north = 'север'", "north"),
+                    new("title = 'Этаж'", "title"),
+                    new("target = 'на крышу'", "target"),
                 ],
-                ["south = 'юг'", "east = 'восток'", "west = 'запад'"]),
+                ["floor = 'нулевой'", "font = 'узкий'", "left = '←'"]),
         ],
         // Short expressions and full lines.
         [
-            new("Карта звёзд", new("poster", "НЕБО",
-                "Выберите звезду", "Карта «Небо»", "Выбран Сириус", "На карте три звезды"), """
-                marks = ('Арктур', 'Вега', 'Сириус')
+            new("Третий фрагмент на афише", new("poster", "ПРОГРАММА",
+                "Соберите афишу без речи директора", "Раздел «Ночь»", "Выбрана запись «Шёпот»", "В программе три записи"), """
+                tracks = ('Стекло', 'Шаги', 'Шёпот')
                 ░
                 name = ░
                 total = ░
                 ░
-                """, "Небо: Сириус из 3",
+                """, "Ночь: Шёпот из 3",
                 [
-                    new("caption = 'Небо'"),
-                    new("selected = marks[-1]", "marks[-1]"),
-                    new("size = len(marks)", "len(marks)"),
+                    new("caption = 'Ночь'"),
+                    new("selected = tracks[-1]", "tracks[-1]"),
+                    new("size = len(tracks)", "len(tracks)"),
                     new("print(f'{caption}: {name} из {total}')"),
                 ],
-                ["scope = 'север'", "magnification = 8", "visibility = 'ясно'"]),
-            new("Точка разворота", new("compass", "МАРШРУТ",
-                "Расчёт курса", "Поворот на 45°", "Курс 225°", "Снос на 5 м"), """
+                ["room = 'под крышей'", "seconds = 8", "loop = False"]),
+            new("Разворот стрелки на стене", new("compass", "МАКЕТ КАДРА",
+                "Выберите новый угол указателя", "Поворот на 45°", "Стрелка стоит под углом 225°", "Учтён сдвиг на 5 пикселей"), """
                 ░
                 offset = -5
                 heading = ░
                 drift = ░
                 ░
-                """, "Курс 225°, снос 5 м",
+                """, "Угол 225° · сдвиг 5 пикселей",
                 [
                     new("turn = 45"),
                     new("bearing = 270 - turn", "270 - turn"),
                     new("distance = abs(offset)", "abs(offset)"),
-                    new("print(f'Курс {heading}°, снос {drift} м')"),
+                    new("print(f'Угол {heading}° · сдвиг {drift} пикселей')"),
                 ],
-                ["dock = 'восточный'", "trips = 2", "wind = 'запад'"]),
-            new("Подсказка квеста", new("ticket", "ПРОПУСК",
-                "Дверь закрыта", "Ключ «МАЯК»", "Первые буквы МАЯ", "Номер 07"), """
+                ["layer = 'стрелка'", "screens = 2", "mirror = False"]),
+            new("Короткое имя для афиши", new("ticket", "МЕТКА МАКЕТА",
+                "Длинное имя не помещается на афише", "Серия «ВЫВЕСКА»", "Первые буквы ВЫВ", "Номер дополнен нулём"), """
                 ░
-                code = '7'
+                issue = '7'
                 prefix = ░
                 number = ░
                 ░
-                """, "Дверь: МАЯ-07",
+                """, "Афиша: ВЫВ-07",
                 [
-                    new("key = 'МАЯК'"),
-                    new("abbrev = key[:3]", "key[:3]"),
-                    new("serial = code.zfill(2)", "code.zfill(2)"),
-                    new("print(f'Дверь: {prefix}-{number}')"),
+                    new("series = 'ВЫВЕСКА'"),
+                    new("abbrev = series[:3]", "series[:3]"),
+                    new("serial = issue.zfill(2)", "issue.zfill(2)"),
+                    new("print(f'Афиша: {prefix}-{number}')"),
                 ],
-                ["clue = 'ищи свет'", "tries = 3", "exit_name = 'башня'"]),
-            new("Эко-счётчик", new("score", "СБОР",
-                "Взвесьте три партии", "2 кг + 5 кг + 3 кг", "Общий вес 10 кг", "Начислено 5 баллов"), """
+                ["paper = 'серый'", "editions = 3", "hall = 'Своды'"]),
+            new("Бумага для новых объявлений", new("score", "ЛИСТЫ НА ЗАМЕНУ",
+                "Подготовьте бумагу вместо старых афиш", "2 кг + 5 кг + 3 кг", "Общий вес 10 кг", "Получилось пять пачек по 2 кг"), """
                 ░
                 points = ░
                 reward = ░
-                report = f'Собрано: {points} кг'
+                report = f'Бумага: {points} кг'
                 ░
-                """, "Собрано: 10 кг · баллы: 5",
+                """, "Бумага: 10 кг · пачек: 5",
                 [
                     new("weights = [2, 5, 3]"),
                     new("mass = sum(weights)", "sum(weights)"),
                     new("score = points // 2", "points // 2"),
-                    new("print(f'{report} · баллы: {reward}')"),
+                    new("print(f'{report} · пачек: {reward}')"),
                 ],
-                ["material = 'бумага'", "bins = 3", "rounded = True"]),
-            new("Витрина пекарни", new("receipt", "ЧЕК",
-                "Расчёт заказа", "Четыре булочки", "Цена 30 руб. за штуку", "Итого 120 руб."), """
-                stock = {'булка': 4, 'хлеб': 2}
+                ["poster = 'Конец рекламы'", "trays = 3", "both_sides = True"]),
+            new("Четыре немых кадра", new("receipt", "ДЛИТЕЛЬНОСТЬ ПОКАЗА",
+                "Подсчитайте паузу в сетке КОНТУРа", "Четыре немых кадра", "Кадр держится 30 секунд", "В эфире будет две минуты тишины"), """
+                stock = {'немой': 4, 'речь': 2}
                 count = ░
                 ░
                 total = ░
                 ░
-                """, "Булочки: 4 · 120 руб.",
+                """, "Немых кадров: 4 · 120 с",
                 [
-                    new("quantity = stock.get('булка', 0)", "stock.get('булка', 0)"),
-                    new("price = 30"),
-                    new("revenue = price * count", "price * count"),
-                    new("print(f'Булочки: {count} · {total} руб.')"),
+                    new("quantity = stock.get('немой', 0)", "stock.get('немой', 0)"),
+                    new("seconds = 30"),
+                    new("duration = seconds * count", "seconds * count"),
+                    new("print(f'Немых кадров: {count} · {total} с')"),
                 ],
-                ["filling = 'мак'", "tray_count = 2", "offers = ('хлеб', 'бублик')"]),
+                ["font = 'прямой'", "speakers = 2", "cuts = ('финал', 'пауза')"]),
         ],
         // Two-line blocks with their indentation and smaller fragments.
         [
-            new("Уличный термометр", new("signal", "ПОГОДА",
-                "Ожидаем показание", "Шкала в градусах Цельсия", "На датчике −1°C", "Осталась поправка датчика"), """
+            new("Сместить надпись", new("signal", "РАМКА КАДРА",
+                "Надпись упирается в правый край", "Поправка в пикселях", "Исходный сдвиг −1 пиксель", "Текст передвинут к центру"), """
                 def badge(value):
                 ░
 
                 ░
                 print(░(░))
-                """, "мороз: -3°C",
+                """, "Сдвиг: -3 пикселя",
                 [
-                    new("def sample(value):\n    mark = 'мороз'\n    return f'{mark}: {value}°C'",
-                        "    mark = 'мороз'\n    return f'{mark}: {value}°C'"),
+                    new("def sample(value):\n    mark = 'Сдвиг'\n    return f'{mark}: {value} пикселя'",
+                        "    mark = 'Сдвиг'\n    return f'{mark}: {value} пикселя'"),
                     new("reading = -1"),
                     new("formatter = badge", "badge"),
                     new("corrected = reading - 2", "reading - 2"),
                 ],
-                ["season = 'зима'", "outside = True", "forecast = 'снег'"]),
-            new("Острова на карте", new("compass", "АРХИПЕЛАГ",
-                "Нанесите острова", "Лисий и Китовый", "Метки по алфавиту", "Отмечено два острова"), """
+                ["layer = 'надпись'", "align = 'право'", "screen = 2"]),
+            new("Два зала на схеме", new("compass", "НОВАЯ СХЕМА",
+                "Добавьте залы на схему КОНТУРа", "Залы «Двор» и «Арка»", "Метки по алфавиту", "Отмечено два зала"), """
                 pins = []
                 ░
-                for island in islands:
+                for hall in halls:
                 ░
                 print(░, ░)
-                """, "2 КИТОВЫЙ / ЛИСИЙ",
+                """, "2 АРКА / ДВОР",
                 [
-                    new("islands = ['Лисий', 'Китовый']"),
-                    new("def pin(pins, island):\n    pins.append(island.upper())\n    pins.sort()",
-                        "    pins.append(island.upper())\n    pins.sort()"),
+                    new("halls = ['Двор', 'Арка']"),
+                    new("def pin(pins, hall):\n    pins.append(hall.upper())\n    pins.sort()",
+                        "    pins.append(hall.upper())\n    pins.sort()"),
                     new("total = len(pins)", "len(pins)"),
                     new("labels = ' / '.join(pins)", "' / '.join(pins)"),
                 ],
-                ["scale = 5000", "area = 'север'", "marked = False"]),
-            new("Тихий час", new("poster", "РЕЖИМ",
-                "День или ночь?", "Сейчас 21:00", "Уже поздно", "На табличке луна"), """
+                ["scale = 5000", "floor = 'нулевой'", "reopen = False"]),
+            new("Луна на табло", new("poster", "РЕЖИМ ПОКАЗА",
+                "Смените табличку по времени суток", "Сейчас 21:00", "Время ночного показа", "На табличке луна"), """
                 ░
                 if ░:
                 ░
                 else:
-                    text, icon = 'День', '☀'
+                    text, icon = 'Дневная заставка', '☀'
                 ░
-                """, "☾ Тихий час",
+                """, "☾ Ночной показ",
                 [
                     new("hour = 21"),
-                    new("quiet = hour >= 20", "hour >= 20"),
-                    new("def quiet_sign():\n    text = 'Тихий час'\n    icon = '☾'",
-                        "    text = 'Тихий час'\n    icon = '☾'"),
+                    new("night = hour >= 20", "hour >= 20"),
+                    new("def night_sign():\n    text = 'Ночной показ'\n    icon = '☾'",
+                        "    text = 'Ночной показ'\n    icon = '☾'"),
                     new("print(f'{icon} {text}')"),
                 ],
-                ["hallway = 'восточный'", "morning = 8", "volume = 4"]),
-            new("Ремонт велосипеда", new("score", "МАСТЕРСКАЯ",
-                "Проверка креплений", "Три болта", "Проверяем каждый болт", "Все крепления затянуты"), """
+                ["hall = 'Своды'", "morning = 8", "volume = 4"]),
+            new("Три слайда на замену", new("score", "СЧЁТЧИК СЛАЙДОВ",
+                "Проверьте новую подборку для экрана", "В запасе три слайда", "Считаем по одному", "Запас слайдов разобран"), """
                 ░
                 count = 0
                 while ░:
                 ░
                 ░
-                """, "Подтянуто: 3",
+                """, "Готово слайдов: 3",
                 [
-                    new("bolts = 3"),
-                    new("remaining = bolts > 0", "bolts > 0"),
-                    new("def tighten(count, bolts):\n    count += 1\n    bolts -= 1",
-                        "    count += 1\n    bolts -= 1"),
-                    new("print(f'Подтянуто: {count}')"),
+                    new("slides = 3"),
+                    new("remaining = slides > 0", "slides > 0"),
+                    new("def prepare(count, slides):\n    count += 1\n    slides -= 1",
+                        "    count += 1\n    slides -= 1"),
+                    new("print(f'Готово слайдов: {count}')"),
                 ],
-                ["wheel_size = 26", "spares = 4", "tool = 'ключ'"]),
-            new("Бирки для сада", new("label", "САД",
-                "Подготовьте бирку", "Название и день посадки", "Тимьян и мята", "Выбран тимьян"), """
-                def label(plant, day):
+                ["seconds = 26", "screen = 4", "frame = 'матовая'"]),
+            new("Пятый день показа", new("label", "ТИТРЫ ВЫСТАВКИ",
+                "Замените подпись к работе", "Название и день показа", "Подготовлены две работы", "Первой выбрана «Петля»"), """
+                def label(piece, day):
                 ░
 
                 ░
                 print(label(░, ░))
-                """, "Тимьян · день 5",
+                """, "Петля · день 5",
                 [
-                    new("def sample(plant, day):\n    name = plant.title()\n    return f'{name} · день {day}'",
-                        "    name = plant.title()\n    return f'{name} · день {day}'"),
-                    new("beds = ['тимьян', 'мята']"),
-                    new("first = beds[0]", "beds[0]"),
+                    new("def sample(piece, day):\n    name = piece.title()\n    return f'{name} · день {day}'",
+                        "    name = piece.title()\n    return f'{name} · день {day}'"),
+                    new("works = ['петля', 'отблеск']"),
+                    new("first = works[0]", "works[0]"),
                     new("elapsed = 3 + 2", "3 + 2"),
                 ],
-                ["soil = 'песок'", "water_ml = 250", "shade = True"]),
+                ["gallery = 'нулевой этаж'", "minutes = 250", "preview = True"]),
         ],
         // A mix of selections in longer code structures.
         [
-            new("Лунный журнал", new("poster", "НАБЛЮДЕНИЯ",
-                "Запись на завтра", "Сегодня пятый день", "Фаза и номер дня", "Молодой месяц"), """
-                phase_names = ('серп', 'диск')
+            new("Шестой день полосы", new("poster", "ГРАФИКА НА ФАСАДЕ",
+                "Подготовьте завтрашнюю строку афиши", "Сегодня пятый день", "Форма и номер дня", "Завтра на фасаде будет «Линия»"), """
+                shape_names = ('линия', 'круг')
                 ░
 
-                def describe(phase, number):
+                def describe(shape, number):
                 ░
 
                 print(describe(░[0], ░))
-                """, "Серп: день 6",
+                """, "Линия: день 6",
                 [
                     new("day = 5"),
-                    new("def heading(phase, number):\n    title = phase.capitalize()\n    return f'{title}: день {number}'",
-                        "    title = phase.capitalize()\n    return f'{title}: день {number}'"),
-                    new("phase_names = ('полнолуние',)", "phase_names"),
+                    new("def heading(shape, number):\n    title = shape.capitalize()\n    return f'{title}: день {number}'",
+                        "    title = shape.capitalize()\n    return f'{title}: день {number}'"),
+                    new("shape_names = ('квадрат',)", "shape_names"),
                     new("next_day = day + 1", "day + 1"),
                 ],
-                ["seeing = 'хорошая'", "clock = '23:15'", "filter_used = False"]),
-            new("Азбука Морзе", new("signal", "СИГНАЛ",
-                "Сообщение для передачи", "Пауза между буквами", "Точки и тире", "Сообщение SOS"), """
-                alphabet = {'S': '...', 'O': '---'}
-                message = 'SOS'
+                ["layer = 'передний'", "clock = '23:15'", "border = False"]),
+            new("Три квадрата вместо заставки", new("signal", "СВЕТ НА ТАБЛО",
+                "Соберите узор вместо эмблемы", "Пробел разделяет квадраты", "Заполненный и пустой", "Узор готов к показу"), """
+                tiles = {'A': '■', 'B': '□'}
+                pattern = 'ABA'
                 ░
-                code = separator.join(
+                display = separator.join(
                     ░ for letter in ░
                 )
                 ░
-                """, "... --- ...",
+                """, "■ □ ■",
                 [
                     new("separator = ' '"),
-                    new("symbol = alphabet[letter]", "alphabet[letter]"),
-                    new("message = 'SO'", "message"),
-                    new("print(code)"),
+                    new("symbol = tiles[letter]", "tiles[letter]"),
+                    new("pattern = 'AB'", "pattern"),
+                    new("print(display)"),
                 ],
-                ["dot = '.'", "dash = '-'", "pause_ms = 80"]),
-            new("Парад роботов", new("score", "ФИНАЛ",
-                "Кто выйдет в финал?", "Список открыт", "Участники на старте", "Финалисты выбраны"), """
-                crew = ('Рэй', 'Искра', 'Маяк')
+                ["border = '.'", "margin = '-'", "duration_ms = 80"]),
+            new("Длинные подписи на табло", new("score", "МАСТЕРСКИЕ",
+                "Проверьте подписи перед показом", "Список из трёх мастерских", "Отбираем имена длиннее трёх букв", "Выбраны два имени"), """
+                crews = ('Шов', 'Искра', 'Парус')
                 ░
-                for bot in ░:
+                for crew in ░:
                 ░
-                print('Лидеры:', ░)
-                """, "Лидеры: Искра / Маяк",
+                print('Подписи:', ░)
+                """, "Подписи: Искра / Парус",
                 [
                     new("shortlist = []"),
-                    new("crew = ('Сфера',)", "crew"),
-                    new("def nominate(bot, shortlist):\n    if len(bot) > 3:\n        shortlist.append(bot)",
-                        "    if len(bot) > 3:\n        shortlist.append(bot)"),
+                    new("crews = ('Плёнка',)", "crews"),
+                    new("def select(crew, shortlist):\n    if len(crew) > 3:\n        shortlist.append(crew)",
+                        "    if len(crew) > 3:\n        shortlist.append(crew)"),
                     new("names = ' / '.join(shortlist)", "' / '.join(shortlist)"),
                 ],
-                ["mode = 'марш'", "batteries = 4", "speed = 2"]),
-            new("Карманный список", new("label", "СНАРЯЖЕНИЕ",
-                "Разберите вещи", "Три предмета", "По алфавиту", "Карта в начале списка"), """
-                inventory = 'скотч,ключ,карта'
+                ["mode = 'показ'", "frames = 4", "screen = 2"]),
+            new("Первый файл монтажной", new("label", "ОЧЕРЕДЬ ФАЙЛОВ",
+                "Упорядочите части нового показа", "Три фрагмента в одной строке", "Фрагменты по алфавиту", "Афиша первой в очереди"), """
+                inventory = 'звук,афиша,титры'
                 items = ░
                 ordered = ░(items)
                 report = ░[0]
                 ░
-                """, "Первый предмет: карта",
+                """, "Первый файл: афиша",
                 [
                     new("entries = inventory.split(',')", "inventory.split(',')"),
-                    new("sample = sorted(['чай', 'рис'])", "sorted"),
-                    new("ordered = ['бинт', 'книга']", "ordered"),
-                    new("print(f'Первый предмет: {report}')"),
+                    new("sample = sorted(['кадр', 'логотип'])", "sorted"),
+                    new("ordered = ['заставка', 'подпись']", "ordered"),
+                    new("print(f'Первый файл: {report}')"),
                 ],
-                ["pocket = 'боковой'", "capacity = 8", "waterproof = True"]),
-            new("Турнир во дворе", new("score", "ТАБЛО",
-                "Кто победил?", "Впереди «Лисы»", "Три очка и бонус", "На табло «ЛИСЫ»"), """
-                teams = {'Совы': 2, 'Лисы': 3}
+                ["folder = 'монтажная'", "capacity = 8", "preview = True"]),
+            new("Кого зовут на бис", new("score", "ГОЛОСА ЗРИТЕЛЕЙ",
+                "Посчитайте голоса для финального номера", "Впереди джаз", "Три голоса и один бонус", "Название вынесено на табло"), """
+                acts = {'Хор': 2, 'Джаз': 3}
                 bonus = 1
                 ░
                 points = ░ + bonus
                 label = winner.░()
                 ░
-                """, "ЛИСЫ: 4 очка",
+                """, "ДЖАЗ: 4 голоса",
                 [
-                    new("winner = max(teams, key=teams.get)"),
-                    new("score = teams[winner]", "teams[winner]"),
-                    new("name = 'игрок'.upper()", "upper"),
-                    new("print(f'{label}: {points} очка')"),
+                    new("winner = max(acts, key=acts.get)"),
+                    new("score = acts[winner]", "acts[winner]"),
+                    new("name = 'номер'.upper()", "upper"),
+                    new("print(f'{label}: {points} голоса')"),
                 ],
-                ["field = 'школьный двор'", "rounds = 3", "tie = False"]),
+                ["hall = 'Своды'", "rehearsals = 3", "preview = False"]),
         ],
     ];
 

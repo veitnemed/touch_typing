@@ -94,13 +94,18 @@ namespace TouchTypingStudio
         private void AddNotebookHit(Rect box, string action, string label, int cell = -1, int clicks = 1, Func<Point,int> offset = null, string path = "")
         {
             if (scene.B("examMode")) return;
-            bool desktopPin = action == ExplorerPrefix + "desktop-taskbar" && scene.B("showDesktop") && !scene.B("overview");
+            bool desktopPin = (action == ExplorerPrefix + "desktop-taskbar" || action == ExplorerPrefix + "desktop-show-desktop") && scene.B("showDesktop") && !scene.B("overview");
+            bool fieldWindows = scene.D("presentationApp").Exists && scene.S("desktopStyle") == "win10";
+            bool fieldTaskbar = fieldWindows && scene.B("showDesktop") && !scene.B("overview") &&
+                (action == ExplorerPrefix + "desktop-start" || action == ExplorerPrefix + "desktop-search" || action == ExplorerPrefix + "desktop-task-view");
             bool overviewControl = action == ExplorerPrefix + "gnome-dock" || action == ExplorerPrefix + "gnome-overview" ||
                 action == ExplorerPrefix + "gnome-result" || action == ExplorerPrefix + "gnome-preview" || action == ExplorerPrefix + "gnome-workspace";
-            bool desktopControl = (desktopPin || overviewControl) && !scene.B("switcher") &&
+            bool desktopControl = (desktopPin || overviewControl || fieldTaskbar) && !scene.B("switcher") &&
                 !scene.B("screenshot") && scene.S("desktopOverlay").Length == 0;
+            bool fieldOverlayControl = fieldWindows && scene.S("desktopOverlay").Length > 0 && !scene.B("switcher") && !scene.B("screenshot") &&
+                (action == ExplorerPrefix + "desktop-dismiss" || action == ExplorerPrefix + "desktop-launch" || action == ExplorerPrefix + "desktop-choose");
             if (NotebookCommand == null && ExplorerCommand == null && BrowserHistoryCommand == null && BrowserTabCommand == null && ChromeSurfaceCommand == null ||
-                !NotebookInteractionClear() && !desktopControl || box.IsEmpty || box.Width < 1 || box.Height < 1)
+                !NotebookInteractionClear() && !desktopControl && !fieldOverlayControl || box.IsEmpty || box.Width < 1 || box.Height < 1)
                 return;
             Rect surface = NotebookToSurface(box);
             if (!surface.IsEmpty && surface.Width >= 1 && surface.Height >= 1)
@@ -122,13 +127,28 @@ namespace TouchTypingStudio
             base.OnMouseLeftButtonDown(e);
             Point point = e.GetPosition(this);
             var hit = notebookHits.LastOrDefault(item => e.ClickCount >= item.Clicks && item.Box.Contains(point));
+            var filePage = ActiveFieldFilePage();
+            bool properties = filePage != null && filePage.D("properties").Exists;
+            string menuKind = filePage == null ? "" : filePage.D("fileMenu").S("kind");
+            bool fileContext = menuKind == "context" || menuKind == "win-context";
+            if (properties || fileContext)
+            {
+                hit = notebookHits.LastOrDefault(item => item.Box.Contains(point) &&
+                    (item.Action == ExplorerPrefix + "manager-dismiss" || item.Action == ExplorerPrefix + "manager-property-star" ||
+                    fileContext && item.Action == ExplorerPrefix + "manager-option" || item.Action == "field-file-panel"));
+                if (hit == null || hit.Action == "field-file-panel")
+                {
+                    if (hit == null && fileContext && ExplorerCommand != null) ExplorerCommand("manager-dismiss", "");
+                    e.Handled = true; return;
+                }
+            }
             if (hit == null)
             {
                 if (notebookMenu.Length != 0 || explorerMenu) { notebookMenu = ""; explorerMenu = false; InvalidateVisual(); }
                 return;
             }
             Focus();
-            if (OnCodeListHotspot(hit) || OnChromeSurfaceHotspot(hit) || OnExplorerHotspot(hit) || OnBrowserHistoryHotspot(hit) || OnBrowserTabHotspot(hit)) { e.Handled = true; return; }
+            if (OnFieldConfirmationHotspot(hit) || OnFieldWindowsRibbonHotspot(hit) || OnFieldPageHotspot(hit) || OnCodeListHotspot(hit) || OnChromeSurfaceHotspot(hit) || OnExplorerHotspot(hit) || OnBrowserHistoryHotspot(hit) || OnBrowserTabHotspot(hit)) { e.Handled = true; return; }
             explorerMenu = false;
             if (hit.Action == NotebookOverflow || hit.Action == NotebookKernelMenu)
             {
@@ -148,11 +168,34 @@ namespace TouchTypingStudio
             e.Handled = true;
         }
 
+        protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseRightButtonDown(e);
+            var page = ActiveFieldFilePage();
+            if (page == null) return;
+            string kind = page.D("fileMenu").S("kind");
+            if (page.D("properties").Exists || kind == "context" || kind == "win-context") { e.Handled = true; return; }
+            Point point = e.GetPosition(this);
+            var hit = notebookHits.LastOrDefault(item => item.Action == ExplorerPrefix + "manager-select" && item.Box.Contains(point));
+            if (hit != null && ExplorerCommand != null)
+            {
+                Focus(); ExplorerCommand("manager-context", hit.Path); InvalidateVisual(); e.Handled = true;
+            }
+        }
+
+        private Data ActiveFieldFilePage()
+        {
+            if (!scene.D("presentationApp").Exists) return null;
+            var window = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "files");
+            if (window == null || !window.D("fieldPage").Exists) return null;
+            return window.D("fieldPage");
+        }
+
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
             base.OnMouseWheel(e);
             var mouse = e.GetPosition(this);
-            if (ScrollTerminalList(mouse, e.Delta) || ExplorerMenuWheel(mouse, e.Delta) ||
+            if (ScrollFieldMail(mouse, e.Delta) || ScrollTerminalList(mouse, e.Delta) || ExplorerMenuWheel(mouse, e.Delta) ||
                 TerminalOutputWheel(mouse, e.Delta)) { e.Handled = true; return; }
             if (notebookTarget == null || !notebookTarget.Bounds.Contains(mouse)) return;
             if (notebookMenuVisible && notebookMenu.Length != 0)
@@ -267,6 +310,7 @@ namespace TouchTypingStudio
             if (w < 105 || h < NotebookToolbar + 16) return;
             Data[] cells = nb.Items("cells").ToArray();
             int selected = nb.I("selected");
+            if (scene.D("presentationApp").Exists && cells.Length > 0) selected = Math.Max(0, Math.Min(cells.Length - 1, selected));
             if (selected < 0 || selected >= cells.Length) return;
             bool bodyFocused = primary && window.B("active") && window.S("focus") == "body";
             bool interactive = primary && NotebookBodyReady(window) && NotebookInteractionClear();
