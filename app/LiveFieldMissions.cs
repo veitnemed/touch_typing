@@ -137,6 +137,29 @@ namespace TouchTypingStudio
             view.FieldConfirmationCommand += delegate(string action) { FieldPointer("confirmation", action); };
             return view;
         }
+        private static readonly string[] TerminalFrameFields = {
+            "session", "lessonId", "windows", "paused", "finished", "task", "solved", "total",
+            "feedback", "hint", "failed", "consumesEscape"
+        };
+
+        // Keep the focused frame alive while typing. The command line belongs to
+        // the scene. The footer only changes on a step, hint or escape-mode change.
+        private bool RefreshTerminalLine(Data previous)
+        {
+            Data state = selectionState;
+            if (state.S("app") != "terminal" || selectionDemoActive || selectionDemoReady ||
+                state.B("finished") || state.B("paused") || fieldScene == null ||
+                !ReferenceEquals(fieldScene.Parent, center.Content) || !fieldScene.IsVisible ||
+                previous.S("input") == state.S("input") ||
+                !SelectionFieldsEqual(previous, state, TerminalFrameFields) ||
+                !previous.D("coach").Same(state.D("coach"))) return false;
+
+            var scene = state.D("scene");
+            if (!scene.Exists || !scene.D("terminalWindow").Exists) return false;
+            fieldScene.Update(scene, scene.S("presentationApp", labApp));
+            return true;
+        }
+
         private void RenderFieldMission()
         {
             var state = selectionState; var scene = state.D("scene");

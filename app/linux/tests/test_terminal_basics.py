@@ -90,6 +90,30 @@ class BasicsTests(EditorCase):
             self.assertTrue(all(c["best"] for c in self.cards(desktop)["terminalLessons"]))
             self.assertFalse(any(c["best"] for c in self.cards(desktop)["assignments"]))
 
+    def test_fast_terminal_word_survives_overlapping_presses_and_replay(self):
+        for desktop, word in (("windows", "type"), ("ubuntu", "cat")):
+            with self.subTest(desktop=desktop):
+                self.begin(1, desktop)
+                self.solve_step()
+                self.solve_step()
+                command = self.clue()
+                self.assertTrue(command.startswith(word + " "))
+                for offset, char in enumerate(word, start=1):
+                    state = self.engine.call("selection-key", key=char.upper(), character=char,
+                                             pressed=True, repeat=False)
+                    self.assertEqual(command[:offset], state["scene"]["terminalInput"])
+                    self.assertEqual(state["input"], state["scene"]["terminalInput"])
+                for char in word:
+                    self.state = self.key(char.upper(), False)
+                self.assertEqual(word, self.state["input"])
+                self.engine.call("selection-demo")
+                self.assertEqual(self.state, self.engine.call("selection-demo-end", session=state["session"]))
+                self.enter(command[len(word):])
+                self.assertEqual(command, self.state["scene"]["terminalInput"])
+                self.state = self.tap("Enter")
+                self.assertEqual((3, 0, ""), (self.state["solved"], self.state["errors"], self.state["input"]))
+                self.assertIn("ideas.txt", self.state["task"])
+
     def test_change_directory_help_names_the_requested_folder(self):
         for desktop in DESKTOPS:
             for lesson, folder in ((2, "Downloads"), (4, "Documents"), (6, "Downloads")):

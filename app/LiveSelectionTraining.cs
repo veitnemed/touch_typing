@@ -273,10 +273,11 @@ namespace TouchTypingStudio
             else if (typing) next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "");
             else next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat);
             if (!next.Exists) { if (IsExpressMission(selectionLessonId)) ExpressEngineFailure(); else LeaveSelection(); return; }
-            bool changed = selectionLessonId.StartsWith("field-") ? !FieldVisualEqual(selectionState, next) : (selectionLessonId == "night-express" ? !ExpressVisualEqual(selectionState, next) : !SelectionVisualEqual(selectionState, next));
+            Data previous = selectionState;
+            bool changed = selectionLessonId.StartsWith("field-") ? !FieldVisualEqual(previous, next) : (selectionLessonId == "night-express" ? !ExpressVisualEqual(previous, next) : !SelectionVisualEqual(previous, next));
             selectionState = next;
             if (next.B("finished") && selectionCapture != null) selectionCapture.Suspend(true);
-            if (changed) RenderSelection();
+            if (changed && !RefreshTerminalLine(previous)) RenderSelection();
         }
 
         private static readonly string[] SelectionStateFields = { "active", "task", "hint", "wrong", "solved", "total", "errors", "paused", "finished", "scriptTitle", "scriptNumber", "scriptCount", "part", "parts", "streak", "bestStreak", "clipboard", "clipboardReady", "feedback", "stageComplete", "output", "objective", "milestone", "lessonId", "lessonTitle", "progressLabel" };

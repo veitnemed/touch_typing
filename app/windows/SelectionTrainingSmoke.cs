@@ -291,6 +291,15 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Exists(id) && !Exists("SelectionResume"); }, "back to the same module");
     }
 
+    private static void ExpectTerminalLine(string command)
+    {
+        // FieldScene exposes the real input after the history. Check it before
+        // Enter clears it. Do not retry a keystroke or accept a truncated line.
+        Until(() => SelectionMatches("FieldScene", node =>
+            node.Current.HelpText.EndsWith(". " + command, StringComparison.Ordinal)),
+            "PowerShell receives the exact " + command.Length + "-character line");
+    }
+
     private static void CheckTerminalBasics()
     {
         const string first = "SelectionStart-field-basics-01";
@@ -319,7 +328,9 @@ internal static partial class LiveUiSmoke
         CaptureReferenceFrame("live-command-ready");
         Key("F7");
         Until(delegate { return Visible("SelectionDemoSkip"); }, "replay available");
-        Key("P"); Key("W"); Key("D"); Key("Enter");
+        Key("P"); Key("W"); Key("D");
+        ExpectTerminalLine("pwd");
+        Key("Enter");
         Until(delegate { return !Exists("SelectionDemoStatus") &&
             SelectionMatches("TerminalCoachCommand", node => node.Current.Name.StartsWith("dir", StringComparison.Ordinal)); },
             "first key interrupts playback and pwd advances one step");
@@ -330,14 +341,27 @@ internal static partial class LiveUiSmoke
         Until(delegate { return Visible("SelectionDemoSkip"); }, "second command can be demonstrated");
         Key("F7");
         Until(delegate { return !Exists("SelectionDemoSkip"); }, "second walkthrough can be skipped");
-        EnterCharacters("dir\n");
+        EnterCharacters("dir");
+        ExpectTerminalLine("dir");
+        Key("Enter");
         Until(delegate { return SelectionMatches("TerminalCoachCommand", node => node.Current.Name.StartsWith("type ", StringComparison.Ordinal)); },
             "PowerShell offers a real file from the directory");
         string read = Name("TerminalCoachCommand").Split('↵')[0].Trim();
         Check(read.EndsWith(".txt", StringComparison.Ordinal) && read != "type ideas.txt", "first note is distinct from the independent task");
-        EnterCharacters(read + "\n");
+        Send(Character(read[0]));
+        ExpectTerminalLine(read.Substring(0, 1));
+        int[] instruction = Find("SelectionTask").GetRuntimeId();
+        EnterCharacters(read.Substring(1));
+        ExpectTerminalLine(read);
+        Check(instruction.SequenceEqual(Find("SelectionTask").GetRuntimeId()),
+              "typing leaves the terminal instruction and focus frame in place");
+        CaptureReferenceFrame("live-command-complete");
+        Key("Enter");
         Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains("ideas.txt")); }, "last step asks for independent practice");
-        EnterCharacters("type ideas.txt\n");
+        const string independent = "type ideas.txt";
+        Send(independent.SelectMany(Character).ToArray());
+        ExpectTerminalLine(independent);
+        Key("Enter");
         Until(delegate { return Visible("FieldResult") && Visible("TerminalCoachKeys"); }, "PowerShell lesson completed");
         Check(!Exists("SelectionDemoShow") && !Exists("SelectionDemoSkip"), "completed lesson has no inactive preview controls");
         CaptureReferenceFrame("live-terminal-finished");
