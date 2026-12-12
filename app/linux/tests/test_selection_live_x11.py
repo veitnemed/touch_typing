@@ -52,6 +52,16 @@ class EditorWindow(DesktopWindow):
             yield
         self.capture_widget_png(out / f"{name}-{scale}.png")
 
+    def check_completed_walkthrough(self, view, trigger):
+        # The completed mission still owns the keyboard. F7 must have neither
+        # a visible/focusable affordance nor any effect on the saved result.
+        assert view.state["finished"] and not view.demo_active
+        assert not trigger.get_mapped(), (view.state["lessonId"], "replay on result")
+        before = (view.state["session"], view.state["solved"], view.state["errors"])
+        yield from self.chord("F7")
+        assert view.state["finished"] and not view.demo_active
+        assert before == (view.state["session"], view.state["solved"], view.state["errors"])
+
     def keypad_tab(self, view, key, scale):
         keyboard = self.window.get_display().get_default_seat().get_keyboard()
         digit = "NumPad9" if key == "PageUp" else "NumPad3"

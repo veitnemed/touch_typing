@@ -80,12 +80,15 @@ namespace TouchTypingStudio
                 var missionBadge = LiveMissionBadge(mission.S("icon")); if (missionBadge != null) missionFace.Children.Add(missionBadge);
                 missionFace.Children.Add(ReferenceLabel("МИССИЯ  ·  " + mission.S("title", "Ночной экспресс"), 18, ReferenceText, true));
                 var missionDescription = ReferenceLabel(mission.S("description"), 13, ReferenceMuted, false); missionDescription.TextWrapping = TextWrapping.Wrap; missionFace.Children.Add(missionDescription);
+                string missionSteps = LiveCardSteps(mission);
+                if (missionSteps.Length > 0) { var detail = ReferenceLabel(missionSteps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); missionFace.Children.Add(detail); }
+                SetLiveCardAccessibility(missionCard, mission, "Миссия");
                 missionCard.Content = missionFace; AutomationProperties.SetAutomationId(missionCard, "SelectionStart-night-express"); root.Children.Add(missionCard);
             }
             var lessons = labApp == "code" ? catalog.D("selection").Items("lessons").ToArray() : new Data[0];
             if (labApp == "code" && lessons.Length == 0) lessons = new[] { catalog.D("selection") };
             int completed = lessons.Count(x => x.D("best").Exists);
-            var count = ReferenceLabel("ОСВОЕНО  " + completed + " / " + lessons.Length, 12, Ui.Brush("#c9acf1"), true);
+            var count = ReferenceLabel("УРОКИ  ·  ПРОЙДЕНО  " + completed + " / " + lessons.Length, 12, ReferenceAccent, true);
             count.Margin = new Thickness(0, 20, 0, 8); if (lessons.Length > 0) root.Children.Add(count);
             var cards = new WrapPanel { Orientation = Orientation.Horizontal };
             Button first = null; int lessonIndex = 0;
@@ -93,22 +96,25 @@ namespace TouchTypingStudio
             {
                 string id = lesson.S("id", "selection-tabs"); int number = ++lessonIndex;
                 var card = ArcadeCard(delegate { StartSelection(id); });
-                card.Width = 292; card.MinHeight = 170; card.Margin = new Thickness(0, 0, 12, 12);
+                card.Width = 292; card.MinHeight = 150; card.Margin = new Thickness(0, 0, 12, 12);
                 ModeCard(card, Ui.Brush("#211f27"), Ui.Brush("#50485a"));
                 var face = Stack();
                 string[] skillIcons = { "window-stack", "browser-tabs", "direction", "words", "punctuation", "document" };
-                var cardHeader = LiveMissionCardHeader("УРОК  " + number.ToString("00"), lesson.S("icon"), skillIcons[Math.Min(number - 1, skillIcons.Length - 1)]);
+                string cardLabel = "УРОК  " + number.ToString("00");
+                var cardHeader = new DockPanel();
+                var badge = LiveMissionBadge(lesson.S("icon")) ?? ReferenceIcon(skillIcons[Math.Min(number - 1, skillIcons.Length - 1)], 25, color: ReferenceAccent);
+                DockPanel.SetDock(badge, Dock.Right); cardHeader.Children.Add(badge);
+                var numberLabel = ReferenceLabel(cardLabel, 11, ReferenceAccent, true);
+                numberLabel.VerticalAlignment = VerticalAlignment.Center; cardHeader.Children.Add(numberLabel);
                 face.Children.Add(cardHeader);
-                var title = ReferenceLabel(lesson.S("title", "Сборка ночного эфира"), 19, ReferenceText, true);
-                title.Margin = new Thickness(0, 8, 0, 5); title.TextWrapping = TextWrapping.Wrap; face.Children.Add(title);
+                var title = ReferenceLabel(lesson.S("title", "Сборка ночного эфира"), 17, ReferenceText, true);
+                title.Margin = new Thickness(0, 7, 0, 4); title.TextWrapping = TextWrapping.Wrap; face.Children.Add(title);
                 var description = ReferenceLabel(lesson.S("description"), 13, ReferenceMuted, false);
                 description.TextWrapping = TextWrapping.Wrap; face.Children.Add(description);
-                var keys = ReferenceLabel(lesson.S("shortcuts"), 12, ReferenceAccent, true); keys.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(keys);
-                var best = lesson.D("best");
-                var record = ReferenceLabel(best.Exists ? "Рекорд  " + best.N("accuracy").ToString("0.#") + "% · " + best.I("errors") + " ошибок" : "20 шагов · ещё не пройдено", 12, Ui.Brush(best.Exists ? "#e7c484" : "#aaa2b1"), false);
-                record.Margin = new Thickness(0, 7, 0, 0); face.Children.Add(record);
-                var startLabel = ReferenceLabel("Начать урок  →", 13, ReferenceAccent, true);
-                startLabel.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(startLabel);
+                string steps = LiveCardSteps(lesson);
+                if (lesson.D("best").Exists) steps += (steps.Length > 0 ? "  ·  " : "") + "Пройдено";
+                if (steps.Length > 0) { var detail = ReferenceLabel(steps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(detail); }
+                SetLiveCardAccessibility(card, lesson, cardLabel);
                 card.Content = face; AutomationProperties.SetAutomationId(card, number == 1 ? "SelectionStart" : "SelectionStart-" + id);
                 cards.Children.Add(card); if (first == null) first = card;
             }
@@ -379,7 +385,7 @@ namespace TouchTypingStudio
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition());
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
             var pauseButton = ActionButton("Пауза  Esc", PauseSelection); selectionPauseButton = pauseButton;
             pauseButton.VerticalAlignment = VerticalAlignment.Top;
             AutomationProperties.SetAutomationId(pauseButton, "SelectionPause");
@@ -388,9 +394,9 @@ namespace TouchTypingStudio
             demoButton.MinHeight = 32; demoButton.FontSize = 12; demoButton.Margin = new Thickness(0, 0, 6, 0);
             DockPanel.SetDock(demoButton, Dock.Right); top.Children.Add(demoButton);
             var labels = Stack();
-            var task = ReferenceLabel(selectionState.S("task"), 19, Brushes.White, true);
+            var task = ReferenceLabel(selectionState.S("task"), 18, Brushes.White, true);
             task.TextWrapping = TextWrapping.Wrap;
-            AutomationProperties.SetAutomationId(task, "SelectionTask"); labels.Children.Add(new Border { Background = Ui.Brush("#302a39"), BorderBrush = Ui.Brush("#50485a"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8), MinHeight = 62, Child = task });
+            AutomationProperties.SetAutomationId(task, "SelectionTask"); labels.Children.Add(new Border { Background = Ui.Brush("#302a39"), BorderBrush = Ui.Brush("#50485a"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 6, 12, 6), MinHeight = 50, Child = task });
             var projectCaption = ReferenceLabel("ПРОЕКТ " + selectionState.I("scriptNumber") + " ИЗ " + selectionState.I("scriptCount", 5) + "  ·  " + selectionState.S("scriptTitle"), 12, Ui.Brush("#b7a9c5"), true);
             projectCaption.TextWrapping = TextWrapping.Wrap; projectCaption.Margin = new Thickness(0, 7, 0, 0); labels.Children.Add(projectCaption);
             var progressMarks = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
@@ -405,8 +411,8 @@ namespace TouchTypingStudio
             hint.Text = string.IsNullOrEmpty(hint.Text) ? "F1 — подсказка" : hint.Text;
             hint.Visibility = Visibility.Visible;
             hint.TextWrapping = TextWrapping.Wrap;
-            hint.MinHeight = 38;
-            hint.Margin = new Thickness(0, 0, 0, 10); AutomationProperties.SetAutomationId(hint, "SelectionHint"); Grid.SetRow(hint, 1); main.Children.Add(hint);
+            hint.MinHeight = 30;
+            hint.Margin = new Thickness(0, 0, 0, 6); AutomationProperties.SetAutomationId(hint, "SelectionHint"); Grid.SetRow(hint, 1); main.Children.Add(hint);
             var editor = new Grid { Background = Ui.Brush("#1E1E1E") };
             editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); editor.RowDefinitions.Add(new RowDefinition()); editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var tabs = new StackPanel { Orientation = Orientation.Horizontal, Background = Ui.Brush("#252526") };

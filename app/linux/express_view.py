@@ -167,6 +167,8 @@ class ExpressView(Gtk.Box):
             return
         previous = self.state
         self.state = state
+        if hasattr(self, "night_demo_overlay"):
+            self.night_demo_overlay.set_visible(not bool(state.get("finished")))
         if state.get("paused") or state.get("finished"):
             self.release_shortcuts()
         elif previous is None or previous.get("paused") or previous.get("finished"):

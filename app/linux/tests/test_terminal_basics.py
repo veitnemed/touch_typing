@@ -119,6 +119,19 @@ class BasicsTests(EditorCase):
             self.assertTrue(self.state["finished"])
             self.assertEqual(4, self.state["errors"])
 
+    def test_cd_keeps_the_original_prompt_in_the_demo_and_history(self):
+        for desktop in DESKTOPS:
+            with self.subTest(desktop=desktop):
+                home = self.begin(2, desktop)
+                command = "cd Downloads"
+                demo = self.engine.call("selection-demo")["steps"][-1]["state"]
+                self.assertEqual(home, self.engine.call("selection-demo-end", session=home["session"]))
+                actual = self.send(command)
+                for state in (demo, actual):
+                    self.assertEqual(home["prompt"] + command, state["history"][-1])
+                    self.assertIn("Downloads", state["prompt"])
+                self.assertEqual(command, self.tap("Up")["input"])
+
     def test_unrelated_navigation_and_mistaken_file_changes_are_not_committed(self):
         for desktop in DESKTOPS:
             self.begin(2, desktop)

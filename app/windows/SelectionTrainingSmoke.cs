@@ -269,10 +269,16 @@ internal static partial class LiveUiSmoke
         const string first = "SelectionStart-field-basics-01";
         Invoke("HomeClass-terminal");
         Until(delegate { return Visible(first); }, "beginner terminal opens first");
+        Check(SelectionMatches(first, node => node.Current.HelpText.Contains("pwd") &&
+            node.Current.Name.Contains("4 шага")), "a lesson announces commands and step count without a visible command strip");
+        CaptureReferenceFrame("live-terminal-catalog");
         for (int i = 1; i <= 10; i++)
             Check(Find("SelectionStart-field-basics-" + i.ToString("00")).Current.IsEnabled, "guided terminal lesson available");
         Invoke("TerminalCoursePractice");
         Until(delegate { return Visible("SelectionStart-field-terminal-01") && !Exists(first); }, "terminal practice is separate");
+        Check(SelectionMatches("SelectionStart-field-terminal-01", node => node.Current.HelpText.Contains("PowerShell")),
+            "practice discloses its environment to screen readers");
+        CaptureReferenceFrame("live-terminal-practice-catalog");
         Invoke("TerminalCourseBasics");
         Until(delegate { return Visible(first); }, "terminal basics restored");
         Find(first).SetFocus(); Key("Enter");
@@ -306,6 +312,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains("ideas.txt")); }, "last step asks for independent practice");
         EnterCharacters("type ideas.txt\n");
         Until(delegate { return Visible("FieldResult") && Visible("TerminalCoachKeys"); }, "PowerShell lesson completed");
+        Check(!Exists("SelectionDemoShow") && !Exists("SelectionDemoSkip"), "completed lesson has no inactive preview controls");
         CaptureReferenceFrame("live-terminal-finished");
         Key("Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("2 / 10")) &&
@@ -319,6 +326,9 @@ internal static partial class LiveUiSmoke
         Invoke("HomeClass-chrome");
         const string first = "SelectionStart-field-chrome-01";
         Until(delegate { return Visible(first); }, "Chrome has its own training catalog");
+        Check(SelectionMatches(first, node => node.Current.HelpText.Contains("Ctrl+F") &&
+            node.Current.Name.Contains("3 шага")), "browser card advertises its shortcut without repeating it on the tile");
+        CaptureReferenceFrame("live-chrome-catalog");
         for (int i = 1; i <= 10; i++)
             Check(Find("SelectionStart-field-chrome-" + i.ToString("00")).Current.IsEnabled, "Chrome mission available");
         Check(!Exists("SelectionStart"), "VS Code drills stay out of Chrome");

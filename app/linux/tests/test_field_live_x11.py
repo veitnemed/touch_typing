@@ -236,6 +236,12 @@ class FieldWindow(EditorWindow):
                             assert not view.state["paused"] and view.state["active"] == 0
                         yield from self.walkthrough(view, name, scale)
                     yield from self.proof(name+"-finish", scale)
+                    yield from self.check_completed_walkthrough(view, view.demo_button)
+                    # The taller preview must not leave a blank strip under the result.
+                    canvas = view.canvas
+                    ok, bar = canvas.hud.compute_bounds(canvas)
+                    assert ok and abs(canvas.get_height() - bar.get_y() - bar.get_height()) <= 2, (
+                        name, scale, canvas.get_height(), bar.get_y(), bar.get_height())
                     before = view.state["session"]
                     yield from self.chord("Enter")
                     assert view.state["session"] != before and not view.state["solved"]

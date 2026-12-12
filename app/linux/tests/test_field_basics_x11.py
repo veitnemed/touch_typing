@@ -70,7 +70,16 @@ class BasicsWindow(FieldWindow):
             yield from self.text_line(view, coach["command"])
             assert view.state["solved"] == solved + 1, (name, number, solved, coach, view.state["feedback"])
         assert view.state["saved"] and view.state["finished"]
-        self.inside(canvas.coach_next)
+        yield from self.check_completed_walkthrough(view, canvas.coach_demo_button)
+        assert canvas.coach_catalog.get_mapped() == bool(view.state["coach"]["nextId"])
+        for action, key in ((canvas.coach_next, "Enter"), (canvas.coach_repeat, "Ctrl+R"),
+                            (canvas.coach_catalog, "Esc")):
+            if action is canvas.coach_catalog and not view.state["coach"]["nextId"]:
+                continue
+            assert action.get_mapped() and action.get_sensitive()
+            assert key in action.get_label(), (key, action.get_label())
+            self.inside(action)
+        assert not canvas.coach_enter.get_mapped() and not canvas.coach_help.get_mapped()
         assert canvas.coach_command.get_label() == view.state["coach"]["keys"]
         if number in (1, 10):
             yield from self.proof(f"{name}-finish-{number:02}", scale)

@@ -79,6 +79,7 @@ class DispatchWindow(EditorWindow):
         assert view.state["finished"] and view.state["report"]["saved"]
         assert view.state["notebook"]["invoice"]["train"] == 82
         yield from self.proof("08-waybill", scale)
+        yield from self.check_completed_walkthrough(view, view.demo_button)
         self.reference = False
         previous = view.state["session"]
         yield from self.chord("Enter")

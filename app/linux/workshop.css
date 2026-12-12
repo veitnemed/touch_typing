@@ -50,8 +50,8 @@
 
 .workshop-catalog { padding: 0 0 10px; }
 .workshop-grid > flowboxchild { padding: 0; }
-.arcade-window button.training-card.workshop-card { min-width: 340px; min-height: 160px; padding: 17px 19px; border-radius: 12px; border: 1px solid #554b60; background: linear-gradient(135deg, #29252f, #201e25); }
-.arcade-window button.training-card.workshop-card.field-assignment-card { min-width: 300px; min-height: 140px; padding: 13px 16px; }
+.arcade-window button.training-card.workshop-card { min-width: 340px; min-height: 125px; padding: 17px 19px; border-radius: 12px; border: 1px solid #554b60; background: linear-gradient(135deg, #29252f, #201e25); }
+.arcade-window button.training-card.workshop-card.field-assignment-card { min-width: 300px; min-height: 115px; padding: 15px 16px; }
 .field-assignment-card .workshop-card-title { font-size: 16px; }
 .field-assignment-card .workshop-card-description { font-size: 13px; }
 .terminal-course-tabs { background: #211e28; border: 1px solid #554b60; border-radius: 9px; padding: 3px; }
@@ -69,9 +69,7 @@
 .workshop-card-tag { color: #c0b4ca; font-size: 10px; font-weight: 700; }
 .workshop-card-title { color: #fbf8fe; font-size: 18px; font-weight: 700; }
 .workshop-card-description { color: #d0c8d4; font-size: 14px; font-weight: normal; }
-.workshop-card-keys { color: #e2c99e; font-family: monospace; font-size: 12px; }
 .workshop-card-detail { color: #b8acbd; font-size: 12px; }
-.workshop-card-action { color: #d8b8f5; font-size: 13px; font-weight: 700; }
 .workshop-archive { color: #bfb4c5; padding: 8px 0; }
 .workshop-picker { min-width: 360px; background: #2a2630; border: 1px solid #8a769b; box-shadow: 0 6px 24px alpha(black, .5); }
 .workshop-picker-query { background: #1a181e; border: 1px solid #947bb0; color: #f5effa; padding: 9px; margin: 3px; font-family: monospace; }
@@ -190,3 +188,10 @@
 .live-public-home .live-home-subtitle { color: #bcb3c9; font-size: 13px; }
 .arcade-window .reference-home.live-public-home button.reference-card.training-card,
 .arcade-window .reference-home.live-public-home.compact-catalog button.reference-card.training-card { min-height: 120px; }
+
+/* A quiet success treatment keeps the working document in view. */
+.field-live-finished { background: #18262d; border-top-color: #527b70; }
+.field-live-finished .field-live-task, .field-live-finished .field-coach-task { color: #e7f5eb; }
+.field-live-finished .field-live-count { color: #a9d8bd; }
+.field-live-finished .field-live-progress progress { background: #79ba9a; }
+.field-live-finished .field-coach-example { background: #142320; border-color: #3b5f53; }

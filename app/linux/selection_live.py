@@ -636,7 +636,8 @@ def make_terminal_catalog(host, content_root, course):
                           "reference-card", "training-card", "workshop-card", "field-assignment-card")
             content = box(Gtk.Orientation.VERTICAL, 7)
             kind = "УРОК" if basics else "МИССИЯ"
-            status = "✓  ПРОЙДЕНО" if item.get("best") else ""
+            steps = step_count(item["total"]) if item.get("total") else ""
+            status = "  ·  ".join(part for part in (steps, "✓  ПРОЙДЕНО" if item.get("best") else "") if part)
             card_header = row(8)
             if item.get("icon"):
                 card_header.append(MissionMark(item["icon"], 28))
@@ -650,16 +651,17 @@ def make_terminal_catalog(host, content_root, course):
             shortcuts = item.get("shortcuts", "")
             if isinstance(shortcuts, (list, tuple)):
                 shortcuts = " · ".join(str(value) for value in shortcuts)
-            content.append(catalog_copy(display_shortcut(shortcuts), "workshop-card-keys"))
-            if not basics:
-                best = item.get("best") or {}
-                record = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else " "
-                content.append(text(record, "workshop-card-detail"))
-            content.append(text("Начать урок  →" if basics else "Начать задание  →", "workshop-card-action"))
+            best = item.get("best") or {}
+            record = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else ""
+            if record:
+                content.append(catalog_copy(record, "workshop-card-detail"))
             card.set_child(content)
             card.set_sensitive(bool(item.get("available")))
             card.connect("notify::has-focus", reveal_catalog_card)
-            bind_name(card, f"{kind.title()} {number}. {item.get('title', '')}. {status}")
+            accessible = ". ".join(str(part) for part in (f"{kind.title()} {number}", item.get("title", ""),
+                                     item.get("description", ""), status, display_shortcut(shortcuts), record) if part)
+            bind_name(card, accessible)
+            card.set_tooltip_text(accessible)
             host.selection_training_cards[ident] = card
             grid.insert(card, -1)
             card.get_parent().set_focusable(False)
@@ -729,7 +731,9 @@ def make_catalog(host, catalog):
             card = button("", lambda ident=ident: host.navigate("selection-live", selection_id=ident),
                           "reference-card", "training-card", "workshop-card", "field-assignment-card")
             content = box(Gtk.Orientation.VERTICAL, 7)
-            status = "✓  ПРОЙДЕНО" if item.get("best") else step_count(item.get("total", 0))
+            status = step_count(item.get("total", 0))
+            if item.get("best"):
+                status += "  ·  ✓ ПРОЙДЕНО"
             card_header = row(8)
             if item.get("icon"):
                 card_header.append(MissionMark(item["icon"], 28))
@@ -743,15 +747,17 @@ def make_catalog(host, catalog):
             shortcuts = item.get("shortcuts", "")
             if isinstance(shortcuts, (list, tuple)):
                 shortcuts = " · ".join(str(value) for value in shortcuts)
-            content.append(catalog_copy(display_shortcut(shortcuts), "workshop-card-keys"))
             best = item.get("best") or {}
-            detail = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else " "
-            content.append(text(detail, "workshop-card-detail"))
-            content.append(text("Начать задание  →", "workshop-card-action"))
+            detail = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else ""
+            if detail:
+                content.append(catalog_copy(detail, "workshop-card-detail"))
             card.set_child(content)
             card.set_sensitive(bool(item.get("available")))
             card.connect("notify::has-focus", reveal_catalog_card)
-            bind_name(card, f"Миссия {number}. {item.get('title', '')}. {detail}")
+            accessible = ". ".join(str(part) for part in (f"Миссия {number}", item.get("title", ""),
+                                     item.get("description", ""), status, display_shortcut(shortcuts), detail) if part)
+            bind_name(card, accessible)
+            card.set_tooltip_text(accessible)
             host.selection_training_cards[ident] = card
             grid.insert(card, -1)
             card.get_parent().set_focusable(False)
@@ -770,16 +776,24 @@ def make_catalog(host, catalog):
                       "reference-card", "express-mission-card")
         express_icon = mission.get("icon") or next((item.get("icon") for item in assignments
                                                      if item.get("id") == "night-express"), None)
+        status = step_count(mission.get("total", 4))
+        if mission.get("best"):
+            status += "  ·  ✓ ПРОЙДЕНО"
+        shortcuts = mission.get("shortcuts") or ""
+        if isinstance(shortcuts, (list, tuple)):
+            shortcuts = " · ".join(str(value) for value in shortcuts)
         body = add(row(16), MissionMark(express_icon, 30) if express_icon else ExpressMark(),
                    expand(add(box(Gtk.Orientation.VERTICAL, 3),
                               text(mission.get("title", "Ночной экспресс"), "workshop-card-title"),
                               text(mission.get("description", ""), "workshop-card-description", wrap=True))),
-                   text("✓  ПРОЙДЕНО" if mission.get("best") else "4 ШАГА", "workshop-card-tag"),
-                   text("Начать  →", "workshop-card-action"))
+                   text(status, "workshop-card-tag"))
         body.set_valign(Gtk.Align.CENTER)
         card.set_child(body); card.set_sensitive(bool(mission.get("available")))
         card.connect("notify::has-focus", reveal_catalog_card)
-        bind_name(card, "Миссия. " + mission.get("title", "Ночной экспресс"))
+        accessible = ". ".join(str(part) for part in ("Миссия", mission.get("title", "Ночной экспресс"),
+                                 mission.get("description", ""), status, display_shortcut(shortcuts)) if part)
+        bind_name(card, accessible)
+        card.set_tooltip_text(accessible)
         host.express_card = card
         host.selection_training_cards["night-express"] = card
         content_root.append(card)
@@ -801,8 +815,11 @@ def make_catalog(host, catalog):
                       "reference-card", "training-card", "workshop-card")
         content = box(Gtk.Orientation.VERTICAL, 7)
         mark = MissionMark(lesson["icon"], 28) if lesson.get("icon") else skill_mark(lesson_id)
+        status = step_count(lesson.get("total", 20))
+        if lesson.get("best"):
+            status += "  ·  ✓ ПРОЙДЕН"
         card_header = add(row(8), mark, expand(text(f"УРОК  {number:02d}", "workshop-number")),
-                          text("✓  ПРОЙДЕН" if lesson.get("best") else "20 ШАГОВ", "workshop-card-tag"))
+                          text(status, "workshop-card-tag"))
         card_header.set_size_request(-1, 36)
         content.append(card_header)
         title = catalog_copy(lesson.get("title", "Урок"), "workshop-card-title", 30)
@@ -811,17 +828,21 @@ def make_catalog(host, catalog):
         description.set_vexpand(True)
         description.set_yalign(0)
         content.append(description)
-        content.append(catalog_copy(display_shortcut(lesson.get("shortcuts", "")), "workshop-card-keys"))
+        shortcuts = display_shortcut(lesson.get("shortcuts", ""))
         best = lesson.get("best")
         detail = (f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)} · {best.get('seconds', 0):.0f} с"
                   if best else "")
-        # Reserve one line in every card so records do not move the action.
-        content.append(text(detail or " ", "workshop-card-detail", wrap=True))
-        content.append(text("Начать урок  →" if allowed else "Скоро появится", "workshop-card-action"))
+        if detail:
+            content.append(catalog_copy(detail, "workshop-card-detail"))
+        if not allowed:
+            content.append(text("Скоро появится", "workshop-card-detail"))
         card.set_child(content)
         card.connect("notify::has-focus", reveal_catalog_card)
         card.set_sensitive(allowed)
-        bind_name(card, f"Урок {number}. {lesson.get('title', '')}. {detail}.")
+        accessible = ". ".join(str(part) for part in (f"Урок {number}", lesson.get("title", ""),
+                                 lesson.get("description", ""), shortcuts, detail) if part)
+        bind_name(card, accessible)
+        card.set_tooltip_text(accessible)
         host.selection_training_cards[lesson_id] = card
         grid.insert(card, -1)
     content_root.append(grid)

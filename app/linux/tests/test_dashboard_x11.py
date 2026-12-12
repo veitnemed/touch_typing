@@ -80,6 +80,11 @@ class Dashboard(DesktopWindow):
                     assert self.selection.state["solved"] == 1
                     yield from self.go_home()
                 elif destination in ("settings", "updates"):
+                    # Navigation changes mode before the new page has been laid
+                    # out. Exercise Escape from the same visible page a user sees.
+                    assert self.utility_return == "dashboard"
+                    yield from self.until(lambda: self.window.is_active() and self.page.get_mapped()
+                                          and self.page.get_width() > 0 and self.page.get_height() > 0)
                     yield from self.keyboard("Esc", "dashboard")
                     yield from self.ready()
                 else:

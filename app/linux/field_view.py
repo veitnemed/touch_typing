@@ -149,6 +149,9 @@ class FieldCanvas(Gtk.Box):
         if getattr(self.owner, "demo_active", False):
             self.show_overlay(state, scene, paused, finished)
             return
+        # Reserve enough room for every demo frame during an active lesson;
+        # a finished result needs only its own natural height.
+        self.hud_overlay.set_size_request(-1, -1 if finished else 120)
         task = state.get("task") or ""
         if isinstance(task, dict):
             task = task.get("title") or task.get("text") or ""
@@ -159,6 +162,13 @@ class FieldCanvas(Gtk.Box):
         coach = state.get("coach")
         self.hud.set_visible(not bool(coach))
         self.coach_hud.set_visible(bool(coach))
+        self.demo_button.set_visible(not finished)
+        self.coach_demo_button.set_visible(not finished)
+        for panel in (self.hud, self.coach_hud):
+            if finished:
+                panel.add_css_class("field-live-finished")
+            else:
+                panel.remove_css_class("field-live-finished")
         if coach:
             self.redraw_coach(state, coach, task, feedback, hint, finished)
         if finished:
@@ -205,7 +215,8 @@ class FieldCanvas(Gtk.Box):
         self.coach_actions.set_visible(finished)
         self.coach_example.set_visible(True)
         self.coach_feedback.set_visible(True)
-        self.coach_help.set_visible(True)
+        self.coach_help.set_visible(not finished)
+        self.coach_enter.set_visible(not finished)
         if finished:
             self.coach_explanation.set_label(coach.get("summary") or feedback or "Урок завершён.")
             self.coach_example_label.set_label("Памятка")
@@ -214,12 +225,15 @@ class FieldCanvas(Gtk.Box):
             error = state.get("saveError") or ""
             self.coach_feedback.set_label(error or f"Ошибок: {state.get('errors', 0)}  ·  {state.get('seconds', 0):.0f} с")
             next_id = coach.get("nextId") or ""
-            self.coach_next.set_label("Повторить сохранение" if error else "Следующий урок" if next_id else "К урокам")
+            self.coach_next.set_label("Сохранить · Enter / Ctrl+S" if error else
+                                      "Следующий урок · Enter" if next_id else "К урокам · Enter / Esc")
+            self.coach_repeat.set_label("Повторить · Ctrl+R")
+            self.coach_catalog.set_label("К урокам · Esc")
+            self.coach_catalog.set_visible(bool(next_id) or bool(error))
             self.coach_repeat.set_sensitive(not bool(error))
-            self.coach_help.set_label("Enter / Ctrl+S — сохранить  ·  Esc — к урокам" if error else
-                                      ("Enter — следующий урок" if next_id else "Enter — к урокам") +
-                                      "  ·  Ctrl+R — повторить  ·  Esc — к урокам")
+            self.coach_help.set_label("")
         else:
+            self.coach_catalog.set_visible(True)
             self.coach_explanation.set_label(coach.get("explanation") or " ")
             command = coach.get("command") or ""
             self.coach_example_label.set_label("Пример" if command else "Самостоятельно")

@@ -54,15 +54,16 @@ internal sealed partial class VirtualTerminal
         {
             var reference = Clone();
             var expected = reference.ExecuteField(sample);
-            if (expected.Success && attempt.LessonFilesMatch(reference) &&
-                LessonOutputMatches(command, sample, goal, result.Output, expected.Output))
-            {
-                advanced = true;
-                CopyLessonWorkspaceFrom(attempt);
-            }
+            advanced = expected.Success && attempt.LessonFilesMatch(reference) &&
+                LessonOutputMatches(command, sample, goal, result.Output, expected.Output);
         }
+        // Echo the command at the prompt where it was typed, before cd changes it.
         FieldRemember(command);
-        if (advanced) return FieldResult(true, result.Output);
+        if (advanced)
+        {
+            CopyLessonWorkspaceFrom(attempt);
+            return FieldResult(true, result.Output);
+        }
 
         bool changed = !SameWorkspace(attempt);
         if (!changed && result.Success && word != goal &&

@@ -36,6 +36,38 @@ namespace TouchTypingStudio
                 }
             }
         }
+        private static string LiveCardShortcuts(Data item)
+        {
+            var parts = item.Items("shortcuts").Select(x => x.Value()).Where(x => !String.IsNullOrWhiteSpace(x)).ToArray();
+            return parts.Length > 0 ? String.Join(" · ", parts) : item.S("shortcuts");
+        }
+
+        private static string LiveCardSteps(Data item)
+        {
+            int total = item.I("total");
+            if (total <= 0) return "";
+            int last = total % 10, lastTwo = total % 100;
+            string noun = last == 1 && lastTwo != 11 ? "шаг" : last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "шага" : "шагов";
+            return total + " " + noun;
+        }
+
+        private static void SetLiveCardAccessibility(Button card, Data item, string label)
+        {
+            string skills = LiveCardShortcuts(item), steps = LiveCardSteps(item);
+            string details = label + ". " + item.S("title") + ". " + item.S("description");
+            if (steps.Length > 0) details += " " + steps + ".";
+            if (item.D("best").Exists) details += " Пройдено.";
+            if (skills.Length > 0)
+            {
+                string id = item.S("id");
+                string prefix = id.StartsWith("field-basics-", StringComparison.Ordinal) ? "Команды" :
+                    id.StartsWith("field-terminal-", StringComparison.Ordinal) ? "Приёмы" : "Сочетания";
+                string hint = prefix + ": " + skills;
+                card.ToolTip = hint; AutomationProperties.SetHelpText(card, hint); details += " " + hint + ".";
+            }
+            AutomationProperties.SetName(card, details);
+        }
+
         private Button BuildFieldAssignmentCards(Panel root, Data[] assignments, bool terminalLessons = false)
         {
             var title = ReferenceLabel((terminalLessons ? "УРОКИ" : "МИССИИ") + "  ·  ПРОЙДЕНО  " + assignments.Count(x => x.D("best").Exists) + " / " + assignments.Length, 12, ReferenceAccent, true);
@@ -52,18 +84,18 @@ namespace TouchTypingStudio
                 var heading = new DockPanel();
                 var badge = LiveMissionBadge(assignment.S("icon"));
                 if (badge != null) { DockPanel.SetDock(badge, Dock.Right); heading.Children.Add(badge); }
-                heading.Children.Add(ReferenceLabel((terminalLessons ? "УРОК  " : "ЗАДАНИЕ  ") + index.ToString("00"), 11, ReferenceAccent, true));
+                string cardLabel = (terminalLessons ? "УРОК  " : "МИССИЯ  ") + index.ToString("00");
+                var numberLabel = ReferenceLabel(cardLabel, 11, ReferenceAccent, true);
+                numberLabel.VerticalAlignment = VerticalAlignment.Center; heading.Children.Add(numberLabel);
                 face.Children.Add(heading);
                 var name = ReferenceLabel(assignment.S("title"), 17, ReferenceText, true);
                 name.Margin = new Thickness(0, 7, 0, 4); name.TextWrapping = TextWrapping.Wrap; face.Children.Add(name);
                 var description = ReferenceLabel(assignment.S("description"), 13, ReferenceMuted, false);
                 description.TextWrapping = TextWrapping.Wrap; face.Children.Add(description);
-                var keyItems = assignment.Items("shortcuts").Select(x => x.Value()).ToArray();
-                var keys = ReferenceLabel(keyItems.Length > 0 ? String.Join("  ·  ", keyItems) : assignment.S("shortcuts"), 12, ReferenceAccent, true);
-                keys.TextWrapping = TextWrapping.Wrap; keys.Margin = new Thickness(0, 8, 0, 0); face.Children.Add(keys);
-                var best = assignment.D("best");
-                string record = best.Exists ? "Рекорд  " + best.N("accuracy").ToString("0.#") + "% · " + best.I("errors") + " ошибок" : "Ещё не пройдено";
-                var detail = ReferenceLabel(record, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 7, 0, 0); face.Children.Add(detail);
+                string steps = LiveCardSteps(assignment);
+                if (assignment.D("best").Exists) steps += (steps.Length > 0 ? "  ·  " : "") + "Пройдено";
+                if (steps.Length > 0) { var detail = ReferenceLabel(steps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(detail); }
+                SetLiveCardAccessibility(card, assignment, cardLabel);
                 card.Content = face; AutomationProperties.SetAutomationId(card, "SelectionStart-" + id); cards.Children.Add(card); if (first == null && card.IsEnabled) first = card;
             }
             cards.SizeChanged += delegate {

@@ -5,7 +5,8 @@ import time
 
 from test_field_live_x11 import FieldWindow
 from test_preview2_native import QA
-from selection_live import MissionMark
+from selection_live import MissionMark, display_shortcut
+from gi.repository import Gtk
 import cairo
 
 
@@ -116,7 +117,31 @@ class PreviewWindow(FieldWindow):
         # a full-width banner, including at a width of more than 1600 px.
         width = self.window.get_width()
         groups = {}
+        catalog = self.selection_catalog
+        entries = [item for section in catalog["classes"]
+                   for item in section["assignments"] + section.get("terminalLessons", [])]
+        entries.extend(catalog["selection"]["lessons"])
+        by_id = {item["id"]: item for item in entries}
         for ident, card in self.selection_training_cards.items():
+            if card.is_sensitive():
+                description = card.get_tooltip_text() or ""
+                item = by_id[ident]
+                assert item["title"] in description, (ident, description)
+                shortcuts = display_shortcut(item.get("shortcuts"))
+                assert shortcuts and shortcuts in description, (ident, description)
+                # The whole card opens the lesson. Repeating an action label
+                # or a shortcut strip on every tile hides the actual objective.
+                pending = [card.get_child()]
+                while pending:
+                    widget = pending.pop()
+                    if isinstance(widget, Gtk.Label):
+                        label = widget.get_text()
+                        assert not label.startswith(("Начать урок", "Начать задание")), (ident, label)
+                        assert shortcuts != label, (ident, label)
+                    child = widget.get_first_child()
+                    while child is not None:
+                        pending.append(child)
+                        child = child.get_next_sibling()
             # The train is a full-width feature. Unavailable legacy entries
             # live inside a collapsed expander and do not belong to the grid.
             if ident == "night-express" or not card.is_sensitive():
