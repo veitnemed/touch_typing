@@ -64,13 +64,29 @@ class PracticeCatalogWindow(NativeMixed):
             card = self.typing_rows[mode].get_parent()
             assert measured and bounds.get_y() >= card.get_height() - 1
             assert bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= frame.get_width() + 1
-        assert pickers[manual].grab_focus()
+        picker = pickers[manual]
+        assert picker.grab_focus()
+        # Open immediately, even when focus has jumped below the viewport.
+        # GTK 4.14 cannot place its popover on an off-screen anchor.
         yield from self.chord("Space")
+        from gi.repository import Gtk
+        popup = next(child for child in picker if isinstance(child, Gtk.Popover))
+        for _ in range(60):
+            focused = self.window.get_focus()
+            if popup.get_mapped() and focused and focused.is_ancestor(popup):
+                break
+            yield
+        else:
+            raise AssertionError(("Python difficulty popup did not receive focus", focused))
+        found, area = picker.compute_bounds(self.typing_origin_scroller)
+        bottom = area.get_y() + area.get_height()
+        assert found and area.get_y() >= -1 and bottom <= self.typing_origin_scroller.get_height() + 1, (
+            "menu anchor outside the catalog", area.get_y(), bottom, self.typing_origin_scroller.get_height())
         # The open GTK popover owns its arrow and Enter events.
         yield from QA.chord(self, "Down")
         yield from QA.chord(self, "Down")
         yield from QA.chord(self, "Enter")
-        assert pickers[manual].get_selected() == 2 and not self.workout
+        assert picker.get_selected() == 2 and not self.workout, (picker.get_selected(), self.workout)
         pickers[assist].set_selected(1)
         assert self.typing_level.get_selected() == 1
         assert [pickers[mode].get_selected() for mode in (manual, assist, mixed)] == [2, 1, 0]

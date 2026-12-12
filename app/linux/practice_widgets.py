@@ -11,9 +11,102 @@ from studio_widgets import add, box, row, text
 from typing_keyboard import needs_fn
 
 
+def _reveal_focused_dropdown(widget):
+    """Reveal a clipped dropdown immediately, retaining the target across layout frames."""
+    targets = []
+    if widget is None or not widget.get_mapped():
+        return targets
+    ancestor = widget.get_parent()
+    while ancestor is not None:
+        if isinstance(ancestor, Gtk.ScrolledWindow):
+            viewport = ancestor.get_child()
+            adjustment = ancestor.get_vadjustment()
+            if viewport is not None and viewport.get_mapped() and adjustment is not None:
+                valid, bounds = widget.compute_bounds(viewport)
+                if valid:
+                    top, bottom = bounds.get_y(), bounds.get_y() + bounds.get_height()
+                    height = viewport.get_height()
+                    delta = top - 8 if top < 0 else bottom - height + 8 if bottom > height else 0
+                    if delta:
+                        current = adjustment.get_value()
+                        target = max(adjustment.get_lower(), min(adjustment.get_upper() - adjustment.get_page_size(),
+                                                                current + delta))
+                        if abs(target - current) > .01:
+                            adjustment.set_value(target)
+                            targets.append((adjustment, target, delta > 0))
+        ancestor = ancestor.get_parent()
+    return targets
+
+
+def _settle_focused_dropdown(controller, targets):
+    if controller.contains_focus() and controller.get_widget() and controller.get_widget().get_mapped():
+        for adjustment, target, down in targets:
+            # GTK may have queued a focus scroll. Do not recalculate geometry
+            # before the new allocation: that would apply the offset twice.
+            current = adjustment.get_value()
+            if (down and current < target) or (not down and current > target):
+                adjustment.set_value(target)
+    return GLib.SOURCE_REMOVE
+
+
 def dropdown(names, change=None):
     widget = Gtk.DropDown.new_from_strings(names)
     widget.set_enable_search(len(names) > 8)
+    focus = Gtk.EventControllerFocus()
+    state = {"clock": None, "handler": 0, "queued": False, "frames": 0}
+
+    def stop_waiting():
+        if state["clock"] is not None and state["handler"]:
+            state["clock"].disconnect(state["handler"])
+        state.update(clock=None, handler=0, queued=False, frames=0)
+
+    def painted(_clock):
+        control = focus.get_widget()
+        if control is None or not control.get_mapped() or not focus.contains_focus():
+            stop_waiting()
+            return
+        state["frames"] += 1
+        if _reveal_focused_dropdown(control) and state["frames"] < 3:
+            control.queue_draw()
+            return
+        activate = state["queued"]
+        stop_waiting()
+        if activate and control.get_mapped() and focus.contains_focus():
+            # GtkDropDown's focused child is its native button. Activating it
+            # after allocation lets GTK place the popup on the correct monitor.
+            child = control.get_first_child()
+            if isinstance(child, Gtk.Button):
+                child.emit("clicked")
+            else:
+                control.activate()
+
+    def entered(controller):
+        targets = _reveal_focused_dropdown(controller.get_widget())
+        if not targets:
+            return
+        GLib.idle_add(_settle_focused_dropdown, controller, targets, priority=GLib.PRIORITY_HIGH_IDLE)
+        control = controller.get_widget()
+        clock = control.get_frame_clock() if control is not None else None
+        if clock is not None:
+            stop_waiting()
+            state["clock"] = clock
+            state["handler"] = clock.connect("after-paint", painted)
+            control.queue_draw()
+
+    def pressed(_controller, keyval, _keycode, modifiers):
+        if (state["handler"] and keyval in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+                and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)):
+            state["queued"] = True
+            return True
+        return False
+
+    focus.connect("enter", entered)
+    focus.connect("leave", lambda *_: stop_waiting())
+    widget.add_controller(focus)
+    keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    keys.connect("key-pressed", pressed)
+    widget.add_controller(keys)
+    widget.connect("unmap", lambda *_: stop_waiting())
     if change:
         widget.connect("notify::selected", lambda *_: change())
     return widget
