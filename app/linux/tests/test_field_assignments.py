@@ -222,6 +222,31 @@ class FieldAssignments(EditorCase):
         self.assertEqual(confirmation["rows"], self.tap("Esc")["rows"])
         self.replay(self.engine.call("selection-state"))
 
+    def test_go_to_line_keeps_physical_digits_after_focus_without_leaking_into_search(self):
+        for desktop in ("ubuntu", "windows"):
+            with self.subTest(desktop=desktop):
+                self.begin("code-02", desktop)
+                self.assertEqual("line", self.keys("LAlt+2", "LCtrl+G")["field"])
+                self.assertEqual("", self.engine.call("selection-state")["input"])
+                def translated(key, value=""):
+                    self.engine.call("selection-key", key=key, pressed=True, repeat=False, character=value)
+                    return self.key(key, False)
+                self.assertEqual("", translated("A")["input"])
+                self.key("LShift")
+                self.assertEqual("", translated("1")["input"])
+                self.key("LShift", False)
+                self.assertEqual("1", translated("1")["input"])
+                state = translated("0")
+                self.assertEqual("10", state["input"])
+                active = next(w for w in state["scene"]["windows"] if w["active"])
+                self.assertEqual("10", active["fieldPage"]["input"])
+                self.assertEqual("10", active["input"])
+                self.assertEqual(9, self.tap("Enter")["cursor"])
+                self.keys("LCtrl+G")
+                self.assertEqual("4", translated("6", "4")["input"])
+                self.keys("Esc", "LCtrl+F")
+                self.assertEqual("", translated("6")["input"])
+
     def test_search_line_limits_mru_pause_records_and_invalid_ids(self):
         start = self.begin("code-02")
         self.advance(9000)

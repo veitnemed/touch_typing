@@ -346,8 +346,15 @@ internal static partial class LiveUiSmoke
         string source = System.Text.RegularExpressions.Regex.Match(Name("SelectionHint"), @"к строке (\d+)").Groups[1].Value;
         Check(source.Length > 0, "source line from the visible prompt");
         Chord("LCtrl+G");
-        foreach (char digit in source) Key(digit.ToString());
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("line: " + source + ".")); }, "editor go-to-line");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("line: .")); }, "go-to-line input opens empty");
+        string entered = "";
+        foreach (char digit in source)
+        {
+            Key(digit.ToString());
+            entered += digit;
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("line: " + entered + ".")); },
+                "go-to-line shows " + entered);
+        }
         Key("Enter"); Chord("LCtrl+L"); Chord("LCtrl+C");
         Chord("LAlt+1"); Chord("LCtrl+V"); Chord("LCtrl+Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("2 / 4")); }, "copied Python cell executed");
@@ -571,8 +578,11 @@ internal static partial class LiveUiSmoke
                 if (id == "diagnostics")
                 {
                     var initialScore = Name("SelectionProgress");
+                    Until(delegate { return Visible("SelectionDemoSkip"); }, "diagnostics walkthrough ready");
+                    CaptureReferenceFrame("live-diagnostics-preview");
                     Key("Tab");
-                    Until(delegate { return Find("SelectionPause").Current.HasKeyboardFocus; }, "Tab focuses pause without an error");
+                    Until(delegate { return !Exists("SelectionDemoStatus") && Find("SelectionPause").Current.HasKeyboardFocus; }, "Tab focuses pause without an error");
+                    CaptureReferenceFrame("live-diagnostics-pause-focus");
                     Chord("LShift+Tab");
                     Until(delegate { return !Find("SelectionPause").Current.HasKeyboardFocus; }, "Shift+Tab returns to the editor");
                     Check(initialScore == Name("SelectionProgress"), "focus navigation is not a diagnostic attempt");

@@ -117,6 +117,11 @@ internal sealed partial class FieldBoard
             else if (key.Bare && (key.Enter || key.Key == "Space")) ChooseConfirmation(cancelSelected);
             return;
         }
+        // A newly focused Go to Line picker can receive physical digit keys
+        // without translated text. Keep IME and real text authoritative elsewhere.
+        if (field == "line" && key.Bare && string.IsNullOrEmpty(key.Character) &&
+            key.Key.Length == 1 && key.Key[0] is >= '0' and <= '9')
+            key = key with { Character = key.Key };
         // File names, project paths and URLs created by the exercise are
         // ASCII. Search still accepts the actual text in either layout.
         if ((field is "quick" or "folder" or "rename" || field == "address" && !Page.Files) &&

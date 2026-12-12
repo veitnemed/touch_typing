@@ -230,12 +230,15 @@ namespace TouchTypingStudio
                 if (down && !repeat)
                 {
                     selectionTabConsumed = true;
-                    if (selectionPauseButton != null && selectionPauseButton.IsKeyboardFocusWithin)
+                    // Tab may itself dismiss the demo. Attach the replacement
+                    // controls before moving focus, even for an immediate Enter.
+                    if (selectionPauseButton != null)
                     {
-                        var editorFocus = center.Content as UIElement;
-                        if (editorFocus != null) editorFocus.Focus();
+                        if (!selectionPauseButton.IsVisible) center.UpdateLayout();
+                        UIElement target = selectionPauseButton.IsKeyboardFocusWithin
+                            ? center.Content as UIElement : selectionPauseButton;
+                        if (target != null) target.Focus();
                     }
-                    else if (selectionPauseButton != null) selectionPauseButton.Focus();
                 }
                 if (!down) selectionTabConsumed = false;
                 return;
@@ -381,7 +384,9 @@ namespace TouchTypingStudio
             pauseButton.VerticalAlignment = VerticalAlignment.Top;
             AutomationProperties.SetAutomationId(pauseButton, "SelectionPause");
             DockPanel.SetDock(pauseButton, Dock.Right); top.Children.Add(pauseButton);
-            var demoButton = SelectionDemoButton(); DockPanel.SetDock(demoButton, Dock.Right); top.Children.Add(demoButton);
+            var demoButton = SelectionDemoButton();
+            demoButton.MinHeight = 32; demoButton.FontSize = 12; demoButton.Margin = new Thickness(0, 0, 6, 0);
+            DockPanel.SetDock(demoButton, Dock.Right); top.Children.Add(demoButton);
             var labels = Stack();
             var task = ReferenceLabel(selectionState.S("task"), 19, Brushes.White, true);
             task.TextWrapping = TextWrapping.Wrap;

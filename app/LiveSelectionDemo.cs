@@ -27,6 +27,7 @@ namespace TouchTypingStudio
         {
             var button = ActionButton("Показать · F7", delegate { StartSelectionDemo(); });
             button.MinHeight = 24; button.Padding = new Thickness(7, 2, 7, 2);
+            button.VerticalAlignment = VerticalAlignment.Top;
             button.FontSize = 11; button.Margin = new Thickness(0, 3, 0, 0);
             if (selectionDemoActive || selectionDemoReady) button.Visibility = Visibility.Hidden;
             AutomationProperties.SetAutomationId(button, "SelectionDemoShow");
