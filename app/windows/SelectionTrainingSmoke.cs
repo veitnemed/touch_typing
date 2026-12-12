@@ -213,6 +213,14 @@ internal static partial class LiveUiSmoke
         Until(delegate { return statistics.Current.ExpandCollapseState == ExpandCollapseState.Collapsed; }, "statistics collapse again");
     }
 
+    // WPF's Border has no UI Automation peer. Query the actual overlay
+    // heading in the same control tree that a screen reader receives.
+    private static bool SelectionSwitcherOpen()
+    {
+        var title = new PropertyCondition(AutomationElement.NameProperty, "ОТКРЫТЫЕ РЕДАКТОРЫ");
+        return window.FindFirst(TreeScope.Descendants, title) != null;
+    }
+
     private static void CheckSelectionRecent(string chord)
     {
         var keys = Parse(chord);
@@ -220,8 +228,7 @@ internal static partial class LiveUiSmoke
         Send(new[] { keys[0].Down(), keys[1].Down(), keys[1].Up() });
         try
         {
-            var title = new PropertyCondition(AutomationElement.NameProperty, "ОТКРЫТЫЕ РЕДАКТОРЫ");
-            Until(delegate { return window.FindFirst(TreeScope.Descendants, title) != null; }, "Ctrl+Tab opens the editor switcher");
+            Until(SelectionSwitcherOpen, "Ctrl+Tab opens the editor switcher");
             Check(Name("SelectionProgress") == before, "switch waits for Ctrl release");
         }
         finally { Send(new[] { keys[0].Up() }); }
@@ -282,9 +289,9 @@ internal static partial class LiveUiSmoke
             try
             {
                 Key("Tab");
-                Until(delegate { return Visible("SelectionSwitcher"); }, "Ctrl+Tab opens a cancellable switcher");
+                Until(SelectionSwitcherOpen, "Ctrl+Tab opens a cancellable switcher");
                 Key("Esc");
-                Until(delegate { return !Visible("SelectionSwitcher") && Visible("SelectionEditor"); }, "Escape closes only the switcher");
+                Until(delegate { return !SelectionSwitcherOpen() && Visible("SelectionEditor"); }, "Escape closes only the switcher");
             }
             finally { Send(new[] { ctrl.Up() }); }
             Check(Name("SelectionEditor").StartsWith("source.py;", StringComparison.Ordinal) && Name("SelectionProgress") == progress,
