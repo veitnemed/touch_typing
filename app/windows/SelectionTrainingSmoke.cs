@@ -1,9 +1,11 @@
 // Build with LiveUiSmoke.cs and TypingProofClient.cs, selecting SelectionTrainingSmokeMain.
 // Run on an interactive Windows desktop with a disposable TOUCH_TYPING_QA_DATA_ROOT.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 
 internal static partial class LiveUiSmoke
@@ -17,11 +19,84 @@ internal static partial class LiveUiSmoke
         Check(Math.Abs(dx) <= 8 && dy <= 8, "code stays anchored to the viewport left and top: " + context);
     }
 
+    private static void SendSelectionNumLock(IntPtr expectedForeground)
+    {
+        Check(GetForegroundWindow() == expectedForeground, "Num Lock changes only in an owned QA window");
+        var input = new[] {
+            new Input { Type = 1, Data = new InputData { Keyboard = new KeyboardInput { Key = 0x90 } } },
+            new Input { Type = 1, Data = new InputData { Keyboard = new KeyboardInput { Key = 0x90, Flags = 2 } } }
+        };
+        if (SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(Input))) != input.Length)
+            throw new InvalidOperationException("Cannot toggle Num Lock.");
+        Wait(150);
+    }
+
+    private static void SetActiveSelectionNumLock(ref bool numLock, bool enabled)
+    {
+        if (numLock == enabled) return;
+        string before = Name("SelectionProgress");
+        SendSelectionNumLock(trainer);
+        Check(Visible("SelectionEditor") && Name("SelectionProgress") == before, "Num Lock remains usable in the active lesson");
+        numLock = enabled;
+    }
+
+    private static int SelectionSolved()
+    { return int.Parse(Name("SelectionProgress").TrimStart().Split(' ')[0]); }
+
+    private static void CheckSelectionKeypadPage(string chord, ref bool numLock)
+    {
+        SetActiveSelectionNumLock(ref numLock, true);
+        var keys = Parse(chord);
+        var ctrl = keys[0];
+        var keypad = new Stroke(keys[1].Scan, false);
+        string progress = Name("SelectionProgress");
+        int solved = SelectionSolved();
+        string originalHint = Visible("SelectionHint") ? Name("SelectionHint") : "";
+        Send(new[] { ctrl.Down(), keypad.Down(), keypad.Down() });
+        try
+        {
+            Until(delegate { return Visible("SelectionHint") && Name("SelectionHint").Contains("Num Lock"); }, "numeric mode explains how to use " + chord);
+            Check(Name("SelectionProgress") == progress, "numeric keypad mode changes neither progress nor errors: " + chord);
+            Send(new[] { ctrl.Up() });
+            SetActiveSelectionNumLock(ref numLock, false);
+            Until(delegate { return (Visible("SelectionHint") ? Name("SelectionHint") : "") == originalHint; },
+                "Num Lock change restores the prior hint state");
+        }
+        finally { Send(new[] { keypad.Up(), ctrl.Up() }); }
+
+        Send(new[] { ctrl.Down(), keypad.Down() });
+        try
+        {
+            Until(delegate { return SelectionSolved() == solved + 1; }, "keypad navigation solves " + chord);
+            Send(new[] { keypad.Down(), keypad.Down() });
+            Check(SelectionSolved() == solved + 1 && Name("SelectionProgress").EndsWith("Ошибки: 2", StringComparison.Ordinal),
+                "holding the navigation key gives one credit without errors: " + chord);
+        }
+        finally { Send(new[] { keypad.Up(), ctrl.Up() }); }
+    }
+
+    private static void CheckSelectionRecent(string chord)
+    {
+        var keys = Parse(chord);
+        string before = Name("SelectionProgress");
+        Send(new[] { keys[0].Down(), keys[1].Down(), keys[1].Up() });
+        try
+        {
+            var title = new PropertyCondition(AutomationElement.NameProperty, "ОТКРЫТЫЕ РЕДАКТОРЫ");
+            Until(delegate { return window.FindFirst(TreeScope.Descendants, title) != null; }, "Ctrl+Tab opens the editor switcher");
+            Check(Name("SelectionProgress") == before, "Ctrl+Tab waits for right Ctrl release before committing");
+        }
+        finally { Send(new[] { keys[0].Up() }); }
+    }
+
     private static void CompleteSelectionTasks()
     {
+        var testedKeypad = new HashSet<string>();
+        bool numLock = true;
         for (int attempt = 0; attempt < 150 && !Exists("SelectionResult"); attempt++)
         {
             CheckEditorOrigin("task " + attempt);
+            int solved = SelectionSolved();
             string task = Name("SelectionTask");
             string chord;
             if (task.Contains("влево")) chord = "LShift+Left";
@@ -35,10 +110,26 @@ internal static partial class LiveUiSmoke
             else if (task.Contains("Вставьте")) chord = "RCtrl+V";
             else if (task.Contains("строк")) chord = "LCtrl+L";
             else throw new InvalidOperationException("Unknown selection task: " + task);
-            Chord(chord);
+            bool arrow = chord.StartsWith("LShift+", StringComparison.Ordinal);
+            if (chord.StartsWith("LCtrl+Page", StringComparison.Ordinal) && testedKeypad.Add(chord))
+                CheckSelectionKeypadPage(chord, ref numLock);
+            else if (arrow && testedKeypad.Add(chord))
+            {
+                SetActiveSelectionNumLock(ref numLock, false);
+                var keys = Parse(chord);
+                var keypad = new Stroke(keys[1].Scan, false);
+                Send(new[] { keys[0].Down(), keypad.Down(), keypad.Up(), keys[0].Up() });
+            }
+            else if (chord == "RCtrl+Tab") CheckSelectionRecent(chord);
+            else Chord(chord);
+            Until(delegate
+            {
+                return Exists("SelectionResult") || SelectionSolved() == solved + 1 || arrow && Name("SelectionTask") != task;
+            }, "task advances after " + chord);
         }
         Until(delegate { return Exists("SelectionResult"); }, "all 20 tasks completed");
-        Check(Name("SelectionResult").Contains("Ошибки  2"), "result retains exactly the two deliberate errors");
+        Check(testedKeypad.Count == 6, "physical keypad Page Up, Page Down and four arrows all worked");
+        Check(Name("SelectionResult").Contains("Ошибки  2     Время"), "result retains exactly the two deliberate errors");
         Check(Name("SelectionResult").Contains("Среднее на задание"), "result reports average time per task");
         for (int i = 0; i < 10; i++)
         {
@@ -58,6 +149,7 @@ internal static partial class LiveUiSmoke
 
     internal static int CheckSelectionTraining(string executable, string destination)
     {
+        int result = 1;
         try
         {
             if (String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT")))
@@ -74,6 +166,11 @@ internal static partial class LiveUiSmoke
             Check(!Find("OpenPersonalCircle").Current.IsEnabled, "personal circle is locked");
             Invoke("HomeClass-code");
             Until(delegate { return Visible("SelectionStart"); }, "VS Code training list");
+            FocusProbeWindow();
+            Wait(100);
+            originalNumLock = ProbeNumLock();
+            SetProbeNumLock(true);
+            Focus();
             Invoke("SelectionStart");
             Until(delegate { return Visible("SelectionEditor") && Visible("SelectionTask"); }, "selection editor");
             Check(Visible("SelectionTab-main.py") && Visible("SelectionTab-model.py") && Visible("SelectionTab-storage.py"), "all Python files have tabs");
@@ -124,10 +221,29 @@ internal static partial class LiveUiSmoke
             Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "keyboard repeats training");
             Console.WriteLine("PASS native WPF selection: 20 tasks, errors, hint, results and keyboard access");
-            return 0;
+            result = 0;
         }
-        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
-        finally { if (app != null && !app.HasExited) { app.Kill(); app.WaitForExit(4000); } }
+        catch (Exception error) { Console.Error.WriteLine(error); }
+        finally
+        {
+            if (focusProbe != IntPtr.Zero)
+            {
+                try
+                {
+                    if (originalNumLock.HasValue)
+                    {
+                        FocusProbeWindow();
+                        Wait(100);
+                        SetProbeNumLock(originalNumLock.Value);
+                        Check(ProbeNumLock() == originalNumLock.Value, "restored the original Num Lock state");
+                    }
+                }
+                catch (Exception error) { Console.Error.WriteLine(error); result = 1; }
+                finally { DestroyWindow(focusProbe); }
+            }
+            if (app != null && !app.HasExited) { app.Kill(); app.WaitForExit(4000); }
+        }
+        return result;
     }
 }
 internal static class SelectionTrainingSmokeMain

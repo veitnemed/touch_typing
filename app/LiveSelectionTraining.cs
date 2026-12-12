@@ -21,6 +21,7 @@ namespace TouchTypingStudio
         private Data selectionState = Data.Empty;
         private LabKeyboardCapture selectionCapture;
         private readonly HashSet<string> selectionModifiers = new HashSet<string>();
+        private readonly Dictionary<string, string> selectionKeypadDown = new Dictionary<string, string>();
         private Button selectionPauseButton;
         private bool selectionPauseFocused, selectionTabConsumed;
         private ScrollViewer selectionEditorScroll;
@@ -69,11 +70,12 @@ namespace TouchTypingStudio
             if (!next.Exists) return;
             selectionRunning = true; selectionState = next;
             selectionModifiers.Clear(); selectionPauseFocused = selectionTabConsumed = false;
+            selectionKeypadDown.Clear();
             selectionScrollPositions.Clear(); selectionEditorScroll = null; selectionScrollFile = ""; selectionLastRenderedFile = ""; selectionLastRenderedCaret = -1;
             try
             {
                 if (selectionCapture != null) selectionCapture.Dispose();
-                selectionCapture = new LabKeyboardCapture(new WindowInteropHelper(this).Handle, Dispatcher, SelectionPhysicalKey);
+                selectionCapture = new LabKeyboardCapture(new WindowInteropHelper(this).Handle, Dispatcher, SelectionPhysicalKey, editorNavigation: true);
             }
             catch (Exception error)
             {
@@ -86,7 +88,23 @@ namespace TouchTypingStudio
         private void SelectionPhysicalKey(int vk, int scan, bool extended, bool down, bool repeat, string text, IntPtr layout)
         {
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
+            // Windows can synthesize extended Shift events around keypad navigation.
+            if (scan == 0x22a || scan == 0x236 || extended && (scan == 0x2a || scan == 0x36)) return;
             string key = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
+            string alias = TypingKeyboard.NavigationAlias(key);
+            if (alias != null)
+            {
+                string resolved;
+                // Use the lock mode from the initial press for repeats and release.
+                if (!selectionKeypadDown.TryGetValue(key, out resolved))
+                {
+                    if (!down) return;
+                    resolved = Keyboard.IsKeyToggled(Key.NumLock) ? key : alias;
+                    selectionKeypadDown.Add(key, resolved);
+                }
+                if (!down) selectionKeypadDown.Remove(key);
+                key = resolved;
+            }
             if (key == "Esc") { if (down && !repeat) PauseSelection(); return; }
             if (key.Length == 0) return;
             bool modifier = key == "LCtrl" || key == "RCtrl" || key == "LShift" || key == "RShift" || key == "LAlt" || key == "RAlt" || key == "LSuper" || key == "RSuper";
@@ -135,6 +153,7 @@ namespace TouchTypingStudio
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             if (selectionCapture != null) selectionCapture.Suspend(true);
             selectionModifiers.Clear(); selectionPauseFocused = selectionTabConsumed = false;
+            selectionKeypadDown.Clear();
             var next = Request("selection-pause");
             if (!next.Exists) { LeaveSelection(); return; }
             selectionState = next;

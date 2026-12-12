@@ -42,7 +42,7 @@ internal sealed class SelectionTraining
     private readonly string session = Guid.NewGuid().ToString("N");
     private long elapsed, lastTaskEnd;
     private long? runningSince;
-    private bool paused, wrong, newRecord;
+    private bool paused, wrong, newRecord, keypadNotice;
     private int taskErrors, switchIndex;
     private int[] order;
     private string repeatable;
@@ -66,6 +66,7 @@ internal sealed class SelectionTraining
         elapsed = Time(now);
         runningSince = null;
         held.Clear();
+        keypadNotice = false;
         repeatable = null;
         order = null;
     }
@@ -90,6 +91,11 @@ internal sealed class SelectionTraining
     internal void Key(string key, bool pressed, bool repeat, long now)
     {
         if (paused || Finished || string.IsNullOrEmpty(key)) return;
+        if (key == "NumLock")
+        {
+            if (pressed) keypadNotice = false;
+            return;
+        }
         if (!pressed)
         {
             if (!held.Remove(key)) return;
@@ -112,7 +118,17 @@ internal sealed class SelectionTraining
             return;
         }
         Shortcut shortcut = Shortcuts[editor.Action];
-        if (key != shortcut.Trigger || held.Count != 2 || !held.Any(k => KeyChord.Fits(shortcut.Modifier, k)))
+        bool modifierMatches = held.Count == 2 && held.Any(k => KeyChord.Fits(shortcut.Modifier, k));
+        // A keypad digit in place of its navigation legend is a keyboard
+        // setup issue. Never advance on a digit or charge a fault for Num Lock.
+        keypadNotice = modifierMatches && (key == "NumPad9" && editor.Action == SelectionAction.Previous ||
+                                            key == "NumPad3" && editor.Action == SelectionAction.Next);
+        if (keypadNotice)
+        {
+            wrong = false;
+            return;
+        }
+        if (key != shortcut.Trigger || !modifierMatches)
         {
             if (fresh) Miss();
             return;
@@ -210,10 +226,24 @@ internal sealed class SelectionTraining
         };
     }
 
+    private string Hint()
+    {
+        if (Finished) return "";
+        if (keypadNotice) return "Выключите Num Lock и повторите нажатие";
+        if (taskErrors < 2) return "";
+        string hint = Shortcuts[editor.Action].Hint;
+        return editor.Action switch
+        {
+            SelectionAction.Previous => hint + "  ·  9 на цифровом блоке при выключенном Num Lock",
+            SelectionAction.Next => hint + "  ·  3 на цифровом блоке при выключенном Num Lock",
+            _ => hint
+        };
+    }
+
     internal object State(long now) => new
     {
         session, Title, editor.Active, editor.Files, task = editor.Task,
-        hint = taskErrors < 2 || Finished ? "" : Shortcuts[editor.Action].Hint, taskErrors, errors = Errors,
+        hint = Hint(), taskErrors, errors = Errors,
         editor.Solved, total = SelectionEditor.Total, seconds = Time(now) / 1000d, paused, Finished,
         waitingForInput = !Started, wrong,
         switcher = order == null ? null : new { order, selected = order[switchIndex] },

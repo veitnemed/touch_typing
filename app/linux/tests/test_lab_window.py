@@ -183,6 +183,9 @@ class LabWindowTest(Studio):
             if "--layout-picker" in sys.argv:
                 yield from self.exercise_layout_picker(event, chord)
                 return
+            if "--selection-keypad" in sys.argv:
+                yield from self.exercise_selection_keypad(chord)
+                return
             self.navigate('lab')
             if '--gnome-profile' in sys.argv or '--gnome-profile-custom' in sys.argv:
                 yield from self.exercise_gnome_profile(chord, event, capture_png, Path(os.environ["TOUCH_TYPING_QA_OUTPUT"]))
@@ -413,6 +416,36 @@ class LabWindowTest(Studio):
                 self.stop()
                 assert self.result_kind=='shortcuts'
         finally:call(session,api+'.Session','Stop')
+
+    def exercise_selection_keypad(self, chord):
+        from test_selection_live import gesture
+        self.navigate("home")
+        self.home_cards["code"].emit("clicked")
+        self.selection_training_cards["selection-tabs"].emit("clicked")
+        keyboard = self.window.get_display().get_default_seat().get_keyboard()
+        view = self.selection
+        seen = set()
+        for _ in range(60):
+            before = view.state
+            if before["finished"]:
+                break
+            modifier, key = gesture(before["task"])
+            if key in ("PageUp", "PageDown"):
+                keypad = "NumPad9" if key == "PageUp" else "NumPad3"
+                if not keyboard.get_num_lock_state():
+                    yield from chord("NumLock")
+                yield from chord(modifier + "+" + keypad)
+                assert "Num Lock" in view.state["hint"] and view.state["solved"] == before["solved"]
+                yield from chord("NumLock")
+                yield from chord(modifier + "+" + keypad)
+                assert view.state["solved"] == before["solved"] + 1 and not view.state["hint"]
+                assert view.state["active"] == (before["active"] + (1 if key == "PageDown" else -1)) % 3
+                seen.add(key)
+            else:
+                yield from chord(modifier + "+" + key)
+            assert view.state["errors"] == 0, (key, before["task"], view.state["hint"])
+        assert seen == {"PageUp", "PageDown"} and view.state["finished"] and view.state["solved"] == 20
+        print("PASS GNOME Wayland: 20/20, keypad navigation, Num Lock warning and Ctrl+Tab", flush=True)
 
     def exercise_layout_picker(self, event, chord):
         layout = self.native_layout

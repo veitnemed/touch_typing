@@ -104,6 +104,13 @@ _X11_SERVICE_KEYS = {
     "Num_Lock": "NumLock", "Control_L": "LCtrl", "Control_R": "RCtrl", "Alt_L": "LAlt", "Alt_R": "RAlt",
     "Shift_L": "LShift", "Shift_R": "RShift", "Super_L": "LSuper", "Super_R": "RSuper",
 }
+# The editor uses the action sent by the OS, including the navigation layer
+# on laptops. Other trainers need the original physical keypad positions.
+_EDITOR_NAVIGATION = {
+    **{prefix + name: key for prefix in ("", "KP_") for name, key in (
+        ("Page_Up", "PageUp"), ("Prior", "PageUp"), ("Page_Down", "PageDown"), ("Next", "PageDown"))},
+    **{"KP_" + key: key for key in ("Left", "Right", "Up", "Down")},
+}
 _X11_FALLBACK_TEXT = {code: key for code, key in PHYSICAL.items() if len(key) == 1}
 _XKB_CORE_KEYBOARD = 0x0100
 _XKB_KEY_NAMES = 1 << 9
@@ -294,9 +301,14 @@ class PhysicalKeyboard:
         base = {name for level, name in names if level == 0 and name}
         return "alt" if base and base <= {"Alt_R", "Alt_L"} else "unknown"
 
-    def press(self, keyval, keycode):
+    def press(self, keyval, keycode, *, editor_navigation=False):
         if keycode not in self.down:
-            self.down[keycode] = self._resolve(keyval, keycode)
+            key = self._resolve(keyval, keycode)
+            if editor_navigation:
+                # Latch the mapping on the first press. Num Lock or Shift may
+                # change the keysym before the release or an auto-repeat.
+                key = _EDITOR_NAVIGATION.get(self.gdk.keyval_name(keyval), key)
+            self.down[keycode] = key
         return self.down[keycode]
 
     def release(self, keyval, keycode):

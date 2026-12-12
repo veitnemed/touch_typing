@@ -134,7 +134,7 @@ class SelectionLive(Gtk.Box):
         self.send("selection-start")
         self.editor.grab_focus()
 
-    def key_down(self, key, character, modifiers, keycode):
+    def key_down(self, key):
         if not self.state:
             return True
         if self.state.get("paused") or self.state.get("finished"):

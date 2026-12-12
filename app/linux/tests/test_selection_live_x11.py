@@ -50,6 +50,33 @@ class EditorWindow(DesktopWindow):
             yield
         self.capture_widget_png(out / f"{name}-{scale}.png")
 
+    def keypad_tab(self, view, key, scale):
+        keyboard = self.window.get_display().get_default_seat().get_keyboard()
+        digit = "NumPad9" if key == "PageUp" else "NumPad3"
+        before = view.state
+        if not keyboard.get_num_lock_state():
+            yield from self.chord("NumLock")
+        yield from self.chord("LCtrl+" + digit)
+        assert self.last_event["keysym"] == "KP_" + digit[-1]
+        assert view.hint.get_visible() and "Num Lock" in view.hint.get_label()
+        for field in ("solved", "task", "active", "files", "errors", "taskErrors"):
+            assert view.state[field] == before[field], field
+        yield from self.proof(key + "-numlock", scale)
+        yield from self.chord("NumLock")
+        assert not keyboard.get_num_lock_state() and not view.hint.get_visible()
+        yield from self.physical("LCtrl", True)
+        yield from self.physical(digit, True)
+        assert self.last_event["keysym"] in (("KP_Prior", "KP_Page_Up") if key == "PageUp"
+                                             else ("KP_Next", "KP_Page_Down"))
+        assert view.state["active"] == (before["active"] + (1 if key == "PageDown" else -1)) % 3
+        # A layout/lock transition before key-up must not leave the old key held.
+        yield from self.physical("LCtrl", False)
+        yield from self.chord("NumLock")
+        yield from self.physical(digit, False)
+        assert key not in view.pressed and digit not in view.pressed
+        yield from self.chord("NumLock")
+        assert view.state["solved"] == before["solved"] + 1 and not view.state["hint"]
+
     def exercise(self):
         self.focus_window()
         for scale, layout in ((100, "EN"), (125, "RU")):
@@ -108,6 +135,8 @@ class EditorWindow(DesktopWindow):
                     yield from self.physical(key, False)
                     yield from self.physical(modifier, False)
                     held_arrow = True
+                elif key in ("PageUp", "PageDown") and key not in seen:
+                    yield from self.keypad_tab(view, key, scale)
                 elif key == "Tab":
                     yield from self.physical(modifier, True)
                     yield from self.physical(key, True)

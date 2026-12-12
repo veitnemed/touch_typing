@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--debug-day", action="store_true", help="Пройти обе миссии отладки с реальным снимком учебного терминала")
     parser.add_argument("--system-typing-native", action="store_true", help="Проверить реальный захват Win/Super в «Горячих клавишах»")
     parser.add_argument("--layout-picker", action="store_true", help="Проверить переключение раскладки в занятии под GNOME")
+    parser.add_argument("--selection-keypad", action="store_true", help="Проверить переключение вкладок VS Code с цифрового блока")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -76,6 +77,7 @@ def main():
             if args.full: command.append("--full")
             if args.system_typing_native: command.append("--system-typing-native")
             if args.layout_picker: command.append("--layout-picker")
+            if args.selection_keypad: command.append("--selection-keypad")
             return subprocess.run(command, env=environment).returncode
     return run_checks(args)
 
@@ -83,7 +85,7 @@ def main():
 def run_checks(args):
     tests = ROOT / ("tests" if (ROOT / "tests" / "test_practice.py").exists() else "qa")
     environment = dict(os.environ, NABIRASHKA_UPDATE_OFFLINE="1")
-    if not (args.system_typing_native or args.layout_picker):
+    if not (args.system_typing_native or args.layout_picker or args.selection_keypad):
         environment.update(TOUCH_TYPING_QA_LEGACY_LIVE="1", NABIRASHKA_DEV_PROFILE=environment["XDG_DATA_HOME"])
     environment.update(PYTHONPATH=os.pathsep.join((str(ROOT), str(tests))), WAYLAND_DISPLAY="training-qa",
                        TOUCH_TYPING_QA_OUTPUT=str(args.output), TOUCH_TYPING_QA_SEED=str(args.seed))
@@ -135,7 +137,7 @@ def run_checks(args):
                 raise RuntimeError("Полная проверка требует исходники и SDK .NET 10.")
             for name in projects:
                 check(name, [dotnet, "run", "--project", str(tests / (name + ".csproj"))], timeout=300)
-        if not (args.terminal_only or args.system_typing_native or args.layout_picker):
+        if not (args.terminal_only or args.system_typing_native or args.layout_picker or args.selection_keypad):
             check("missions", [sys.executable, str(tests / "test_live_missions.py")], timeout=300)
             check("bash-practical-journal", [sys.executable, str(tests / "test_terminal_practical.py")])
             check("powershell-practical-journal", [sys.executable, str(tests / "test_terminal_powershell.py")])
@@ -166,14 +168,16 @@ def run_checks(args):
                 raise RuntimeError("Тестовый GNOME не запустился. См. compositor.log.")
             time.sleep(.1)
         time.sleep(1)
-        if args.system_typing_native:
-            report["coverage"] = ["GTK Wayland system shortcut capture, revocation and resume"]
-            ok = check("native-system-shortcut", [sys.executable, str(tests / "test_lab_window.py"), "--system-typing-native"])
-            report["status"] = "passed" if ok else "failed"
-            return 0 if ok else 1
-        if args.layout_picker:
-            report["coverage"] = ["GTK Wayland mixed typing layout picker and focus restoration"]
-            ok = check("layout-picker", [sys.executable, str(tests / "test_lab_window.py"), "--layout-picker"])
+        scenarios = [
+            ("system-typing-native", "native-system-shortcut", "GTK Wayland system shortcut capture, revocation and resume"),
+            ("layout-picker", "layout-picker", "GTK Wayland mixed typing layout picker and focus restoration"),
+            ("selection-keypad", "selection-keypad", "GTK Wayland VS Code navigation with and without Num Lock"),
+        ]
+        for flag, name, coverage in scenarios:
+            if not getattr(args, flag.replace("-", "_")):
+                continue
+            report["coverage"] = [coverage]
+            ok = check(name, [sys.executable, str(tests / "test_lab_window.py"), "--" + flag])
             report["status"] = "passed" if ok else "failed"
             return 0 if ok else 1
         if args.reference_home:

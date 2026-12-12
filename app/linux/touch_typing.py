@@ -3401,9 +3401,8 @@ class Studio(Gtk.Application):
     def key_pressed(self, controller, keyval, keycode, modifiers):
         selection = getattr(self, "selection", None)
         if selection:
-            key = self.physical_keyboard.press(keyval, keycode)
-            character = chr(value) if (value := Gdk.keyval_to_unicode(keyval)) else ""
-            return selection.key_down(key, character, modifiers, keycode)
+            key = self.physical_keyboard.press(keyval, keycode, editor_navigation=True)
+            return selection.key_down(key)
         if keycode in self.control_keycodes:
             return True
         if self.preset_capture:
@@ -3711,7 +3710,9 @@ class Studio(Gtk.Application):
     def key_released(self, _controller, keyval, keycode, modifiers):
         selection = getattr(self, "selection", None)
         if selection:
-            selection.key_up(self.physical_keyboard.release(keyval, keycode))
+            key = self.physical_keyboard.release(keyval, keycode)
+            if key not in self.physical_keyboard.down.values():
+                selection.key_up(key)
             return
         key = self.physical_keyboard.release(keyval, keycode)
         self.control_keycodes.discard(keycode)

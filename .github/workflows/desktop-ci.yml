@@ -188,7 +188,7 @@ jobs:
           cp "$artifacts/"{SOURCE-SHA.txt,SHA256SUMS.txt} "$output/"
           tar -xzf "$artifacts/touch-typing-v$version-linux-x64.tar.gz" -C "$RUNNER_TEMP"
           status=0
-          for scenario in system-typing-native layout-picker; do
+          for scenario in system-typing-native layout-picker selection-keypad; do
             bash "$RUNNER_TEMP/touch-typing-linux-x64/check.sh" "--$scenario" --output "$output/$scenario" || {
               tail -n 80 "$output/$scenario/"*.log || true
               status=1

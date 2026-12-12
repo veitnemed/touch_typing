@@ -185,6 +185,43 @@ class SelectionTests(unittest.TestCase):
         for row in report["byShortcut"]:
             self.assertEqual(row["errors"], 2 if row["label"].startswith("Ctrl") else 0)
 
+    def test_page_navigation_num_lock_warning_is_not_a_shortcut_or_a_fault(self):
+        state = self.start()
+        self.assertEqual(self.tap("NumLock"), state)
+        checked = set()
+        for _ in range(60):
+            if state["finished"]:
+                break
+            modifier, key = gesture(state["task"])
+            if key in ("PageUp", "PageDown") and key not in checked:
+                digit = "9" if key == "PageUp" else "3"
+                before = state
+                self.key(modifier)
+                notice = self.key("NumPad" + digit)
+                self.assertEqual(self.key("NumPad" + digit, repeat=True), notice)
+                self.key("NumPad" + digit, False)
+                self.assertIn("Num Lock", notice["hint"])
+                self.assertNotIn("Ctrl", notice["hint"])
+                self.assertFalse(notice["wrong"])
+                for field in ("solved", "task", "active", "files", "taskErrors", "errors"):
+                    self.assertEqual(before[field], notice[field], field)
+                self.assertEqual(self.tap("NumLock"), before)
+                self.key(modifier, False)
+                wrong = self.tap(modifier, digit)
+                self.assertFalse(wrong["hint"])
+                self.assertEqual(wrong["taskErrors"], 1)
+                other = self.tap("RCtrl", "NumPad" + digit)
+                self.assertEqual(other["taskErrors"], 2)
+                self.assertIn("Левый Ctrl + " + key, other["hint"])
+                self.assertIn(digit + " на цифровом блоке", other["hint"])
+                self.assertEqual(other["active"], before["active"])
+                self.assertEqual(other["solved"], before["solved"])
+                checked.add(key)
+            state = self.tap(modifier, key)
+            self.assertFalse(state["hint"])
+        self.assertEqual(checked, {"PageUp", "PageDown"})
+        self.assertEqual(state["report"]["errors"], 4)
+
     def test_pause_mru_release_order_and_unfinished_session(self):
         state = self.start()
         self.assertEqual(self.advance(30000)["seconds"], 0)

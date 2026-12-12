@@ -15,6 +15,7 @@ namespace TouchTypingStudio
         private readonly IntPtr window;
         private readonly Dispatcher dispatcher;
         private readonly Action<int, int, bool, bool, bool, string, IntPtr> receive;
+        private readonly bool editorNavigation;
         private readonly Hook callback;
         private readonly byte[] keys = new byte[256];
         private readonly HashSet<int> held = new HashSet<int>();
@@ -23,11 +24,13 @@ namespace TouchTypingStudio
         private bool disposed, suspended, suppressCarriedRepeats;
         private int generation;
 
-        internal LabKeyboardCapture(IntPtr window, Dispatcher dispatcher, Action<int, int, bool, bool, bool, string, IntPtr> receive)
+        internal LabKeyboardCapture(IntPtr window, Dispatcher dispatcher, Action<int, int, bool, bool, bool, string, IntPtr> receive,
+            bool editorNavigation = false)
         {
             this.window = window;
             this.dispatcher = dispatcher;
             this.receive = receive;
+            this.editorNavigation = editorNavigation;
             callback = Capture;
             // A hook installed on resume did not see the original presses.
             // Ignore any release/repeat sequence already held when it started.
@@ -50,23 +53,35 @@ namespace TouchTypingStudio
             var stroke = (Stroke)Marshal.PtrToStructure(pointer, typeof(Stroke));
             int vk = (int)stroke.VirtualKey;
             // Keep hardware Num Lock under the OS's control while practising.
-            if (vk == 0x90) return CallNextHookEx(handle, code, message, pointer);
+            bool lockKey = vk == 0x90;
+            if (lockKey && (!editorNavigation || passive)) return CallNextHookEx(handle, code, message, pointer);
+            int scan = (int)stroke.ScanCode;
+            bool extended = (stroke.Flags & 1) != 0;
+            // A keypad key's virtual key can change with Num Lock while its switch stays down.
+            // Async-held keys from before capture are still identified by virtual key.
+            int identity = editorNavigation && scan != 0 ? 0x10000 | (extended ? 0x8000 : 0) | scan : vk;
+            bool wasCarried = carried.Contains(identity) || carried.Contains(vk);
             if (passive)
             {
                 if (down)
-                    return carried.Contains(vk) && GetForegroundWindow() == window ? new IntPtr(1) :
+                    return wasCarried && GetForegroundWindow() == window ? new IntPtr(1) :
                         CallNextHookEx(handle, code, message, pointer);
-                held.Remove(vk);
+                held.Remove(identity);
+                carried.Remove(identity);
                 carried.Remove(vk);
                 return CallNextHookEx(handle, code, message, pointer);
             }
-            if (carried.Contains(vk))
+            if (!lockKey && wasCarried)
             {
-                if (!down) carried.Remove(vk);
+                if (!down)
+                {
+                    carried.Remove(identity);
+                    carried.Remove(vk);
+                }
                 return new IntPtr(1);
             }
-            bool repeat = down && !held.Add(vk);
-            if (!down) held.Remove(vk);
+            bool repeat = down && !held.Add(identity);
+            if (!down) held.Remove(identity);
             if (vk < keys.Length) keys[vk] = down ? (byte)0x80 : (byte)0;
             keys[0x10] = (byte)(keys[0xa0] | keys[0xa1]);
             keys[0x11] = (byte)(keys[0xa2] | keys[0xa3]);
@@ -79,14 +94,14 @@ namespace TouchTypingStudio
                 int count = ToUnicodeEx(stroke.VirtualKey, stroke.ScanCode, keys, output, output.Capacity, 4, inputLayout);
                 if (count > 0 && count <= output.Length) text = output.ToString(0, count);
             }
-            int scan = (int)stroke.ScanCode;
-            bool extended = (stroke.Flags & 1) != 0;
             int receivedIn = generation;
             dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
             {
                 if (!disposed && !suspended && receivedIn == generation && GetForegroundWindow() == window) receive(vk, scan, extended, down, repeat, text, inputLayout);
             }));
-            return new IntPtr(1);
+            // The selection lesson receives the change to clear its notice, while
+            // Windows must still toggle the actual keypad mode.
+            return lockKey ? CallNextHookEx(handle, code, message, pointer) : new IntPtr(1);
         }
 
         internal void Suspend(bool suppressRepeats = false)
