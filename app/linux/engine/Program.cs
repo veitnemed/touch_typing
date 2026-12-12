@@ -121,6 +121,10 @@ internal sealed partial class PracticeService
             mixedTyping?.SetGuide(profile.RightHandChord, alt, windows);
             review?.Run.SetGuide(profile.RightHandChord, alt, windows);
         }
+        if (command.StartsWith("selection-", StringComparison.Ordinal)) return SelectionCommand(message, command);
+        if ((command is "lab-start" or "lab-next-mission" or "circle-settings") &&
+            !Access.ArchivedLesson(Text(message, "mission")))
+            throw new InvalidOperationException("Эта тренировка пока закрыта. Откройте VS Code в разделе Live.");
         if (TryReviewCommand(message, out var reviewResponse)) return reviewResponse;
         bool verifyProfile = false;
         TypingInputOutcome? inputOutcome = null;
@@ -137,7 +141,7 @@ internal sealed partial class PracticeService
                         else typing?.Pause();
                         break;
                     case "shortcuts": run?.Pause(); break;
-                    case "live": lab?.Pause(); break;
+                    case "live": lab?.Pause(); selection?.Pause(SelectionNow); break;
                     default: throw new ArgumentException("Неизвестный режим тренировки.");
                 }
                 return true;
@@ -178,7 +182,7 @@ internal sealed partial class PracticeService
                     dock = pinned.EnumerateArray().Take(9).Select(item => item.GetString() ?? "").ToArray();
                 return Library();
             case "circle-settings": return CircleSettings(message);
-            case "lab-catalog": return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords), profile.LiveMasteredSkills);
+            case "lab-catalog": return LabCatalog.Catalog(freshAttempts ? [] : profile.LiveDrafts, profile.ShortcutHistory, layout, neutralProject, RequestedDesktop(message), profile.LabSessions.Concat(profile.LabRecords), profile.LiveMasteredSkills, Access);
             case "lab-next-mission":
                 string suggestApp = Text(message, "app");
                 string suggestEnvironment = RequestedDesktop(message, suggestApp);

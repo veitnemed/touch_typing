@@ -2608,7 +2608,8 @@ internal static partial class LiveUiSmoke
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
                 throw new InvalidOperationException("This check is for an isolated GitHub Actions Windows user only.");
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            var profile = Path.Combine(Environment.GetEnvironmentVariable("NABIRASHKA_DEV_PROFILE") ??
+                                       Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                        "TouchTypingStudio", "progress.xml");
             // The same isolated runner has already launched the ordinary
             // typing test. It may have authentic typing history, but must

@@ -43,6 +43,7 @@ runtime_package="$packages/microsoft.netcore.app.runtime.win-x64/$runtime_versio
 cp -- "$runtime_package/LICENSE.TXT" "$runtime_package/THIRD-PARTY-NOTICES.TXT" "$target/engine/"
 install -m 644 -- "$root/START-RU.txt" "$root/windows/Test-Live-UI.ps1" "$root/windows/LiveUiSmoke.cs" "$target/"
 install -m 644 -- "$root/windows/Test-OrdinaryWpfLaunch.ps1" "$root/windows/OrdinaryWpfLaunchSmoke.cs" "$target/"
+install -m 644 -- "$root/windows/Test-SelectionTraining.ps1" "$root/windows/SelectionTrainingSmoke.cs" "$target/"
 install -m 644 -- "$root/windows/Test-TypingReview.ps1" "$root/windows/TypingReviewWindowSmoke.cs" "$root/windows/TypingProofClient.cs" "$target/"
 install -m 644 -- "$root/windows/README.md" "$target/README.md"
 mkdir -p -- "$target/code-lesson"

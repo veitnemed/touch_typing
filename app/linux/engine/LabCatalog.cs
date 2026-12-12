@@ -162,8 +162,9 @@ internal static partial class LabCatalog
 
     internal static object Catalog(IEnumerable<LiveDraft> drafts, IEnumerable<ShortcutAttempt> history, string layout,
         bool neutralProject = false, string environment = "ubuntu", IEnumerable<LabSessionRecord> sessions = null,
-        IEnumerable<string> learnedSkills = null)
+        IEnumerable<string> learnedSkills = null, LiveAccess access = null)
     {
+        access ??= LiveAccess.Default;
         var learned = new HashSet<string>(learnedSkills ?? [], StringComparer.Ordinal);
         var draftRows = (drafts ?? []).Select(d => d.App is "ubuntu" or "windows" or "workday" or "terminal"
             ? (object)new { d.App, d.Level, d.Mission, d.Guidance, d.AdaptiveGuide, desktopProfile = LabScene.DesktopEnvironment(d.DesktopEnvironment) }
@@ -174,19 +175,21 @@ internal static partial class LabCatalog
         var profiles = new[] { new { id = "ubuntu", title = "Ubuntu" }, new { id = "windows", title = "Windows 10" } };
         return new {
             desktopProfile = environment, desktopProfiles = profiles,
+            legacyTraining = access.Archive, selection = new { id = SelectionTraining.Id, title = SelectionTraining.Title, app = "code",
+                total = SelectionEditor.Total, available = access.Module("code"), best = access.Best },
             recordedMissions = LiveCourse.Missions.Where(m => m.Id == LiveCourse.RecordedNavigation &&
-                LabScene.MissionEnvironment(m) == environment).Select(m => new { m.Id, m.App, Title = LiveCourse.RecordedNavigationTitle, m.Level }),
+                LabScene.MissionEnvironment(m) == environment).Select(m => new { m.Id, m.App, available = access.ArchivedLesson(m.Id), Title = LiveCourse.RecordedNavigationTitle, m.Level }),
             exams = VisibleApps(environment).SelectMany(app => Enumerable.Range(0, 3).Select(level =>
-                new { app, level, total = LiveExam.Total, required = LiveExam.Required,
+                new { app, level, available = access.Archive, total = LiveExam.Total, required = LiveExam.Required,
                     bestCorrect = examBests.GetValueOrDefault((app, level)), passed = examBests.GetValueOrDefault((app, level)) >= LiveExam.Required })),
             recommendations = LiveStartingLevel.Recommend(history, layout, environment), drafts = draftRows,
             classes = VisibleApps(environment).Select(app => new {
-                id = app, title = app == "terminal" && environment == "windows" ? "PowerShell" : Title(app), description = app switch {
+                id = app, available = access.Module(app), title = app == "terminal" && environment == "windows" ? "PowerShell" : Title(app), description = app switch {
                     "workday" => "Общее рабочее место, файлы и окна приложений",
                     "ubuntu" => "Окна, рабочие столы и системные сочетания",
                     "windows" => "Пуск, Проводник, окна и виртуальные рабочие столы Windows 10",
                     "chrome" => "Вкладки, навигация, поиск и адресная строка",
-                    "code" => "Файлы, код, блокноты, панели и встроенный терминал",
+                    "code" => access.Archive ? "Файлы, код, блокноты, панели и встроенный терминал" : "Выделение и переключение вкладок",
                     _ => environment == "windows" ? "PowerShell: обновить копию, сверить загрузку, проверить место. Дополнительный Bash доступен в параметрах." :
                         "Ubuntu Bash: обновить копию, сверить загрузку, проверить место"
                 },
@@ -205,7 +208,7 @@ internal static partial class LabCatalog
             }),
             missions = (neutralProject ? NeutralProject.MissionCatalog : LiveCourse.Missions)
                 .Where(m => LabScene.MissionEnvironment(m) is null || LabScene.MissionEnvironment(m) == environment)
-                .Select(m => new { m.App, m.Level, m.Id,
+                .Select(m => new { m.App, m.Level, m.Id, available = access.ArchivedLesson(m.Id),
                     Title = environment == "windows" && m.App == "terminal" && LiveCourse.TerminalEnvironment(m.Id) != "windows"
                         ? "Bash (учебный Ubuntu) · " + m.Title : m.Title,
                     m.Curated, desktopProfile = LabScene.MissionEnvironment(m) }),

@@ -109,8 +109,11 @@ namespace TouchTypingStudio
         private Button labEnglishInput;
         private string labInputProblem;
 
+        private bool legacyLiveTraining;
+
         private void LaunchLiveCard(string app)
         {
+            if (!legacyLiveTraining) { if (app == "code") OpenSelectionCatalog(); return; }
             if (active || !EnsureMenuEngine()) return;
             labApp = app;
             var options = Request("mode-options", "scope", "live", "mode", LiveOptionId);
@@ -137,6 +140,7 @@ namespace TouchTypingStudio
             bool defaultBudget = false, int? actionOverride = null, int? timeOverride = null, bool adaptiveGuide = false,
             bool examMode = false, string desktopOverride = null, string guidanceOverride = null)
         {
+            if (!legacyLiveTraining) return;
             if (active || !EnsureMenuEngine()) return;
             if (Keyboard.Modifiers != ModifierKeys.None)
             {

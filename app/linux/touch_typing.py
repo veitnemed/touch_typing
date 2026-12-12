@@ -29,6 +29,7 @@ from platform_linux import (
     active_keyboard_layout, chord_label, key_label, keyboard_layout_for_event,
 )
 from lab_page import LabPage
+from selection_live import SelectionLive
 from practice_input import PracticeInput
 from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
@@ -945,8 +946,20 @@ class Studio(Gtk.Application):
     def return_live_catalog(self, module=None):
         self.navigate("circle" if self.lab and self.lab.route_kind == "circle" else "home")
 
+    def legacy_live_enabled(self):
+        return bool((self.call("lab-catalog") or {}).get("legacyTraining", False))
+
     def open_reference_module(self, module, launch=None):
         if self.workout or self.lab and self.lab.active or not self.ensure_menu_engine():
+            return
+        catalog = self.call("lab-catalog")
+        if catalog is None:
+            return
+        if not catalog.get("legacyTraining", False):
+            allowed = any(course.get("id") == module and course.get("available", False)
+                          for course in catalog.get("classes", ()))
+            if module == "code" and allowed and launch is None:
+                self.navigate("selection-catalog")
             return
         circle = bool((launch or {}).get("circle"))
         environment = "windows" if circle else self.lab_desktop_profile()
@@ -1578,6 +1591,7 @@ class Studio(Gtk.Application):
         board.set_valign(Gtk.Align.START)
         self.reference_catalog_board = board
         catalog = self.call("lab-catalog") or {}
+        legacy = bool(catalog.get("legacyTraining", False))
         classes = catalog.get("classes", ())
         recorded = {item["id"]: item["title"] for item in catalog.get("recordedMissions", ())}
         commands = Gtk.CenterBox()
@@ -1600,10 +1614,16 @@ class Studio(Gtk.Application):
             exams = {exam["level"]: exam for exam in catalog.get("exams", ()) if exam["app"] == module}
             tile = button("", lambda dest=module: self.open_reference_module(dest), "reference-card", "training-card")
             tile.add_css_class("live-module-card")
-            tile.set_tooltip_text(f'{course["description"]}. Открыть практику')
+            locked = not course.get("available", legacy)
+            if locked:
+                tile.set_sensitive(False)
+                tile.add_css_class("selection-locked")
+            tile.set_tooltip_text("Скоро появится" if locked else f'{course["description"]}. Открыть практику')
             tally, total = self.module_progress(course, skills)
             fraction = tally / total if total else 0
-            bind_name(tile, f"{title}. Освоено сочетаний {tally} из {total}. Открыть практику.")
+            bind_name(tile, f"{title}. Скоро появится, недоступно." if locked else
+                      f"{title}. Открыть практику." if not legacy else
+                      f"{title}. Освоено сочетаний {tally} из {total}. Открыть практику.")
             detail = text(course["description"], wrap=True)
             detail.set_lines(2)
             detail.set_ellipsize(Pango.EllipsizeMode.END)
@@ -1612,27 +1632,73 @@ class Studio(Gtk.Application):
             meter.update(fraction, index % 3)
             status = row(8)
             add(status, expand(meter), text(f"{tally} из {total}" if tally else "Освоить сочетания", "training-card-label"))
-            tile.set_child(self.card_face(title, detail, self.card_glyph(module, large=True), status))
+            if not legacy:
+                status = text("🔒  Скоро появится" if locked else "1 тренировка доступна", "selection-card-status")
+            tile.set_child(self.card_face(title, detail, self.card_glyph(module, large=True), status, action=not locked))
             self.home_cards[module] = tile
             card_group = Gtk.Overlay(child=tile)
-            settings = self.configure_live_card(module, title, available_missions, exams, recorded)
-            settings.add_css_class("live-card-settings")
-            settings.set_halign(Gtk.Align.END)
-            settings.set_valign(Gtk.Align.START)
-            card_group.add_overlay(settings)
+            if legacy:
+                settings = self.configure_live_card(module, title, available_missions, exams, recorded)
+                settings.add_css_class("live-card-settings")
+                settings.set_halign(Gtk.Align.END)
+                settings.set_valign(Gtk.Align.START)
+                card_group.add_overlay(settings)
             column, line = index % 3, index // 3
             modules.attach(card_group, column, line, 1, 1)
         if classes:
             circle = button("Мой круг", lambda: self.navigate("circle"), "reference-card", "training-card")
             circle.set_child(self.card_face("Мой круг", text("Чередуйте задания из выбранных сред.", wrap=True),
                                             self.card_glyph("infinity", large=True)))
-            bind_name(circle, "Мой круг")
+            bind_name(circle, "Мой круг" if legacy else "Мой круг. Скоро появится")
+            if not legacy:
+                circle.set_sensitive(False)
+                circle.add_css_class("selection-locked")
+                circle.set_child(self.card_face("Мой круг", text("🔒  Скоро появится", wrap=True),
+                                                self.card_glyph("infinity", large=True), action=False))
             self.circle_card = circle
             modules.attach(circle, len(classes) % 3, len(classes) // 3, 1, 1)
         modules.set_vexpand(False)
         board.append(modules)
         scene.set_child(board)
         self.body.append(expand(scroll(scene), True))
+
+    def build_selection_catalog(self):
+        catalog = self.call("lab-catalog") or {}
+        heading = catalog_heading("VS Code", back=button("‹  Все среды", lambda: self.navigate("home"), "reference-quiet"))
+        self.page.append(heading)
+        self.page.append(text("Тренировки", "journey-section-title"))
+        selected = catalog.get("selection") or {}
+        self.selection_training_cards = {}
+        allowed = selected.get("available", False)
+        available = button("", lambda: self.navigate("selection-live"), "reference-card", "training-card", "selection-catalog-card")
+        best = selected.get("best")
+        detail = "20 заданий в учебном проекте Python"
+        if best:
+            detail += f"\nРекорд: {best.get('accuracy', 0):.0f}% · Ошибок: {best.get('errors', 0)} · {best.get('seconds', 0):.0f} сек"
+        available.set_child(self.card_face(selected.get("title", "Выделение и переключение вкладок"),
+            text(detail, wrap=True), self.card_glyph("code", large=True),
+            text("Начать тренировку" if allowed else "🔒  Скоро появится", "selection-card-status"), action=allowed))
+        available.set_sensitive(allowed)
+        if not allowed:
+            available.add_css_class("selection-locked")
+        bind_name(available, selected.get("title", "Выделение и переключение вкладок") +
+                  (". Начать тренировку." if allowed else ". Скоро появится, недоступно."))
+        self.selection_training_cards["selection-tabs"] = available
+        self.page.append(available)
+        seen = set()
+        for mission in catalog.get("missions", ()):
+            if mission.get("app") != "code":
+                continue
+            title = mission.get("title", "")
+            if not title or title in seen:
+                continue
+            seen.add(title)
+            locked = button("", lambda: None, "reference-card", "training-card", "selection-locked", "selection-catalog-card")
+            locked.set_child(self.card_face(title, text("🔒  Скоро появится", wrap=True), self.card_glyph("code"), action=False))
+            bind_name(locked, f"{title}. Скоро появится, недоступно.")
+            locked.set_sensitive(False)
+            self.selection_training_cards[mission.get("id", title)] = locked
+            self.page.append(locked)
 
     def run_checks(self, control, status):
         if self.check_process:
@@ -1756,6 +1822,22 @@ class Studio(Gtk.Application):
 
     def navigate(self, page, manual=True, *, keep_typing_capture=False, circle=False, lab_profile=None,
                  command_editor=None, preset_edit="", editor_section="shortcut", preset_draft=None):
+        if page in ("lab", "circle") and not self.legacy_live_enabled():
+            page = "home"
+        if page in ("selection-catalog", "selection-live"):
+            if not self.ensure_menu_engine():
+                return
+            catalog = self.call("lab-catalog")
+            if catalog is None:
+                return
+            code_available = any(course.get("id") == "code" and course.get("available", False)
+                                 for course in catalog.get("classes", ()))
+            if not code_available or page == "selection-live" and not (catalog.get("selection") or {}).get("available", False):
+                page = "home"
+        selection = getattr(self, "selection", None)
+        if selection:
+            selection.leave()
+            self.selection = None
         if self.workout == "typing" or self.typing_session.phase in ("starting", "closing"):
             self.stop(show_result=False, after=lambda: self.navigate(
                 page, manual, keep_typing_capture=keep_typing_capture, circle=circle, lab_profile=lab_profile,
@@ -1794,7 +1876,7 @@ class Studio(Gtk.Application):
             self.message()
         self.refresh()
         active_nav = ("shortcuts" if command_editor is not None or page.startswith("shortcut-preset")
-                      else "home" if page in ("lab", "circle") else page)
+                      else "home" if page in ("lab", "circle", "selection-catalog", "selection-live") else page)
         for name, nav in self.navigation.items():
             if name == active_nav:
                 nav.add_css_class("active")
@@ -1803,6 +1885,22 @@ class Studio(Gtk.Application):
         clear(self.body)
         if page != "typing":
             self.apply_reference_theme()
+        if page == "selection-live":
+            self.selection = SelectionLive(self)
+            if not self.selection.state:
+                error = self.banner.get_label()
+                self.selection = None
+                fallback = box(Gtk.Orientation.VERTICAL, 12, "page")
+                add(fallback, text("Не удалось запустить тренировку", "journey-section-title"),
+                    button("В каталог", lambda: self.navigate("selection-catalog"), "reference-primary"),
+                    button("На главную", lambda: self.navigate("home")))
+                self.body.append(fallback)
+                self.navigate("selection-catalog", manual=False)
+                if error:
+                    self.message(error)
+                return
+            self.body.append(expand(self.selection, True))
+            return
         if page == "lab":
             self.lab = LabPage(self, circle=circle, desktop_profile=lab_profile)
             self.body.append(expand(self.lab, True))
@@ -2739,6 +2837,9 @@ class Studio(Gtk.Application):
         return bool(self.workout and not self.paused and self.typing_session.phase != "closing")
 
     def focus_changed(self, *_):
+        selection = getattr(self, "selection", None)
+        if selection:
+            selection.focus(self.window.is_active())
         if self.window.is_active():
             self.physical_keyboard.refresh()
             self.check_picker_return()
@@ -3298,6 +3399,11 @@ class Studio(Gtk.Application):
                 self.refresh_typing_records()
 
     def key_pressed(self, controller, keyval, keycode, modifiers):
+        selection = getattr(self, "selection", None)
+        if selection:
+            key = self.physical_keyboard.press(keyval, keycode)
+            character = chr(value) if (value := Gdk.keyval_to_unicode(keyval)) else ""
+            return selection.key_down(key, character, modifiers, keycode)
         if keycode in self.control_keycodes:
             return True
         if self.preset_capture:
@@ -3602,6 +3708,10 @@ class Studio(Gtk.Application):
         return False
 
     def key_released(self, _controller, keyval, keycode, modifiers):
+        selection = getattr(self, "selection", None)
+        if selection:
+            selection.key_up(self.physical_keyboard.release(keyval, keycode))
+            return
         key = self.physical_keyboard.release(keyval, keycode)
         self.control_keycodes.discard(keycode)
         self.typing_recovery_keys.discard(keycode)

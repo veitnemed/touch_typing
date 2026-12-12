@@ -121,6 +121,7 @@ namespace TouchTypingStudio
 
         private void NavigateReference(string destination)
         {
+            if (selectionRunning) LeaveSelection();
             if (active) FinishSession();
             if (active) return;
             if (destination == HotkeysPage) OpenHotkeys();
@@ -140,7 +141,7 @@ namespace TouchTypingStudio
                 string currentPage = page == TypingPage || page == HotkeysPage ? practiceCatalog : page;
                 if (page == EditorPage && shortcutEditorSource) currentPage = HotkeysPage;
                 bool selected = target == currentPage || target == LivePage &&
-                    (page == ConfigurePage || page == LiveExamPage || page == CirclePage);
+                    (page == ConfigurePage || page == LiveExamPage || page == CirclePage || page == SelectionPage);
                 item.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
                 item.Background = selected ? Ui.Brush("#30223D") : Brushes.Transparent;
                 AutomationProperties.SetName(item, titles[index]);
@@ -198,6 +199,7 @@ namespace TouchTypingStudio
         private FrameworkElement BuildReferenceHome()
         {
             var catalog = Request("lab-catalog", "desktopProfile", labDesktopProfile);
+            legacyLiveTraining = catalog.B("legacyTraining");
             var classes = catalog.Items("classes").Where(UsesSelectedDesktop).ToArray();
             var distinctConfirmed = new HashSet<string>(library.Items("liveSkills").Where(item => item.B("confirmed")).Select(item => item.S("key")));
             var main = new Grid { Background = Brushes.Transparent };
@@ -229,6 +231,21 @@ namespace TouchTypingStudio
                 density.Add(applyDensity);
                 var tile = new Grid();
                 tile.Children.Add(card);
+                if (!legacyLiveTraining && !item.B("available"))
+                {
+                    card.IsEnabled = false;
+                    card.Focusable = false;
+                    var lockBadge = ReferenceLabel("🔒  Скоро", 12, ReferenceMuted, true);
+                    lockBadge.HorizontalAlignment = HorizontalAlignment.Right;
+                    lockBadge.VerticalAlignment = VerticalAlignment.Top;
+                    lockBadge.Margin = new Thickness(0, 12, 12, 0);
+                    lockBadge.IsHitTestVisible = false;
+                    tile.Children.Add(lockBadge);
+                    AutomationProperties.SetHelpText(card, "Тренировка пока недоступна");
+                    cards.Add(tile);
+                    continue;
+                }
+                if (!legacyLiveTraining) { cards.Add(tile); continue; }
                 var settings = ReferenceButton(delegate { OpenLiveConfigure(app); }, 6);
                 settings.Content = ReferenceIcon("gear", 21, color: ReferenceAccent);
                 settings.HorizontalAlignment = HorizontalAlignment.Right;
@@ -247,7 +264,8 @@ namespace TouchTypingStudio
             if (cards.Count > 0)
             {
                 var circle = ArcadeCard(delegate { ShowPage(CirclePage); });
-                var circleDetail = ReferenceLabel("Чередуйте задания из выбранных сред.", 14, ReferenceMuted, false);
+                if (!legacyLiveTraining) { circle.IsEnabled = false; circle.Focusable = false; }
+                var circleDetail = ReferenceLabel(legacyLiveTraining ? "Чередуйте задания из выбранных сред." : "🔒  Скоро", 14, ReferenceMuted, false);
                 var circleBody = Stack();
                 circleBody.Children.Add(ArcadeCardHeader(CirclePage, "circle", large: true));
                 circleDetail.Margin = new Thickness(0, 10, 0, 0);

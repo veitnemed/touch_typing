@@ -13,7 +13,7 @@ from test_live_route_policy import advance as advance_live
 class TypingVariety(unittest.TestCase):
     def setUp(self):
         root = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": root}))
+        self.enterContext(patch.dict(os.environ, {"TOUCH_TYPING_QA_DATA_ROOT": root, "TOUCH_TYPING_QA_LEGACY_LIVE": "1"}))
         self.engine = Engine(verify=True)
         self.addCleanup(self.engine.close)
         self.catalog = self.engine.call("configure", platform="linux", layout="RU")["typing"]

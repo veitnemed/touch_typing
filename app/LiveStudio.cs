@@ -143,6 +143,7 @@ namespace TouchTypingStudio
             {
                 if (cancelShortcutPresetCapture != null) cancelShortcutPresetCapture();
                 typingPaintArmedKey = Key.None;
+                if (selectionRunning) PauseSelection();
                 PauseOnDeactivation();
                 RefreshTypingPaint();
             };
@@ -185,6 +186,7 @@ namespace TouchTypingStudio
             };
             Closed += delegate
             {
+                if (selectionCapture != null) selectionCapture.Dispose();
                 StopLabCapture();
                 StopSystemTypingCapture();
                 foreach (var pool in voices.Values)
@@ -425,6 +427,7 @@ namespace TouchTypingStudio
         private void ShowPage(string next)
         {
             if (active) return;
+            if (!legacyLiveTraining && (next == CirclePage || next == LiveExamPage || next == ConfigurePage)) next = LivePage;
             practiceInput.Reset();
             if (typingSession.Starting)
             {
@@ -1773,6 +1776,15 @@ namespace TouchTypingStudio
         {
             if (cancelShortcutPresetCapture != null) return;
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (selectionRunning)
+            {
+                if (!e.IsRepeat && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    if (selectionState.B("finished") || selectionState.B("paused")) LeaveSelection();
+                    e.Handled = true;
+                }
+                return;
+            }
             if (durationPicker != null)
             {
                 RouteDurationPickerKey(e, input, true);

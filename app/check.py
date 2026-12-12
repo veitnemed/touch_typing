@@ -18,7 +18,7 @@ ENGINE_SUITES = (
     "test_typing_input_outcome", "test_first_correct_input",
     "test_practice_exam_rules", "test_true_type", "test_code_practice", "test_typing_review",
     "test_typing_exams", "test_exam_material_variety", "test_exam_recovery",
-    "test_shortcut_presets", "test_shortcut_review",
+    "test_shortcut_presets", "test_shortcut_review", "test_selection_live",
 )
 GTK_SUITES = (
     "test_app_update_gtk", "test_home_focus_x11", "test_typing_progress_x11", "test_ui_scale_x11",
@@ -27,7 +27,7 @@ GTK_SUITES = (
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
     "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
     "test_exams_native", "test_desktop_289_x11", "test_exam_recovery_x11",
-    "test_typing_save_retry_x11",
+    "test_typing_save_retry_x11", "test_selection_live_x11",
 )
 
 
@@ -76,6 +76,7 @@ def check_ui(bundle, output):
         powershell = shutil.which("pwsh") or dependency("powershell")
         application = ("-Application", str(apps[0]))
         checks = (
+            ("Test-SelectionTraining.ps1", "selection", application),
             ("Test-OrdinaryWpfLaunch.ps1", "ordinary", application),
             ("Test-TypingReview.ps1", "typing-review", (*application, "-VerifySaveRetry")),
             ("Test-MenuEngineTransport.ps1", "transport", ()),
@@ -84,9 +85,13 @@ def check_ui(bundle, output):
             output = Path(tempfile.mkdtemp(prefix="run-", dir=output))
         failed = []
         for script, proof, options in checks:
+            test_env = os.environ | {"TOUCH_TYPING_QA_LEGACY_LIVE": "0"}
+            if proof == "ordinary":
+                test_env.update(TOUCH_TYPING_QA_LEGACY_LIVE="1",
+                                NABIRASHKA_DEV_PROFILE=str(output / proof / "profile"))
             result = subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-File",
                                      str(ROOT / "app/windows" / script), *options, "-OutputDirectory", str(output / proof)],
-                                    cwd=ROOT)
+                                    cwd=ROOT, env=test_env)
             if result.returncode:
                 failed.append(f"{script} ({result.returncode})")
         if failed:
@@ -104,7 +109,12 @@ def check_ui(bundle, output):
             proof.mkdir(parents=True, exist_ok=True)
             run_env = env | {"TOUCH_TYPING_QA_DATA_ROOT": str(Path(profile) / "qa"), "XDG_DATA_HOME": str(data),
                              "XDG_RUNTIME_DIR": str(runtime), "TOUCH_TYPING_QA_OUTPUT": str(proof)}
-            size = "1920x1080x24" if suite in ("test_desktop_289_x11", "test_exam_recovery_x11") else "1280x720x24"
+            # Keep regression coverage of the dormant scenarios separate from the public Live catalog.
+            archived = suite.startswith(("test_live_", "test_terminal_")) or suite == "test_exams_native"
+            run_env["TOUCH_TYPING_QA_LEGACY_LIVE"] = "1" if archived else "0"
+            if archived:
+                run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
+            size = "1920x1080x24" if suite in ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11") else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",
                             "/usr/bin/python3", "-B", str(TESTS / (suite + ".py"))], env=run_env,
                            cwd=ROOT, timeout=150, check=True)

@@ -83,6 +83,8 @@ def main():
 def run_checks(args):
     tests = ROOT / ("tests" if (ROOT / "tests" / "test_practice.py").exists() else "qa")
     environment = dict(os.environ, NABIRASHKA_UPDATE_OFFLINE="1")
+    if not (args.system_typing_native or args.layout_picker):
+        environment.update(TOUCH_TYPING_QA_LEGACY_LIVE="1", NABIRASHKA_DEV_PROFILE=environment["XDG_DATA_HOME"])
     environment.update(PYTHONPATH=os.pathsep.join((str(ROOT), str(tests))), WAYLAND_DISPLAY="training-qa",
                        TOUCH_TYPING_QA_OUTPUT=str(args.output), TOUCH_TYPING_QA_SEED=str(args.seed))
     report = {"status": "running", "started": datetime.now(timezone.utc).isoformat(), "seed": args.seed,

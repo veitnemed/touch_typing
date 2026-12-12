@@ -10,11 +10,18 @@ using System.Xml.Serialization;
 
 namespace TouchTypingStudio
 {
+    public sealed class SelectionRecord
+    {
+        public int Correct, Errors;
+        public double Seconds;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
         internal const int MaxTypingErrorPauseSeconds = 10;
 
+        public SelectionRecord SelectionBest;
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;
