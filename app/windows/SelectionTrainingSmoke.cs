@@ -185,6 +185,12 @@ internal static partial class LiveUiSmoke
             else if (expected < 20) Chord("RCtrl+Tab");
         }
         Until(delegate { return Exists("SelectionResult"); }, "all 20 insertions completed");
+        // A user who opens the statistics moves keyboard focus to the
+        // expander. Check the initial focus and scroll before interacting.
+        Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SelectionRepeat"; }, "repeat receives focus");
+        var resultScroll = Find("SelectionResultScroll");
+        var scrollPattern = resultScroll.GetCurrentPattern(ScrollPattern.Pattern) as ScrollPattern;
+        Check(scrollPattern != null && (!scrollPattern.Current.VerticallyScrollable || scrollPattern.Current.VerticalScrollPercent <= 0.1), "results remain scrolled to the top after focusing repeat");
         Check(Name("SelectionResult").Contains("Ошибки  2") && Name("SelectionResult").Contains("Среднее на вставку"), "result retains errors and average time");
         Check(Name("SelectionResult").Contains("Проектов  5") && Name("SelectionResult").Contains("Лучшая серия"), "result reports projects and best streak");
         for (int project = 0; project < 5; project++)
@@ -387,10 +393,6 @@ internal static partial class LiveUiSmoke
             CheckEditorOrigin("hint visible");
             Chord("LCtrl+Tab");
             CompleteSelectionTasks();
-            Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SelectionRepeat"; }, "repeat receives focus");
-            var resultScroll = Find("SelectionResultScroll");
-            var scrollPattern = resultScroll.GetCurrentPattern(ScrollPattern.Pattern) as ScrollPattern;
-            Check(scrollPattern != null && (!scrollPattern.Current.VerticallyScrollable || scrollPattern.Current.VerticalScrollPercent <= 0.1), "results remain scrolled to the top after focusing repeat");
             Check(Visible("SelectionArtifactTitle") && Visible("SelectionArtifactCode") && Name("SelectionArtifactCode").Length > 0, "last project artifact is immediately visible");
             string finalTitle = Name("SelectionArtifactTitle");
             Check(Visible("SelectionProjectArtwork") && Find("SelectionProjectArtwork").Current.HelpText.Contains("step=4"),
