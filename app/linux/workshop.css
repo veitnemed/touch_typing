@@ -33,7 +33,6 @@
 .selection-status { color: #ded4e8; background: #42364e; padding: 5px 8px; font-size: 11px; }
 .selection-panel { background: #211f27; border: 1px solid #50485a; border-radius: 14px; padding: 24px; }
 .selection-panel-title { color: #fbf8ff; font-size: 25px; font-weight: 700; }
-.selection-report-summary { color: #eee8f3; font-weight: 700; }
 .selection-report-row { color: #d3cad9; font-size: 12px; }
 .selection-record, .selection-card-status { color: #e7c484; font-weight: 700; }
 .selection-locked:disabled { opacity: .7; }
@@ -79,27 +78,14 @@
 .workshop-chart-subtitle { color: #c7becc; font-size: 13px; }
 .workshop-chart-legend { color: #d8c3e6; font-size: 11px; font-weight: 700; }
 .workshop-chart { background: #1c1a21; border: 1px solid #4d4355; border-radius: 8px; padding: 10px; }
-.workshop-results .selection-panel-title { font-size: 30px; }
-.workshop-result-kicker { color: #e5bf7d; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
-.workshop-result-intro { color: #ddd4e2; font-size: 14px; }
-.workshop-metric { background: #2b2731; border: 1px solid #504758; border-radius: 9px; padding: 10px 14px; }
-.workshop-metric-value { color: #faf6fd; font-size: 23px; font-weight: 700; }
-.workshop-metric-label { color: #bcafc4; font-size: 10px; font-weight: 700; letter-spacing: .6px; }
 .workshop-results button { min-height: 36px; padding: 7px 14px; font-size: 13px; }
 .arcade-window button.workshop-repeat { background: #372d41; border: 1px solid #8e75a0; color: #f0dff9; font-weight: 700; }
 .arcade-window button.workshop-repeat:hover { background: #52405e; border-color: #cfb1e6; }
 .workshop-gallery { margin-top: 2px; }
-.workshop-project-list { min-width: 250px; }
-.arcade-window button.workshop-project-choice { min-height: 0; padding: 9px 11px; background: #28242d; border: 1px solid #4d4554; border-radius: 8px; color: #eee6f0; }
-.arcade-window button.workshop-project-choice:hover { background: #3a3042; border-color: #9c84ad; }
-.arcade-window button.workshop-project-choice.active { background: #44354e; border-color: #c5a4df; }
+.arcade-window .workshop-results button.workshop-project-choice:hover { background: #3a3042; border-color: #9c84ad; }
 .arcade-window button.workshop-project-choice:focus-visible { outline: 2px solid #e4c5f8; outline-offset: -3px; }
-.workshop-project-name { color: #f3edf6; font-size: 13px; font-weight: 700; }
-.workshop-project-meta { color: #bcb0bf; font-size: 11px; }
-.workshop-artifact { background: #19171d; border: 1px solid #514858; border-radius: 10px; padding: 15px 17px; }
-.workshop-artifact-title { color: #fbf7fd; font-size: 18px; font-weight: 700; }
 .workshop-project { background: #201d24; border: 1px solid #504656; border-radius: 7px; padding: 9px 12px; color: #e8e0ec; }
-.workshop-result-code { background: #111015; color: #e1d8e6; font-family: monospace; font-size: 13px; padding: 12px; }
+.workshop-result-code { background: #111015; color: #e1d8e6; font-family: monospace; font-size: 14px; padding: 12px; }
 /* One clear action within the active lesson and result screen. */
 .arcade-window .workshop-results button.reference-primary { background: #c9a9ee; border: 1px solid #d6bef0; color: #241a2d; font-weight: 700; }
 .arcade-window .workshop-results button.reference-primary:hover { background: #ddc2f7; }
@@ -110,20 +96,13 @@
 .arcade-window:not(.reference-light) .workshop-results button.reference-primary:hover:not(:disabled),
 .arcade-window.reference-light .workshop-results button.reference-primary:hover:not(:disabled) { background: #ddc2f7; }
 .selection-live:not(.selection-roomy) .workshop-results { padding: 14px 18px; }
-.selection-live:not(.selection-roomy) .workshop-results .selection-panel-title { font-size: 25px; }
-.selection-live:not(.selection-roomy) .workshop-metric { padding: 6px 12px; }
-.selection-live:not(.selection-roomy) .workshop-metric-value { font-size: 20px; }
 .selection-live:not(.selection-roomy) .workshop-results button { min-height: 31px; padding: 5px 12px; }
 .workshop-legend-first { color: #d3b3fa; font-size: 11px; font-weight: 700; }
 .workshop-legend-second { color: #f0c98e; font-size: 11px; font-weight: 700; }
 .workshop-legend-second.pending { color: #a9a0af; }
 /* The selected work is the centre of the report. */
 .workshop-entry-guide { color: #dec99e; font-size: 13px; }
-.workshop-project-name { font-size: 15px; }
-.workshop-project-meta { font-size: 12px; }
-.workshop-artifact-title { font-size: 21px; }
 .selection-project-result { color: #f0dfc4; font-size: 16px; }
-.workshop-result-code { font-size: 14px; }
 /* Live project artifacts: data remains text, the cached drawing is decorative. */
 .workshop-side-panel { background: #211f26; border-left: 1px solid #504958; }
 .workshop-side-panel .selection-preview { border-left: 0; border-top: 1px solid #504958; }
@@ -134,7 +113,6 @@
 .workshop-live-artifact.workshop-live-compact { margin: 0; border-radius: 0; padding: 7px 14px; border-width: 1px 0 0; }
 .workshop-live-compact .workshop-live-title { font-size: 14px; }
 .workshop-live-compact .selection-terminal-output { font-size: 14px; }
-.workshop-gallery-artifact { margin: 0; }
 .workshop-live-solo { padding: 18px; }
 .workshop-live-solo .workshop-live-title { font-size: 19px; }
 .workshop-live-solo .selection-terminal-output { font-size: 17px; }
@@ -195,3 +173,30 @@
 .field-live-finished .field-live-count { color: #a9d8bd; }
 .field-live-finished .field-live-progress progress { background: #79ba9a; }
 .field-live-finished .field-coach-example { background: #142320; border-color: #3b5f53; }
+
+/* Completed editor lessons: a calm report, with the work itself in focus. */
+.arcade-window .selection-panel.workshop-results { background: #171923; border: 0; border-radius: 0; padding: 28px 34px; }
+.selection-live:not(.selection-roomy) .selection-panel.workshop-results { padding: 18px 24px; }
+.workshop-report-eyebrow { color: #a9a2b7; font-size: 11px; font-weight: 600; }
+.workshop-report-headline { color: #f3eff8; font-family: sans-serif; font-size: 32px; font-weight: 700; }
+.selection-live:not(.selection-roomy) .workshop-report-headline { font-size: 27px; }
+.workshop-report-outcome { color: #c9c4d2; font-size: 15px; }
+.workshop-report-achievement { color: #b7adca; font-size: 12px; }
+.workshop-report-metrics { border-top: 1px solid #3e3a4b; border-bottom: 1px solid #3e3a4b; padding: 12px 0; }
+.workshop-report-metric { color: #eee9f4; font-size: 14px; font-weight: 600; }
+.workshop-report-divider { color: #615b70; font-size: 14px; }
+.workshop-report-record { color: #cdb5eb; font-size: 12px; font-weight: 700; }
+.workshop-report-actions { margin: 3px 0 7px; }
+.arcade-window .workshop-results button.workshop-project-choice { min-width: 34px; min-height: 28px; padding: 5px 8px; background: #23232e; border: 1px solid #4b4759; border-radius: 5px; color: #dad3e3; }
+.arcade-window .workshop-results button.workshop-project-choice.has-errors { color: #e2b9a7; border-color: #8d6965; }
+.arcade-window .workshop-results button.workshop-project-choice.active { background: #5b4970; border-color: #c0a3dd; color: #fff; }
+.workshop-report-preview { border-left: 2px solid #7d6a94; padding: 4px 0 4px 14px; }
+.workshop-report-project-title { color: #f2edf7; font-size: 18px; font-weight: 700; }
+.workshop-report-project-subtitle { color: #c8c0d0; font-size: 13px; }
+.workshop-results .selection-project-result { color: #d3cbd8; font-size: 14px; }
+.workshop-report-details { color: #beb2ce; font-size: 12px; padding: 3px 0; }
+
+.selection-live.editor-completed { background: #171923; }
+
+.workshop-report-project-status { color: #a9a2b7; font-size: 11px; }
+.arcade-window .workshop-results button.workshop-project-choice.has-errors.active { border-color: #e4b2a1; }

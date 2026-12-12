@@ -9,7 +9,7 @@ internal sealed partial class NightExpressSession : EditorSession
     internal const string Id = "night-express";
     private const int Total = ExpressNotebook.Total;
     private static readonly EditorLesson Mission = new(Id, "Ночной экспресс",
-        "Отправьте подпольный альбом ночным поездом в обход КОНТУРа.", "Ctrl+F · Ctrl+L · Ctrl+Tab · Ctrl+Enter", Total);
+        "КОНТУР запретил альбом Ники. Отправьте последнюю копию ночным поездом.", "Ctrl+F · Ctrl+L · Ctrl+Tab · Ctrl+Enter", Total);
     internal static object Catalog(StudioProfile profile) => new
     {
         Mission.Id, Mission.Title, Mission.Description, Mission.Shortcuts, icon = LiveBadges.For(Id), available = true, total = Total,

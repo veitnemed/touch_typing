@@ -238,6 +238,10 @@ class SelectionTests(EditorCase):
             self.assertEqual((5, 20, 100, []), (report["scripts"], report["bestStreak"], report["accuracy"], report["weakest"]))
             self.assertEqual(state["output"], report["output"])
             self.assertEqual(len(report["projects"]), 5)
+            self.assertIn("Нику", report["headline"])
+            self.assertIn("Эхо", report["outcome"])
+            self.assertTrue(all(len(title) <= 30 for title in previous))
+            self.assertTrue(all("вместо" not in title.lower() for title in previous))
             self.assertFalse(report["advice"])
             self.assertAlmostEqual(sum(p["seconds"] for p in report["projects"]), report["seconds"])
             self.assertEqual([p["title"] for p in report["projects"]], previous)
@@ -245,6 +249,9 @@ class SelectionTests(EditorCase):
             for job in report["projects"]:
                 self.assertEqual((job["title"], job["output"], 4),
                                  (job["artifact"]["title"], job["artifact"]["detail"], job["artifact"]["step"]))
+        # No stage can depend on a particular previous draw. The same
+        # five-part story must also work across the shuffled bag boundary.
+        self.assertEqual(25, len(set.union(*titles)))
         self.assertEqual(kinds, {"ticket", "signal", "label", "receipt", "compass", "poster", "score"})
         self.assertGreaterEqual(len(sources), 25)
         self.assertFalse(any(m["available"] for m in self.engine.call("lab-catalog")["missions"]))

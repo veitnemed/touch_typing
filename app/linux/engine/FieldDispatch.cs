@@ -51,11 +51,11 @@ internal sealed partial class FieldTerminal
         Teach(0, $"cp orders/{order}.txt outbox/{train}.txt", $"copy orders/{order}.txt outbox/{train}.txt",
             "Скопируйте накладную под номером подходящего рейса.");
         Teach(1, $"echo {train} > desk/slot.txt", $"Set-Content desk/slot.txt {train}", "Запишите в файл только номер рейса.");
-        brief = $"Накладная {order} прикрывает отправку плёнок. Откройте orders и timetable.tsv.\n" +
+        brief = $"Накладная {order} прикрывает последние плёнки закрытого кинотеатра. Сверьте orders и timetable.tsv.\n" +
             "Выберите первый по таблице поезд до нужной станции, на который влезет груз.\n" +
             "В outbox оставьте одну неизменённую накладную, под именем <поезд>.txt.\n" +
             "В desk/slot.txt запишите только номер выбранного поезда.";
-        conclusion = $"Поезд {train} идёт до {town}. Запрещённые фильмы уехали под номером {order}.";
+        conclusion = $"Поезд {train} ушёл в {town}. У закрытого кинотеатра теперь будет новый адрес.";
         GoalAt("Оставьте в outbox только накладную для выбранного поезда.",
             "Посмотрите файлы через cat. Для накладной используйте cp источник назначение.",
             "Посмотрите файлы через Get-Content. Для накладной используйте Copy-Item.",
@@ -90,10 +90,10 @@ internal sealed partial class FieldTerminal
         Teach(1, "tail -n 1 reports/alarms.txt > reports/latest.txt",
             "Get-Content reports/alarms.txt -Tail 1 | Set-Content reports/latest.txt",
             "Число 1 оставит последнюю строку сводки.");
-        brief = "У тоннеля КОНТУРа ждут наш сигнал. Сектор указан в work-order.txt.\n" +
-            "Запишите в reports/alarms.txt исходные строки ALARM этого сектора из track.log.\n" +
-            "В reports/latest.txt сохраните последний импульс для запуска экранов.";
-        conclusion = $"В секторе {sector} загорелись экраны. Начинается подпольный показ.";
+        brief = "Киномеханик оставил три сигнала в журнале тоннеля. Сектор указан в work-order.txt.\n" +
+            "Перенесите исходные строки ALARM нужного сектора из track.log в reports/alarms.txt.\n" +
+            "Сохраните последнюю строку сводки в reports/latest.txt.";
+        conclusion = $"Третий сигнал прошёл. В тоннеле {sector} зажёгся проектор.";
         GoalAt("Соберите исходные строки тревог в reports/alarms.txt.",
             "grep -F ищет буквальную фразу. Направьте результат в файл через >.",
             "Get-Content | Select-String -SimpleMatch <фраза> | Set-Content <файл>.",
@@ -129,10 +129,10 @@ internal sealed partial class FieldTerminal
             "Переместите только найденную метку в папку hold.");
         Teach(1, $"echo {ticket} > hold/recheck.txt", $"Set-Content hold/recheck.txt {ticket}",
             "Сохраните номер после RECHECK.");
-        brief = "КОНТУР задержал нашу кассету из-за повреждённой пломбы в sorting.\n" +
+        brief = "Кассету с последним выпуском задержали на сортировке. В журнале отметили повреждённую пломбу.\n" +
             "По scanner.log найдите посылку и переместите её без переименования в hold.\n" +
             "В hold/recheck.txt запишите только номер повторной проверки из журнала.";
-        conclusion = $"Кассета {parcel} на повторном просмотре. Наш человек заберёт её по заявке {ticket}.";
+        conclusion = $"Кассету {parcel} забрали по заявке {ticket}. Один голос из последнего выпуска уцелел.";
         GoalAt("Перенесите задержанную кассету из sorting в hold.",
             "Прочитайте scanner.log и переместите файл командой mv.",
             "Прочитайте scanner.log и переместите файл командой Move-Item.",
@@ -164,10 +164,10 @@ internal sealed partial class FieldTerminal
         ReadStep(1, "catalog.tsv", "Сравните время у строк APPROVED. Порядок в таблице меняется.");
         Teach(1, $"cp snapshots/{ids[1]}.ini live/routes.ini", $"copy snapshots/{ids[1]}.ini live/routes.ini",
             "В папке live замените учебный файл выбранной версией.");
-        brief = "На месте заставки КОНТУРа покажем архивный ролик из snapshots.\n" +
+        brief = "В архиве осталось несколько записей с разогнанной демонстрации. Монтажёр одобрил две.\n" +
             "Сохраните исходный live/routes.ini в rollback/routes.ini.\n" +
             "Замените live/routes.ini последней по времени версией APPROVED из catalog.tsv.";
-        conclusion = $"Заставка из архива {ids[1]} вышла в эфир вместо рекламы.";
+        conclusion = $"Запись {ids[1]} вышла в эфир. Город услышал, как скандировали на площади.";
         GoalAt("Сделайте копию текущего live/routes.ini в rollback/routes.ini.",
             "cp сохраняет копию, не удаляя оригинал.",
             "Copy-Item создаёт отдельную копию файла.",
@@ -176,7 +176,7 @@ internal sealed partial class FieldTerminal
         GoalAt("Установите последний утверждённый архив в live/routes.ini.",
             "Найдите нужную версию в catalog.tsv и скопируйте её из snapshots.",
             "Просмотрите catalog.tsv. Copy-Item заменит файл при явном пути назначения.",
-            $"Заставка {ids[1]} готова к эфиру.",
+            $"Запись {ids[1]} готова к эфиру.",
             () => Matches("live/routes.ini", latest) && Matches($"snapshots/{ids[1]}.ini", latest));
     }
 
@@ -197,11 +197,11 @@ internal sealed partial class FieldTerminal
         Teach(1, "head -n 1 reports/stations.txt > reports/fallback.txt",
             "Get-Content reports/stations.txt -TotalCount 1 | Set-Content reports/fallback.txt",
             "Возьмите только первую строку списка.");
-        brief = "Эти станции готовы перебить джингл КОНТУРа. Позывные записаны в radio.txt.\n" +
+        brief = "Легенду «Эхо-9» подхватили пять станций. Их позывные записаны в radio.txt.\n" +
             "В reports/stations.txt нужны позывные по алфавиту, по одному на строку.\n" +
             "Первая станция из списка дежурит на резервном канале.\n" +
             "Запишите только её позывной в reports/fallback.txt.";
-        conclusion = $"Вместо джингла звучит наш трек. Его подхватили все пять станций, первой — {sorted[0]}.";
+        conclusion = $"На всех пяти станциях слышно «Эхо-9». На резерве дежурит {sorted[0]}.";
         GoalAt("Подготовьте отсортированный список уникальных позывных.",
             "sort упорядочивает строки, uniq убирает соседние повторы. Соедините через |.",
             "Сочетайте Get-Content, Sort-Object -Unique и Set-Content через |.",
@@ -238,11 +238,11 @@ internal sealed partial class FieldTerminal
             "Допишите подтверждение в конец. Сохраните первую строку.");
         Teach(1, $"echo {id} > reports/request.txt", $"Set-Content reports/request.txt {id}",
             "В отдельный файл запишите только номер.");
-        brief = "Студия напротив получила наш сигнал. В west/send.log и east/receive.log лежат журналы.\n" +
+        brief = "В доме напротив ещё работает студия. Проверьте по west/send.log и east/receive.log, слышат ли нас.\n" +
             "Найдите единственную отправленную заявку с подтверждением ACK. NACK — отказ.\n" +
-            "В reports/receipt.txt положите две исходные строки: отправка, затем ACK.\n" +
+            "В reports/receipt.txt сохраните исходную строку отправки, затем строку ACK без изменений.\n" +
             "В reports/request.txt сохраните только номер этой заявки.";
-        conclusion = $"Эфир {id} вышел за пределы башни. Из окна напротив машет диджей.";
+        conclusion = $"Сигнал {id} дошёл через улицу. В окне напротив дважды мигнул свет.";
         GoalAt("Соберите строку отправки и строку ACK в reports/receipt.txt.",
             "Найдите номер. Сохраните строку из первого журнала через >, из второго — через >>.",
             "Соедините Get-Content, Select-String и Set-Content или Add-Content.",
@@ -272,13 +272,13 @@ internal sealed partial class FieldTerminal
             Teach(0, $"rm queue/{name}.txt", $"Remove-Item queue/{name}.txt",
                 "Это удаление без корзины. Проверьте имя учебного черновика.",
                 () => !Has($"queue/{name}.txt"));
-        brief = "Листовки нулевого этажа ждут печати. В очереди застряли отменённые приказы КОНТУРа.\n" +
+        brief = "До облавы нужно отпечатать листовки нулевого этажа. В очереди застряли два отменённых заказа.\n" +
             "В print-plan.txt найдите CANCELLED и удалите из queue только эти черновики.";
-        conclusion = "В лоток падают первые листовки. Остальные документы на месте.";
+        conclusion = "Листовки уже разносят по подъездам. В типографии гасят свет.";
         GoalAt("Удалите только отмеченные CANCELLED файлы из queue.",
             "Найдите CANCELLED в print-plan.txt и передайте точные имена в rm.",
             "Найдите CANCELLED в print-plan.txt и передайте точные имена в Remove-Item.",
-            "Повторная печать отменённых приказов предотвращена.",
+            "Два отменённых заказа убраны из очереди.",
             () => !Has($"queue/{documents[1]}.txt") && !Has($"queue/{documents[3]}.txt") &&
                 new[] { 0, 2, 4 }.All(i => Matches($"queue/{documents[i]}.txt", bodies[documents[i]])));
     }
@@ -308,11 +308,11 @@ internal sealed partial class FieldTerminal
         Teach(2, $"mv inbox/{archive}.txt handoff/{code}/receipt.txt",
             $"move inbox/{archive}.txt handoff/{code}/receipt.txt",
             "Второй путь задаёт одновременно папку и новое имя.");
-        brief = "Студия ждёт плёнки для ночного эфира. Порядок передачи в instructions.txt.\n" +
+        brief = "Вахтёр откроет боковую дверь в студию. Порядок передачи плёнок в instructions.txt.\n" +
             "Создайте указанный каталог для передачи.\n" +
             "Соедините header.txt и cargo.txt из parts в manifest.txt.\n" +
             "Переместите подписанную квитанцию из inbox в тот же каталог как receipt.txt.";
-        conclusion = $"Студия {code} получила плёнки. Ночной эфир в руках команды.";
+        conclusion = $"Вахтёр подписал квитанцию {code}. На студийном стекле зажглось «В эфире».";
         GoalAt("Создайте каталог выдачи, указанный в instructions.txt.",
             "Укажите полный относительный путь в mkdir.",
             "Используйте New-Item -ItemType Directory -Path <путь>.",
@@ -343,9 +343,9 @@ internal sealed partial class FieldTerminal
         ReadStep(0, "notice.txt", "В первой строке два номера, во второй — шаблон для них.");
         Teach(0, $"echo '{entry}' >> ledger.log", $"Add-Content ledger.log '{entry}'",
             "Добавьте одну строку по шаблону. В кавычках — весь текст записи.");
-        brief = "На каком вагоне едет наш винил? КОНТУР заменил вагон, новый номер в notice.txt.\n" +
+        brief = "Вагон с пластинками сняли с поезда. Куда передали ящик, записали в notice.txt.\n" +
             "Добавьте запись по шаблону в конец ledger.log, сохранив предыдущие строки.";
-        conclusion = $"Коллекция едет в вагоне {replacement}. Винил успеет к началу эфира {ticket}.";
+        conclusion = $"Ящик едет в вагоне {replacement}. К рассвету на вертушке будет первая пластинка.";
         GoalAt("Добавьте ровно одну строку о переназначении вагона в ledger.log.",
             "echo 'текст' >> ledger.log добавляет строку в конец.",
             "Add-Content -Path ledger.log -Value 'текст' добавляет строку в конец.",
@@ -376,10 +376,10 @@ internal sealed partial class FieldTerminal
             "Скопируйте папку вместе со всеми файлами внутри.");
         Teach(1, $"echo store/{locker}/kit > rescue/source.txt",
             $"Set-Content rescue/source.txt store/{locker}/kit", "Запишите путь к папке с меткой.");
-        brief = $"Для финала нужен комплект с пломбой {tag}. Его спрятали в архиве КОНТУРа.\n" +
+        brief = $"Комплект последней свободной станции лежит в архиве КОНТУРа под пломбой {tag}.\n" +
             "Найдите пломбу в дереве store и скопируйте всю её папку kit в rescue.\n" +
             "В rescue/source.txt запишите путь к исходной папке kit от текущего каталога.";
-        conclusion = $"Маяк {tag} ожил. На крышах зажглись буквы «Город звучит».";
+        conclusion = $"Маяк {tag} ожил. С крыш соседних домов отвечают светом.";
         GoalAt("Найдите комплект по пломбе и скопируйте папку kit в rescue.",
             "find store -name 'seal-*.txt' ищет пломбы. Для копии папки используйте cp -r.",
             "Get-ChildItem store -Recurse -Filter 'seal-*.txt', затем Copy-Item -Recurse.",

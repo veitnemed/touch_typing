@@ -38,6 +38,12 @@ class PreviewTests(EditorCase):
             cards = [c for m in catalog["classes"] for c in m["assignments"] + m.get("terminalLessons", [])]
             cards.extend(catalog["selection"]["lessons"])
             self.assertEqual(76, len(cards))
+            titles = {c["title"].strip().casefold() for c in cards}
+            self.assertEqual(len(cards), len(titles))
+            for item in cards:
+                self.assertTrue(0 < len(item["title"]) <= 30, item["title"])
+                self.assertNotIn("вместо", item["title"].lower())
+                self.assertTrue(item["description"].strip(), item["id"])
             for card in cards:
                 name = card["id"]
                 with self.subTest(lesson=name, desktop=desktop):

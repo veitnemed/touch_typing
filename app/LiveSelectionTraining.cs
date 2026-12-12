@@ -107,7 +107,7 @@ namespace TouchTypingStudio
                 var numberLabel = ReferenceLabel(cardLabel, 11, ReferenceAccent, true);
                 numberLabel.VerticalAlignment = VerticalAlignment.Center; cardHeader.Children.Add(numberLabel);
                 face.Children.Add(cardHeader);
-                var title = ReferenceLabel(lesson.S("title", "Сборка ночного эфира"), 17, ReferenceText, true);
+                var title = ReferenceLabel(lesson.S("title", "Эксплойт «Эхо»"), 17, ReferenceText, true);
                 title.Margin = new Thickness(0, 7, 0, 4); title.TextWrapping = TextWrapping.Wrap; face.Children.Add(title);
                 var description = ReferenceLabel(lesson.S("description"), 13, ReferenceMuted, false);
                 description.TextWrapping = TextWrapping.Wrap; face.Children.Add(description);
@@ -660,156 +660,205 @@ namespace TouchTypingStudio
         }
         private void RenderSelectionResult()
         {
-            var report = selectionState.D("report"); var root = Stack(); root.MaxWidth = 900; root.Margin = new Thickness(22, 14, 22, 20);
-            var completedProjects = report.Items("projects").ToArray();
-            var kicker = ReferenceLabel("ЗАВЕРШЕНО  ·  " + completedProjects.Length + " ПРОЕКТОВ", 11, Ui.Brush("#c9acf1"), true);
-            root.Children.Add(kicker);
-            var title = TerminalHeading(selectionState.S("lessonTitle", "Урок пройден"));
-            title.TextWrapping = TextWrapping.Wrap; title.Margin = new Thickness(0, 5, 0, 0); root.Children.Add(title);
-            int cleanProjects = completedProjects.Count(project => project.I("errors") == 0);
-            var achievement = ReferenceLabel(cleanProjects + " из " + completedProjects.Length + " проектов без ошибок", 15, ReferenceMuted, false);
-            achievement.TextWrapping = TextWrapping.Wrap; achievement.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(achievement);
-            if (report.B("newRecord"))
+            var report = selectionState.D("report");
+            var projects = report.Items("projects").ToArray();
+            var root = Stack(); root.MaxWidth = 860; root.Margin = new Thickness(30, 24, 30, 32);
+            var label = ReferenceLabel(selectionState.S("lessonTitle", "Урок") + "  ·  ПРОЙДЕНО", 12, Ui.Brush("#B3A5C4"), true);
+            label.TextWrapping = TextWrapping.Wrap; root.Children.Add(label);
+            string headline = report.S("headline");
+            if (String.IsNullOrWhiteSpace(headline)) headline = "Урок завершён";
+            var title = ReferenceLabel(headline, 30, Ui.Brush("#F1EDF5"), false);
+            title.FontWeight = FontWeights.SemiBold; title.TextWrapping = TextWrapping.Wrap;
+            title.Margin = new Thickness(0, 7, 0, 0); AutomationProperties.SetAutomationId(title, "SelectionResultHeadline"); root.Children.Add(title);
+            string outcome = report.S("outcome");
+            if (!String.IsNullOrWhiteSpace(outcome))
             {
-                var badge = ReferenceLabel("✦  Новый рекорд", 13, Ui.Brush("#e7c484"), true);
-                badge.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(badge);
+                var description = ReferenceLabel(outcome, 15, Ui.Brush("#C8C3D0"), false);
+                description.TextWrapping = TextWrapping.Wrap; description.Margin = new Thickness(0, 5, 0, 0);
+                AutomationProperties.SetAutomationId(description, "SelectionResultOutcome"); root.Children.Add(description);
             }
-            var summary = new UniformGrid { Columns = 3, Margin = new Thickness(0, 10, 0, 10) };
-            string[] metricTitles = { "ТОЧНОСТЬ", "ОШИБКИ", "ВРЕМЯ" };
-            string[] metricValues = { report.N("accuracy").ToString("0.#") + "%", report.I("errors").ToString(), report.N("seconds").ToString("0.#") + " с" };
-            for (int i = 0; i < metricTitles.Length; i++)
+            int clean = projects.Count(project => project.I("errors") == 0);
+            if (projects.Length > 0)
             {
-                var metric = Stack(); metric.Children.Add(ReferenceLabel(metricTitles[i], 11, ReferenceMuted, true));
-                var value = ReferenceLabel(metricValues[i], 23, ReferenceText, true);
-                if (i == 0) { AutomationProperties.SetAutomationId(value, "SelectionResult"); AutomationProperties.SetName(value, "Точность  " + metricValues[0] + "     Проектов  " + report.I("scripts", 5) + "     Лучшая серия  " + report.I("bestStreak") + "     Ошибки  " + metricValues[1] + "     Время  " + metricValues[2] + "     Среднее на " + (selectionLessonId == "selection-tabs" ? "вставку" : "шаг") + "  " + report.N("averageSeconds").ToString("0.#") + " с"); }
-                value.Margin = new Thickness(0, 5, 0, 0); metric.Children.Add(value);
-                summary.Children.Add(new Border { Background = Ui.Brush("#211f27"), BorderBrush = Ui.Brush("#50485a"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 0, 8, 0), Child = metric });
+                var achievement = ReferenceLabel(clean + " из " + projects.Length + " проектов без ошибок", 13, Ui.Brush("#AFA8BB"), false);
+                achievement.Margin = new Thickness(0, 8, 0, 0); root.Children.Add(achievement);
             }
-            root.Children.Add(summary);
-            var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var best = report.D("best");
+            if (best.Exists || report.B("newRecord"))
+            {
+                string recordText = report.B("newRecord") ? "Новый рекорд" : "Лучший результат";
+                if (best.Exists) recordText += "  ·  " + SelectionResultNumber(best.N("accuracy")) + "%  ·  " + SelectionResultErrors(best.I("errors")) + "  ·  " + SelectionResultNumber(best.N("seconds")) + " с";
+                var record = ReferenceLabel(report.B("newRecord") ? "Новый рекорд" : recordText, 13, Ui.Brush("#C9B6DB"), false);
+                record.TextWrapping = TextWrapping.Wrap; record.Margin = new Thickness(0, 5, 0, 0);
+                record.ToolTip = recordText; AutomationProperties.SetName(record, recordText);
+                AutomationProperties.SetAutomationId(record, "SelectionRecord"); root.Children.Add(record);
+            }
+            string accuracy = SelectionResultNumber(report.N("accuracy")) + "%";
+            string seconds = SelectionResultNumber(report.N("seconds")) + " с";
+            string average = SelectionResultNumber(report.N("averageSeconds")) + " с";
+            var metrics = ReferenceLabel("Точность  " + accuracy + "     │     Ошибки  " + report.I("errors") + "     │     Время  " + seconds, 15, Ui.Brush("#E3DDE9"), true);
+            metrics.TextWrapping = TextWrapping.Wrap; metrics.Margin = new Thickness(0, 16, 0, 0);
+            AutomationProperties.SetAutomationId(metrics, "SelectionResult");
+            AutomationProperties.SetName(metrics, "Точность  " + accuracy + "     Проектов  " + report.I("scripts", projects.Length) + "     Лучшая серия  " + report.I("bestStreak") + "     Ошибки  " + report.I("errors") + "     Время  " + seconds + "     Среднее на " + (selectionLessonId == "selection-tabs" ? "вставку" : "шаг") + "  " + average);
+            root.Children.Add(metrics);
+            var actions = new WrapPanel { Margin = new Thickness(0, 17, 0, 5) };
             var nextLesson = selectionState.D("nextLesson");
             if (nextLesson.Exists)
             {
                 string nextId = nextLesson.S("id");
-                var nextButton = ActionButton("Следующий урок  →  " + nextLesson.S("title"), delegate { if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null; selectionRunning = false; StartSelection(nextId); }, true);
-                nextButton.Margin = new Thickness(0, 0, 10, 6); AutomationProperties.SetAutomationId(nextButton, "SelectionNextLesson"); actions.Children.Add(nextButton);
+                var next = ActionButton("Следующий урок", delegate { if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null; selectionRunning = false; StartSelection(nextId); }, true);
+                next.ToolTip = nextLesson.S("title"); next.Margin = new Thickness(0, 0, 8, 6);
+                AutomationProperties.SetAutomationId(next, "SelectionNextLesson"); actions.Children.Add(next);
             }
-            var again = ActionButton("Повторить", RestartSelection); AutomationProperties.SetAutomationId(again, "SelectionRepeat"); actions.Children.Add(again);
-            var back = ActionButton("К тренировкам", LeaveSelection); back.Margin = new Thickness(10, 0, 0, 0); actions.Children.Add(back);
+            var again = ActionButton("Повторить · Enter", RestartSelection); again.Margin = new Thickness(0, 0, 8, 6);
+            AutomationProperties.SetAutomationId(again, "SelectionRepeat"); actions.Children.Add(again);
+            var back = ActionButton("К тренировкам · Esc", LeaveSelection); back.Margin = new Thickness(0, 0, 0, 6); actions.Children.Add(back);
             root.Children.Add(actions);
-            if (completedProjects.Length > 0)
+            if (!report.B("saved"))
             {
-                var galleryLabel = ReferenceLabel("ВАШИ ПРОЕКТЫ", 11, ReferenceAccent, true);
-                galleryLabel.Margin = new Thickness(0, 2, 0, 5); root.Children.Add(galleryLabel);
-                var projectButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 5) };
-                var artifact = Stack();
-                var gallery = new Border { Background = Ui.Brush("#211f27"), BorderBrush = Ui.Brush("#50485a"),
-                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14), Child = artifact };
+                string error = report.S("saveError"); if (String.IsNullOrWhiteSpace(error)) error = "Не удалось сохранить результат.";
+                var errorText = ReferenceLabel(error, 13, Error, false); errorText.TextWrapping = TextWrapping.Wrap;
+                errorText.Margin = new Thickness(0, 2, 0, 4); root.Children.Add(errorText);
+                var retry = ActionButton("Повторить сохранение", delegate { var next = Request("selection-result"); if (next.Exists) { selectionState = next; RenderSelectionResult(); } });
+                retry.HorizontalAlignment = HorizontalAlignment.Left; retry.Margin = new Thickness(0, 0, 0, 8); root.Children.Add(retry);
+            }
+            if (projects.Length > 0)
+            {
+                var separator = new Border { Height = 1, Background = Ui.Brush("#35323E"), Margin = new Thickness(0, 12, 0, 14) }; root.Children.Add(separator);
+                var projectHeading = ReferenceLabel("ПРОЕКТЫ", 11, Ui.Brush("#AFA2BC"), true); root.Children.Add(projectHeading);
+                var projectButtons = new WrapPanel { Margin = new Thickness(0, 9, 0, 4) };
+                var projectContent = Stack();
                 var buttons = new List<Button>();
                 Action<int> selectProject = delegate(int selected)
                 {
-                    var project = completedProjects[selected];
+                    var project = projects[selected];
                     for (int i = 0; i < buttons.Count; i++)
                     {
-                        bool activeProject = i == selected;
-                        buttons[i].Background = activeProject ? Ui.Brush("#c9acf1") : Ui.Brush("#211f27");
-                        buttons[i].Foreground = activeProject ? Ui.Brush("#211f27") : ReferenceText;
-                        buttons[i].BorderBrush = activeProject ? Ui.Brush("#c9acf1") : Ui.Brush("#50485a");
+                        bool activeProject = i == selected, cleanProject = projects[i].I("errors") == 0;
+                        buttons[i].Background = activeProject ? Ui.Brush("#C9B5E4") : Ui.Brush("#1D1D27");
+                        buttons[i].Foreground = activeProject ? Ui.Brush("#201B29") : Ui.Brush(cleanProject ? "#DAD3E3" : "#DDB8AA");
+                        buttons[i].BorderBrush = activeProject ? Ui.Brush("#C9B5E4") : Ui.Brush(cleanProject ? "#625A6E" : "#946B64");
                         AutomationProperties.SetItemStatus(buttons[i], activeProject ? "Выбран" : "");
                     }
-                    artifact.Children.Clear();
-                    var projectArt = project.D("artifact");
-                    var artifactHeader = new Grid(); artifactHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); artifactHeader.ColumnDefinitions.Add(new ColumnDefinition());
-                    if (projectArt.Exists)
+                    bool detailsExpanded = projectContent.Children.OfType<Expander>().Any(item => item.IsExpanded);
+                    projectContent.Children.Clear();
+                    var artifact = project.D("artifact");
+                    var projectMeta = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+                    string status = (project.I("errors") == 0 ? "Без ошибок" : "Ошибок " + project.I("errors")) + "  ·  " + SelectionResultNumber(project.N("seconds")) + " с";
+                    var projectStatus = ReferenceLabel(status, 12, Ui.Brush("#AFA8BB"), false);
+                    projectStatus.Margin = new Thickness(12, 0, 0, 0); DockPanel.SetDock(projectStatus, Dock.Right); projectMeta.Children.Add(projectStatus);
+                    if (artifact.Exists)
                     {
-                        var picture = SelectionArtworkVisual(projectArt, "SelectionProjectArtwork", 58);
-                        picture.Width = 90; picture.Margin = new Thickness(0, 0, 10, 0); artifactHeader.Children.Add(picture);
+                        var caption = ReferenceLabel(artifact.S("caption", "Проект"), 11, Ui.Brush("#AFA2BC"), true);
+                        caption.TextWrapping = TextWrapping.Wrap;
+                        AutomationProperties.SetAutomationId(caption, "SelectionArtifactCaption");
+                        AutomationProperties.SetName(caption, artifact.S("caption") + " · " + artifact.S("title") + " · " + artifact.S("detail"));
+                        AutomationProperties.SetHelpText(caption, "kind=" + artifact.S("kind") + ";step=" + artifact.I("step"));
+                        projectMeta.Children.Add(caption);
                     }
-                    var projectHeadings = Stack(); Grid.SetColumn(projectHeadings, 1); artifactHeader.Children.Add(projectHeadings);
-                    var caption = ReferenceLabel(projectArt.Exists ? projectArt.S("caption") : "ПРОЕКТ  " + (selected + 1) + " / " + completedProjects.Length, 11, ReferenceAccent, true);
-                    projectHeadings.Children.Add(caption);
-                    var projectTitle = ReferenceLabel(projectArt.S("title", project.S("title")), 16, ReferenceText, true);
-                    projectTitle.TextWrapping = TextWrapping.Wrap; projectTitle.Margin = new Thickness(0, 4, 0, 3); AutomationProperties.SetAutomationId(projectTitle, "SelectionArtifactTitle"); projectHeadings.Children.Add(projectTitle);
-                    var output = ReferenceLabel(projectArt.S("detail", project.S("output")), 14, Ui.Brush("#e7c484"), false);
-                    output.TextWrapping = TextWrapping.Wrap; output.Margin = new Thickness(0, 0, 0, 5); AutomationProperties.SetAutomationId(output, "SelectionArtifactOutput"); projectHeadings.Children.Add(output);
-                    artifact.Children.Add(artifactHeader);
-                    var chart = project.Items("chart").Select(x => x.Integer()).ToArray();
-                    var file = ReferenceLabel(project.S("fileName"), 12, ReferenceAccent, true);
-                    file.Margin = new Thickness(0, 0, 0, 4); artifact.Children.Add(file);
-                    var code = ReferenceLabel(project.S("code"), 13, ReferenceText, false);
-                    code.FontFamily = new FontFamily("Consolas"); code.TextWrapping = TextWrapping.Wrap;
-                    AutomationProperties.SetAutomationId(code, "SelectionArtifactCode");
-                    artifact.Children.Add(new Border { Background = Ui.Brush("#1b1b20"), Padding = new Thickness(10), Child = code });
-                    if (chart.Length > 0)
+                    projectContent.Children.Add(projectMeta);
+                    var projectTitle = ReferenceLabel(project.S("title"), 17, Ui.Brush("#F1EDF5"), true);
+                    projectTitle.TextWrapping = TextWrapping.Wrap; projectTitle.Margin = new Thickness(0, 5, 0, 3);
+                    AutomationProperties.SetAutomationId(projectTitle, "SelectionArtifactTitle"); projectContent.Children.Add(projectTitle);
+                    string result = artifact.S("detail", project.S("output"));
+                    if (!String.IsNullOrWhiteSpace(result))
                     {
-                        var resultChart = new SelectionChart(chart) { MaxWidth = 360, Height = 130, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 10, 0, 4) };
-                        AutomationProperties.SetName(resultChart, "График проекта · " + chart.Length + " точек");
-                        artifact.Children.Add(resultChart);
+                        var output = ReferenceLabel(result, 13, Ui.Brush("#BFB9C8"), false);
+                        output.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(output, "SelectionArtifactOutput"); projectContent.Children.Add(output);
+                    }
+                    string source = project.S("code");
+                    var chart = project.Items("chart").Select(x => x.Integer()).ToArray();
+                    if (artifact.Exists || !String.IsNullOrWhiteSpace(source) || chart.Length > 0)
+                    {
+                        var content = Stack();
+                        var detailLayout = new Grid { Margin = new Thickness(0, 5, 0, 0) };
+                        detailLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                        detailLayout.ColumnDefinitions.Add(new ColumnDefinition());
+                        if (artifact.Exists)
+                        {
+                            var picture = SelectionArtworkVisual(artifact, "SelectionProjectArtwork", 58);
+                            picture.Width = 90; picture.Margin = new Thickness(0, 0, 14, 0);
+                            picture.VerticalAlignment = VerticalAlignment.Top; detailLayout.Children.Add(picture);
+                        }
+                        var codeContent = Stack(); Grid.SetColumn(codeContent, 1); detailLayout.Children.Add(codeContent);
+                        if (!String.IsNullOrWhiteSpace(source))
+                        {
+                            string fileName = project.S("fileName");
+                            if (fileName.Length > 0) { var file = ReferenceLabel(fileName, 12, Ui.Brush("#B9A6CF"), true); file.Margin = new Thickness(0, 0, 0, 5); codeContent.Children.Add(file); }
+                            var code = ReferenceLabel(source, 12, Ui.Brush("#D4CFDB"), false);
+                            code.FontFamily = new FontFamily("Consolas"); code.TextWrapping = TextWrapping.Wrap;
+                            AutomationProperties.SetAutomationId(code, "SelectionArtifactCode"); codeContent.Children.Add(code);
+                        }
+                        content.Children.Add(detailLayout);
+                        if (chart.Length > 0)
+                        {
+                            var resultChart = new SelectionChart(chart) { MaxWidth = 360, Height = 110, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 10, 0, 4) };
+                            AutomationProperties.SetAutomationId(resultChart, "SelectionArtifactChart");
+                            AutomationProperties.SetName(resultChart, "График проекта · " + chart.Length + " точек"); content.Children.Add(resultChart);
+                        }
+                        var codeDetails = new Expander { Header = "Код и результат", Foreground = Ui.Brush("#BDAFD0"), Margin = new Thickness(0, 8, 0, 0), Content = content, IsExpanded = detailsExpanded };
+                        EnableSelectionExpanderEnter(codeDetails);
+                        AutomationProperties.SetAutomationId(codeDetails, "SelectionArtifactDetails"); projectContent.Children.Add(codeDetails);
                     }
                 };
-                for (int i = 0; i < completedProjects.Length; i++)
+                for (int i = 0; i < projects.Length; i++)
                 {
-                    int selected = i; var project = completedProjects[i];
-                    var button = ActionButton((i + 1).ToString("00"), delegate { selectProject(selected); });
-                    button.Margin = new Thickness(0, 0, 6, 5);
-                    button.ToolTip = project.S("title") + " · " + project.N("seconds").ToString("0.0") + " с · ошибок " + project.I("errors");
+                    int selected = i; var project = projects[i]; bool cleanProject = project.I("errors") == 0;
+                    var button = ActionButton((i + 1).ToString("00") + (cleanProject ? "" : "  !"), delegate { selectProject(selected); });
+                    button.MinWidth = 42; button.Margin = new Thickness(0, 0, 7, 5);
+                    string status = cleanProject ? "без ошибок" : "ошибок: " + project.I("errors");
+                    button.ToolTip = project.S("title") + " · " + status + " · " + SelectionResultNumber(project.N("seconds")) + " с";
                     AutomationProperties.SetAutomationId(button, "SelectionProject-" + i);
-                    AutomationProperties.SetName(button, "✓  " + (i + 1).ToString("00") + " · " + project.S("title"));
+                    AutomationProperties.SetName(button, (cleanProject ? "✓  " : "•  ") + (i + 1).ToString("00") + " · " + project.S("title") + " · " + status);
                     buttons.Add(button); projectButtons.Children.Add(button);
                 }
-                var galleryLayout = new Grid();
-                galleryLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(215) });
-                galleryLayout.ColumnDefinitions.Add(new ColumnDefinition());
-                galleryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                galleryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                galleryLayout.Children.Add(projectButtons); Grid.SetColumn(gallery, 1); galleryLayout.Children.Add(gallery);
-                galleryLayout.SizeChanged += delegate {
-                    bool narrow = galleryLayout.ActualWidth < 650;
-                    galleryLayout.ColumnDefinitions[0].Width = narrow ? new GridLength(0) : new GridLength(215);
-                    Grid.SetColumn(projectButtons, narrow ? 1 : 0); Grid.SetRow(projectButtons, 0);
-                    Grid.SetColumn(gallery, 1); Grid.SetRow(gallery, narrow ? 1 : 0);
-                    projectButtons.Orientation = narrow ? Orientation.Horizontal : Orientation.Vertical;
-                    for (int i = 0; i < buttons.Count; i++)
-                    {
-                        string projectLabel = narrow ? (i + 1).ToString("00") : (i + 1).ToString("00") + "  ·  " + completedProjects[i].S("title");
-                        buttons[i].Content = new TextBlock { Text = projectLabel, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = narrow ? 45 : 175 };
-                        buttons[i].HorizontalContentAlignment = narrow ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-                        buttons[i].ToolTip = completedProjects[i].S("title") + " · " + completedProjects[i].N("seconds").ToString("0.0") + " с · ошибок " + completedProjects[i].I("errors");
-                    }
-                };
-                root.Children.Add(galleryLayout);
-                selectProject(completedProjects.Length - 1);
+                root.Children.Add(projectButtons); root.Children.Add(projectContent); selectProject(projects.Length - 1);
             }
             string advice = report.S("advice");
-            if (!string.IsNullOrEmpty(advice)) { var tip = ReferenceLabel(advice, 14, ReferenceAccent, true); tip.Margin = new Thickness(0, 12, 0, 8); AutomationProperties.SetAutomationId(tip, "SelectionAdvice"); root.Children.Add(tip); }
+            if (!String.IsNullOrWhiteSpace(advice)) { var tip = ReferenceLabel(advice, 13, Ui.Brush("#C7B4DA"), false); tip.TextWrapping = TextWrapping.Wrap; tip.Margin = new Thickness(0, 14, 0, 0); AutomationProperties.SetAutomationId(tip, "SelectionAdvice"); root.Children.Add(tip); }
             var table = Stack(); table.MinWidth = 680;
             table.Children.Add(SelectionResultRow(new[] { "Сочетание", "Действие", "Попытки", "Ошибки", "Точность", "Среднее" }, -1, ""));
             int rowIndex = 0;
             foreach (var item in report.Items("byShortcut"))
             {
-                string rowName = item.S("label") + "  ·  " + item.S("title") + "     Попыток: " + item.I("tasks") + "  ·  Ошибок: " + item.I("errors") + "  ·  Точность: " + item.N("accuracy").ToString("0.#") + "%  ·  " + item.N("averageSeconds").ToString("0.#") + " с";
-                table.Children.Add(SelectionResultRow(new[] { item.S("label"), item.S("title"), item.I("tasks").ToString(), item.I("errors").ToString(), item.N("accuracy").ToString("0.#") + "%", item.N("averageSeconds").ToString("0.#") + " с" }, rowIndex++, rowName));
+                string rowName = item.S("label") + "  ·  " + item.S("title") + "     Попыток: " + item.I("tasks") + "  ·  Ошибок: " + item.I("errors") + "  ·  Точность: " + SelectionResultNumber(item.N("accuracy")) + "%  ·  " + SelectionResultNumber(item.N("averageSeconds")) + " с";
+                table.Children.Add(SelectionResultRow(new[] { item.S("label"), item.S("title"), item.I("tasks").ToString(), item.I("errors").ToString(), SelectionResultNumber(item.N("accuracy")) + "%", SelectionResultNumber(item.N("averageSeconds")) + " с" }, rowIndex++, rowName));
             }
             var tableFrame = new Border { Child = table, Padding = new Thickness(10, 7, 10, 7), Background = Ui.Brush("#191A24"), CornerRadius = new CornerRadius(5) };
             var tableScroll = new ScrollViewer { Content = tableFrame, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            var details = new Expander { Header = "Статистика по действиям", Foreground = ReferenceText, Margin = new Thickness(0, 12, 0, 0) };
+            var details = new Expander { Header = "Статистика по действиям", Foreground = Ui.Brush("#C5BACF"), Margin = new Thickness(0, 15, 0, 0) };
+            EnableSelectionExpanderEnter(details);
             AutomationProperties.SetAutomationId(details, "SelectionResultDetails");
             var detailContent = Stack();
-            var detailSummary = ReferenceLabel("Среднее на шаг  " + report.N("averageSeconds").ToString("0.#") + " с  ·  Лучшая серия  " + report.I("bestStreak"), 13, ReferenceMuted, false);
-            detailSummary.TextWrapping = TextWrapping.Wrap; detailContent.Children.Add(detailSummary);
-            detailContent.Children.Add(tableScroll);
-            var best = report.D("best");
-            if (best.Exists) { var record = ReferenceLabel((report.B("newRecord") ? "Новый рекорд!  " : "Рекорд  ") + best.N("accuracy").ToString("0.#") + "% · Ошибок: " + best.I("errors") + " · " + best.N("seconds").ToString("0.#") + " с", 14, Ui.Brush("#e7c484"), true); record.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(record, "SelectionRecord"); record.Margin = new Thickness(0, 9, 0, 0); detailContent.Children.Add(record); }
+            var detailSummary = ReferenceLabel("Среднее на шаг  " + average + "  ·  Лучшая серия  " + report.I("bestStreak"), 13, Ui.Brush("#ABA5B3"), false);
+            detailSummary.TextWrapping = TextWrapping.Wrap; detailContent.Children.Add(detailSummary); detailContent.Children.Add(tableScroll);
             details.Content = detailContent; root.Children.Add(details);
-            if (!report.B("saved"))
-            {
-                root.Children.Add(ReferenceLabel(report.S("saveError", "Не удалось сохранить результат."), 14, Error, false));
-                root.Children.Add(ActionButton("Повторить сохранение", delegate { var next = Request("selection-result"); if (next.Exists) { selectionState = next; RenderSelectionResult(); } }));
-            }
-            var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            var scroll = new ScrollViewer { Content = root, Background = Ui.Brush("#12131B"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionResultScroll");
             center.Content = scroll;
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && selectionState.B("finished")) again.Focus(); }));
+        }
+
+        private static string SelectionResultNumber(double value)
+        {
+            return value.ToString("0.#", CultureInfo.GetCultureInfo("ru-RU"));
+        }
+
+        private static void EnableSelectionExpanderEnter(Expander expander)
+        {
+            expander.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (!e.IsRepeat && e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None &&
+                    (ReferenceEquals(e.OriginalSource, expander) || e.OriginalSource is ToggleButton))
+                { expander.IsExpanded = !expander.IsExpanded; e.Handled = true; }
+            };
+        }
+
+        private static string SelectionResultErrors(int count)
+        {
+            int last = count % 10, lastTwo = count % 100;
+            string word = last == 1 && lastTwo != 11 ? "ошибка" : last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "ошибки" : "ошибок";
+            return count + " " + word;
         }
         private static SelectionProjectArtwork SelectionArtworkVisual(Data artifact, string automationId, double height)
         {

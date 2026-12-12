@@ -28,9 +28,9 @@ internal sealed partial class SelectionTraining
             SelectionEditor when Project.Active == 1 => "Пропуск заполнен. Следующий фрагмент ждёт в source.py.",
             SelectionEditor => "В source.py отмечен нужный фрагмент. В main.py его ждёт пустое место.",
             CellProject => "Файлы .ipynb — это блокноты. Считайте вкладки вверху слева направо.",
-            DefinitionProject when Project.Active == 1 => "Значение после return попадёт на табло. Вернитесь к месту вызова.",
-            DefinitionProject => "Перейдите от вызова к функции, которая даёт текст для афиши.",
-            CommentProject => "Знак # в начале строки отключает её. Смените черновик на новое объявление.",
+            DefinitionProject when Project.Active == 1 => "Значение после return откроет часть маршрута. Вернитесь к месту вызова.",
+            DefinitionProject => "Перейдите от вызова к функции с подсказкой о маршруте.",
+            CommentProject => "Знак # в начале строки отключает её. Верните в эфир вырезанную реплику.",
             DiagnosticProject => "Редактор отмечает пропуск между названием и числом. Верните запятую.",
             FileSearchProject search => $"Посмотрите на имя нужного файла — {search.Target}.",
             _ => Project.Task
@@ -124,7 +124,7 @@ internal sealed partial class NightExpressSession
     internal override void Demonstrate(LivePreview demo, int progress)
     {
         if (progress == 0)
-            demo.Start(Mission.Description, "КОНТУР закрыл эфир. Отправьте альбом поездом. Начните в dispatch.ipynb.");
+            demo.Start(Mission.Description, "Отправьте запрещённый альбом Ники. Начните в dispatch.ipynb.");
         demo.Tap("Ctrl+Enter", "Запустите ячейку. Номер нужного заказа появится прямо под ней.");
         while (Solved > 0 && Solved <= Math.Max(1, progress))
         {

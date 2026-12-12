@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from test_desktop_289_x11 import DesktopWindow
 from test_editor_workshop import LESSONS, gestures
-from selection_live import ArtifactArt
+from selection_live import ArtifactArt, WorkshopChart
 from test_preview2_native import QA
 from test_typing_mixed_native import out
 from gi.repository import GdkPixbuf, Gtk
@@ -106,28 +106,57 @@ class Workshop(DesktopWindow):
         assert report["accuracy"] == 100 and not report["errors"] and report["saved"]
         assert len(view.report_project_buttons) == 5
         assert view.report_project_buttons[-1].has_css_class("active")
-        assert view.report_preview.get_last_child().get_label() == report["projects"][-1]["code"]
+        labels = {c.get_label() for c in view.panel if isinstance(c, Gtk.Label)}
+        assert report["headline"] in labels and report["outcome"] in labels
+        assert report["projects"][-1]["title"] == view.report_preview.get_first_child().get_label()
+        assert not view.report_preview.get_last_child().get_expanded()
         yield from self.proof(lesson + "-result")
         for i, button in enumerate(view.report_project_buttons):
             yield from self.activate(button)
             yield from self.until(lambda: button.has_css_class("active"))
-            assert view.report_preview.get_last_child().get_label() == report["projects"][i]["code"]
-            artwork = [item for item in children(view.report_preview) if isinstance(item, ArtifactArt)]
+            job = report["projects"][i]
+            assert button.get_label() == f"{i + 1:02d}"
+            assert job["title"] in button.get_tooltip_text()
+            assert job["title"] == view.report_preview.get_first_child().get_label()
+            assert job["output"] in {c.get_label() for c in view.report_preview if isinstance(c, Gtk.Label)}
+            details = view.report_preview.get_last_child()
+            assert isinstance(details, Gtk.Expander) and not details.get_expanded()
+            yield from self.activate(details)
+            yield from self.until(lambda: details.get_expanded() and details.get_child().get_mapped())
+            code = details.get_child().get_last_child()
+            assert code.get_mapped() and code.get_label() == job["code"]
+            artwork = [item for item in children(details.get_child()) if isinstance(item, ArtifactArt)]
+            charts = [item for item in details.get_child() if isinstance(item, WorkshopChart)]
             if lesson == "run-cells":
                 assert not artwork
+                assert len(charts) == 1 and charts[0].get_mapped()
+                if i == 0:
+                    yield from self.proof("result-chart")
             else:
-                job = report["projects"][i]
-                assert len(artwork) == 1 and artwork[0].kind == job["artifact"]["kind"] and artwork[0].step == 4
-                assert job["output"] in {c.get_label() for c in children(view.report_preview) if isinstance(c, Gtk.Label)}
+                assert not charts
+                assert len(artwork) == 1 and artwork[0].get_mapped()
+                assert artwork[0].kind == job["artifact"]["kind"] and artwork[0].step == 4
+                assert job["artifact"]["caption"] in {
+                    c.get_label() for c in children(details.get_child()) if isinstance(c, Gtk.Label)
+                }
+            yield from self.activate(details)
+            yield from self.until(lambda: not details.get_expanded())
             assert sum(b.has_css_class("active") for b in view.report_project_buttons) == 1
             assert view.state["session"] == start["session"]
         stats = next(c for c in view.panel if isinstance(c, Gtk.Expander))
         yield from self.activate(stats)
         yield from self.until(stats.get_expanded)
         assert stats.get_child().get_mapped()
+        rows = [c.get_label() for c in children(stats.get_child())
+                if isinstance(c, Gtk.Label) and c.has_css_class("selection-report-row")]
+        assert len(rows) == len(report["byShortcut"]) > 0
+        for line, item in zip(rows, report["byShortcut"]):
+            assert f"Попыток {item['tasks']}" in line and "100%" in line
         if view.state["nextLesson"]:
             next_id = view.state["nextLesson"]["id"]
-            yield from self.activate(action(view.panel, "Следующий урок"))
+            next_button = action(view.panel, "Следующий урок")
+            assert next_button.get_tooltip_text() == "Следующий урок · " + view.state["nextLesson"]["title"]
+            yield from self.activate(next_button)
             yield from self.until(lambda: self.selection is not view)
             assert self.selection.state["lessonId"] == next_id
         else:

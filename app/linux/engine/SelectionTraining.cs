@@ -188,6 +188,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
             accuracy = Accuracy(Solved, errors), errors, seconds = elapsed / 1000d,
             averageSeconds = elapsed / (1000d * EditorProject.Total), byShortcut = rows,
             weakest = rows.Where(r => r.Errors != 0).OrderBy(r => r.accuracy).Take(3).Select(r => r.label),
+            lesson.Headline, outcome = string.Format(lesson.Outcome, Project.Output),
             scripts = projects.Count, projects, bestStreak, Project.Output,
             advice = practiceTips.Count == 0 ? "" : practiceTips.MaxBy(pair => pair.Value).Key,
             best = Record(best), newRecord, Saved, saveError = SaveError ?? ""

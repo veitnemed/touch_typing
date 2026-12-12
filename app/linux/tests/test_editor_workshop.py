@@ -125,13 +125,23 @@ class WorkshopTests(EditorCase):
             self.assertEqual(list(LESSONS), [item["id"] for item in catalog if item["available"]])
             self.assertTrue(all(item["total"] == 20 for item in catalog))
             self.assertIn("Alt+←" if desktop == "windows" else "Ctrl+Alt+−", catalog[2]["shortcuts"])
+        endings, scripts = set(), set()
         for index, lesson in enumerate(LESSONS[1:], 1):
             with self.subTest(id=lesson):
                 titles = set()
                 for desktop in ("ubuntu", "windows"):
                     start = self.begin(lesson, desktop)
                     self.assertEqual((start["nextLesson"] or {}).get("id"), (LESSONS + (None,))[index + 1])
+                    self.assertIsNone(start["report"])
                     report = self.complete_lesson(lesson, desktop, start)
+                    self.assertTrue(0 < len(report["headline"]) <= 34)
+                    self.assertTrue(0 < len(report["outcome"]) <= 130)
+                    self.assertNotEqual(start["lessonTitle"], report["headline"])
+                    endings.add(report["headline"])
+                    if lesson == "definitions":
+                        self.assertIn(report["projects"][-1]["output"], report["outcome"])
+                    self.assertNotIn("{0}", report["outcome"])
+                    scripts.update(project["title"] for project in report["projects"])
                     self.assertEqual((100, 0, 20, 5), (report["accuracy"], report["errors"],
                                                         report["bestStreak"], report["scripts"]))
                     self.assertGreater(report["seconds"], 0)
@@ -143,6 +153,9 @@ class WorkshopTests(EditorCase):
                     titles.update(p["title"] for p in report["projects"])
                 self.assertEqual(10, len(titles))
                 self.assertIsNotNone(self.engine.call("lab-catalog")["selection"]["lessons"][index]["best"])
+        self.assertEqual(5, len(endings))
+        self.assertEqual(50, len(scripts))
+        self.assertFalse(any("вместо" in title.lower() for title in scripts))
         persisted = self.open().call("lab-catalog")["selection"]
         self.assertIsNone(persisted["best"])
         self.assertEqual(5, sum(item["best"] is not None for item in persisted["lessons"]))

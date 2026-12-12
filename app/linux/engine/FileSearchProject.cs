@@ -10,16 +10,16 @@ internal sealed class FileSearchProject : EditorProject
     internal sealed record Pair(string Title, string Source, string Left, string Detail, string Right);
     internal static readonly Pair[] Bank =
     [
-        new("Где поднимется занавес", "atrium", "Зал под стеклом", "curtain", "Начало в 20:00"),
-        new("Полоса на бегущей строке", "ribbon", "Конец рекламы", "midnight", "После полуночи"),
-        new("Фильм для дальней стены", "loop", "Свет внизу", "wall", "Третий экран"),
-        new("Фонарь в фойе", "lobby", "Вход под аркой", "beacon", "Тёплый круг"),
-        new("Голос вместо пресс-релиза", "notices", "Открытый микрофон", "minutes", "Пять минут на голос"),
-        new("Табличка на фасаде", "facade", "Медные крыши", "plaque", "Музей витрин"),
-        new("Хор после тишины", "chorus", "Город без вывесок", "volume", "Громкость 40%"),
-        new("Надпись под лестницей", "shadow", "Тёмный лифт", "stairs", "Нулевой этаж"),
-        new("Выпуск без имени КОНТУРа", "program", "Последний свет", "credits", "Мастерская «Искра»"),
-        new("Цвет на вечерней стене", "canvas", "Меловая рамка", "lantern", "Свет после 21:00")
+        new("Нелегальный прогноз", "rain", "Чёрный снег", "forecast", "К утру накроет центр"),
+        new("Рубрика под запретом", "poems", "Стихи Ники", "edition", "Первая публикация"),
+        new("Колонка из подвала", "cellar", "Радио «Изнанка»", "reply", "Ответ слушателям"),
+        new("Список вычеркнутых", "missing", "Пятьдесят имён", "credits", "Все вернулись в титры"),
+        new("Без права на ответ", "letters", "Письмо из цеха", "seal", "Печать снята"),
+        new("Заголовок на вылет", "council", "Совет молчания", "headline", "Директор заговорил"),
+        new("Ночь длиннее суток", "curfew", "Лишний час", "clock", "Время 24:01"),
+        new("Частота для своих", "station", "Радио «Эхо»", "song", "Первая песня в полночь"),
+        new("Тираж для окраин", "press", "800 копий", "route", "Ночной трамвай"),
+        new("Сатира на развороте", "cartoon", "Портрет цензора", "ink", "Невидимые чернила")
     ];
 
     private const int Page = 5, QueryLimit = 64;
@@ -34,7 +34,7 @@ internal sealed class FileSearchProject : EditorProject
     private string Value => First ? pair.Left : pair.Right;
 
     internal FileSearchProject(Pair data, Random random)
-        : base(data.Title, "Найдите два файла монтажной и соберите карточку на замену объявлению КОНТУРа")
+        : base(data.Title, "Соберите заметку подпольного выпуска из двух файлов")
     {
         pair = data;
         Files = [new("brief.md", $"# {data.Title}\n\n1. {data.Source}.py\n2. {data.Detail}.py\n")];
@@ -116,8 +116,8 @@ internal sealed class FileSearchProject : EditorProject
         NeedsCorrection ? $"Ctrl + Backspace — очистить запрос. Затем введите «{Target[..3]}»." :
         Narrowed ? $"Выберите {Target} стрелками и нажмите Enter" :
         $"Введите «{Target[..3]}», выберите {Target} и нажмите Enter";
-    internal override ProjectArtifact Artifact => Preview("ticket", "КАРТОЧКА",
-        "Соберите данные из двух файлов", $"Первый файл · {pair.Source}.py", $"{pair.Left} · …", $"Второй файл · {pair.Detail}.py");
+    internal override ProjectArtifact Artifact => Preview("ticket", "САМИЗДАТ",
+        "Найдите обе части заметки", $"Первый файл · {pair.Source}.py", $"{pair.Left} · …", $"Второй файл · {pair.Detail}.py");
     internal override string Output => $"{pair.Left} · {pair.Right}";
     internal override string FileName => $"{pair.Source}.py + {pair.Detail}.py";
     internal override string Code => string.Join("\n", Files.Skip(1).Select(file => $"# {file.Name}\n{file.Text}"));

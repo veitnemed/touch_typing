@@ -9,23 +9,23 @@ internal sealed class DiagnosticProject : EditorProject
     internal sealed record Order(string Title, string File, string First, string Second);
     internal static readonly Order[] Bank =
     [
-        new("Склад ночной сцены", "stage", "Стойка", "Динамик"),
-        new("Трафареты для холла", "stencils", "Луна", "Стрелка"),
-        new("Печать новой афиши", "posters", "Афиша концерта", "Указатель входа"),
-        new("Титры в двух форматах", "subtitles", "Текст титров", "Кадр с подписью"),
-        new("Таблички на нулевой", "plates", "Знак этажа", "Схема зала"),
-        new("Матовая витрина", "windows", "Матовый лист", "Меловые буквы"),
-        new("Сцены на замену", "reels", "Немой ролик", "Чёрный кадр"),
-        new("Вечерняя выставка", "exhibit", "Бирка работы", "Табличка автора"),
-        new("Подборка для табло", "signage", "Портрет квартала", "Обращение зрителей"),
-        new("Звук вместо рекламы", "audio", "Запись хора", "Приветствие ведущих")
+        new("Катушка без даты", "reel", "Фотограмма", "Запись"),
+        new("Копия № 404", "copy", "Копия", "Оригинал"),
+        new("Немые свидетели", "witness", "Монолог", "Показание"),
+        new("Эфир под пломбой", "tape", "Бобина", "Вкладыш"),
+        new("Закрытый сеанс", "censor", "Запрет", "Афиша"),
+        new("Между склейками", "clips", "Плёнка", "Вырезка"),
+        new("Вне протокола", "minutes", "Стенограмма", "Кадр"),
+        new("Кассеты из сейфа", "vault", "Кассета", "Записка"),
+        new("Решение трибунала", "ruling", "Дело", "Приговор"),
+        new("Голоса без лиц", "choir", "Куплет", "Припев")
     ];
 
     private readonly int[] gaps;
     private readonly string output, firstLine, firstItem, secondItem;
     private bool Searching => Solved % 2 == 0;
     internal DiagnosticProject(Order item, Random random)
-        : base(item.Title, "Исправьте две ошибки в списке для нового показа")
+        : base(item.Title, "Исправьте две ошибки в описи запрещённого архива")
     {
         int first = random.Next(1, 10), second = random.Next(1, 10);
         firstItem = item.First;
@@ -45,7 +45,7 @@ internal sealed class DiagnosticProject : EditorProject
         "Вставьте запятую между названием и количеством";
     internal override string Guidance() => Searching ? "F8 — перейти к следующей проблеме" :
         "Запятая после кавычки. EN — справа от M, RU — Shift + клавиша с точкой.";
-    internal override ProjectArtifact Artifact => Preview("receipt", "СМЕНА ПОКАЗА",
+    internal override ProjectArtifact Artifact => Preview("receipt", "АРХИВ ПОД ГРИФОМ",
         "Проверьте количество для двух позиций", $"{firstItem} · нужна запятая", firstLine,
         $"{secondItem} · нужна запятая");
     internal override string Output => output;

@@ -19,6 +19,10 @@ def display_shortcut(value):
     return re.sub(r"\b(?:Left|Right|Up|Down)\b", lambda match: arrows[match.group()], value or "")
 
 
+def format_accuracy(value):
+    return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
+
+
 def mission_count(total):
     ending = "миссия" if total % 10 == 1 and total % 100 != 11 else (
         "миссии" if 2 <= total % 10 <= 4 and not 12 <= total % 100 <= 14 else "миссий")
@@ -550,19 +554,6 @@ class ArtifactArt(ReferenceCanvas):
         cr.restore()
 
 
-def artifact_preview(artifact):
-    """Result gallery uses the same data and drawing as the live workbench."""
-    card = box(Gtk.Orientation.VERTICAL, 0, "workshop-live-artifact", "workshop-gallery-artifact")
-    caption = text(str(artifact.get("caption", "РЕЗУЛЬТАТ")), "selection-terminal-title")
-    title = text(str(artifact.get("title", "")), "workshop-live-title", wrap=True)
-    detail = text(str(artifact.get("detail", "")), "selection-terminal-output", wrap=True)
-    art = ArtifactArt()
-    art.set_valign(Gtk.Align.CENTER)
-    art.update(artifact)
-    card.append(add(row(8), expand(add(box(Gtk.Orientation.VERTICAL, 5), caption, title, detail)), art))
-    return card
-
-
 def reveal_catalog_card(card, *_):
     if not card.has_focus():
         return
@@ -652,7 +643,7 @@ def make_terminal_catalog(host, content_root, course):
             if isinstance(shortcuts, (list, tuple)):
                 shortcuts = " · ".join(str(value) for value in shortcuts)
             best = item.get("best") or {}
-            record = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else ""
+            record = f"Рекорд  {format_accuracy(best.get('accuracy', 0))} · ошибок {best.get('errors', 0)}" if best else ""
             if record:
                 content.append(catalog_copy(record, "workshop-card-detail"))
             card.set_child(content)
@@ -680,8 +671,8 @@ def make_catalog(host, catalog):
     """Present one focused exercise per card, with records close to each lesson."""
     selected = catalog.get("selection") or {}
     lessons = selected.get("lessons") or [{
-        "id": "selection-tabs", "title": "Сборка ночного эфира",
-        "description": "Соберите 5 коротких скриптов из готовых фрагментов.",
+        "id": "selection-tabs", "title": "Эксплойт «Эхо»",
+        "description": "Соберите пять частей эксплойта, чтобы вернуть запись Ники.",
         "shortcuts": "Выделение · копирование · вкладки", "available": selected.get("available", False),
         "best": selected.get("best"), "total": 20,
     }]
@@ -748,7 +739,7 @@ def make_catalog(host, catalog):
             if isinstance(shortcuts, (list, tuple)):
                 shortcuts = " · ".join(str(value) for value in shortcuts)
             best = item.get("best") or {}
-            detail = f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)}" if best else ""
+            detail = f"Рекорд  {format_accuracy(best.get('accuracy', 0))} · ошибок {best.get('errors', 0)}" if best else ""
             if detail:
                 content.append(catalog_copy(detail, "workshop-card-detail"))
             card.set_child(content)
@@ -830,7 +821,7 @@ def make_catalog(host, catalog):
         content.append(description)
         shortcuts = display_shortcut(lesson.get("shortcuts", ""))
         best = lesson.get("best")
-        detail = (f"Рекорд  {best.get('accuracy', 0):.0f}% · ошибок {best.get('errors', 0)} · {best.get('seconds', 0):.0f} с"
+        detail = (f"Рекорд  {format_accuracy(best.get('accuracy', 0))} · ошибок {best.get('errors', 0)} · {best.get('seconds', 0):.0f} с"
                   if best else "")
         if detail:
             content.append(catalog_copy(detail, "workshop-card-detail"))
@@ -1138,12 +1129,7 @@ class SelectionLive(Gtk.Box):
             else:
                 self.chart_panel.remove_css_class("workshop-chart-compact")
         if self.report_gallery:
-            wide = width >= 1100
-            orientation = Gtk.Orientation.HORIZONTAL if wide else Gtk.Orientation.VERTICAL
-            if self.report_gallery.get_orientation() != orientation:
-                self.report_gallery.set_orientation(orientation)
-                self.report_list.set_orientation(Gtk.Orientation.VERTICAL if wide else Gtk.Orientation.HORIZONTAL)
-            self.update_report_project_labels(wide)
+            self.panel.set_size_request(min(900, max(0, width - 40)), -1)
         if size != self.layout_size:
             self.layout_size = size
             self.preview.set_visible(size[0] and self.lesson_id == "selection-tabs")
@@ -1442,7 +1428,7 @@ class SelectionLive(Gtk.Box):
             part = state.get("part", 1)
             parts = state.get("parts", 4)
             title = state.get("scriptTitle", "Python проект")
-            self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Сборка ночного эфира").upper())
+            self.eyebrow.set_label("VS CODE  /  " + state.get("lessonTitle", "Эксплойт «Эхо»").upper())
             self.script_title.set_label(title)
             label = state.get("progressLabel", "вставок")
             self.progress.set_label(f"ПРОЕКТ {number} / {count}    ·    ШАГ {part} / {parts}    ·    ГОТОВО {solved} / {total} {label}")
@@ -1510,6 +1496,12 @@ class SelectionLive(Gtk.Box):
             self.hint.set_label(hint)
             self.hint.set_visible(bool(hint) and not complete and not finished and not paused)
             self.workspace.set_visible(not paused and not finished)
+            self.workspace_overlay.set_visible(not finished)
+            self.info_overlay.set_visible(not finished)
+            if finished:
+                self.add_css_class("editor-completed")
+            else:
+                self.remove_css_class("editor-completed")
             self.task.set_visible(not paused and not finished)
             self.progress_row.set_visible(not paused and not finished)
             self.meta_row.set_visible(not paused and not finished)
@@ -1537,7 +1529,7 @@ class SelectionLive(Gtk.Box):
             elif finished:
                 self.panel.add_css_class("workshop-results")
                 self.panel.set_halign(Gtk.Align.CENTER)
-                self.panel.set_size_request(min(1060, max(0, self.get_width() - 40)), -1)
+                self.panel.set_size_request(min(900, max(0, self.get_width() - 40)), -1)
                 self.render_report(state.get("report") or {}, state)
         if paused or finished:
             return
@@ -1735,12 +1727,6 @@ class SelectionLive(Gtk.Box):
                                              min(value, adjustment.get_upper() - page)))
         return GLib.SOURCE_REMOVE
 
-    def update_report_project_labels(self, wide):
-        for index, choice in enumerate(self.report_project_buttons):
-            title = choice.get_tooltip_text() or ""
-            label = choice.get_child().get_first_child()
-            label.set_label(f"{index + 1:02d}   {title}" if wide else f"Проект {index + 1}")
-
     def show_project(self, projects, index):
         if not self.report_preview or not 0 <= index < len(projects):
             return
@@ -1751,75 +1737,103 @@ class SelectionLive(Gtk.Box):
                 choice.remove_css_class("active")
         project = projects[index]
         clear(self.report_preview)
-        self.report_preview.append(text(f"ПРОЕКТ {index + 1} / {len(projects)}", "workshop-section"))
-        artifact = project.get("artifact")
-        if artifact:
-            self.report_preview.append(artifact_preview(artifact))
-        else:
-            self.report_preview.append(text(project.get("title", ""), "workshop-artifact-title", wrap=True))
-            if project.get("output"):
-                self.report_preview.append(text(str(project["output"]), "selection-project-result", wrap=True))
-        if project.get("chart"):
-            chart = WorkshopChart()
-            chart.set_size_request(240, 180)
-            chart.set_hexpand(True)
-            chart.set_halign(Gtk.Align.FILL)
-            chart.add_css_class("workshop-chart")
-            self.update_chart(chart, project["chart"])
-            self.report_preview.append(chart)
-        if project.get("fileName"):
-            self.report_preview.append(text(project["fileName"], "workshop-section"))
-        if project.get("code"):
-            code = text(str(project["code"]), "workshop-result-code", wrap=True)
-            code.set_max_width_chars(65)
-            code.set_selectable(True)
-            self.report_preview.append(code)
+        self.report_preview.append(text(project.get("title") or f"Проект {index + 1}",
+                                        "workshop-report-project-title", wrap=True))
+        errors = project.get("errors", 0)
+        seconds = f"{project.get('seconds', 0):.1f}".replace(".", ",")
+        status = f"Ошибок {errors}" if errors else "Без ошибок"
+        self.report_preview.append(text(f"{status}  ·  {seconds} с", "workshop-report-project-status"))
+        artifact = project.get("artifact") or {}
+        artifact_title = artifact.get("title") or ""
+        if artifact_title and artifact_title != project.get("title"):
+            self.report_preview.append(text(artifact_title, "workshop-report-project-subtitle", wrap=True))
+        result = project.get("output") or artifact.get("detail") or ""
+        if result:
+            self.report_preview.append(text(str(result), "selection-project-result", wrap=True))
+        if artifact or project.get("code") or project.get("chart") or project.get("fileName"):
+            details = Gtk.Expander(label="Код и детали")
+            details.add_css_class("workshop-report-details")
+            content = box(Gtk.Orientation.VERTICAL, 8)
+            if artifact or project.get("fileName"):
+                info = box(Gtk.Orientation.VERTICAL, 4)
+                if project.get("fileName"):
+                    info.append(catalog_copy(str(project["fileName"]), "workshop-section"))
+                if artifact.get("caption"):
+                    info.append(catalog_copy(str(artifact["caption"]), "workshop-report-project-subtitle"))
+                metadata = row(12)
+                if artifact:
+                    miniature = ArtifactArt()
+                    miniature.update(artifact)
+                    miniature.set_valign(Gtk.Align.CENTER)
+                    metadata.append(miniature)
+                metadata.append(expand(info))
+                content.append(metadata)
+            if project.get("chart"):
+                chart = WorkshopChart()
+                chart.set_size_request(240, 150)
+                chart.add_css_class("workshop-chart")
+                self.update_chart(chart, project["chart"])
+                content.append(chart)
+            if project.get("code"):
+                code = text(str(project["code"]), "workshop-result-code", wrap=True)
+                code.set_width_chars(1)
+                code.set_max_width_chars(65)
+                code.set_selectable(True)
+                content.append(code)
+            details.set_child(content)
+            self.report_preview.append(details)
 
     def render_report(self, report, state):
-        projects = report.get("projects", [])
+        projects = report.get("projects") or []
         clean = sum(1 for project in projects if project.get("errors", 0) == 0)
-        achievement = f"Без ошибок: {clean} из {len(projects)} проектов" if projects else ""
-        add(self.panel, text(f"ЗАВЕРШЕНО  ·  {len(projects)} ПРОЕКТОВ", "workshop-result-kicker"),
-            text(state.get("lessonTitle") or "Тренировка", "selection-panel-title"))
-        if achievement:
-            self.panel.append(text(achievement, "workshop-result-intro", wrap=True))
-        metrics = row(10, "workshop-metrics")
-        for value, label in ((f"{report.get('accuracy', 0):.0f}%", "ТОЧНОСТЬ"),
-                             (str(report.get('errors', 0)), "ОШИБОК"),
-                             (f"{report.get('seconds', 0):.0f} с", "ВРЕМЯ")):
-            metric = add(box(Gtk.Orientation.VERTICAL, 3, "workshop-metric"),
-                         text(value, "workshop-metric-value"), text(label, "workshop-metric-label"))
-            metrics.append(expand(metric))
+        title = report.get("headline") or "Тренировка завершена"
+        lesson = state.get("lessonTitle") or "Тренировка"
+        self.panel.append(text(f"{lesson}  ·  ЗАВЕРШЕНО", "workshop-report-eyebrow", wrap=True))
+        self.panel.append(text(str(title), "workshop-report-headline", wrap=True))
+        if report.get("outcome"):
+            self.panel.append(text(str(report["outcome"]), "workshop-report-outcome", wrap=True))
+        if projects:
+            self.panel.append(text(f"Без ошибок: {clean} из {len(projects)} проектов",
+                                   "workshop-report-achievement", wrap=True))
+        metrics = row(0, "workshop-report-metrics")
+        values = (("Точность", format_accuracy(report.get("accuracy", 0))),
+                  ("Ошибок", str(report.get("errors", 0))),
+                  ("Время", f"{report.get('seconds', 0):.1f}".replace(".", ",") + " с"))
+        for index, (label, value) in enumerate(values):
+            if index:
+                metrics.append(text("   │   ", "workshop-report-divider"))
+            metrics.append(text(f"{label}  {value}", "workshop-report-metric"))
         self.panel.append(metrics)
-        actions = row(8)
+        actions = row(8, "workshop-report-actions")
         next_lesson = state.get("nextLesson")
         if next_lesson:
-            actions.append(button("Следующий урок  →  " + next_lesson.get("title", ""),
-                                  lambda: self.host.navigate("selection-live", selection_id=next_lesson["id"]), "reference-primary"))
-        actions.append(button("Повторить", self.restart, *( ("workshop-repeat",) if next_lesson else ("reference-primary",))))
-        actions.append(button("В каталог", lambda: self.host.navigate("selection-catalog")))
+            next_button = button("Следующий урок", lambda: self.host.navigate(
+                "selection-live", selection_id=next_lesson["id"]), "reference-primary")
+            next_name = f"Следующий урок · {next_lesson.get('title', '')}"
+            next_button.set_tooltip_text(next_name)
+            bind_name(next_button, next_name)
+            actions.append(next_button)
+        actions.append(button("Повторить", self.restart, *(("workshop-repeat",) if next_lesson else ("reference-primary",))))
+        actions.append(button("В каталог", lambda: self.host.navigate("selection-catalog"), "workshop-repeat"))
         self.panel.append(actions)
         if projects:
-            self.panel.append(text("ВАШИ ПРОЕКТЫ  ·  ВЫБЕРИТЕ, ЧТОБЫ ПОСМОТРЕТЬ", "workshop-section"))
-            self.report_gallery = box(Gtk.Orientation.HORIZONTAL if self.get_width() >= 1100 else Gtk.Orientation.VERTICAL,
-                                      12, "workshop-gallery")
-            wide = self.get_width() >= 1100
-            self.report_list = box(Gtk.Orientation.VERTICAL if wide else Gtk.Orientation.HORIZONTAL, 5, "workshop-project-list")
-            self.report_list.set_homogeneous(True)
+            self.panel.append(text("ПРОЕКТЫ", "workshop-section"))
+            self.report_gallery = box(Gtk.Orientation.VERTICAL, 10, "workshop-gallery")
+            self.report_list = row(6, "workshop-project-list")
+            self.report_list.set_homogeneous(False)
             self.report_list.set_valign(Gtk.Align.START)
-            self.report_preview = expand(box(Gtk.Orientation.VERTICAL, 7, "workshop-artifact"))
+            self.report_preview = box(Gtk.Orientation.VERTICAL, 6, "workshop-report-preview")
             for index, project in enumerate(projects):
-                project_button = button("", lambda i=index: self.show_project(projects, i), "workshop-project-choice")
-                title = project.get("title", "")
-                project_button.set_tooltip_text(title)
-                project_title = text(f"{index + 1:02d}   {title}" if wide else f"Проект {index + 1}", "workshop-project-name")
-                project_title.set_ellipsize(Pango.EllipsizeMode.END)
-                project_title.set_max_width_chars(18)
-                project_title.set_width_chars(8)
-                project_button.set_child(add(box(Gtk.Orientation.VERTICAL, 2), project_title,
-                    text(f"{project.get('seconds', 0):.1f} с  ·  ошибок {project.get('errors', 0)}".replace(".", ","),
-                         "workshop-project-meta")))
-                bind_name(project_button, f"Проект {index + 1}. {project.get('title', '')}. Показать результат.")
+                errors = project.get("errors", 0)
+                project_label = f"{index + 1:02d} !" if errors else f"{index + 1:02d}"
+                project_button = button(project_label, lambda i=index: self.show_project(projects, i),
+                                        "workshop-project-choice")
+                if errors:
+                    project_button.add_css_class("has-errors")
+                duration = f"{project.get('seconds', 0):.1f}".replace(".", ",")
+                name = f"Проект {index + 1}. {project.get('title', '')}. Ошибок: {errors}. {duration} с."
+                project_button.set_tooltip_text(name)
+                bind_name(project_button, name)
                 self.report_project_buttons.append(project_button)
                 self.report_list.append(project_button)
             add(self.report_gallery, self.report_list, self.report_preview)
@@ -1828,9 +1842,13 @@ class SelectionLive(Gtk.Box):
         best = report.get("best")
         is_new = bool(report.get("saved") and report.get("newRecord"))
         if is_new:
-            self.panel.append(text("✦  Новый рекорд", "selection-record"))
+            self.panel.insert_child_after(text("Новый рекорд", "workshop-report-record"), metrics)
         elif not report.get("saved"):
-            self.panel.append(text("Рекорд пока не сохранён", "selection-muted"))
+            self.panel.insert_child_after(text("Результат пока не сохранён", "selection-muted"), metrics)
+        elif best:
+            previous_time = f"{best.get('seconds', 0):.1f}".replace(".", ",")
+            record = f"Рекорд: {format_accuracy(best.get('accuracy', 0))} · ошибок {best.get('errors', 0)} · {previous_time} с"
+            self.panel.insert_child_after(text(record, "workshop-report-record", wrap=True), metrics)
 
         def differs(record, attempt):
             return (record and (record.get("errors") != attempt.get("errors") or
@@ -1839,7 +1857,7 @@ class SelectionLive(Gtk.Box):
 
         def record_text(title, record):
             seconds = f"{record.get('seconds', 0):.1f}".replace(".", ",")
-            return f"{title}: {record.get('accuracy', 0):.0f}% · ошибок {record.get('errors', 0)} · {seconds} с"
+            return f"{title}: {format_accuracy(record.get('accuracy', 0))} · ошибок {record.get('errors', 0)} · {seconds} с"
 
         record_details = []
         if best and differs(best, report):
@@ -1848,26 +1866,26 @@ class SelectionLive(Gtk.Box):
             record_details.append(record_text("Прежний рекорд", self.previous_best))
         if report.get("advice"):
             self.panel.append(text(report["advice"], "selection-hint", wrap=True))
-        grid = Gtk.Grid(column_spacing=16, row_spacing=3)
-        grid.add_css_class("selection-report-table")
-        for column, heading in enumerate(("Сочетание", "Действие", "Попытки", "Ошибки", "Точность", "Среднее")):
-            grid.attach(text(heading, "selection-report-head"), column, 0, 1, 1)
-        for index, item in enumerate(report.get("byShortcut", []), 1):
-            values = (display_shortcut(item.get("label", "")), item.get("title", ""), str(item.get("tasks", 0)),
-                      str(item.get("errors", 0)), f"{item.get('accuracy', 0):.0f}%", f"{item.get('averageSeconds', 0):.1f} с")
-            for column, value in enumerate(values):
-                cell = text(value, "selection-report-row")
-                if column == 1:
-                    cell.set_hexpand(True)
-                grid.attach(cell, column, index, 1, 1)
+        details_list = box(Gtk.Orientation.VERTICAL, 9, "selection-report-table")
+        for item in report.get("byShortcut", []):
+            shortcut = display_shortcut(item.get("label", ""))
+            title = item.get("title", "")
+            heading = "  ·  ".join(part for part in (shortcut, title) if part)
+            if heading:
+                details_list.append(catalog_copy(heading, "selection-report-head", 48))
+            duration = f"{item.get('averageSeconds', 0):.1f}".replace(".", ",")
+            values = (f"Попыток {item.get('tasks', 0)}  ·  Ошибок {item.get('errors', 0)}"
+                      f"  ·  Точность {format_accuracy(item.get('accuracy', 0))}  ·  В среднем {duration} с")
+            details_list.append(catalog_copy(values, "selection-report-row", 60))
         statistics = Gtk.Expander(label="Статистика по действиям")
         statistics.add_css_class("workshop-project")
-        summary = (f"В среднем {report.get('averageSeconds', 0):.1f} с на шаг"
+        average = f"{report.get('averageSeconds', 0):.1f}".replace(".", ",")
+        summary = (f"В среднем {average} с на шаг"
                    f"  ·  Лучшая серия: {report.get('bestStreak', 0)}")
         statistics_content = add(box(Gtk.Orientation.VERTICAL, 8), text(summary, "selection-muted", wrap=True))
         for detail in record_details:
             statistics_content.append(text(detail, "selection-muted", wrap=True))
-        statistics_content.append(grid)
+        statistics_content.append(details_list)
         statistics.set_child(statistics_content)
         self.panel.append(statistics)
         if report.get("saveError"):

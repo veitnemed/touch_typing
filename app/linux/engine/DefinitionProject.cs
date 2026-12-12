@@ -9,16 +9,16 @@ internal sealed class DefinitionProject : EditorProject
     internal sealed record Label(string Title, string Module, string First, string Left, string Second, string Right);
     internal static readonly Label[] Bank =
     [
-        new("Табличка для лифта", "elevator", "floor", "Нулевой этаж", "room", "Зал старых экранов"),
-        new("Фильм после джингла", "airtime", "film", "Пыль на стекле", "showtime", "19:20"),
-        new("Вход на вечерний показ", "entrance", "hall", "Лунный двор", "door", "Арка 5"),
-        new("Смена подписи к ролику", "credits", "workshop", "Призма", "piece", "Край афиши"),
-        new("Коридор вместо витрины", "passage", "start", "Медные крыши", "finish", "Сухой канал"),
-        new("Пластинка для эфира", "recording", "choir", "Хор на крыше", "record", "Окна горят"),
-        new("Титры в подвале", "cellar", "screen", "Экран под лестницей", "caption", "Музей витрин"),
-        new("Пауза в расписании", "interlude", "concert", "Угольный джаз", "stage", "Сцена 3"),
-        new("Чьё имя под плакатом", "poster", "alias", "Шов", "picture", "Длинный спуск"),
-        new("Выставка из двух залов", "layout", "first_hall", "Стекольный ряд", "second_hall", "Синие арки")
+        new("Лифт пропускает этаж", "elevator", "button", "Кнопка без цифры", "floor", "Уровень −1"),
+        new("Кто-то ждёт у двери", "intercom", "voice", "Голос Ники", "reply", "Выключи свет"),
+        new("Двойник диспетчера", "dispatch", "clock", "Встреча в 00:17", "entrance", "Чёрный ход"),
+        new("Карта для слепых", "corridor", "start", "Арка с глазом", "finish", "Дверь без ручки"),
+        new("Телефон в бетоне", "receiver", "phone", "Красная трубка", "rings", "Три гудка"),
+        new("Станция наизнанку", "metro", "stop", "Конечная «Реверс»", "exit", "Лестница вниз"),
+        new("Квартира 0", "apartment", "door", "За дверью № 0", "route", "Налево за штору"),
+        new("Проводник без лица", "courier", "alias", "Посыльный «Моль»", "sign", "Белая перчатка"),
+        new("Часы идут назад", "clockwork", "hour", "Без минуты полночь", "signal", "Двойной звонок"),
+        new("Радио в подвале", "studio", "studio_name", "Радио «Изнанка»", "light", "Красная лампа")
     ];
 
     private readonly Label label;
@@ -30,7 +30,7 @@ internal sealed class DefinitionProject : EditorProject
     private string Value => Solved < 2 ? label.Left : label.Right;
 
     internal DefinitionProject(Label item, bool windows)
-        : base(item.Title, "Проследите два источника и проверьте подпись для нового показа")
+        : base(item.Title, "Узнайте две детали пути в подпольную студию")
     {
         label = item;
         this.windows = windows;
@@ -62,8 +62,8 @@ internal sealed class DefinitionProject : EditorProject
             ? $"↓ — к вызову {Symbol}() на следующей строке"
             : $"Стрелками переместите курсор на подсвеченное имя {Symbol} в строке {(Solved == 0 ? 3 : 4)}.";
     }
-    internal override ProjectArtifact Artifact => Preview("label", "ПОДПИСЬ",
-        "Новая подпись ждёт двух значений", $"Найдено · {label.Left}", $"{label.Left} · …", $"Найдено · {label.Right}");
+    internal override ProjectArtifact Artifact => Preview("label", "МАРШРУТ",
+        "Соберите маршрут по двум зацепкам", $"Найдено · {label.Left}", $"{label.Left} · …", $"Найдено · {label.Right}");
     internal override string Output => $"{label.Left} · {label.Right}";
     internal override string FileName => $"{Files[1].Name} + {Files[0].Name}";
     internal override string Code => $"# {Files[1].Name}\n{Files[1].Text}\n# {Files[0].Name}\n{Files[0].Text}";
@@ -85,7 +85,7 @@ internal sealed class DefinitionProject : EditorProject
         if (!goBack)
             return Miss(BackShortcut, "К вызову", "Вернитесь по истории переходов в редакторе.");
         Active = 0;
-        var action = Credit(BackShortcut, "К вызову", Solved == 1 ? $"Подпись · {label.Left} · …" : Output);
+        var action = Credit(BackShortcut, "К вызову", Solved == 1 ? $"Маршрут · {label.Left} · …" : Output);
         if (!Complete) LocateCall(place: false);
         return action;
     }

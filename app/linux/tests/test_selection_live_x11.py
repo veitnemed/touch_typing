@@ -315,7 +315,21 @@ class EditorWindow(DesktopWindow):
             yield from self.activate(view.report_project_buttons[0])
             yield from self.until(lambda: view.report_project_buttons[0].has_css_class("active"))
             assert view.state["session"] == before["session"]
-            assert view.report_preview.get_last_child().get_label() == report["projects"][0]["code"]
+            assert view.report_project_buttons[0].has_css_class("has-errors")
+            assert all(not b.has_css_class("has-errors") for b in view.report_project_buttons[1:])
+            assert report["projects"][0]["title"] == view.report_preview.get_first_child().get_label()
+            project_status = view.report_preview.get_first_child().get_next_sibling().get_label()
+            assert "Ошибок 2" in project_status and project_status.endswith(" с")
+            assert any(isinstance(c, Gtk.Label) and "90,9%" in c.get_label()
+                       for group in view.panel if isinstance(group, Gtk.Box) for c in group)
+            details = view.report_preview.get_last_child()
+            assert isinstance(details, Gtk.Expander) and not details.get_expanded()
+            yield from self.activate(details)
+            yield from self.until(lambda: details.get_expanded() and details.get_child().get_mapped())
+            assert details.get_child().get_last_child().get_label() == report["projects"][0]["code"]
+            yield from self.proof("result-code", scale)
+            yield from self.activate(details)
+            yield from self.until(lambda: not details.get_expanded())
             replay = next(b for group in view.panel if isinstance(group, Gtk.Box) for b in group
                           if isinstance(b, Gtk.Button) and b.get_label() == "Повторить")
             yield from self.activate(replay)

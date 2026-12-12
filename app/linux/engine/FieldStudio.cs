@@ -69,9 +69,9 @@ internal static partial class FieldCatalog
         {
             case 0:
             {
-                Start("Рамка вместо логотипа", "Уберите логотип КОНТУРа из эфира. Проверьте ширину рамки и время показа своей заставки.",
-                    "Ctrl+P · Ctrl+L · Ctrl+Enter", $"Экран {ticket} · рамка шириной {a*10} пикселей появится на {a+60} с");
-                var panels = File("panels.py", ["# Ширина рамки в пикселях", .. Series(14, "panel_", " = ",
+                Start("Кадр из чёрного списка", "КОНТУР запрещает даже силуэт Ники. Подберите рамку и время для её портрета.",
+                    "Ctrl+P · Ctrl+L · Ctrl+Enter", $"Портрет Ники на экране {ticket} · ширина {a*10} пикселей, показ {a+60} с");
+                var panels = File("panels.py", ["# Снимок Ники · ширина рамки в пикселях", .. Series(14, "panel_", " = ",
                     i => (i == ticket ? a*10 : rng.Next(24,62)*10).ToString())]);
                 var times = File("timings.py", ["# Время показа в секундах", .. Series(12, "seconds_", " = ",
                     i => (i == ticket ? a+60 : rng.Next(81,122)).ToString())]);
@@ -85,11 +85,11 @@ internal static partial class FieldCatalog
             }
             case 1:
             {
-                Start("Голос вместо гимна", "В эфирном сценарии КОНТУРа замените корпоративный канал на запись хора. Проверьте номер канала и паузу перед музыкой.",
-                    "Ctrl+F · Ctrl+/ · Ctrl+S", $"Студия «{name}» · запись хора на канале {ticket} после паузы в {c} с");
+                Start("Хор нелегалов", "Запись из закрытого цеха попала к вам. Переключите студию на запрещённый хор.",
+                    "Ctrl+F · Ctrl+/ · Ctrl+S", $"«{name}» · после {c} с тишины на канале {ticket} запел закрытый цех");
                 var settings = File("station.py", "from preview import describe", "",
                     $"studio = '{name}'", "volume = 0.75", "", "# Канал КОНТУРа",
-                    "channel = 'corporate'", "delay = 12", "", "# Канал с записью хора",
+                    "channel = 'corporate'", "delay = 12", "", "# Хор закрытого цеха",
                     $"# channel = 'choir-{ticket}'", $"# delay = {c}", "", "describe(studio, channel, delay)");
                 File("preview.py", "def describe(studio, channel, delay):", "    label = f'{studio} · {channel}'",
                     "    print(label)", "    print('Пауза', delay)");
@@ -101,8 +101,8 @@ internal static partial class FieldCatalog
             }
             case 2:
             {
-                Start("Сколько длится подмена", "Вместо рекламной петли будут повторяться короткие рисунки. Найдите длительность фрагмента и проверьте общее время.",
-                    "F12 · Ctrl+Tab · Alt+←", $"Показ №{ticket} · {b} фрагментов по {a} с займут {a*b} с");
+                Start("Эксплойт «Петля»", "КОНТУР крутит рекламу по кругу. Подсчитайте длину петли для пиратской вставки.",
+                    "F12 · Ctrl+Tab · Alt+←", $"«Петля» №{ticket} · {b} фрагментов по {a} с, в эфире {a*b} с свободы");
                 var durations = File("duration.py", "def trailer(n):", "    return n * 70", "",
                     $"def duration_{ticket}(n):", $"    seconds = {a}", "    return n * seconds", "",
                     "def credits(n):", "    return n * 20");
@@ -112,13 +112,13 @@ internal static partial class FieldCatalog
                 Take(durations, $"seconds = {a}", label:"Длительность фрагмента");
                 Return(app);
                 Take(app, $"clips = {b}", label:"Число фрагментов");
-                Run("расчёт длительности", "total = clips * seconds\nprint(clips, '×', seconds, '=', total, 'с')");
+                Run("длительность петли", "total = clips * seconds\nprint(clips, '×', seconds, '=', total, 'с')");
                 break;
             }
             case 3:
             {
-                Start("Премьера без дубля", "Подготовьте фильм на замену ролику КОНТУРа. Уберите две служебные надписи и второй вызов показа.",
-                    "Ctrl+G · Ctrl+Shift+K · Ctrl+S", $"Фильм №{ticket} готов к одному показу без служебных надписей");
+                Start("Фильм на один раз", "Запрещённая короткометражка должна пройти один раз. Снимите пробные надписи и уберите дубль.",
+                    "Ctrl+G · Ctrl+Shift+K · Ctrl+S", $"Фильм №{ticket} вышел один раз. К утру его помнил весь город.");
                 var app = File("show.py", "from screen import play", "", $"clip = 'independent_{ticket}'",
                     $"frames = {a*24}", "", "print('Число кадров', frames)", "print('Пробный показ', clip)",
                     "", "play(clip)", "play(clip)  # дубль");
@@ -131,8 +131,8 @@ internal static partial class FieldCatalog
             }
             case 4:
             {
-                Start("Огни под стеклом", "Перехватите подсветку двух витрин КОНТУРа. Найдите пик яркости по трём замерам на каждой.",
-                    "Ctrl+L · Shift+↓ · Ctrl+V", $"{district} · проверено 6 значений яркости, максимум {a+3}%");
+                Start("Морзянка за стеклом", "Витрины передают сигнал подполья. Сравните вспышки в фойе и во дворе.",
+                    "Ctrl+L · Shift+↓ · Ctrl+V", $"{district} отвечает · 6 замеров, самая яркая вспышка {a+3}%");
                 foreach (string display in new[]{"lobby", "court"})
                 {
                     string start = $"{display}_am = " + (display == "lobby" ? b : a);
@@ -150,8 +150,8 @@ internal static partial class FieldCatalog
             }
             case 5:
             {
-                Start("Тёплый цвет в ангаре", "Замените холодный фон КОНТУРа на цвет мастерской. Перейдите к функции выбора цвета и включите её второй вариант.",
-                    "F12 · Ctrl+/ · Ctrl+S", $"Экран №{ticket} переключён на оттенок {b}");
+                Start("Цвет под запретом", "В городе разрешён только серый. Найдите в палитре второй оттенок и верните его на экран.",
+                    "F12 · Ctrl+/ · Ctrl+S", $"На экране №{ticket} вспыхнул запрещённый оттенок {b}");
                 var main = File("main.py", "from palette import choose", "", $"screen = {ticket}", "",
                     "tone = choose(screen)", "print(tone)");
                 var palette = File("palette.py", "def ready():", "    return True", "", "def choose(screen):",
@@ -166,8 +166,8 @@ internal static partial class FieldCatalog
             }
             case 6:
             {
-                Start("Буквы на весь квартал", "Проверьте, как будет выглядеть новая надпись на фасаде КОНТУРа. Возьмите квартал и блок настроек нужной панели.",
-                    "Ctrl+P · Ctrl+F · Shift+↓", $"{district} · панель {ticket}, строка до {b} символов, шаг между буквами {c} пикселей");
+                Start("Стена заговорила", "На стене башни появится манифест подполья. Узнайте, сколько букв поместится в строке.",
+                    "Ctrl+P · Ctrl+F · Shift+↓", $"{district} · панель {ticket} приняла манифест. До {b} букв в строке, интервал {c} пикс.");
                 var panels = File("lettering.py", $"# Панели квартала «{district}»", "");
                 int start = ticket - rng.Next(2,7);
                 foreach (int i in Enumerable.Range(start, 9))
@@ -186,8 +186,8 @@ internal static partial class FieldCatalog
             }
             case 7:
             {
-                Start("Имя под титрами", "Уберите подпись КОНТУРа с финального кадра. Добавьте название мастерской и проверьте титры.",
-                    "Ctrl+Shift+K · Ctrl+/ · Ctrl+Enter", $"В титрах показа №{ticket} видна мастерская «{name}» · {district}");
+                Start("Украденные титры", "КОНТУР присвоил фильм анонимного коллектива. Верните авторам их имя.",
+                    "Ctrl+Shift+K · Ctrl+/ · Ctrl+Enter", $"Показ №{ticket} · «{name}» из квартала «{district}» снова в титрах");
                 var captions = File("titles.py", $"part = {ticket}", "title = 'КОНТУР'", "",
                     $"# title = '{name}'", $"district = '{district}'", "", "print(part, title, district)");
                 var run = File("render.py", "from titles import part, district, title", "",
@@ -201,13 +201,13 @@ internal static partial class FieldCatalog
             }
             default:
             {
-                Start("Строки, которые не пустили", "Вывеска КОНТУРа настроена на пустой текст. Добавьте место для нового обращения и проверьте, влезают ли все строки.",
-                    "F12 · Ctrl+/ · Ctrl+L · Ctrl+S", $"Вывеска №{ticket} показывает обращение из {b} строк целиком");
+                Start("Право на последнее слово", "КОНТУР обнулил длину прощального письма. Дайте городу прочитать его целиком.",
+                    "F12 · Ctrl+/ · Ctrl+L · Ctrl+S", $"Табло №{ticket} · все {b} строк письма прочитаны вслух");
                 var main = File("sign.py", "from limits import can_show", "", $"screen = {ticket}", $"lines = {b}",
                     "", "ready = can_show(lines)", "print(screen, ready)");
                 var rule = File("limits.py", "def can_show(lines):", "    limit = 0", $"    # limit = {b+1}",
                     "    return lines <= limit", "", "def status():", "    return 'ready'");
-                var counts = File("lines.py", ["# Число строк в обращениях", .. Series(16, "count_", " = ",
+                var counts = File("lines.py", ["# Сколько строк осталось в письме", .. Series(16, "count_", " = ",
                     i => (i == ticket ? b : rng.Next(7,18)).ToString())]);
                 Look(main, "ready = can_show(lines)", "can_show");
                 Edit(rule, Comment, "limit = 0");

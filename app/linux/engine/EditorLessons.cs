@@ -4,7 +4,8 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-internal sealed record EditorLesson(string Id, string Title, string Description, string Shortcuts, int Steps = EditorProject.Total)
+internal sealed record EditorLesson(string Id, string Title, string Description, string Shortcuts,
+                                     int Steps = EditorProject.Total, string Headline = "", string Outcome = "")
 {
     internal const string Assembly = "selection-tabs";
     internal const string Cells = "run-cells";
@@ -15,12 +16,18 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     private static readonly EditorLesson[] All =
     [
-        new(Assembly, "Сборка ночного эфира", "Соберите из фрагментов заставки и табло на замену рекламе КОНТУРа.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V"),
-        new(Cells, "Графики витрин", "Запустите ячейки с данными и проверьте, как меняется ночной показ.", "Alt+1…4 · Ctrl+Enter"),
-        new(Definitions, "Источники афиши", "Найдите два значения для новой подписи и вернитесь к вызову функции.", "F12 · Ctrl+Alt+−"),
-        new(Comments, "Подмена объявления", "Закомментируйте старый текст КОНТУРа и включите новый.", "Ctrl+L · Ctrl+/"),
-        new(Diagnostics, "Запятые на табло", "Перейдите к ошибкам и восстановите две запятые в списке для показа.", "F8 · запятая"),
-        new(Search, "Два файла в монтажной", "Найдите файлы по части имени и соберите карточку для нового показа.", "Ctrl+P · Enter")
+        new(Assembly, "Эксплойт «Эхо»", "КОНТУР стёр голос Ники. Соберите пять частей «Эха» и выпустите запрещённую запись.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V",
+            Headline: "Город услышал Нику", Outcome: "«Эхо» сработало. На всех экранах Ника успела спеть первую строчку. Остальное допели на улицах."),
+        new(Cells, "Частота мёртвого города", "КОНТУР объявил полную тишину. Запустите ячейки и поймайте ответ подпольных станций.", "Alt+1…4 · Ctrl+Enter",
+            Headline: "Есть ответ", Outcome: "На пяти частотах проступил один ритм. Кто-то на другом конце города стучит его в такт с вами."),
+        new(Definitions, "Этаж, которого нет", "КОНТУР вычеркнул студию с карты. Перейдите к определениям функций и соберите маршрут.", "F12 · Ctrl+Alt+−",
+            Headline: "Дверь открылась", Outcome: "Кодовая фраза «{0}» подошла. За дверью — студия, которую КОНТУР стёр с карты. Вы в эфире."),
+        new(Comments, "Министерство тишины", "Ведущий читает текст КОНТУРа. Отключите цензуру в сценарии и верните вырезанные реплики.", "Ctrl+L · Ctrl+/",
+            Headline: "Эфир без купюр", Outcome: "Суфлёр показал запрещённые строки. Ведущий прочитал их все и впервые посмотрел прямо в камеру."),
+        new(Diagnostics, "Чёрный ящик", "КОНТУР пометил записи как брак. Исправьте ошибки в описи, пока плёнки не отправили в печь.", "F8 · запятая",
+            Headline: "Архив уцелел", Outcome: "На пяти катушках читаются названия. Под последней этикеткой чья-то надпись от руки — «Сделайте копии»."),
+        new(Search, "Самиздат 00:01", "Запрещённый выпуск разрезали на части. Найдите пары файлов до запуска ночной печати.", "Ctrl+P · Enter",
+            Headline: "Тираж ушёл в город", Outcome: "В 00:01 автоматы КОНТУРа выдали первый номер подпольной газеты. На обложке — ваша метка.")
     ];
 
     internal static EditorLesson Find(string id) => string.IsNullOrEmpty(id) ? All[0] :

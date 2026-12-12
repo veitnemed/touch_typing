@@ -193,8 +193,15 @@ internal static partial class LiveUiSmoke
         Check(scrollPattern != null && (!scrollPattern.Current.VerticallyScrollable || scrollPattern.Current.VerticalScrollPercent <= 0.1), "results remain scrolled to the top after focusing repeat");
         Check(Name("SelectionResult").Contains("Ошибки  2") && Name("SelectionResult").Contains("Среднее на вставку"), "result retains errors and average time");
         Check(Name("SelectionResult").Contains("Проектов  5") && Name("SelectionResult").Contains("Лучшая серия"), "result reports projects and best streak");
+        Check(Name("SelectionResult").Contains("90,9%"), "accuracy keeps one decimal in the active locale");
+        Check(Visible("SelectionResultHeadline") && Name("SelectionResultHeadline").Contains("Нику") &&
+              Visible("SelectionResultOutcome") && Name("SelectionResultOutcome").Contains("Эхо"), "the radio story has a visible ending");
         for (int project = 0; project < 5; project++)
-            Check(Exists("SelectionProject-" + project) && Name("SelectionProject-" + project).StartsWith("✓", StringComparison.Ordinal), "project output appears in results");
+        {
+            string marker = project == 0 ? "•" : "✓";
+            Check(Exists("SelectionProject-" + project) && Name("SelectionProject-" + project).StartsWith(marker, StringComparison.Ordinal),
+                  "project status distinguishes mistakes from clean completions");
+        }
         var statistics = (ExpandCollapsePattern)Find("SelectionResultDetails").GetCurrentPattern(ExpandCollapsePattern.Pattern);
         Check(statistics.Current.ExpandCollapseState == ExpandCollapseState.Collapsed, "statistics are initially tucked away");
         statistics.Expand();
@@ -217,6 +224,26 @@ internal static partial class LiveUiSmoke
         Check(Exists("SelectionRecord") && Name("SelectionRecord").Contains(" с"), "saved record includes elapsed seconds");
         statistics.Collapse();
         Until(delegate { return statistics.Current.ExpandCollapseState == ExpandCollapseState.Collapsed; }, "statistics collapse again");
+    }
+
+    private static void CheckSelectionCodeDetails(bool capture, bool notebook = false)
+    {
+        var details = (ExpandCollapsePattern)Find("SelectionArtifactDetails").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        Check(details.Current.ExpandCollapseState == ExpandCollapseState.Collapsed, "source starts collapsed");
+        details.Expand();
+        Until(delegate { return SelectionMatches("SelectionArtifactCode", node => node.Current.Name.Length > 0); },
+              "source is available in project details");
+        if (notebook)
+            Until(delegate { return SelectionMatches("SelectionArtifactChart", node =>
+                node.Current.ControlType == ControlType.Image && node.Current.Name.Contains("10 точек")); },
+                "expanded notebook shows all ten samples");
+        else
+            Until(delegate { return SelectionMatches("SelectionProjectArtwork", node =>
+                node.Current.ControlType == ControlType.Image && node.Current.HelpText.Contains("step=4")); },
+                "expanded result retains its completed artwork");
+        if (capture) CaptureReferenceFrame("selection-result-code");
+        details.Collapse();
+        Until(delegate { return details.Current.ExpandCollapseState == ExpandCollapseState.Collapsed; }, "source collapses again");
     }
 
     // WPF's Border has no UI Automation peer. Query the actual overlay
@@ -558,21 +585,26 @@ internal static partial class LiveUiSmoke
             CheckEditorOrigin("hint visible");
             Chord("LCtrl+Tab");
             CompleteSelectionTasks();
-            Check(Visible("SelectionArtifactTitle") && Visible("SelectionArtifactCode") && Name("SelectionArtifactCode").Length > 0, "last project artifact is immediately visible");
+            Check(Visible("SelectionArtifactTitle") && Visible("SelectionArtifactOutput"), "last project output is immediately visible");
             string finalTitle = Name("SelectionArtifactTitle");
-            Check(Visible("SelectionProjectArtwork") && Find("SelectionProjectArtwork").Current.HelpText.Contains("step=4"),
-                  "completed project artwork appears in the report");
-            string finalPicture = Name("SelectionProjectArtwork");
-            Find("SelectionProject-0").SetFocus(); Key("Enter");
-            Until(delegate { return Name("SelectionArtifactTitle") != finalTitle && Name("SelectionArtifactCode").Length > 0; }, "Enter selects the first project without repeating the lesson");
-            Check(Name("SelectionProjectArtwork") != finalPicture, "the selected project also changes the illustration");
-            for (int project = 1; project < 5; project++)
-            {
-                Find("SelectionProject-" + project).SetFocus(); Key("Enter");
-                Check(Find("SelectionProject-" + project).Current.ItemStatus.Contains("Выбран"), "keyboard selects project " + project);
-                Check(Name("SelectionArtifactCode").Length > 0, "selected project has a visible artifact");
-            }
+            Check(Visible("SelectionArtifactCaption") && Find("SelectionArtifactCaption").Current.HelpText.Contains("step=4"),
+                  "completed project caption appears in the report");
+            string finalCaption = Name("SelectionArtifactCaption");
             CaptureReferenceFrame("selection-result");
+            for (int project = 0; project < 5; project++)
+            {
+                string projectId = "SelectionProject-" + project;
+                Find(projectId).SetFocus(); Key("Enter");
+                Until(delegate { return SelectionMatches(projectId, item => item.Current.ItemStatus.Contains("Выбран")); },
+                      "keyboard selects project " + project);
+                string projectTitle = Name("SelectionArtifactTitle");
+                Check(projectTitle.Length > 0 && Name(projectId).Contains(projectTitle), "full project name matches selection");
+                if (project == 0)
+                    Check(projectTitle != finalTitle && Name("SelectionArtifactCaption") != finalCaption,
+                          "the first project has its own caption and title");
+                Check(Name("SelectionArtifactOutput").Length > 0, "project outcome remains available without the code");
+                CheckSelectionCodeDetails(project == 0);
+            }
             Find("SelectionRepeat").SetFocus(); Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionProgress").Contains("0 / 20"); }, "keyboard repeats training");
             Key("Esc"); Until(delegate { return Visible("SelectionLeave"); }, "pause before new lessons");
@@ -668,7 +700,9 @@ internal static partial class LiveUiSmoke
             }
             Check(Exists("SelectionResult") && Exists("SelectionProject-4"), "five notebook projects complete");
             Check(Exists("SelectionNextLesson"), "completion offers the next lesson");
+            Check(Name("SelectionResultHeadline").Length > 0 && Name("SelectionResultOutcome").Length > 0, "notebook story ending");
             CaptureReferenceFrame("selection-cell-result");
+            CheckSelectionCodeDetails(false, true);
             Find("SelectionNextLesson").SetFocus(); Key("Enter");
             Until(delegate { return Visible("SelectionEditor") && Name("SelectionTask").Contains("определени") && SelectionSolved(Name("SelectionProgress")) == 0; }, "keyboard opens next lesson");
             Key("F12"); Until(delegate { return SelectionSolved(Name("SelectionProgress")) == 1 && Name("SelectionTask").Contains("Вернитесь"); }, "F12 follows the definition");

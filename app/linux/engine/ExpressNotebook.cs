@@ -39,7 +39,7 @@ internal sealed class ExpressNotebook(ExpressFreight data)
 
     private string Code(int i)
     {
-        if (i == 0) return "# Ночной экспресс · архив подпольного радио\nfrom railway import Dispatch\ndesk = Dispatch()\ndesk.next_order()";
+        if (i == 0) return "# Ночной экспресс · последняя копия альбома Ники\nfrom railway import Dispatch\ndesk = Dispatch()\ndesk.next_order()";
         string text = values[i] ?? "";
         string quote = text.Contains('\n') ? "\"\"\"" : "\"";
         string name = i == 1 ? "order" : i == 2 ? "cargo" : "train";
@@ -82,7 +82,7 @@ internal sealed class ExpressNotebook(ExpressFreight data)
                 if (train.Seats < data.Quantity)
                     return Error($"Поезд №{train.Number}  ·  Свободно {train.Seats} {Seats(train.Seats)}, нужно {data.Quantity}\nВыберите другой поезд в trains.csv");
                 invoice = new { data.Order, train = train.Number, data.City, train.Time, data.Quantity };
-                outputs[i] = $"✓ Накладная №{data.Order}\n№{train.Number}  ·  {data.City}  ·  {train.Time}  ·  {data.Quantity} {QuantityLabel}\nАльбом уехал в обход КОНТУРа";
+                outputs[i] = $"✓ Накладная №{data.Order}\n№{train.Number}  ·  {data.City}  ·  {train.Time}  ·  {data.Quantity} {QuantityLabel}\nАльбом Ники в пути. Следующая остановка — подпольное радио.";
                 break;
         }
         Solved++;
