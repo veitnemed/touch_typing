@@ -4,6 +4,12 @@ namespace TouchTypingStudio;
 
 internal sealed partial class SelectionTraining
 {
+    internal void MatchDiagnosticPreview(SelectionTraining live)
+    {
+        if (live.Project is DiagnosticProject original && deck[live.index] is DiagnosticProject preview)
+            preview.MatchPreviewStart(original);
+    }
+
     internal override void Demonstrate(LivePreview demo, int progress)
     {
         // Recreate completed steps on the duplicate deck. Do not copy the
@@ -23,7 +29,7 @@ internal sealed partial class SelectionTraining
             DefinitionProject when Project.Active == 1 => "Здесь функция формирует результат. Вернитесь к месту вызова.",
             DefinitionProject => "Найдите в исходном модуле значение, которое получает этот вызов.",
             CommentProject => "Знак # в начале строки отключает её, сохраняя текст в файле.",
-            DiagnosticProject => "Редактор отмечает место, где между соседними значениями не хватает запятой.",
+            DiagnosticProject => "F8 переходит к следующей проблеме, Shift+F8 — к предыдущей. Сверьте подсвеченное место.",
             FileSearchProject search => $"Посмотрите на имя нужного файла — {search.Target}.",
             _ => Project.Task
         };
@@ -70,9 +76,9 @@ internal sealed partial class SelectionTraining
                     : "Уберите знак # с рабочих строк, чтобы они снова выполнялись.");
                 break;
             case DiagnosticProject:
-                if (start) demo.Tap("F8", "Перейдите к пропущенному знаку в подсвеченной строке.");
-                else demo.Text(",", first ? "Вставьте запятую. Следующее нажатие F8 найдёт второй пропуск."
-                    : "Вставьте вторую запятую, чтобы закончить правку.");
+                if (start) demo.Tap("F8", "Откройте следующую проблему от текущего положения курсора.");
+                else demo.Text(",", first ? "Вставьте запятую. F8 найдёт оставшийся пропуск."
+                    : "Вставьте запятую и проверьте готовый файл.");
                 break;
             case FileSearchProject search:
                 if (start) demo.Tap("Ctrl+P", "Откройте быстрый поиск по именам файлов.");

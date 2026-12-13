@@ -96,7 +96,7 @@ class SkillEvidence(EditorCase):
         self.assertEqual(saved, self.engine.call("selection-result")["practice"])
         self.assertEqual((0, 1, 0), tuple(saved[k] for k in ("solved", "errors", "accuracy")))
         self.assertEqual("field-code-07", saved["suggestion"]["id"])
-        self.assertEqual("Пропущенные запятые", saved["suggestion"]["title"])
+        self.assertEqual("Переход между ошибками", saved["suggestion"]["title"])
         self.assertEqual(("0", "1", "0"), tuple(self.rows()["ubuntu/issue"].get(k)
                                                   for k in ("Solved", "Errors", "Independent")))
         self.extend(start)

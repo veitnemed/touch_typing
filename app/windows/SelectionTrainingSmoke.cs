@@ -948,8 +948,10 @@ internal static partial class LiveUiSmoke
         var view = appAssembly.GetType("TouchTypingStudio.LabSceneView", true);
         var caret = view.GetMethod("FieldMailCaret", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         Check(caret != null, "mail caret geometry is available");
-        var presentation = System.Reflection.Assembly.Load("PresentationCore");
-        var formattedType = presentation.GetType("System.Windows.Media.FormattedText", true);
+        // Resolve the referenced strong name through the application's method
+        // signature. A partial assembly name does not bind the framework GAC.
+        Type formattedType = caret.GetParameters()[0].ParameterType;
+        var presentation = formattedType.Assembly;
         var constructor = formattedType.GetConstructors().First(c => c.GetParameters().Length == 7 && c.GetParameters()[0].ParameterType == typeof(string) && c.GetParameters()[6].ParameterType == typeof(double));
         var parameters = constructor.GetParameters();
         object flow = Enum.Parse(parameters[2].ParameterType, "LeftToRight");
@@ -1114,6 +1116,52 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith(completed + " /", StringComparison.Ordinal)) &&
             SelectionMatches("FieldScene", node => !node.Current.HelpText.Contains(selected)); }, "undo removes the group and restores task state");
         CaptureReferenceFrame("files-" + profile + "-undo-" + percent);
+    }
+
+    private static void CheckEditorProblemMarkers()
+    {
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home before diagnostics scale");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "diagnostics scale setting");
+        Find("StudioInterfaceScale").SetFocus(); Key("End"); ResizeOwnedEditorClient(960, 600, true);
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home at diagnostics scale");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live at diagnostics scale");
+        Invoke("HomeClass-code"); const string card = "SelectionStart-field-code-07";
+        Until(delegate { return SelectionExists(card); }, "diagnostics catalog"); Invoke("LiveSingle"); RevealSelectionLesson(card); Invoke(card);
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";diagnostics=0;diagnostics-visible=0;problems=4")); }, "four problems exist outside the initial document");
+        CheckRequestedDemo();
+        // One edition asks for the second issue in the file first.
+        Key("F8");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";diagnostics=2;diagnostics-visible=2;problems=4")); }, "first diagnostic is visible");
+        if (!Name("SelectionProgress").StartsWith("1 /", StringComparison.Ordinal)) Key("F8");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";diagnostics=2;diagnostics-visible=2;problems=4")) &&
+            SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)); }, "F8 reveals two marks in the active file");
+        string prompt = Name("SelectionTask");
+        string repair = prompt.Contains("запятую") ? "," : prompt.Contains("двоеточие") ? "LShift+;" : "LShift+0";
+        Check(repair != "LShift+0" || prompt.Contains("скобку"), "task names the missing mark");
+        string before = Find("FieldScene").Current.HelpText;
+        CaptureReferenceFrame("code-problems-first-125");
+        Key("F8"); Key("F8");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";diagnostics=2;diagnostics-visible=2;problems=4")) && Find("FieldScene").Current.HelpText != before; }, "next file retains its own two marks");
+        Chord("LShift+F8"); Chord("LShift+F8");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText == before && node.Current.ItemStatus.Contains(";diagnostics=2;diagnostics-visible=2;problems=4")); }, "reverse navigation restores the original caret and marks");
+        Key(repair == "," ? "." : ",");
+        Until(delegate { return Name("SelectionProgress").EndsWith("Ошибки: 1", StringComparison.Ordinal) &&
+            SelectionMatches("FieldScene", node => node.Current.HelpText == before && node.Current.ItemStatus.Contains(";diagnostics=2;diagnostics-visible=2;problems=4")); }, "wrong sign preserves both problems");
+        CaptureReferenceFrame("code-problems-wrong-sign-125");
+        Chord(repair);
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";diagnostics=1;diagnostics-visible=1;problems=3")); }, "correct insertion removes one local and one global problem");
+        CaptureReferenceFrame("code-problems-corrected-125");
+        Chord("LCtrl+Z");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";diagnostics=2;diagnostics-visible=2;problems=4")); }, "undo restores the marker and count");
+        Chord(repair);
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";diagnostics=1;diagnostics-visible=1;problems=3")); }, "repair removes them again");
+        CloseFieldMission(card); Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "diagnostics returns to Live");
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home after diagnostics");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "restore scale after diagnostics");
+        Find("StudioInterfaceScale").SetFocus(); Key("Home");
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "restored home after diagnostics");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "restored Live after diagnostics");
+        TypingProofClient.Fit(app, trainer);
     }
 
     private static void CheckFileViewLayouts()
@@ -1864,7 +1912,7 @@ internal static partial class LiveUiSmoke
             CheckTerminalHelpRegression("windows"); CheckTerminalHelpRegression("ubuntu");
             TypingProofClient.Fit(app, trainer);
             Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
-            CheckOtherFieldModes(); CheckWorkdayMailLayouts(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();
+            CheckOtherFieldModes(); CheckWorkdayMailLayouts(); CheckEditorProblemMarkers(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();
             Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "VS Code catalog");
             Invoke("LiveSingle");
             CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckPracticeRoundSaveFailure(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();

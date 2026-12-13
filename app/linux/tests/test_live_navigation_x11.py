@@ -1,0 +1,199 @@
+"""Verify native GTK editor shortcuts in the verified, isolated application."""
+
+import ast
+import os
+import re
+import subprocess
+
+from test_field_live_x11 import FieldWindow
+from test_preview2_native import QA
+from test_selection_live_x11 import EditorWindow
+
+
+def current_window(state):
+    return next(window for window in state["scene"]["windows"] if window["active"])
+
+
+def current_document(state):
+    win = current_window(state)
+    return win["tabs"][win["activeTab"]]
+
+
+class NavigationAuditWindow(FieldWindow):
+    seed = 13
+
+    def call(self, operation, **payload):
+        if operation == "selection-start":
+            payload["seed"] = self.seed
+        return EditorWindow.call(self, operation, **payload)
+
+    def open(self, lesson):
+        yield from self.tab_to_card(self.selection_training_cards[lesson])
+        yield from self.until(
+            lambda: self.mode == "selection-live" and self.selection.state["lessonId"] == lesson
+        )
+
+    def catalog(self, finished=False):
+        if finished:
+            yield from self.chord("Enter")
+            yield from self.until(lambda: self.selection.state["solved"] == 0)
+        yield from self.sequence("Esc", "Left")
+        yield from QA.chord(self, "Enter")
+        yield from self.until(lambda: self.mode == "selection-catalog")
+
+    def overlay(self, view, name, scale, *, exact=False):
+        before = view.state
+        yield from QA.chord(self, "F7")
+        yield from self.until(lambda: view.demo_active and view.demo_panel.get_mapped())
+        assert (
+            view.state["session"] != view.demo_state["session"] and view.state["solved"] == before["solved"]
+        )
+        if exact:
+            assert view.demo_state["files"] == before["files"], (view.demo_state["files"], before["files"])
+        self.inside(view.demo_panel)
+        yield from self.proof(name, scale)
+        yield from QA.chord(self, "F7")
+        yield from self.until(lambda: not view.demo_active)
+        assert all(view.state[key] == before[key] for key in ("session", "solved", "errors", "task"))
+
+    def field_diagnostics(self, scale):
+        yield from self.open("field-code-07")
+        view = self.selection
+        yield from self.overlay(view, "field-07-f7", scale)
+        initial = current_window(view.state)
+        initial_count = view.state['scene'].get('diagnosticProblemCount')
+        assert initial_count == 4, initial_count
+        assert initial["url"].endswith("brief.md")
+        yield from self.chord("F8")
+        first = current_window(view.state)
+        assert (view.state["solved"], view.state["errors"]) == (1, 0) and first["url"] != initial["url"]
+        yield from self.proof("field-07-goto-from-brief", scale)
+        yield from self.sequence("F8", "F8")
+        other = current_window(view.state)
+        assert other["url"] != first["url"] and (view.state["solved"], view.state["errors"]) == (1, 0)
+        yield from self.proof("field-07-next-file", scale)
+        yield from self.sequence("LShift+F8", "LShift+F8")
+        before = current_window(view.state)
+        assert before["url"] == first["url"] and before["bodyCursor"] == first["bodyCursor"]
+        assert "двоеточие" in view.state["task"]
+        yield from self.chord(",")
+        assert view.state["failed"] and current_window(view.state)["body"] == before["body"]
+        yield from self.proof("field-07-wrong-sign", scale)
+        assert view.state['scene']['diagnosticProblemCount'] == initial_count
+        diagnostics = (current_window(view.state).get('fieldPage') or {}).get('diagnostics') or []
+        assert before['bodyCursor'] in diagnostics, (before['bodyCursor'], diagnostics)
+        marks = view.canvas.desktop._code_diagnostics_visible
+        assert any(mark[0] == before['bodyCursor'] for mark in marks), (diagnostics, marks)
+        for _, _, _, line_y, line_height in marks:
+            assert line_height >= 20 and line_y >= 0
+        print('DIAGNOSTICS BEFORE', initial_count, diagnostics, marks, flush=True)
+        yield from self.chord("LShift+;")
+        after = current_window(view.state)
+        pos = before["bodyCursor"]
+        assert (
+            after["body"] == before["body"][:pos] + ":" + before["body"][pos:] and view.state["solved"] == 2
+        )
+        assert view.state['scene']['diagnosticProblemCount'] == initial_count - 1
+        yield from self.proof("field-07-corrected-diagnostic", scale)
+        print('DIAGNOSTICS AFTER', view.state['scene']['diagnosticProblemCount'], flush=True)
+        yield from self.chord("LCtrl+Z")
+        assert view.state['scene']['diagnosticProblemCount'] == initial_count
+        yield from self.proof("field-07-undo-diagnostic", scale)
+        assert any(mark[0] == before['bodyCursor'] for mark in view.canvas.desktop._code_diagnostics_visible)
+        print('DIAGNOSTICS UNDO', view.state['scene']['diagnosticProblemCount'], flush=True)
+        yield from self.chord("LShift+;")
+        assert view.state['scene']['diagnosticProblemCount'] == initial_count - 1
+        assert current_window(view.state)["body"] == after["body"] and view.state["solved"] == 2
+        yield from self.walkthrough(view, "field-code-07", scale)
+        assert view.state["saved"] and view.state["errors"] == 1
+        for doc in current_window(view.state)["tabs"]:
+            if doc["title"].endswith(".py"):
+                assert doc["savedBody"] == doc["body"]
+                ast.parse(doc["body"])
+        yield from self.proof("field-07-saved", scale)
+        yield from self.catalog(finished=True)
+
+    def search(self, scale):
+        yield from self.open("field-code-09")
+        view = self.selection
+        source = view.state["cue"]["focus"]
+        yield from self.chord("LCtrl+P")
+        pool = current_window(view.state)["entries"]
+        assert len(pool) >= 7 and not view.state["input"]
+        yield from self.proof("field-09-list-with-decoys", scale)
+        yield from self.text_line(view, source)
+        assert view.state["heading"] == source and view.state["solved"] == 0
+        yield from self.walkthrough(view, "field-code-09", scale)
+        assert view.state["finished"] and view.state["saved"] and view.state["errors"] == 0
+        assert len(current_document(view.state)["savedBody"].splitlines()) == 4
+        yield from self.proof("field-09-saved", scale)
+        yield from self.catalog(finished=True)
+
+    def line(self, scale):
+        yield from self.open("field-code-10")
+        view = self.selection
+        title, action, number = re.search(r"В (\S+) (\S+) строку (\d+)", view.state["task"]).groups()
+        yield from self.chord("LCtrl+P")
+        yield from self.text_line(view, title)
+        yield from self.chord("LCtrl+G")
+        yield from self.text_line(view, number)
+        before = current_window(view.state)["body"].splitlines()
+        yield from self.proof("field-10-confirmed-line", scale)
+        yield from self.chord("LCtrl+/")
+        after = current_window(view.state)["body"].splitlines()
+        expected = before.copy()
+        index = int(number) - 1
+        expected[index] = (
+            before[index].removeprefix("# ") if action.startswith("рас") else "# " + before[index]
+        )
+        assert view.state["solved"] == 1 and after == expected
+        yield from self.walkthrough(view, "field-code-10", scale)
+        assert view.state["finished"] and view.state["saved"] and view.state["errors"] == 0
+        yield from self.proof("field-10-saved", scale)
+        yield from self.catalog(finished=True)
+
+    def extra(self, scale):
+        self.seed = 0
+        yield from self.open("diagnostics")
+        view = self.selection
+        yield from self.until(lambda: view.editor.get_mapped() and view.editor.has_focus())
+        yield from QA.chord(self, "LShift+F8")
+        yield from self.until(lambda: view.state["solved"] == 1)
+        yield from QA.chord(self, ",")
+        yield from self.until(lambda: view.state["solved"] == 2)
+        yield from self.overlay(view, "workshop-diagnostics-f7-after-backwards", scale, exact=True)
+        for index in range(2, 20):
+            yield from QA.chord(self, ("F8", ",")[index % 2])
+            yield from self.until(lambda: view.state["solved"] == index + 1)
+        assert view.state["finished"] and view.state["errors"] == 0
+        assert all(ast.parse(item["code"]) for item in view.state["report"]["projects"])
+        yield from self.proof("workshop-diagnostics-finished", scale)
+
+    def exercise(self):
+        self.focus_window()
+        desktop = os.environ.get("NAV_GTK_PROFILE", "ubuntu")
+        scale = int(os.environ.get("NAV_GTK_SCALE", "125"))
+        self.ui_scale.set_percent(scale)
+        yield from self.os_layout("EN")
+        yield from QA.chord(self, "LAlt+1")
+        yield from self.until(lambda: self.mode == "home")
+        yield from self.activate(self.live_os_choices[desktop])
+        yield from self.until(lambda: self.lab_desktop_profile() == desktop)
+        yield from self.tab_to_card(self.home_cards["code"])
+        yield from self.until(lambda: self.mode == "selection-catalog")
+        yield from self.choose_one_assignment()
+        yield from self.field_diagnostics(scale)
+        yield from self.search(scale)
+        yield from self.line(scale)
+        yield from self.extra(scale)
+        print(
+            f"PASS {desktop} {scale}%: keyboard search, confirmed line, diagnostic queue, wrong sign recovery, saved files and exact F7",
+            flush=True,
+        )
+
+
+if __name__ == "__main__":
+    subprocess.run(["setxkbmap", "-layout", "us,ru", "-option", ""], check=True)
+    app = NavigationAuditWindow()
+    status = app.run([])
+    raise SystemExit(1 if app.smoke_failure else status)

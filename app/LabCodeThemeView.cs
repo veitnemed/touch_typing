@@ -339,6 +339,9 @@ namespace TouchTypingStudio
             double gutter = Math.Max(49, 21 + lines.Length.ToString(CultureInfo.InvariantCulture).Length * 8);
             int offset = 0;
             var syntax = document.Items("syntax").ToArray();
+            var diagnostics = document.D("fieldPage").Items("diagnostics").Select(item => item.Integer(-1))
+                .Where(position => position >= 0 && position <= code.Length).Distinct().ToArray();
+            int visibleDiagnostics = 0;
             for (int i = 0; i < Math.Min(lines.Length, first + visible); i++)
             {
                 if (i >= first)
@@ -351,10 +354,18 @@ namespace TouchTypingStudio
                     bool hasLineBreak = i + 1 < lines.Length;
                     string line = hasLineBreak && lines[i].EndsWith("\r", StringComparison.Ordinal)
                         ? lines[i].Substring(0, lines[i].Length - 1) : lines[i];
-                    DrawStyledCodeLine(line, document, syntax, x + gutter, row, width - gutter - 10,
-                        offset, caret, anchor, focused, hasLineBreak);
+                    visibleDiagnostics += DrawStyledCodeLine(line, document, syntax, x + gutter, row, width - gutter - 10,
+                        offset, caret, anchor, focused, hasLineBreak, diagnostics: diagnostics);
                 }
                 offset += lines[i].Length + 1;
+            }
+            if (document.B("active") && document.D("fieldPage").D("diagnostics").Exists)
+            {
+                string current = System.Windows.Automation.AutomationProperties.GetItemStatus(this) ?? "";
+                int marker = current.IndexOf(";diagnostics=", StringComparison.Ordinal);
+                if (marker >= 0) current = current.Substring(0, marker);
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, current + ";diagnostics=" + diagnostics.Length +
+                    ";diagnostics-visible=" + visibleDiagnostics + ";problems=" + scene.I("diagnosticProblemCount"));
             }
         }
 
@@ -403,10 +414,11 @@ namespace TouchTypingStudio
             }
         }
 
-        private void DrawStyledCodeLine(string value, Data window, Data[] syntax, double x, double y, double width,
-            int offset, int caret, int anchor, bool focused, bool hasLineBreak, double manualScroll = -1)
+        private int DrawStyledCodeLine(string value, Data window, Data[] syntax, double x, double y, double width,
+            int offset, int caret, int anchor, bool focused, bool hasLineBreak, double manualScroll = -1, int[] diagnostics = null)
         {
-            if (width <= 0) return;
+            if (width <= 0) return 0;
+            int visibleDiagnostics = 0;
             int localCaret = caret - offset, localAnchor = anchor - offset;
             bool drawCaret = focused && localCaret >= 0 && localCaret <= value.Length;
             bool hasSelection = window.I("bodyAnchor") != window.I("bodyCursor");
@@ -443,10 +455,28 @@ namespace TouchTypingStudio
                     if (selectBreak)
                         Rectangle(origin.X + line.WidthWithTrailingWhitespace, y, breakWidth, 17, selection);
                     line.Draw(context, origin);
+                    if (diagnostics != null)
+                    {
+                        foreach (int position in diagnostics)
+                        {
+                            int local = position - offset;
+                            if (local < 0 || local > value.Length) continue;
+                            double distance = line.Distance(local);
+                            double start = origin.X + Math.Max(0, distance - (local == value.Length && local > 0 ? 6 : 0));
+                            double end = start + 6;
+                            if (end <= x || start >= x + width) continue;
+                            var pen = new Pen(SceneInk("#FF7B72"), 1.25);
+                            context.DrawLine(pen, new Point(start, y + 18), new Point(start + 2, y + 16));
+                            context.DrawLine(pen, new Point(start + 2, y + 16), new Point(start + 4, y + 18));
+                            context.DrawLine(pen, new Point(start + 4, y + 18), new Point(end, y + 16));
+                            visibleDiagnostics++;
+                        }
+                    }
                     if (drawCaret) Rectangle(origin.X + cx, y + 1, 1.5, 17, CodeCaret);
                 }
                 finally { context.Pop(); }
             }
+            return visibleDiagnostics;
         }
     }
 }

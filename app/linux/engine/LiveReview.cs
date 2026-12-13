@@ -23,6 +23,7 @@ internal static partial class FieldCatalog
                 continue;
             }
             var plan = Create(item.App, item.Index, windows, new Random(0), 123);
+            bool lineNavigation = plan.Keys.Contains("Ctrl+G", StringComparison.Ordinal);
             var skills = new List<LiveAbility>();
             foreach (var goal in plan.Goals)
             {
@@ -31,6 +32,11 @@ internal static partial class FieldCatalog
                     skills.Add(LiveSkillMap.Search);
                 if (goal.Page.Files && goal.Count > 1) skills.Add(LiveSkillMap.Group);
                 if (goal is { Action: FieldOp.Copy, Page.Files: false }) skills.Add(LiveSkillMap.Copy);
+                if (goal is { Page.Editor: true, Row: not null })
+                {
+                    if (goal.Page.Hidden) skills.Add(LiveSkillMap.QuickFile);
+                    if (lineNavigation) skills.Add(LiveSkillMap.GoToLine);
+                }
             }
             yield return new(item.App, item.Lesson, skills.ToArray());
         }

@@ -13,8 +13,24 @@ internal enum FieldOp
     LineUp, LineDown, FindIssue, InsertMark, ReviseLink, VerifyLink, FindTab, InHistory
 }
 
+internal sealed record FieldDiagnostic(int Column, char Mark, string Problem)
+{
+    internal string Fix => Mark switch
+    {
+        ',' => "Вставьте запятую (,) в отмеченное место.",
+        ':' => "Вставьте двоеточие (:) в отмеченное место.",
+        _ => "Вставьте закрывающую скобку «)» в отмеченное место."
+    };
+    internal string Hint => Mark switch
+    {
+        ',' => ", — вставить запятую · в RU: Shift+точка",
+        ':' => "Shift+; — вставить двоеточие (:) · в RU: Shift+6",
+        _ => "Shift+0 — вставить закрывающую скобку )"
+    };
+}
+
 internal sealed record FieldGoal(FieldOp Action, FieldPage Page, string Task, string Label, string Output,
-    string[] Row = null, int Count = 1, string Value = "", string Problem = "")
+    string[] Row = null, int Count = 1, string Value = "", string Problem = "", FieldDiagnostic Diagnostic = null)
 {
     // A view change may scatter a series across the list. Validate the
     // original file identities, even if a different sort order is active.
@@ -163,8 +179,8 @@ internal sealed class FieldPlan(string title, string description, string keys, F
     }
 
     internal void Step(FieldOp op, FieldPage page, string task, string label, string output,
-        string[] row = null, int count = 1, string value = "", string problem = "") =>
-        Goals.Add(new(op, page, task, label, output, row, count, value, problem));
+        string[] row = null, int count = 1, string value = "", string problem = "", FieldDiagnostic diagnostic = null) =>
+        Goals.Add(new(op, page, task, label, output, row, count, value, problem, diagnostic));
 }
 
 internal static partial class FieldCatalog

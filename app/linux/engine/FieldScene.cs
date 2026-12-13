@@ -157,6 +157,8 @@ internal sealed partial class FieldBoard
             properties = p.Files && active ? DetailsSnapshot() : null,
             breadcrumbs = p.Files ? Breadcrumbs(p) : [],
             sort = p.Files ? Visit(p.Source).Sort : "", descending = p.Files && Visit(p.Source).Descending, zoom = p.Files ? zoom : 0,
+            diagnostics = p.Editor ? PendingIssues().Where(g => g.Page == p)
+                .Select(g => g.Page.Offset(g.Index) + g.Diagnostic.Column).ToArray() : [],
             selected = p.Files ? SelectedItems(p, editing, cursor) : [],
             starred = p.Files ? starred.ToArray() : [],
             web = DocumentFor(p)?.Snapshot(p, editing == "find", active && editing == ""),
@@ -180,6 +182,6 @@ internal sealed partial class FieldBoard
         desktop.SwitchTarget = desktop.Switcher ? Host(recent[preview]).Id : null;
         desktop.SwitchChoices = desktop.Switcher ? recent.Select(q => Host(q).Id).Distinct().ToArray() : [];
         return desktop.Snapshot(presentationApp: InDesktop ? windows ? "windows" : "ubuntu" : app,
-            projectWindow: window => MissionWindow(window, f));
+            projectWindow: window => MissionWindow(window, f), pendingProblems: app == "code" ? PendingIssues().Length : null);
     }
 }

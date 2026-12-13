@@ -35,6 +35,8 @@ internal sealed class LivePreview(EditorSession copy, bool windowFallback)
         EditorSession shadow = create();
         if (shadow is FieldConsole console && live is FieldConsole original)
             console.CopyWorkspaceFrom(original);
+        if (shadow is SelectionTraining editor && live is SelectionTraining originalEditor)
+            editor.MatchDiagnosticPreview(originalEditor);
         var demo = new LivePreview(shadow, windowFallback);
         shadow.Demonstrate(demo, live.PreviewIndex);
         if (demo.frames.Count == 0) return null;

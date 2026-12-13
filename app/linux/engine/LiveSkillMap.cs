@@ -18,6 +18,8 @@ internal static class LiveSkillMap
     internal static readonly LiveAbility Execute = new("run", "Запуск ячейки");
     internal static readonly LiveAbility Copy = new("copy", "Копирование текста");
     internal static readonly LiveAbility Search = new("search", "Поиск в документе");
+    internal static readonly LiveAbility QuickFile = new("quick", "Быстрый поиск файла");
+    internal static readonly LiveAbility GoToLine = new("goto-line", "Переход к строке");
     internal static readonly LiveAbility Group = new("group", "Выделение группы файлов");
     internal static readonly LiveAbility Path = new("location", "Ориентирование в папках");
     internal static readonly LiveAbility Stop = new("stop", "Остановка вывода");
@@ -67,7 +69,7 @@ internal static class LiveSkillMap
         (EditorLesson.Diagnostics, false) => new("fix", "Исправление опечатки"),
         (EditorLesson.Comments, true) => Select,
         (EditorLesson.Comments, false) => new("comment", "Переключение комментария"),
-        (EditorLesson.Search, true) => new("quick", "Быстрый поиск файла"),
+        (EditorLesson.Search, true) => QuickFile,
         (EditorLesson.Search, false) => new("open-match", "Открытие из результатов"),
         _ => throw new ArgumentOutOfRangeException(nameof(lesson))
     };

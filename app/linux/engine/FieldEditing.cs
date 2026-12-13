@@ -72,9 +72,9 @@ internal sealed partial class FieldBoard
             MoveLine(k.Key == "Up");
             return true;
         }
-        if (k.Bare && k.Key == "F8")
+        if (!k.Ctrl && !k.Alt && k.Key == "F8")
         {
-            VisitIssue();
+            VisitIssue(k.Shift);
             return true;
         }
         if (g.Action == FieldOp.InsertMark && k.Printable.HasValue)
@@ -222,11 +222,15 @@ internal sealed partial class FieldBoard
         if (Correct(ClipboardProof))
             return At(Desk) ? "Ctrl+V — вставить" : SwitchTo(Desk);
         if (g.Action == FieldOp.Back) return windows ? "Alt+← — вернуться к вызову" : "Ctrl+Alt+− — вернуться к вызову";
+        if (g.Action == FieldOp.InsertMark && AtMark) return g.Diagnostic.Hint;
+        if (g.Diagnostic != null && Page.Editor)
+        {
+            var (chord, _) = IssueRoute(g);
+            return $"{chord} — к пропуску в {g.Page.Title}, строка {g.Index + 1}";
+        }
         if (g.Page.Hidden && g.Page.Editor) return "Ctrl+P — открыть " + g.Page.Title;
         if (!At(g.Page))
             return g.Page.Editor && app == "code" ? "Ctrl+P — открыть по имени  ·  " + SwitchTo(g.Page) : SwitchTo(g.Page);
-        if (g.Action == FieldOp.InsertMark && AtMark) return ", — вставить запятую";
-        if (g.Action is FieldOp.FindIssue or FieldOp.InsertMark) return "F8 — к месту ошибки";
         if (Page.Detail && g.Row != null && g.Index != Page.Cursor)
         {
             var route = DirectoryRoute();

@@ -91,7 +91,7 @@ internal sealed partial class FieldBoard
             var choices = QuickMatches();
             if ((uint)index >= (uint)choices.Length) return false;
             quickIndex = index;
-            if (action == "choose") SelectQuick(choices[index]);
+            if (action == "choose") SelectQuick(choices[index], fromPicker: true);
             return true;
         }
         if (type == "explorer" && window.App == "code" && action is "select" or "open")

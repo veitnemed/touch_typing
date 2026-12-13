@@ -1110,11 +1110,11 @@ internal sealed partial class LabScene
     }
 
     internal object Snapshot(bool windowsStyle = false, bool editorControlsLocked = false, bool examMode = false,
-        string presentationApp = null, Func<LabWindow, object> projectWindow = null) => new { presentationApp, Workspace, WorkspaceCount, Overview, Switcher, SwitchTarget, switchChoices = SwitchChoices, OverviewIndex, overviewApps = Overview && Search.Length > 0 ? OverviewApps() : [],
+        string presentationApp = null, Func<LabWindow, object> projectWindow = null, int? pendingProblems = null) => new { presentationApp, Workspace, WorkspaceCount, Overview, Switcher, SwitchTarget, switchChoices = SwitchChoices, OverviewIndex, overviewApps = Overview && Search.Length > 0 ? OverviewApps() : [],
         desktopStyle = windowsStyle || WindowsDesktop || Terminal.IsPowerShell ? "win10" : "ubuntu", DesktopOverlay, DesktopOverlaySelection, DesktopOverlayWindows,
         startApps = projectWindow != null && WindowsDesktop ? MatchingStartApps() : VisibleStartApps,
         StartQuery, desktopStartApps = WindowsDesktop ? VisibleStartApps : [], Dock,
         gnomeDockTargets = Dock.Where(IsGnomeDockTarget), Layout, ActiveWindow, GnomeWindows, GnomePractice, DebugDay, circleProject = CircleProjectSnapshot(),
         windows = Windows.Select(window => projectWindow == null ? WindowSnapshot(window, examMode) : projectWindow(window)), terminal = Terminal.Snapshot(), terminalInput = TerminalInput, editorControlsLocked, examMode,
-        RecordedNavigation, Clipboard, clipboardMime = ClipboardImage == null ? "text/plain" : "image/png", Screenshot, ScreenshotReady, ScreenshotCopied, Screenshots, ShowDesktop, Search, LayoutIsVirtual, Version, DiagnosticWorkspace, DiagnosticProblemCount };
+        RecordedNavigation, Clipboard, clipboardMime = ClipboardImage == null ? "text/plain" : "image/png", Screenshot, ScreenshotReady, ScreenshotCopied, Screenshots, ShowDesktop, Search, LayoutIsVirtual, Version, DiagnosticWorkspace, diagnosticProblemCount = pendingProblems ?? DiagnosticProblemCount };
 }

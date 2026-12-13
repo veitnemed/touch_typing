@@ -20,10 +20,20 @@ internal sealed partial class FieldBoard
             p.Title.Contains(ExpressFind.OtherLayout(input.Text), StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
-    private void SelectQuick(FieldPage next)
+    private void SelectQuick(FieldPage next, bool fromPicker = false)
     {
+        string query = input.Text.Trim();
+        if (Practice != null && fromPicker && query.Length > 0 && next != Page && next == Goal?.Page)
+        {
+            string extension = System.IO.Path.GetExtension(next.Title);
+            string name = System.IO.Path.GetFileNameWithoutExtension(next.Title);
+            bool Named(string text) => text.Length > 0 && (name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                !extension.Contains(text, StringComparison.OrdinalIgnoreCase) && next.Title.Contains(text, StringComparison.OrdinalIgnoreCase));
+            int files = ProjectFiles.Length;
+            if ((Named(query) || Named(ExpressFind.OtherLayout(query))) && (files == 1 || QuickMatches().Length < files))
+                Practice.Used(LiveSkillMap.QuickFile);
+        }
         EndInput();
-        if (next != Page && next == Goal?.Page) Practice?.Used(LiveSkillMap.Editor(EditorLesson.Search, 0));
         OpenDocument(next);
         Notice("");
     }
@@ -144,8 +154,11 @@ internal sealed partial class FieldBoard
         int column = 1;
         if (parts.Length == 2 && (!Parse(parts[1], out column) || column < 1 ||
                                  column > Page.Rows[line - 1][0].Length + 1)) return false;
+        int position = Page.Offset(line - 1) + column - 1;
+        bool moved = Page.Document.Caret != position;
         Page.Seek(line - 1);
-        Page.Document.Place(Page.Offset(line - 1) + column - 1);
+        Page.Document.Place(position);
+        if (moved && Goal?.Page == Page.Source && Goal.Index == line - 1) Practice?.Used(LiveSkillMap.GoToLine);
         EndInput();
         Notice("Строка " + line);
         return true;
@@ -211,7 +224,7 @@ internal sealed partial class FieldBoard
             var tabs = QuickMatches();
             if (tabs.Length == 0) { Notice("Файл не найден"); return; }
             quickIndex = Math.Clamp(quickIndex, 0, tabs.Length - 1);
-            if (key.Enter) SelectQuick(tabs[quickIndex]);
+            if (key.Enter) SelectQuick(tabs[quickIndex], fromPicker: true);
             else quickIndex = (quickIndex + (key.Key == "Up" ? -1 : 1) + tabs.Length) % tabs.Length;
             return;
         }

@@ -89,11 +89,16 @@ internal static partial class FieldCatalog
             plan.Step(up ? LineUp : LineDown, doc, $"В {doc.Title} сдвиньте «{row}» на строку {way}.",
                 "Порядок", row, At(doc, row));
         }
-        void Repair(FieldPage doc, string row)
+        void Repair(FieldPage doc, string marked, char mark, string problem)
         {
-            var line = At(doc, row);
-            plan.Step(FindIssue, doc, $"Перейдите к следующей ошибке в {doc.Title}.", "Пропуск", row, line);
-            plan.Step(InsertMark, doc, "Вставьте запятую в отмеченное место.", "Исправлено", row, line);
+            var row = At(doc, marked.Trim());
+            int column = row[0].IndexOf('░');
+            row[0] = row[0].Remove(column, 1);
+            var diagnostic = new FieldDiagnostic(column, mark, problem);
+            string location = $"{doc.Title}:{doc.Rows.IndexOf(row) + 1}";
+            plan.Step(FindIssue, doc, $"По списку ошибок перейдите к {location} · {problem}.", "Пропуск", location,
+                row, diagnostic: diagnostic);
+            plan.Step(InsertMark, doc, diagnostic.Fix, "Исправлено", location, row, diagnostic: diagnostic);
         }
 
         switch (index)
@@ -200,19 +205,43 @@ internal static partial class FieldCatalog
             }
             case 5:
             {
-                Start("Пропущенные запятые", "Переход между ошибками",
-                    "Исправьте разделители в двух списках. Редактор отметит места, где код прерывается.",
-                    "F8 · , · Ctrl+S", $"Проверено два списка · все запятые на месте",
-                    Brief("Исправьте отмеченные строки и сохраните оба файла."));
-                foreach (string file in new[] {job.Code, job.Contact})
+                Start("Переход между ошибками", "Переход между ошибками",
+                    "Исправьте четыре отмеченных пропуска в двух файлах и сохраните результат.",
+                    "F8 · Shift+F8 · Ctrl+S", "Пропуски исправлены. Оба файла сохранены.",
+                    Brief("F8 и Shift+F8 переходят между проблемами всех файлов. Сверяйте имя и номер строки."));
+                string[] files = [job.Code, job.Contact];
+                for (int i = 0; i < files.Length; i++)
                 {
                     int n = rng.Next(10, 98);
-                    string line1 = $"    ('{sign}' {n}),", line2 = $"    ('{place}' {n + 1}),";
-                    var doc = File(file + ".py", "copies = [", $"    ('Lakeview', {count}),", line1,
-                        $"    ('West', {n + 2}),", line2, "]", "print(copies)");
-                    plan.Stage(file + ".py");
-                    Repair(doc, line1.Trim());
-                    Repair(doc, line2.Trim());
+                    string first = $"    ('{sign}'░ {n}),", second = $"    ('{place}'░ {n + 1}),";
+                    char firstMark = ',', secondMark = ',';
+                    string firstProblem = "Название и количество", secondProblem = "Место и количество";
+                    FieldPage doc;
+                    if (material == 1 && i == 0)
+                    {
+                        first = "def label(name, count)░";
+                        second = $"print(label('{place}'░ {n}))";
+                        firstMark = ':';
+                        firstProblem = "После строки def нужно двоеточие";
+                        secondProblem = "Между названием и количеством нужна запятая";
+                        doc = File(files[i] + ".py", first, "    return f'{name}: {count}'", "", second);
+                    }
+                    else if (material == 2 || material == 1)
+                    {
+                        second = $"print('{place}', copies░";
+                        secondMark = ')';
+                        secondProblem = "Вызов print нужно закрыть скобкой";
+                        doc = File(files[i] + ".py", "copies = [", first, "]", "", second);
+                    }
+                    else
+                    {
+                        doc = File(files[i] + ".py", "copies = [", $"    ('Lakeview', {count}),", first,
+                            $"    ('West', {n + 2}),", second, "]", "print(copies)");
+                    }
+                    plan.Stage(doc.Title);
+                    if (material == 2) Repair(doc, second, secondMark, secondProblem);
+                    Repair(doc, first, firstMark, firstProblem);
+                    if (material != 2) Repair(doc, second, secondMark, secondProblem);
                     Keep(doc);
                 }
                 break;
@@ -242,36 +271,48 @@ internal static partial class FieldCatalog
                 Start("Быстро найти файлы", "Поиск в проекте по имени",
                     "Откройте три нужных файла среди похожих имён и соберите контактную карточку.",
                     "Ctrl+P · Ctrl+L · Ctrl+V", $"Все три контакта записаны в {job.Destination}", Note());
-                plan.Stage("Встреча");
-                foreach (var (stem, target) in new[]
-                {
+                (string Stem, string Target)[] contacts =
+                [
                     (job.Contact, $"Встречает {sign}"), (job.Schedule, $"Сбор в {time}"), ("location", $"Вход через {room}")
-                })
+                ];
+                plan.Stage("Контакты");
+                for (int i = 0; i < contacts.Length; i++)
                 {
-                    if (stem == "location") plan.Stage("Место");
+                    if (i == contacts.Length - 1) plan.Stage("Проверка карточки");
+                    var (stem, target) = contacts[(i + material) % contacts.Length];
                     File(stem + "-old.md", "Из старой заявки", "Встреча отменена").Hidden = true;
-                    var contact = File($"{stem}-{ticket}.md", "Служебное", target, "", $"Площадка {place}");
+                    if (i == material)
+                        File($"{stem}-{ticket}-draft.md", "Черновик", "Данные ещё не сверены").Hidden = true;
+                    var contact = File($"{stem}-{ticket}.md", "Утверждено", target, "", $"Площадка {place}");
                     contact.Hidden = true;
                     Take(contact, target);
                 }
+                rng.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(plan.Pages)[1..]);
                 Keep(plan.Desk);
                 break;
             }
             default:
             {
                 Start("Правка по номеру строки", "Переход к строке и сохранение",
-                    "Отключите устаревшие строки по адресам из записки. Проверьте два файла.",
-                    "Ctrl+P · Ctrl+G · Ctrl+/ · Ctrl+S", $"Устаревшие пометки выпуска {ticket} отключены",
-                    Brief("Переходите по адресу файла и номеру строки."));
+                    "Примените правки по номеру строки. Отключите старые значения или верните утверждённые.",
+                    "Ctrl+P · Ctrl+G · Ctrl+/ · Ctrl+S", $"Пометки выпуска {ticket} обновлены и сохранены",
+                    Brief("Переходите по адресу файла и номеру строки. Проверьте, какую строку нужно включить."));
                 for (int i = 0; i < 2; i++)
                 {
-                    string stem = i == 0 ? tag : job.Schedule;
+                    string stem = i == material % 2 ? tag : job.Schedule;
                     var doc = File(stem + ".py", Series(26, stem + "_", _ => rng.Next(5, 37)));
                     plan.Stage(doc.Title);
-                    foreach (int row in new[] {rng.Next(4, 11), rng.Next(15, 25)})
+                    int[] rows = [rng.Next(4, 11), rng.Next(15, 25)];
+                    if (material == 2) Array.Reverse(rows);
+                    for (int step = 0; step < rows.Length; step++)
                     {
-                        plan.Step(Comment, doc, $"В {doc.Title} закомментируйте строку {row+1} · {doc.Rows[row][0]}.",
-                            "Исправлено", doc.Rows[row][0], doc.Rows[row]);
+                        int row = rows[step];
+                        bool restore = material == 1 && step == i || material == 2 && i == 0;
+                        if (restore) doc.Rows[row][0] = "# " + doc.Rows[row][0];
+                        string verb = restore ? "раскомментируйте" : "закомментируйте";
+                        plan.Step(restore ? Uncomment : Comment, doc,
+                            $"В {doc.Title} {verb} строку {row+1} · {doc.Rows[row][0]}.",
+                            restore ? "Включено" : "Отключено", doc.Rows[row][0], doc.Rows[row]);
                     }
                     Keep(doc);
                 }

@@ -2,7 +2,7 @@
 
 from math import atan2, ceil, degrees, hypot
 
-from gi.repository import Graphene
+from gi.repository import Graphene, Pango
 from lab_notebook import fit_code_tabs
 from lab_render import (CODE_BG, CODE_BORDER, CODE_FG, CODE_FOCUS, CODE_INSET,
                         CODE_LINE_NO, CODE_LIST_SELECTION, CODE_MUTED, CODE_ROW, CODE_SELECTION)
@@ -431,6 +431,8 @@ class CodeEditorSurface:
         body_top = tab_h + 29
         bottom = h * .54 if window.get("panel") else h - 19
         lines_visible = max(1, int((bottom - body_top) / line_h))
+        if window.get("active"):
+            self._code_diagnostics_visible = []
         def document(path, body, left, active, syntax, notebook):
             if notebook:
                 self.notebook_page(window, notebook, path, left, y + tab_h, pane,
@@ -457,9 +459,37 @@ class CodeEditorSurface:
                         self.fill(CODE_ROW, left, ly - 2, pane, line_h)
                     self.label(str(i + 1).rjust(2), left + 9, ly, 11,
                                CODE_FG if active and i == line_num else CODE_LINE_NO, mono=True)
-                    self.field(line, field, left + 43, ly, pane - 56, 14, CODE_FG, offset=offset,
+                    focused = active and (window.get("focus") == "body" or field["cursor"] != field["anchor"])
+                    text_x, text_width = left + 43, pane - 56
+                    self.field(line, field, text_x, ly, text_width, 14, CODE_FG, offset=offset,
                                line_break=line_break, syntax=syntax, selection_color=CODE_SELECTION, caret_color=CODE_FOCUS,
-                               focused=active and (window.get("focus") == "body" or field["cursor"] != field["anchor"]))
+                               focused=focused)
+                    # Diagnostics are UTF-16 insertion points, not character spans.
+                    # Shape against the same font and horizontal offset as the editor.
+                    positions = ((window.get("fieldPage") or {}).get("diagnostics") or ()) if active and window.get("active") else ()
+                    local = [pos for pos in positions if isinstance(pos, int) and offset <= pos <= offset + self.units(line)]
+                    if local and text_width > 0:
+                        layout = self.text_layout(line, 14, mono=True)
+                        encoded = line.encode("utf-16-le")
+                        def edge(pos):
+                            prefix = encoded[:max(0, pos - offset) * 2].decode("utf-16-le", "ignore")
+                            return layout.get_cursor_pos(len(prefix.encode("utf-8")))[0].x / Pango.SCALE
+                        shift = max(0, edge(cursor) - text_width + 3) if focused and offset <= cursor <= offset + self.units(line) else 0
+                        self.snapshot.push_clip(self.rect(text_x, ly, text_width, line_h))
+                        for pos in local:
+                            px = text_x + edge(pos) - shift
+                            if text_x - 4 <= px <= text_x + text_width + 4:
+                                color = "#c5352b" if self.light_theme else "#f48771"
+                                # At line end underline the preceding characters;
+                                # elsewhere leave the insertion caret unobstructed.
+                                if pos == offset + self.units(line) and line:
+                                    self.fill(color, px - 7, ly + line_h - 3, 3, 1.5)
+                                    self.fill(color, px - 3, ly + line_h - 3, 2, 1.5)
+                                else:
+                                    self.fill(color, px - 4, ly + line_h - 3, 3, 1.5)
+                                    self.fill(color, px + 2, ly + line_h - 3, 3, 1.5)
+                                self._code_diagnostics_visible.append((pos, i, px, ly, line_h))
+                        self.snapshot.pop()
                 offset += self.units(line) + line_break
         document(window.get("projectRelative") or name, window.get("body", ""), current, True, window.get("syntax", ()), window.get("notebook"))
         if split:

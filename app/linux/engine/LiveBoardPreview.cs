@@ -71,8 +71,16 @@ internal sealed partial class FieldBoard
             demo.Tap("Enter", "Сверьте название открытой инструкции.");
             return;
         }
-        ShowTab(demo, g.Page);
-        if (g.Row != null && g.Action is not (FieldOp.FindIssue or FieldOp.InsertMark)) ShowTarget(demo, g);
+        if (g.Diagnostic == null)
+        {
+            ShowTab(demo, g.Page);
+            if (g.Row != null) ShowTarget(demo, g);
+        }
+        else if (!AtMark || g.Action == FieldOp.FindIssue)
+        {
+            var (chord, presses) = IssueRoute(g);
+            demo.Tap(chord, $"Перейдите к пропуску в {g.Page.Title}, строка {g.Index + 1}.", presses);
+        }
         switch (g.Action)
         {
             case FieldOp.LineUp:
@@ -80,11 +88,9 @@ internal sealed partial class FieldBoard
                 demo.Tap(g.Action == FieldOp.LineUp ? "Alt+Up" : "Alt+Down", "Строка меняется местами с соседней. Курсор движется вместе с ней.");
                 break;
             case FieldOp.FindIssue:
-                demo.Tap("F8", "Курсор переходит к пропущенной запятой.");
                 break;
             case FieldOp.InsertMark:
-                if (!AtMark) demo.Tap("F8", "Вернитесь к пропуску.");
-                demo.Text(",", "Вставьте запятую между названием и числом.");
+                demo.Text(g.Diagnostic.Mark.ToString(), g.Diagnostic.Fix);
                 break;
             case FieldOp.Folder:
                 demo.Tap("Ctrl+Shift+N", "Появится поле для имени новой папки.");

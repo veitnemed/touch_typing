@@ -44,29 +44,58 @@ internal sealed partial class FieldBoard
         CommitEdit();
     }
 
-    private int MarkColumn => Goal.Row[0].IndexOf("' ", StringComparison.Ordinal) + 1;
-    private bool AtMark => AtTarget() && Page.Document.Anchor == Page.Document.Caret &&
-        Page.Document.Caret == Page.Offset(Goal.Index) + MarkColumn;
+    private bool AtMark => Goal.Diagnostic is { } gap && AtTarget() && Page.Document.Anchor == Page.Document.Caret &&
+        Page.Document.Caret == Page.Offset(Goal.Index) + gap.Column;
 
-    private void VisitIssue()
+    private FieldGoal[] PendingIssues() => plan.Goals.Skip(completed).Where(goal => goal.Action == FieldOp.InsertMark)
+        .OrderBy(goal => plan.Pages.IndexOf(goal.Page)).ThenBy(goal => goal.Index).ToArray();
+
+    private int CompareIssue(FieldGoal problem)
     {
-        if (Goal.Action is not (FieldOp.FindIssue or FieldOp.InsertMark)) { Notice("В этом файле нет активных ошибок"); return; }
-        if (!At(Goal.Page)) { Reject("Перейдите в " + Goal.Page.Title); return; }
-        Page.Seek(Goal.Index);
-        int start = Page.Document.Caret + MarkColumn;
+        int file = plan.Pages.IndexOf(problem.Page).CompareTo(plan.Pages.IndexOf(Page));
+        return file != 0 ? file : (problem.Page.Offset(problem.Index) + problem.Diagnostic.Column).CompareTo(Page.Document.Caret);
+    }
+
+    private int IssueIndex(FieldGoal[] issues, bool backwards)
+    {
+        int next = backwards ? Array.FindLastIndex(issues, issue => CompareIssue(issue) < 0) :
+            Array.FindIndex(issues, issue => CompareIssue(issue) > 0);
+        return next >= 0 ? next : backwards ? issues.Length - 1 : 0;
+    }
+
+    private (string Chord, int Presses) IssueRoute(FieldGoal goal)
+    {
+        var issues = PendingIssues();
+        int target = Array.FindIndex(issues, issue => issue.Row == goal.Row && issue.Page == goal.Page);
+        int count = issues.Length;
+        int forward = (target - IssueIndex(issues, false) + count) % count + 1;
+        int backward = (IssueIndex(issues, true) - target + count) % count + 1;
+        return forward <= backward ? ("F8", forward) : ("Shift+F8", backward);
+    }
+
+    private void VisitIssue(bool backwards)
+    {
+        var issues = PendingIssues();
+        if (issues.Length == 0) { Notice("В открытых файлах нет активных ошибок"); return; }
+        var issue = issues[IssueIndex(issues, backwards)];
+        Page.Document.Mark(-1, -1);
+        OpenDocument(issue.Page);
+        Page.Seek(issue.Index);
+        int start = Page.Document.Caret + issue.Diagnostic.Column;
         Page.Document.Place(start);
-        Page.Document.Mark(start, start + 1);
-        if (Goal.Action == FieldOp.FindIssue) Accept();
-        else Notice("Между названием и числом пропущена запятая");
+        Page.Document.Mark(start, Math.Min(start + 1, Page.Document.Text.Length));
+        if (Goal.Action == FieldOp.FindIssue && Goal.Row == issue.Row && Goal.Page == issue.Page) Accept();
+        else Notice(issue.Diagnostic.Problem);
     }
 
     private void FillGap(char key)
     {
-        if (!AtMark) { Reject("Вернитесь к отмеченному пропуску клавишей F8"); return; }
-        if (key != ',') { Reject("Нужна запятая после названия"); return; }
+        if (!AtMark) { Reject("Вернитесь к отмеченному пропуску через F8 или Shift+F8"); return; }
+        var gap = Goal.Diagnostic;
+        if (key != gap.Mark) { Reject("Знак не подошёл"); return; }
         BeginEdit();
         int caret = Page.Document.Caret;
-        Page.Current[0] = Page.Current[0].Insert(MarkColumn, ",");
+        Page.Current[0] = Page.Current[0].Insert(gap.Column, key.ToString());
         Page.Seek(Page.Cursor);
         Page.Document.Place(caret + 1);
         CommitEdit();
