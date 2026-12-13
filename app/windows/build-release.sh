@@ -23,6 +23,9 @@ for launcher in Start-Live.cmd Start-Workday.cmd; do
     sed "s/@ENTRY@/$entry/g" "$root/windows/$launcher" > "$target/$launcher"
 done
 git -C "$root" rev-parse HEAD > "$target/BUILD_SHA"
+for asset in wgn09.air README.md chronicle.json; do
+    cmp "$root/assets/aircheck/$asset" "$target/aircheck/$asset"
+done
 # Fail packaging rather than silently launching the redesigned screens with a fallback family.
 for font in Roboto-Regular.ttf Roboto-Medium.ttf Roboto-Bold.ttf OFL.txt ROBOTO-SOURCE.txt PixelifySans.ttf PixelifySans-OFL.txt DejaVuSansMono.ttf DejaVuSansMono-LICENSE.txt; do
     cmp "$root/assets/fonts/$font" "$target/fonts/$font"

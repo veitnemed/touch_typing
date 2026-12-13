@@ -1642,7 +1642,8 @@ class SelectionLive(Gtk.Box):
                 actions = add(row(8), resume)
                 if state.get("practice"):
                     actions.append(button("Завершить", lambda: self.send("selection-finish"), "workshop-repeat"))
-                add(actions, button("Начать сначала", self.restart), button("В каталог", lambda: self.host.navigate("selection-catalog")))
+                add(actions, button("Начать сначала", self.restart), button("Архив · 1987", self.host.open_aircheck, "reference-quiet"),
+                    button("В каталог", lambda: self.host.navigate("selection-catalog")))
                 add(self.panel, text("Пауза", "selection-panel-title"), text("F1 — подсказка  ·  F7 — показать приём после продолжения", "selection-muted"), actions)
                 # Pick the default immediately, before the next physical key.
                 # A late idle handler can steal focus from the user's Tab.

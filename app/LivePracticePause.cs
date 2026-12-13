@@ -174,9 +174,16 @@ namespace TouchTypingStudio
             retryStep.Visibility = state.B("canRetryStep") ? Visibility.Visible : Visibility.Collapsed;
             var extra = Stack();
             extra.Children.Add(retryStep);
+            Button archive = null;
+            archive = PauseAction("Архив · 1987", delegate {
+                OpenLiveAircheckFromPause(archive, delegate { return labActive && paused && ReferenceEquals(center.Content, overlay); });
+            }, "LabPauseArchive", quiet: true);
+            extra.Children.Add(archive);
             extra.Children.Add(BuildPauseAnimationControl());
-            overlay.Children.Add(BuildPausePanel("Пауза", "LabPauseResult", "Пробел — продолжить  ·  Esc — " + LabBackTitle.ToLowerInvariant(),
-                resume, labPauseNotice, extra, back, restart, finish));
+            var panel = BuildPausePanel("Пауза", "LabPauseResult", "Пробел — продолжить  ·  Esc — " + LabBackTitle.ToLowerInvariant(),
+                resume, labPauseNotice, extra, back, restart, finish);
+            overlay.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(delegate
             { if (ReferenceEquals(center.Content, overlay)) resume.Focus(); }));
             return overlay;

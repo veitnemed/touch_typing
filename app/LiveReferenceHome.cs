@@ -479,6 +479,16 @@ namespace TouchTypingStudio
                 pageContent.Children.Add(ReferenceLabel("Каталог недоступен. Откройте Live, чтобы повторить загрузку.", 17, ReferenceMuted, false));
             }
 
+            if (!legacyLiveTraining)
+            {
+                var aircheck = ActionButton("Архив 1987", OpenLiveAircheck);
+                aircheck.HorizontalAlignment = HorizontalAlignment.Left;
+                aircheck.Margin = new Thickness(9, 2, 0, 0);
+                AutomationProperties.SetAutomationId(aircheck, "LiveAircheck");
+                AutomationProperties.SetHelpText(aircheck, "Хроника двух перерывов в эфире и покадровый просмотр записи WGN");
+                pageContent.Children.Add(aircheck);
+            }
+
             var scroll = new ScrollViewer { Content = pageContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
             ApplyLiveScrollStyle(scroll);

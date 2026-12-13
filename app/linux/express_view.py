@@ -276,7 +276,8 @@ class ExpressView(Gtk.Box):
         actions = [("Продолжить", self.resume)]
         if (self.state or {}).get("practice"):
             actions.append(("Завершить", self.finish_practice))
-        return actions + [("Заново", self.restart), ("В каталог", self.go_catalog)]
+        return actions + [("Заново", self.restart), ("Архив · 1987", lambda: self.host.open_aircheck(self.canvas)),
+                          ("В каталог", self.go_catalog)]
 
     def finish_practice(self):
         self.send("selection-finish")

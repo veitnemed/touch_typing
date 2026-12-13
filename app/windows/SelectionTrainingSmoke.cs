@@ -127,6 +127,182 @@ internal static partial class LiveUiSmoke
             "PowerShell receives the exact " + command.Length + "-character line");
     }
 
+    private static AutomationElement AircheckElement(AutomationElement dialog, string id)
+    {
+        return dialog.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+    }
+
+    private static bool AircheckMatches(AutomationElement dialog, string id, Func<AutomationElement, bool> condition)
+    {
+        try { var item = AircheckElement(dialog, id); return item != null && item.Current.ProcessId == app.Id && condition(item); }
+        catch (ElementNotAvailableException) { return false; }
+    }
+    private static void AircheckChord(AutomationElement dialog, string chord)
+    {
+        IntPtr handle = new IntPtr(dialog.Current.NativeWindowHandle);
+        Until(delegate { return GetForegroundWindow() == handle; }, "archive foreground");
+        var keys = Parse(chord);
+        SendTo(handle, keys.Select(key => key.Down()).Concat(keys.Reverse().Select(key => key.Up())).ToArray()); Wait(110);
+    }
+    private static void AircheckSeek(AutomationElement dialog, int target)
+    {
+        AircheckChord(dialog, "Home");
+        for (int i = 0; i < target / 30; i++) AircheckChord(dialog, "Shift+Right");
+        for (int i = 0; i < target % 30; i++) AircheckChord(dialog, "Right");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains(target.ToString("0000"))); }, "archive reaches frame " + target);
+    }
+    private static AutomationElement WaitAircheck()
+    {
+        AutomationElement dialog = null;
+        Until(delegate { dialog = FindOwnedDialog("Эфирная копия · WGN 09", "AircheckChronicleTab"); return dialog != null; }, "archive opens");
+        IntPtr handle = new IntPtr(dialog.Current.NativeWindowHandle);
+        Until(delegate { return GetForegroundWindow() == handle; }, "archive receives focus");
+        return dialog;
+    }
+    private static void CaptureAircheck(AutomationElement dialog, string name, bool compact)
+    {
+        IntPtr handle = new IntPtr(dialog.Current.NativeWindowHandle); uint owner;
+        Check(GetWindowThreadProcessId(handle, out owner) != 0 && owner == app.Id && GetForegroundWindow() == handle, "capture targets owned foreground archive");
+        if (compact)
+        {
+            Check(SetWindowPos(handle, IntPtr.Zero, 0, 0, 960, 600, 0x0002 | 0x0004 | 0x0010), "archive resized to compact outer window");
+            Wait(250);
+        }
+        CaptureRect client; var point = new CapturePoint();
+        Check(GetClientRect(handle, out client) && ClientToScreen(handle, ref point) && client.Right > 0 && client.Bottom > 0, "archive has a visible client");
+        var bounds = new System.Drawing.Rectangle(point.X, point.Y, client.Right, client.Bottom);
+        Check(System.Windows.Forms.Screen.FromHandle(handle).Bounds.Contains(bounds), "archive client fits on display");
+        using (var bitmap = new System.Drawing.Bitmap(bounds.Width, bounds.Height))
+        using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+        {
+            graphics.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size);
+            Check(GetForegroundWindow() == handle, "archive stayed foreground for capture");
+            bitmap.Save(Path.Combine(evidenceDirectory, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        Console.WriteLine("CAPTURE " + name + " " + bounds.Width + "x" + bounds.Height + " DPI=" + GetDpiForWindow(handle));
+    }
+    private static void CheckAircheckBounds(AutomationElement dialog, params string[] ids)
+    {
+        var outer = dialog.Current.BoundingRectangle;
+        foreach (string id in ids)
+        {
+            var item = AircheckElement(dialog, id); Check(item != null && !item.Current.IsOffscreen, id + " is visible");
+            var box = item.Current.BoundingRectangle;
+            Check(box.Width > 0 && box.Height > 0 && box.Left >= outer.Left - 1 && box.Right <= outer.Right + 1 &&
+                box.Top >= outer.Top - 1 && box.Bottom <= outer.Bottom + 1, id + " fits the compact archive window");
+        }
+    }
+    private static void CheckAircheck()
+    {
+        var entry = Find("LiveAircheck"); object scrollItem;
+        if (entry.TryGetCurrentPattern(ScrollItemPattern.Pattern, out scrollItem)) ((ScrollItemPattern)scrollItem).ScrollIntoView();
+        if (!SelectionVisible("LiveAircheck"))
+        {
+            var scroll = (ScrollPattern)Find("HomeDashboard").GetCurrentPattern(ScrollPattern.Pattern);
+            for (int i = 0; i < 30 && !SelectionVisible("LiveAircheck") && scroll.Current.VerticallyScrollable; i++) { scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.SmallIncrement); Wait(50); }
+        }
+        Find("LiveAircheck").SetFocus(); Key("Enter"); var dialog = WaitAircheck();
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name == "Вместо спортивных новостей"); }, "first chronicle note opens by default");
+        Check(AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains("Факт")), "first note distinguishes fact");
+        object urlPattern;
+        Check(AircheckElement(dialog, "AircheckChronicleUrl").TryGetCurrentPattern(ValuePattern.Pattern, out urlPattern) &&
+            ((ValuePattern)urlPattern).Current.IsReadOnly && ((ValuePattern)urlPattern).Current.Value.StartsWith("https://", StringComparison.Ordinal), "source address is selectable read-only text");
+        CaptureAircheck(dialog, "air-chronicle-first", true);
+        AircheckElement(dialog, "AircheckChronicleTab").SetFocus(); AircheckChord(dialog, "Right");
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains("Оценка")); }, "arrow selects the estimate");
+        Check(AircheckMatches(dialog, "AircheckAsideHeadline", node => node.Current.Name.Contains("25 с / 30 с")), "estimate has its own explanatory aside");
+        Check(AircheckMatches(dialog, "AircheckRelatedNote", node => node.Current.HelpText.Contains("От картинки до темноты")), "related action names its destination");
+        InvokeDialog(dialog, "AircheckRelatedNote");
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("3 / 10")); }, "related material opens third note");
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "AircheckChronicleTitle"; }, "related note gives focus to its title");
+        AircheckElement(dialog, "AircheckChronicleUrl").SetFocus(); AircheckChord(dialog, "LCtrl+A"); AircheckChord(dialog, "Right");
+        Check(AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("3 / 10")), "source text cursor does not move chronicle");
+        AircheckElement(dialog, "AircheckChronicleTab").SetFocus(); AircheckChord(dialog, "Up"); AircheckChord(dialog, "Left");
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("1 / 10")); }, "arrow navigation returns to first note");
+        int noteNumber = 1;
+        foreach (string status in new[] { "Оценка", "По записи", "Факт", "Расхождение", "Свидетельство", "Документ", "Документ", "Гипотеза", "Вымысел" })
+        {
+            AircheckChord(dialog, "Right"); noteNumber++; int expectedNote = noteNumber;
+            Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.StartsWith(expectedNote + " /", StringComparison.Ordinal)) &&
+                AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains(status)); }, "chronicle distinguishes " + status);
+            Check(AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name.Length > 0) && AircheckMatches(dialog, "AircheckChronicleSource", node => node.Current.Name.StartsWith("Источник:", StringComparison.Ordinal)), "note exposes title and source");
+        }
+        for (int i = 0; i < 9; i++) AircheckChord(dialog, "Left");
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("1 / 10")); }, "returns from last note");
+        InvokeDialog(dialog, "AircheckOpenFrame");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0287")); }, "explicit link opens frame 287");
+        Check(AircheckMatches(dialog, "AircheckFrame", node => !node.Current.IsOffscreen) && AircheckMatches(dialog, "AircheckTimeline", node => !node.Current.IsOffscreen), "recording and timeline are visible");
+        Check(AircheckMatches(dialog, "AircheckMediaSummary", node => !node.Current.IsOffscreen && node.Current.Name.Contains("22 ноября 1987")), "collapsed exercise leaves a record description");
+        CaptureAircheck(dialog, "air-record-linked", false);
+        InvokeDialog(dialog, "AircheckChronicleTab"); InvokeDialog(dialog, "AircheckRecordTab");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0287")); }, "tab switching preserves frame");
+        var exercise = (ExpandCollapsePattern)AircheckElement(dialog, "AircheckExercise").GetCurrentPattern(ExpandCollapsePattern.Pattern); exercise.Expand();
+        Until(delegate { return AircheckMatches(dialog, "AircheckMark", node => !node.Current.IsOffscreen); }, "optional exercise opens");
+        Check(!AircheckMatches(dialog, "AircheckMediaSummary", node => !node.Current.IsOffscreen), "record description yields to expanded exercise");
+        AircheckElement(dialog, "AircheckMark").SetFocus(); AircheckChord(dialog, "Home"); AircheckChord(dialog, "Enter");
+        Until(delegate { return AircheckMatches(dialog, "AircheckFeedback", node => node.Current.Name.Contains("Раньше")); }, "early mark gives direction");
+        AircheckSeek(dialog, 149); AircheckChord(dialog, "Enter");
+        Until(delegate { return AircheckMatches(dialog, "AircheckLesson", node => node.Current.Name.Contains("2 / 3")); }, "first mark advances");
+        InvokeDialog(dialog, "AircheckChronicleTab"); InvokeDialog(dialog, "AircheckRecordTab");
+        Check(AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0149")) && AircheckMatches(dialog, "AircheckLesson", node => node.Current.Name.Contains("2 / 3")), "tab switching preserves frame and marks");
+        AircheckElement(dialog, "AircheckMark").SetFocus(); AircheckSeek(dialog, 287); AircheckChord(dialog, "Enter");
+        Until(delegate { return AircheckMatches(dialog, "AircheckLesson", node => node.Current.Name.Contains("3 / 3")); }, "second mark advances");
+        AircheckSeek(dialog, 783); AircheckChord(dialog, "Enter");
+        Until(delegate { return AircheckMatches(dialog, "AircheckTask", node => node.Current.Name.Contains("найдены")); }, "all marks complete");
+        InvokeDialog(dialog, "AircheckRestart");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0000")); }, "restart returns to start");
+        InvokeDialog(dialog, "AircheckPlay");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => !node.Current.Name.Contains("0000")); }, "playback advances", 10000);
+        InvokeDialog(dialog, "AircheckChronicleTab");
+        InvokeDialog(dialog, "AircheckRecordTab");
+        string stopped = AircheckElement(dialog, "AircheckPosition").Current.Name; Wait(1000);
+        Check(AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name == stopped), "switching to chronicle pauses playback");
+        InvokeDialog(dialog, "AircheckPlay");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name != stopped); }, "playback resumes after tab switch", 10000);
+        FocusProbeWindow(); Wait(250);
+        string focusStopped = AircheckElement(dialog, "AircheckPosition").Current.Name; Wait(1000);
+        Check(AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name == focusStopped), "losing focus pauses playback");
+        IntPtr archiveHandle = new IntPtr(dialog.Current.NativeWindowHandle); SetForegroundWindow(archiveHandle);
+        Until(delegate { return GetForegroundWindow() == archiveHandle; }, "archive regains foreground");
+        AircheckChord(dialog, "Esc");
+        Until(delegate { return FindOwnedDialog("Эфирная копия · WGN 09", "AircheckChronicleTab") == null; }, "archive closes");
+        Check(SelectionExists("HomeClass-code"), "closing archive returns to Live catalog");
+    }
+
+    private static string CheckPauseArchive(string capture, bool compact)
+    {
+        Until(delegate { return SelectionExists("SelectionPauseArchive") && SelectionExists("SelectionResume"); }, "archive action is available in pause");
+        string clock = Find("SelectionPauseScroll").Current.HelpText;
+        var button = Find("SelectionPauseArchive"); object scrollItem;
+        if (button.TryGetCurrentPattern(ScrollItemPattern.Pattern, out scrollItem)) ((ScrollItemPattern)scrollItem).ScrollIntoView();
+        Until(delegate { return SelectionVisible("SelectionPauseArchive"); }, "pause archive action is visible");
+        button.SetFocus(); Key("Enter"); var dialog = WaitAircheck();
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name == "Вместо спортивных новостей"); }, "archive opens at chronicle from pause");
+        if (!String.IsNullOrEmpty(capture))
+        {
+            CaptureAircheck(dialog, capture, compact);
+            CheckAircheckBounds(dialog, "AircheckChronicleTitle", "AircheckChronicleBody", "AircheckChronicleSource", "AircheckChronicleUrl", "AircheckChronicleIndex");
+        }
+        InvokeDialog(dialog, "AircheckRecordTab");
+        if (!String.IsNullOrEmpty(capture))
+        {
+            CheckAircheckBounds(dialog, "AircheckFrame", "AircheckTimeline", "AircheckPlay", "AircheckMediaSummary");
+            CaptureAircheck(dialog, capture + "-record", false);
+        }
+        Wait(2300); InvokeDialog(dialog, "AircheckChronicleTab");
+        AircheckChord(dialog, "Esc");
+        Until(delegate { return FindOwnedDialog("Эфирная копия · WGN 09", "AircheckChronicleTab") == null && SelectionVisible("SelectionResume"); }, "archive returns to same pause");
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "SelectionPauseArchive"; }, "archive action regains keyboard focus");
+        Check(Find("SelectionPauseScroll").Current.HelpText == clock, "paused clock is unchanged while archive is open");
+        return clock;
+    }
+    private static int RemainingSeconds(string caption)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(caption, @"(\d{2}):(\d{2})");
+        if (!match.Success) throw new InvalidOperationException("Missing remaining time: " + caption);
+        return int.Parse(match.Groups[1].Value) * 60 + int.Parse(match.Groups[2].Value);
+    }
+
     private static bool SelectionVisible(string id)
     {
         try { return Visible(id); }
@@ -276,8 +452,21 @@ internal static partial class LiveUiSmoke
         if (continuous) Check(SelectionVisible("LivePracticeStatus") && Name("LivePracticeStatus").Contains("10:00"), "clock waits for first action");
         CheckRequestedDemo();
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => !String.IsNullOrWhiteSpace(node.Current.Name)); }, "F1 opens terminal help");
-        Key("F1");
-        TerminalCommand("pwd", 1);
+        if (continuous)
+        {
+            string task = Name("SelectionTask"), progress = Name("SelectionProgress"), hint = Name("SelectionHint");
+            EnterCharacters("pw"); ExpectTerminalLine("pw");
+            Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionResume"); }, "partial terminal input paused");
+            string frozenClock = CheckPauseArchive("air-from-terminal-pause", true);
+            Invoke("SelectionResume");
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.EndsWith(". pw", StringComparison.Ordinal)) && SelectionMatches("SelectionHint", node => node.Current.Name == hint); }, "partial input and hint survive archive");
+            Check(Name("SelectionTask") == task && Name("SelectionProgress") == progress, "task and progress survive archive");
+            int lostSeconds = RemainingSeconds(frozenClock) - RemainingSeconds(Name("LivePracticeStatus"));
+            Check(lostSeconds >= 0 && lostSeconds <= 1, "time in the archive is excluded from the resumed clock");
+            EnterCharacters("d"); ExpectTerminalLine("pwd"); Key("Enter");
+            Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 4", StringComparison.Ordinal)); }, "resumed partial command is accepted");
+        }
+        else { Key("F1"); TerminalCommand("pwd", 1); }
         TerminalCommand(desktop == "windows" ? "dir" : "ls", 2);
         Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains(".txt")); }, "note named in task");
         var match = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"[A-Za-z0-9_-]+\.txt");
@@ -371,6 +560,11 @@ internal static partial class LiveUiSmoke
         CheckActiveFrame(7); CheckRequestedDemo();
         Chord("LCtrl+Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)) && SelectionVisible("ExpressOutput-0"); }, "order is shown in first cell");
+        Chord("LAlt+2"); ExpressFind("417", false);
+        string search = Name("SelectionFind"), progressBeforePause = Name("SelectionProgress");
+        Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionResume"); }, "CSV search paused");
+        CheckPauseArchive("air-from-search-pause", true); Invoke("SelectionResume");
+        Until(delegate { return SelectionMatches("SelectionFind", node => node.Current.Name == search) && SelectionMatches("SelectionProgress", node => node.Current.Name == progressBeforePause); }, "search query and progress survive archive");
         ExpressCopy("2", "417", 0); Chord("LCtrl+Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 / 7", StringComparison.Ordinal)); }, "first order accepted");
         ExpressCopy("3", "071", 2); Chord("LCtrl+Enter");
@@ -628,7 +822,9 @@ internal static partial class LiveUiSmoke
             if (percent == 80) CheckSelectionOverview(true);
             Chord("LCtrl+L"); Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains("Скопируйте")); }, "selection works at " + percent);
             CaptureReferenceFrame("selection-editor-" + percent);
-            Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "pause scaled editor"); Invoke("SelectionLeave");
+            Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "pause scaled editor");
+            if (percent == 100 || percent == 125) CheckPauseArchive("air-chronicle-" + percent, true);
+            Invoke("SelectionLeave");
             Until(delegate { return SelectionExists("SelectionStart-night-express"); }, "scaled express catalog");
             RevealSelectionLesson("SelectionStart-night-express"); Invoke("SelectionStart-night-express");
             Until(delegate { return SelectionVisible("ExpressCell-0") && SelectionVisible("SelectionTab-trains.csv") && SelectionVisible("SelectionProgress"); }, "express controls fit at " + percent);
@@ -702,6 +898,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return SelectionVisible("Dashboard-live") || SelectionExists("HomeClass-code"); }, "dashboard or Live");
             if (SelectionVisible("Dashboard-live")) Invoke("Dashboard-live");
             Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live home");
+            CheckAircheck();
             FocusProbeWindow(); Wait(100); originalNumLock = ProbeNumLock(); originalCapsLock = SelectionCapsLock();
             SetProbeNumLock(false); SetSelectionProbeCapsLock(false); Focus();
             ExerciseTerminal("windows", true);

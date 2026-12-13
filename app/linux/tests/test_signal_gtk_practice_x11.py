@@ -127,7 +127,7 @@ class TimedLive(EditorWindow):
             assert view.state["practice"]["lastResult"] and view.last_practice_notice
             self.capture_widget_png(out / f"duration-field-next-{scale}.png")
             yield from self.chord("Esc")
-            assert view.state["paused"] and len(view.pause_actions()) == 4
+            assert view.state["paused"] and len(view.pause_actions()) == 5
             yield from self.chord("Tab")
             assert view.pause_selection == 1
             yield from self.chord("Enter")
@@ -143,7 +143,7 @@ class TimedLive(EditorWindow):
             yield from self.chord("LCtrl+Enter")
             assert view.state["practice"]["running"] and view.state["solved"] == 1
             yield from self.chord("Esc")
-            assert view.state["paused"] and len(view.pause_actions()) == 4
+            assert view.state["paused"] and len(view.pause_actions()) == 5
             yield from self.chord("Tab"); yield from self.chord("Enter")
             assert view.state["finished"] and view.state["practice"]["done"]
             self.capture_widget_png(out / f"duration-express-result-{scale}.png")

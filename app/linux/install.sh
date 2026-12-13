@@ -30,7 +30,7 @@ else
         install -m "$mode" -- "$bundle/$file" "$destination/$file"
     done < "$bundle/runtime-files.txt"
     cp -a -- "$bundle/engine" "$bundle/qa" "$destination/"
-    cp -a -- "$bundle"/result-*.png "$bundle/fonts" "$bundle/arcade" "$bundle/sound" "$destination/"
+    cp -a -- "$bundle"/result-*.png "$bundle/fonts" "$bundle/arcade" "$bundle/sound" "$bundle/aircheck" "$destination/"
     chmod u+x -- "$destination/touch_typing.py" "$destination/engine/TouchTyping.Engine"
     # Load frontend modules before replacing either shortcut. A reachable engine
     # alone does not prove that the freshly installed GTK program can import.

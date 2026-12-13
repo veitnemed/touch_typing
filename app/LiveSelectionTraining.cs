@@ -564,6 +564,12 @@ namespace TouchTypingStudio
             var resume = ActionButton("Продолжить", ResumeSelection); AutomationProperties.SetAutomationId(resume, "SelectionResume"); root.Children.Add(resume);
             var show = ActionButton("Показать действие · F7", delegate { ResumeSelection(); StartSelectionDemo(); });
             show.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(show, "SelectionDemoShow"); root.Children.Add(show);
+            string pausedSession = selectionState.S("session");
+            Button archive = null;
+            archive = ActionButton("Архив · 1987", delegate {
+                OpenLiveAircheckFromPause(archive, delegate { return selectionRunning && selectionState.B("paused") && selectionState.S("session") == pausedSession; });
+            });
+            archive.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(archive, "SelectionPauseArchive"); root.Children.Add(archive);
             var restart = ActionButton("Начать заново", RestartSelection); restart.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(restart, "SelectionRestart"); root.Children.Add(restart);
             if (selectionState.D("practice").Exists && !selectionState.D("practice").B("done"))
             {
@@ -571,8 +577,13 @@ namespace TouchTypingStudio
                 finish.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(finish, "LivePracticeFinish"); root.Children.Add(finish);
             }
             var back = ActionButton("К списку тренировок", LeaveSelection); back.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(back, "SelectionLeave"); root.Children.Add(back);
-            center.Content = root;
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && selectionState.B("paused")) resume.Focus(); }));
+            var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            AutomationProperties.SetAutomationId(scroll, "SelectionPauseScroll");
+            var practice = selectionState.D("practice");
+            if (practice.Exists) AutomationProperties.SetHelpText(scroll, SelectionPracticeCaption(practice));
+            center.Content = scroll;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && selectionState.B("paused") && ReferenceEquals(center.Content, scroll)) resume.Focus(); }));
         }
         private void RenderSelectionResult()
         {

@@ -52,6 +52,11 @@ foreach ($diagnostic in $compilerOutput) { Write-Warning $diagnostic }
 $config = Join-Path $PSScriptRoot 'TouchTyping.exe.config'
 if ($appPath + '.config' -ne $config) { Copy-Item -LiteralPath $config -Destination ($appPath + '.config') }
 $soundDirectory = Join-Path (Split-Path -Parent $appPath) 'sound'
+$aircheck = Join-Path (Split-Path -Parent $appPath) 'aircheck'
+[void][IO.Directory]::CreateDirectory($aircheck)
+foreach ($file in @('wgn09.air', 'README.md', 'chronicle.json')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "assets\aircheck\$file") -Destination $aircheck
+}
 [void][IO.Directory]::CreateDirectory($soundDirectory)
 Get-ChildItem -LiteralPath $soundSource -Filter '*.wav' -File | Copy-Item -Destination $soundDirectory
 $soundLicenses = Join-Path (Split-Path -Parent $appPath) 'sound-licenses'

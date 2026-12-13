@@ -1845,8 +1845,34 @@ class Studio(Gtk.Application):
             modules.attach(circle, len(classes) % 3, len(classes) // 3, 1, 1)
         modules.set_vexpand(False)
         board.append(modules)
+        if not legacy:
+            self.aircheck_button = button("Архив 1987  ↗", self.open_aircheck, "aircheck-entry")
+            self.aircheck_button.set_halign(Gtk.Align.START)
+            self.aircheck_button.set_tooltip_text("Хроника двух перерывов в эфире и покадровый просмотр записи WGN")
+            board.append(self.aircheck_button)
         scene.set_child(board)
         self.body.append(expand(scroll(scene), True))
+
+    def open_aircheck(self, focus_target=None):
+        """Open the archive without leaving or resuming the current Live pause."""
+        from aircheck import AircheckWindow
+        focus = focus_target or self.window.get_focus()
+        selection = getattr(self, "selection", None)
+        lab = getattr(self, "lab", None)
+        archive = self.aircheck_window = AircheckWindow(self.window)
+
+        def restore_focus(*_):
+            def restore():
+                same_view = (getattr(self, "selection", None) is selection and
+                             getattr(self, "lab", None) is lab)
+                if same_view and focus is not None and focus.get_mapped():
+                    focus.grab_focus()
+                return GLib.SOURCE_REMOVE
+            GLib.idle_add(restore)
+            return False
+
+        archive.connect("close-request", restore_focus)
+        archive.present()
 
     def build_selection_catalog(self):
         make_catalog(self, self.selection_catalog)

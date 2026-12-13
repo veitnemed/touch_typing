@@ -211,6 +211,30 @@
 .live-demo-dock .live-cue-caption { font-size: 13px; }
 .live-public-home .live-home-record { color: #d3b9e8; font-size: 12px; font-weight: 700; letter-spacing: .3px; }
 
+/* The archive is a separate, optional exercise after the main environments. */
+.arcade-window button.aircheck-entry { color: #cbb8df; background: transparent; border: 1px solid #554b60; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 700; }
+.arcade-window button.aircheck-entry:hover { background: #2b2533; border-color: #9c84ad; }
+.arcade-window button.aircheck-entry:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -2px; }
+
+/* Aircheck uses its own quiet editor surface, independent of the Live desktop. */
+.aircheck-window { background: #0d1117; color: #e6edf3; }
+.aircheck-top { background: #161b22; border-bottom: 1px solid #30363d; padding: 13px 20px; }
+.aircheck-body { padding: 16px 20px 20px; }
+.aircheck-picture { background: #000000; }
+.aircheck-side { background: #161b22; border-left: 1px solid #30363d; padding: 16px; }
+.aircheck-window-title { color: #f0f3f6; font-size: 19px; font-weight: 700; }
+.aircheck-kicker { color: #bca9d6; font-size: 11px; font-weight: 700; letter-spacing: .5px; }
+.aircheck-title { color: #f0f3f6; font-size: 20px; font-weight: 700; }
+.aircheck-task { color: #d3dae2; font-size: 14px; }
+.aircheck-feedback { color: #e9c997; font-size: 12px; }
+.aircheck-help, .aircheck-micro { color: #9daab9; font-size: 11px; }
+.aircheck-time { color: #f0f3f6; font-size: 14px; font-family: monospace; font-weight: 700; }
+.aircheck-luma { color: #dcb06e; font-size: 10px; font-weight: 700; }
+.aircheck-audio { color: #7aaed6; font-size: 10px; font-weight: 700; }
+.aircheck-window button.aircheck-control { color: #d5dce5; background: #21262d; border: 1px solid #404a56; border-radius: 6px; padding: 6px 9px; font-size: 12px; }
+.aircheck-window button.aircheck-primary { color: #171322; background: #c9b6e4; border: 1px solid #dcccf0; border-radius: 6px; padding: 7px 10px; font-size: 12px; font-weight: 700; }
+.aircheck-window button:focus-visible { outline: 2px solid #c9b6e4; outline-offset: -2px; }
+
 .live-public-home .live-home-heading { color: #b6d2e0; }
 .live-public-home .live-home-record { color: #9fbcca; }
 .live-duration-row { margin-bottom: 2px; }
