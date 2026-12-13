@@ -115,7 +115,8 @@ class PracticeResultWindow(EditorWindow):
             yield from self.chord("F7"); yield from self.chord("Esc")
             yield from self.chord("Tab"); yield from self.chord("Enter")
             assert empty.state["finished"] and empty.state["practice"]["solved"] == 0
-            assert "details" in self.controls(empty)  # The explicitly opened F7 is observable.
+            assert any(row.get("demos") for row in empty.state["practice"]["skills"])
+            assert "details" not in self.controls(empty)  # No attempt to explain yet.
             assert "Пока нет выполненных шагов" in self.labels(empty.practice_result_card)
             self.navigate("home"); self.open_reference_module("code")
             self.live_practice_seconds = 600
