@@ -15,13 +15,15 @@ internal sealed partial class FieldBoard
     {
         typePrefix = "";
         var before = Page;
-        int previous = Solved, cursor = before.Cursor, errors = Errors, cell = selectedCell;
+        int previous = Solved, cursor = before.Cursor, errors = Errors, cell = SelectedCell;
         var clipboard = clip;
         bool detailed = before.Detail;
         // Opening a menu or an empty name field does not start the timer.
-        return DispatchPoint(message) && (Finished || errors == Errors &&
+        if (!DispatchPoint(message)) return false;
+        Practice?.Assisted();
+        return Finished || errors == Errors &&
             (previous != Solved || before != Page || cursor != Page.Cursor || clipboard != clip ||
-             detailed != Page.Detail || cell != selectedCell));
+             detailed != Page.Detail || cell != SelectedCell);
     }
 
     private bool DispatchPoint(JsonElement message)
@@ -34,6 +36,7 @@ internal sealed partial class FieldBoard
         string owner = Read("owner"), expected = Read("windowId");
         if (expected != "" && desktop.ActiveWindow != expected || owner != "" && owner != desktop.ActiveWindow) return false;
         string type = Read("source"), action = Read("action"), path = Read("path");
+        if (type.Length == 0) type = Read("type");
         int index = Number("index"), slot = Number("slot");
         if (field == "confirm")
             return type == "confirmation" && action is "accept" or "cancel" && ChooseConfirmation(action == "cancel");
@@ -57,13 +60,11 @@ internal sealed partial class FieldBoard
             if (action == "open") Operate(Press("Enter"));
             return true;
         }
-        if (type == "notebook" && UsesNotebook && Page == Desk)
+        if (type == "notebook" && NotebookActive)
         {
-            int cell = Number("cell");
-            if (cell < 0 || cell > CurrentCell || action is not ("select" or "edit" or "run")) return false;
+            if (!notebook.Pointer(action, Number("cell"), Number("offset"), Number("anchor"), Read("cellId"), Shift))
+                return false;
             EndInput();
-            selectedCell = cell;
-            if (action == "run") return Input(Press("Enter", ctrl:true));
             return true;
         }
         if (type == "picker" && field == "quick" && action is "select" or "choose")

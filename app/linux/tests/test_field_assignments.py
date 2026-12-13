@@ -41,6 +41,8 @@ def guided(state):
         return ["LAlt+" + ("Up" if "↑" in hint else "Down")]
     if hint.startswith("↓ —"):
         return ["Down"]
+    if hint.startswith("↑ —"):
+        return ["Up"]
     if state["field"] == "confirm":
         return ["Enter"]
     if state["field"] in ("folder", "rename"):
@@ -149,8 +151,11 @@ class FieldAssignments(EditorCase):
                             for i, cell in enumerate(book["cells"], 1):
                                 self.assertEqual(i, cell["execution"])
                                 self.assertEqual("success", cell["status"])
-                                self.assertTrue(cell["output"])
-                                ast.parse(cell["code"])
+                                syntax = ast.parse(cell["code"])
+                                prints = any(isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
+                                             and expr.func.id == "print" for expr in ast.walk(syntax))
+                                self.assertEqual(prints, bool(cell["output"]))
+                                self.assertFalse(cell["stale"])
                         self.assertEqual(result, self.tap("Enter"))
                         again = self.begin(name, desktop, seed=41)
                         self.assertNotEqual(start["session"], again["session"])
@@ -323,34 +328,32 @@ class FieldAssignments(EditorCase):
         state = self.begin("code-02")
         ticket = re.search(r"panel_(\d+)", state["task"])[1]
         self.assertEqual(7, state["notebook"]["count"])
-        # Run the wrong cell using only physical transitions. The bad fragment
-        # is displayed in place without evaluating or losing earlier progress.
-        bad = self.keys("LAlt+2", "Home", "LCtrl+L", "LCtrl+C", "LCtrl+Tab", "LCtrl+V")
+        bad = self.keys("LAlt+2", "Home", "LCtrl+L", "LCtrl+C", "LCtrl+Tab", "Enter", "LCtrl+V")
         self.assertEqual("idle", bad["notebook"]["cells"][0]["status"])
         bad = self.gesture("LCtrl+Enter")
         self.assertEqual("error", bad["notebook"]["cells"][0]["status"])
         self.assertEqual(1, bad["errors"])
-        self.assertFalse(bad["clipboard"])
+        self.assertTrue(bad["clipboard"])
         self.assertEqual(0, bad["solved"])
-        self.assertEqual(bad["notebook"], self.gesture("LCtrl+Enter")["notebook"])
-        good = self.keys("LCtrl+Tab", "LCtrl+F", *labels("panel_"+ticket), "Esc",
-                         "LCtrl+L", "LCtrl+C", "LCtrl+Tab", "LCtrl+V")
-        self.assertEqual("idle", good["notebook"]["cells"][0]["status"])
+        good = self.keys("LCtrl+Tab", "LCtrl+F", *labels("panel_"+ticket), "Esc", "LCtrl+L", "LCtrl+C", "LCtrl+Tab",
+                         "Enter", "LCtrl+A", "LCtrl+V")
+        self.assertTrue(good["notebook"]["cells"][0]["stale"])
         self.assertEqual(good["clipboard"], good["notebook"]["cells"][0]["code"])
-        self.assertEqual(0, self.tap("Enter")["solved"])
+        self.assertTrue(good["notebook"]["editing"])
         ok = self.gesture("LCtrl+Enter")
-        self.assertEqual(1, ok["notebook"]["selected"])
+        self.assertEqual(0, ok["notebook"]["selected"])
         self.assertEqual(2, ok["notebook"]["cells"][0]["execution"])
         self.assertEqual("success", ok["notebook"]["cells"][0]["status"])
-        self.assertFalse(ok["hint"])  # Only teach a transfer the first time.
-        previous = self.keys("Up", "LCtrl+Enter")
+        self.assertFalse(ok["notebook"]["editing"])
+        previous = self.gesture("LCtrl+Enter")
         self.assertEqual(0, previous["notebook"]["selected"])
+        self.assertEqual(3, previous["notebook"]["cells"][0]["execution"])
         self.assertEqual(1, previous["solved"])
-        self.assertEqual(ok["notebook"], self.tap("Down")["notebook"])
+        self.assertEqual(1, self.tap("Down")["notebook"]["selected"])
         self.assertIn("timings.py", self.tap("F1")["hint"])
         end = self.replay(self.engine.call("selection-state"))
         self.assertEqual(1, end["errors"])
-        self.assertEqual(ok["notebook"]["cells"][0], end["notebook"]["cells"][0])
+        self.assertEqual(previous["notebook"]["cells"][0], end["notebook"]["cells"][0])
         self.assertNotIn("panel_", self.path.read_text(encoding="utf-8-sig"))
 
     def test_editor_copy_cannot_replace_an_edit_or_leave_a_stale_clipboard(self):

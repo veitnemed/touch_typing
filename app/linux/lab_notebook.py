@@ -112,10 +112,19 @@ class NotebookSurface:
         self._notebook_menu_states = []
         self._notebook_menu_cell = -1
         self._notebook_pointer_pos = None
+        self._notebook_cell_ids = {}
+        self._notebook_drag = None
         click = Gtk.GestureClick()
         click.set_button(Gdk.BUTTON_PRIMARY)
         click.connect("pressed", self._on_nb_pointer_press)
         self.add_controller(click)
+        drag = Gtk.GestureDrag()
+        drag.set_button(Gdk.BUTTON_PRIMARY)
+        drag.connect("drag-begin", self._on_nb_drag_begin)
+        drag.connect("drag-update", self._on_nb_drag_update)
+        drag.connect("drag-end", self._on_nb_drag_end)
+        self.add_controller(drag)
+        click.group(drag)
         secondary = Gtk.GestureClick()
         secondary.set_button(Gdk.BUTTON_SECONDARY)
         secondary.connect("pressed", self._on_nb_secondary_press)
@@ -131,6 +140,7 @@ class NotebookSurface:
 
     def start_notebook_frame(self):
         self._notebook_hits = []
+        self._notebook_cell_ids = {}
         self._notebook_view = None
         self._notebook_menu_visible = False
 
@@ -159,12 +169,55 @@ class NotebookSurface:
         self.set_cursor_from_name("default")
         self.set_tooltip_text(None)
 
+    def _send_notebook(self, action, cell, offset=-1, *, anchor=None, cell_id=None):
+        if not self.notebook_command:
+            return
+        if self.scene.get("fieldMission"):
+            extra = {}
+            if cell_id: extra["cell_id"] = cell_id
+            if anchor is not None: extra["anchor"] = anchor
+            self.notebook_command(action, cell, offset, **extra)
+        else:
+            self.notebook_command(action, cell, offset)
+
+    def _on_nb_drag_begin(self, gesture, x, y):
+        self._notebook_drag = None
+        if not self.scene.get("fieldMission") or not self.notebook_command:
+            return
+        hit = next((part for part in reversed(self._notebook_hits)
+                    if part[1] == "edit" and part[5] and contains(part[0], x, y)), None)
+        if not hit:
+            return
+        _box, _action, _label, cell, _clicks, picker, _path = hit
+        identity = self._notebook_cell_ids.get(cell, "")
+        if not identity:
+            return
+        anchor = picker(x, y)
+        self._notebook_drag = (x, y, cell, identity, anchor, picker)
+
+    def _on_nb_drag_update(self, _gesture, dx, dy):
+        if not self._notebook_drag or abs(dx) + abs(dy) < 2:
+            return
+        x, y, cell, identity, anchor, picker = self._notebook_drag
+        self._send_notebook("edit", cell, picker(x + dx, y + dy), anchor=anchor, cell_id=identity)
+
+    def _on_nb_drag_end(self, *_):
+        self._notebook_drag = None
+
     def _on_nb_secondary_press(self, gesture, _count, x, y):
         if not self.scene.get("fieldMission") or not self.explorer_command:
             return
         for box, action, _label, _cell, _clicks, _offset, path in reversed(self._notebook_hits):
             if not contains(box, x, y):
                 continue
+            if action in ("select", "edit"):
+                self.grab_focus()
+                self._send_notebook("select", _cell, cell_id=self._notebook_cell_ids.get(_cell, ""))
+                self._notebook_menu = NB_MORE
+                self._notebook_menu_index = self._notebook_menu_top = 0
+                self.queue_draw()
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+                return
             if action == "explorer:manager-open":
                 continue
             if action == "explorer:manager-select":
@@ -205,7 +258,8 @@ class NotebookSurface:
                 self.scroll_notebook(-1 if action == NB_SCROLL_UP else 1)
             elif self.notebook_command:
                 self._notebook_menu = ""
-                self.notebook_command(action, cell, offset(x,y) if offset else -1)
+                self._send_notebook(action, cell, offset(x,y) if offset else -1,
+                                    cell_id=self._notebook_cell_ids.get(cell, ""))
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
             self.queue_draw()
             return
@@ -247,7 +301,8 @@ class NotebookSurface:
                 action, _, enabled = self._notebook_menu_states[self._notebook_menu_index]
                 if enabled:
                     self._notebook_menu = ""
-                    self.notebook_command(action, self._nb_menu_cell(action, self._notebook_menu_cell), -1)
+                    cell = self._nb_menu_cell(action, self._notebook_menu_cell)
+                    self._send_notebook(action, cell, -1, cell_id=self._notebook_cell_ids.get(cell, ""))
                     self.queue_draw()
                 return True
         if key in ("PageUp", "PageDown"):
@@ -347,6 +402,7 @@ class NotebookSurface:
         view.bounds = (x, top, w, height)
         if interactive:
             self._notebook_view = view
+            self._notebook_cell_ids = {i: str(cell.get("id") or "") for i, cell in enumerate(cells)}
         prepared, stack, longest = [], 8, 0
         for i, c in enumerate(cells):
             source = c.get("source", "").split("\n")
@@ -410,7 +466,8 @@ class NotebookSurface:
                 self._nb_hit(overlap((start-8,row,width+12,source_h),clip), "edit",
                              f"Редактировать {'код' if code else 'Markdown'} ячейки {i+1}", i, 1 if code else 2,shape_hit)
             caret, anchor = (nb["caret"], nb["anchor"]) if current else (0, 0)
-            self._nb_draw_cell(cell, i, current, body, interactive and bool(kernel), busy, code, editing, caret, anchor,
+            selected_range = nb.get("selectionStart", selected) <= i <= nb.get("selectionEnd", selected)
+            self._nb_draw_cell(cell, i, current, selected_range, body, interactive and bool(kernel), busy, code, editing, caret, anchor,
                                clip, x+pad, start, end, row, source, source_h, output, output_h, width, view.horizontal)
             if current and interactive and kernel and not busy and end - (x+pad+gutter) >= 210:
                 self._nb_cell_tools(end, row, i, len(cells), code, clip)
@@ -559,10 +616,12 @@ class NotebookSurface:
         self.label(footer if self.scene.get("examMode") else "↑↓   Enter   Esc  ·  " + footer,
                    left+10,top+menu_h-18,10,NB_MUTED,width=panel-18)
 
-    def _nb_draw_cell(self, cell, index, chosen, body, interactive, busy, code, editing, caret, anchor,
+    def _nb_draw_cell(self, cell, index, chosen, selected_range, body, interactive, busy, code, editing, caret, anchor,
                       clip, left, start, end, row, source, source_h, output, output_h, width, hscroll):
         content_x, content_width = start-7, max(1,end-start+13)
         editing_active = editing and body
+        if selected_range and body and not editing_active:
+            self.fill("#192b3b", left, row+1, max(1, end-left+6), source_h+output_h-2, 4)
         if chosen:
             self.fill(NB_BLUE if body else NB_BORDER,left,row+2,3,source_h+output_h-2,1.5)
         if code or editing:
@@ -604,7 +663,9 @@ class NotebookSurface:
             failed = cell.get("failed")
             self.fill("#25191d" if failed else "#11161d",content_x,top,content_width,output_h-2,3)
             kind = cell.get("outputLabel") or "Вывод"
-            self.label(kind + (" · ошибка" if failed else ""),start,top+3,11,NB_ERROR if failed else NB_MUTED,width=width)
+            stale = bool(cell.get("stale"))
+            suffix = " · ошибка" if failed else " · до перезапуска" if stale else ""
+            self.label(kind + suffix,start,top+3,11,NB_ERROR if failed else NB_MUTED,width=width)
             first = max(0,int((clip[1]-top-39)/NB_LINE))
             for i in range(first,len(output)):
                 ly = top+21+i*NB_LINE

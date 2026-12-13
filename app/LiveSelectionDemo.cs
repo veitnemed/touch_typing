@@ -18,9 +18,8 @@ namespace TouchTypingStudio
         private int selectionDemoIndex;
         private string selectionDemoTitle = "", selectionDemoObjective = "", selectionDemoFirstAction = "", selectionDemoFirstKeys = "", selectionDemoSession = "";
         private DispatcherTimer selectionDemoTimer;
-        private double selectionDemoSavedNotebookScroll;
-        private int selectionDemoSavedNotebookCell, selectionDemoSavedCaret;
-        private string selectionDemoSavedNotebookSignature = "", selectionDemoSavedFile = "";
+        private int selectionDemoSavedCaret;
+        private string selectionDemoSavedFile = "";
         private Dictionary<string, Point> selectionDemoSavedScroll;
 
         private Button SelectionDemoButton()
@@ -52,11 +51,10 @@ namespace TouchTypingStudio
                 if (beforeEnter != null) selectionDemoFirstKeys = beforeEnter.D("state").S("input");
             }
             selectionDemoSession = selectionState.S("session");
-            selectionDemoSavedNotebookScroll = expressNotebookScroll; selectionDemoSavedNotebookCell = expressNotebookCell;
-            selectionDemoSavedNotebookSignature = expressNotebookSignature; selectionDemoSavedFile = selectionLastRenderedFile;
+            selectionDemoSavedFile = selectionLastRenderedFile;
             selectionDemoSavedCaret = selectionLastRenderedCaret;
             selectionDemoSavedScroll = new Dictionary<string, Point>(selectionScrollPositions);
-            selectionDemoFieldScene = null;
+            selectionDemoFieldScene = null; expressDemoNotebookView = null;
             selectionDemoIgnoreOpeningEnter = ignoreOpeningEnter;
             selectionDemoReady = false; selectionDemoActive = true;
             if (selectionDemoTimer == null)
@@ -95,12 +93,11 @@ namespace TouchTypingStudio
             selectionDemoIgnoreOpeningEnter = false;
             if (wasActive)
             {
-                expressNotebookScroll = selectionDemoSavedNotebookScroll; expressNotebookCell = selectionDemoSavedNotebookCell;
-                expressNotebookSignature = selectionDemoSavedNotebookSignature; selectionLastRenderedFile = selectionDemoSavedFile;
+                selectionLastRenderedFile = selectionDemoSavedFile;
                 selectionLastRenderedCaret = selectionDemoSavedCaret;
                 selectionScrollPositions.Clear();
                 if (selectionDemoSavedScroll != null) foreach (var item in selectionDemoSavedScroll) selectionScrollPositions[item.Key] = item.Value;
-                selectionDemoSavedScroll = null; selectionDemoFieldScene = null;
+                selectionDemoSavedScroll = null; selectionDemoFieldScene = null; expressDemoNotebookView = null;
             }
             selectionDemoReady = wasActive && notifyEngine && selectionRunning;
             selectionDemoSteps = new Data[0]; selectionDemoIndex = 0;

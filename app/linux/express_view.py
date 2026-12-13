@@ -22,6 +22,8 @@ class ExpressView(Gtk.Box):
         self.csv_caret = {}
         self.csv_viewport = {}
         self.notebook_scroll = 0
+        self.notebook_hscroll = 0
+        self.notebook_max_hscroll = 0
         self.notebook_signature = None
         self.notebook_max_scroll = 0
         self.pause_selection = 0
@@ -38,6 +40,7 @@ class ExpressView(Gtk.Box):
         self.capture_denial_timer = 0
         self.capture_focus_timer = 0
         self._demo_key_down = False
+        self._notebook_ui_keys = set()
         if mission_id.startswith("field-"):
             from field_view import FieldCanvas
             self.canvas = FieldCanvas(self)
@@ -120,6 +123,7 @@ class ExpressView(Gtk.Box):
             "csv_scroll": dict(self.csv_scroll), "csv_caret": dict(self.csv_caret),
             "csv_viewport": dict(self.csv_viewport), "notebook_scroll": self.notebook_scroll,
             "notebook_signature": self.notebook_signature, "notebook_max_scroll": self.notebook_max_scroll,
+            "notebook_hscroll": self.notebook_hscroll, "notebook_max_hscroll": self.notebook_max_hscroll,
         }
         desktop = getattr(self.canvas, "desktop", None)
         if desktop is not None:
@@ -137,7 +141,7 @@ class ExpressView(Gtk.Box):
         if not saved or not restore:
             return
         for name in ("csv_scroll", "csv_caret", "csv_viewport", "notebook_scroll",
-                     "notebook_signature", "notebook_max_scroll"):
+                     "notebook_signature", "notebook_max_scroll", "notebook_hscroll", "notebook_max_hscroll"):
             setattr(self, name, saved[name])
         desktop = getattr(self.canvas, "desktop", None)
         if desktop is not None and "desktop" in saved:
@@ -155,6 +159,8 @@ class ExpressView(Gtk.Box):
         self.csv_caret.clear()
         self.csv_viewport.clear()
         self.notebook_scroll = 0
+        self.notebook_hscroll = 0
+        self.notebook_max_hscroll = 0
         self.notebook_signature = None
         payload = {"id": self.mission_id, "practiceSeconds": getattr(self.host, "live_practice_seconds", 600)}
         if hasattr(self.host, "lab_desktop_profile"):
@@ -203,7 +209,8 @@ class ExpressView(Gtk.Box):
         if previous and previous.get("session") != state.get("session"):
             self.hint_requested = False
             self.csv_scroll.clear(); self.csv_caret.clear(); self.csv_viewport.clear()
-            self.notebook_scroll = 0; self.notebook_signature = None; self.notebook_max_scroll = 0
+            self.notebook_scroll = 0; self.notebook_hscroll = 0; self.notebook_max_hscroll = 0
+            self.notebook_signature = None; self.notebook_max_scroll = 0
             desktop = getattr(self.canvas, "desktop", None)
             if desktop is not None: desktop.reset_step_view()
         self.update_practice_status(state)
@@ -558,6 +565,25 @@ class ExpressView(Gtk.Box):
                 self.leave_on_release = True
             return True
         scene = self.state.get("scene") or {}
+        desktop = getattr(self.canvas, "desktop", None)
+        active_window = next((window for window in scene.get("windows", ()) if window.get("active")), {})
+        notebook = active_window.get("notebook") or {}
+        if desktop and notebook and not self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper"}:
+            shift = bool(self.pressed & {"LShift", "RShift"})
+            menu = bool(getattr(desktop, "_notebook_menu", ""))
+            viewport = key in ("PageUp", "PageDown") and not notebook.get("editing")
+            if (menu or viewport or key == "F10" and shift) and desktop.notebook_viewport_key(key, shift):
+                self._notebook_ui_keys.add(key)
+                return True
+        if not scene and self.state.get("active") == 0 and not self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper"}:
+            shift = bool(self.pressed & {"LShift", "RShift"})
+            if self.canvas.notebook_menu and self.canvas.notebook_menu_key(key):
+                self._notebook_ui_keys.add(key)
+                return True
+            if key == "F10" and shift:
+                self.canvas.open_notebook_menu()
+                self._notebook_ui_keys.add(key)
+                return True
         desktop_overlay = any(scene.get(name) for name in ("overview", "desktopOverlay", "switcher"))
         if key == "Esc" and not self.state.get("consumesEscape") and not desktop_overlay and not self.state.get("switcher") and not self.state.get("find") and (not self.state.get("field") or self.state.get("field") == "terminal"):
             if not repeat:
@@ -575,6 +601,10 @@ class ExpressView(Gtk.Box):
         return True
 
     def key_up(self, key):
+        if key in self._notebook_ui_keys:
+            self._notebook_ui_keys.discard(key)
+            self.pressed.discard(key)
+            return
         if key == "F7" and self._demo_key_down:
             self._demo_key_down = False
             return
@@ -600,26 +630,33 @@ class ExpressView(Gtk.Box):
     def select_tab(self, index):
         self.chord("LAlt", str(index + 1))
 
+    def notebook_pointer(self, action, cell=-1, offset=-1, *, anchor=None, cell_id=""):
+        if not self.state or self.state.get("paused") or self.state.get("finished"):
+            return
+        payload = {"session": self.state.get("session", ""), "source": "notebook", "action": action}
+        if cell >= 0: payload["cell"] = cell
+        if offset >= 0: payload["offset"] = offset
+        if anchor is not None: payload["anchor"] = anchor
+        if cell_id: payload["cellId"] = cell_id
+        self.send("selection-pointer", **payload)
+
     def run_cell(self):
-        self.chord("LCtrl", "Enter")
+        self.notebook_pointer("run-all")
 
     def select_cell(self, index):
-        if not self.state:
-            return
-        selected = (self.state.get("notebook") or {}).get("selected", 0)
-        for _ in range(abs(index - selected)):
-            key = "Down" if index > selected else "Up"
-            self.key_down(key)
-            self.key_up(key)
+        cells = ((self.state or {}).get("notebook") or {}).get("cells") or []
+        if 0 <= index < len(cells):
+            self.notebook_pointer("select", index, cell_id=str(cells[index].get("id") or ""))
 
-    def scroll_by(self, dy):
+    def scroll_by(self, dy, horizontal=False):
         if not self.state:
             return
         active = self.state.get("active", 0)
         if not active:
-            self.notebook_scroll = max(
-                0, min(self.notebook_max_scroll, self.notebook_scroll + dy * 54)
-            )
+            if horizontal:
+                self.notebook_hscroll = max(0, min(self.notebook_max_hscroll, self.notebook_hscroll + dy * 54))
+            else:
+                self.notebook_scroll = max(0, min(self.notebook_max_scroll, self.notebook_scroll + dy * 54))
             self.canvas.redraw()
             return
         files = self.state.get("files") or []

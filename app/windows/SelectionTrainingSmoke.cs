@@ -50,7 +50,7 @@ internal static partial class LiveUiSmoke
         foreach (string pair in help.Split(';'))
         {
             var parts = pair.Split('=');
-            if (parts.Length == 2 && parts[0] == field) return int.Parse(parts[1]);
+            if (parts.Length == 2 && parts[0].Trim() == field) return int.Parse(parts[1]);
         }
         throw new InvalidOperationException("Missing editor offset " + field + ": " + help);
     }
@@ -101,13 +101,74 @@ internal static partial class LiveUiSmoke
               (rapid ? "rapid Ctrl+F, 93, Ctrl+A" : "paced Ctrl+F, Ctrl+A") + " and digits produce exactly " + query);
     }
 
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    private static void CheckNotebookMouseSelection(int percent)
+    {
+        var bounds = Find("SelectionEditor").Current.BoundingRectangle;
+        var windowBounds = window.Current.BoundingRectangle;
+        double dpi = GetDpiForWindow(trainer) / 96.0;
+        double fit = Math.Min(percent / 100.0, Math.Min(windowBounds.Width / dpi / 960.0, windowBounds.Height / dpi / 620.0));
+        double unit = dpi * Math.Max(.35, fit);
+        int x = (int)Math.Round(bounds.Left + 78 * unit), y = (int)Math.Round(bounds.Top + 56 * unit);
+        int end = (int)Math.Round(bounds.Left + 125 * unit);
+        Check(end < bounds.Right && y < bounds.Bottom, "notebook text is inside the visible surface");
+        if (GetForegroundWindow() != trainer || app.HasExited) throw new InvalidOperationException("Notebook pointer lost QA foreground.");
+        if (!SetCursorPos(x, y)) throw new InvalidOperationException("Cannot position notebook pointer.");
+        Wait(80);
+        var down = new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 2 } } };
+        var up = new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 4 } } };
+        if (SendInput(1, new[] { down }, Marshal.SizeOf(typeof(Input))) != 1) throw new InvalidOperationException("Cannot press notebook pointer.");
+        try
+        {
+            Wait(100);
+            if (!SetCursorPos(end, y)) throw new InvalidOperationException("Cannot drag notebook pointer.");
+            Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains("editing=True") &&
+                SelectionOffset(node.Current.HelpText, "anchor") != SelectionOffset(node.Current.HelpText, "caret")); }, "mouse drag selects real cell text");
+        }
+        finally { SendInput(1, new[] { up }, Marshal.SizeOf(typeof(Input))); }
+        Key("Esc");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains("editing=True") &&
+            SelectionOffset(node.Current.HelpText, "anchor") == SelectionOffset(node.Current.HelpText, "caret")); }, "Escape clears dragged text selection");
+        Key("Esc");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains("editing=False")); }, "Escape returns to the cell container");
+    }
+
     private static void ExpressCopy(string tab, string query, int additionalRows, bool rapid = false)
     {
         Chord("LAlt+" + tab); Until(delegate { return Name("SelectionEditor").StartsWith(tab == "2" ? "orders.csv;" : tab == "3" ? "warehouse.csv;" : "trains.csv;", StringComparison.Ordinal); }, "express CSV opens");
-        ExpressFind(query, rapid); Chord("LCtrl+L");
-        Until(delegate { return SelectionVisible("SelectionFind"); }, "search remains visible after selecting a row");
-        for (int i = 0; i < additionalRows; i++) Chord("LShift+Down");
-        Chord("LCtrl+C"); Chord("LAlt+1"); Chord("LCtrl+V");
+        ExpressFind(query, rapid); Key("Esc");
+        Until(delegate { return !SelectionVisible("SelectionFind"); }, "search closes before selecting CSV rows");
+        Chord("LCtrl+L");
+        for (int i = 0; i < additionalRows; i++) Chord("LCtrl+L");
+        Chord("LCtrl+C"); Chord("LAlt+1");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains(";target=")); }, "notebook restored");
+        string help = Find("SelectionEditor").Current.HelpText;
+        int selected = SelectionOffset(help, "selected"), target = SelectionOffset(help, "target");
+        Check(target >= 0, "target cell exists");
+        if (help.Contains("editing=True"))
+        {
+            Key("Esc");
+            if (Find("SelectionEditor").Current.HelpText.Contains("editing=True")) Key("Esc");
+        }
+        while (selected != target)
+        {
+            Key(selected < target ? "Down" : "Up");
+            selected += selected < target ? 1 : -1;
+            int expected = selected;
+            Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "selected") == expected); }, "target cell navigation");
+        }
+        help = Find("SelectionEditor").Current.HelpText;
+        int sourceStart = help.IndexOf(";source=", StringComparison.Ordinal), sourceEnd = help.IndexOf(";outputs=", StringComparison.Ordinal);
+        Check(sourceStart >= 0 && sourceEnd > sourceStart, "cell source exposed");
+        string source = help.Substring(sourceStart + 8, sourceEnd - sourceStart - 8);
+        int firstLine = source.IndexOf('\n'), closing = source.LastIndexOf("\n\"\"\"", StringComparison.Ordinal);
+        Check(firstLine >= 0 && closing >= firstLine, "cell has multiline data template");
+        string payload = source.Substring(firstLine + 1, Math.Max(0, closing - firstLine - 1));
+        Key("Enter"); Chord("LCtrl+Home"); Key("Down");
+        for (int i = 0; i < payload.Count(c => c == '\n'); i++) Chord("LShift+Down");
+        if (payload.Length > 0) Chord("LShift+End");
+        Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains("editing=True")); }, "paste occurs in cell editor");
     }
 
     private static void CloseFieldMission(string id)
@@ -528,6 +589,8 @@ internal static partial class LiveUiSmoke
             skillsElement.SetFocus(); Key("Enter");
             Until(delegate { return skills.Current.ExpandCollapseState == ExpandCollapseState.Expanded && SelectionMatches("LivePracticeSkill-0", node => node.Current.Name.Length > 0); }, "Enter expands skill breakdown");
             Key("Space"); Until(delegate { return skills.Current.ExpandCollapseState == ExpandCollapseState.Collapsed; }, "Space collapses skill breakdown");
+            Key("Space"); Until(delegate { return skills.Current.ExpandCollapseState == ExpandCollapseState.Expanded; }, "Space reopens skill breakdown");
+            Key("Enter"); Until(delegate { return skills.Current.ExpandCollapseState == ExpandCollapseState.Collapsed; }, "Enter collapses skill breakdown without repeating the lesson");
             Find("LivePracticeRepeat").SetFocus(); Chord("LShift+Tab");
             Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeContinue"; }, "Shift+Tab reaches continue");
             Key("Tab"); Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeRepeat"; }, "Tab returns to repeat");
@@ -629,10 +692,28 @@ internal static partial class LiveUiSmoke
     {
         const string id = "SelectionStart-night-express";
         RevealSelectionLesson(id); Invoke(id);
-        Until(delegate { return SelectionVisible("ExpressCell-0") && SelectionVisible("SelectionTask"); }, "express notebook opens");
+        Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask"); }, "express notebook opens");
         CheckActiveFrame(7); CheckRequestedDemo();
+        CheckNotebookMouseSelection(100);
+        Chord("LCtrl+C"); Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "count") == 8); }, "copy creates a separate notebook cell");
         Chord("LCtrl+Enter");
-        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)) && SelectionVisible("ExpressOutput-0"); }, "order is shown in first cell");
+        Check(Name("SelectionProgress").StartsWith("0 / 7", StringComparison.Ordinal), "running a copied teaching cell does not score the original");
+        Key("Z");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "count") == 7 && SelectionOffset(node.Current.HelpText, "selected") == 0); }, "structural undo restores original cells");
+        Chord("LCtrl+Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)) && SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains("Найдите заказ")); }, "order is shown in first cell");
+        int generation = SelectionOffset("generation");
+        Wait(150); Chord("LShift+F10");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.ItemStatus.Contains("Выполнить ячейки ниже")); }, "notebook action menu opens");
+        Key("Down");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.ItemStatus.Contains("Перезапустить ядро")); }, "restart action receives focus");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "generation") == generation + 1 &&
+            node.Current.HelpText.Contains("stale=True") && node.Current.HelpText.Contains("focus=container")); }, "kernel restart keeps container focus and marks previous output stale");
+        Chord("LCtrl+Enter");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains("stale=False")) &&
+            SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)); }, "rerunning after restart restores output without scoring twice");
         Chord("LAlt+2"); ExpressFind("417", false);
         string search = Name("SelectionFind"), progressBeforePause = Name("SelectionProgress");
         Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionResume"); }, "CSV search paused");
@@ -643,7 +724,7 @@ internal static partial class LiveUiSmoke
         ExpressCopy("3", "071", 2); Chord("LCtrl+Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("3 / 7", StringComparison.Ordinal)); }, "all first cargo rows accepted");
         ExpressCopy("4", "56", 0); Chord("LCtrl+Enter");
-        Until(delegate { return SelectionMatches("ExpressOutput-3", node => node.Current.Name.Contains("trains.csv")); }, "train with too few seats is rejected");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains("failed=True") && node.Current.HelpText.Contains("Свободно")); }, "train with too few seats is rejected");
         ExpressCopy("4", "82", 0); Chord("LCtrl+Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("4 / 7", StringComparison.Ordinal)); }, "first shipment sent");
         ExpressCopy("2", "432", 0, true); Chord("LCtrl+Enter");
@@ -654,13 +735,13 @@ internal static partial class LiveUiSmoke
         var ctrl = Parse("LCtrl")[0]; var enter = Parse("Enter")[0]; Send(new[] { ctrl.Down(), enter.Down() });
         try
         {
-            Until(delegate { return SelectionVisible("ExpressInvoice"); }, "both shipments appear on the invoice");
-            Send(new[] { enter.Down(), enter.Down() }); Check(SelectionVisible("ExpressInvoice"), "held Ctrl+Enter cannot restart result");
+            Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains(";invoice=")); }, "both shipments appear on the invoice");
+            Send(new[] { enter.Down(), enter.Down() }); Check(SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains(";invoice=")), "held Ctrl+Enter cannot restart result");
         }
         finally { Send(new[] { enter.Up(), ctrl.Up() }); }
-        var all = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
-            .Cast<AutomationElement>().Select(x => x.Current.Name).ToArray();
-        Check(all.Any(x => x.Contains("12 посылок")) && all.Any(x => x.Contains("10 посылок")), "both invoice rows use their own parcel labels");
+        Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.ItemStatus.Contains("invoice-visible=True")); }, "invoice output is within the notebook viewport");
+        string invoice = Find("SelectionEditor").Current.HelpText;
+        Check(invoice.Contains("12 посылок") && invoice.Contains("10 посылок"), "both invoice rows use their own parcel labels");
         CaptureReferenceFrame("night-express-invoice");
         Key("Esc"); Until(delegate { return SelectionExists(id); }, "express returns to catalog");
     }
@@ -680,9 +761,42 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделенный текст: " + match.Value)); }, "search selects the matched word");
         Chord("LCtrl+L");
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделенный текст: " + match.Value + " = ")); }, "Ctrl+L expands the match to its full line");
-        Chord("LCtrl+C"); Chord("LCtrl+Tab"); Chord("LCtrl+V"); Chord("LCtrl+Enter");
+        Chord("LCtrl+C"); Chord("LCtrl+Tab"); Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("editing=True")); }, "notebook editor receives focus before paste");
+        Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("source=") && node.Current.HelpText.Contains(match.Value + " = ")); }, "clipboard enters real cell source");
+        string notebookBeforeDemo = Find("FieldScene").Current.HelpText;
+        CheckRequestedDemo();
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText == notebookBeforeDemo); }, "demonstration preserves notebook source, focus and selection");
+        Chord("LCtrl+Z");
+        Until(delegate { return SelectionMatches("FieldScene", node => !node.Current.HelpText.Contains(match.Value + " = ")); }, "undo removes pasted text");
+        Chord("LCtrl+Shift+Z");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(match.Value + " = ")); }, "redo restores pasted text");
+        Chord("LCtrl+A");
+        Until(delegate { return SelectionMatches("FieldScene", node => SelectionOffset(node.Current.HelpText, "caret") != SelectionOffset(node.Current.HelpText, "anchor")); }, "text selection is visible in the notebook editor");
+        Key("Esc");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("editing=True") && SelectionOffset(node.Current.HelpText, "caret") == SelectionOffset(node.Current.HelpText, "anchor")); }, "first Escape clears only text selection");
+        Key("Esc");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("editing=False")); }, "second Escape returns focus to cell container");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("editing=True")); }, "Enter restores the cell editor");
+        Chord("LCtrl+Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)); }, "copied cell executes");
         CaptureReferenceFrame("live-field-notebook-cell"); CloseFieldMission(id);
+        const string second = "SelectionStart-field-code-04";
+        RevealSelectionLesson(second); Invoke(second);
+        Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "second notebook assignment opens");
+        Chord("LAlt+1");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("focus=container") && node.Current.HelpText.Contains("source=")); }, "second assignment opens its notebook container");
+        Key("Enter"); Key("Tab");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("editing=True") && node.Current.HelpText.Contains("; source=    ; output=")); }, "Tab inserts indentation in second notebook");
+        Chord("LShift+Tab");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("; source=; output=")); }, "Shift+Tab removes indentation in second notebook");
+        Chord("LCtrl+Z");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("; source=    ; output=")); }, "indentation change is undoable");
+        Key("Esc");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("editing=False")); }, "second notebook leaves edit mode before pause");
+        CloseFieldMission(second);
     }
 
     private static void SelectSourceFragment()
@@ -920,9 +1034,10 @@ internal static partial class LiveUiSmoke
             else Invoke("SelectionLeave");
             Until(delegate { return SelectionExists("SelectionStart-night-express"); }, "scaled express catalog");
             Invoke("LiveSingle"); RevealSelectionLesson("SelectionStart-night-express"); Invoke("SelectionStart-night-express");
-            Until(delegate { return SelectionVisible("ExpressCell-0") && SelectionVisible("SelectionTab-trains.csv") && SelectionVisible("SelectionProgress"); }, "express controls fit at " + percent);
+            Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTab-trains.csv") && SelectionVisible("SelectionProgress"); }, "express controls fit at " + percent);
             var bounds = Find("SelectionEditor").Current.BoundingRectangle;
             Check(bounds.Width > 200 && bounds.Height > 150 && Find("SelectionTab-trains.csv").Current.BoundingRectangle.Right <= window.Current.BoundingRectangle.Right, "express remains readable at " + percent);
+            CheckNotebookMouseSelection(percent);
             Chord("LCtrl+Enter"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)); }, "express keyboard at " + percent);
             CaptureReferenceFrame("night-express-" + percent);
             Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "pause scaled express"); Invoke("SelectionLeave");

@@ -93,10 +93,9 @@ namespace TouchTypingStudio
         private void ResetSelectionEpisode()
         {
             // Recreate the scene so its pointer hover and all local viewports belong to the new deal.
-            fieldScene = null; selectionDemoFieldScene = null;
+            fieldScene = null; selectionDemoFieldScene = null; expressNotebookView = null; expressDemoNotebookView = null;
             selectionScrollPositions.Clear(); selectionEditorScroll = null;
             selectionScrollFile = selectionLastRenderedFile = ""; selectionLastRenderedCaret = -1;
-            expressNotebookScroll = 0; expressNotebookCell = -1; expressNotebookSignature = "";
         }
         private static string SelectionPracticeCaption(Data practice)
         {
@@ -111,6 +110,11 @@ namespace TouchTypingStudio
             selectionPracticeStatus.Text = caption; selectionPracticeStatus.ToolTip = caption;
             AutomationProperties.SetName(selectionPracticeStatus, caption);
         }
+        private void SetSelectionNotebookHostActive(bool active)
+        {
+            if (fieldScene != null) fieldScene.SetNotebookHostActive(active);
+            if (expressNotebookView != null) expressNotebookView.SetNotebookHostActive(active);
+        }
         private void AddSelectionPracticeHeader(Grid frame)
         {
             selectionPracticeStatus = null;
@@ -120,6 +124,8 @@ namespace TouchTypingStudio
             var band = new StackPanel { Background = Ui.Brush("#202a37") };
             var line = new DockPanel { Margin = new Thickness(18, 10, 18, 8), LastChildFill = true };
             var pause = ActionButton("Пауза · Esc", PauseSelection); selectionPauseButton = pause;
+            pause.GotKeyboardFocus += delegate { SetSelectionNotebookHostActive(false); };
+            pause.LostKeyboardFocus += delegate { SetSelectionNotebookHostActive(true); };
             AutomationProperties.SetAutomationId(pause, "SelectionPause");
             DockPanel.SetDock(pause, Dock.Right); line.Children.Add(pause);
             if (practice.Exists && !practice.B("done"))

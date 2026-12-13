@@ -41,6 +41,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
     protected bool Shift => held.Contains("LShift") || held.Contains("RShift");
     private bool Super => held.Contains("LSuper") || held.Contains("RSuper");
     protected virtual bool Released() => false;
+    protected virtual bool RepeatText(EditorKey key) => false;
     protected virtual void CancelSwitch() { }
     protected bool Ctrl => held.Contains("LCtrl") || held.Contains("RCtrl");
     protected bool Alt => held.Contains("LAlt") || held.Contains("RAlt");
@@ -72,7 +73,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         else if (fresh) launcherPending = false;
         if (KeyChord.IsModifier(key) || key is "NumLock" or "CapsLock" or "ScrollLock") return;
         var k = new EditorKey(key, Ctrl, Shift, Alt, character);
-        if (!fresh && (!k.Motion && key is not ("Delete" or "Backspace") || k.Ctrl || k.Alt)) return;
+        if (!fresh && (!RepeatText(k) && !k.Motion && key is not ("Delete" or "Backspace") || k.Ctrl || k.Alt)) return;
         InputTime = now;
         CompleteInteraction(Super ? fresh && DesktopKey(k) : Input(k), now);
     }
@@ -252,7 +253,7 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         if (Read("source") != "terminal" || target != "" && target != shell.WindowId) return false;
         string action = Read("action"), id = Read("id");
         if (action == "option")
-            return int.TryParse(id, out int index) && ChooseMenuRow(index);
+            return int.TryParse(id, out int index) && ChooseMenuRow(index, pointer: true);
         if (id.Length == 0) WindowAction(action);
         return false;
     }
@@ -333,12 +334,13 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         while (!rows[menuIndex].Enabled);
     }
 
-    private bool ChooseMenuRow(int index)
+    private bool ChooseMenuRow(int index, bool pointer = false)
     {
         if (!MenuOpen) return false;
         var rows = MenuRows();
         if ((uint)index >= (uint)rows.Length || !rows[index].Enabled) return false;
         menuIndex = -1;
+        if (pointer || rows[index].Action == "hint") Practice?.Assisted();
         switch (rows[index].Action)
         {
             case "copy": return ShellKey(new("C", true, true, false));

@@ -39,10 +39,10 @@ internal sealed class ExpressFind(AssemblyDocument file)
         Select();
     }
 
-    internal void Edit(EditorKey key)
+    internal void Edit(EditorKey key, NotebookClipboard clipboard)
     {
         string previous = input.Text;
-        input.Edit(key);
+        if (!input.ClipboardKey(key, clipboard)) input.Edit(key);
         if (input.Text == previous) return;
         hits.Clear();
         if (input.Text.Length != 0)

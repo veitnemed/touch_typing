@@ -5,18 +5,14 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
         private UIElement expressHeader;
-        private double expressNotebookScroll;
-        private int expressNotebookCell = -1;
-        private string expressNotebookSignature = "";
+        private LabSceneView expressNotebookView, expressDemoNotebookView;
         private static bool ExpressVisualEqual(Data left, Data right)
         {
             if (!SelectionVisualEqual(left, right)) return false;
@@ -24,14 +20,7 @@ namespace TouchTypingStudio
             var b = right.D("find");
             if (a.Exists != b.Exists || !SelectionFieldsEqual(a, b, new[] { "query", "anchor", "caret", "index", "count", "focused" }) ||
                 !SelectionItemsEqual(a.Items("matches"), b.Items("matches"), new[] { "start", "end" })) return false;
-            a = left.D("notebook");
-            b = right.D("notebook");
-            if (!SelectionFieldsEqual(a, b, new[] { "selected", "count", "quantityLabel", "firstQuantityLabel" }) ||
-                !SelectionItemsEqual(a.Items("cells"), b.Items("cells"), new[] { "code", "execution", "output", "status", "pasted" })) return false;
-            var firstInvoice = a.D("invoice");
-            var secondInvoice = b.D("invoice");
-            return firstInvoice.Exists == secondInvoice.Exists && SelectionFieldsEqual(firstInvoice, secondInvoice,
-                new[] { "order", "train", "city", "time", "quantity", "firstOrder", "firstTrain", "firstCity", "firstTime", "firstQuantity" });
+            return left.D("notebook").Same(right.D("notebook"));
         }
         private void ExpressEngineFailure()
         {
@@ -63,9 +52,6 @@ namespace TouchTypingStudio
             {
                 expressHeader = shell.Children[0];
                 expressHeader.Visibility = Visibility.Collapsed;
-                expressNotebookScroll = 0;
-                expressNotebookCell = -1;
-                expressNotebookSignature = "";
             }
             else if (!enabled && expressHeader != null)
             {
@@ -177,7 +163,7 @@ namespace TouchTypingStudio
         {
             var editor = new Grid();
             editor.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
-            editor.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+            editor.RowDefinitions.Add(new RowDefinition { Height = activeFile == 0 ? new GridLength(0) : new GridLength(30) });
             editor.RowDefinitions.Add(new RowDefinition());
             Grid.SetColumn(editor, 2);
             workspace.Children.Add(editor);
@@ -193,8 +179,7 @@ namespace TouchTypingStudio
                 tabs.Children.Add(tab);
             }
             editor.Children.Add(new ScrollViewer { Content = tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
-            string toolbarText = activeFile == 0 ? "＋  Code      ＋  Markdown      │     ▷  Run All       ···" :
-                selectionState.S("lessonTitle", "Ночной экспресс").ToUpperInvariant() + "   ›   ▦  " + files[activeFile].S("name");
+            string toolbarText = selectionState.S("lessonTitle", "Ночной экспресс").ToUpperInvariant() + "   ›   ▦  " + files[activeFile].S("name");
             var toolbar = ExpressLine(ExpressText(toolbarText, 13, "#d8dce2"), "#111720", new Thickness(15, 0, 0, 0));
             Grid.SetRow(toolbar, 1);
             editor.Children.Add(toolbar);
@@ -235,160 +220,43 @@ namespace TouchTypingStudio
         }
         private void RenderExpressNotebook(Grid editor)
         {
-            var notebook = selectionState.D("notebook");
-            var cells = notebook.Items("cells").ToArray();
-            int selected = notebook.I("selected");
-            var stack = new StackPanel { Margin = new Thickness(8, 15, 12, 24) };
-            var title = ExpressText(selectionState.S("lessonTitle", "Ночной экспресс"), 27, "#e4e6eb", true);
-            title.Margin = new Thickness(26, 0, 0, 22);
-            stack.Children.Add(title);
-            FrameworkElement selectedElement = null, previousElement = null;
-            for (int i = 0; i < cells.Length; i++)
-            {
-                int solved = selectionState.I("solved");
-                if (i >= 3 && i > solved) break;
-                var cell = cells[i];
-                var block = new Grid { Margin = new Thickness(0, 0, 0, 16) };
-                block.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
-                block.ColumnDefinitions.Add(new ColumnDefinition());
-                var gutter = ExpressText("▷   [" + (cell.I("execution") == 0 ? " " : cell.I("execution").ToString()) + "]", 14, "#dadde0", false, true);
-                gutter.VerticalAlignment = VerticalAlignment.Top;
-                gutter.Margin = new Thickness(10, 10, 0, 0);
-                block.Children.Add(gutter);
-                var code = ExpressCode(cell.S("code"));
-                AutomationProperties.SetAutomationId(code, "ExpressCell-" + i);
-                AutomationProperties.SetName(code, cell.S("code"));
-                code.Margin = new Thickness(25, 7, 12, 7);
-                var codeFrame = new Border { Child = code, Background = Ui.Brush("#111820"), BorderBrush = Ui.Brush("#343d47"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2) };
-                var content = new StackPanel();
-                content.Children.Add(codeFrame);
-                string output = cell.S("output");
-                var invoice = notebook.D("invoice");
-                if (i == cells.Length - 1 && invoice.Exists) content.Children.Add(ExpressInvoice(invoice, notebook.S("quantityLabel", "посылок"), notebook.S("firstQuantityLabel", "посылок")));
-                else if (!String.IsNullOrEmpty(output))
-                {
-                    var outputText = ExpressOutput(output, cell.S("status"));
-                    AutomationProperties.SetAutomationId(outputText, "ExpressOutput-" + i);
-                    AutomationProperties.SetName(outputText, output);
-                    outputText.Margin = new Thickness(8, 7, 0, 0);
-                    content.Children.Add(outputText);
-                }
-                Grid.SetColumn(content, 1);
-                block.Children.Add(content);
-                if (i == selected - 1) previousElement = block;
-                if (i == selected)
-                {
-                    block.Children.Add(new Border { Background = Ui.Brush("#168cf3"), Width = 3, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch });
-                    selectedElement = block;
-                }
-                stack.Children.Add(block);
-            }
-            var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-            AutomationProperties.SetAutomationId(scroll, "SelectionEditor");
-            Grid.SetRow(scroll, 2);
-            editor.Children.Add(scroll);
-            string signature = selected >= 0 && selected < cells.Length ? selected + ":" + cells[selected].S("code") + ":" + cells[selected].S("output") + ":" + notebook.D("invoice").S("order") : "";
-            bool restoreApplied = false;
-            scroll.ScrollChanged += delegate
-            {
-                if (restoreApplied) expressNotebookScroll = scroll.VerticalOffset;
-            };
-            scroll.Loaded += delegate
-            {
-                scroll.ScrollToVerticalOffset(expressNotebookScroll);
-                restoreApplied = true;
-                if ((selected != expressNotebookCell || signature != expressNotebookSignature) && selectedElement != null)
-                {
-                    if (previousElement == null) selectedElement.BringIntoView();
-                    else
-                    {
-                        // Retain the preceding output while revealing the newly selected cell.
-                        double previousBottom = previousElement.TranslatePoint(new Point(0, previousElement.ActualHeight), stack).Y;
-                        double selectedBottom = selectedElement.TranslatePoint(new Point(0, selectedElement.ActualHeight), stack).Y;
-                        scroll.ScrollToVerticalOffset(Math.Max(0, Math.Min(previousBottom - 50, selectedBottom - scroll.ViewportHeight)));
-                    }
-                    expressNotebookCell = selected;
-                    expressNotebookSignature = signature;
-                }
-            };
+            if (selectionDemoActive && expressDemoNotebookView == null) expressDemoNotebookView = CreateExpressNotebook();
+            if (!selectionDemoActive && expressNotebookView == null) expressNotebookView = CreateExpressNotebook();
+            var view = selectionDemoActive ? expressDemoNotebookView : expressNotebookView;
+            var previousParent = VisualTreeHelper.GetParent(view) as Panel;
+            if (previousParent != null) previousParent.Children.Remove(view);
+            view.UpdateStandaloneNotebook(selectionState.D("notebook"), "dispatch.ipynb");
+            Grid.SetRow(view, 2);
+            editor.Children.Add(view);
         }
-        private static UIElement ExpressInvoice(Data invoice, string quantityLabel, string firstQuantityLabel)
+        private LabSceneView CreateExpressNotebook()
         {
-            var panel = new StackPanel { Margin = new Thickness(8, 8, 0, 0), MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
-            bool hasFirst = invoice.I("firstOrder") > 0;
-            var heading = ExpressText(hasFirst ? "✓  Накладные №" + invoice.I("firstOrder") + " и №" + invoice.I("order") : "✓  Накладная №" + invoice.I("order"), 17, "#e4e6eb", true);
-            heading.TextWrapping = TextWrapping.Wrap;
-            AutomationProperties.SetAutomationId(heading, "ExpressInvoice");
-            panel.Children.Add(heading);
-            panel.Children.Add(new Border { Background = Ui.Brush("#9299a2"), Height = 1, Margin = new Thickness(0, 6, 0, 5) });
-            var table = new Grid();
-            foreach (double width in new[] { .18, .27, .27, .28 }) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star), MinWidth = 75 });
-            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            if (hasFirst) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            string[] headings = { "Поезд", "Назначение", "Отправление", "Груз" };
-            string[] values = { "№" + invoice.I("train"), invoice.S("city"), invoice.S("time"), invoice.I("quantity") + " " + quantityLabel };
-            string[] firstValues = { "№" + invoice.I("firstTrain"), invoice.S("firstCity"), invoice.S("firstTime"), invoice.I("firstQuantity") + " " + firstQuantityLabel };
-            for (int i = 0; i < 4; i++)
-            {
-                var h = ExpressText(headings[i], 12, "#a9aeb6");
-                h.Margin = new Thickness(0, 0, 8, 2);
-                Grid.SetColumn(h, i);
-                table.Children.Add(h);
-                var v = ExpressText(values[i], 14, "#e4e6eb", false, true);
-                v.TextWrapping = TextWrapping.Wrap;
-                v.Margin = new Thickness(0, 0, 8, 0);
-                Grid.SetColumn(v, i);
-                Grid.SetRow(v, hasFirst ? 2 : 1);
-                table.Children.Add(v);
-                if (hasFirst)
-                {
-                    var first = ExpressText(firstValues[i], 14, "#e4e6eb", false, true);
-                    first.TextWrapping = TextWrapping.Wrap; first.Margin = new Thickness(0, 0, 8, 3);
-                    Grid.SetColumn(first, i); Grid.SetRow(first, 1); table.Children.Add(first);
-                }
-            }
-            panel.Children.Add(table);
-            var done = ExpressText(hasFirst ? "Обе партии посылок отправлены" : "Партия посылок отправлена", 14, "#79dfa0", false, true);
-            done.TextWrapping = TextWrapping.Wrap;
-            done.Margin = new Thickness(0, 10, 0, 0);
-            panel.Children.Add(done);
-            return panel;
+            var view = new LabSceneView { Focusable = true, MinHeight = 118 };
+            AutomationProperties.SetAutomationId(view, "SelectionEditor");
+            view.NotebookPointer += delegate(string action, int cell, int offset, int anchor, string cellId)
+            { ExpressNotebookPointer(action, cell, offset, anchor, cellId); };
+            return view;
         }
-        private static TextBlock ExpressCode(string text)
+        private void ExpressNotebookPointer(string action, int cell, int offset, int anchor, string cellId)
         {
-            var result = ExpressText("", 17, "#e3e5e9", false, true);
-            result.TextWrapping = TextWrapping.NoWrap;
-            var regex = new Regex("(\\\"[^\\\"]*\\\"|'[^']*'|\\b(?:from|import)\\b|\\b(?:next_order|check_order|check_cargo|dispatch)\\b)");
-            int last = 0;
-            foreach (Match m in regex.Matches(text))
-            {
-                if (m.Index > last) result.Inlines.Add(new Run(text.Substring(last, m.Index - last)));
-                var run = new Run(m.Value);
-                run.Foreground = Ui.Brush(m.Value.StartsWith("\"") || m.Value.StartsWith("'") ? "#e89b69" : m.Value == "from" || m.Value == "import" ? "#c99adb" : "#4da9ef");
-                result.Inlines.Add(run);
-                last = m.Index + m.Length;
-            }
-            if (last < text.Length) result.Inlines.Add(new Run(text.Substring(last)));
-            return result;
+            if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished") || selectionState.D("switcher").Exists) return;
+            if (selectionDemoActive) { StopSelectionDemo(true, true); return; }
+            DismissSelectionDemoReady();
+            var next = Request("selection-pointer", "session", selectionState.S("session"), "source", "notebook",
+                "action", action, "cell", cell, "offset", offset, "anchor", anchor, "cellId", cellId ?? "");
+            if (!next.Exists) return;
+            var previous = selectionState; selectionState = next;
+            if (next.B("finished") && selectionCapture != null) selectionCapture.Suspend(true);
+            if (RefreshExpressNotebook(previous)) return;
+            RenderSelection();
         }
-        private static TextBlock ExpressOutput(string text, string status)
+        private bool RefreshExpressNotebook(Data previous)
         {
-            var result = ExpressText("", 16, status == "error" ? "#f08080" : "#e2e4e8", false, true);
-            result.TextWrapping = TextWrapping.Wrap;
-            var regex = new Regex(@"[\w-]+\.csv|№\d+|\b[A-Z]-\d+\b|✓|✔");
-            int last = 0;
-            foreach (Match m in regex.Matches(text))
-            {
-                if (m.Index > last) result.Inlines.Add(new Run(text.Substring(last, m.Index - last)));
-                var run = new Run(m.Value);
-                run.Foreground = Ui.Brush(m.Value.EndsWith(".csv") ? "#4da9ef" : m.Value == "✓" || m.Value == "✔" ? "#71dd91" : "#f0aa3e");
-                if (m.Value.EndsWith(".csv")) run.TextDecorations = TextDecorations.Underline;
-                result.Inlines.Add(run);
-                last = m.Index + m.Length;
-            }
-            if (last < text.Length) result.Inlines.Add(new Run(text.Substring(last)));
-            return result;
+            if (selectionDemoActive || selectionDemoReady || expressNotebookView == null || !expressNotebookView.IsVisible ||
+                selectionState.B("paused") || selectionState.B("finished") || selectionState.I("active") != 0 ||
+                !SelectionVisualEqual(previous, selectionState) || !previous.D("find").Same(selectionState.D("find"))) return false;
+            expressNotebookView.UpdateStandaloneNotebook(selectionState.D("notebook"), "dispatch.ipynb");
+            return true;
         }
         private void RenderExpressCsv(Grid editor, Data file)
         {

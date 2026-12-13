@@ -57,6 +57,8 @@ class NightExpressTests(EditorCase):
         # A reopened search can remember an earlier match of the same text.
         for _ in range((match - state["find"]["index"]) % state["find"]["count"]):
             self.tap("F3")
+        self.last_matches = matching_lines(state)
+        self.tap("Esc")
         for _ in range(rows):
             self.tap("LCtrl", "L")
         state = self.tap("RCtrl", "C")
@@ -66,7 +68,28 @@ class NightExpressTests(EditorCase):
         return clipboard.rstrip("\n")
 
     def paste(self):
-        self.tap("LAlt", "1")
+        state = self.tap("LAlt", "1")
+        book = state["notebook"]
+        target = book["targetCell"]
+        if book["selected"] != target:
+            if book["editing"]:
+                self.tap("Esc")
+                book = self.engine.call("selection-state")["notebook"]
+                if book["editing"]:
+                    self.tap("Esc")
+            direction = "Down" if target > book["selected"] else "Up"
+            for _ in range(abs(target - book["selected"])):
+                state = self.tap(direction)
+        source = state["notebook"]["cells"][target]["source"]
+        if not state["notebook"]["editing"]:
+            self.tap("Enter")
+        self.tap("LCtrl", "Home")
+        self.tap("Down")
+        payload = source.split("\n", 1)[1].rsplit('\n"""', 1)[0]
+        if payload:
+            for _ in range(payload.count("\n")):
+                self.tap("LShift", "Down")
+            self.tap("LShift", "End")
         return self.tap("RCtrl", "V")
 
     def assert_cell(self, state, cell, status, execution=None, value=None, output=()):
@@ -75,9 +98,8 @@ class NightExpressTests(EditorCase):
         if execution is not None:
             self.assertEqual(execution, item["execution"])
         if value is not None:
-            self.assertTrue(item["pasted"])
             assignment = ast.parse(item["code"]).body[0]
-            self.assertEqual(value, ast.literal_eval(assignment.value))
+            self.assertEqual(value, ast.literal_eval(assignment.value).strip("\n"))
         for clue in output:
             self.assertIn(str(clue), item["output"])
         return item
@@ -111,7 +133,7 @@ class NightExpressTests(EditorCase):
         self.assertEqual((1, 0), (state["solved"], state["notebook"]["selected"]))
         self.assert_cell(state, 0, "success", 1, output=(417, "канцелярия", "orders.csv"))
         self.assertEqual("417,Чикаго,12,B-14", self.copy_rows(1, "417"))
-        self.assertEqual([21], matching_lines(self.engine.call("selection-state")))
+        self.assertEqual([21], self.last_matches)
         self.assertEqual(1, self.paste()["notebook"]["selected"])
         state = self.run_cell()
         self.assertEqual(2, state["solved"])
@@ -120,6 +142,7 @@ class NightExpressTests(EditorCase):
         cargo = "B-14,BOX-071,5\nB-14,BOX-072,4\nB-14,BOX-073,3"
         self.tap("LAlt", "3")
         self.assertEqual([71, 72, 73], matching_lines(self.find("B-14")))
+        self.tap("Esc")
         self.tap("LCtrl", "L")
         self.tap("LShift", "Down")
         self.tap("LShift", "Down")
@@ -130,7 +153,7 @@ class NightExpressTests(EditorCase):
         self.assert_cell(state, 2, "success", 3, cargo, ("B-14", 12))
 
         self.assertEqual("56,Чикаго,22:10,8", self.copy_rows(3, "Чикаго"))
-        self.assertEqual([6, 14], matching_lines(self.engine.call("selection-state")))
+        self.assertEqual([6, 14], self.last_matches)
         notebook = self.paste()["notebook"]
         self.assertEqual(3, notebook["selected"])
         completed = notebook["cells"][:3]
@@ -203,14 +226,15 @@ class NightExpressTests(EditorCase):
         for keys, index in (("Enter", 2), ("F3", 1), ("RShift+Enter", 2), ("LShift+F3", 1)):
             self.assertEqual(index, self.tap(*keys.split("+"))["find"]["index"])
 
-        selected = self.tap("LCtrl", "L")
-        self.assertFalse(selected["find"]["focused"])
-        self.assertEqual(matches, selected["find"]["matches"])
-        self.assertEqual("56,Чикаго,22:10,8", selected_text(selected["files"][3]).rstrip("\n"))
+        search = self.tap("LCtrl", "L")
+        self.assertTrue(search["find"]["focused"])
+        self.assertEqual(matches, search["find"]["matches"])
         closed = self.tap("Esc")
         self.assertIsNone(closed["find"])
         self.assertFalse(closed["paused"])
-        self.assertEqual(selected["files"][3]["caret"], closed["files"][3]["caret"])
+        self.assertEqual(search["files"][3]["caret"], closed["files"][3]["caret"])
+        selected = self.tap("LCtrl", "L")
+        self.assertEqual("56,Чикаго,22:10,8", selected_text(selected["files"][3]).rstrip("\n"))
         self.tap("LCtrl", "Home")
         for key in ("Up", "Left"):
             document = self.tap("LShift", key)["files"][3]
@@ -344,7 +368,11 @@ class NightExpressTests(EditorCase):
         self.tap("LAlt", "1")
         self.tap("K")
         self.assertEqual(completed, self.tap("LCtrl", "V")["notebook"]["cells"][:2])
-        self.assertEqual(completed, self.run_cell()["notebook"]["cells"][:2])
+        reviewed = self.run_cell()["notebook"]["cells"][:2]
+        self.assertGreater(reviewed[0]["execution"], completed[0]["execution"])
+        self.assertEqual(reviewed[0]["output"], completed[0]["output"])
+        self.assertEqual(reviewed[1], completed[1])
+        completed = reviewed
         self.paste()
         self.assert_rejected(2, completed, output=("B-14",))
         self.copy_rows(2, "B-14", rows=2)
@@ -399,11 +427,17 @@ class NightExpressTests(EditorCase):
         step = state["solved"]
         self.assertEqual(step, frames[0]["state"]["solved"])
         self.assertEqual("Alt + " + str(2 + (step - 1) % 3), frames[1]["keys"])
-        self.assertEqual("Ctrl + V", frames[-1]["keys"])
-        last = frames[-1]["state"]
+        self.assertEqual(["Ctrl + V", "Ctrl + Enter"], [f["keys"] for f in frames[-2:]])
+        pasted, last = (f["state"] for f in frames[-2:])
         self.assertNotEqual(state["session"], last["session"])
         self.assertEqual(0, last["errors"])
-        self.assert_cell(last, step, "idle", value=expected_csv)
+        self.assert_cell(pasted, step, "idle", value=expected_csv)
+        self.assert_cell(last, step, "success", value=expected_csv)
+        self.assertEqual(step + 1, last["solved"])
+        self.assertFalse(last["finished"] or last["report"])
+        self.assertEqual(step + 1 == last["total"], last["notebook"]["invoice"] is not None)
+        self.assertEqual(last["notebook"]["cells"][step]["id"] if last["notebook"]["invoice"] else "",
+                         last["notebook"]["invoiceCellId"])
         self.assertEqual(state, self.engine.call("selection-demo-end", session=state["session"]))
 
     def test_generated_puzzles_are_solved_from_notebook_clues_and_csv_data(self):
@@ -522,14 +556,14 @@ class NightExpressTests(EditorCase):
         self.run_cell()
         self.tap("LAlt", "2")
         self.find("417")
+        self.tap("Esc")
         self.tap("LCtrl", "L")
         original = self.tap("LCtrl", "C")["clipboard"]
-        self.tap("Esc")
         self.tap("LCtrl", "Home")
         self.tap("LCtrl", "LShift", "End")
         state = self.tap("LCtrl", "C")
-        self.assertIn("строки", state["feedback"])
-        self.assertEqual(original, state["clipboard"])
+        self.assertEqual(state["files"][1]["text"], state["clipboard"])
+        self.assertNotEqual(original, state["clipboard"])
         self.tap("LCtrl", "F")
         self.write_find("x" * 75)
         self.assertEqual(64, self.tap("F3")["find"]["caret"])
@@ -537,6 +571,7 @@ class NightExpressTests(EditorCase):
         state = self.tap("Backspace")
         self.assertEqual((0, 0), (state["find"]["count"], state["find"]["index"]))
         self.assertEqual("", self.tap("Enter")["find"]["query"])
+        self.copy_rows(1, "417")
         self.paste()
         self.assertEqual(2, self.run_cell()["solved"])
 
@@ -592,7 +627,9 @@ class NightExpressTests(EditorCase):
         self.assertNotIn("F3", self.tap("F3")["hint"])
         self.tap("LCtrl", "L")
         self.tap("LCtrl", "C")
-        self.assertIn("Ctrl+V", self.tap("LAlt", "1")["hint"])
+        self.assertIn("Enter", self.tap("LAlt", "1")["hint"])
+        self.tap("Enter")
+        self.assertTrue(self.engine.call("selection-state")["notebook"]["editing"])
         self.assertFalse(self.tap("F1")["hint"])
 
     def test_nonverified_launches_ignore_requested_seed_and_clock(self):

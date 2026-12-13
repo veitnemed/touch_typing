@@ -191,8 +191,8 @@ internal sealed partial class FieldBoard
             if (g.Page.Files && ForAddress(Page)) return "Ctrl+L — введите путь и нажмите Enter";
             return g.Page.Files && windows ? "Ctrl+N — новое окно" : "Ctrl+T — новая вкладка";
         }
-        if (UsesNotebook && Page == Desk && selectedCell < CurrentCell)
-            return "↓ — перейти к следующей ячейке";
+        if (NotebookActive && NotebookHint(g) is { Length: > 0 } notebookHint)
+            return notebookHint;
         if (pending != null && At(Desk) && (pending == clip || !Correct(clip)))
             return app == "code" ? "Ctrl+Enter — выполнить ячейку" : "Enter — проверить вставку";
         if (practiced.Contains(g.Action) && !manualHint && mistakes < 2) return "";
@@ -202,7 +202,7 @@ internal sealed partial class FieldBoard
         if (g.Action == FieldOp.ReviseLink && At(Desk) && Correct(clip) && !UrlSelected) return SelectUrlHint;
         if (Correct(clip) && At(Desk) && Desk.Editor && !AtAppendPoint)
             return "Ctrl+End — перейти в конец документа";
-        if (Correct(clip))
+        if (Correct(ClipboardProof))
             return At(Desk) ? "Ctrl+V — вставить" : SwitchTo(Desk);
         if (g.Action == FieldOp.Back) return windows ? "Alt+← — вернуться к вызову" : "Ctrl+Alt+− — вернуться к вызову";
         if (g.Page.Hidden && g.Page.Editor) return "Ctrl+P — открыть " + g.Page.Title;
@@ -284,7 +284,7 @@ internal sealed partial class FieldBoard
             Visible.Select(p => new FieldTab(ViewTitle(p) + (p.Dirty ? " •" : ""),
                 p.Files ? FolderAddress(p) : p.Address, p.Source.Kind)).ToArray(),
             Active, heading, columns, rows, cursor, anchor, field, input.Text, input.Caret,
-            clip?.Text ?? "", choices?.Select(i => ViewTitle(recent[i])).ToArray(),
+            ClipboardText, choices?.Select(i => ViewTitle(recent[i])).ToArray(),
             choices == null ? -1 : Array.IndexOf(choices, preview),
             InputAnchor: input.Anchor, Detail: Page.Detail, Bookmarked: Page.Detail && bookmarks.Contains(Page.Address),
             Notebook: UsesNotebook && Page == Desk ? NotebookView() : null);

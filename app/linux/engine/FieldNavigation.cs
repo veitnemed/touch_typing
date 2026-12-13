@@ -216,13 +216,17 @@ internal sealed partial class FieldBoard
             }
         }
         string before = input.Text;
-        if (key.Control && key.Key == "V" && clip != null)
+        bool copiedOrPasted = UsesNotebook && field is ("find" or "quick") && input.ClipboardKey(key, notebookClipboard);
+        if (!copiedOrPasted)
         {
-            pastedUrl = field == "address" && CopiedFromDraft;
-            foreach (char c in clip.Text.Take(96))
-                if (!char.IsControl(c)) input.Edit(key with { Key = "", Ctrl = false, Character = c.ToString() });
+            if (key.Control && key.Key == "V" && clip != null)
+            {
+                pastedUrl = field == "address" && CopiedFromDraft;
+                foreach (char c in clip.Text.Take(96))
+                    if (!char.IsControl(c)) input.Edit(key with { Key = "", Ctrl = false, Character = c.ToString() });
+            }
+            else input.Edit(key);
         }
-        else input.Edit(key);
         if (before == input.Text) return;
         Notice("");
         if (field == "find")

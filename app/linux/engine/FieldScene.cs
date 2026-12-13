@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 
 namespace TouchTypingStudio;
 
@@ -63,24 +62,16 @@ internal sealed partial class FieldBoard
         bool notebook = UsesNotebook && p == Desk;
         string url = p.Files ? FolderPath(p) : p.Kind == "code" ?
             "/home/student/project/" + p.Path.Replace(" / ", "/") : BrowserAddress(p);
-        string body = p.Editor ? p.Document.Text : notebook ? NotebookJson() : "";
+        string body = p.Editor ? p.Document.Text : notebook ? this.notebook.Document.Pack() : "";
         if (!documents.TryGetValue(p, out var tab))
         {
             documents[p] = tab = new LabTab(p.Title, url, body) { Id = "doc-" + ++nextDocumentId };
         }
         tab.Title = ViewTitle(p);
         tab.Url = url;
-        if (body != tab.Body)
-        {
-            tab.Body = body;
-            if (notebook) tab.Notebook = EditorNotebook.Open(url, body);
-        }
-        if (!p.Dirty) tab.SavedBody = body;
-        if (tab.Notebook != null)
-        {
-            tab.Notebook.Selected = Math.Clamp(selectedCell, 0, tab.Notebook.Count - 1);
-            tab.Notebook.Counter = executions;
-        }
+        if (body != tab.Body) tab.Body = body;
+        if (notebook) tab.Notebook = this.notebook.Document;
+        else if (!p.Dirty) tab.SavedBody = body;
         if (p.Editor)
         {
             tab.Position.Anchor = p.Document.Anchor;
@@ -89,22 +80,6 @@ internal sealed partial class FieldBoard
         if (p.Browser || p.Kind == "workday") SyncHistory(p, tab);
         return tab;
     }
-
-    // Use real nbformat so the two notebook surfaces share cell IDs,
-    // execution counts, errors, syntax runs and output semantics.
-    private string NotebookJson() => JsonSerializer.Serialize(new
-    {
-        nbformat = 4, nbformat_minor = 5, metadata = new { },
-        cells = ProjectCells().Select((c, i) => new
-        {
-            id = "step-" + i, cell_type = "code", source = c.Code, metadata = new { },
-            execution_count = c.Execution == 0 ? (int?)null : c.Execution,
-            outputs = c.Output.Length == 0 ? Array.Empty<object>() : c.Status == "error"
-                ? new object[] { new { output_type = "error", ename = "Проверьте фрагмент", evalue = c.Output,
-                    traceback = new[] { c.Output } } }
-                : new object[] { new { output_type = "stream", name = "stdout", text = c.Output } }
-        })
-    });
 
     private object MissionWindow(LabWindow window, FieldFrame frame)
     {
@@ -189,7 +164,7 @@ internal sealed partial class FieldBoard
         return window.Snapshot(active, entries, project, files.Where(q => q.Dirty).Select(q => q.Title), [],
             window.App == "code" ? p.Path.Split(" / ")[0] : "", window.App == "code" ? p.Title : "",
             windowsPath: p.Files && windows ? FolderAddress(p) : null, explorerEntries: explorer,
-            canPasteCell: clip != null, fileManager: manager, chromeMenu: desktop.FieldMenu(window),
+            canPasteCell: notebookClipboard.Cells.Length > 0, fileManager: manager, chromeMenu: desktop.FieldMenu(window),
             tabSearch: desktop.FieldTabSearch(window), fieldPage: InternalPage(p) ? null : page);
     }
 

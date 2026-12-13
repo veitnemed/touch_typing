@@ -260,6 +260,7 @@ namespace TouchTypingStudio
             notebookMenuVisible = false;
             ExplorerStartFrame();
             NotebookStartFrame(1, 0, 0);
+            if (standaloneNotebook.Exists) { DrawStandaloneNotebook(); FinishSceneFrame(); return; }
             bool immersive = (classApp == "chrome" || classApp == "code" || classApp == "terminal") && NotebookInteractionClear() &&
                 scene.Items("windows").Any(item => item.B("active") && item.S("app") == classApp && item.S("state") != "minimized");
             bool windowsImmersive = immersive && (scene.D("presentationApp").Exists || classApp == "terminal" || classApp == "chrome" || classApp == "code" && scene.Items("windows").Any(

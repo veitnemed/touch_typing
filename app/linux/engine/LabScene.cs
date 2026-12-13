@@ -675,8 +675,8 @@ internal sealed partial class LabScene
 
     private static EditRevision Revision(LabWindow window) => new(window.Body, window.Cursor, window.Anchor);
     private static void Remember(LabWindow window) { window.Undo.Push(Revision(window)); window.Redo.Clear(); }
-    private static int LineStart(string value, int at) => at <= 0 || value.Length == 0 ? 0 : value.LastIndexOf('\n', Math.Min(value.Length, at) - 1) + 1;
-    private static int LineEnd(string value, int at) => value.IndexOf('\n', Math.Clamp(at, 0, value.Length)) is int n && n >= 0 ? n : value.Length;
+    internal static int LineStart(string value, int at) => at <= 0 || value.Length == 0 ? 0 : value.LastIndexOf('\n', Math.Min(value.Length, at) - 1) + 1;
+    internal static int LineEnd(string value, int at) => value.IndexOf('\n', Math.Clamp(at, 0, value.Length)) is int n && n >= 0 ? n : value.Length;
     // A nonempty selection covers [start, end). Ctrl+L deliberately includes
     // the line break, making end the following line's start, not its content.
     private static (int First, int Last) AffectedLines(LabWindow w)
@@ -975,10 +975,10 @@ internal sealed partial class LabScene
         return false;
     }
 
-    private static int PreviousBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
+    internal static int PreviousBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
         .Where(index => index < cursor).DefaultIfEmpty(0).Last();
 
-    private static int NextBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
+    internal static int NextBoundary(string value, int cursor) => StringInfo.ParseCombiningCharacters(value)
         .FirstOrDefault(index => index > cursor, value.Length);
 
     // Keep published cursor positions in UTF-16 for the two renderers, but
@@ -990,7 +990,7 @@ internal sealed partial class LabScene
         return found < 0 ? Math.Max(0, (~found) - 1) : found;
     }
 
-    private static int InsertionBoundary(string value, int caret)
+    internal static int InsertionBoundary(string value, int caret)
     {
         if (caret == 0 || caret == value.Length) return caret;
         // Between two ASCII characters, only CRLF is one grapheme. A

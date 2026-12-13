@@ -133,7 +133,7 @@ internal sealed partial class LabScene
     // VS Code's word separators do not include underscore; Python names
     // such as unit_price should remain one word. Navigation never splits a
     // combining character, surrogate or joined emoji.
-    private static int EditorWordEdge(string source, int caret, bool left)
+    internal static int EditorWordEdge(string source, int caret, bool left)
     {
         int lineEdge = left ? LineStart(source, caret) : LineEnd(source, caret);
         if (caret == lineEdge) return left ? PreviousBoundary(source, caret) : NextBoundary(source, caret);
@@ -157,7 +157,7 @@ internal sealed partial class LabScene
         return i == units.Length ? source.Length : units[i];
     }
 
-    private static int EditorDeleteRightEdge(string source, int caret)
+    internal static int EditorDeleteRightEdge(string source, int caret)
     {
         int last = LineEnd(source, caret);
         if (caret == last) return NextBoundary(source, caret);

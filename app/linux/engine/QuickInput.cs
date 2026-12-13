@@ -51,6 +51,22 @@ internal sealed class QuickInput(int limit)
         }
     }
 
+    internal bool ClipboardKey(EditorKey key, NotebookClipboard clipboard)
+    {
+        if (!key.Control || key.Key is not ("C" or "X" or "V")) return false;
+        if (key.Key == "V")
+        {
+            string value = clipboard.Text.Split('\r', '\n')[0];
+            if (value.Length > 0) Replace(Start, End, value);
+        }
+        else if (Start != End)
+        {
+            clipboard.WriteText(Text[Start..End]);
+            if (key.Key == "X") Replace(Start, End, "");
+        }
+        return true;
+    }
+
     private void Move(int position, bool extend)
     {
         Caret = Math.Clamp(position, 0, Text.Length);

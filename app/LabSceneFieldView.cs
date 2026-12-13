@@ -57,7 +57,10 @@ namespace TouchTypingStudio
             var menu = page.D("fileMenu"); if (menu.Exists) { var options = menu.Items("rows").ToArray(); int index = menu.I("index", -1); summary += ". Меню " + menu.S("kind"); if (index >= 0 && index < options.Length) summary += ". " + options[index].S("label") + (options[index].B("checked") ? ", выбрано" : "") + (options[index].B("enabled", true) ? "" : ", недоступно") + ". " + options[index].S("shortcut"); }
             if (active.S("app") == "chrome") summary += page.B("bookmarked") ? ". В закладках" : ". Не в закладках";
             var notebook = active.D("notebook");
-            if (notebook.Exists) { var cells = notebook.Items("cells").ToArray(); int selected = notebook.I("selected", -1); if (selected >= 0 && selected < cells.Length) summary += ". Ячейка " + (selected + 1) + " из " + cells.Length + ". " + cells[selected].S("source") + ". " + cells[selected].S("output") + ". " + cells[selected].S("traceback"); }
+            if (notebook.Exists) { var cells = notebook.Items("cells").ToArray(); int selected = notebook.I("selected", -1); if (selected >= 0 && selected < cells.Length) summary += ". Ячейка " + (selected + 1) + " из " + cells.Length +
+                    "; focus=" + notebook.S("focus") + "; editing=" + notebook.B("editing") + "; caret=" + notebook.I("caret") +
+                    "; anchor=" + notebook.I("anchor") + "; selectionStart=" + notebook.I("selectionStart") + "; selectionEnd=" + notebook.I("selectionEnd") +
+                    "; target=" + notebook.I("targetCell", -1) + "; source=" + cells[selected].S("source") + "; output=" + cells[selected].S("output") + "; " + cells[selected].S("traceback"); }
             if (active.S("app") == "terminal") summary += ". " + String.Join(" ", scene.D("terminal").Items("output").Select(x => x.Value()).ToArray()) + ". " + scene.S("terminalInput");
             System.Windows.Automation.AutomationProperties.SetHelpText(this, summary);
         }

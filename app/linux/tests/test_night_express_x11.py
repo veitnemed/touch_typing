@@ -44,13 +44,51 @@ class DispatchWindow(EditorWindow):
         state = self.selection.state
         assert state["active"] == tab and state["find"]["query"] == query, state["find"]
         assert state["find"]["count"] == count, state["find"]
+        self.search_index = state["find"]["index"]
+        yield from self.chord("Esc")
+
+    def output_visible(self, view, cell_id, invoice=False):
+        # Inspect the real rendered canvas coordinates, not only the engine state.
+        for _ in range(6): yield
+        geometry = view.canvas.notebook_geometry
+        top, bottom = geometry["viewport"]
+        cell_top, output_top, output_bottom = geometry["cells"][cell_id]
+        if invoice:
+            assert geometry["invoice"] == cell_id
+        assert top <= output_top < output_bottom <= bottom, (cell_id, geometry)
+        if output_bottom-cell_top <= bottom-top-12:
+            assert cell_top >= top, (cell_id, geometry)
 
     def deliver(self, step):
-        yield from self.keys("LCtrl+C", "LCtrl+Tab", "LCtrl+V")
+        yield from self.keys("LCtrl+C", "LCtrl+Tab")
         state = self.selection.state
-        assert state["active"] == 0 and state["notebook"]["selected"] == step
-        assert state["notebook"]["cells"][step]["pasted"]
+        assert state["active"] == 0
+        nb = state["notebook"]
+        target = next(i for i, cell in enumerate(nb["cells"]) if cell.get("id") == f"dispatch-{step}")
+        if nb["editing"]:
+            yield from self.chord("Esc")
+            if self.selection.state["notebook"]["editing"]:
+                yield from self.chord("Esc")
+        for _ in range(8):
+            selected = self.selection.state["notebook"]["selected"]
+            if selected == target: break
+            yield from self.chord("Down" if selected < target else "Up")
+        assert self.selection.state["notebook"]["selected"] == target
+        yield from self.keys("Enter", "LCtrl+Home", "Down", "Home", "LShift+End")
+        for _ in range(6): yield
+        geometry = self.selection.canvas.notebook_geometry
+        cx, cy = geometry["caret"]
+        assert geometry["viewport"][0] <= cy and cy + 19 <= geometry["viewport"][1], geometry
+        assert geometry["text_viewport"][0] <= cx <= geometry["text_viewport"][1], geometry
+        yield from self.chord("LCtrl+V")
+        state = self.selection.state
+        assert state["notebook"]["selected"] == target
+        assert state["clipboard"].strip() in state["notebook"]["cells"][target]["source"]
         yield from self.chord("RCtrl+Enter")
+        nb = self.selection.state["notebook"]
+        item = nb["cells"][target]
+        if item.get("output") or nb.get("invoiceCellId") == item.get("id"):
+            yield from self.output_visible(self.selection, item["id"], bool(nb.get("invoice")))
 
     def second_shipment(self, view, scale):
         assert view.state["solved"] == 4 and not view.state["finished"]
@@ -71,7 +109,7 @@ class DispatchWindow(EditorWindow):
         yield from self.deliver(5)
         yield from self.search(3, city, 2)
         services = [line for line in view.state["files"][3]["text"].splitlines() if "," + city + "," in line]
-        if int(services[view.state["find"]["index"] - 1].split(",")[-1]) < int(qty):
+        if int(services[self.search_index - 1].split(",")[-1]) < int(qty):
             yield from self.chord("F3")
         yield from self.chord("LCtrl+L")
         yield from self.deliver(6)
@@ -99,8 +137,19 @@ class DispatchWindow(EditorWindow):
             assert view.state[field] == start[field], field
 
     def walkthrough(self, view, scale):
+        # Keep a real extra cell after the final dispatch. The invoice must
+        # follow its stable cell ID rather than the final position in the list.
+        yield from self.keys("End", "B")
+        if scale == 125:
+            # Move the added cell above the final dispatch, shifting its index.
+            yield from self.chord("LAlt+Up")
+        yield from self.chord("Home")
+        nb = view.state["notebook"]
+        assert len(nb["cells"]) == 8
+        assert nb["cells"][7 if scale == 125 else 6]["id"] == "dispatch-6"
         yield from self.chord("LCtrl+Enter")
         assert view.state["solved"] == 1
+        yield from self.output_visible(view, "dispatch-0")
         yield from self.proof("01-order", scale)
         yield from self.search(1, "417", 1)
         yield from self.chord("LCtrl+L")
@@ -177,9 +226,9 @@ class DispatchWindow(EditorWindow):
             assert original != prompt
             order = re.search(r"№(\d+)", prompt)[1]
             yield from self.search(1, order, 1)
-            yield from self.keys("Esc", "LCtrl+L")
+            yield from self.keys("LCtrl+L")
             yield from self.deliver(1)
-            _, city, qty, shelf = view.state["clipboard"].split(",")
+            _, city, qty, shelf = view.state["clipboard"].strip().split(",")
             yield from self.search(2, shelf, 3)
             yield from self.keys("LCtrl+L", "LCtrl+L", "LCtrl+L")
             yield from self.deliver(2)
@@ -187,7 +236,7 @@ class DispatchWindow(EditorWindow):
             rows = view.state["files"][3]["text"].splitlines()
             first = next(line for line in rows if "," + city + "," in line)
             if int(first.split(",")[-1]) < int(qty):
-                yield from self.chord("Enter")
+                yield from self.chord("F3")
             yield from self.chord("LCtrl+L")
             yield from self.deliver(3)
             yield from self.second_shipment(view, scale)

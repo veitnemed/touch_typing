@@ -50,6 +50,7 @@ internal sealed partial class FieldBoard : FieldSession
             for (int i = 0; i < plan.Pages.Count; i++)
                 if (plan.Pages[i].Files) plan.Pages[i].FileWindow = "explorer-" + i;
         PrepareDraft();
+        PrepareNotebook();
         recent = [.. Visible];
         desktop = new LabScene(windows ? "windows" : "ubuntu", "EN", true)
         {
@@ -101,6 +102,7 @@ internal sealed partial class FieldBoard : FieldSession
         if (direct && !Finished && (next == Goal.Page || next == Desk && clip != null))
             Practice?.Used(Host(Page) == Host(next) ? LiveSkillMap.Tabs : LiveSkillMap.Windows);
         EndInput();
+        if (NotebookActive) notebook.Blur();
         recent.Remove(next);
         recent.Insert(0, next);
         FocusPage(next);
@@ -235,6 +237,15 @@ internal sealed partial class FieldBoard : FieldSession
         int cursor = Page.Cursor;
         int caret = Page.Editor ? Page.Document.Caret : 0;
         if (Switch(k)) return before != Page;
+        if (NotebookActive && field.Length == 0 && !(k.Control && k.Key == "P") &&
+            !(Goal.Action == FieldOp.Back && HistoryBack(k)))
+        {
+            string beforeFeedback = feedback;
+            bool handled = notebook.Key(k, InputTime);
+            if (handled && errors == Errors && beforeFeedback == feedback && !k.Enter)
+                Notice(notebook.Document.Problem);
+            return handled && errors == Errors;
+        }
         Operate(k);
         return errors == Errors && (previous != Solved || before != Page || cursor != Page.Cursor ||
             Page.Editor && caret != Page.Document.Caret ||
@@ -285,6 +296,11 @@ internal sealed partial class FieldBoard : FieldSession
             Copy(false, true);
             return;
         }
+        if (UsesNotebook && field is "find" or "quick" && k.Control && k.Key is "C" or "X" or "V")
+        {
+            Edit(k);
+            return;
+        }
         if (field == "find" && (k.Control && k.Key is "C" or "X" || k.Key is "Up" or "Down" || k.Key == "Tab"))
         {
             if (Page.Query.Length > 0 && Hits(Page.Query).Length == 0)
@@ -302,11 +318,6 @@ internal sealed partial class FieldBoard : FieldSession
         if (field.Length > 0)
         {
             Edit(k);
-            return;
-        }
-        if (UsesNotebook && Page == Desk && k.Bare && k.Key is "Up" or "Down")
-        {
-            MoveCell(k.Key == "Up" ? -1 : 1);
             return;
         }
         if (DraftKey(k)) return;
@@ -368,6 +379,19 @@ internal sealed partial class FieldBoard : FieldSession
                 Practice.Used(LiveSkillMap.Copy);
                 if (Page.Anchor >= 0) Practice.Used(LiveSkillMap.Select);
             }
+        }
+        if (UsesNotebook && Page.Editor)
+        {
+            string selected = Page.Document.Selected;
+            bool linewise = selected.Length == 0;
+            if (linewise)
+            {
+                string text = Page.Document.Text;
+                int caret = Page.Document.Caret;
+                selected = text[LabScene.LineStart(text, caret)..Math.Min(text.Length, LabScene.LineEnd(text, caret) + 1)];
+                if (!selected.EndsWith('\n')) selected += "\n";
+            }
+            notebookClipboard.WriteText(selected, clip, linewise);
         }
         if (partial) { Notice("Скопирован фрагмент · " + str.Length + " зн."); return; }
         string summary = rows.Length == 1 ? rows[0][0].Trim() :
@@ -431,20 +455,18 @@ internal sealed partial class FieldBoard : FieldSession
         }
         if (Desk.Editor) { PasteLines(); return; }
         pending = clip;
-        if (UsesNotebook) PrepareCell();
         Notice(clip.Partial ? "Вставлен фрагмент строки" :
             clip.Rows[0][0].Trim() + (clip.Rows.Length > 1 ? $"  ·  строк: {clip.Rows.Length}" : ""));
     }
 
     private void Commit(EditorKey k)
     {
-        bool needsCtrl = UsesNotebook || Goal.Action == FieldOp.Send;
+        bool needsCtrl = Goal.Action == FieldOp.Send;
         if (needsCtrl && !k.Control)
         {
-            Notice(Goal.Action == FieldOp.Send ? "Ctrl+Enter — отправить" : "Ctrl+Enter — выполнить ячейку");
+            Notice("Ctrl+Enter — отправить");
             return;
         }
-        if (UsesNotebook && !CheckCell()) return;
         if (Goal.Action is FieldOp.Send or FieldOp.Run)
         {
             Accept();

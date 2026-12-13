@@ -18,8 +18,10 @@ class FieldCanvas(Gtk.Box):
         self.add_css_class("field-live")
         self.desktop = DesktopView()
         self.desktop.reference_chrome = True
-        self.desktop.notebook_command = lambda action, cell, offset: self.pointer(
-            "notebook", action, cell=cell, offset=offset)
+        self.desktop.notebook_command = lambda action, cell, offset, **extra: self.pointer(
+            "notebook", action, cell=cell, offset=offset,
+            **({"cellId": extra["cell_id"]} if extra.get("cell_id") else {}),
+            **({"anchor": extra["anchor"]} if "anchor" in extra else {}))
         self.desktop.chrome_surface_command = lambda action, owner_id, slot: self.pointer(
             "chrome", action, owner=owner_id, slot=slot)
         self.desktop.explorer_command = lambda action, path: self.pointer(

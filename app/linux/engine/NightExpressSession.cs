@@ -32,8 +32,10 @@ internal sealed partial class NightExpressSession : EditorSession
     internal override LiveSample Sample => new(Solved, errors, Solved > 0, runningSince.HasValue,
         "Обе партии отправлены");
     private int preview = -1;
-    private string clipboard = "", feedback = "";
-    private int source = -1, errors, taskErrors;
+    private readonly NotebookClipboard clipboard = new();
+    private string feedback = "";
+    private int errors, taskErrors;
+    private long interactionTime;
     private bool paused, newRecord;
     private bool? manualHint;
     private bool ShowHint => manualHint ?? (taskErrors >= 2);
@@ -45,7 +47,7 @@ internal sealed partial class NightExpressSession : EditorSession
     {
         files = data.Documents();
         searches = files.Select(file => new ExpressFind(file)).ToArray();
-        book = new(data);
+        book = new(data, clipboard, NotebookGrade);
     }
 
     private void Freeze(long now)
@@ -86,7 +88,9 @@ internal sealed partial class NightExpressSession : EditorSession
             key is "NumLock" or "CapsLock" or "ScrollLock") return;
         var k = new EditorKey(key, Ctrl, held.Contains("LShift") || held.Contains("RShift"),
             held.Contains("LAlt") || held.Contains("RAlt"), character);
-        if (!fresh && (!k.Motion && key is not ("Backspace" or "Delete") || k.Alt)) return;
+        bool typed = Active == 0 && book.Editor.Editing && !k.Ctrl && !k.Alt &&
+            (k.Printable.HasValue || !string.IsNullOrEmpty(k.Character) || k.Bare && k.Enter);
+        if (!fresh && (!typed && !k.Motion && key is not ("Backspace" or "Delete") || k.Alt)) return;
         feedback = "";
         if (k.Ctrl && !k.Alt && key == "Tab")
         {
@@ -103,7 +107,7 @@ internal sealed partial class NightExpressSession : EditorSession
             Activate(key[0] - '1');
         else if (k.Control && key is "PageDown" or "PageUp")
             Activate((Active + files.Length + (key == "PageDown" ? 1 : -1)) % files.Length);
-        else if (Active == 0) NotebookKey(k, now);
+        else if (Active == 0) { interactionTime = now; book.Editor.Key(k, now); }
         else FileKey(k);
     }
 
@@ -111,85 +115,81 @@ internal sealed partial class NightExpressSession : EditorSession
     {
         preview = -1;
         if (next == Active) return;
-        if (next == book.Source || next == 0 && clipboard.Length > 0) Practice?.Used(LiveSkillMap.Tabs);
+        if (next == book.Source || next == 0 && clipboard.Text.Length > 0) Practice?.Used(LiveSkillMap.Tabs);
         held.RemoveWhere(EditorKey.IsMotion);
+        if (Active == 0) book.Editor.Blur();
         recent.Remove(next);
         recent.Insert(0, next);
+        if (Active != 0) Find.Blur();
     }
 
     private void FileKey(EditorKey key)
     {
         if (key.Key == "Esc") Find.Close();
         else if (key.Control && key.Key == "F") Find.Open();
+        else if ((key.Key == "F3" || key.Enter && Find.Focused) && !key.Ctrl && !key.Alt)
+            Find.Next(key.Shift);
+        else if (Find.Focused) Find.Edit(key, clipboard);
         else if (key.Control && key.Key == "L")
         {
-            Find.Blur();
             Document.SelectLine();
             if (Active == book.Source && Document.Selected.Length > 0) Practice?.Used(LiveSkillMap.Select);
         }
         else if (key.Control && key.Key == "C")
         {
-            if (Document.Selected.Length == 0) Document.SelectLine();
-            string selected = Document.Selected.TrimEnd('\n');
-            if (selected.Length > 240 || selected.Count(c => c == '\n') > 5)
+            int start = Math.Min(Document.Anchor, Document.Caret), end = Math.Max(Document.Anchor, Document.Caret);
+            bool linewise = start == end;
+            if (linewise)
             {
-                feedback = "Скопируйте только строки для этого заказа";
-                return;
+                start = LabScene.LineStart(Document.Text, start);
+                end = Math.Min(Document.Text.Length, LabScene.LineEnd(Document.Text, end) + 1);
             }
-            if (Active == book.Source && selected.Length > 0)
+            string text = Document.Text[start..end];
+            if (linewise && !text.EndsWith('\n')) text += "\n";
+            if (Active == book.Source && text.Length > 0)
             {
                 Practice?.Used(LiveSkillMap.Copy);
-                if (Find.Count > 0 && selected.Contains(Find.Query, StringComparison.OrdinalIgnoreCase))
+                if (Find.Count > 0 && text.Contains(Find.Query, StringComparison.OrdinalIgnoreCase))
                     Practice?.Used(LiveSkillMap.Search);
             }
-            clipboard = selected;
-            source = Active;
+            clipboard.WriteText(text, Active, linewise);
             feedback = "Данные скопированы";
         }
-        else if ((key.Key == "F3" || key.Enter && Find.Focused) && !key.Ctrl && !key.Alt)
-            Find.Next(key.Shift);
-        else if (Find.Focused) Find.Edit(key);
         else if (key.Motion && !key.Alt) Document.Move(key.Key, key.Ctrl, key.Shift);
     }
 
-    private void NotebookKey(EditorKey key, long now)
+    internal bool NotebookPointer(string action, int cell, int offset, int anchor, string id, long now)
     {
-        if (key.Bare && key.Key is "Up" or "Down" or "J" or "K")
-            book.Move(key.Key is "Up" or "K" ? -1 : 1);
-        else if (key.Control && key.Key == "V")
-        {
-            if (Solved == 0) feedback = "Сначала запустите первую ячейку";
-            else if (clipboard.Length == 0) feedback = "Сначала скопируйте строку из CSV";
-            else book.Paste(clipboard);
-        }
-        else if (key.Control && key.Enter)
-        {
-            if (book.Selected != Solved)
-            {
-                feedback = book.Selected < Solved ? "Эта ячейка уже выполнена" : "Сначала выполните предыдущую ячейку";
-                return;
-            }
-            if (!book.Run())
-            {
-                taskErrors++;
-                if (taskErrors == 2) manualHint = null;
-                errors++;
-                return;
-            }
-            Practice?.Used(LiveSkillMap.Execute);
-            runningSince ??= now;
-            taskErrors = 0;
-            manualHint = null;
-            if (Finished) Freeze(now);
-        }
+        if (paused || Finished || preview >= 0 || Active != 0) return false;
+        interactionTime = now;
+        feedback = "";
+        return book.Editor.Pointer(action, cell, offset, anchor, id, held.Contains("LShift") || held.Contains("RShift"));
     }
 
-    private bool ClipboardReady => source == book.Source && !book.HasRejected(clipboard);
+    private void NotebookGrade(bool accepted)
+    {
+        if (!accepted)
+        {
+            taskErrors++;
+            if (taskErrors == 2) manualHint = null;
+            errors++;
+            return;
+        }
+        Practice?.Used(LiveSkillMap.Execute);
+        runningSince ??= interactionTime;
+        taskErrors = 0;
+        manualHint = null;
+        if (Finished) Freeze(interactionTime);
+    }
+
+    private bool ClipboardReady => clipboard.Origin is int source && source == book.Source && !book.HasRejected(clipboard.Text);
 
     private string Task()
     {
         if (Finished) return "Обе партии в пути";
+        if (book.NeedsTemplate && Active == 0) return "Восстановите шаблон ячейки";
         if (Solved == 0) return "Выполните первую ячейку, чтобы получить заказ";
+        if (book.Prerequisite >= 0) return "После перезапуска выполните предыдущие ячейки";
         if (book.Pending) return "Проверьте данные в ячейке блокнота";
         string transfer = Active == 0 ? "Вставьте данные в ячейку" : "Перенесите данные в блокнот";
         return ClipboardReady ? transfer : book.Source switch
@@ -213,23 +213,26 @@ internal sealed partial class NightExpressSession : EditorSession
     private string Hint()
     {
         if (!ShowHint || Finished || paused || preview >= 0) return "";
-        if (Solved == 0 || book.Pending)
+        if (Solved == 0 || book.Pending || book.Prerequisite >= 0 || Active == 0 && (book.NeedsTemplate || ClipboardReady))
         {
             if (Active != 0) return "Alt+1 — открыть блокнот";
-            if (book.Selected != Solved)
-                return book.Selected < Solved ? "↓ — к ячейке с заданием" : "↑ — к ячейке с заданием";
-            return "Ctrl+Enter — выполнить ячейку";
+            int target = book.Prerequisite >= 0 ? book.Editor.IndexOf("dispatch-" + book.Prerequisite) : book.CurrentCell;
+            if (book.Editor.TargetHint(target) is { Length: > 0 } hint) return hint;
+            if (book.NeedsTemplate && book.Prerequisite < 0)
+                return book.Editor.Document.CanUndo ? "Ctrl+Z — вернуть шаблон" : "Esc — начать заново из паузы";
+            if (Solved == 0 || book.Pending || book.Prerequisite >= 0) return "Ctrl+Enter — выполнить ячейку";
+            return book.PasteHint();
         }
-        if (Active == 0 && ClipboardReady) return "Ctrl+V — вставить в следующую ячейку";
         if (Active != book.Source) return $"Alt+{book.Source + 1} — открыть {files[book.Source].Name}";
 
         string selected = Document.Selected.TrimEnd('\n');
-        if (ClipboardReady && clipboard == selected)
+        if (ClipboardReady && clipboard.Text.TrimEnd('\n') == selected)
             return recent[1] == 0 ? "Ctrl+Tab — к блокноту" : "Alt+1 — к блокноту";
         if (Find.Focused && Find.Count == 0)
             return Find.Query.Length == 0 ? $"Введите {book.Target}" : $"Нет совпадений  ·  Проверьте запрос {book.Target}";
         if (book.Source == 3 && Find.Count > 1 && book.LacksRoom(CurrentRow()))
             return "F3 — проверить следующий поезд";
+        if (Find.Focused) return "Esc — закрыть поиск и вернуться к строке";
         if (selected.Contains(','))
         {
             if (book.Source == 2 && selected.Count(c => c == '\n') + 1 < book.CargoLines)
@@ -265,14 +268,17 @@ internal sealed partial class NightExpressSession : EditorSession
         return LiveCue.For(Id, phase, 3, label, Finished ? "" : files[target].Name, LiveCue.EditorSkill(Id));
     }
 
-    internal override object State(long now) => new
+    internal override object State(long now) => NotebookFrame(now, false);
+    internal object NotebookFrame(long now, bool previewOnly) => new
     {
         session, practice = Practice?.View(this, now), lessonId = Id, Mission.Title, cue = Cue(), active = Active, files = files.Select(file => file.View),
         solved = Solved, total = Total, errors, taskErrors, seconds = Time(now) / 1000d,
-        waitingForInput = Solved == 0, paused = paused && Practice?.Done != true, finished = Finished || Practice?.Done == true, clipboard, feedback,
+        waitingForInput = Solved == 0, paused = paused && Practice?.Done != true, finished = !previewOnly && (Finished || Practice?.Done == true),
+        clipboard = clipboard.Text, feedback = Active == 0 && feedback.Length == 0 ? book.Editor.Document.Problem : feedback, consumesEscape = preview >= 0 || (Active == 0 ? book.Editor.ConsumesEscape : Find.View != null),
+        editorFocus = Active == 0 ? book.Editor.Editing ? "notebook-editor" : "notebook-container" : Find.Focused ? "find" : "editor",
         task = Task(), hint = Hint(), wrong = book.Failed, notebook = book.View, find = Find.View,
         switcher = preview < 0 ? null : new { order = recent, selected = recent[preview] },
-        report = !Finished ? null : new
+        report = previewOnly || !Finished ? null : new
         {
             accuracy = 100d * Total / (Total + errors), errors, seconds = elapsed / 1000d,
             newRecord, Saved, saveError = SaveError ?? ""

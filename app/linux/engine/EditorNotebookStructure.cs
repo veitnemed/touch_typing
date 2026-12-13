@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -9,7 +10,8 @@ internal sealed partial class EditorNotebook
 {
     private const int MaxCells = 128, MaxHistory = 96, MaxStructureHistory = 12;
     private sealed record Revision(string Id, int Index, int Caret, int Anchor, bool Editing,
-        string Source = null, JsonArray Structure = null);
+        string Source = null, JsonArray Structure = null, int LiveAnchor = 0,
+        ImmutableDictionary<string, NotebookTransfer> Transfers = null);
     private readonly List<Revision> undo = [], redo = [];
     private readonly Queue<int> queue = new();
     private readonly Dictionary<string, NotebookPythonKernel.Execution> executions = new(StringComparer.Ordinal);
@@ -67,7 +69,7 @@ internal sealed partial class EditorNotebook
     }
 
     private Revision Capture(bool structure) => new(Id(Selected), Selected, Caret, Anchor, Editing,
-        structure ? null : Source(Selected), structure ? (JsonArray)Cells.DeepClone() : null);
+        structure ? null : Source(Selected), structure ? (JsonArray)Cells.DeepClone() : null, LiveSelectionAnchor, transfers);
     private void Remember(Revision before)
     {
         Push(undo, before); redo.Clear();
@@ -176,13 +178,15 @@ internal sealed partial class EditorNotebook
             if (index < 0) return false;
             int length = Source(index).Length;
             inverse = new Revision(last.Id, index, Selected == index ? Caret : length, Selected == index ? Anchor : length,
-                Editing, Source(index));
+                Editing, Source(index), LiveAnchor: Selected == index ? LiveSelectionAnchor : index, Transfers: transfers);
             var cell = Cell(index); var previous = cell["source"];
             cell["source"] = new JsonArray((JsonNode)last.Source);
             if (!FitsDocument()) { cell["source"] = previous; packed = null; return false; }
         }
         from.RemoveAt(from.Count - 1); Push(to, inverse); ClearProblem();
+        transfers = last.Transfers;
         Selected = last.Index;
+        LiveSelectionAnchor = Math.Clamp(last.LiveAnchor, -1, Count - 1);
         Caret = last.Caret; Anchor = last.Anchor; Editing = last.Editing; DeleteArmed = false;
         return true;
     }

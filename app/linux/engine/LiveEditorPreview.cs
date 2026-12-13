@@ -116,25 +116,44 @@ internal sealed partial class NightExpressSession
     internal override void Demonstrate(LivePreview demo, int progress)
     {
         if (progress == 0)
-            demo.Start(Mission.Description, "Начните в dispatch.ipynb. Блокнот покажет заказ для первой партии.");
-        demo.Tap("Ctrl+Enter", "Запустите ячейку. Номер нужного заказа появится прямо под ней.");
-        while (Solved > 0 && Solved <= Math.Max(1, progress))
+        {
+            demo.Start(Mission.Description, "Первая ячейка запрашивает заказ.");
+            demo.Tap("Ctrl+Enter", "Номер заказа появился под ячейкой.");
+            demo.Tap("Alt+2", $"В таблице заказов понадобится номер {book.Target}.");
+            return;
+        }
+        demo.Tap("Ctrl+Enter");
+        while (Solved > 0 && Solved <= progress)
         {
             int before = Solved, tab = book.Source;
             if (progress == before)
-                demo.Start(Mission.Description, $"Под ячейкой указан ориентир — {book.Target}. Перейдите к файлу с таблицей.");
+                demo.Start(Mission.Description, tab switch
+                {
+                    1 => $"Найдите заказ №{book.Target}.",
+                    2 => $"Для отправки нужны все строки склада с отметкой {book.Target}.",
+                    _ => $"{book.Target} · в поезде нужно {book.Capacity}."
+                });
             demo.Tap("Alt+" + (tab + 1), $"Откройте вкладку {files[tab].Name}. Считайте вкладки слева.");
             demo.Tap("Ctrl+F", "Откройте поиск по текущей таблице.");
             demo.Text(book.Target, "Введите значение из блокнота. Подсветка укажет на совпадение.");
             if (tab == 3 && book.LacksRoom(CurrentRow()))
                 demo.Tap("F3", "Мест мало. Сравните с другим поездом в этот город.");
+            demo.Tap("Esc", "Закройте поле поиска. Найденная строка остаётся в редакторе.");
             demo.Tap("Ctrl+L", tab == 2 ? $"Выделите подряд все строки склада. Их здесь {book.CargoLines}." : "Выделите всю найденную строку.", tab == 2 ? book.CargoLines : 1);
             demo.Tap("Ctrl+C", "Скопируйте выделение из таблицы.");
             demo.Tap("Alt+1", "Вернитесь на первую вкладку к блокноту.");
-            demo.Tap("Ctrl+V", "Вставьте данные в ячейку. Чтобы проверить их, нажмите Ctrl + Enter.");
-            if (demo.Recording) break;
-            demo.Tap("Ctrl+Enter");
-            if (before == Solved) break;
+            int distance = book.CurrentCell - book.Editor.Selected;
+            if (distance != 0) demo.Tap(distance > 0 ? "Down" : "Up", "Выберите следующую ячейку задания.", Math.Abs(distance));
+            demo.Tap("Enter", "Откройте выбранную ячейку для редактирования.");
+            demo.Tap("Down", "Поставьте курсор на пустую строку между тройными кавычками.");
+            demo.Tap("Ctrl+V", "Строки оказались внутри кавычек.");
+            demo.Tap("Ctrl+Enter", tab switch
+            {
+                1 => "Под заказом появилась ячейка склада.",
+                2 => "Партия собрана. Теперь известны станция и число мест.",
+                _ => before + 1 == Total ? "Обе партии отправлены. Ниже — накладная." : "Первый заказ отправлен. Под ним виден следующий."
+            });
+            if (demo.Recording || before == Solved) break;
         }
     }
 }

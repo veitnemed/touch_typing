@@ -148,7 +148,18 @@ internal sealed partial class FieldBoard
                     demo.Tap("Ctrl+V", "Проверьте, что заменилась только ссылка.");
                     break;
                 }
+                if (UsesNotebook)
+                {
+                    ShowNotebookCell(demo);
+                    demo.Tap("Enter", "Откройте выбранную ячейку для редактирования.");
+                }
                 demo.Tap("Ctrl+V", "Вставьте содержимое буфера в «" + Desk.Title + "».");
+                if (UsesNotebook && g.Row[0][0] is ' ' or '\t')
+                {
+                    if (g.Count > 1) demo.Tap("Ctrl+A", "Выделите все вставленные строки в ячейке.");
+                    else demo.Tap("Ctrl+Home", "Перейдите на вставленную строку.");
+                    demo.Tap("Shift+Tab", "Уберите отступ функции. Вставка сохранила его.");
+                }
                 if (!Desk.Files && !Desk.Editor) ShowCommit(demo, false);
                 break;
         }
@@ -156,10 +167,16 @@ internal sealed partial class FieldBoard
 
     private void ShowCommit(LivePreview demo, bool send)
     {
-        if (app == "code" && selectedCell < CurrentCell)
-            demo.Tap("Down", "Перейдите к следующей ячейке.", CurrentCell - selectedCell);
+        if (UsesNotebook) ShowNotebookCell(demo);
         demo.Tap(app == "code" || send ? "Ctrl+Enter" : "Enter", send ? "Отправьте собранный пакет в симуляторе." :
             app == "code" ? "Выполните ячейку. Под ней появится результат." : "Подтвердите действие и проверьте результат.");
+    }
+
+    private void ShowNotebookCell(LivePreview demo)
+    {
+        if (SelectedCell == CurrentCell || CurrentCell < 0) return;
+        int distance = CurrentCell - SelectedCell;
+        demo.Tap(distance > 0 ? "Down" : "Up", "Выберите ячейку задания.", Math.Abs(distance));
     }
 
     private void ShowTab(LivePreview demo, FieldPage target)

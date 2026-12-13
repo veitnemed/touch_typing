@@ -117,7 +117,7 @@ internal static partial class FieldCatalog
                 Run("строку доставки", "print(place, time)", $"{place} {time}");
                 plan.Stage("Проверить сводку");
                 Take(times, $"event = '{job.Event}'", 2, "Подпись");
-                Run("итоговую сводку", "print(f'{place} · {time} · {unit}: {total}')");
+                Run("итоговую сводку", "print(place, '·', time, '·', unit + ':', total)");
                 break;
             }
             case 1:
@@ -159,7 +159,7 @@ internal static partial class FieldCatalog
                 Take(duration, $"place = '{place}'", 2, "Зал");
                 Return(loop);
                 plan.Stage("Общая строка");
-                Run("карточку встречи", "print(f'{place} · {minutes} мин · зал {room}')");
+                Run("карточку встречи", "print(place, '·', minutes, 'мин · зал', room)");
                 break;
             }
             case 3:

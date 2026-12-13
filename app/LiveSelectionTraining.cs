@@ -22,6 +22,7 @@ namespace TouchTypingStudio
         private bool selectionRunning;
         private string selectionLessonId = "selection-tabs";
         private Data selectionState = Data.Empty;
+        private readonly HashSet<string> selectionLocalNotebookKeys = new HashSet<string>();
         private LabKeyboardCapture selectionCapture;
         private readonly HashSet<string> selectionModifiers = new HashSet<string>();
         private readonly Dictionary<string, string> selectionKeypadDown = new Dictionary<string, string>();
@@ -113,11 +114,11 @@ namespace TouchTypingStudio
             selectionLessonId = id; selectionRunning = true; selectionState = next;
             if (IsExpressMission(id)) { selectionPauseButton = null; if (expressHeader == null) SetExpressShell(true); }
             else if (expressHeader != null) SetExpressShell(false);
-            selectionModifiers.Clear(); selectionTabConsumed = selectionPickerEscapeDown = false;
+            selectionModifiers.Clear(); selectionLocalNotebookKeys.Clear(); selectionTabConsumed = selectionPickerEscapeDown = false;
             selectionKeypadDown.Clear();
             if (fieldScene != null) fieldScene.ResetViewport();
+            if (expressNotebookView != null) expressNotebookView.ResetViewport();
             selectionScrollPositions.Clear(); selectionEditorScroll = null; selectionScrollFile = ""; selectionLastRenderedFile = ""; selectionLastRenderedCaret = -1;
-            expressNotebookScroll = 0; expressNotebookCell = -1; expressNotebookSignature = "";
             try
             {
                 if (selectionCapture != null) selectionCapture.Dispose();
@@ -166,12 +167,26 @@ namespace TouchTypingStudio
                 if (!down) selectionKeypadDown.Remove(key);
                 key = resolved;
             }
+            var notebookView = selectionLessonId == "night-express" && selectionState.I("active") == 0 ? expressNotebookView :
+                selectionLessonId.StartsWith("field-code-") ? fieldScene : null;
+            if (selectionLocalNotebookKeys.Contains(key))
+            {
+                if (!down) selectionLocalNotebookKeys.Remove(key);
+                return;
+            }
+            bool localMenuKey = key == "Esc" || key == "Up" || key == "Down" || key == "Enter" || key == "NumEnter";
+            bool openNotebookMenu = key == "F10" && (selectionModifiers.Contains("LShift") || selectionModifiers.Contains("RShift"));
+            if (down && notebookView != null && (notebookView.HasLocalWorkbenchMenu && localMenuKey || openNotebookMenu))
+            {
+                if (notebookView.NotebookViewportKey(key == "NumEnter" ? "Enter" : key, openNotebookMenu))
+                { selectionLocalNotebookKeys.Add(key); return; }
+            }
             if (key == "Esc")
             {
                 // An overlay closes on key-down; forward repeats and the matching
                 // release even after it disappears from the next state.
-                bool consumesEscape = selectionLessonId.StartsWith("field-") ? selectionState.B("consumesEscape") :
-                    selectionState.D("picker").Exists || selectionState.D("switcher").Exists || selectionState.D("find").Exists;
+                bool consumesEscape = selectionState.B("consumesEscape") || selectionState.D("picker").Exists ||
+                    selectionState.D("switcher").Exists || selectionState.D("find").Exists;
                 if (down && consumesEscape) selectionPickerEscapeDown = true;
                 if (!selectionPickerEscapeDown) { if (down && !repeat) PauseSelection(); return; }
                 if (!down) selectionPickerEscapeDown = false;
@@ -185,7 +200,7 @@ namespace TouchTypingStudio
                 if (down && repeat) return;
             }
             bool shiftOnly = selectionModifiers.Count > 0 && selectionModifiers.All(value => value == "LShift" || value == "RShift");
-            bool focusTab = !selectionLessonId.StartsWith("field-") && !selectionState.D("picker").Exists && !selectionState.D("switcher").Exists &&
+            bool focusTab = !selectionLessonId.StartsWith("field-") && !(selectionLessonId == "night-express" && selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")) && !selectionState.D("picker").Exists && !selectionState.D("switcher").Exists &&
                 (selectionModifiers.Count == 0 || shiftOnly);
             if (key == "Tab" && (selectionTabConsumed || down && focusTab))
             {
@@ -216,7 +231,7 @@ namespace TouchTypingStudio
             }
             // Match shortcuts by key position, but interpret text under the
             // active layout. Never send text from an unrelated lesson.
-            bool typing = down && (selectionState.D("picker").Exists || selectionLessonId == "diagnostics" || selectionLessonId == "night-express" && selectionState.D("find").Exists);
+            bool typing = down && (selectionState.D("picker").Exists || selectionLessonId == "diagnostics" || selectionLessonId == "night-express" && (selectionState.D("find").Exists || selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")));
             Data next;
             if (selectionLessonId.StartsWith("field-"))
             {
@@ -234,7 +249,7 @@ namespace TouchTypingStudio
             selectionState = next;
             if (episode) ResetSelectionEpisode();
             if (next.B("finished") && selectionCapture != null) selectionCapture.Suspend(true);
-            if (changed && (episode || !RefreshTerminalLine(previous))) RenderSelection();
+            if (changed && (episode || !RefreshTerminalLine(previous) && !RefreshExpressNotebook(previous) && !RefreshFieldNotebook(previous))) RenderSelection();
             else UpdateSelectionPracticeStatus();
         }
 
@@ -282,7 +297,7 @@ namespace TouchTypingStudio
             StopSelectionDemo(false, false);
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             if (selectionCapture != null) selectionCapture.Suspend(true);
-            selectionModifiers.Clear(); selectionTabConsumed = selectionPickerEscapeDown = false;
+            selectionModifiers.Clear(); selectionLocalNotebookKeys.Clear(); selectionTabConsumed = selectionPickerEscapeDown = false;
             selectionKeypadDown.Clear();
             var next = Request("selection-pause");
             if (!next.Exists) { if (IsExpressMission(selectionLessonId)) ExpressEngineFailure(); else LeaveSelection(); return; }
@@ -315,7 +330,7 @@ namespace TouchTypingStudio
         {
             if (PracticeFinished(selectionState))
             {
-                if (input != Key.Enter || modifiers != ModifierKeys.None) return false;
+                if ((input != Key.Enter && input != Key.Space) || modifiers != ModifierKeys.None) return false;
                 var focused = Keyboard.FocusedElement as DependencyObject;
                 DependencyObject ancestor = focused;
                 while (ancestor != null)
@@ -329,6 +344,10 @@ namespace TouchTypingStudio
                     if (!(ancestor is Visual)) break;
                     ancestor = VisualTreeHelper.GetParent(ancestor);
                 }
+                // UI Automation can focus the Expander itself instead of its header
+                // ToggleButton. Space above is handled once at PreviewKeyDown for both.
+                // Never turn a stray space into a new attempt.
+                if (input == Key.Space) return false;
                 string id = focused == null ? "" : AutomationProperties.GetAutomationId(focused);
                 Action action = null;
                 switch (id)

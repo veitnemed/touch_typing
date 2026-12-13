@@ -4,10 +4,12 @@ import html
 import re
 import math
 import sys
+import textwrap
 import xml.etree.ElementTree as ET
 import cairo
 
-from gi.repository import Gdk, GLib, Graphene, Gtk
+from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
+from lab_render import CODE_SYNTAX
 
 from practice_widgets import ReferenceCanvas
 
@@ -26,17 +28,49 @@ class ExpressCanvas(ReferenceCanvas):
         self.owner = owner
         self.hits = []
         self.hits_paused = False
+        self.notebook_text_hits = []
+        self.notebook_drag = None
+        self.notebook_menu = False
+        self.notebook_menu_index = 0
+        self.notebook_menu_top = 0
+        self.notebook_menu_items = []
+        self.pointer_position = (0, 0)
+        self.pointer_clicks = 0
         super().__init__(self.paint, 0)
         self.set_can_target(True)
         self.set_focusable(True)
+        self.set_has_tooltip(True)
+        self.connect("query-tooltip", self.query_tooltip)
         self.set_hexpand(True)
         self.set_vexpand(True)
         click = Gtk.GestureClick.new()
         click.connect("pressed", self.clicked)
         self.add_controller(click)
-        scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL)
+        drag = Gtk.GestureDrag()
+        drag.set_button(Gdk.BUTTON_PRIMARY)
+        drag.connect("drag-begin", self.notebook_drag_begin)
+        drag.connect("drag-update", self.notebook_drag_update)
+        drag.connect("drag-end", self.notebook_drag_end)
+        self.add_controller(drag)
+        click.group(drag)
+        secondary = Gtk.GestureClick()
+        secondary.set_button(Gdk.BUTTON_SECONDARY)
+        secondary.connect("pressed", self.notebook_secondary)
+        self.add_controller(secondary)
+        scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.BOTH_AXES)
         scroll.connect("scroll", self.scrolled)
         self.add_controller(scroll)
+
+    def query_tooltip(self, _widget, x, y, _keyboard, tooltip):
+        scale = self.layout_scale(self.get_width(), self.get_height())
+        if scale and (self.owner.state or {}).get("active") == 0:
+            x, y = x / scale, y / scale
+            w = self.get_width() / scale
+            if w - 125 <= x <= w and 52 <= y <= 76:
+                kernel = ((self.owner.state or {}).get("notebook") or {}).get("kernel") or {}
+                tooltip.set_text(str(kernel.get("label") or "Python 3"))
+                return True
+        return False
 
     def do_snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
@@ -79,14 +113,88 @@ class ExpressCanvas(ReferenceCanvas):
         if scale <= 0:
             return
         x, y = x / scale, y / scale
+        self.pointer_position = (x, y)
+        self.pointer_clicks = _count
+        self.grab_focus()
         for x1, y1, x2, y2, action in reversed(self.hits):
             if x1 <= x <= x2 and y1 <= y <= y2:
                 action()
-                break
+                return
+        if self.notebook_menu:
+            self.notebook_menu = False
+            self.redraw()
 
-    def scrolled(self, _controller, _dx, dy):
+    def notebook_drag_begin(self, _gesture, x, y):
+        self.notebook_drag = None
+        if (self.owner.state or {}).get("paused") or self.notebook_menu:
+            return
+        scale = self.layout_scale(self.get_width(), self.get_height())
+        if scale <= 0: return
+        x, y = x / scale, y / scale
+        hit = next((entry for entry in reversed(self.notebook_text_hits)
+                    if entry[0] <= x <= entry[2] and entry[1] <= y <= entry[3]), None)
+        if hit:
+            _x1, _y1, _x2, _y2, cell, cell_id, picker = hit
+            nb = (self.owner.state or {}).get("notebook") or {}
+            cells = nb.get("cells") or []
+            if cell < len(cells) and cells[cell].get("kind") == "markdown" and not (nb.get("editing") and nb.get("selected") == cell):
+                return
+            self.notebook_drag = (x, y, scale, cell, cell_id, picker(x, y), picker)
+
+    def notebook_drag_update(self, _gesture, dx, dy):
+        if not self.notebook_drag or abs(dx) + abs(dy) < 2: return
+        x, y, scale, cell, cell_id, anchor, picker = self.notebook_drag
+        self.owner.notebook_pointer("edit", cell, picker(x + dx / scale, y + dy / scale),
+                                    anchor=anchor, cell_id=cell_id)
+
+    def notebook_drag_end(self, *_):
+        self.notebook_drag = None
+
+    def notebook_secondary(self, _gesture, _count, x, y):
+        if (self.owner.state or {}).get("active") != 0 or (self.owner.state or {}).get("paused"):
+            return
+        scale = self.layout_scale(self.get_width(), self.get_height())
+        if scale <= 0: return
+        x, y = x / scale, y / scale
+        hit = next((entry for entry in reversed(self.notebook_text_hits)
+                    if entry[0] <= x <= entry[2] and entry[1] <= y <= entry[3]), None)
+        if hit:
+            self.owner.notebook_pointer("select", hit[4], cell_id=hit[5])
+            self.open_notebook_menu()
+
+    def open_notebook_menu(self):
+        self.notebook_menu = not self.notebook_menu
+        self.notebook_menu_index = self.notebook_menu_top = 0
+        self.redraw()
+
+    def notebook_menu_key(self, key):
+        if not self.notebook_menu: return False
+        if key == "Esc":
+            self.notebook_menu = False; self.redraw(); return True
+        if key in ("Up", "Down"):
+            delta = -1 if key == "Up" else 1
+            index = self.notebook_menu_index + delta
+            while 0 <= index < len(self.notebook_menu_items):
+                if self.notebook_menu_items[index][2]:
+                    self.notebook_menu_index = index; self.redraw(); break
+                index += delta
+            return True
+        if key in ("Enter", "NumEnter") and self.notebook_menu_items:
+            action, _caption, enabled = self.notebook_menu_items[self.notebook_menu_index]
+            if enabled:
+                self.notebook_menu = False
+                nb = (self.owner.state or {}).get("notebook") or {}
+                selected = nb.get("selected", -1); cells = nb.get("cells") or []
+                cell_id = str(cells[selected].get("id") or "") if 0 <= selected < len(cells) else ""
+                self.owner.notebook_pointer(action, selected, cell_id=cell_id)
+                self.redraw()
+            return True
+        return key not in ("Tab",)
+
+    def scrolled(self, controller, dx, dy):
         if not (self.owner.state or {}).get("paused"):
-            self.owner.scroll_by(dy)
+            horizontal = bool(dx or controller.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
+            self.owner.scroll_by(dx or dy, horizontal=horizontal)
         return True
 
     def redraw(self):
@@ -95,6 +203,7 @@ class ExpressCanvas(ReferenceCanvas):
 
     def paint(self, _widget, cr, w, h):
         self.hits = []
+        self.notebook_text_hits = []
         scale = self.layout_scale(w, h)
         if scale <= 0:
             return
@@ -301,9 +410,14 @@ class ExpressCanvas(ReferenceCanvas):
         if active == 0:
             rect(left, 52, w - left, 24, BAR)
             rule(left, 75, w - left)
-            label(left + 10, 57, "+  Code     +  Markdown    |    ▷  Run All    ···", 10)
-            label(max(left + 240, w - 82), 57, "▣  Python 3  ⌄", 10)
-            hit(left + 140, 52, 75, 24, self.owner.run_cell)
+            label(left + 10, 57, "+ Code    + Markdown    ▷ Run All    ↻    ···", 10)
+            nb = state.get("notebook") or {}
+            kernel = nb.get("kernel") or {}
+            label(max(left + 320, w - 120), 57, ("Python 3 · " + ("работает" if kernel.get("state") == "busy" else "готов")), 10, MUTED)
+            for x, width, action in ((10, 48, "add-below"), (58, 77, "add-markdown"),
+                                     (135, 70, "run-all"), (205, 25, "restart")):
+                hit(left + x, 52, width, 24, lambda action=action: self.owner.notebook_pointer(action))
+            hit(left + 230, 52, 30, 24, self.open_notebook_menu)
             self.notebook(cr, w, h, left, 76, rect, label, rule, hit)
         else:
             rect(left, 52, w - left, 25, "#0d131b")
@@ -477,124 +591,192 @@ class ExpressCanvas(ReferenceCanvas):
         nb = s.get("notebook") or {}
         cells = nb.get("cells") or []
         selected = nb.get("selected", 0)
-        # Layout all cells, then scroll just enough to expose the selected output.
+        line_height, gap = 19, 12
+        viewport_bottom = h - 23
+        viewport = viewport_bottom - top
+        text_x = left + 85
+        text_right = w - 12
         layouts = []
-        # Shorter viewports need slightly tighter notebook spacing to keep
-        # both the second cell and the invoice in view.
-        compact = selected >= 3 and h < 460
-        line_height = 16.5 if compact else 18
-        cell_gap = 8 if compact else 12
-        y = top + 54
+        y = top + 50
+        font = Pango.FontDescription("DejaVu Sans Mono")
+        font.set_absolute_size(13 * Pango.SCALE)
+        def make_layout(text):
+            layout = self.create_pango_layout(text)
+            layout.set_font_description(font)
+            layout.set_text(text, -1)
+            return layout
+        def units(text):
+            return len(text.encode("utf-16-le")) // 2
+        def prefix(text, n):
+            return text.encode("utf-16-le")[:max(0, n)*2].decode("utf-16-le", "ignore")
+        def px(layout, index):
+            part = layout.get_text().encode("utf-8")[:max(0,index)].decode("utf-8", "ignore")
+            cr.select_font_face("DejaVu Sans Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.set_font_size(13)
+            return cr.text_extents(part).x_advance
+        widest = 0
+        invoice_id = nb.get("invoiceCellId") or "dispatch-6"
+        invoice_index = next((i for i, cell in enumerate(cells) if cell.get("id") == invoice_id), len(cells)-1)
         for i, cell in enumerate(cells):
-            if i >= max(3, s.get("solved", 0) + 1):
-                break
-            code = cell.get("code", "").rstrip("\n").split("\n")
-            code = code or [""]
-            show_time = bool(cell.get("execution") and selected < 2)
-            ch = line_height * len(code) + 12 + (11 if show_time else 0)
-            output = str(cell.get("output") or "")
-            invoice = nb.get("invoice") if i == len(cells) - 1 else None
-            oh = (108 if invoice.get("firstOrder") else 85) if invoice else (len(output.split("\n")) * line_height + 10 if output else 10)
-            layouts.append((y, ch, oh, code, output))
-            y += ch + oh + cell_gap
-        viewport = h - top - 23
-        alignment = 0
-        self.owner.notebook_max_scroll = max(0, y - (h - 28), alignment)
-        selected_cell = cells[selected] if 0 <= selected < len(cells) else {}
-        signature = (selected, selected_cell.get("code"), selected_cell.get("output"),
-                     s.get("solved", 0), len(cells), bool(nb.get("invoice")), h)
+            source = str(cell.get("source", cell.get("code", "")))
+            lines = source.split("\n")
+            line_layouts = [make_layout(line) for line in lines]
+            widest = max(widest, *(px(layout, len(line.encode("utf-8"))) for line,layout in zip(lines,line_layouts)))
+            ch = line_height * len(lines) + 14
+            output = str(cell.get("traceback") or cell.get("output") or "")
+            cr.select_font_face("DejaVu Sans Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.set_font_size(12)
+            columns = max(10, int((w-left-82) / max(1, cr.text_extents("M").x_advance)))
+            output_lines = [part for line in output.split("\n")
+                            for part in (textwrap.wrap(line, width=columns, replace_whitespace=False) or [""])] if output else []
+            invoice = nb.get("invoice") if i == invoice_index else None
+            oh = (108 if invoice.get("firstOrder") else 85) if invoice else (len(output_lines)*line_height+12 if output_lines else 8)
+            if cell.get("stale"): oh += 15
+            layouts.append((y, ch, oh, source, lines, line_layouts, output_lines, invoice))
+            y += ch + oh + gap
+        self.owner.notebook_max_scroll = max(0, y - viewport_bottom)
+        self.owner.notebook_max_hscroll = max(0, widest - max(30, text_right-text_x) + 24)
         desired = min(self.owner.notebook_scroll, self.owner.notebook_max_scroll)
-        if signature != self.owner.notebook_signature and layouts and 0 <= selected < len(layouts):
-            cy, ch, oh, _, _ = layouts[selected]
-            if cy - desired < top:
-                desired = max(0, cy - top)
-            elif cy + ch + oh - desired > h - 30:
-                desired = max(0, cy + ch + oh - (h - 30))
-            if selected >= 3 and len(layouts) > 1:
-                # Keep the preceding output visible whenever the viewport permits.
-                previous_y, previous_h, _, _, _ = layouts[selected - 1]
-                previous_output = previous_y + previous_h
-                needed = max(0, cy + ch + oh - (h - 30))
-                desired = min(max(desired, needed, 0), self.owner.notebook_max_scroll)
-                if previous_output - desired < top and cy + ch + oh - previous_output <= viewport:
-                    desired = max(0, previous_output - top)
-            solved = s.get("solved", 0)
-            if solved >= 3 and selected == solved - 1 and selected + 1 < len(layouts):
-                # Reveal the next destination while retaining the preceding output.
-                next_y, next_height, _, _, _ = layouts[selected + 1]
-                desired = max(desired, next_y + next_height - (h - 30))
-                desired = min(desired, self.owner.notebook_max_scroll)
+        horizontal = min(self.owner.notebook_hscroll, self.owner.notebook_max_hscroll)
+        cell = cells[selected] if 0 <= selected < len(cells) else {}
+        signature = (selected, cell.get("id"), nb.get("editing"), nb.get("caret"),
+                     cell.get("source"), cell.get("code"), cell.get("output"),
+                     cell.get("runs"), (nb.get("kernel") or {}).get("generation"), w, h)
+        if signature != self.owner.notebook_signature and 0 <= selected < len(layouts):
+            cy, ch, oh, source, lines, line_layouts, _, _ = layouts[selected]
+            cursor_y = cy + 7
+            if nb.get("editing"):
+                before = prefix(source, nb.get("caret", 0))
+                row = before.count("\n")
+                cursor_y += row * line_height
+                cursor_x = px(line_layouts[min(row, len(lines)-1)], len(before.split("\n")[-1].encode("utf-8")))
+                if cursor_x < horizontal: horizontal = max(0, cursor_x - 20)
+                if cursor_x > horizontal + text_right-text_x-16: horizontal = min(self.owner.notebook_max_hscroll, cursor_x-(text_right-text_x)+30)
+            else:
+                cursor_y = cy
+            if cursor_y - desired < top+5: desired = max(0, cursor_y-top-5)
+            if cursor_y + line_height - desired > viewport_bottom-8: desired = min(self.owner.notebook_max_scroll, cursor_y+line_height-viewport_bottom+8)
+        # Reveal newly executed output without moving the viewport on ordinary
+        # repaint, typing, selection changes, or a manually scrolled frame.
+        scope = "demo" if getattr(self.owner, "demo_state", None) is not None else "live"
+        snapshots = getattr(self, "notebook_run_snapshots", {})
+        previous = snapshots.get(scope)
+        runs = {str(c.get("id") or i): int(c.get("runs", c.get("execution", 0)) or 0)
+                for i, c in enumerate(cells)}
+        marker = bool(nb.get("invoice"))
+        reveal = None
+        if previous and previous[0] == s.get("session"):
+            if marker and not previous[2]:
+                reveal = invoice_index
+            else:
+                for i, c in enumerate(cells):
+                    identity = str(c.get("id") or i)
+                    if (identity in previous[1] and runs[identity] > previous[1][identity]
+                            and (c.get("output") or c.get("traceback"))):
+                        reveal = i
+        snapshots[scope] = (s.get("session"), runs, marker)
+        self.notebook_run_snapshots = snapshots
+        if reveal is not None and 0 <= reveal < len(layouts):
+            cy, ch, oh, *_ = layouts[reveal]
+            # Keep source and output together where possible; otherwise the
+            # result has priority and remains fully visible when it fits.
+            visible_height = viewport - 12
+            target_top = cy if ch + oh <= visible_height else cy + ch
+            target_bottom = cy + ch + oh
+            if target_bottom - target_top > visible_height:
+                target_bottom = target_top + visible_height
+            if target_top - desired < top + 5:
+                desired = max(0, target_top - top - 5)
+            if target_bottom - desired > viewport_bottom - 7:
+                desired = min(self.owner.notebook_max_scroll, target_bottom - viewport_bottom + 7)
         self.owner.notebook_signature = signature
-        self.owner.notebook_scroll = desired
-        cr.save()
-        cr.rectangle(left, top, w - left, viewport)
-        cr.clip()
-        label(left + 27, top + 14 - desired, "Ночной экспресс", 20, FG, bold=True)
-        for i, (cy, ch, oh, code, output) in enumerate(layouts):
+        self.owner.notebook_scroll, self.owner.notebook_hscroll = desired, horizontal
+        caret_geometry = None
+        if nb.get("editing") and 0 <= selected < len(layouts):
+            cy, _ch, _oh, source, lines, line_layouts, *_ = layouts[selected]
+            before = prefix(source, nb.get("caret", 0))
+            row = min(before.count("\n"), len(lines)-1)
+            caret_x = px(line_layouts[row], len(before.split("\n")[-1].encode("utf-8")))
+            caret_geometry = (text_x + caret_x - horizontal, cy + 7 + row*line_height - desired)
+        self.notebook_geometry = {
+            "viewport": (top, viewport_bottom),
+            "text_viewport": (text_x, text_right), "caret": caret_geometry,
+            "cells": {str(c.get("id") or i): (layout[0]-desired, layout[0]+layout[1]-desired,
+                         layout[0]+layout[1]+layout[2]-desired)
+                      for i, (c, layout) in enumerate(zip(cells, layouts))},
+            "invoice": invoice_id if marker else "",
+        }
+        cr.save(); cr.rectangle(left, top, w-left, viewport); cr.clip()
+        label(left+27, top+14-desired, "Ночной экспресс", 20, FG, bold=True)
+        range_start, range_end = nb.get("selectionStart", selected), nb.get("selectionEnd", selected)
+        for i, (cy, ch, oh, source, lines, line_layouts, output_lines, invoice) in enumerate(layouts):
             cy -= desired
-            if cy + ch + oh < top or cy > h - 23:
-                continue
-            if i == selected:
-                rect(left + 6, cy, 2, ch, "#168fff")
-            label(
-                left + 14,
-                cy + 7,
-                "✓" if s.get("finished") and i == len(cells) - 1 else "▷",
-                13,
-                GREEN if s.get("finished") and i == len(cells) - 1 else FG,
-            )
-            n = cell_exec = cells[i].get("execution", 0)
-            label(left + 36, cy + 8, f'[{n if n else " "}]', 10, FG, mono=True)
-            hit(left + 8, cy, 45, ch, lambda i=i: self.owner.select_cell(i))
-            rect(left + 63, cy, w - left - 73, ch, "#121820", "#323a44")
-            multiline_string = False
-            for j, line in enumerate(code):
-                # Preserve all original code while applying simple Python syntax color.
-                pattern = r'(""".*?"""|"[^"]*"|\b(?:from|import)\b|\b(?:next_order|check_order|check_cargo|dispatch)\b)'
-                spans = []
-                quote = '"' * 3
-                if multiline_string:
-                    close_at = line.find(quote)
-                    if close_at < 0:
-                        spans.append(f'<span foreground="#f2a375">{html.escape(line)}</span>')
-                        label(
-                            left + 85,
-                            cy + 7 + j * line_height,
-                            "".join(spans),
-                            13,
-                            FG,
-                            mono=True,
-                            markup=True,
-                        )
-                        continue
-                    end = close_at + 3
-                    spans.append(f'<span foreground="#f2a375">{html.escape(line[:end])}</span>')
-                    line = line[end:]
-                    multiline_string = False
-                if line.count(quote) % 2:
-                    multiline_string = True
-                for part in re.split(pattern, line):
-                    if part.startswith('"'):
-                        col = "#f2a375"
-                    elif part in ("from", "import"):
-                        col = "#dbb4ef"
-                    elif part in ("next_order", "check_order", "check_cargo", "dispatch"):
-                        col = BLUE
+            if cy+ch+oh < top or cy > viewport_bottom: continue
+            cell = cells[i]; cell_id = str(cell.get("id") or "")
+            editing = i == selected and bool(nb.get("editing")) and nb.get("focus", "editor") == "editor"
+            in_range = range_start <= i <= range_end
+            if in_range and not editing: rect(left+63, cy, w-left-73, ch, "#192b3b")
+            if i == selected: rect(left+6, cy, 3, ch, "#168fff")
+            label(left+14, cy+7, "▷", 13, FG)
+            n = cell.get("execution", 0)
+            label(left+36, cy+8, f'[{n if n else " "}]', 10, FG, mono=True)
+            hit(left+10, max(top,cy), 24, min(ch,viewport_bottom-max(top,cy)), lambda i=i, cell_id=cell_id: self.owner.notebook_pointer("run", i, cell_id=cell_id))
+            hit(left+34, max(top,cy), 27, min(ch,viewport_bottom-max(top,cy)), lambda i=i, cell_id=cell_id: self.owner.notebook_pointer("select", i, cell_id=cell_id))
+            rect(left+63, cy, w-left-73, ch, "#121820" if not in_range or editing else "#192b3b", "#168fff" if editing else "#323a44")
+            cr.save(); cr.rectangle(text_x, max(top,cy), max(1,text_right-text_x), min(ch,viewport_bottom-max(top,cy))); cr.clip()
+            caret, anchor = int(nb.get("caret",0)), int(nb.get("anchor",nb.get("caret",0)))
+            sel_a, sel_b = sorted((caret, anchor))
+            base = 0
+            for j, (line, layout) in enumerate(zip(lines,line_layouts)):
+                ly = cy+7+j*line_height
+                line_units = units(line)
+                if editing and sel_a != sel_b and sel_b > base and sel_a <= base+line_units:
+                    a = len(prefix(line,max(0,sel_a-base)).encode("utf-8")); b = len(prefix(line,min(line_units,sel_b-base)).encode("utf-8"))
+                    xa, xb = px(layout,a), px(layout,b)
+                    rect(text_x+xa-horizontal, ly, max(2,xb-xa), line_height, "#315d85")
+                if cell.get("kind") == "markdown" and not editing:
+                    heading = re.match(r"^(#{1,6})\s+(.*)$", line)
+                    label(text_x-horizontal, ly, heading.group(2) if heading else line,
+                          15 if heading else 13, FG, bold=bool(heading))
+                    base += line_units+1
+                    continue
+                spans = cell.get("syntax") or []
+                cuts = {0, line_units}
+                for token in spans:
+                    a, b = int(token.get("start",0))-base, int(token.get("end",0))-base
+                    if b > 0 and a < line_units:
+                        cuts.update((max(0,a), min(line_units,b)))
+                cuts = sorted(cuts)
+                for a, b in zip(cuts, cuts[1:]):
+                    segment = prefix(line,b)[len(prefix(line,a)):]
+                    token = next((t for t in spans if int(t.get("start",0)) <= base+a < int(t.get("end",0))), {})
+                    label(text_x+px(layout,len(prefix(line,a).encode("utf-8")))-horizontal, ly, segment, 13, CODE_SYNTAX.get(token.get("kind"),FG), mono=True)
+                if editing and base <= caret <= base+line_units:
+                    cx = px(layout,len(prefix(line,caret-base).encode("utf-8")))
+                    rect(text_x+cx-horizontal,ly,1.5,line_height-1,"#e3e5e9")
+                base += line_units+1
+            cr.restore()
+            def pick(x, yy, lines=lines, line_layouts=line_layouts, cy=cy, horizontal=horizontal):
+                row = min(len(lines)-1, max(0, int((yy-cy-7)//line_height)))
+                layout = line_layouts[row]
+                line = lines[row]
+                target = x-text_x+horizontal
+                # The same Cairo font and advances are used to paint and hit-test.
+                cr.select_font_face("DejaVu Sans Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+                cr.set_font_size(13)
+                widths = [cr.text_extents(line[:n]).x_advance for n in range(len(line)+1)]
+                column = min(range(len(widths)), key=lambda n: abs(widths[n]-target))
+                return sum(units(value)+1 for value in lines[:row]) + units(line[:column])
+            x1,y1,x2,y2 = left+63,max(top,cy),w-10,min(viewport_bottom,cy+ch)
+            if y2 > y1:
+                markdown_preview = cell.get("kind") == "markdown" and not editing
+                self.notebook_text_hits.append((x1,y1,x2,y2,i,cell_id,pick))
+                def activate_cell(i=i, cell_id=cell_id, pick=pick, markdown_preview=markdown_preview):
+                    if markdown_preview and self.pointer_clicks < 2:
+                        self.owner.notebook_pointer("select",i,cell_id=cell_id)
                     else:
-                        col = FG
-                    spans.append(f'<span foreground="{col}">{html.escape(part)}</span>')
-                label(
-                    left + 85,
-                    cy + 7 + j * line_height,
-                    "".join(spans),
-                    13,
-                    FG,
-                    mono=True,
-                    markup=True,
-                )
-            if n and selected < 2:
-                label(left + 72, cy + ch - 13, "✓  0.1s", 9, GREEN)
-            invoice = nb.get("invoice") if i == len(cells) - 1 else None
+                        self.owner.notebook_pointer("edit",i,pick(*self.pointer_position),cell_id=cell_id)
+                hit(x1,y1,x2-x1,y2-y1,activate_cell)
             if invoice:
                 x = left + 70
                 y = cy + ch + 7
@@ -624,33 +806,36 @@ class ExpressCanvas(ReferenceCanvas):
                     label(x, y + 82, "Обе партии в пути", 11, GREEN)
                 else:
                     label(x, y + 62, "Оригиналы отправлены в редакцию", 11, GREEN)
-            for j, line in enumerate(output.split("\n") if output and not invoice else []):
-                # Filename links and order/warehouse identifiers are accents.
-                parts = re.split(r"(\b[\w-]+\.csv\b|№\d+|\b[A-Z]-\d+\b|✓|✔)", line)
-                rich = []
-                for p in parts:
-                    color = (
-                        BLUE
-                        if p.endswith(".csv")
-                        else (
-                            GREEN
-                            if p in ("✓", "✔")
-                            else (
-                                ORANGE
-                                if re.fullmatch(r"№\d+|[A-Z]-\d+", p or "")
-                                else "#ed8a85" if cells[i].get("status") == "error" else FG
-                            )
-                        )
-                    )
-                    underline = ' underline="single"' if p.endswith(".csv") else ""
-                    rich.append(f'<span foreground="{color}"{underline}>{html.escape(p)}</span>')
-                label(
-                    left + 70,
-                    cy + ch + 7 + j * line_height,
-                    "".join(rich),
-                    12,
-                    FG,
-                    mono=True,
-                    markup=True,
-                )
+            for j, line in enumerate(output_lines if not invoice else []):
+                label(left+70, cy+ch+7+j*line_height, line, 12, "#ed8a85" if cell.get("failed") else FG, mono=True)
+            if cell.get("stale"):
+                label(left+70, cy+ch+oh-14, "До перезапуска", 10, MUTED)
         cr.restore()
+        if self.notebook_menu:
+            self.draw_notebook_menu(w,h,left,top,rect,label,hit,nb)
+
+    def draw_notebook_menu(self,w,h,left,top,rect,label,hit,nb):
+        self.notebook_menu_items = [
+            ("run-above","Выполнить выше",True),("run-below","Выполнить ниже",True),
+            ("restart","Перезапустить ядро",True),("clear","Очистить результаты",True),
+            ("add-above","Добавить выше",True),("add-below","Добавить ниже",True),
+            ("add-markdown","Добавить Markdown",True),("copy-cell","Копировать ячейку",True),
+            ("cut-cell","Вырезать ячейку",True),("paste-cell","Вставить ниже",bool(nb.get("canPasteCell"))),
+            ("paste-above","Вставить выше",bool(nb.get("canPasteCell"))),
+            ("duplicate-cell","Дублировать",True),("move-up","Переместить выше",True),
+            ("move-down","Переместить ниже",True),("delete-cell","Удалить",True),
+            ("undo","Отменить",bool(nb.get("canUndo"))),("redo","Повторить",bool(nb.get("canRedo"))),
+            ("code","Преобразовать в код",True),("markdown","Преобразовать в Markdown",True)]
+        row_h=20; visible=max(1,int((h-top-15)//row_h)); index=self.notebook_menu_index
+        self.notebook_menu_top=max(0,min(self.notebook_menu_top,index))
+        if index>=self.notebook_menu_top+visible: self.notebook_menu_top=index-visible+1
+        x=min(w-225,left+180); y=top; count=min(visible,len(self.notebook_menu_items)-self.notebook_menu_top)
+        rect(x,y,220,count*row_h+4,"#20252d","#59606b")
+        for row in range(count):
+            idx=row+self.notebook_menu_top; action,caption,enabled=self.notebook_menu_items[idx]
+            if idx==index: rect(x+2,y+2+row*row_h,216,row_h,"#32475a")
+            label(x+8,y+5+row*row_h,caption,10,FG if enabled else MUTED)
+            if enabled:
+                def activate(idx=idx):
+                    self.notebook_menu_index=idx; self.notebook_menu_key("Enter")
+                hit(x,y+row*row_h,220,row_h,activate)

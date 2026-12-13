@@ -67,10 +67,10 @@ internal sealed class LivePreview(EditorSession copy, bool windowFallback)
     internal void Frame(string keys, string action, int ms = 1700)
     {
         if (!Recording) return;
-        // Terminals and desktops can safely project the final outcome without
-        // opening a results page. Other views freeze before that page.
         var state = copy is FieldSession board
             ? JsonSerializer.SerializeToElement(board.WorkspaceFrame(0, true), Program.Json)
+            : copy is NightExpressSession express
+                ? JsonSerializer.SerializeToElement(express.NotebookFrame(0, true), Program.Json)
             : copy.Finished && frames.Count > 0 ? frames[^1].State
             : JsonSerializer.SerializeToElement(copy.State(0), Program.Json);
         frames.Add(new(keys, action, state, ms));

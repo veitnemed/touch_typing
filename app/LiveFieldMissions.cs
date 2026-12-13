@@ -112,7 +112,7 @@ namespace TouchTypingStudio
         private void FieldPointer(string source, string action, params object[] fields)
         {
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
-            if (selectionDemoActive) StopSelectionDemo(true, false);
+            if (selectionDemoActive) { StopSelectionDemo(true, true); return; }
             bool wasReady = selectionDemoReady; DismissSelectionDemoReady();
             var args = new List<object> { "session", selectionState.S("session"), "source", source, "action", action };
             var active = selectionState.D("scene").Items("windows").FirstOrDefault(w => w.B("active"));
@@ -125,13 +125,14 @@ namespace TouchTypingStudio
             bool changed = episode || !FieldVisualEqual(previous, next); selectionState = next;
             if (episode) ResetSelectionEpisode();
             if (next.B("finished") && selectionCapture != null) selectionCapture.Suspend(true);
-            if (changed || wasReady) RenderSelection(); else UpdateSelectionPracticeStatus();
+            if ((changed || wasReady) && (wasReady || !RefreshFieldNotebook(previous))) RenderSelection(); else UpdateSelectionPracticeStatus();
         }
         private LabSceneView CreateFieldScene()
         {
             var view = new LabSceneView { Focusable = true, MinHeight = 118 };
             AutomationProperties.SetAutomationId(view, "FieldScene");
-            view.NotebookCommand += delegate(string action, int cell, int offset) { FieldPointer("notebook", action, "cell", cell, "offset", offset); };
+            view.NotebookPointer += delegate(string action, int cell, int offset, int anchor, string cellId)
+            { FieldPointer("notebook", action, "cell", cell, "offset", offset, "anchor", anchor, "cellId", cellId ?? ""); };
             view.ChromeSurfaceCommand += delegate(string action, string owner, int slot) { FieldPointer("chrome", action, "owner", owner, "slot", slot); };
             view.ExplorerCommand += delegate(string action, string path) { FieldPointer("explorer", action, "path", path); };
             view.EditorSurfaceCommand += delegate(string action, string owner, int slot) { FieldPointer("editor", action, "owner", owner, "slot", slot); };
@@ -162,6 +163,19 @@ namespace TouchTypingStudio
 
             var scene = state.D("scene");
             if (!scene.Exists || !scene.D("terminalWindow").Exists) return false;
+            fieldScene.Update(scene, scene.S("presentationApp", labApp));
+            return true;
+        }
+
+        private bool RefreshFieldNotebook(Data previous)
+        {
+            var state = selectionState;
+            if (fieldScene == null || !fieldScene.IsVisible || selectionDemoActive || selectionDemoReady ||
+                state.B("finished") || state.B("paused") || !state.S("lessonId").StartsWith("field-code-") ||
+                !SelectionFieldsEqual(previous, state, new[] { "lessonId", "paused", "finished", "solved", "errors", "task", "hint", "feedback", "failed", "preview" }) ||
+                !previous.D("coach").Same(state.D("coach")) || !previous.D("cue").Same(state.D("cue"))) return false;
+            var scene = state.D("scene");
+            if (!scene.Exists) return false;
             fieldScene.Update(scene, scene.S("presentationApp", labApp));
             return true;
         }

@@ -149,11 +149,12 @@ internal sealed partial class PracticeService
         {
             case "selection-pointer":
                 if (selection is FieldSession field)
-                {
-                    if (Text(message, "session") == field.session && !field.Paused)
-                        practice?.Assisted();
                     field.Pointer(message, now);
-                }
+                else if (selection is NightExpressSession express && Text(message, "session") == express.session &&
+                         (Text(message, "source") == "notebook" || Text(message, "type") == "notebook") && express.NotebookPointer(Text(message, "action"),
+                             Number(message, "cell", -1), Number(message, "offset", -1), Number(message, "anchor", -1),
+                             Text(message, "cellId"), now))
+                    practice?.Assisted();
                 break;
             case "selection-key":
                 if (selection is FieldBoard workspace && message.TryGetProperty("gridColumns", out var cols) &&
