@@ -177,6 +177,20 @@ namespace TouchTypingStudio
                 if (!down) selectionLocalNotebookKeys.Remove(key);
                 return;
             }
+            if (key == "F9" && selectionState.S("app") == "terminal" && selectionModifiers.Count == 0 &&
+                !selectionState.D("picker").Exists && !selectionState.D("switcher").Exists && !selectionState.D("find").Exists)
+            {
+                var scene = selectionState.D("scene");
+                var active = scene.Items("windows").FirstOrDefault(w => w.B("active"));
+                var page = active == null ? Data.Empty : active.D("fieldPage");
+                bool modal = scene.D("terminalWindow").B("menu") || scene.B("overview") || scene.B("switcher") || scene.B("screenshot") || scene.B("showDesktop") ||
+                    scene.S("desktopOverlay").Length > 0 || page.D("fileMenu").Exists || page.D("confirmation").Exists ||
+                    page.D("properties").Exists || (active != null && active.D("chromeMenu").Exists);
+                if (!modal) { if (down && !repeat) PauseSelection(); return; }
+            }
+            if (down && !repeat && selectionLessonId.StartsWith("field-") && selectionModifiers.Count == 0 &&
+                fieldScene != null && fieldScene.FieldMailViewportKey(key))
+            { selectionLocalNotebookKeys.Add(key); return; }
             bool localMenuKey = key == "Esc" || key == "Up" || key == "Down" || key == "Enter" || key == "NumEnter";
             bool openNotebookMenu = key == "F10" && (selectionModifiers.Contains("LShift") || selectionModifiers.Contains("RShift"));
             if (down && notebookView != null && (notebookView.HasLocalWorkbenchMenu && localMenuKey || openNotebookMenu))

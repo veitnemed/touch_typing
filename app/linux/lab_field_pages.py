@@ -30,55 +30,91 @@ class FieldPagesSurface:
         mail = page.get("mail") or {}
         height = max(0, bottom - top)
         self.fill("#f6f8fc", x, top, width, height)
-        self.fill("#f6f8fc", x, top, width, 54)
-        self.fill("#d94c3e", x + 20, top + 18, 19, 16, 3)
-        label("М", x + 23, top + 18, 12, "#ffffff", bold=True)
-        label("Почта", x + 50, top + 16, 19, "#3c4043", width=100)
-        sidebar = 190 if width >= 1000 else 0
-        if sidebar:
-            for i, caption in enumerate(("Входящие", "Помеченные", "Отправленные", "Черновики")):
-                yy = top + 77 + i * 33
-                if i == 3:
-                    self.fill("#d3e3fd", x, yy - 3, sidebar - 8, 29, 0)
-                label(caption, x + 27, yy + 3, 12, "#202124" if i == 3 else "#5f6368", bold=i == 3, width=sidebar - 38)
-        left = x + sidebar + (16 if sidebar else 12)
-        cw = max(1, width - (left - x) - 16)
-        cy = top + 64
+        # One compose header, with the width of a readable message. The
+        # old second mail header and inert sidebar consumed the editor area.
+        cw = min(1040, max(1, width - 24))
+        left = x + (width - cw) / 2
+        cy = top + 12
         ch = max(0, bottom - cy - 10)
         if ch < 105:
             return
         self.fill("#ffffff", left, cy, cw, ch, 10)
-        self.fill("#f2f6fc", left, cy, cw, 38, 10)
-        self.fill("#f2f6fc", left, cy + 25, cw, 13)
-        label("Новое сообщение", left + 18, cy + 11, 13, "#202124", bold=True, width=max(1, cw - 150))
+        self.fill("#f2f6fc", left, cy, cw, 32, 10)
+        self.fill("#f2f6fc", left, cy + 22, cw, 10)
+        label("Новое сообщение", left + 18, cy + 8, 13, "#202124", bold=True, width=max(1, cw - 150))
         if mail.get("sent"):
-            label("Отправлено", left + cw - 105, cy + 11, 12, "#188038", width=90)
+            label("Отправлено", left + cw - 105, cy + 8, 12, "#188038", width=90)
         pad = 18
         inner = max(1, cw - pad * 2)
         recipient = str(mail.get("to") or "")
         address = str(mail.get("address") or "")
+        role = str(mail.get("role") or "")
+        if role:
+            recipient += (" · " if recipient else "") + role
         if address and address != recipient:
             recipient = (recipient + "  <" + address + ">") if recipient else address
         for i, (caption, value) in enumerate((("Кому", recipient), ("Тема", str(mail.get("subject") or "")))):
-            yy = cy + 45 + i * 34
+            yy = cy + 37 + i * 30
             label(caption, left + pad, yy + 7, 12, "#5f6368", width=55)
             label(value, left + pad + 58, yy + 7, 13, "#202124", width=max(1, inner - 58))
-            self.fill("#e8eaed", left + pad, yy + 32, inner, 1)
+            self.fill("#e8eaed", left + pad, yy + 28, inner, 1)
         footer = cy + ch - 48
-        content_y = cy + 119
+        content_y = cy + 103
         self.snapshot.push_clip(self.rect(left + pad, content_y, inner, max(0, footer - content_y - 4)))
         lines = mail.get("lines") or []
         attachments = mail.get("attachments") or []
         edit_line = mail.get("editLine", -1)
         edit_line = edit_line if isinstance(edit_line, int) else -1
         viewport = max(0, footer - content_y - 4)
-        # Follow the edited line, then expose attachments once editing ends.
-        target_bottom = ((edit_line + 1) * 22 if 0 <= edit_line < len(lines)
-                         else len(lines) * 22 + (13 + len(attachments) * 38 if attachments else 0))
-        scroll = max(0, target_bottom + 8 - viewport)
+        context = str(mail.get("context") or "").strip()
+        intro = None
+        intro_height = 0
+        if context:
+            intro = self.text_layout(context, 13, family=self.chrome_font)
+            intro.set_width(max(1, int(inner * Pango.SCALE)))
+            intro.set_wrap(Pango.WrapMode.WORD_CHAR)
+            intro_height = intro.get_size()[1] / Pango.SCALE + 14
+        file_columns = 2 if inner >= 600 else 1
+        file_rows = (len(attachments) + file_columns - 1) // file_columns
+        # Follow the edited line without changing its position as the caret or
+        # selection changes; otherwise keep the latest attachment in view.
+        target_bottom = intro_height + ((edit_line + 1) * 22 if 0 <= edit_line < len(lines)
+                         else len(lines) * 22 + (9 + file_rows * 38 if attachments else 0))
+        full_height = intro_height + len(lines) * 22 + (9 + file_rows * 38 if attachments else 0)
+        maximum = max(0, full_height + 8 - viewport)
+        key = (str(window.get("id") or ""), str(mail.get("address") or ""), str(mail.get("subject") or ""))
+        stamp = (context, tuple(map(str, lines)), tuple(map(str, attachments)),
+                 mail.get("pendingLine"), mail.get("pendingFile"), edit_line, inner, viewport)
+        cache = getattr(self, "_mail_scroll", None)
+        if cache is None:
+            self._mail_scroll = cache = {}
+        if key not in cache and len(cache) >= 64:
+            cache.pop(next(iter(cache)))
+        previous, scroll = cache.get(key, (None, 0))
+        if previous != stamp:
+            scroll = max(0, target_bottom + 8 - viewport)
+        scroll = min(maximum, max(0, scroll))
+        cache[key] = (stamp, scroll)
+        if window.get("active"):
+            self._mail_view = (key, maximum, viewport, edit_line)
+            self._mail_geometry = {"scroll": scroll, "maxScroll": maximum, "viewport": viewport,
+                                   "editLine": edit_line, "contentY": content_y}
         yy = content_y + 4 - scroll
+        if intro is not None:
+            self.snapshot.save()
+            self.snapshot.translate(Graphene.Point().init(left + pad, yy))
+            self.snapshot.append_layout(intro, ink(self.foreground("#202124")))
+            self.snapshot.restore()
+            yy += intro_height
+        pending_line = mail.get("pendingLine", -1)
+        pending_line = pending_line if isinstance(pending_line, int) else -1
+        pending_file = mail.get("pendingFile", -1)
+        pending_file = pending_file if isinstance(pending_file, int) else -1
         for index, line in enumerate(lines):
             line = str(line)
+            if pending_line >= 0 and index >= pending_line:
+                self.fill("#fff5dc", left + pad - 4, yy - 1, inner + 8, 21, 3)
+                self.fill("#d9a441", left + pad - 4, yy + 2, 2, 15, 1)
             color = "#0b57d0" if line.startswith(("https://", "http://")) else "#202124"
             if index == edit_line and window.get("active"):
                 start = max(0, min(len(line), int(mail.get("start", 0))))
@@ -89,15 +125,25 @@ class FieldPagesSurface:
                 label(line, left + pad, yy, 13, color, width=inner)
             yy += 22
         if attachments:
-            yy += 13
-            for attachment in attachments:
+            yy += 9
+            file_width = min(350, (inner - (file_columns - 1) * 8) / file_columns)
+            for index, attachment in enumerate(attachments):
                 name = str(attachment)
-                self.fill("#f1f3f4", left + pad, yy, min(inner, 350), 32, 6)
-                self.fill("#d2e3fc", left + pad + 8, yy + 6, 20, 20, 3)
-                label("▤", left + pad + 12, yy + 7, 12, "#1a73e8")
-                label(name, left + pad + 38, yy + 8, 12, "#3c4043", width=max(1, min(inner, 350) - 45))
-                yy += 38
+                pending = pending_file >= 0 and index >= pending_file
+                ax = left + pad + (index % file_columns) * (file_width + 8)
+                ay = yy + (index // file_columns) * 38
+                self.fill("#fff5dc" if pending else "#f1f3f4", ax, ay, file_width, 32, 6)
+                if pending:
+                    self.fill("#d9a441", ax, ay + 4, 2, 24, 1)
+                self.fill("#d2e3fc", ax + 8, ay + 6, 20, 20, 3)
+                label("▤", ax + 12, ay + 7, 12, "#1a73e8")
+                label(name, ax + 38, ay + 8, 12, "#3c4043", width=max(1, file_width - 45))
         self.snapshot.pop()
+        if maximum and viewport > 12:
+            track = viewport - 8
+            thumb = max(18, track * viewport / max(viewport, full_height + 8))
+            thumb_y = content_y + 4 + (track - thumb) * scroll / maximum
+            self.fill("#c8d0d9", left + cw - 7, thumb_y, 3, thumb, 2)
         self.fill("#edf0f3", left + pad, footer - 2, inner, 1)
         can_send = bool(mail.get("ready")) and not mail.get("sent")
         self.fill("#0b57d0" if can_send else "#e4e9ef", left + pad, footer + 5, 116, 34, 17)
@@ -110,6 +156,24 @@ class FieldPagesSurface:
             label("Добавить ↵", bx + 14, footer + 13, 12, "#0b57d0", bold=True)
             if window.get("active") and self.field_page_command:
                 self._nb_hit((bx, footer + 5, 116, 34), "field-page:accept", "Добавить", cell=0)
+
+    def mail_viewport_key(self, key):
+        if key not in ("PageUp", "PageDown"):
+            return False
+        view = getattr(self, "_mail_view", None)
+        active = next((w for w in self.scene.get("windows", ()) if w.get("active")), {})
+        mail = ((active.get("fieldPage") or {}).get("mail") or {})
+        if not view or not mail:
+            return False
+        identity, maximum, viewport, edit_line = view
+        current = (str(active.get("id") or ""), str(mail.get("address") or ""), str(mail.get("subject") or ""))
+        if current != identity or not maximum or edit_line >= 0:
+            return False
+        stamp, scroll = self._mail_scroll[identity]
+        distance = max(22, viewport * .8)
+        self._mail_scroll[identity] = (stamp, min(maximum, max(0, scroll + (distance if key == "PageDown" else -distance))))
+        self.queue_draw()
+        return True
 
     def field_review(self, window, x, top, width, bottom, page):
         """An order/review form whose choices and actions come from the scene."""

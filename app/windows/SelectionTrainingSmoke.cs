@@ -173,7 +173,7 @@ internal static partial class LiveUiSmoke
 
     private static void CloseFieldMission(string id)
     {
-        Key("Esc");
+        Key(SelectionMatches("SelectionPause", node => node.Current.Name == "Пауза · F9") ? "F9" : "Esc");
         Until(delegate { return SelectionVisible("SelectionResume"); }, "field mission paused");
         Invoke("SelectionLeave");
         Until(delegate { return SelectionExists(id) && !SelectionExists("SelectionResume"); }, "back to the same module");
@@ -676,15 +676,35 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionVisible("FieldResult") && !SelectionExists("SelectionSaveRetry"); }, "single result saves after retry", 15000);
     }
 
-    private static void CheckTerminalPauseShortcuts(string desktop)
+    private static void CheckTerminalPauseShortcuts(string desktop, bool continuous)
     {
         uint pid; uint thread = GetWindowThreadProcessId(trainer, out pid);
         Check(pid == app.Id && thread != 0, "terminal keyboard layout belongs to trainer");
         string progress = Name("SelectionProgress"), originalHint = Name("SelectionHint");
+        Check(Name("SelectionPause") == "Пауза · F9", "terminal advertises its real pause key");
+        Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "empty terminal still pauses with Escape");
+        Invoke("SelectionResume"); Until(delegate { return SelectionVisible("FieldScene"); }, "empty terminal resumes");
         EnterCharacters("pw"); ExpectTerminalLine("pw");
+        Key("Esc"); ExpectTerminalLine("");
+        Check(!SelectionVisible("SelectionResume"), "Escape clears a nonempty terminal line without pausing");
+        EnterCharacters("pw"); ExpectTerminalLine("pw");
+        Chord("LCtrl+F9"); ExpectTerminalLine("pw");
+        Check(!SelectionVisible("SelectionResume"), "modified F9 does not pause");
+        Key("F10"); Key("F9");
+        Check(!SelectionVisible("SelectionResume"), "F9 does not interrupt the terminal menu");
+        Key("Esc"); ExpectTerminalLine("pw");
+        Check(!SelectionVisible("SelectionResume"), "Escape closes the menu and preserves the draft");
         try
         {
-            Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "terminal paused by keyboard");
+            var f9 = Parse("F9").Single();
+            try
+            {
+                Send(new[] { f9.Down() });
+                Until(delegate { return SelectionVisible("SelectionResume"); }, "terminal paused by keyboard");
+                Send(new[] { f9.Down(), f9.Down() }); Wait(200);
+                Check(SelectionVisible("SelectionResume"), "holding F9 cannot resume or toggle the pause");
+            }
+            finally { Send(new[] { f9.Up() }); }
             SetNativeLessonLayout(thread, "00000419", 0x0419);
             Chord("LCtrl+F1"); Check(SelectionVisible("SelectionResume"), "Ctrl+F1 does not resume or request help");
             var f1 = Parse("F1").Single();
@@ -702,12 +722,12 @@ internal static partial class LiveUiSmoke
             SetNativeLessonLayout(thread, "00000409", 0x0409);
             Check(Name("SelectionProgress") == progress, "pause help preserves draft and progress across Russian input");
             Key("F1"); Until(delegate { return !SelectionVisible("SelectionHint"); }, "hint can be closed before pause");
-            Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "second terminal pause");
+            Key("F9"); Until(delegate { return SelectionVisible("SelectionResume"); }, "second terminal pause");
             SetNativeLessonLayout(thread, "00000419", 0x0419); Key("F1");
             Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name == originalHint); }, "F1 from pause opens a closed hint with Russian layout");
             SetNativeLessonLayout(thread, "00000409", 0x0409); ExpectTerminalLine("pw");
-            CaptureReferenceFrame("terminal-" + desktop + "-pause-f1");
-            Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "pause before demonstration");
+            CaptureReferenceFrame("terminal-" + desktop + (continuous ? "-practice" : "-single") + "-pause-f1");
+            Key("F9"); Until(delegate { return SelectionVisible("SelectionResume"); }, "pause before demonstration");
             SetNativeLessonLayout(thread, "00000419", 0x0419); Key("F7");
             Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "F7 from pause opens demonstration with Russian layout");
             SetNativeLessonLayout(thread, "00000409", 0x0409); Key("F7");
@@ -717,6 +737,24 @@ internal static partial class LiveUiSmoke
             CheckFieldSceneBounds("terminal pause shortcuts");
         }
         finally { SetNativeLessonLayout(thread, "00000409", 0x0409); }
+    }
+
+    private static void CheckAdditionalTerminalPauseModes()
+    {
+        foreach (string desktop in new[] { "windows", "ubuntu" })
+        {
+            Invoke("LabDesktopProfile-" + desktop);
+            Until(delegate { return Name("LabDesktopProfile-" + desktop).Contains("выбрано"); }, "additional terminal profile " + desktop);
+            Invoke("HomeClass-terminal");
+            const string first = "SelectionStart-field-basics-01";
+            Until(delegate { return SelectionVisible(first); }, "additional terminal catalog");
+            Invoke(desktop == "windows" ? "LiveSingle" : "LiveTen"); RevealSelectionLesson(first); Invoke(first);
+            Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "additional terminal workspace");
+            Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => !String.IsNullOrWhiteSpace(node.Current.Name)); }, "additional terminal hint");
+            CheckTerminalPauseShortcuts(desktop, desktop == "ubuntu");
+            CloseFieldMission(first); Key("Esc");
+            Until(delegate { return SelectionVisible("HomeClass-code"); }, "additional terminal returns home");
+        }
     }
 
     private static void CheckTerminalHelpRegression(string desktop)
@@ -751,10 +789,10 @@ internal static partial class LiveUiSmoke
         string fix = hint.Substring(0, arrow).Trim();
         string partial = fix.Substring(0, Math.Min(4, fix.Length));
         EnterCharacters(partial); ExpectTerminalLine(partial);
-        Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "small terminal pauses with a draft");
+        Key("F9"); Until(delegate { return SelectionVisible("SelectionResume"); }, "small terminal pauses with a draft");
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name == hint); }, "small terminal resumes with its hint");
         ExpectTerminalLine(partial); CaptureReferenceFrame("terminal-" + desktop + "-small-pause-f1");
-        Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "small terminal pauses before F7");
+        Key("F9"); Until(delegate { return SelectionVisible("SelectionResume"); }, "small terminal pauses before F7");
         Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "small terminal starts F7 from pause");
         Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "small terminal skips demonstration");
         Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "small terminal leaves demonstration handover");
@@ -781,7 +819,7 @@ internal static partial class LiveUiSmoke
         if (continuous) Check(SelectionVisible("LivePracticeStatus") && Name("LivePracticeStatus").Contains("10:00"), "clock waits for first action");
         CheckRequestedDemo();
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => !String.IsNullOrWhiteSpace(node.Current.Name)); }, "F1 opens terminal help");
-        CheckTerminalPauseShortcuts(desktop);
+        CheckTerminalPauseShortcuts(desktop, continuous);
         if (continuous)
         {
             string task = Name("SelectionTask"), progress = Name("SelectionProgress"), hint = Name("SelectionHint");
@@ -900,6 +938,131 @@ internal static partial class LiveUiSmoke
         Check(!SelectionExists("SelectionDemoSkip"), "Ubuntu demonstration is optional"); CheckRequestedDemo(); CloseFieldMission(ubuntu);
         Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Ubuntu returns to Live");
         Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
+    }
+
+    private static void CheckWrappedMailCaret()
+    {
+        // Exercise the same WPF text geometry used by the mail renderer with an
+        // address longer than the narrow viewport; no fabricated engine state.
+        var appAssembly = System.Reflection.Assembly.LoadFrom(app.MainModule.FileName);
+        var view = appAssembly.GetType("TouchTypingStudio.LabSceneView", true);
+        var caret = view.GetMethod("FieldMailCaret", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Check(caret != null, "mail caret geometry is available");
+        var presentation = System.Reflection.Assembly.Load("PresentationCore");
+        var formattedType = presentation.GetType("System.Windows.Media.FormattedText", true);
+        var constructor = formattedType.GetConstructors().First(c => c.GetParameters().Length == 7 && c.GetParameters()[0].ParameterType == typeof(string) && c.GetParameters()[6].ParameterType == typeof(double));
+        var parameters = constructor.GetParameters();
+        object flow = Enum.Parse(parameters[2].ParameterType, "LeftToRight");
+        object face = Activator.CreateInstance(parameters[3].ParameterType, new object[] { "Segoe UI" });
+        object ink = presentation.GetType("System.Windows.Media.Brushes", true).GetProperty("Black").GetValue(null, null);
+        string url = "https://guide.test/" + new string('a', 150) + "/target";
+        object text = constructor.Invoke(new object[] { url, System.Globalization.CultureInfo.InvariantCulture, flow, face, 14d, ink, 1d });
+        formattedType.GetProperty("MaxTextWidth").SetValue(text, 145d, null);
+        var rect = (System.Windows.Rect)caret.Invoke(null, new object[] { text, url, url.Length });
+        Check(rect.Top > 0 && rect.Left >= 0 && rect.Right <= 145.01, "long wrapped URL keeps the caret in the text column");
+    }
+
+    private static bool MailShown()
+    {
+        return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(". Кому:") &&
+            node.Current.HelpText.Contains(". Тема:") && node.Current.HelpText.Contains(". Контекст: "));
+    }
+
+    private static void SelectMailGuideTarget()
+    {
+        var names = System.Text.RegularExpressions.Regex.Matches(Name("SelectionTask"), @"«([^»]+)»");
+        Check(names.Count >= 2, "guide task identifies name and note");
+        string name = names[0].Groups[1].Value, note = names[1].Groups[1].Value;
+        Key("Home");
+        for (int i = 0; i < 50; i++)
+        {
+            string summary = Find("FieldScene").Current.HelpText;
+            int selected = summary.IndexOf("Выбрано:", StringComparison.Ordinal);
+            string row = selected < 0 ? "" : summary.Substring(selected);
+            if (row.Contains(name) && row.Contains(note)) return;
+            Key("Down");
+        }
+        throw new InvalidOperationException("Cannot find the guide row named by the task: " + name + ", " + note);
+    }
+
+    private static void CheckMailRevision()
+    {
+        Chord("LCtrl+LShift+T");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)); }, "restore guide tab");
+        SelectMailGuideTarget(); Key("Enter"); Chord("LCtrl+D"); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)); }, "bookmark the requested guide");
+        var number = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"номером (\d+)");
+        Check(number.Success, "attachment task names a ticket");
+        Chord("LAlt+LShift+Tab"); Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(number.Groups[1].Value); Key("Esc");
+        Chord("LShift+Down"); Chord("LCtrl+C"); Chord("LAlt+LShift+Tab"); Chord("LCtrl+V");
+        Until(delegate { return MailShown() && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ожидают добавления:")); }, "two files await addition to the actual mail");
+        CaptureReferenceFrame("mail-workday-05-pending-files-125"); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("3 /", StringComparison.Ordinal)); }, "attachments accepted");
+        Chord("LAlt+LShift+Tab"); Chord("LAlt+Left"); SelectMailGuideTarget(); Key("Enter");
+        Chord("LCtrl+L"); Chord("LCtrl+C"); Chord("LAlt+Tab");
+        Until(delegate { return MailShown() && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Редактируется строка 1")); }, "return to editable old URL");
+        CaptureReferenceFrame("mail-workday-05-before-selection-125");
+        Chord("LShift+End");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("mail-caret-visible=True") && node.Current.ItemStatus.Contains("mail-selection-visible=True")); }, "URL selection and caret are visible");
+        CaptureReferenceFrame("mail-workday-05-selected-url-125");
+        Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("4 /", StringComparison.Ordinal)); }, "correct URL replaces the selection");
+        CaptureReferenceFrame("mail-workday-05-replaced-url-125");
+    }
+
+    private static void CheckWorkdayMailLayouts()
+    {
+        foreach (int percent in new[] { 100, 125 })
+        {
+            Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home before mail scale");
+            Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "mail scale setting");
+            Find("StudioInterfaceScale").SetFocus(); Key("End");
+            for (int step = percent; step < 125; step += 5) Key("Up");
+            var scale = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+            Check(scale.Current.GetSelection().Any(item => item.Current.Name == percent + "%"), "mail requested scale " + percent);
+            ResizeOwnedEditorClient(960, 600, true);
+            Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "scaled home for mail");
+            Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "scaled Live for mail");
+            foreach (string lesson in new[] { "workday-01", "workday-04", "workday-05", "circle-03" })
+            {
+                string family = lesson.StartsWith("circle", StringComparison.Ordinal) ? "circle" : "workday";
+                string card = "SelectionStart-field-" + lesson;
+                Invoke("HomeClass-" + family); Until(delegate { return SelectionExists(card); }, "mail lesson catalogue " + lesson);
+                Invoke("LiveSingle"); RevealSelectionLesson(card); Invoke(card);
+                Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "mail task " + lesson);
+                for (int i = 0; i < 5 && !MailShown(); i++) Chord("LAlt+LShift+Tab");
+                Until(MailShown, "open real mail " + lesson);
+                string before = Find("FieldScene").Current.HelpText;
+                Check(!before.Contains(". Контекст: ."), "real letter has its context " + lesson);
+                CaptureReferenceFrame("mail-" + lesson + "-" + percent);
+                if (lesson == "workday-05")
+                {
+                    var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+                    if (area.Width >= 1672 && area.Height >= 941)
+                    {
+                        ResizeOwnedEditorClient(1672, 941, true);
+                        CaptureReferenceFrame("mail-workday-05-large-" + percent);
+                        ResizeOwnedEditorClient(960, 600, true);
+                    }
+                    else Console.WriteLine("SKIP large mail view: work area " + area.Width + "x" + area.Height);
+                }
+                if (lesson == "workday-05" && percent == 125)
+                {
+                    CheckRequestedDemo();
+                    Until(delegate { return MailShown() && Find("FieldScene").Current.HelpText == before; }, "F7 restores the same letter and context");
+                    CaptureReferenceFrame("mail-workday-05-after-demo-125");
+                    CheckMailRevision();
+                }
+                CloseFieldMission(card); Key("Esc");
+                Until(delegate { return SelectionVisible("HomeClass-code"); }, "mail returns to Live " + lesson);
+            }
+        }
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home to restore scale");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "restore scale setting");
+        Find("StudioInterfaceScale").SetFocus(); Key("Home");
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home after mail layouts");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live after mail layouts");
+        TypingProofClient.Fit(app, trainer);
     }
 
     private static void CheckFileViewTransfer(string profile, int percent)
@@ -1691,16 +1854,17 @@ internal static partial class LiveUiSmoke
             Until(delegate { return SelectionVisible("Dashboard-live") || SelectionExists("HomeClass-code"); }, "dashboard or Live");
             if (SelectionVisible("Dashboard-live")) Invoke("Dashboard-live");
             Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live home");
-            CheckAircheck();
+            CheckWrappedMailCaret(); CheckAircheck();
             FocusProbeWindow(); Wait(100); originalNumLock = ProbeNumLock(); originalCapsLock = SelectionCapsLock();
             SetProbeNumLock(false); SetSelectionProbeCapsLock(false); Focus();
             ExerciseTerminal("windows", true);
             ExerciseTerminal("ubuntu", false);
+            CheckAdditionalTerminalPauseModes();
             ResizeOwnedEditorClient(960, 600, true);
             CheckTerminalHelpRegression("windows"); CheckTerminalHelpRegression("ubuntu");
             TypingProofClient.Fit(app, trainer);
             Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
-            CheckOtherFieldModes(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();
+            CheckOtherFieldModes(); CheckWorkdayMailLayouts(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();
             Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "VS Code catalog");
             Invoke("LiveSingle");
             CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckPracticeRoundSaveFailure(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();

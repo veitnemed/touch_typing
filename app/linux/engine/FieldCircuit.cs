@@ -43,15 +43,15 @@ internal static partial class FieldCatalog
             "Ctrl+F · Ctrl+L · Ctrl+C", "Поиск точной строки", "Короткая сводка",
             "В сводке все три заявки и их уточнения",
             ["Первая заявка", "Вторая заявка", "Заявка среди похожих"]),
-        new("Отобрать закладки", "Сохраните по две рабочие карточки из каждого каталога. Сверяйте имя и состояние перед добавлением.",
-            "F3 · Enter · Ctrl+D", "Отбор карточек в закладки", "Подборка закладок",
-            "В закладках шесть проверенных страниц",
+        new("Отобрать закладки", "Для себя сохраните по две страницы трёх каталогов. Коллеге отправьте только запрошенную пару ссылок.",
+            "F3 · Enter · Ctrl+D", "Отбор карточек в закладки", "Письмо с двумя ссылками",
+            "В закладках шесть страниц, коллеге отправлены две",
             ["Первый каталог", "Действующая редакция", "Раздел среди копий"]),
         new("Сверить версии документов", "В трёх папках есть оригиналы, старые версии и свежие копии. Возьмите версию, указанную в поручении, и её лист согласования.",
             "Ctrl+F · Ctrl+C · Ctrl+V", "Выбор последней версии", "Письмо с проверенными версиями",
             "Версии трёх записок сверены по поручениям",
             ["Первая записка", "Следующая редакция", "Третий комплект"]),
-        new("Подготовить шаблоны", "В трёх местных шаблонах ещё включены пробные строки. Отключите их, включите согласованные сообщения и сохраните файлы.",
+        new("Подготовить шаблоны", "В трёх местных шаблонах ещё включены пробные строки. Включите рабочие сообщения и приложите к письму три сохранённых файла.",
             "Ctrl+/ · Ctrl+S · Ctrl+Tab", "Блочная правка и сохранение", "Письмо с шаблонами",
             "Три файла сохранены с рабочими сообщениями",
             ["Одна строка", "Две строки", "Три строки"]),
@@ -77,11 +77,20 @@ internal static partial class FieldCatalog
     {
         var spec = Rounds[index];
         var desk = new FieldPage(spec.Destination, "Исходящие / " + spec.Destination, "workday",
-            $"{spec.Title}  ·  №{ticket}", "Источник", "Данные", "Состояние")
-            { Recipient = $"desk{index + 1}@office.test" };
+            $"{RoundSubjects[index]} · №{ticket}", "Источник", "Данные", "Состояние")
+            { Recipient = $"{RoundMailboxes[material]}@office.test" };
         var plan = new FieldPlan(spec.Title, spec.Brief, spec.Keys, desk, $"{spec.Receipt} · №{ticket}")
-            { Skill = spec.Skill };
+            { Skill = spec.Skill, Envelope = RoundEnvelope(index, material) };
         var rounds = CircuitMaterials[material];
+        var templates = index == 5 ? FolderPage("Шаблоны", windows) : null;
+        if (templates != null)
+        {
+            templates.Add("README.md", "2026-11-18 17:30", "2 КБ");
+            templates.Add("preview.py", "2026-11-21 12:10", "3 КБ");
+            templates.Add("recipients.csv", "2026-11-23 09:00", "6 КБ");
+        }
+        FieldPage requestedSite = null;
+        string[] requestedEntry = null, requestedDetail = null;
         for (int i = 0; i < rounds.Length; i++)
         {
             int role = (i + material) % rounds.Length;
@@ -110,6 +119,12 @@ internal static partial class FieldCatalog
                 {
                     CircuitCard(plan, site, main, action);
                     CircuitCard(plan, site, check, index == 9 ? Link : action);
+                }
+                if (index == 3 && i == (material + 1) % rounds.Length)
+                {
+                    requestedSite = site;
+                    requestedEntry = main;
+                    requestedDetail = check;
                 }
                 if (index == 9)
                     plan.Step(Close, site, $"Ссылки сохранены. Закройте просмотренную вкладку «{site.Title}».",
@@ -178,8 +193,7 @@ internal static partial class FieldCatalog
                         "Служебные строки", "Отключены", old, i + 1);
                     plan.Step(Uncomment, script, $"В {script.Title} включите {range} для «{round.Label}».",
                         "Сообщение", round.Label, ready, i + 1);
-                    plan.Step(Save, script, $"Сохраните {script.Title} и приложите его к комплекту.",
-                        "Сценарий", script.Title);
+                    SendSavedTemplate(plan, script, templates);
                 }
                 else
                 {
@@ -187,22 +201,29 @@ internal static partial class FieldCatalog
                     string cue = index == 7 ? "Памятка" : "Заявка";
                     string[] first = null;
                     string[] check = null;
-                    string[] lines = [round.First, round.Last, round.Status];
+                    RoundMaterial Record(int number)
+                    {
+                        if (number == id) return round;
+                        int other = (number + ticket) % 8;
+                        if (other >= material * 3 + role) other++;
+                        return CircuitMaterials[other / 3][other % 3];
+                    }
                     int position = rng.Next(1, 5);
                     for (int n = 0; n < 6 + i; n++)
                     {
                         int number = id + n - position;
-                        string mark = number == id ? round.Check : DeskDrafts[(material * 5 + n + i) % DeskDrafts.Length];
-                        var row = script.Add($"{cue} №{number}: {mark}");
+                        var entry = Record(number);
+                        string[] lines = [entry.First, entry.Last, entry.Entry];
+                        var row = script.Add($"{cue} №{number}: {entry.Check}");
                         for (int f = 1; f < count; f++)
-                            script.Add($"Действие {f}: {(number == id ? lines[f - 1] : round.Draft)}");
+                            script.Add($"  - {lines[f - 1]}");
                         if (number == id) first = row;
                     }
                     script.Add("");
                     int proof = rng.Next(1, 5);
                     for (int n = 0; n < 6 + i; n++)
                     {
-                        string reading = n == proof ? round.Status : DeskDrafts[(material * 5 + n + i + 2) % DeskDrafts.Length];
+                        string reading = Record(id + n - proof).Status;
                         var row = script.Add($"Уточнение №{id + n - proof}: {reading}");
                         if (n == proof) check = row;
                     }
@@ -224,7 +245,14 @@ internal static partial class FieldCatalog
         rng.Shuffle(pages);
         plan.Pages.RemoveRange(1, 3);
         plan.Pages.AddRange(pages);
-        plan.Step(Send, desk, $"Проверьте собранные материалы в «{desk.Title}» и отправьте письмо.", "Итог", "Отправлено");
+        if (templates != null) plan.Pages.Add(templates);
+        if (requestedSite != null)
+        {
+            plan.Stage("Коллеге нужны две ссылки");
+            CircuitCard(plan, requestedSite, requestedEntry, Link);
+            CircuitCard(plan, requestedSite, requestedDetail, Link);
+        }
+        plan.Step(Send, desk, $"Проверьте письмо «{desk.Heading}» и отправьте его. Получатель — {plan.Envelope.To}.", "Итог", "Отправлено");
         return plan;
     }
 

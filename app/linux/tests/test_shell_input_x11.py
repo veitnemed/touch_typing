@@ -76,6 +76,11 @@ class TerminalAuditWindow(BasicsWindow):
 
     def practice_hint(self,desktop,scale):
         view=self.selection
+        assert view.canvas.pause_button.get_label() == 'Пауза · F9'
+        yield from self.chord('Esc')
+        assert view.state['paused'] and not view.state['input']
+        yield from self.chord('Enter')
+        assert not view.state['paused']
         yield from self.chord('F1')
         advice=view.state['hint']
         assert advice.startswith(('cat origin.txt','Get-Content origin.txt'))
@@ -94,6 +99,9 @@ class TerminalAuditWindow(BasicsWindow):
         yield from self.chord('F10')
         controls = view.state['scene']['terminalWindow']
         assert controls['menu']
+        yield from self.chord('F9')
+        assert not view.state['paused'] and view.state['scene']['terminalWindow']['menu']
+        yield from self.proof(f'{desktop}-f9-preserves-menu',scale)
         assert any('Подсказка' in row.get('label', '') for row in controls['rows'])
         target = next(i for i, row in enumerate(controls['rows']) if 'Подсказка' in row.get('label', ''))
         for _ in range(len(controls['rows'])):
@@ -108,16 +116,26 @@ class TerminalAuditWindow(BasicsWindow):
         assert label.get_mapped() and 'track=' in label.get_label()
         yield from self.sequence('G','R','E','P')
         assert view.state['input'] == 'grep'
+        yield from self.chord('Esc')
+        assert not view.state['paused'] and not view.state['input']
+        yield from self.sequence('G','R','E','P')
+        assert view.state['input'] == 'grep'
+        for modifier in ('LCtrl', 'LShift', 'LAlt'):
+            yield from self.chord(modifier + '+F9')
+            assert not view.state['paused'] and view.state['input'] == 'grep', modifier
         before = (view.state['input'], view.state.get('caret'), view.state['solved'], list(view.state['scene']['terminal']['output']))
-        yield from self.click_widget(view.canvas.pause_button)
-        assert view.state['paused']
+        yield from self.physical('F9', True)
+        yield from self.physical('F9', True)
+        yield from self.physical('F9', False)
+        assert view.state['paused'] and view.state['input'] == 'grep'
+        yield from self.proof(f'{desktop}-f9-pause-draft',scale)
         yield from self.chord('LCtrl+F1')
         assert view.state['paused']
         yield from self.chord('F1')
         assert not view.state['paused'] and label.get_mapped() and 'track=' in label.get_label()
         assert (view.state['input'], view.state.get('caret'), view.state['solved'], list(view.state['scene']['terminal']['output'])) == before
         yield from self.proof(f'{desktop}-paused-f1-draft',scale)
-        yield from self.click_widget(view.canvas.pause_button)
+        yield from self.chord('F9')
         assert view.state['paused']
         yield from self.chord('F7')
         yield from self.until(lambda:view.demo_active and view.demo_panel.get_mapped())
@@ -133,7 +151,7 @@ class TerminalAuditWindow(BasicsWindow):
         assert list(view.state['scene']['terminal']['output']) == history
         yield from self.chord('F1')
         assert not label.get_mapped() or 'track=' not in label.get_label()
-        yield from self.click_widget(view.canvas.pause_button)
+        yield from self.chord('F9')
         assert view.state['paused']
         yield from self.physical('F1', True)
         yield from self.physical('F1', True)
@@ -213,7 +231,8 @@ class TerminalAuditWindow(BasicsWindow):
             yield from self.until(lambda:self.mode=='home')
             yield from self.activate(self.live_os_choices[desktop])
             yield from self.until(lambda:self.lab_desktop_profile()==desktop)
-            for group, picks in [('basics', (4, 9)), ('practice', (3, 9))]:
+            groups = [('practice', (9,))] if os.getenv('SHELL_PAUSE_ONLY') == '1' else [('basics', (4, 9)), ('practice', (3, 9))]
+            for group, picks in groups:
                 yield from self.enter_group(desktop,group)
                 for number in range(1, 11) if self.full_catalog else picks:
                     yield from self.open(group,number)
@@ -228,6 +247,16 @@ class TerminalAuditWindow(BasicsWindow):
                     print('GTK terminal',desktop,group,number,scale,flush=True)
                 yield from QA.chord(self,'Esc')
                 yield from self.until(lambda:self.mode=='home')
+        if os.getenv('SHELL_PAUSE_ONLY') == '1':
+            self.navigate('home'); self.open_reference_module('workday')
+            self.live_practice_seconds = 0
+            self.navigate('selection-live', selection_id='field-workday-01')
+            for _ in range(20): yield
+            view = self.selection
+            assert view.state.get('app') != 'terminal' and 'Esc' in view.canvas.pause_button.get_label()
+            yield from self.chord('F9')
+            assert not view.state['paused']
+            print('NON-TERMINAL F9 remains unmodified',flush=True)
         print('PASS terminal overlay returns unchanged to each supported exercise',flush=True)
 
 

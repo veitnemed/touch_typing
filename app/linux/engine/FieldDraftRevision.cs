@@ -19,9 +19,15 @@ internal sealed partial class FieldBoard
     private void PrepareDraft()
     {
         if (plan.StaleUrl.Length == 0) return;
-        messageLines.Add("Рабочая инструкция");
+        var (label, note) = material switch
+        {
+            0 => ("Копирование перед закрытием смены", "После сверки оставьте обе описи дежурному."),
+            1 => ("Приём документов", "Первый лист остаётся у вас. На втором нужна подпись получателя."),
+            _ => ("Распределение работы", "На первом листе указан срок, на втором — ответственный.")
+        };
+        messageLines.Add(label);
         messageLines.Add(plan.StaleUrl);
-        messageLines.Add("Приложения к инструкции — в этом письме.");
+        messageLines.Add(note);
         mailUrl = new("Ссылка", plan.StaleUrl);
     }
 

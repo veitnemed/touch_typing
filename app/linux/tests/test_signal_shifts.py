@@ -71,18 +71,41 @@ class SignalShiftTests(EditorCase):
                             self.assertTrue(all(len(set(labels)) == 1 for labels in phases.values()))
                             self.assertEqual(stage_count, len({labels[0] for labels in phases.values()}))
                             if group == "circle":
-                                self.assertEqual(3, stage_count)
-                                self.assertTrue(all(2 <= len(labels) <= 4 for labels in phases.values()))
+                                if card["id"] == "field-circle-04":
+                                    self.assertEqual([2, 2, 2, 3], [len(group) for group in phases.values()])
+                                elif card["id"] == "field-circle-06":
+                                    self.assertEqual([4, 4, 5], [len(group) for group in phases.values()])
+                                else:
+                                    self.assertEqual(3, stage_count)
+                                    self.assertTrue(all(2 <= len(labels) <= 4 for labels in phases.values()))
                             self.assertTrue(state["saved"] and state["seconds"] > 0 and state["feedback"])
                             mail = self.mail(state)
                             self.assertTrue(mail["address"].endswith(".test"))
                             self.assertTrue(mail["sent"])
-                            self.assertGreaterEqual(len(mail["lines"]) + len(mail["attachments"]), 3)
+                            self.assertTrue(mail["to"] and mail["role"] and mail["subject"] and mail["context"])
+                            self.assertNotEqual(card["title"], mail["subject"].split(" · ")[0])
+                            self.assertNotIn(mail["context"], mail["lines"])
+                            self.assertEqual((-1, -1), (mail["pendingFile"], mail["pendingLine"]))
+                            if card["id"] == "field-circle-04":
+                                self.assertEqual(2, len(set(mail["lines"])))
+                                self.assertEqual(2, len(mail["lines"]))
+                                self.assertTrue(all(url.startswith("https://") for url in mail["lines"]))
+                            else:
+                                self.assertGreaterEqual(len(mail["lines"]) + len(mail["attachments"]), 3)
+                            if card["id"] in {"field-workday-03", "field-workday-07", "field-workday-10", "field-circle-06"}:
+                                templates = [f for f in mail["attachments"] if f.endswith(".py")]
+                                self.assertEqual(3 if group == "circle" else 1, len(set(templates)))
+                                self.assertEqual(len(set(templates)), len(templates))
                             material = (seed & 0x7FFFFFFF) % 3
                             if card["id"] == "field-workday-02":
                                 self.assertEqual(material + 2, len(mail["attachments"]))
                             if card["id"] == "field-workday-05":
                                 self.assertEqual((3, 2), (len(mail["lines"]), len(mail["attachments"])))
+                            if card["id"] == "field-circle-08":
+                                bullets = {row.strip()[2:] for row in mail["lines"] if row.strip().startswith("- ")}
+                                notes = {row.partition(": ")[2] for row in mail["lines"] if row.startswith("Уточнение №")}
+                                self.assertEqual(3, len(notes))
+                                self.assertFalse(bullets.intersection(notes))
                             if card["id"] == "field-circle-05":
                                 self.assertEqual(6, len(mail["attachments"]))
                                 self.assertTrue(all("-v" in attachment for attachment in mail["attachments"]))

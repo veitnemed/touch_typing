@@ -11,13 +11,34 @@ internal static partial class FieldCatalog
     private sealed record ShiftMaterial(string Edition, string Criterion, string Alternate, string File,
         string Detail, string Check = "", string Companion = "", string Superseded = "");
 
-    private static readonly string[] DeskDrafts =
-    [
-        "Лист согласования", "Утренний список", "Пробная рассылка", "Расписание комнат", "Заявка на стулья",
-        "Архив вложений", "Карточка посетителя", "Строка для дежурного", "Справка о пропусках",
-        "План уборки", "Очередь печати", "Записка из гардероба", "Список внутренних номеров",
-        "Черновой адрес", "Шаблон заявки"
-    ];
+    // The neighbouring requests must look plausible under the same heading.
+    private static string OtherRequest(int shift, int field, int row, int ticket)
+    {
+        string[] options = (shift, field) switch
+        {
+            (0 or 5, 0) => ["08:45", "09:20", "11:15", "13:25", "15:40", "16:10"],
+            (0, 1) => ["Илья, у лифта", "Раиса, касса 2", "Эмма, главный вход", "Дин, на парковке", "Генри, у афиши", "Майя, южный вход"],
+            (1, 0) => ["План, затем смета", "Реестр по отделам", "Выдать под подпись", "Пропуска по алфавиту", "Сначала сопроводительный лист", "Вложить копию описи"],
+            (2, 0) => ["Дежурный пост", "Служба доставки", "Стойка возврата", "Помощник директора", "Приёмная архива", "Редакция"],
+            (5 or 9, 1) => ["У окна выдачи", "В папку у входа", "На столе охраны", "На третьей полке", "В комнате 12", "В левый ящик"],
+            (6, 1) => ["Номер заявки", "Индекс корпуса", "Срок выдачи", "Отметка охраны", "Телефон для связи", "Количество мест"],
+            (7, 0) => ["Открыт второй вход", "Водитель задерживается", "Начинаем в 11:15", "Кафе открыто до шести", "Регистрация на первом этаже", "Группа едет поездом"],
+            (8, 0) => ["12 копий", "24 копии", "32 копии", "80 копий", "50 копий", "8 копий"],
+            (8, 1) => ["до 10:15", "к полудню", "до 15:30", "к 16:00", "после 17:00", "до 18:20"],
+            (9, 0) => ["Ада", "Николай", "Лора", "Сильвия", "Сергей", "Лиза"],
+            _ => ["Анна, редакция", "Курьерская служба", "Алекс, приёмная", "Зал регистрации", "Марта, печать", "Ночной администратор"]
+        };
+        return options[(ticket + row) % options.Length];
+    }
+
+    private static void SendSavedTemplate(FieldPlan plan, FieldPage script, FieldPage folder)
+    {
+        string[] row = [script.Title, "", ""];
+        plan.SavedTemplates.Add(script, (folder, row));
+        plan.Step(Save, script, $"Сохраните {script.Title} в папке «{folder.Title}».", "Сохранён файл", script.Title);
+        plan.Step(Copy, folder, $"Из папки «{folder.Title}» приложите к письму {script.Title}.",
+            "Шаблон", script.Title, row);
+    }
 
     private static readonly ShiftBrief[] Shifts =
     [
@@ -118,10 +139,10 @@ internal static partial class FieldCatalog
         if (circle) return Circuit(index, windows, rng, ticket, material);
         var s = Shifts[index];
         var m = ShiftMaterials[index][material];
-        var mail = new FieldPage(s.Home, "Исходящие / " + s.Home, "workday", $"{s.Title}  ·  №{ticket}",
+        var mail = new FieldPage(s.Home, "Исходящие / " + s.Home, "workday", $"{m.Edition} · №{ticket}",
             "Вложение", "Содержание", "Состояние") { Recipient = s.Domain + "@office.test" };
         var plan = new FieldPlan(s.Title, s.Brief, "Alt+Tab · Ctrl+C · Ctrl+Enter", mail,
-            $"{s.Receipt} · №{ticket}") { Skill = s.Skill };
+            $"{s.Receipt} · №{ticket}") { Skill = s.Skill, Envelope = Correspondence[index][material] };
         var browser = Site(s.Source, s.Domain, s.Source, "Номер", "Материал", "Состояние");
         var (names, state) = OfficeBulletin.Issue(s.Domain, rng);
         var card = Listings(browser, rng, ticket, "W", m.Edition, m.Criterion, m.Alternate, names, state);
@@ -146,6 +167,11 @@ internal static partial class FieldCatalog
             string published = index == 2 ? m.Check : m.Companion;
             hide = script.Add(index == 6 ? "preview = True" : $"print('{m.Superseded}')");
             reveal = script.Add(index == 6 ? "# preview = False" : $"# print('{published}')");
+            if (index == 6)
+            {
+                script.Add($"message = '{published}'");
+                script.Add("print(f'[Проба] {message}' if preview else message)");
+            }
             script.Add("");
         }
         var detail = new DeskDetail(s.Detail, m.Detail);
@@ -165,7 +191,7 @@ internal static partial class FieldCatalog
             for (int n = 0; n < 6; n++)
             {
                 int id = ticket + n - position;
-                string status = id == ticket ? note.Value : DeskDrafts[(material * 5 + n + index) % DeskDrafts.Length];
+                string status = id == ticket ? note.Value : OtherRequest(index, note == detail ? 0 : 1, n, ticket);
                 string[] row = script.Add($"{(editable ? "# " : "")}{note.Label} №{id}: {status}");
                 if (id == ticket) target = row;
             }
@@ -199,7 +225,7 @@ internal static partial class FieldCatalog
         {
             string wanted = count > 1 ? $"все {count} файла серии {m.File} с номером {ticket}" :
                 asset.Versions ? VersionChoice(asset, file, ticket) : file[0];
-            plan.Step(Copy, files, $"В «Вложениях» выберите {wanted} и приложите к письму «{s.Home}».",
+            plan.Step(Copy, files, $"В «Вложениях» выберите {wanted} и приложите к письму «{mail.Heading}».",
                 "Вложения", count > 1 ? $"{count} файла · {m.File}" : file[0], file, count);
         }
 
@@ -211,7 +237,7 @@ internal static partial class FieldCatalog
         {
             plan.Step(Comment, script, $"В {script.Title} отключите пробную строку «{hide[0]}».", "Пробная строка", "Отключена", hide);
             plan.Step(Uncomment, script, $"В {script.Title} включите рабочую строку «{reveal[0][2..]}».", "Рабочая строка", "Включена", reveal);
-            plan.Step(Save, script, $"Сохраните {script.Title}. Сохранённый файл попадёт в письмо.", "Вложение", script.Title);
+            SendSavedTemplate(plan, script, files);
         }
 
         void RestoreTab()
@@ -301,7 +327,7 @@ internal static partial class FieldCatalog
                 break;
         }
         plan.Stage("Письмо к отправке");
-        plan.Step(Send, mail, $"Вернитесь в «{s.Home}», проверьте строки и вложения письма и отправьте комплект.", "Отправка", "Доставлено");
+        plan.Step(Send, mail, $"Проверьте письмо «{mail.Heading}» и отправьте его. Получатель — {plan.Envelope.To}.", "Отправка", "Доставлено");
         return plan;
     }
 }

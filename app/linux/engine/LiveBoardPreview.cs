@@ -233,8 +233,13 @@ internal sealed partial class FieldBoard
     private void ShowTarget(LivePreview demo, FieldGoal goal)
     {
         int row = goal.Index;
-        if (Page.Detail && Page.Cursor != row) demo.Tap("Alt+Left", "Вернитесь к списку.");
-        if (Page.Browser && goal.Row.Length >= 3 && !Page.Detail)
+        if (Page.Detail && Page.Cursor != row)
+        {
+            var route = DirectoryRoute();
+            demo.Tap(route.Key, route.Key == "Tab" ? "Выберите ссылку на раздел." : "Вернитесь к списку.", route.Times);
+            if (route.Key == "Tab") demo.Tap("Enter", "Откройте весь раздел.");
+        }
+        if (Page.Source.Browser && goal.Row.Length >= 3 && !Page.Detail)
         {
             // Search the identifying title, not a row number. On each new
             // deal its near match may come first or second in the results.

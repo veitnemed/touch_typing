@@ -561,6 +561,17 @@ class ExpressView(Gtk.Box):
         else:
             self.demo.dismiss_notice()
         repeat = key in self.pressed
+        scene = self.state.get("scene") or {}
+        terminal_menu = (scene.get("terminalWindow") or {}).get("menu")
+        overlay = any(scene.get(name) for name in ("overview", "desktopOverlay", "switcher")) or self.state.get("switcher")
+        if (key == "F9" and not repeat and self.state.get("app") == "terminal" and
+                not self.state.get("paused") and not self.state.get("finished") and
+                not terminal_menu and not overlay and not self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"}):
+            # Keep the terminal's Escape semantics, including an unfinished line.
+            self.pressed.add(key)
+            self._notebook_ui_keys.add(key)
+            self.pause()
+            return True
         if key == "F1" and not repeat and self.mission_id.startswith("field-"):
             self.hint_requested = not self.hint_requested
         self.pressed.add(key)
@@ -637,6 +648,12 @@ class ExpressView(Gtk.Box):
         scene = self.state.get("scene") or {}
         desktop = getattr(self.canvas, "desktop", None)
         active_window = next((window for window in scene.get("windows", ()) if window.get("active")), {})
+        if (desktop and key in ("PageUp", "PageDown") and not self.state.get("field") and
+                not active_window.get("tabSearch") and not active_window.get("chromeMenu") and
+                not self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"} and
+                desktop.mail_viewport_key(key)):
+            self._notebook_ui_keys.add(key)
+            return True
         notebook = active_window.get("notebook") or {}
         if desktop and notebook and not self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper"}:
             shift = bool(self.pressed & {"LShift", "RShift"})

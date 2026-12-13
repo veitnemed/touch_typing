@@ -52,6 +52,19 @@ internal sealed partial class FieldBoard
         DisplaySite(new(target, index, detail, target == here.Source ? here.Query : ""), followSelection);
     }
 
+    // A detail opened from a pasted URL can have a blank tab or a different
+    // record behind it. In that case the publication's first link is the
+    // reliable keyboard route to its directory.
+    private (string Key, string Label, int Times) DirectoryRoute()
+    {
+        if (Trail(Page).Back.LastOrDefault() is { Detail: false } last && last.Source == Page.Source)
+            return ("Alt+Left", "вернуться к списку", 1);
+        if (DocumentFor(Page)?.Links is not { Length: > 0 } links)
+            return ("Alt+Left", "вернуться к списку", 1);
+        if (Page.WebLink == 0) return ("Enter", $"открыть «{links[0].Label}»", 1);
+        return ("Tab", $"к ссылке «{links[0].Label}»", Page.WebLink < 0 ? 1 : links.Length - Page.WebLink);
+    }
+
     private void BrowseHistory(bool forward)
     {
         var trail = Trail(Page);

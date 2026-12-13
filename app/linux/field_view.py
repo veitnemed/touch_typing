@@ -172,6 +172,7 @@ class FieldCanvas(Gtk.Box):
         self.demo_button.set_visible(False)
         self.coach_demo_button.set_visible(False)
         self.pause_button.set_visible(not finished)
+        self.pause_button.set_label("Пауза · F9" if state.get("app") == "terminal" else "Пауза  ·  Esc")
         for panel in (self.hud, self.coach_hud):
             if finished:
                 panel.add_css_class("field-live-finished")

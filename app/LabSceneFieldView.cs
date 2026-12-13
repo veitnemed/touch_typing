@@ -100,7 +100,16 @@ namespace TouchTypingStudio
             if (confirmation.Exists) summary += ". " + (confirmation.S("kind") == "bookmark" ? "Новая закладка: " : "Переместить в корзину: ") + confirmation.S("name") + ". " + confirmation.S("detail") + (confirmation.B("cancel") ? ". Выбрана отмена" : ". Выбрано подтверждение");
             if (active.S("app") == "code" && fieldEditorSwitcher.Exists) { var names = fieldEditorSwitcher.Items().Select(item => item.Value()).ToArray(); if (fieldEditorPreview >= 0 && fieldEditorPreview < names.Length) summary += ". Открытые редакторы. Выбран: " + names[fieldEditorPreview]; }
             if (page.S("field").Length > 0) summary += ". " + page.S("field") + ": " + page.S("input") + ". Каретка " + page.I("caret") + ", начало выделения " + page.I("inputAnchor", -1);
-            var mail = page.D("mail"); if (mail.Exists) summary += ". Кому: " + mail.S("to") + " " + mail.S("address") + ". Тема: " + mail.S("subject") + ". " + String.Join("; ", mail.Items("lines").Select(x => x.Value()).ToArray()) + ". Вложения: " + String.Join("; ", mail.Items("attachments").Select(x => x.Value()).ToArray()) + (mail.B("sent") ? ". Отправлено" : "");
+            var mail = page.D("mail"); if (mail.Exists)
+            {
+                var mailLines = mail.Items("lines").Select(x => x.Value()).ToArray(); var mailFiles = mail.Items("attachments").Select(x => x.Value()).ToArray();
+                summary += ". Кому: " + mail.S("to") + " · " + mail.S("role") + " " + mail.S("address") + ". Тема: " + mail.S("subject") + ". Контекст: " + mail.S("context") + ". " + String.Join("; ", mailLines) + ". Вложения: " + String.Join("; ", mailFiles);
+                int pendingLine = mail.I("pendingLine", -1), pendingFile = mail.I("pendingFile", -1), editLine = mail.I("editLine", -1);
+                if (pendingLine >= 0 && pendingLine < mailLines.Length) summary += ". Ожидает добавления: " + String.Join("; ", mailLines.Skip(pendingLine));
+                if (pendingFile >= 0 && pendingFile < mailFiles.Length) summary += ". Ожидают добавления: " + String.Join("; ", mailFiles.Skip(pendingFile));
+                if (editLine >= 0 && editLine < mailLines.Length) summary += ". Редактируется строка " + editLine + "; anchor=" + mail.I("start") + "; caret=" + mail.I("end");
+                if (mail.B("sent")) summary += ". Отправлено";
+            }
             var menu = page.D("fileMenu"); if (menu.Exists) { var options = menu.Items("rows").ToArray(); int index = menu.I("index", -1); summary += ". Меню " + menu.S("kind"); if (index >= 0 && index < options.Length) summary += ". " + options[index].S("label") + (options[index].B("checked") ? ", выбрано" : "") + (options[index].B("enabled", true) ? "" : ", недоступно") + ". " + options[index].S("shortcut"); }
             var web = page.D("web");
             if (web.Exists)

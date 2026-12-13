@@ -227,7 +227,11 @@ internal sealed partial class FieldBoard
             return g.Page.Editor && app == "code" ? "Ctrl+P — открыть по имени  ·  " + SwitchTo(g.Page) : SwitchTo(g.Page);
         if (g.Action == FieldOp.InsertMark && AtMark) return ", — вставить запятую";
         if (g.Action is FieldOp.FindIssue or FieldOp.InsertMark) return "F8 — к месту ошибки";
-        if (Page.Detail && g.Row != null && g.Index != Page.Cursor) return "Alt+← — вернуться к списку";
+        if (Page.Detail && g.Row != null && g.Index != Page.Cursor)
+        {
+            var route = DirectoryRoute();
+            return (route.Key == "Alt+Left" ? "Alt+←" : route.Key) + " — " + route.Label;
+        }
         if (g.Row != null && !AtTarget())
         {
             if (g.Batch != null && !g.Batch.SequenceEqual(Page.Rows.Skip(g.Index).Take(g.Count)))
