@@ -40,6 +40,15 @@ namespace TouchTypingStudio
                 summary += ". Выбрано: " + String.Join(" · ", rows[cursor].Items().Select(x => x.Value()).ToArray());
                 if (anchor >= 0 && anchor != cursor) { int first = Math.Max(0, Math.Min(anchor, cursor)), last = Math.Min(rows.Length - 1, Math.Max(anchor, cursor)); summary += ". Выделено строк: " + (last - first + 1) + ": " + String.Join("; ", rows.Skip(first).Take(last - first + 1).Select(row => String.Join(" · ", row.Items().Select(x => x.Value()).ToArray())).ToArray()); }
             }
+            if (active.S("app") == "code" && active.S("focus") == "body" && !active.D("notebook").Exists)
+            {
+                string text = active.S("body");
+                int anchorOffset = Math.Max(0, Math.Min(text.Length, active.I("bodyAnchor")));
+                int cursorOffset = Math.Max(0, Math.Min(text.Length, active.I("bodyCursor")));
+                int begin = Math.Min(anchorOffset, cursorOffset), length = Math.Abs(anchorOffset - cursorOffset);
+                summary += ". Каретка: " + cursorOffset + "; начало выделения: " + anchorOffset;
+                if (length > 0) summary += ". Выделенный текст: " + text.Substring(begin, Math.Min(length, 160)).Replace("\r", "").Replace("\n", " ↵ ");
+            }
             var confirmation = page.D("confirmation");
             if (confirmation.Exists) summary += ". " + (confirmation.S("kind") == "bookmark" ? "Новая закладка: " : "Переместить в корзину: ") + confirmation.S("name") + ". " + confirmation.S("detail") + (confirmation.B("cancel") ? ". Выбрана отмена" : ". Выбрано подтверждение");
             if (active.S("app") == "code" && fieldEditorSwitcher.Exists) { var names = fieldEditorSwitcher.Items().Select(item => item.Value()).ToArray(); if (fieldEditorPreview >= 0 && fieldEditorPreview < names.Length) summary += ". Открытые редакторы. Выбран: " + names[fieldEditorPreview]; }

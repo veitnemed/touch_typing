@@ -255,9 +255,10 @@ class ControlWindow(FieldWindow):
         assert self.mission_window["url"] == "chrome://history" and self.mission_window["canGoForward"]
         yield from self.sequence("LCtrl+W", "LCtrl+T")
         identity = self.mission_window["tabs"][-1]["id"]
+        tab_count = len(self.mission_window["tabs"])
         yield from self.sequence(*labels("airtime.test"), "Enter")
         assert self.mission_window["url"] == "https://airtime.test"
-        assert self.mission_window["tabs"][-1]["id"] == identity and len(self.mission_window["tabs"]) == 4
+        assert self.mission_window["tabs"][-1]["id"] == identity and len(self.mission_window["tabs"]) == tab_count
         yield from self.proof("browser-same-site", scale)
         yield from self.sequence("LCtrl+W", "LAlt+F")
         assert self.mission_window["chromeMenu"]
@@ -358,9 +359,10 @@ class ControlWindow(FieldWindow):
                     yield from self.tab_to_card(self.selection_training_cards[f"field-{module}-{number:02}"])
                     yield from self.until(lambda: self.mode == "selection-live")
                     yield from self.until(lambda: self.selection.canvas.desktop.get_mapped())
+                    assert not self.selection.demo_active
+                    yield from self.chord("F7")
                     yield from self.until(lambda: self.selection.demo_active)
-                    # The automatic demonstration owns its own scene and
-                    # ignores desktop clicks. Return to the live desktop.
+                    # The optional demonstration owns a separate scene.
                     yield from self.activate(self.selection.demo.skip_button)
                     yield from self.until(lambda: not self.selection.demo_active)
                     if number != 1:

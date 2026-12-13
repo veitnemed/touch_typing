@@ -6,84 +6,95 @@ namespace TouchTypingStudio;
 
 internal sealed partial class FieldTerminal
 {
-    private sealed record Instruction(int GoalIndex, string Line, string Purpose, Func<bool> Ready);
+    private sealed record Instruction(int GoalIndex, string Line, string Purpose, Func<bool> Ready, bool Observation);
     private readonly List<Instruction> instructions = [];
-    private int nextHelp;
+    private readonly HashSet<int> observations = [];
 
     private void Teach(int goal, string bash, string powershell, string purpose, Func<bool> ready = null) =>
-        instructions.Add(new(goal, windows ? powershell : bash, purpose, ready));
-    private void ReadStep(int goal, string file, string purpose) => Teach(goal, "cat " + file, "type " + file, purpose);
+        instructions.Add(new(goal, windows ? powershell : bash, purpose, ready, Observation: false));
 
-    private int NextInstruction
+    private void ReadStep(int goal, string file, string purpose) =>
+        Observe(goal, "cat " + file, "Get-Content " + file, purpose);
+
+    private void Observe(int goal, string bash, string powershell, string purpose) =>
+        instructions.Add(new(goal, windows ? powershell : bash, purpose, null, Observation: true));
+
+    private Instruction CurrentInstruction
     {
         get
         {
-            int index = goals.IndexOf(CurrentGoal);
-            if (index < 0) return instructions.Count;
-            int first = instructions.FindIndex(item => item.GoalIndex == index);
-            if (first < 0) return instructions.Count;
-            int candidate = nextHelp < instructions.Count && instructions[nextHelp].GoalIndex == index ? nextHelp : first;
-            // Accept equivalent commands, including quoted paths or doing the
-            // two intermediate file operations in a different order.
-            for (int i = first; i < instructions.Count && instructions[i].GoalIndex == index; i++)
+            var current = CurrentGoal;
+            if (current == null) return null;
+            int goal = goals.IndexOf(current);
+            if (current.Directory is bool directory && Has(current.Focus) && directory != IsFolder(current.Focus))
             {
-                if (instructions[i].Ready is not { } ready) continue;
-                if (ready()) candidate = Math.Max(candidate, i + 1);
-                else return Math.Min(candidate, i);
+                string bash = directory ? "rm " : "rm -r ";
+                string powershell = directory ? "Remove-Item " : "Remove-Item -Recurse ";
+                string purpose = directory ? "Освободите имя рабочей папки. Сейчас этот путь занят файлом."
+                    : "Освободите имя результата. Сейчас под этим именем находится папка.";
+                return new(goal, (windows ? powershell : bash) + current.Focus, purpose, null, Observation: false);
             }
-            return candidate;
+            for (int i = 0; i < instructions.Count; i++)
+            {
+                var item = instructions[i];
+                if (item.GoalIndex != goal || observations.Contains(i) || item.Ready?.Invoke() == true)
+                    continue;
+                return item;
+            }
+            return null;
         }
     }
 
-    private Instruction CurrentInstruction => instructions.ElementAtOrDefault(NextInstruction);
     internal void CopyWorkspaceFrom(FieldTerminal source)
     {
-        shell.CopyLessonWorkspaceFrom(source.shell);
-        shell.LoadBuffer(source.shell.CaptureBuffer(), VirtualTerminal.FieldRoot);
-        nextHelp = source.nextHelp;
+        shell.CopyFieldWorkspaceFrom(source.shell);
+        observations.UnionWith(source.observations);
         course?.ResumeAt(source.Solved);
         scene.Active.Title = shell.FieldTitle;
     }
 
     private bool Away => course == null && shell.Cwd != VirtualTerminal.FieldRoot;
+    private const string ReturnToWorkspace = "Вернитесь в папку задания, чтобы относительные пути снова работали.";
+
     internal string Example => Away ? windows ? @"cd ~\station" : "cd ~/station"
         : course?.Sample ?? CurrentInstruction?.Line ?? "";
-    internal string Purpose => Away ? "Вернитесь в папку задания, чтобы относительные пути снова работали."
-        : course?.Explanation ?? CurrentInstruction?.Purpose ?? "";
+    internal string Purpose => Away ? ReturnToWorkspace : course?.Explanation ?? CurrentInstruction?.Purpose ?? "";
     internal bool IsWindows => windows;
-    private string GuideHint(Goal goal)
-    {
-        if (Away) return Example + " — вернуться к заданию";
-        return CurrentInstruction is { } item ? $"{item.Line}  ↵  ·  {item.Purpose}"
-            : windows ? goal.WindowsHint : goal.BashHint;
-    }
+    private string GuideHint() => Following ? "Дождитесь новой строки с READY. Ctrl+C остановит только чтение." :
+        Example.Length > 0 ? $"{Example}  ↵  ·  {Purpose}" : "";
 
-    private void TrackInstruction(string line)
+    private void TrackInstruction(string line, TerminalCommandResult result)
     {
-        int now = goals.IndexOf(CurrentGoal);
-        if (now < 0) return;
-        // A different valid solution can finish a goal without following our
-        // examples. Skip its remaining hints and track the next actual goal.
-        if (nextHelp >= instructions.Count || now != instructions[nextHelp].GoalIndex)
-        {
-            nextHelp = NextInstruction;
-            return;
-        }
-        nextHelp = NextInstruction;
-        if (nextHelp + 1 >= instructions.Count || instructions[nextHelp + 1].GoalIndex != now ||
-            instructions[nextHelp].Ready != null || Away) return;
-        string Normalize(string command)
+        if (Away || result.Output.Length == 0) return;
+        string ReadVerb(string command)
         {
             var words = command.Trim().Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length == 0) return "";
-            words[0] = VirtualTerminal.FieldVerb(words[0], windows);
-            return string.Join(" ", words).Replace('\\', '/').Replace("./", "")
-                .Replace("\"", "").Replace("'", "");
+            return words.Length == 0 ? "" : VirtualTerminal.FieldVerb(words[0], windows);
         }
-        if (Normalize(instructions[nextHelp].Line).Equals(Normalize(line),
-            windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            nextHelp++;
+        string verb = ReadVerb(line);
+        if (verb is not ("cat" or "get-content" or "find" or "get-childitem" or "ls")) return;
+
+        // Record equivalent reads even if the player inspects evidence before
+        // the corresponding objective. A demonstration uses the same record.
+        for (int i = 0; i < instructions.Count; i++)
+        {
+            var item = instructions[i];
+            if (!item.Observation || observations.Contains(i) || ReadVerb(item.Line) != verb) continue;
+            var expected = shell.Clone().ExecuteField(item.Line);
+            if (expected.Success && SameObservation(verb, result.Output, expected.Output)) observations.Add(i);
+        }
     }
+
+    private bool SameObservation(string verb, string[] actual, string[] expected)
+    {
+        if (actual.SequenceEqual(expected)) return true;
+        if (verb is not ("find" or "get-childitem") || actual.Length != 1 || expected.Length != 1)
+            return false;
+        string Path(string value) => "/" + value.Replace('\\', '/').TrimStart('/', '.');
+        return Path(actual[0]).EndsWith(Path(expected[0]),
+            windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
 }
 
 internal sealed partial class FieldConsole
@@ -96,8 +107,21 @@ internal sealed partial class FieldConsole
 
     internal override void Demonstrate(LivePreview demo, int progress)
     {
+        if (Finished) return;
+        if (Following)
+        {
+            demo.Start(shell.Task, "Команда ждёт новые строки. Приглашение пока скрыто.");
+            while (!shell.WatchMarkerArrived && shell.AppendWatchEvent())
+            {
+                if (!shell.WatchMarkerArrived)
+                    demo.Frame("", "Появилась запись NOTE. Продолжаем ждать READY.");
+            }
+            demo.Frame("", "Появилась новая строка READY. Обратите внимание на номер после id=.");
+            demo.Tap("Ctrl+C", "Остановите чтение журнала. Теперь снова можно вводить команды.");
+            return;
+        }
         string line = shell.Example;
-        if (line.Length == 0 || Finished) return;
+        if (line.Length == 0) return;
         bool powershell = shell.IsWindows;
         string marker = powershell ? ">" : "$";
         demo.Start(shell.Task, $"Печатайте в нижней строке после {marker}. Начало строки уже есть.");
@@ -137,7 +161,8 @@ internal sealed partial class FieldConsole
         if (end > 0) ExplainArguments(demo, name, line[end..]);
         demo.Frame("Enter", "Нажмите Enter, чтобы выполнить команду.", 1300);
         demo.Tap("Enter");
-        demo.Frame("", shell.Feedback.Length > 0 ? shell.Feedback : "Ответ виден над новой строкой ввода.", 2000);
+        demo.Frame("", Following ? "Журнал открыт. Новые строки появятся без ввода команд." :
+            shell.Feedback.Length > 0 ? shell.Feedback : "Ответ виден над новой строкой ввода.", 2000);
     }
 
     private void ExplainArguments(LivePreview demo, string name, string rest)

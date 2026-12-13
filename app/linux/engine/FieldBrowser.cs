@@ -23,204 +23,281 @@ internal static partial class FieldCatalog
         return selected;
     }
 
-    private static FieldPlan Browser(int index, Random rng, int id)
+    // The chosen material changes the work, not just its reference number.
+    // URLs, titles, duplicates and labels are also visible through the ordinary
+    // history, find bar and tab-search overlays of the simulation.
+    private static FieldPlan Browser(int index, Random rng, int id, int material)
     {
-        var movies = Mix(["Пустое окно", "Город без вывесок", "Пыль на стекле", "Хор на крыше", "Обратный отсчёт",
-            "Третья смена", "Конец рекламы", "Цвет после полуночи", "Тёмный лифт", "Выдох", "Звук дождя", "Последний свет",
-            "Тень динамика", "После звонка", "Край афиши", "Свет внизу"], rng);
-        var districts = Mix(Districts, rng);
-        var names = Mix(Names, rng);
-        string district = districts[^1], name = names[^1], movie = movies[^1];
-        int n = rng.Next(3, 10), hour = rng.Next(14, 21), price = rng.Next(4, 17) * 100;
-        string time = $"{hour}:30";
-        var desk = Site("Монтажный стол", "desk", $"Монтажный стол №{id}", "Раздел", "Выбор", "Состояние");
+        string Choose(string first, string second, string third) => material switch { 0 => first, 1 => second, _ => third };
+        var shows = Mix(["Дорога к озеру", "Четыре стены", "Синий час", "Соседи", "Переправа", "За рекой", "Воскресенье",
+            "Метро", "Тихий двор", "Остановка", "Вечер пятницы", "Новоселье", "Времена года", "Расписание", "Горизонт", "Трамвай"], rng);
+        var cities = Mix(["Сосновск", "Яровое", "Лесное", "Мостовая", "Заречье", "Озёрный", "Вишнёвое", "Зелёный мыс",
+            "Ладожская", "Луговая", "Речное", "Северный", "Новый город", "Ясное", "Петрово", "Речной вокзал"], rng);
+        var firms = Mix(Names, rng);
+        int n = rng.Next(5, 10), hour = rng.Next(17, 21);
+        string time = $"{hour+1}:{rng.Next(0, 4) * 15:00}", due = $"{rng.Next(10, 25)} мая";
+        var desk = Site("Черновики", "desk", "", "Источник", "Выбор", "Состояние");
         FieldPlan plan = null;
-        void Start(string title, string description, string keys, string home, string result)
+
+        void Start(string title, string description, string skill, string keys, string home, string result, string first)
         {
             desk.Title = home;
             desk.Heading = $"{home}  ·  №{id}";
-            plan = new(title, description, keys, desk, result);
+            plan = new(title, description, keys, desk, result) { Skill = skill };
+            plan.Stage(first);
         }
 
-        FieldPage Add(string title, string domain, string label, string detail)
+        FieldPage Register(string title, string domain, string facet, string[] pool = null)
         {
-            var page = Site(title, domain, title, "Код", label, detail);
+            var page = Site(title, domain, title, "Код",
+                pool == cities ? "Направление" : pool == shows ? "Название" : "Проект", facet);
             plan.Pages.Add(page);
             return page;
         }
 
-        void Need(FieldPage page, FieldOp op, string[] row, string description, string failure)
+        string[] Entries(FieldPage page, string[] pool, string good, string miss, Func<int,string> detail = null)
         {
-            string action = op == Bookmark ? "Добавьте в закладки" :
-                $"Перенесите {(op == Link ? "ссылку" : "строку")} в «{desk.Title}»";
-            plan.Step(op, page, $"{action} из «{page.Title}» · {description}",
-                page.Title, row[0] + " · " + row[1], row, problem: failure);
+            string prefix = ((char)('S' - plan.Pages.IndexOf(page) + 1)).ToString();
+            return Listings(page, rng, id + (plan.Pages.IndexOf(page) - 1) * 16, prefix, pool[^1], good, miss,
+                pool, detail ?? (i => i % 2 == 0 ? good : miss));
         }
-        void RestorePage(FieldPage page)
+
+        void Need(FieldPage page, FieldOp op, string[] row, string rule = null)
         {
-            page.Hidden = true;
-            plan.Step(Restore, page, $"Верните закрытую вкладку «{page.Title}».",
-                "Из истории", page.Title);
+            string choice = $"«{row[1]}»{rule ?? ", " + row[2]}";
+            string action = op == Bookmark ? "В закладки" : $"{(op == Link ? "Ссылку" : "Строку")} в «{desk.Title}»";
+            plan.Step(op, page, $"{action} из «{page.Title}» · {choice}",
+                page.Title, row[0] + " · " + row[1] + " · " + row[2], row,
+                problem: $"Сверьте запись в «{page.Title}» · {choice}");
         }
-        void NewPage(FieldPage page)
+
+        void Pick(FieldPage p, FieldOp op, string[] pool, string good, string miss, string rule = null,
+                  Func<int, string> detail = null) => Need(p, op, Entries(p, pool, good, miss, detail), rule);
+
+        void RestorePage(FieldPage p)
         {
-            page.Hidden = true;
-            string host = page.Path["https://".Length..];
-            plan.Step(Address, page, $"Откройте в новой вкладке {host}", "Адрес", host, value: host);
+            p.Hidden = true;
+            plan.Step(Restore, p, $"Верните закрытую вкладку «{p.Title}».", "Вкладка", p.Title);
         }
-        void ClosePage(FieldPage page) => plan.Step(Close, page, $"Закройте «{page.Title}», чтобы оставить только нужные вкладки.",
-            "Закрыта", page.Title);
-        void Submit(string text) => plan.Step(Run, desk, "Вернитесь в «" + desk.Title + "». " + text, "Итог", "Подтверждено");
-        string Screens(int i) => $"Экранов: {i}";
-        string Seats(int i) => $"Мест: {i}";
-        string Cost(int i) => $"{i} ₽";
+        void NewPage(FieldPage p)
+        {
+            p.Hidden = true;
+            string host = p.Path["https://".Length..];
+            plan.Step(Address, p, $"Откройте в новой вкладке {host}", "Адрес", host, value: host);
+        }
+        void ClosePage(FieldPage p) =>
+            plan.Step(Close, p, $"Закройте вкладку «{p.Title}».", "Закрыта", p.Title);
+        void SearchTab(FieldPage p)
+        {
+            string domain = p.Path["https://".Length..];
+            plan.Step(FindTab, p, $"Найдите «{p.Title}» в поиске вкладок по адресу {domain}.", "Вкладка", p.Title,
+                value: domain);
+        }
+        void HistoryPage(FieldPage p, string[] row)
+        {
+            string refNo = p.RowAddress(row)["https://".Length..];
+            plan.Step(InHistory, p, $"В истории откройте {refNo}.", "Посещённая страница", row[1], row, value: refNo);
+        }
+        void Two(Action first, Action second)
+        {
+            if (material == 1) { second(); first(); }
+            else { first(); second(); }
+        }
+        void Submit(string text) => plan.Step(Run, desk, $"В «{desk.Title}» {text}.", "Готово", plan.Result);
 
         switch (index)
         {
             case 0:
             {
-                Start("Тридцать секунд тьмы", "До отключения экранов успеем показать запрещённый фильм. Найдите сеанс и группу экранов.",
-                    "Ctrl+F · Ctrl+L · Ctrl+C", "Ночной эфир", $"«{movie}» начался в {time}. Фильм уже на {n+1} экранах группы «{name}».");
-                var shows = Add("Окна эфира", "airtime", "Фильм", "Начало");
-                var listing = Listings(shows, rng, id, "S", movie, time, $"{hour-1}:15", movies, i => $"{12 + i % 11}:00");
-                Need(shows, Link, listing, $"«{movie}» после {hour}:00", "Проверьте название фильма и время начала");
-                var screens = Add("Экраны", "screens", "Группа", "Доступно");
-                var group = Listings(screens, rng, id + 50, "H", name, Screens(n+1), Screens(n-1), names, Screens);
-                Need(screens, Copy, group, $"«{name}», минимум {n} экранов", "Сверьте название группы и число экранов");
-                Submit("Запустите ночной сеанс.");
+                string kind = Choose("Стандарт", "Большой зал", "Субтитры");
+                Start("Подобрать сеанс", "Найдите подходящее время и площадку. В заявку нужна ссылка на сеанс, а не адрес всего расписания.",
+                    "Поиск на странице и адрес записи", "Ctrl+F · F3 · Ctrl+L", "Вечерний сеанс",
+                    $"«{shows[^1]}» · {time} · {firms[^1]} · {kind}", "Время и площадка");
+                var listing = Register("Расписание", "airtime", "Начало", shows);
+                Pick(listing, Link, shows, time, "15:30", $" после {hour}:00", i => $"{10 + i % 11}:00");
+                var halls = Register("Площадки", "screens", "Доступно", firms);
+                Pick(halls, Copy, firms, $"Экранов: {n+1}", $"Экранов: {n-1}", $", минимум {n} экранов", i => $"Экранов: {i}");
+                plan.Stage("Бронирование");
+                var order = Register("Билеты", "tickets", "Сеанс", shows);
+                var rules = Register("Правила", "visit", "Условия");
+                Two(() => { NewPage(order); Pick(order, Link, shows, kind, "Предпоказ"); },
+                    () => Pick(rules, material == 2 ? Bookmark : Copy, firms, "Возврат до сеанса", "Без возврата"));
+                plan.Stage("Маршрут");
+                Pick(Register("Как добраться", "halls", "Вход"), Link, firms, "Для гостей", "Служебный");
+                Submit("подтвердите бронь");
                 break;
             }
             case 1:
             {
-                Start("Мелодия для своих", "КОНТУР вымарал старый городской гимн. Найдите окно в сетке звонков и звуковую пробу до эфира.",
-                    "Ctrl+Shift+T · F3 · Ctrl+D", "Сигнал с крыши", $"{district} · в {time} прохожие подхватили мелодию с крыши.");
-                var bells = Add("Сетка сигналов", "bells", "Квартал", "Время показа");
-                RestorePage(bells);
-                var bell = Listings(bells, rng, id, "R", district, time, $"{hour-1}:45", districts, i => $"{10+i}:15");
-                Need(bells, Bookmark, bell, $"«{district}» после {hour}:00", "Сверьте квартал и время показа");
-                var rehearsals = Add("Звуковые пробы", "soundcheck", "Квартал", "Время пробы");
-                var rehearsal = Listings(rehearsals, rng, id+16, "B", district, $"{hour-1}:50", $"{hour}:45", districts, i => $"{10+i}:50");
-                Need(rehearsals, Link, rehearsal, $"«{district}» до {time}", "Проба должна состояться до показа");
-                Submit("Подтвердите время сигнала.");
+                string ticket = Choose("Поезд", "Автобус", "Паром");
+                Start("Вернуть бронирование", "Восстановите закрытую бронь и сохраните условия поездки.",
+                    "Закрытая вкладка и закладки", "Ctrl+Shift+T · F3 · Ctrl+D", "Маршрут",
+                    $"{ticket} · {cities[^1]} · {time}. Условия и билеты сохранены.", "Бронь");
+                var booking = Register("Мои поездки", "booking", "Отправление", cities);
+                RestorePage(booking);
+                Pick(booking, Bookmark, cities, time, "11:00");
+                plan.Stage("Билеты");
+                var passes = Register("Посадка", "trip", "Билет", cities);
+                Two(() => Pick(passes, Link, cities, ticket, "Экскурсия"),
+                    () => Pick(Register("Условия тарифа", "fares", "Тариф", cities), Bookmark, cities,
+                        "С багажом", "Без багажа"));
+                plan.Stage("К месту отправления");
+                var platform = Register("Платформы", "gate", "Путь", cities);
+                if (material == 0) SearchTab(platform);
+                else NewPage(platform);
+                Pick(platform, Copy, cities, $"Путь {n}", "Отменён");
+                Submit("сохраните маршрут");
                 break;
             }
             case 2:
             {
-                Start("Вырезанная речь", "Монтажёр спрятал речь, после которой его выгнали из студии. Соберите полную запись и свежие титры.",
-                    "Ctrl+T · Ctrl+F · Ctrl+Tab", "Монтаж выступления", $"«{name}» вышло с титрами v{n}. Город услышал и вырезанный финал.");
-                var videos = Add("Выступления", "voices", "Выступление", "Запись");
-                NewPage(videos);
-                var talk = Listings(videos, rng, id, "V", name, "Полная", "Нарезка", names, i => i%2 == 0 ? "Полная" : "Краткая");
-                Need(videos, Link, talk, $"«{name}», полная запись", "Выберите полную запись нужного выступления");
-                var notes = Add("Титры", "captions", "Выступление", "Версия");
-                var doc = Listings(notes, rng, id+10, "L", name, $"v{n}", $"v{n-1}", names, i => $"v{i}");
-                Need(notes, Copy, doc, $"«{name}», версия {n}", "Сверьте версию титров");
-                Submit("Выпустите полную запись.");
+                string objectName = Choose("мебель", "бумагу", "инструменты");
+                Start("Найти вкладку поставщика", "Среди похожих вкладок найдите заказ, прайс и адрес склада.",
+                    "Поиск открытых вкладок", "Ctrl+Shift+A · Enter · Ctrl+L", "Закупка",
+                    $"Заказ на {objectName} у {firms[^1]} · доставка {due}", "Заказ и цена");
+                var orders = Register("Заказы · в работе", "orders", "Товар");
+                var prices = Register("Цены · для офиса", "price", "Дата");
+                var warehouse = Register("Склад · выдача", "pickup", "Статус");
+                foreach (var (title, domain) in new[]{("Заказы · архив","previous"), ("Цены · черновик","rates"), ("Склад · возврат","returns")})
+                    Entries(Register(title, domain, "Данные"), firms, "Черновик", "Архив");
+                Two(() => { SearchTab(orders); Pick(orders, Link, firms, objectName, "доставку"); },
+                    () => { SearchTab(prices); Pick(prices, Copy, firms, due, "1 мая"); });
+                plan.Stage("Склад");
+                SearchTab(warehouse);
+                Pick(warehouse, material == 2 ? Bookmark : Link, firms, "Выдача", "Приём");
+                Submit("сохраните заказ");
                 break;
             }
             case 3:
             {
-                Start("Сеанс без пропуска", "КОНТУР закрыл клубы, и проекторы разнесли по соседним залам. Отметьте два зала со свободным входом.",
-                    "Ctrl+D · Alt+← · Ctrl+1", "Открытый маршрут", $"{district} · два зала открыты. Зрители идут на свет из окон.");
-                foreach (var (title, domain) in new[]{("Залы внизу", "below"), ("Залы наверху", "above")})
-                {
-                    var p = Add(title, domain, "Квартал", "Вход");
-                    var r = Listings(p, rng, plan.Pages.Count * 17 + id, "M", district, "Бесплатно", Cost(price), districts,
-                        i => i % 3 == 0 ? "Бесплатно" : Cost(100*i));
-                    Need(p, Bookmark, r, $"«{district}», вход свободный", "Сверьте квартал и цену входа");
-                }
-                Submit("Опубликуйте маршрут зрителей.");
+                Start("Сравнить два предложения", "Сопоставьте две версии одного предложения. Вернитесь к списку, сохранив первую страницу.",
+                    "Назад и повторный поиск", "Alt+← · F3 · Ctrl+D", "Сравнение", $"Оба тарифа {firms[^1]} в закладках", "Два тарифа");
+                var offer = Register("Тарифы", "rates", "Оплата");
+                var year = Entries(offer, firms, "За год", "За месяц");
+                var month = offer.Rows.Single(r => r[1] == firms[^1] && r[2] == "За месяц");
+                Two(() => Need(offer, Bookmark, month), () => Need(offer, Bookmark, year));
+                plan.Stage("Условия");
+                var service = Register("Поддержка", "support", "Время");
+                var billing = Register("Счета", "pricing", "Расчёт");
+                Pick(service, Copy, firms, Choose("Круглосуточно", "Выходные", "Будни"), "Не входит");
+                Pick(billing, Link, firms, "После оплаты", "Черновик");
+                ClosePage(material == 2 ? service : offer);
+                Submit("сохраните выбор для коллеги");
                 break;
             }
             case 4:
             {
-                Start("Фантомная эмблема", "Пираты «Эхо-9» взяли символ эксплойта «Эхо». Найдите финальный рисунок и памятку к нему.",
-                    "Ctrl+L · Ctrl+V · Ctrl+W", "Пакет эмблемы", $"Эмблема «{name}» v{n} вспыхнула на заставке. Знак «Эхо-9» узнали на улице.");
-                var builds = Add("Эмблемы", "marks", "Эмблема", "Версия");
-                var build = Listings(builds, rng, id, "V", name, $"v{n} stable", $"v{n} beta", names, i => $"v{i} stable");
-                Need(builds, Link, build, $"«{name}» v{n} stable", "Выберите готовую версию stable");
-                ClosePage(builds);
-                var docs = Add("Памятки", "manuals", "Эмблема", "Редакция");
-                var row = Listings(docs, rng, id+30, "D", name, $"v{n}", $"v{n-1}", names, i => $"v{i}");
-                Need(docs, Link, row, $"«{name}» v{n}", "Версия памятки должна совпасть с версией эмблемы");
-                Submit("Подтвердите ночную заставку.");
+                Start("Разобрать счета", "Соберите чеки, сверяясь с датами. Закрывайте проверенные вкладки, чтобы освободить место.",
+                    "Перенос и закрытие вкладок", "Ctrl+PageDown · Ctrl+V · Ctrl+W", "Расходы",
+                    $"К заявке №{id} приложены чеки и итог", "Чеки");
+                var accommodation = Register("Гостиница", "stay", "Состояние");
+                var road = Register("Проезд", "ride", "Дата");
+                Two(() => { Pick(accommodation, Link, firms, "Оплачено", "Забронировано"); ClosePage(accommodation); },
+                    () => { Pick(road, Link, firms, due, "8 мая"); ClosePage(road); });
+                plan.Stage("Итог");
+                var totals = Register("Итого", "costs", "Сумма");
+                Pick(totals, material == 2 ? Link : Copy, firms, $"{n} 200 ₽", $"{n} 020 ₽");
+                Submit("сохраните отчёт");
                 break;
             }
             case 5:
             {
-                Start("Город зачитывает запрет", "КОНТУР изъял речь ночной смены. Верните вкладку каталога и отметьте версии в EPUB и аудио.",
-                    "Ctrl+Shift+T · Ctrl+D · F3", "Открытое обращение", $"«{movie}» вышло в двух версиях. Люди читают его вслух у ворот.");
-                var books = Add("Обращения", "double", "Название", "Формат");
-                RestorePage(books);
-                var book = Listings(books, rng, id, "K", movie, "EPUB", "Аудио", movies, i => i%2 == 0 ? "EPUB" : "Аудио");
-                Need(books, Bookmark, book, $"«{movie}» в EPUB", "Выберите текстовую версию в формате EPUB");
-                Need(books, Bookmark, books.Rows.Single(r => r[1] == movie && r[2] == "Аудио"),
-                    $"«{movie}», аудиоверсия", "Выберите аудиоверсию того же обращения");
-                Submit("Выпустите обе версии обращения.");
+                Start("Собрать справочник", "Верните закрытую подборку, оставьте нужные закладки и передайте ссылку на форму.",
+                    "Закладки и возврат к списку", "Ctrl+Shift+T · Ctrl+D · Alt+←", "Инструкции",
+                    $"Две инструкции и форма для {firms[^1]} готовы", "Справка");
+                var help = Register("Шаблоны", "double", "Вид");
+                RestorePage(help);
+                Pick(help, Bookmark, firms, "Текст", "Пример", ", текст");
+                var refpage = Register("Примеры", "guides", "Редакция");
+                var online = Register("Анкета", "submit", "Заполнение");
+                plan.Stage("Примеры");
+                Two(() => Pick(refpage, Bookmark, firms, "Рабочая", "Пробная"),
+                    () => Need(help, Copy, help.Rows.Single(r => r[1] == firms[^1] && r[2] == "Пример")));
+                plan.Stage("Форма");
+                if (material == 1) SearchTab(online);
+                else NewPage(online);
+                Pick(online, Link, firms, "Для команды", "Образец");
+                Submit("разместите справочник");
                 break;
             }
             case 6:
             {
-                Start("Запретный саундчек", "Группа КОНТУРа ушла со сцены посреди гимна и больше там не играла. Найдите зал по карману и день для концерта.",
-                    "Ctrl+T · Ctrl+F · Ctrl+L", "Афиша концерта", $"«{name}», {n+10} мая. Группа вернулась на сцену и доиграла гимн по-своему.");
-                var venues = Add("Площадки", "venues", "Название", "Цена");
-                var venue = Listings(venues, rng, id, "E", name, Cost(price-100), Cost(price+100), names, i => Cost(i*150));
-                Need(venues, Link, venue, $"«{name}», до {price} ₽", "Площадка должна уложиться в бюджет");
-                var schedule = Add("Календарь", "dates", "Площадка", "Свободно");
-                NewPage(schedule);
-                var date = Listings(schedule, rng, id+11, "D", name, $"{n+10} мая", $"{n+11} мая", names, i => $"{i+7} мая");
-                Need(schedule, Copy, date, $"«{name}» на {n+10} мая", "Сверьте дату выступления");
-                Submit("Внесите концерт в афишу.");
+                string topic = Choose("Запись к врачу", "Заказ из магазина", "Номер заявки");
+                Start("Найти забытый адрес", "Вернитесь к посещённым страницам через историю и передайте точные ссылки.",
+                    "История посещённых страниц", "Ctrl+H · Enter · Ctrl+L", "Напоминание",
+                    $"{topic} · подтверждение и контакты собраны", "Подтверждение");
+                var record = Register(topic, "account", "Дата");
+                var address = Register("Контакты", "contacts", "Приём");
+                var current = Entries(record, firms, due, "5 мая");
+                var info = Entries(address, firms, time, "08:00");
+                Two(() => { HistoryPage(record, current); Need(record, Link, current); },
+                    () => { HistoryPage(address, info); Need(address, Copy, info); });
+                plan.Stage("Возврат");
+                Pick(Register("Перенос записи", "change", "Форма"), material == 2 ? Link : Bookmark,
+                    firms, "Текущий месяц", "Прошлый месяц");
+                Submit("запишите напоминание");
                 break;
             }
             case 7:
             {
-                Start("Микрофон за стеной", "Из замурованной студии пришла запись. Найдите готовый выпуск и свободное окно в эфире.",
-                    "Ctrl+F · Ctrl+D · Ctrl+W", "Ночная передача", $"«{movie}» вышел в {time} из студии {n}. В конце записи кто-то постучал по стене.");
-                var recordings = Add("Записи передач", "radio", "Передача", "Статус");
-                var recording = Listings(recordings, rng, id, "G", movie, "Готово", "В монтаже", movies, i => i%3 == 1 ? "В монтаже" : "Готово");
-                Need(recordings, Bookmark, recording, $"«{movie}», запись готова", "Выберите готовую запись нужной передачи");
-                ClosePage(recordings);
-                var rooms = Add("Студии", "studio", "Студия", "Слот");
-                var room = Listings(rooms, rng, id+5, "T", $"Студия {n}", time, $"{hour+1}:30",
-                    Enumerable.Range(11,12).Select(i => "Студия " + i).ToArray(), i => $"{11+i}:00");
-                Need(rooms, Copy, room, $"студия {n}, {time}", "Проверьте студию и время начала");
-                Submit("Поставьте запись в эфир.");
+                Start("Два адреса одной встречи", "Сохраните обе точки маршрута с одной страницы и уточните время у организатора.",
+                    "Поиск среди совпадений", "Ctrl+F · F3 · Alt+←", "Встреча",
+                    $"Точки сбора и финиша · {time} · {cities[^1]}", "Маршрут");
+                var stops = Register("Остановки", "stops", "Точка", cities);
+                var first = Entries(stops, cities, "Старт", "Финиш");
+                var last = stops.Rows.Single(r => r[1] == cities[^1] && r[2] == "Финиш");
+                Two(() => Need(stops, Link, first), () => Need(stops, Link, last));
+                plan.Stage("Организатор");
+                var info = Register("Организаторы", "meetup", "Время", cities);
+                if (material == 0) SearchTab(info);
+                else RestorePage(info);
+                Pick(info, Copy, cities, time, "08:00");
+                Pick(Register("Памятки", "outdoors", "Тема", cities), Bookmark, cities,
+                    Choose("Пешком", "На велосипеде", "На автобусе"), "На машине");
+                Submit("сохраните приглашение");
                 break;
             }
             case 8:
             {
-                Start("Невидимый квартал", "На карте КОНТУРа этот квартал давно пуст. Найдите снимки двора и крыши с лицензией CC0.",
-                    "Ctrl+T · Ctrl+L · Ctrl+1", "Витрина квартала", $"{district} · два снимка на витрине. На каждом горят окна.");
-                foreach (var (title, domain) in new[]{("Дворы", "yards"), ("Крыши", "roofs")})
+                Start("Открыть рабочие адреса", "Постройте план дня из трёх адресов, сохранив исходную вкладку.",
+                    "Новые вкладки и ввод адреса", "Ctrl+T · Ctrl+L · Ctrl+1", "План дня",
+                    $"План команды {firms[^1]} готов · {due}", "План");
+                void Visit(string name, string host, string field, string good, string miss, FieldOp action)
                 {
-                    var photos = Add(title, domain, "Квартал", "Лицензия");
-                    NewPage(photos);
-                    var photo = Listings(photos, rng, id + plan.Pages.Count*12, "P", district, "CC0", "Закрытая", districts,
-                        i => i%2 == 0 ? "CC0" : "Закрытая");
-                    Need(photos, Link, photo, $"«{district}», лицензия CC0", "Сверьте квартал и лицензию");
+                    var p = Register(name, host, field);
+                    NewPage(p);
+                    Pick(p, action, firms, good, miss);
                 }
-                Submit("Покажите снимки на витрине.");
+                Visit("Планы", Choose("start","agenda","today"), "Дата", due, "1 мая", Link);
+                plan.Stage("Документы");
+                Two(() => Visit("Файлы", "drive", "Версия", "Утверждено", "Архив", Link),
+                    () => Visit("Встречи", "rooms", "Время", time, "11:30", material == 2 ? Bookmark : Copy));
+                Submit("завершите подготовку");
                 break;
             }
             default:
             {
-                Start("Этаж без номера", "Старый лифт останавливается ниже подвала. Найдите открытый переход, зал и объявление для группы.",
-                    "Ctrl+Shift+T · F3 · Ctrl+L", "Нулевой этаж", $"{district} · {n} зрителей на нулевом этаже. Последний уже закрыл дверь.");
-                var maps = Add("Переходы", "passages", "Квартал", "Проход");
-                var path = Listings(maps,rng,id,"R",district,"Открыт","Ремонт",districts,i=>i%2==0?"Открыт":"Ремонт");
-                Need(maps, Bookmark, path, $"«{district}», проход открыт", "Выберите открытый переход");
-                var halls = Add("Забытые залы", "underfloor", "Зал", "Вместимость");
-                RestorePage(halls);
-                var room = Listings(halls,rng,id+8,"B",name,Seats(n),Seats(n-1),names,Seats);
-                Need(halls, Link, room, $"«{name}» на {n} человек", "Мест должно хватить всем зрителям");
-                var notices = Add("Объявления", "notices", "Квартал", "Для кого");
-                var notice = Listings(notices,rng,id+17,"T",district,"Для группы","Для одного",districts,i=>i%2==0?"Для группы":"Для одного");
-                Need(notices, Copy, notice, $"«{district}», для группы", "Выберите объявление для всей группы");
-                Submit("Опубликуйте маршрут на нулевой этаж.");
+                Start("Передать заявку коллегам", "Соберите заявку из истории, действующего расписания и закрытой вкладки.",
+                    "Поиск и перенос между сайтами", "Ctrl+H · Ctrl+Shift+T · Ctrl+Shift+A", "Передача",
+                    $"Заявка {firms[^1]} · получатель и согласование подтверждены", "Получатель");
+                var team = Register("Команда", "team", "Роль");
+                var order = Register("Заявки", "requests", "Состояние");
+                var files = Register("Согласование", "approved", "Статус");
+                var contact = Entries(team, firms, "Дежурный", "Архив");
+                Two(() => { HistoryPage(team, contact); Need(team, Copy, contact); },
+                    () => { RestorePage(order); Pick(order, Link, firms, "Активна", "Закрыта"); });
+                plan.Stage("Согласование");
+                SearchTab(files);
+                Pick(files, material == 2 ? Link : Bookmark, firms, "Согласовано", "На проверке");
+                Submit("отправьте заявку");
                 break;
             }
         }
+        // Keep the first scenario's two source slots predictable for the first
+        // contact with tab numbers. Elsewhere locate tabs by what they contain.
+        int fixedSlots = index == 0 ? 3 : 1;
+        if (plan.Pages.Count > fixedSlots + 1)
+            rng.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(plan.Pages)[fixedSlots..]);
         return plan;
     }
 }

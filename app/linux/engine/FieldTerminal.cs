@@ -6,75 +6,88 @@ namespace TouchTypingStudio;
 
 internal sealed partial class FieldTerminal
 {
-    private sealed record Mission(string Title, string Description, int Total);
-    private sealed record Goal(string Task, string BashHint, string WindowsHint,
-        string Result, Func<bool> Check);
+    private sealed record Mission(string Title, string Description, Action<FieldTerminal, Random> Build);
+    private sealed record Goal(int Phase, string Focus, string Task, string Result, Func<bool> Check, bool? Directory);
 
     private static readonly Mission[] Missions =
     [
-        new("Плёнки без билета", "Закрытый кинотеатр отправляет последние плёнки ночным поездом КОНТУРа.", 2),
-        new("Третий стук", "Бывший киномеханик оставил условный сигнал в журнале тоннеля.", 2),
-        new("Трещина на пломбе", "На задержанной кассете остался последний выпуск закрытой станции.", 2),
-        new("Архив немого канала", "Выпустите в эфир запись с разогнанной демонстрации.", 2),
-        new("Пять голосов Эхо-9", "Пять станций обещали подхватить позывной «Эхо-9». Соберите реестр.", 2),
-        new("Ответ через улицу", "Узнайте, дошёл ли сигнал до студии за пределами башни.", 2),
-        new("Тираж до облавы", "Ночью типография печатает листовки нулевого этажа. Освободите очередь.", 1),
-        new("Дежурный за дверью", "Вахтёр закрытой студии согласился принять плёнки ночного эфира.", 3),
-        new("Винил в пути", "Вагон сняли с поезда. Узнайте, куда переложили ящик пластинок.", 1),
-        new("Маяк над городом", "Последняя свободная станция ищет комплект для выхода в эфир.", 2)
+        new("Журнал: нужные строки", "Из списка выдачи выберите принятую запись и соберите короткую сводку.", (terminal, random) => terminal.ReceivedInventory(random)),
+        new("Журнал в реальном времени", "Дождитесь отметки о выдаче, остановите чтение и сохраните точную выдержку.", (terminal, random) => terminal.Timing(random)),
+        new("Перенос по метке", "Найдите по журналу рабочий экземпляр и подготовьте его к повторной проверке.", (terminal, random) => terminal.SelectInspection(random)),
+        new("Выбор верной версии", "Найдите в описи проверенную записку и обновите рабочую копию.", (terminal, random) => terminal.Restore(random)),
+        new("Список без повторов", "Соберите список подтверждённых участников без повторов.", (terminal, random) => terminal.UniqueRoster(random)),
+        new("Сверка двух журналов", "Найдите, какую заявку подтвердили, и сохраните исходный обмен.", (terminal, random) => terminal.MatchRequests(random)),
+        new("Очередь печати", "Снимите отозванные листы и соберите нужные материалы для печати.", (terminal, random) => terminal.Drafts(random)),
+        new("Сводка и квитанция", "Соедините опись и квитанцию, чтобы коллега мог проверить комплект.", (terminal, random) => terminal.Depot(random)),
+        new("Поиск по номеру", "Найдите место выдачи по одному номеру в нескольких журналах.", (terminal, random) => terminal.LocateParcel(random)),
+        new("Поиск во вложенных папках", "Найдите набор по ярлыку и проверьте готовую копию.", (terminal, random) => terminal.FindLabeledKit(random))
     ];
 
     internal static (string Title, string Description, int Total)[] Catalog() =>
-        Missions.Select(m => (m.Title, m.Description, m.Total)).ToArray();
+        Missions.Select(mission =>
+        {
+            // Derive the card's total from the same plan the player uses.
+            var card = new FieldTerminal(mission, windows: false, new Random(0));
+            return (mission.Title, mission.Description, card.goals.Count);
+        }).ToArray();
 
     private readonly VirtualTerminal shell;
     private readonly LabScene scene;
     private readonly List<Goal> goals = [];
+    private readonly List<string> phases = [];
     private readonly bool windows;
-    private readonly Mission mission;
+    private readonly int material;
     private readonly TerminalCourse course;
     private string brief = "", conclusion = "";
     private bool showHint;
     private const int InputLimit = 1024;
 
     internal FieldTerminal(FieldEntry entry, bool windows, Random random, int variant)
+        : this(windows)
+    {
+        if (entry.Basics)
+        {
+            course = new TerminalCourse(entry.Index, variant, shell);
+            scene = new LabScene(shell);
+            return;
+        }
+        material = variant;
+        Missions[entry.Index].Build(this, random);
+        scene = new LabScene(shell);
+        shell.FieldNote($"РАБОЧИЙ ТЕРМИНАЛ  ·  {(windows ? "PowerShell" : "Bash")}", "");
+        Brief();
+    }
+
+    private FieldTerminal(bool windows)
     {
         this.windows = windows;
         shell = VirtualTerminal.NewFieldWorkspace(windows);
-        int index = entry.Index;
-        if (entry.Basics)
-            course = new TerminalCourse(index, variant, shell);
-        scene = new LabScene(shell);
-        if (entry.Basics) return;
-        mission = Missions[index];
-        switch (index)
-        {
-            case 0: Dispatch(random); break;
-            case 1: Alarms(random); break;
-            case 2: Quarantine(random); break;
-            case 3: Restore(random); break;
-            case 4: Radio(random); break;
-            case 5: Relay(random); break;
-            case 6: Drafts(random); break;
-            case 7: Depot(random); break;
-            case 8: Ledger(random); break;
-            case 9: Beacon(random); break;
-        }
-        shell.FieldNote(windows ? "КОНТУР  /  Ночная смена  ·  PowerShell" : "КОНТУР  /  Ночная смена  ·  Bash", "");
-        Brief();
     }
+
+    private FieldTerminal(Mission mission, bool windows, Random random) : this(windows) =>
+        mission.Build(this, random);
 
     private Goal CurrentGoal => goals.Find(goal => !goal.Check());
     internal string Prompt => shell.FieldPrompt;
     internal string[] History => shell.History;
     internal int Solved => course?.Solved ?? goals.Count(goal => goal.Check());
-    internal object Coach => course?.Coach(showHint);
+    internal int Phase => course?.Phase ?? CurrentGoal?.Phase ?? phases.Count;
+    internal int Phases => course?.Phases ?? phases.Count;
+    internal string PhaseLabel => course?.PhaseLabel ?? phases[Phase - 1];
+    internal string Focus => Away ? "~/station" : course?.Focus ?? CurrentGoal?.Focus ?? "";
+    internal object Coach => course?.Coach(showHint, Recall);
+    internal bool Recall { get; set; }
+    internal bool RevealedRetryExample => course?.RevealedRetryExample == true;
     internal string Task => course?.Task ?? CurrentGoal?.Task ?? conclusion;
-    internal string Hint => course != null ? course.Hint(showHint) : CurrentGoal is not { } goal ? ""
-        : !showHint ? "F1 — подсказка · Tab — дополнение · ↑/↓ — история"
-        : GuideHint(goal);
+    internal string Hint => course != null ? course.Hint(showHint) : CurrentGoal == null ? ""
+        : !showHint ? (Recall ? "" : "F1 — подсказка · F7 — показ · Tab — дополнение")
+        : GuideHint();
     internal string Feedback { get; private set; } = "";
     internal bool Failed { get; private set; }
+    internal bool Following => shell.FollowingLog;
+    internal bool AppendWatchEvent() => shell.AppendLogFeedLine();
+
+    internal bool WatchMarkerArrived => shell.LogIncidentArrived;
     internal string Input => scene.TerminalInput;
     internal int Caret => scene.Active.Cursor;
     internal int Anchor => scene.Active.Anchor;
@@ -94,12 +107,17 @@ internal sealed partial class FieldTerminal
 
     internal void Key(EditorKey key)
     {
-        if (course?.Finished ?? (Solved == mission.Total)) return;
+        if (course?.Finished ?? (Solved == goals.Count)) return;
         Failed = false;
         var window = scene.Active;
         bool hadCompletion = window.Completion != null;
         if (key.Key != "Tab") window.Completion = null;
         if (key.Bare && key.Key == "F1") { showHint = !showHint; return; }
+        if (Following)
+        {
+            if (key.Control && key.Key == "C") StopWatching();
+            return;
+        }
         if (key.Control && key.Key == "R") { scene.Apply("terminal-search"); return; }
         if (key.Control && key.Key == "L") { shell.FieldClear(); scene.Version++; return; }
         if (SearchingHistory)
@@ -191,19 +209,37 @@ internal sealed partial class FieldTerminal
         if (course != null)
         {
             int previous = Solved;
-            Failed = !scene.SubmitFieldTerminal(course).Success;
+            Failed = !scene.SubmitFieldTerminal(course.Submit).Success;
             shell.TrimFieldTranscript();
             Feedback = course.Feedback;
             if (previous != Solved) showHint = false;
             return;
         }
-        bool[] before = goals.Select(goal => goal.Check()).ToArray();
+        bool[] before = GoalStatus();
         string entered = Input;
-        var result = scene.SubmitFieldTerminal();
-        if (result.Success) TrackInstruction(entered);
+        var result = scene.SubmitFieldTerminal(command => shell.TryMissionCommand(command, preserved));
+        if (result.Success) TrackInstruction(entered, result);
         shell.TrimFieldTranscript();
         Failed = !result.Success;
         Feedback = Failed ? result.Output.LastOrDefault() ?? "Команда не выполнена." : "";
+        UpdateGoals(before);
+    }
+
+    private bool[] GoalStatus() => goals.Select(goal => goal.Check()).ToArray();
+
+    private void StopWatching()
+    {
+        bool[] before = GoalStatus();
+        shell.InterruptLog();
+        scene.Active.Status = "Просмотр остановлен";
+        scene.Version++;
+        Feedback = shell.LogIncidentArrived ? "Приглашение вернулось." :
+            "Новой строки ещё нет. Запустите просмотр снова и дождитесь отметки READY.";
+        UpdateGoals(before);
+    }
+
+    private void UpdateGoals(bool[] before)
+    {
         for (int i = 0; i < goals.Count; i++)
         {
             var goal = goals[i];
@@ -217,16 +253,16 @@ internal sealed partial class FieldTerminal
             }
             else shell.FieldNote("↶ Условие снова открыто. " + goal.Task);
         }
-        if (Solved != mission.Total) return;
+        if (Solved != goals.Count) return;
         Feedback = conclusion;
-        shell.FieldNote("", "Итог смены. " + conclusion);
+        shell.FieldNote("", "Итог. " + conclusion);
     }
 
     private void Brief()
     {
         shell.FieldNote(brief.Split('\n'));
         shell.FieldNote("", "Вся работа идёт в учебных файлах. briefing — повторить задачу.");
-        shell.FieldNote("Введите " + Example + " и нажмите Enter. Подсказка к шагу — F1.");
+        shell.FieldNote("Ориентируйтесь на текущую задачу. F1 — подсказка, F7 — показ одного действия.");
         shell.SetFieldBrief(brief.Split('\n'));
     }
 }

@@ -522,6 +522,7 @@ class LabWindowTest(Studio):
                 break
             assert time.monotonic() < deadline, "Mutter virtual keyboard did not become ready"
         self.home_cards["code"].emit("clicked")
+        self.live_duration_controls["one"].set_active(True)
         self.selection_training_cards["selection-tabs"].emit("clicked")
         keyboard = self.window.get_display().get_default_seat().get_keyboard()
         view = self.selection
@@ -549,8 +550,6 @@ class LabWindowTest(Studio):
             assert not view.state["hint"] and view.state["active"] == 1 - before["active"]
             assert view.state["solved"] == view.state["errors"] == 0
         for solved in range(20):
-            if view.state["stageComplete"]:
-                yield from chord("Enter")
             if view.state["active"]:
                 yield from chord("RCtrl+Tab")
             for gesture in source_gestures(view.state):

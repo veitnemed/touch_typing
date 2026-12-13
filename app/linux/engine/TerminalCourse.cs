@@ -9,9 +9,9 @@ internal sealed partial class TerminalCourse
 {
     internal const int Variants = 6;
     private const int Count = 10;
-    private sealed record Step(string Task, string Sample, string Why, string Help, string Result, bool Recall = false);
+    private sealed record Step(string Task, string Sample, string Why, string Help, string Result, string Focus, bool Recall = false);
     private sealed record Lesson(string Title, string Description, string Keys, string Summary,
-        Dictionary<string, string> Files, Step[] Steps);
+        Dictionary<string, string> Files, Step[] Steps, string ModelPhase, string PracticePhase, int PracticeAt);
 
     private readonly Lesson lesson;
     private readonly VirtualTerminal shell;
@@ -19,11 +19,16 @@ internal sealed partial class TerminalCourse
     private bool retry;
 
     internal int Solved { get; private set; }
+    internal bool RevealedRetryExample => retry;
     internal bool Finished => Solved == lesson.Steps.Length;
+    internal int Phase => Solved < lesson.PracticeAt ? 1 : 2;
+    internal int Phases => 2;
+    internal string PhaseLabel => Phase == 1 ? lesson.ModelPhase : lesson.PracticePhase;
+    internal string Focus => Current?.Focus ?? "";
     private Step Current => Finished ? null : lesson.Steps[Solved];
     internal string Sample => Current?.Sample ?? "";
     internal string Explanation => Current?.Why ?? "";
-    internal string Task => Current?.Task ?? (index + 1 == Count ? "Эфир перехвачен" : "Урок завершён");
+    internal string Task => Current?.Task ?? (index + 1 == Count ? "Комплект для выдачи готов" : "Урок завершён");
     internal string Feedback { get; private set; } = "";
 
     private static string Id(int index) => $"field-basics-{index + 1:00}";
@@ -49,14 +54,15 @@ internal sealed partial class TerminalCourse
 
     internal string Hint(bool show) => show && !Finished ? Current.Help : "";
 
-    internal object Coach(bool show)
+    internal object Coach(bool show, bool forceRecall)
     {
-        bool example = !Finished && (!Current.Recall || show || retry);
+        bool recall = !Finished && (Current.Recall || forceRecall);
+        bool example = !Finished && (!recall || show || retry);
         return new
         {
             number = index + 1, shell = shell.IsPowerShell ? "PowerShell" : "Bash",
             explanation = Current?.Why ?? "", command = example ? Current.Sample : "",
-            help = Hint(show), recall = Current?.Recall ?? false, guided = example,
+            help = Hint(show), recall, guided = example,
             nextId = index + 1 == Count ? "" : Id(index + 1),
             summary = Finished ? lesson.Summary : "", keys = Finished ? lesson.Keys : ""
         };

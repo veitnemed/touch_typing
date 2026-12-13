@@ -33,8 +33,8 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     private int taskErrors, errors, streak, bestStreak;
     private SelectionRecord best = Valid(previous) ? previous : null;
     internal override bool Paused => paused;
-    // Count Enter between projects too: a completed project has its own screen.
-    internal override int PreviewIndex => Solved + index;
+    internal override int PreviewIndex => Solved;
+    internal override LiveSample Sample => new(Solved, errors, startedProject, runningSince.HasValue, Project.Title);
     internal override bool Finished => Solved == EditorProject.Total;
 
     private long Time(long now) => elapsed + (runningSince.HasValue ? Math.Max(0, now - runningSince.Value) : 0);
@@ -88,17 +88,6 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         // a result twice, or let a held key leak across a focus boundary.
         if (!fresh && (!Project.AllowRepeat || stroke.Alt ||
             !stroke.Motion && !(key == "Backspace" && Project is FileSearchProject))) return;
-        if (Project.Complete)
-        {
-            if (stroke.Bare && stroke.Enter)
-            {
-                // An arrow held on the results screen must not start the next exercise.
-                held.Clear();
-                index++;
-                startedProject = false;
-            }
-            return;
-        }
         keypadNotice = Project is SelectionEditor && stroke.Control && key is "NumPad9" or "NumPad3";
         if (keypadNotice) return;
         if (key == "F1" && stroke.Bare)
@@ -119,6 +108,14 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
                 Project.FileName, Project.Code, Project.Chart, Project.Artifact));
             projectStart = elapsed;
             projectErrors = 0;
+            if (!Finished)
+            {
+                // Commit the old artifact first. A key held through the last
+                // paste or run must never act on the next document.
+                held.Clear();
+                startedProject = false;
+                index++;
+            }
         }
     }
 
@@ -199,23 +196,36 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     {
         if (Finished) return "";
         if (keypadNotice) return "Выключите Num Lock и повторите нажатие";
-        if (Project.Complete) return "Enter — следующий проект";
         return ShowHint ? Project.Guidance() : "";
+    }
+
+    // The result is a receipt, not a blocking intermission. Keep it separate
+    // from the active document so a paint or F7 can never restore stale input.
+    private object Receipt()
+    {
+        if (index == 0 || Project.Solved != 0 || startedProject) return null;
+        var last = projects[^1];
+        var prior = deck[index - 1];
+        return new
+        {
+            last.Title, last.Output, last.Seconds, last.Errors, last.Artifact, last.FileName,
+            last.Code, last.Chart, prior.Active, files = prior.Files.Select(file => file.View)
+        };
     }
 
     internal override object State(long now) => new
     {
-        session, title = lesson.Title, lessonId = lesson.Id, lessonTitle = lesson.Title,
+        session, practice = Practice?.View(this, now), title = lesson.Title, lessonId = lesson.Id, lessonTitle = lesson.Title, cue = Cue(),
         progressLabel = Project is SelectionEditor ? "вставок" : "шагов",
         Project.Active, files = Project.Files.Select(file => file.View), task = Project.Complete ? "Проект готов" : Project.Task,
         scriptTitle = Project.Title, scriptNumber = index + 1, scriptCount = deck.Length,
         part = Math.Min(Project.Solved + 1, EditorProject.Parts), parts = EditorProject.Parts,
         Project.Clipboard, Project.ClipboardReady, Project.Feedback, stageComplete = Project.Complete,
         output = Project.Complete ? Project.Output : "", streak, bestStreak, nextLesson,
-        completedProjects = projects.Count, completedProject = Project.Complete && !Finished ? projects[^1] : null,
+        completedProjects = projects.Count, completedProject = Receipt(),
         Project.Objective, Project.Milestone, Project.Chart, Project.Artifact, Project.Picker, Project.Switcher,
         hint = Hint(), taskErrors, errors, solved = Solved, total = EditorProject.Total,
-        seconds = Time(now) / 1000d, paused, Finished, waitingForInput = !startedProject, Project.Wrong,
+        seconds = Time(now) / 1000d, paused = paused && Practice?.Done != true, finished = Finished || Practice?.Done == true, waitingForInput = !startedProject, Project.Wrong,
         report = Finished ? Report() : null
     };
 }

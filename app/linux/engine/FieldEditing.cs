@@ -5,6 +5,22 @@ namespace TouchTypingStudio;
 
 internal sealed partial class FieldBoard
 {
+    private bool HistoryBack(EditorKey key) => key.Alt && !key.Shift &&
+        (windows ? !key.Ctrl && key.Key == "Left" : key.Ctrl && key.Key == "-");
+
+    // Go to Definition acts on the symbol at the caret. Merely visiting the
+    // requested line (or putting the caret on the assignment) is insufficient.
+    private bool OnCallee()
+    {
+        if (!AtTarget()) return false;
+        int column = Page.Current[0].IndexOf(Goal.Value + "(", StringComparison.Ordinal);
+        if (column < 0) return false;
+        int start = Page.Offset(Page.Cursor) + column;
+        int end = start + Goal.Value.Length;
+        var doc = Page.Document;
+        return doc.Caret >= start && doc.Caret <= end && doc.Anchor >= start && doc.Anchor <= end;
+    }
+
     private bool CodeKey(EditorKey k)
     {
         if (!Page.Editor && Goal.Action != FieldOp.Back) return false;
@@ -12,30 +28,35 @@ internal sealed partial class FieldBoard
         if (k.Bare && k.Key == "F12")
         {
             if (g.Action != FieldOp.Definition) Notice("На этой строке переход к определению не нужен");
-            else if (!AtTarget()) Reject("Поставьте курсор на строку вызова: " + g.Key);
+            else if (!OnCallee()) Reject("Поставьте курсор на имя «" + g.Value + "» в " + g.Page.Title);
             else
             {
                 var target = plan.Pages.First(p => p.Editor && p.Rows.Any(r => r[0].StartsWith("def " + g.Value + "(")));
-                origin = (Page, Page.Cursor);
+                origin = (Page, Page.Cursor, Page.Document.Caret, Page.Document.Anchor, Page.Anchor);
                 OpenDocument(target);
                 Page.Seek(Page.Rows.FindIndex(r => r[0].StartsWith("def " + g.Value + "(")));
+                Page.Document.Place(Page.Offset(Page.Cursor) + "def ".Length);
                 Accept();
             }
             return true;
         }
-        if (k.Alt && (k.Key == "Left" || k.Ctrl && k.Key == "-"))
+        if (HistoryBack(k))
         {
             if (g.Action == FieldOp.Back && origin.HasValue)
             {
                 var where = origin.Value;
                 OpenDocument(where.Page);
                 Page.Seek(where.Position);
+                Page.Anchor = where.RowAnchor;
+                Page.Document.Place(where.Anchor);
+                Page.Document.Place(where.Caret, true);
                 origin = null;
                 Accept();
             }
             else Notice("Нет предыдущего перехода");
             return true;
         }
+        if (k.Control && k.Key == "Z") { UndoEdit(); return true; }
         if (k.Control && k.Key == "S")
         {
             if (g.Action == FieldOp.Save && Page == g.Page && Page.Dirty)
@@ -44,6 +65,21 @@ internal sealed partial class FieldBoard
                 Accept();
             }
             else Notice(Page.Dirty ? "Завершите правку перед сохранением" : "Нет изменений для сохранения");
+            return true;
+        }
+        if (k.Alt && !k.Ctrl && !k.Shift && k.Key is "Up" or "Down")
+        {
+            MoveLine(k.Key == "Up");
+            return true;
+        }
+        if (k.Bare && k.Key == "F8")
+        {
+            VisitIssue();
+            return true;
+        }
+        if (g.Action == FieldOp.InsertMark && k.Printable.HasValue)
+        {
+            FillGap(k.Printable.Value);
             return true;
         }
         bool delete = k.Ctrl && k.Shift && !k.Alt && k.Key == "K";
@@ -59,6 +95,7 @@ internal sealed partial class FieldBoard
             Reject(g.Problem != "" ? g.Problem : "Проверьте файл, строку и размер выделения");
             return true;
         }
+        BeginEdit();
         int start = Page.First;
         if (delete) Page.Rows.RemoveRange(start, g.Count);
         else
@@ -72,9 +109,7 @@ internal sealed partial class FieldBoard
             }
         }
         Page.Seek(start);
-        Page.Dirty = true;
-        revision++;
-        Accept();
+        CommitEdit();
         return true;
     }
 
@@ -90,6 +125,7 @@ internal sealed partial class FieldBoard
     {
         windowFallback = "";
         if (Finished) return "Enter — ещё раз  ·  Esc — в каталог";
+        if (Practice?.Recall == true && !manualHint && mistakes < 2) return "";
         if (fileMenu == "properties") return "Esc — закрыть свойства";
         if (ContextOpen) return "↑ и ↓ — выбрать  ·  Enter — выполнить  ·  Esc — закрыть меню";
         if (fileMenu != "") return windows ? "← → — вкладки  ·  ↑ ↓ — команды  ·  Esc — закрыть" :
@@ -101,8 +137,14 @@ internal sealed partial class FieldBoard
         if (field == "find" && Page.Files) return "↓ — к результатам  ·  Esc — закрыть поиск";
         if (field == "results") return "↑ и ↓ — выбрать  ·  Tab — к поиску  ·  Esc — закрыть поиск";
         if (field == "find") return "F3 — следующее совпадение  ·  Esc — закрыть поиск";
-        if (field == "address" && Page.Detail && Goal.Action == FieldOp.Link)
+        if (field == "address" && Goal.Action == FieldOp.VerifyLink)
+            return VerifyAddressHint();
+        if (field == "address" && Page.Detail && Goal.Action is FieldOp.Link or FieldOp.ReviseLink)
             return "Ctrl+C — скопировать ссылку";
+        if (field == "tabs" && Goal.Action == FieldOp.FindTab ||
+            field == "history" && Goal.Action == FieldOp.InHistory)
+            return "Введите " + Goal.Value + " и нажмите Enter";
+        if (field == "quick") return "Введите имя файла " + Goal.Page.Title;
         if (field != "") return "Enter — подтвердить  ·  Esc — отменить";
         var g = Goal;
         string SwitchTo(FieldPage tab)
@@ -134,6 +176,8 @@ internal sealed partial class FieldBoard
         }
         if (dismissed.Contains(g.Page) && !At(g.Page) || dismissed.Contains(Desk) && !At(Desk))
             return "Ctrl+Shift+T — вернуть «" + dismissed.Peek().Title + "»";
+        if (g.Action == FieldOp.FindTab) return "Ctrl+Shift+A — поиск по вкладкам";
+        if (g.Action == FieldOp.InHistory) return "Ctrl+H — найти страницу в истории";
         if (g.Action == FieldOp.Restore)
         {
             // Recover from a manually closed browser in a mixed mission.
@@ -147,16 +191,25 @@ internal sealed partial class FieldBoard
             if (g.Page.Files && ForAddress(Page)) return "Ctrl+L — введите путь и нажмите Enter";
             return g.Page.Files && windows ? "Ctrl+N — новое окно" : "Ctrl+T — новая вкладка";
         }
-        if (app == "code" && Page == Desk && selectedCell < CurrentCell)
+        if (UsesNotebook && Page == Desk && selectedCell < CurrentCell)
             return "↓ — перейти к следующей ячейке";
         if (pending != null && At(Desk) && (pending == clip || !Correct(clip)))
             return app == "code" ? "Ctrl+Enter — выполнить ячейку" : "Enter — проверить вставку";
         if (practiced.Contains(g.Action) && !manualHint && mistakes < 2) return "";
+        if (g.Action == FieldOp.VerifyLink)
+            return CopiedFromDraft ? (IsSite ? "Ctrl+T — открыть новую вкладку" : SwitchTo(Desk)) :
+                At(Desk) ? UrlSelected ? "Ctrl+C — скопировать ссылку из письма" : SelectUrlHint : SwitchTo(Desk);
+        if (g.Action == FieldOp.ReviseLink && At(Desk) && Correct(clip) && !UrlSelected) return SelectUrlHint;
+        if (Correct(clip) && At(Desk) && Desk.Editor && !AtAppendPoint)
+            return "Ctrl+End — перейти в конец документа";
         if (Correct(clip))
             return At(Desk) ? "Ctrl+V — вставить" : SwitchTo(Desk);
         if (g.Action == FieldOp.Back) return windows ? "Alt+← — вернуться к вызову" : "Ctrl+Alt+− — вернуться к вызову";
+        if (g.Page.Hidden && g.Page.Editor) return "Ctrl+P — открыть " + g.Page.Title;
         if (!At(g.Page))
             return g.Page.Editor && app == "code" ? "Ctrl+P — открыть по имени  ·  " + SwitchTo(g.Page) : SwitchTo(g.Page);
+        if (g.Action == FieldOp.InsertMark && AtMark) return ", — вставить запятую";
+        if (g.Action is FieldOp.FindIssue or FieldOp.InsertMark) return "F8 — к месту ошибки";
         if (Page.Detail && g.Row != null && g.Index != Page.Cursor) return "Alt+← — вернуться к списку";
         if (g.Row != null && !AtTarget())
         {
@@ -177,6 +230,8 @@ internal sealed partial class FieldBoard
         }
         return g.Action switch
         {
+            FieldOp.LineUp => "Alt+↑ — поднять строку",
+            FieldOp.LineDown => "Alt+↓ — опустить строку",
             FieldOp.Close => "Ctrl+W — закрыть эту вкладку",
             FieldOp.Folder => "Ctrl+Shift+N — создать папку",
             FieldOp.OpenFolder => "Enter — открыть папку",
@@ -184,12 +239,13 @@ internal sealed partial class FieldBoard
             FieldOp.Discard => "Delete — переместить в корзину",
             FieldOp.Undo => "Ctrl+Z — отменить удаление",
             FieldOp.Bookmark when Page.Detail => "Ctrl+D — добавить в закладки",
-            FieldOp.Link when Page.Detail => "Ctrl+L — выделить адрес  ·  Ctrl+C — скопировать",
-            FieldOp.Link or FieldOp.Bookmark => "Enter — открыть страницу этой записи",
+            FieldOp.Link or FieldOp.ReviseLink when Page.Detail => "Ctrl+L — выделить адрес  ·  Ctrl+C — скопировать",
+            FieldOp.Link or FieldOp.ReviseLink or FieldOp.Bookmark => "Enter — открыть страницу этой записи",
             FieldOp.Send => "Ctrl+Enter — отправить",
-            FieldOp.Run => app == "code" ? "Ctrl+Enter — выполнить итоговую ячейку" : "Enter — подтвердить",
+            FieldOp.Run => app == "code" ? "Ctrl+Enter — выполнить ячейку" : "Enter — подтвердить",
             FieldOp.Move => "Ctrl+X — вырезать",
             FieldOp.Save => "Ctrl+S — сохранить изменения",
+            FieldOp.Definition when !OnCallee() => "End · Ctrl+← ×2 — на имя " + g.Value,
             FieldOp.Definition => "F12 — перейти к определению",
             FieldOp.DeleteLine => "Ctrl+Shift+K — удалить строку",
             FieldOp.Comment or FieldOp.Uncomment => "Ctrl+/ — переключить комментарий",
@@ -199,7 +255,7 @@ internal sealed partial class FieldBoard
 
     private (string[], System.Collections.Generic.List<string[]>, int, int) Content(FieldPage page)
     {
-        if (page.Source == Desk && !page.Files)
+        if (page.Source == Desk && !page.Files && !page.Editor)
         {
             var rows = log.ToList();
             if (!Finished)
@@ -231,6 +287,6 @@ internal sealed partial class FieldBoard
             clip?.Text ?? "", choices?.Select(i => ViewTitle(recent[i])).ToArray(),
             choices == null ? -1 : Array.IndexOf(choices, preview),
             InputAnchor: input.Anchor, Detail: Page.Detail, Bookmarked: Page.Detail && bookmarks.Contains(Page.Address),
-            Notebook: app == "code" && Page == Desk ? NotebookView() : null);
+            Notebook: UsesNotebook && Page == Desk ? NotebookView() : null);
     }
 }

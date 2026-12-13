@@ -53,7 +53,8 @@ internal sealed partial class FieldBoard
         }
         if (Goal.Action == FieldOp.Run)
         {
-            cells[i] = new(Goal.Value, ++executions, plan.Result, "success");
+            cells[i] = new(Goal.Value, ++executions, Goal.Output, "success");
+            if (plan.Goals.Skip(completed + 1).Any(InNotebook)) selectedCell++;
             return true;
         }
         if (pending == null) return true;

@@ -16,18 +16,18 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
 
     private static readonly EditorLesson[] All =
     [
-        new(Assembly, "Эксплойт «Эхо»", "КОНТУР стёр голос Ники. Соберите пять частей «Эха» и выпустите запрещённую запись.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V",
-            Headline: "Город услышал Нику", Outcome: "«Эхо» сработало. На всех экранах Ника успела спеть первую строчку. Остальное допели на улицах."),
-        new(Cells, "Частота мёртвого города", "КОНТУР объявил полную тишину. Запустите ячейки и поймайте ответ подпольных станций.", "Alt+1…4 · Ctrl+Enter",
-            Headline: "Есть ответ", Outcome: "На пяти частотах проступил один ритм. Кто-то на другом конце города стучит его в такт с вами."),
-        new(Definitions, "Этаж, которого нет", "КОНТУР вычеркнул студию с карты. Перейдите к определениям функций и соберите маршрут.", "F12 · Ctrl+Alt+−",
-            Headline: "Дверь открылась", Outcome: "Кодовая фраза «{0}» подошла. За дверью — студия, которую КОНТУР стёр с карты. Вы в эфире."),
-        new(Comments, "Министерство тишины", "Ведущий читает текст КОНТУРа. Отключите цензуру в сценарии и верните вырезанные реплики.", "Ctrl+L · Ctrl+/",
-            Headline: "Эфир без купюр", Outcome: "Суфлёр показал запрещённые строки. Ведущий прочитал их все и впервые посмотрел прямо в камеру."),
-        new(Diagnostics, "Чёрный ящик", "КОНТУР пометил записи как брак. Исправьте ошибки в описи, пока плёнки не отправили в печь.", "F8 · запятая",
-            Headline: "Архив уцелел", Outcome: "На пяти катушках читаются названия. Под последней этикеткой чья-то надпись от руки — «Сделайте копии»."),
-        new(Search, "Самиздат 00:01", "Запрещённый выпуск разрезали на части. Найдите пары файлов до запуска ночной печати.", "Ctrl+P · Enter",
-            Headline: "Тираж ушёл в город", Outcome: "В 00:01 автоматы КОНТУРа выдали первый номер подпольной газеты. На обложке — ваша метка.")
+        new(Assembly, "Перенос фрагментов", "Переносите строки и блоки между вкладками. Соберите рабочий файл из проверенного исходника.", "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V",
+            Headline: "Фрагменты перенесены", Outcome: "Исходные файлы сохранены. Готовые программы можно открыть в результатах."),
+        new(Cells, "Запуск ячеек", "Запускайте нужные ячейки в блокнотах. Сведите две серии замеров на одном графике.", "Alt+1…4 · Ctrl+Enter",
+            Headline: "Графики готовы", Outcome: "Для каждого проекта на графике собраны обе серии измерений."),
+        new(Definitions, "Переход к определению", "Открывайте реализацию из строки вызова и возвращайтесь к ней. Сверьте, какие значения попадут в рабочий результат.", "F12 · Ctrl+Alt+−",
+            Headline: "Значения сверены", Outcome: "Оба значения в каждом проекте проверены по исходному модулю."),
+        new(Comments, "Комментарии в коде", "Включайте и отключайте строки, сохраняя текст. Переключите временное поведение на рабочее.", "Ctrl+L · Ctrl+/",
+            Headline: "Рабочие блоки включены", Outcome: "Временные строки остались в файлах как комментарии. При запуске отработают рабочие блоки."),
+        new(Diagnostics, "Переход к ошибке", "Переходите по сообщениям редактора прямо к месту правки. Восстановите разделители в рабочих данных.", "F8 · запятая",
+            Headline: "Ошибки исправлены", Outcome: "Проверенные файлы содержат обе записи и снова запускаются."),
+        new(Search, "Поиск файла по имени", "Открывайте нужный файл среди похожих имён. Найдите оба рабочих источника проекта.", "Ctrl+P · Enter",
+            Headline: "Нужные файлы открыты", Outcome: "В результатах можно сверить имена файлов и найденные в них строки.")
     ];
 
     internal static EditorLesson Find(string id) => string.IsNullOrEmpty(id) ? All[0] :
@@ -36,6 +36,7 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
     internal static object Catalog(StudioProfile profile, string environment) =>
         All.Select(lesson => new {
             lesson.Id, lesson.Title, lesson.Description, icon = LiveBadges.For(lesson.Id), available = true, total = EditorProject.Total,
+            skill = LiveCue.EditorSkill(lesson.Id),
             shortcuts = lesson.Id == Definitions && environment == "windows" ? "F12 · Alt+←" : lesson.Shortcuts,
             best = SelectionTraining.Record(lesson.Best(profile))
         });
@@ -64,7 +65,10 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
         else
         {
             profile.EditorLessonBests ??= [];
-            profile.EditorLessonBests.RemoveAll(r => r == null || r.Lesson == Id);
+            // A longer edition of a mission has a separate benchmark. An
+            // older build can still find the score for its original length.
+            profile.EditorLessonBests.RemoveAll(r => r == null || r.Lesson == Id &&
+                (r.Best == null || r.Best.Correct == Steps));
             profile.EditorLessonBests.Add(new() { Lesson = Id, Best = attempt });
         }
         return true;
@@ -153,7 +157,7 @@ internal sealed class EditorDeck(Random random)
                 EditorLesson.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
                 EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows),
                 EditorLesson.Comments => new CommentProject(CommentProject.Bank[index], i),
-                EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index], random),
+                EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index]),
                 EditorLesson.Search => new FileSearchProject(FileSearchProject.Bank[index], random),
                 _ => throw new InvalidOperationException("Урок недоступен.")
             };

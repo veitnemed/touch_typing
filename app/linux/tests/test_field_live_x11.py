@@ -112,29 +112,47 @@ class FieldWindow(EditorWindow):
         windows = view.state["windows"]
         number = int(name[-2:])
         if number == 1:
-            # This route works for random production data too.
-            order = re.search(r"Накладная (Z-\d+)", "\n".join(view.state["history"]))[1]
-            read = "Get-Content " if windows else "cat "
-            yield from self.text_line(view, read + "orders/" + order + ".txt")
-            history = view.state["history"]
-            city = next(row.split()[1] for row in history if row.startswith("CITY "))
-            crates = int(next(row.split()[1] for row in history if row.startswith("CRATES ")))
-            yield from self.text_line(view, read + "timetable.tsv")
-            routes = (row.split() for row in view.state["history"] if re.match(r"N\d+\s", row))
-            train = next(code for code, dest, seats in routes if dest == city and int(seats) >= crates)
+            # Read the actual intake list so the route also works with a
+            # random production deal. A test box has the same item count.
+            read = "Get-Content" if windows else "cat"
+            yield from self.text_line(view, f"{read} intake.tsv")
+            rows = [match.groups() for row in view.state["history"]
+                    if (match := re.fullmatch(r"([A-Z]-\d+)\s+(\d+)\s+(\w+)\s+(\w+)", row))]
+            chosen, = [name for name, count, owner, status in rows
+                       if (count, owner, status) == ("25", "DESK", "RECEIVED")]
+            assert any(row[1:] == ("25", "STORE", "TEST") for row in rows)
+            assert view.state["solved"] == 0
             yield from self.proof(name+"-source", scale)
             yield from self.chord("LShift+PageUp")
             assert view.state["historyOffset"] > 0
             yield from self.chord("LShift+PageDown")
             assert view.state["historyOffset"] == 0
-            copy = "Copy-Item" if windows else "cp"
-            write = "Set-Content desk/slot.txt " + train if windows else f"echo {train} > desk/slot.txt"
-            lines = [f"{copy} orders/{order}.txt outbox/{train}.txt", write]
+            if windows:
+                lines = [
+                    "New-Item -ItemType Directory -Path review",
+                    "Get-Content intake.tsv | Select-String -SimpleMatch 'RECEIVED' | Set-Content review/intake.txt",
+                    f"Copy-Item inventory/{chosen}.txt review/first.txt",
+                    "Copy-Item desk/format.txt review/format.txt",
+                    "Get-Content review/intake.txt | Set-Content review/bounds.txt",
+                    "Get-Content review/format.txt | Add-Content review/bounds.txt",
+                ]
+            else:
+                lines = [
+                    "mkdir review",
+                    "grep -F RECEIVED intake.tsv > review/intake.txt",
+                    f"cp inventory/{chosen}.txt review/first.txt",
+                    "cp desk/format.txt review/format.txt",
+                    "cat review/intake.txt review/format.txt > review/bounds.txt",
+                ]
         else:
             assert not self.production
             lines = self.planned_commands(number, windows)
         for index, line in enumerate(lines):
             yield from self.text_line(view, line)
+            if view.state["following"]:
+                yield from self.until(lambda: any(line.startswith("23:04 READY") for line in view.state["history"]))
+                yield from self.chord("LCtrl+C")
+                assert not view.state["following"] and view.state["solved"] == 3
             if number > 1 and index == 0:
                 yield from self.proof(name+"-source", scale)
         assert view.state["finished"] and view.state["saved"], (name, view.state["history"])
@@ -198,6 +216,7 @@ class FieldWindow(EditorWindow):
                     continue
                 yield from self.tab_to_card(self.home_cards[module])
                 yield from self.until(lambda: self.mode == "selection-catalog")
+                yield from self.choose_one_assignment()
                 assert self.selection_module == module
                 if module == "terminal" and "field-terminal-01" not in self.selection_training_cards:
                     yield from self.activate(self.terminal_course_choices["practice"])

@@ -11,6 +11,8 @@ internal sealed partial class LabScene
 {
     internal object FieldMenu(LabWindow w) => ChromeMenuSnapshot(w);
     internal object FieldTabSearch(LabWindow w) => ChromeTabsSnapshot(w);
+
+    internal static int[] FilteredTabs(LabWindow w) => TabSearchRows(w).Select(row => row.Index).ToArray();
     internal string MenuAction(LabWindow w, int index) =>
         ChromeMenuEntries(w).ElementAtOrDefault(index) is { Enabled:true } row ? row.Action : "";
 }
@@ -82,10 +84,54 @@ internal sealed partial class FieldBoard
         if (action == "open") { BeginInput("tabs"); Host(Page).TabSearchIndex = 0; return true; }
         if (field != "tabs" || action != "select") return false;
         var w = Host(Page);
-        if (!desktop.BrowserTabPointer("select", index.ToString())) return false;
-        var target = Hosted(w)[w.ActiveTab];
+        int[] matching = MatchingTabs(w);
+        if ((uint)index >= (uint)matching.Length)
+        {
+            Notice("Подходящих вкладок нет. Измените запрос.");
+            return false;
+        }
+        var target = Hosted(w)[matching[index]];
+        bool narrowed = input.Text.Trim().Length != 0 && matching.Length < w.Tabs.Count;
         EndInput();
         Activate(target);
+        if (Goal.Action == FieldOp.FindTab)
+        {
+            if (!narrowed) Notice("Отфильтруйте вкладки по названию или адресу");
+            else if (!At(Goal.Page)) Reject("Откройте через поиск вкладку «" + Goal.Page.Title + "»");
+            else Accept();
+        }
+        return true;
+    }
+
+    // Input playback and a live keyboard must see identical search results
+    // even if the client did not request a snapshot between consecutive keys.
+    private int[] MatchingTabs(LabWindow w)
+    {
+        w.Tabs.Clear();
+        w.Tabs.AddRange(Hosted(w).Select(Document));
+        w.Input = input.Text;
+        return LabScene.FilteredTabs(w);
+    }
+
+    private void SeedHistory()
+    {
+        foreach (var goal in plan.Goals.Where(g => g.Action == FieldOp.InHistory))
+        {
+            foreach (var row in goal.Page.Rows)
+                history.Insert(0, new(row[1] + " · " + row[2],
+                    goal.Page.RowAddress(row), "history", new Uri(goal.Page.Path).Host));
+        }
+    }
+
+    private bool OpenVisit(string path)
+    {
+        bool fromHistory = Page.Source.Path == "chrome://history";
+        if (!FollowAddress(path)) return false;
+        if (fromHistory && Goal.Action == FieldOp.InHistory)
+        {
+            if (At(Goal.Page) && Page.Detail && Page.Current == Goal.Row) Accept();
+            else Reject("Проверьте номер и адрес в истории");
+        }
         return true;
     }
 
@@ -105,7 +151,7 @@ internal sealed partial class FieldBoard
         int i = Array.FindIndex(entries, e => e.Path == path);
         if (action != "entry" || i < 0) return false;
         Page.Cursor = i;
-        return FollowAddress(entries[i].Path);
+        return OpenVisit(entries[i].Path);
     }
 
     private bool BrowserPointer(string action, int slot = -1)
@@ -130,7 +176,7 @@ internal sealed partial class FieldBoard
             case "bookmark-manager": OpenTemporary("chrome://bookmarks", "Закладки"); break;
             case "page-entry":
                 var entries = InternalEntries(Page);
-                return (uint)slot < (uint)entries.Length && FollowAddress(entries[slot].Path);
+                return (uint)slot < (uint)entries.Length && OpenVisit(entries[slot].Path);
             case "saved-bookmark":
                 return (uint)slot < (uint)w.SavedBookmarks.Count && FollowAddress(w.SavedBookmarks.ElementAt(slot));
             case "new-tab": case "home": OpenTemporary("about:blank", "Новая вкладка"); break;
@@ -167,7 +213,11 @@ internal sealed partial class FieldBoard
         {
             if (k.Key == "Esc") EndInput();
             else if (k.Enter) BrowserTabs("select", w.TabSearchIndex);
-            else if (k.Key is "Up" or "Down") desktop.Apply(k.Key == "Up" ? "browser-tabs-prev" : "browser-tabs-next");
+            else if (k.Key is "Up" or "Down")
+            {
+                int count = MatchingTabs(w).Length;
+                if (count > 0) w.TabSearchIndex = (w.TabSearchIndex + (k.Key == "Up" ? count - 1 : 1)) % count;
+            }
             else { input.Edit(k); w.TabSearchIndex = 0; }
             return true;
         }
@@ -197,7 +247,8 @@ internal sealed partial class FieldBoard
         }
         else if (k.Enter)
         {
-            if ((uint)Page.Cursor < (uint)entries.Length) FollowAddress(entries[Page.Cursor].Path);
+            if ((uint)Page.Cursor < (uint)entries.Length) OpenVisit(entries[Page.Cursor].Path);
+            else Notice("В истории нет таких страниц");
         }
         else if (k.Key is "Tab" or "Up" or "Down" or "Home" or "End")
         {

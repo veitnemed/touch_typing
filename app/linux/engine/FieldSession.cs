@@ -26,6 +26,9 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
     protected string Title => score.Title;
     protected abstract int Solved { get; }
     protected abstract FieldFrame Frame();
+    protected abstract LiveCue Cue();
+    protected LiveCue BuildCue(int phase, int count, string label, string focus) =>
+        LiveCue.For(entry.Id, phase, count, label, focus, entry.Skill);
     protected abstract bool Input(EditorKey key);
     protected abstract object Scene(FieldFrame frame);
     protected virtual object Coach => null;
@@ -43,8 +46,10 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
     protected bool Alt => held.Contains("LAlt") || held.Contains("RAlt");
     internal override bool Paused => paused;
     internal override int PreviewIndex => Solved;
+    protected abstract string Outcome { get; }
+    internal override LiveSample Sample => new(Solved, Errors, started, started && !paused && !Finished, Finished ? Outcome : "");
     internal override bool Finished => Solved == Total;
-    private long Time(long now) => elapsed + (started && !paused && !Finished ? Math.Max(0, now - since) : 0);
+    protected long Time(long now) => elapsed + (started && !paused && !Finished ? Math.Max(0, now - since) : 0);
 
     internal override void Key(string key, bool pressed, bool repeat, long now, string character = null)
     {
@@ -140,12 +145,13 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         var f = Frame();
         return new
         {
-            session, lessonId = entry.Id, lessonTitle = score.Title, entry.App, windows,
+            session, lessonId = entry.Id, lessonTitle = score.Title, entry.App, windows, cue = Cue(),
             solved = Solved, total = Total, errors = Errors, seconds = Time(now) / 1000d,
-            waitingForInput = !started, paused, finished = !demonstration && Finished, Saved, SaveError, newRecord,
+            waitingForInput = !started, paused = paused && Practice?.Done != true,
+            finished = !demonstration && (Finished || Practice?.Done == true), practice = Practice?.View(this, now), Saved, SaveError, newRecord,
             f.Task, f.Feedback, f.Hint, f.Failed, f.Tabs, f.Active, f.Heading, f.Columns, f.Rows,
             f.Cursor, f.Anchor, f.Field, f.Input, f.Caret, f.InputAnchor, f.Clipboard,
-            coach = Coach, scene = Scene(f), windowFallback = WindowFallback, consumesEscape = !Finished && ConsumesEscape,
+            coach = Coach, following = this is FieldConsole console && console.Following, scene = Scene(f), windowFallback = WindowFallback, consumesEscape = !Finished && ConsumesEscape,
             f.Switcher, f.Preview, f.Prompt, history = f.History ?? [], f.HistoryOffset, f.Notebook, f.Detail, f.Bookmarked
         };
     }
@@ -164,9 +170,55 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
     private readonly FieldTab[] tabs = [new(windows ? "Windows PowerShell" : "Bash",
         windows ? "Windows Terminal" : "Терминал", "terminal")];
     private int historyOffset, zoom, menuIndex = -1;
+    private long? nextWatchEvent;
+    internal bool Following => shell.Following;
+
+    private void AdvanceWatch(long now)
+    {
+        if (!Following)
+        {
+            nextWatchEvent = null;
+            return;
+        }
+        if (Paused) return;
+        long active = Time(now);
+        nextWatchEvent ??= active + 800;
+        while (active >= nextWatchEvent)
+        {
+            if (!shell.AppendWatchEvent()) { nextWatchEvent = long.MaxValue; break; }
+            nextWatchEvent += 800;
+        }
+    }
+
+    internal override object State(long now)
+    {
+        AdvanceWatch(now);
+        return base.State(now);
+    }
+
+    internal override void Key(string key, bool pressed, bool repeat, long now, string character = null)
+    {
+        AdvanceWatch(now);
+        base.Key(key, pressed, repeat, now, character);
+        AdvanceWatch(now);
+    }
+
+    internal override void Pause(long now)
+    {
+        AdvanceWatch(now);
+        base.Pause(now);
+    }
+
+    internal override void Resume(long now)
+    {
+        base.Resume(now);
+        AdvanceWatch(now);
+    }
     private bool MenuOpen => menuIndex >= 0;
 
     protected override int Solved => shell.Solved;
+    protected override string Outcome => shell.Task;
+    protected override LiveCue Cue() => BuildCue(shell.Phase, shell.Phases, shell.PhaseLabel, shell.Focus);
     protected override object Coach => shell.Coach;
     protected override bool ConsumesEscape => MenuOpen || shell.ConsumesEscape;
     protected override void CancelSwitch() => menuIndex = -1;
@@ -231,11 +283,16 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
     {
         if (key.Key != "F1") historyOffset = 0;
         string previous = shell.Input;
+        int previousSolved = Solved;
         shell.Key(key);
-        if (key.Enter && key.Bare && shell.Failed) Errors++;
-        if (basics && string.IsNullOrWhiteSpace(previous) && string.IsNullOrWhiteSpace(shell.Input))
+        if (key.Enter && key.Bare)
+        {
+            if (shell.Failed) Errors++;
+            else if (shell.RevealedRetryExample) Practice?.Assisted();
+        }
+        if (basics && previousSolved == Solved && string.IsNullOrWhiteSpace(previous) && string.IsNullOrWhiteSpace(shell.Input))
             return false;
-        return previous != shell.Input || key.Enter && key.Bare && !shell.Failed && previous.Length > 0;
+        return previousSolved != Solved || previous != shell.Input || key.Enter && key.Bare && !shell.Failed && previous.Length > 0;
     }
 
     private static string ZoomShortcut(EditorKey key) => !key.Ctrl || key.Alt ? "" : key.Key switch
@@ -286,8 +343,12 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         }
     }
 
-    protected override FieldFrame Frame() => new(shell.Task, shell.Feedback, shell.Hint, shell.Failed,
-        tabs, 0, Title, [], [], Field: "terminal", Input: shell.Input, Caret: shell.Caret,
-        Clipboard: shell.Clipboard, Prompt: shell.Prompt, History: shell.History,
-        InputAnchor: shell.Anchor, HistoryOffset: historyOffset);
+    protected override FieldFrame Frame()
+    {
+        shell.Recall = Practice?.Recall == true;
+        return new(shell.Task, shell.Feedback, shell.Hint, shell.Failed,
+            tabs, 0, Title, [], [], Field: "terminal", Input: shell.Input, Caret: shell.Caret,
+            Clipboard: shell.Clipboard, Prompt: shell.Prompt, History: shell.History,
+            InputAnchor: shell.Anchor, HistoryOffset: historyOffset);
+    }
 }

@@ -7,397 +7,288 @@ namespace TouchTypingStudio;
 internal sealed partial class FieldTerminal
 {
     private static string Rows(params string[] rows) => string.Join("\n", rows) + "\n";
-    private static string Pick(Random random, params string[] values) =>
-        values[random.Next(values.Length)];
+    private static string Pick(Random random, params string[] values) => values[random.Next(values.Length)];
     private static string Tag(Random random, string prefix) => $"{prefix}-{random.Next(100, 999)}";
-    private void File(string path, string content) => shell.StoreFile(
-        VirtualTerminal.FieldRoot + "/" + path, content);
+    private static string FullPath(string path) => VirtualTerminal.FieldRoot + "/" + path;
+    private readonly List<string> preserved = [];
+
+    private void File(string path, string content, bool evidence = true)
+    {
+        int slash = path.LastIndexOf('/');
+        if (slash >= 0) shell.CreateFolder(FullPath(path[..slash]));
+        shell.StoreFile(FullPath(path), content);
+        if (evidence) preserved.Add(FullPath(path));
+    }
+
     private void Folder(params string[] paths)
     {
-        foreach (string path in paths) shell.CreateFolder(VirtualTerminal.FieldRoot + "/" + path);
-    }
-    private string Read(string path) => shell.ReadFile(VirtualTerminal.FieldRoot + "/" + path);
-    private bool Has(string path) => shell.Exists(VirtualTerminal.FieldRoot + "/" + path);
-    private bool Matches(string path, string body) => Read(path) == body;
-    private bool IsFolder(string path) => shell.DirectoryExists(VirtualTerminal.FieldRoot + "/" + path);
-    private void GoalAt(string task, string bash, string ps, string result, Func<bool> check) =>
-        goals.Add(new(task, bash, ps, result, check));
-
-    private void Dispatch(Random r)
-    {
-        string order = Tag(r, "Z");
-        string[] towns = ["KAZAN", "PERM", "TVER", "OMSK"];
-        string town = Pick(r, towns);
-        string other = towns.First(value => value != town);
-        int crates = r.Next(12, 38), free = crates + r.Next(2, 8);
-        string[] codes = Enumerable.Range(0, 4).Select(i => "N" + (r.Next(2, 8) * 10 + i)).ToArray();
-        // The first suitable departure may be anywhere, including before
-        // the two distractors. Its identifier must not encode its position.
-        r.Shuffle(codes);
-        string parcel = Rows($"ORDER {order}", $"CITY {town}", $"CRATES {crates}");
-        Folder("orders", "outbox", "desk");
-        File($"orders/{order}.txt", parcel);
-        (string Train, string City, int Seats)[] routes =
-        [
-            (codes[0], other, free + 3), (codes[1], town, crates - 2),
-            (codes[2], town, free), (codes[3], town, free + 4)
-        ];
-        r.Shuffle(routes);
-        string train = routes.First(route => route.City == town && route.Seats >= crates).Train;
-        File("timetable.tsv", Rows(["TRAIN\tCITY\tFREE",
-            .. routes.Select(route => $"{route.Train}\t{route.City}\t{route.Seats}")]));
-        ReadStep(0, $"orders/{order}.txt", "CITY — город, CRATES — число ящиков. Сверьте оба значения.");
-        ReadStep(0, "timetable.tsv", "Первый рейс с нужным городом и достаточным числом мест подходит.");
-        Teach(0, $"cp orders/{order}.txt outbox/{train}.txt", $"copy orders/{order}.txt outbox/{train}.txt",
-            "Скопируйте накладную под номером подходящего рейса.");
-        Teach(1, $"echo {train} > desk/slot.txt", $"Set-Content desk/slot.txt {train}", "Запишите в файл только номер рейса.");
-        brief = $"Накладная {order} прикрывает последние плёнки закрытого кинотеатра. Сверьте orders и timetable.tsv.\n" +
-            "Выберите первый по таблице поезд до нужной станции, на который влезет груз.\n" +
-            "В outbox оставьте одну неизменённую накладную, под именем <поезд>.txt.\n" +
-            "В desk/slot.txt запишите только номер выбранного поезда.";
-        conclusion = $"Поезд {train} ушёл в {town}. У закрытого кинотеатра теперь будет новый адрес.";
-        GoalAt("Оставьте в outbox только накладную для выбранного поезда.",
-            "Посмотрите файлы через cat. Для накладной используйте cp источник назначение.",
-            "Посмотрите файлы через Get-Content. Для накладной используйте Copy-Item.",
-            $"Накладная {order} передана бригаде {train}.",
-            () => Matches($"outbox/{train}.txt", parcel) && Matches($"orders/{order}.txt", parcel) &&
-                shell.Entries(VirtualTerminal.FieldRoot + "/outbox").Length == 1);
-        GoalAt("Подтвердите номер поезда в desk/slot.txt.",
-            "Перенаправьте echo в desk/slot.txt через >.",
-            "Set-Content -Path desk/slot.txt -Value <номер>.",
-            $"Плёнки закреплены за рейсом {train}.", () => Matches("desk/slot.txt", Rows(train)));
-    }
-
-    private void Alarms(Random r)
-    {
-        string sector = Tag(r, "S");
-        string neighbor = Tag(r, "R");
-        string first = $"22:14 ALARM sector={sector} sensor={Tag(r, "A")}";
-        string second = $"22:31 ALARM sector={sector} sensor={Tag(r, "B")}";
-        string third = $"22:49 ALARM sector={sector} sensor={Tag(r, "C")}";
-        string log = Rows("22:01 INFO shift opened", $"22:03 INFO sector={sector} ready",
-            $"22:09 ALARM sector={neighbor} sensor=G11", first,
-            $"22:19 WARN sector={sector} crossing slow", second,
-            $"22:32 ALARM sector={neighbor} sensor=G09", third, "22:51 INFO monitoring active");
-        Folder("reports");
-        File("track.log", log);
-        File("work-order.txt", Rows("REPAIR ORDER " + Tag(r, "W"), "SECTOR " + sector));
-        ReadStep(0, "work-order.txt", "Запомните метку после SECTOR.");
-        ReadStep(0, "track.log", "Ищите строки с ALARM и нужным сектором.");
-        Teach(0, $"grep -F 'ALARM sector={sector}' track.log > reports/alarms.txt",
-            $"type track.log | Select-String -SimpleMatch 'ALARM sector={sector}' | Set-Content reports/alarms.txt",
-            "Оставьте только совпадения и запишите их в сводку.");
-        Teach(1, "tail -n 1 reports/alarms.txt > reports/latest.txt",
-            "Get-Content reports/alarms.txt -Tail 1 | Set-Content reports/latest.txt",
-            "Число 1 оставит последнюю строку сводки.");
-        brief = "Киномеханик оставил три сигнала в журнале тоннеля. Сектор указан в work-order.txt.\n" +
-            "Перенесите исходные строки ALARM нужного сектора из track.log в reports/alarms.txt.\n" +
-            "Сохраните последнюю строку сводки в reports/latest.txt.";
-        conclusion = $"Третий сигнал прошёл. В тоннеле {sector} зажёгся проектор.";
-        GoalAt("Соберите исходные строки тревог в reports/alarms.txt.",
-            "grep -F ищет буквальную фразу. Направьте результат в файл через >.",
-            "Get-Content | Select-String -SimpleMatch <фраза> | Set-Content <файл>.",
-            "Все три импульса на месте.",
-            () => Matches("reports/alarms.txt", Rows(first, second, third)) &&
-                Matches("track.log", log));
-        GoalAt("Запишите самую позднюю тревогу сектора в reports/latest.txt.",
-            "tail -n 1 берёт последнюю строку сводки. Сохраните её через >.",
-            "Прочитайте сводку с Get-Content -Tail 1 и передайте строку в Set-Content.",
-            "Последний импульс сохранён.",
-            () => Matches("reports/latest.txt", Rows(third)));
-    }
-
-    private void Quarantine(Random r)
-    {
-        string parcel = Tag(r, "P");
-        string batch = Tag(r, "B");
-        string ticket = Tag(r, "R");
-        string badFile = parcel + ".txt";
-        string body = Rows($"PARCEL {parcel}", $"BATCH {batch}", "SEAL BROKEN");
-        Folder("sorting", "hold");
-        var good = new Dictionary<string, string>(StringComparer.Ordinal)
+        foreach (string path in paths)
         {
-            ["X" + parcel + ".txt"] = Rows($"PARCEL X{parcel}", $"BATCH {batch}", "SEAL GOOD"),
-            [batch + ".txt"] = Rows($"PARCEL {batch}", "SEAL GOOD")
-        };
-        foreach (var item in good) File("sorting/" + item.Key, item.Value);
-        File("sorting/" + badFile, body);
-        File("scanner.log", Rows($"{batch} START", $"{parcel} SEAL BROKEN RECHECK {ticket}",
-            $"X{parcel} OK", $"{batch} END"));
-        ReadStep(0, "scanner.log", "В строке SEAL BROKEN есть номер посылки и номер после RECHECK.");
-        Teach(0, $"mv sorting/{badFile} hold", $"move sorting/{badFile} hold",
-            "Переместите только найденную метку в папку hold.");
-        Teach(1, $"echo {ticket} > hold/recheck.txt", $"Set-Content hold/recheck.txt {ticket}",
-            "Сохраните номер после RECHECK.");
-        brief = "Кассету с последним выпуском задержали на сортировке. В журнале отметили повреждённую пломбу.\n" +
-            "По scanner.log найдите посылку и переместите её без переименования в hold.\n" +
-            "В hold/recheck.txt запишите только номер повторной проверки из журнала.";
-        conclusion = $"Кассету {parcel} забрали по заявке {ticket}. Один голос из последнего выпуска уцелел.";
-        GoalAt("Перенесите задержанную кассету из sorting в hold.",
-            "Прочитайте scanner.log и переместите файл командой mv.",
-            "Прочитайте scanner.log и переместите файл командой Move-Item.",
-            $"Посылка {parcel} снята с ленты.", () => !Has("sorting/" + badFile) &&
-                Matches("hold/" + badFile, body) &&
-                good.All(item => Matches("sorting/" + item.Key, item.Value)));
-        GoalAt("Занесите номер повторной проверки в hold/recheck.txt.",
-            "Номер указан после RECHECK. Запишите его через echo и >.",
-            "Номер указан после RECHECK. Запишите его командой Set-Content.",
-            $"Создана заявка {ticket}.", () => Matches("hold/recheck.txt", Rows(ticket)));
+            shell.CreateFolder(FullPath(path));
+            preserved.Add(FullPath(path));
+        }
+    }
+
+    private bool Has(string path) => shell.Exists(shell.FieldWorkspacePath(path));
+    private bool Matches(string path, string body) => shell.ReadFile(shell.FieldWorkspacePath(path)) == body;
+    private bool IsFolder(string path) => shell.DirectoryExists(shell.FieldWorkspacePath(path));
+
+    private void Stage(string label) => phases.Add(label);
+
+    private static void InOrder(bool reverse, Action first, Action second)
+    {
+        if (reverse) { second(); first(); }
+        else { first(); second(); }
+    }
+
+    private int GoalAt(string focus, string task, string result, Func<bool> check, bool? directory = false)
+    {
+        goals.Add(new(phases.Count, focus, task, result, check, directory));
+        return goals.Count - 1;
+    }
+
+    private void Directory(string path, string task, string result)
+    {
+        int goal = GoalAt(path, task, result, () => IsFolder(path), directory: true);
+        Teach(goal, $"mkdir {path}", $"New-Item -ItemType Directory -Path {path}",
+            "Создайте рабочую папку по указанному пути.");
+    }
+
+    private void Deliver(string source, string destination, string body, string task, string result,
+        params (string File, string Purpose)[] read)
+    {
+        int goal = GoalAt(destination, task, result, () => Matches(destination, body));
+        foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
+        Teach(goal, $"cp {source} {destination}", $"Copy-Item {source} {destination}",
+            "Первый путь — что копировать. Второй — имя готового файла.");
+    }
+
+    private void Extract(string source, string pattern, string destination, string body, string task, string result,
+        params (string File, string Purpose)[] read)
+    {
+        int goal = GoalAt(destination, task, result, () => Matches(destination, body));
+        foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
+        Teach(goal, $"grep -F '{pattern}' {source} > {destination}",
+            $"Get-Content {source} | Select-String -SimpleMatch '{pattern}' | Select-Object -ExpandProperty Line | Set-Content {destination}",
+            "Запишите в файл исходные строки с точным совпадением.");
+    }
+
+    private void ExtractEdge(string source, int count, bool last, string destination, string body,
+        string task, string result)
+    {
+        int goal = GoalAt(destination, task, result, () => Matches(destination, body));
+        Teach(goal, $"{(last ? "tail" : "head")} -n {count} {source} > {destination}",
+            $"Get-Content {source} {(last ? "-Tail" : "-TotalCount")} {count} | Set-Content {destination}",
+            last ? "Сохраните указанные строки с конца файла." : "Сохраните указанное число начальных строк.");
+    }
+
+    private void Write(string destination, string line, string task, string result,
+        params (string File, string Purpose)[] read)
+    {
+        int goal = GoalAt(destination, task, result, () => Matches(destination, Rows(line)));
+        foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
+        Teach(goal, $"echo '{line}' > {destination}", $"Set-Content {destination} '{line}'",
+            "Запишите одну строку без заголовка и дополнительных полей.");
+    }
+
+    private void Assemble(string first, string firstBody, string second, string secondBody, string destination,
+        string task, string result)
+    {
+        int goal = GoalAt(destination, task, result, () => Matches(destination, firstBody + secondBody));
+        if (windows)
+        {
+            Teach(goal, "", $"Get-Content {first} | Set-Content {destination}",
+                "Сначала запишите первый фрагмент, заменив содержимое файла.",
+                () => Matches(destination, firstBody));
+            Teach(goal, "", $"Get-Content {second} | Add-Content {destination}",
+                "Добавьте второй фрагмент в конец. Первая часть останется на месте.");
+        }
+        else Teach(goal, $"cat {first} {second} > {destination}", "",
+            "Перечислите файлы в нужном порядке и запишите их общий текст.");
+    }
+
+    private void MoveRecoverable(string source, string backup, string destination, string body,
+        string task, string result, params (string File, string Purpose)[] read)
+    {
+        int goal = GoalAt(destination, task, result, () => !Has(source) && Matches(destination, body));
+        foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
+        Teach(goal, $"rm -r {source}", $"Remove-Item -Recurse {source}",
+            "Освободите имя рабочего экземпляра. Под ним ошибочно создана папка.",
+            () => !IsFolder(source));
+        Teach(goal, $"cp {backup} {source}", $"Copy-Item {backup} {source}",
+            "Восстановите рабочий экземпляр из резервной копии.",
+            () => Matches(source, body));
+        Teach(goal, $"mv {source} {destination}", $"Move-Item -Force {source} {destination}",
+            "Перенесите рабочий экземпляр. После переноса старый путь должен освободиться.");
+    }
+
+    private void CountLines(string source, string destination, int count, string task, string result)
+    {
+        int goal = GoalAt(destination, task, result,
+            () => shell.ReadFile(shell.FieldWorkspacePath(destination))?.Trim() == count.ToString());
+        Teach(goal, $"wc -l < {source} > {destination}",
+            $"Get-Content {source} | Measure-Object -Line | Select-Object -ExpandProperty Lines | Set-Content {destination}",
+            "Посчитайте строки файла и сохраните итог.");
+    }
+
+    private void ReceivedInventory(Random r)
+    {
+        string item = Tag(r, "R"), test = Tag(r, "S"), extra = Tag(r, "T"), later = Tag(r, "L");
+        string accepted = $"{item}\t25\tDESK\tRECEIVED";
+        string[] intake = [accepted, $"{test}\t25\tSTORE\tTEST", $"{extra}\t12\tDESK\tTEST", $"{later}\t40\tSTORE\tEXPECTED"];
+        r.Shuffle(intake);
+        string record = Rows($"RECEIVED {item}", "BY LOCAL DESK", "KEEP ORIGINAL");
+        string format = Rows("DESK COPY", "ORIGINAL KEPT");
+        File("intake.tsv", Rows(["BOX\tITEMS\tOWNER\tSTATE", .. intake]));
+        File($"inventory/{item}.txt", record);
+        File($"inventory/{test}.txt", Rows($"TEST {test}", "KEEP SEPARATE"));
+        File("desk/format.txt", format);
+        Folder("desk");
+
+        Stage("Отбор принятой записи");
+        Directory("review", "Создайте папку review для рабочего комплекта.", "Рабочая папка готова.");
+        Extract("intake.tsv", "RECEIVED", "review/intake.txt", Rows(accepted),
+            "Сохраните строку RECEIVED из intake.tsv в review/intake.txt.",
+            "В выдержке осталась только принятая запись.",
+            ("intake.tsv", "Нужна пометка RECEIVED. TEST отмечает пробные записи."));
+        Stage("Рабочий комплект");
+        InOrder(material == 2,
+            () => Deliver($"inventory/{item}.txt", "review/first.txt", record,
+                "По номеру из выдержки найдите файл в inventory и сохраните копию в review/first.txt.",
+                "Паспорт нужной записи скопирован.", ("review/intake.txt", "Номер записи указан в первом столбце.")),
+            () => Deliver("desk/format.txt", "review/format.txt", format,
+                "Добавьте desk/format.txt в комплект как review/format.txt.", "Правило хранения приложено."));
+        Stage("Заметка коллеге");
+        Assemble("review/intake.txt", Rows(accepted), "review/format.txt", format, "review/bounds.txt",
+            "Соберите review/bounds.txt: сначала выдержка из журнала, затем правило хранения.",
+            "Короткую сводку можно передать коллеге.");
+        brief = "В журнале поступлений смешаны пробные и принятые записи.\n" +
+            "Выберите принятую запись по пометке RECEIVED и подготовьте её паспорт и сводку.";
+        conclusion = $"Комплект для {item} собран в review. В сводке только нужная запись и правило хранения.";
+    }
+
+    private void Timing(Random r)
+    {
+        const string log = "dispatch.log";
+        string id = Tag(r, "BOX"), old = Tag(r, "OLD"), guest = Tag(r, "OUT");
+        string waiting = $"23:02 WAIT id={id} desk=front";
+        string received = $"23:04 READY id={id} shelf={Tag(r, "SHELF")}";
+        string[] next = [$"23:03 NOTE id={guest} waiting for labels", received];
+        string[] initial = material == 0
+            ? [$"22:57 READY id={old} shelf=RETURNS", "23:00 DESK OPEN", waiting, $"23:02 NOTE id={id} pickup at side door"]
+            : [$"22:57 READY id={old} shelf=RETURNS", "23:00 DESK OPEN", waiting];
+        string[] relevant = [.. initial.Where(line => line.Contains($"id={id}", StringComparison.Ordinal)), received];
+        File(log, Rows(initial));
+        shell.InstallLogFeed(FullPath(log), next, incidentIndex: 1);
+        Folder("review");
+
+        Stage("Запись в ожидании");
+        Extract(log, "WAIT ", "review/pending.txt", Rows(waiting),
+            "Сохраните строку WAIT из dispatch.log в review/pending.txt.", "Заявка на выдачу найдена.");
+        Stage("Новые строки");
+        int start = GoalAt(log, "Откройте dispatch.log в режиме слежения за новыми строками.",
+            "Чтение журнала началось.", () => Following || shell.LogIncidentArrived && shell.LogInterrupted, directory: null);
+        Teach(start, "tail -f dispatch.log", "Get-Content dispatch.log -Wait",
+            "Команда оставит журнал открытым. Новые строки появятся сами.");
+        GoalAt(log, "Дождитесь новой строки READY и остановите чтение Ctrl+C.",
+            "Новая отметка получена. Приглашение вернулось.", () => !Following && shell.LogIncidentArrived && shell.LogInterrupted, directory: null);
+        Stage("Выдержка для выдачи");
+        Extract(log, $"id={id}", "review/delivery.txt", Rows(relevant),
+            "Найдите ID в новой строке READY. Сохраните все строки с этим ID в review/delivery.txt.",
+            "Заявка и новая отметка стоят рядом.", (log, "Ищите свежую строку READY и её номер после id=."));
+        CountLines("review/delivery.txt", "review/count.txt", relevant.Length,
+            "Запишите число строк выдержки в review/count.txt.", "Все события по заявке учтены.");
+        brief = "Коллега обещал сообщить в журнале, когда коробку можно забрать.\n" +
+            "Дождитесь новой отметки, остановите чтение и сохраните строки только по своему номеру.";
+        conclusion = $"Заявка {id} готова к выдаче. В review/delivery.txt есть ожидание и свежая отметка READY.";
+    }
+
+    private void SelectInspection(Random r)
+    {
+        string item = Tag(r, "C"), bin = Tag(r, "BIN"), ticket = Tag(r, "QC");
+        string candidate = $"sorting/{item}.txt", backup = $"vault/{item}.txt";
+        string body = Rows($"ITEM {item}", $"BIN {bin}", "COVER SHEET", "SEAL OPEN");
+        string incident = $"{item} SEAL OPEN RECHECK {ticket}";
+        bool copyForReview = material == 0;
+        File(candidate, body, evidence: copyForReview);
+        File(backup, body);
+        File($"sorting/X{item}.txt", Rows($"ITEM X{item}", $"BIN {bin}", "SEAL INTACT"));
+        File("scanner.log", Rows($"{bin} START", incident, $"X{item} SEAL INTACT", $"{bin} END"));
+        File("desk/protocol.txt", Rows("SEAL OPEN: CHECK WORKING FILE", "RECHECK: NOTE RECEIPT"));
+        Folder("sorting", "hold");
+
+        Stage("Отбор рабочей записи");
+        Extract("scanner.log", "SEAL OPEN", "hold/selection.txt", Rows(incident),
+            "Найдите коробку с открытой пломбой и сохраните целую строку из scanner.log в hold/selection.txt.",
+            "Номер коробки найден.", ("scanner.log", "Номер коробки стоит перед SEAL OPEN."));
+        var selection = ("hold/selection.txt", "Номер коробки стоит первым, номер проверки — после RECHECK.");
+        if (copyForReview)
+            Deliver(candidate, $"hold/{item}.txt", body,
+                "Файл в sorting ещё нужен на стойке. По hold/selection.txt найдите его и положите копию с тем же именем в hold.",
+                "У проверяющего есть отдельная копия.", selection);
+        else
+            MoveRecoverable(candidate, backup, $"hold/{item}.txt", body,
+                "По hold/selection.txt найдите рабочий файл коробки. Перенесите его из sorting в hold под прежним именем.",
+                "Рабочий файл отложен для проверки.", selection);
+        Stage("Повторная проверка");
+        InOrder(material == 2,
+            () => Write("hold/recheck.txt", ticket,
+                "Запишите в hold/recheck.txt только номер после RECHECK в hold/selection.txt.", "Номер проверки записан."),
+            () => ExtractEdge($"hold/{item}.txt", 2, false, "hold/identity.txt",
+                Rows($"ITEM {item}", $"BIN {bin}"), "Сохраните первые две строки файла коробки из hold в hold/identity.txt.",
+                "Номер коробки и ячейки сверены."));
+        Stage("Карточка для коллеги");
+        Assemble("hold/identity.txt", Rows($"ITEM {item}", $"BIN {bin}"), "hold/selection.txt", Rows(incident), "hold/card.txt",
+            "Соберите hold/card.txt из hold/identity.txt и hold/selection.txt, сначала номер коробки и ячейки.",
+            "Карточка дополнена строкой проверки.");
+        Deliver("desk/protocol.txt", "hold/protocol.txt", Rows("SEAL OPEN: CHECK WORKING FILE", "RECHECK: NOTE RECEIPT"),
+            "Приложите для коллеги копию desk/protocol.txt как hold/protocol.txt.", "В комплекте есть инструкция проверки.");
+        brief = "При выдаче коробок одну отложили из-за открытой пломбы.\n" +
+            "Найдите её рабочий файл по журналу и соберите карточку для повторной проверки.";
+        conclusion = $"Файл коробки {item} и карточка проверки {ticket} лежат в hold.";
     }
 
     private void Restore(Random r)
     {
-        string[] ids = Enumerable.Range(0, 4).Select(i => $"v{r.Next(10, 99)}{i}").ToArray();
-        string old = Rows("profile=live", "switch=jammed", $"event={Tag(r, "F")}");
-        string latest = Rows($"profile={ids[1]}", "switch=ready", $"event={Tag(r, "E")}");
-        Folder("snapshots", "live", "rollback");
-        File("live/routes.ini", old);
-        File($"snapshots/{ids[0]}.ini", Rows($"profile={ids[0]}", "switch=ready"));
-        File($"snapshots/{ids[1]}.ini", latest);
-        File($"snapshots/{ids[2]}.ini", Rows($"profile={ids[2]}", "switch=test"));
-        File($"snapshots/{ids[3]}.ini", Rows($"profile={ids[3]}", "switch=hold"));
-        string[] snapshots = [$"20:15\t{ids[1]}\tAPPROVED", $"21:00\t{ids[2]}\tTEST",
-            $"19:30\t{ids[0]}\tAPPROVED", $"22:10\t{ids[3]}\tREJECTED"];
-        r.Shuffle(snapshots);
-        File("catalog.tsv", Rows(["TIME\tVERSION\tSTATE", .. snapshots]));
-        Teach(0, "cp live/routes.ini rollback", "copy live/routes.ini rollback", "Сохраните исходный файл в соседней папке.");
-        ReadStep(1, "catalog.tsv", "Сравните время у строк APPROVED. Порядок в таблице меняется.");
-        Teach(1, $"cp snapshots/{ids[1]}.ini live/routes.ini", $"copy snapshots/{ids[1]}.ini live/routes.ini",
-            "В папке live замените учебный файл выбранной версией.");
-        brief = "В архиве осталось несколько записей с разогнанной демонстрации. Монтажёр одобрил две.\n" +
-            "Сохраните исходный live/routes.ini в rollback/routes.ini.\n" +
-            "Замените live/routes.ini последней по времени версией APPROVED из catalog.tsv.";
-        conclusion = $"Запись {ids[1]} вышла в эфир. Город услышал, как скандировали на площади.";
-        GoalAt("Сделайте копию текущего live/routes.ini в rollback/routes.ini.",
-            "cp сохраняет копию, не удаляя оригинал.",
-            "Copy-Item создаёт отдельную копию файла.",
-            "Исходная версия сохранена для возврата после эфира.",
-            () => Matches("rollback/routes.ini", old));
-        GoalAt("Установите последний утверждённый архив в live/routes.ini.",
-            "Найдите нужную версию в catalog.tsv и скопируйте её из snapshots.",
-            "Просмотрите catalog.tsv. Copy-Item заменит файл при явном пути назначения.",
-            $"Запись {ids[1]} готова к эфиру.",
-            () => Matches("live/routes.ini", latest) && Matches($"snapshots/{ids[1]}.ini", latest));
-    }
+        string selected = Tag(r, "R"), draft = Tag(r, "D"), preview = Tag(r, "P");
+        string header = Rows("ВЫДАЧА ПОСЛЕ 16:10", "Ключи остаются у дежурного.");
+        string final = Rows($"ВЕРСИЯ {selected}", "Гость забирает папку у входа.", "Один экземпляр остаётся в шкафу.");
+        string old = header + Rows("Черновик. Время выдачи не подтверждено.");
+        File("published.txt", old);
+        File("working/current.txt", old, evidence: false);
+        File("versions/open.txt", header);
+        File($"versions/{selected}.txt", final);
+        File($"versions/{draft}.txt", Rows("Черновик: забирают два экземпляра."));
+        File($"versions/{preview}.txt", Rows("Пробная версия: выдача у окна."));
+        string version = material == 0 ? "v2" : "v3";
+        string approved = $"{selected}\t{version}\tVERIFIED";
+        string[] listings = [approved, $"{draft}\tv2\tREJECTED", $"{preview}\tv4\tPREVIEW"];
+        r.Shuffle(listings);
+        File("versions.tsv", Rows(["ID\tVERSION\tSTATE", .. listings]));
+        Folder("working", "review");
 
-    private void Radio(Random r)
-    {
-        string[] prefixes = ["D", "K", "M", "N", "P", "R", "S", "T", "V"];
-        r.Shuffle(prefixes);
-        string[] stations = prefixes.Take(5).Select(prefix => Tag(r, prefix)).ToArray();
-        string[] sorted = stations.Order(StringComparer.Ordinal).ToArray();
-        string feed = Rows(stations[1], stations[4], stations[0], stations[4],
-            stations[3], stations[1], stations[2], stations[0], stations[3]);
-        Folder("reports");
-        File("radio.txt", feed);
-        ReadStep(0, "radio.txt", "Некоторые метки встречаются несколько раз.");
-        Teach(0, "sort radio.txt | uniq > reports/stations.txt",
-            "type radio.txt | Sort-Object -Unique | Set-Content reports/stations.txt",
-            "Черта | передаёт результат следующей команде. Уберите повторы после сортировки.");
-        Teach(1, "head -n 1 reports/stations.txt > reports/fallback.txt",
-            "Get-Content reports/stations.txt -TotalCount 1 | Set-Content reports/fallback.txt",
-            "Возьмите только первую строку списка.");
-        brief = "Легенду «Эхо-9» подхватили пять станций. Их позывные записаны в radio.txt.\n" +
-            "В reports/stations.txt нужны позывные по алфавиту, по одному на строку.\n" +
-            "Первая станция из списка дежурит на резервном канале.\n" +
-            "Запишите только её позывной в reports/fallback.txt.";
-        conclusion = $"На всех пяти станциях слышно «Эхо-9». На резерве дежурит {sorted[0]}.";
-        GoalAt("Подготовьте отсортированный список уникальных позывных.",
-            "sort упорядочивает строки, uniq убирает соседние повторы. Соедините через |.",
-            "Сочетайте Get-Content, Sort-Object -Unique и Set-Content через |.",
-            "Реестр позывных принят.", () => Matches("radio.txt", feed) &&
-                Matches("reports/stations.txt", Rows(sorted)));
-        GoalAt("Сохраните первый позывной из реестра в reports/fallback.txt.",
-            "head -n 1 берёт первую строку реестра. Запишите её через >.",
-            "Прочитайте реестр с Get-Content -TotalCount 1 и используйте Set-Content.",
-            $"Резервный вызов закреплён за станцией {sorted[0]}.",
-            () => Matches("reports/fallback.txt", Rows(sorted[0])));
-    }
-
-    private void Relay(Random r)
-    {
-        string id = Tag(r, "Q");
-        string rejected = Tag(r, "D");
-        string lost = Tag(r, "X");
-        string stray = Tag(r, "M");
-        string sent = $"23:11 SENT request={id} channel={r.Next(10, 40)}";
-        string received = $"23:13 ACK request={id} operator={Tag(r, "OP")}";
-        string sendLog = Rows($"23:06 SENT request={lost}", sent, $"23:12 SENT request={rejected}");
-        string receiveLog = Rows($"23:08 ACK request={stray}", received,
-            $"23:16 NACK request={rejected}");
-        Folder("west", "east", "reports");
-        File("west/send.log", sendLog);
-        File("east/receive.log", receiveLog);
-        ReadStep(0, "west/send.log", "Сравните метки отправки со вторым журналом.");
-        ReadStep(0, "east/receive.log", "Нужна метка с SENT и ACK. NACK означает отказ.");
-        Teach(0, $"grep {id} west/send.log > reports/receipt.txt",
-            $"type west/send.log | Select-String {id} | Set-Content reports/receipt.txt",
-            "Сохраните исходную строку отправки.", () => Matches("reports/receipt.txt", Rows(sent)));
-        Teach(0, $"grep {id} east/receive.log >> reports/receipt.txt",
-            $"type east/receive.log | Select-String {id} | Add-Content reports/receipt.txt",
-            "Допишите подтверждение в конец. Сохраните первую строку.");
-        Teach(1, $"echo {id} > reports/request.txt", $"Set-Content reports/request.txt {id}",
-            "В отдельный файл запишите только номер.");
-        brief = "В доме напротив ещё работает студия. Проверьте по west/send.log и east/receive.log, слышат ли нас.\n" +
-            "Найдите единственную отправленную заявку с подтверждением ACK. NACK — отказ.\n" +
-            "В reports/receipt.txt сохраните исходную строку отправки, затем строку ACK без изменений.\n" +
-            "В reports/request.txt сохраните только номер этой заявки.";
-        conclusion = $"Сигнал {id} дошёл через улицу. В окне напротив дважды мигнул свет.";
-        GoalAt("Соберите строку отправки и строку ACK в reports/receipt.txt.",
-            "Найдите номер. Сохраните строку из первого журнала через >, из второго — через >>.",
-            "Соедините Get-Content, Select-String и Set-Content или Add-Content.",
-            $"Получено подтверждение приёма {id}.",
-            () => Matches("reports/receipt.txt", Rows(sent, received)) &&
-                Matches("west/send.log", sendLog) && Matches("east/receive.log", receiveLog));
-        GoalAt("Запишите номер подтверждённой заявки в reports/request.txt.",
-            "Запишите только идентификатор через echo и >.",
-            "Запишите только идентификатор через Set-Content.",
-            $"Заявка {id} сверена.", () => Matches("reports/request.txt", Rows(id)));
-    }
-
-    private void Drafts(Random r)
-    {
-        string[] documents = [Tag(r, "P"), Tag(r, "R"), Tag(r, "L"), Tag(r, "S"), Tag(r, "O")];
-        r.Shuffle(documents);
-        string[] jobs = [$"{documents[0]} PRINT", $"{documents[1]} CANCELLED",
-            $"{documents[2]} HOLD", $"{documents[3]} CANCELLED", $"{documents[4]} PRINT"];
-        r.Shuffle(jobs);
-        string manifest = Rows(["DOCUMENT STATE", .. jobs]);
-        Folder("queue");
-        File("print-plan.txt", manifest);
-        var bodies = documents.ToDictionary(id => id, id => Rows("PRINT JOB " + id, $"PAGE {r.Next(1, 15)}"));
-        foreach (var item in bodies) File($"queue/{item.Key}.txt", item.Value);
-        ReadStep(0, "print-plan.txt", "В журнале две записи CANCELLED. Работайте только с ними.");
-        foreach (var name in new[] { documents[1], documents[3] })
-            Teach(0, $"rm queue/{name}.txt", $"Remove-Item queue/{name}.txt",
-                "Это удаление без корзины. Проверьте имя учебного черновика.",
-                () => !Has($"queue/{name}.txt"));
-        brief = "До облавы нужно отпечатать листовки нулевого этажа. В очереди застряли два отменённых заказа.\n" +
-            "В print-plan.txt найдите CANCELLED и удалите из queue только эти черновики.";
-        conclusion = "Листовки уже разносят по подъездам. В типографии гасят свет.";
-        GoalAt("Удалите только отмеченные CANCELLED файлы из queue.",
-            "Найдите CANCELLED в print-plan.txt и передайте точные имена в rm.",
-            "Найдите CANCELLED в print-plan.txt и передайте точные имена в Remove-Item.",
-            "Два отменённых заказа убраны из очереди.",
-            () => !Has($"queue/{documents[1]}.txt") && !Has($"queue/{documents[3]}.txt") &&
-                new[] { 0, 2, 4 }.All(i => Matches($"queue/{documents[i]}.txt", bodies[documents[i]])));
-    }
-
-    private void Depot(Random r)
-    {
-        string code = Tag(r, "D");
-        string archive = Tag(r, "F");
-        string header = Rows($"DEPOT {code}", $"SHIFT {r.Next(1, 10)}");
-        string cargo = Rows($"CRATE {Tag(r, "C")}", $"CRATE {Tag(r, "B")}");
-        string receipt = Rows($"SIGNATURE {Tag(r, "S")}", $"ORDER {code}");
-        Folder("parts", "inbox", "handoff");
-        File("parts/header.txt", header);
-        File("parts/cargo.txt", cargo);
-        File($"inbox/{archive}.txt", receipt);
-        File("inbox/example.txt", Rows("EXAMPLE — NOT SIGNED"));
-        File("instructions.txt", Rows($"DEPOT {code}", $"RECEIPT inbox/{archive}.txt",
-            $"DESTINATION handoff/{code}"));
-        ReadStep(0, "instructions.txt", "В строке DESTINATION указан путь для пакета.");
-        Teach(0, $"mkdir handoff/{code}", $"mkdir handoff/{code}", "Создайте папку для передачи.");
-        Teach(1, $"cat parts/header.txt parts/cargo.txt > handoff/{code}/manifest.txt",
-            $"type parts/header.txt | Set-Content handoff/{code}/manifest.txt",
-            "В новом файле заголовок идёт первым.",
-            windows ? () => Matches($"handoff/{code}/manifest.txt", header) : null);
-        if (windows) Teach(1, "", $"type parts/cargo.txt | Add-Content handoff/{code}/manifest.txt",
-            "Добавьте второй фрагмент после заголовка.");
-        Teach(2, $"mv inbox/{archive}.txt handoff/{code}/receipt.txt",
-            $"move inbox/{archive}.txt handoff/{code}/receipt.txt",
-            "Второй путь задаёт одновременно папку и новое имя.");
-        brief = "Вахтёр откроет боковую дверь в студию. Порядок передачи плёнок в instructions.txt.\n" +
-            "Создайте указанный каталог для передачи.\n" +
-            "Соедините header.txt и cargo.txt из parts в manifest.txt.\n" +
-            "Переместите подписанную квитанцию из inbox в тот же каталог как receipt.txt.";
-        conclusion = $"Вахтёр подписал квитанцию {code}. На студийном стекле зажглось «В эфире».";
-        GoalAt("Создайте каталог выдачи, указанный в instructions.txt.",
-            "Укажите полный относительный путь в mkdir.",
-            "Используйте New-Item -ItemType Directory -Path <путь>.",
-            $"Каталог выдачи {code} готов.", () => IsFolder($"handoff/{code}"));
-        GoalAt("Соберите manifest.txt из двух частей в правильном порядке.",
-            "cat принимает несколько файлов. Сначала заголовок, потом груз, затем > manifest.txt.",
-            "Передайте заголовок в Set-Content, потом список груза в Add-Content.",
-            "Накладная собрана.", () => Matches($"handoff/{code}/manifest.txt", header + cargo) &&
-                Matches("parts/header.txt", header) && Matches("parts/cargo.txt", cargo));
-        GoalAt("Поместите подписанную квитанцию в receipt.txt и уберите оригинал из inbox.",
-            "mv умеет перемещать файл сразу с новым именем.",
-            "Move-Item сразу принимает новое имя в параметре -Destination.",
-            "Подписанная квитанция включена в пакет.",
-            () => !Has($"inbox/{archive}.txt") && Matches($"handoff/{code}/receipt.txt", receipt));
-    }
-
-    private void Ledger(Random r)
-    {
-        string ticket = Tag(r, "T");
-        string replacement = Tag(r, "V");
-        string old = Rows($"21:14 ticket={Tag(r, "T")} car={Tag(r, "V")} SENT",
-            $"21:34 ticket={ticket} car={Tag(r, "V")} CANCELLED",
-            $"21:41 ticket={Tag(r, "X")} car={Tag(r, "V")} SENT");
-        string entry = $"ticket={ticket} car={replacement} REASSIGNED";
-        File("ledger.log", old);
-        File("notice.txt", Rows($"REPLACE {ticket} USING {replacement}",
-            "FORMAT ticket=<ticket> car=<car> REASSIGNED"));
-        ReadStep(0, "notice.txt", "В первой строке два номера, во второй — шаблон для них.");
-        Teach(0, $"echo '{entry}' >> ledger.log", $"Add-Content ledger.log '{entry}'",
-            "Добавьте одну строку по шаблону. В кавычках — весь текст записи.");
-        brief = "Вагон с пластинками сняли с поезда. Куда передали ящик, записали в notice.txt.\n" +
-            "Добавьте запись по шаблону в конец ledger.log, сохранив предыдущие строки.";
-        conclusion = $"Ящик едет в вагоне {replacement}. К рассвету на вертушке будет первая пластинка.";
-        GoalAt("Добавьте ровно одну строку о переназначении вагона в ledger.log.",
-            "echo 'текст' >> ledger.log добавляет строку в конец.",
-            "Add-Content -Path ledger.log -Value 'текст' добавляет строку в конец.",
-            "Новая запись принята. История движения сохранена.",
-            () => Matches("ledger.log", old + Rows(entry)));
-    }
-
-    private void Beacon(Random r)
-    {
-        string tag = Tag(r, "B");
-        string[] lockers = ["platform-a/east", "platform-b/west", "platform-c/east"];
-        string locker = Pick(r, lockers);
-        string marker = $"seal-{tag}.txt";
-        string seal = Rows($"SEAL {tag}", $"CREW {Tag(r, "C")}");
-        string map = Rows($"MAP {Tag(r, "M")}", $"SIGNAL {r.Next(10, 99)}");
-        string channels = Rows($"CHANNEL {r.Next(50, 90)}");
-        Folder(lockers.Select(path => "store/" + path + "/kit").Append("rescue").ToArray());
-        foreach (string path in lockers)
-        {
-            File("store/" + path + "/kit/" + (path == locker ? marker : $"seal-{Tag(r, "X")}.txt"),
-                path == locker ? seal : Rows("OUTDATED SEAL"));
-            File("store/" + path + "/kit/map.txt", path == locker ? map : Rows("OUTDATED MAP"));
-            File("store/" + path + "/kit/radio.txt", path == locker ? channels : Rows("OUTDATED CHANNEL"));
-        }
-        Teach(0, $"find store -name '{marker}'", $"Get-ChildItem store -Recurse -Filter '{marker}'",
-            "Поиск внутри учебной папки покажет полный путь к метке.");
-        Teach(0, $"cp -r store/{locker}/kit rescue", $"Copy-Item -Recurse store/{locker}/kit rescue",
-            "Скопируйте папку вместе со всеми файлами внутри.");
-        Teach(1, $"echo store/{locker}/kit > rescue/source.txt",
-            $"Set-Content rescue/source.txt store/{locker}/kit", "Запишите путь к папке с меткой.");
-        brief = $"Комплект последней свободной станции лежит в архиве КОНТУРа под пломбой {tag}.\n" +
-            "Найдите пломбу в дереве store и скопируйте всю её папку kit в rescue.\n" +
-            "В rescue/source.txt запишите путь к исходной папке kit от текущего каталога.";
-        conclusion = $"Маяк {tag} ожил. С крыш соседних домов отвечают светом.";
-        GoalAt("Найдите комплект по пломбе и скопируйте папку kit в rescue.",
-            "find store -name 'seal-*.txt' ищет пломбы. Для копии папки используйте cp -r.",
-            "Get-ChildItem store -Recurse -Filter 'seal-*.txt', затем Copy-Item -Recurse.",
-            $"Комплект {tag} уже на крыше.",
-            () => Matches("rescue/kit/" + marker, seal) && Matches("rescue/kit/map.txt", map) &&
-                Matches("rescue/kit/radio.txt", channels) &&
-                Matches("store/" + locker + "/kit/" + marker, seal) &&
-                Matches("store/" + locker + "/kit/map.txt", map) &&
-                Matches("store/" + locker + "/kit/radio.txt", channels));
-        GoalAt("Укажите в rescue/source.txt относительный путь к исходному комплекту.",
-            "Путь начинается с store и заканчивается kit. Запишите через echo и >.",
-            "Путь начинается с store и заканчивается kit. Используйте Set-Content.",
-            "Исходное место комплекта записано.", () =>
-            {
-                string path = Read("rescue/source.txt")?.Trim().Replace('\\', '/');
-                if (path?.StartsWith("./", StringComparison.Ordinal) == true) path = path[2..];
-                return string.Equals(path?.TrimEnd('/'), "store/" + locker + "/kit",
-                    windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-            });
+        void PreservePrevious() => Deliver("published.txt", "review/previous.txt", old,
+            "Сохраните прежнюю записку published.txt в review/previous.txt.", "Прежняя версия сохранена.");
+        void FindApproved() => Extract("versions.tsv", "VERIFIED", "review/provenance.txt", Rows(approved),
+            "Сохраните строку VERIFIED из versions.tsv в review/provenance.txt.",
+            "Номер утверждённой версии записан.", ("versions.tsv", "Ищите VERIFIED. PREVIEW — пробная версия."));
+        Stage(material == 2 ? "Проверка по описи" : "Копия прежнего текста");
+        if (material == 2) FindApproved();
+        else PreservePrevious();
+        Stage(material == 2 ? "Копия прежнего текста" : "Проверка по описи");
+        if (material == 2) PreservePrevious();
+        else FindApproved();
+        Deliver($"versions/{selected}.txt", "review/approved.txt", final,
+            "По номеру из review/provenance.txt найдите утверждённый текст в versions. Скопируйте его в review/approved.txt.",
+            "Утверждённый текст готов.", ("review/provenance.txt", "Имя нужного файла указано в первом столбце."));
+        Stage("Рабочая записка");
+        Assemble("versions/open.txt", header, "review/approved.txt", final, "review/full.txt",
+            "Соберите review/full.txt: сначала общий заголовок versions/open.txt, затем утверждённый текст review/approved.txt.",
+            "В записке есть и заголовок, и актуальные условия выдачи.");
+        Deliver("review/full.txt", "working/current.txt", header + final,
+            "Обновите рабочую записку working/current.txt из review/full.txt.", "У дежурного проверенная версия.");
+        brief = "Коллеги оставили три варианта записки о выдаче папки.\n" +
+            "Выберите утверждённый вариант по описи и обновите общую записку, сохранив прежнюю.";
+        conclusion = $"Утверждённая версия {selected} в working/current.txt, прежняя записка сохранена в review.";
     }
 }

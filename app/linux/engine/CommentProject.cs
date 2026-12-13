@@ -7,27 +7,61 @@ namespace TouchTypingStudio;
 // selection at column zero. The learner may reach the range in either direction.
 internal sealed class CommentProject : EditorProject
 {
-    internal sealed record Revision(string Title, string File, string Label, string Draft, string Final);
+    internal sealed record Statement(string Caption, string Input, string Expression)
+    {
+        internal string Code(int lines)
+        {
+            string Print(string expression) => $"print('{Caption}:', {expression})";
+            string calculation = Expression.Replace("{value}", "value", StringComparison.Ordinal);
+            return lines switch
+            {
+                1 => Print(Expression.Replace("{value}", $"({Input})", StringComparison.Ordinal)),
+                2 => $"value = {Input}\n{Print(calculation)}",
+                _ => $"value = {Input}\nresult = {calculation}\n{Print("result")}"
+            };
+        }
+    }
+
+    internal sealed record Revision(string Title, string File, string Objective, Statement Temporary, Statement Work, string Result);
     internal static readonly Revision[] Bank =
     [
-        new("Ника выходит в эфир", "concert", "Ведущая", "диктор КОНТУРа", "Ника, вживую"),
-        new("Погода по указу", "weather", "За окном", "ясное небо", "чёрный снег"),
-        new("Титры без ретуши", "credits", "Автор песни", "КОНТУР", "аноним из сектора 7"),
-        new("Город не спит", "night", "В городе", "полный покой", "поют с крыш"),
-        new("Пятый микрофон", "voice", "На связи", "пресс-служба", "рабочие цеха № 5"),
-        new("Незаконный смех", "show", "В программе", "час тишины", "запрещённая сатира"),
-        new("День без эха", "rule", "Правило дня", "повторяй за нами", "говори сам"),
-        new("Уикенд под запретом", "gig", "Полночь", "конец вещания", "концерт «Вне закона»"),
-        new("За стеной", "relay", "Западный район", "не существует", "передаёт привет"),
-        new("Дубль цензора", "speech", "Заявление", "монтаж не проводился", "вырезано 43 минуты")
+        new("Рабочая выгрузка", "export", "Отключите пробную выгрузку и включите счётчик рабочих строк.",
+            new("Пробная выгрузка", "['sample']", "len({value})"),
+            new("Рабочая выгрузка", "['A104', 'A105', 'A106']", "len({value})"), "3"),
+        new("Доступность стенда", "health", "Смените адрес тестового стенда на адрес рабочего сервиса.",
+            new("Тестовый адрес", "'https://test.example.invalid/'", "{value}.rstrip('/')"),
+            new("Рабочий адрес", "'https://app.example.invalid/'", "{value}.rstrip('/')"), "https://app.example.invalid"),
+        new("Вес упаковки", "supplies", "Отключите расчёт для одной коробки. Включите расчёт для всей партии.",
+            new("Пробный вес, кг", "[3]", "sum({value})"),
+            new("Вес партии, кг", "[3, 5, 6]", "sum({value})"), "14"),
+        new("Проверка очереди", "queue", "Смените учебную очередь заявок на рабочую.",
+            new("Учебная заявка", "['Q-10', 'Q-11']", "{value}[0]"),
+            new("Первая в работе", "['A-17', 'A-23', 'A-45']", "{value}[0]"), "A-17"),
+        new("Напоминание клиенту", "notice", "Отключите напоминание для коллег и включите текст для клиента.",
+            new("Внутреннее напоминание", "' проверить адрес '", "{value}.strip()"),
+            new("Напоминание клиенту", "' заберите заказ до пятницы '", "{value}.strip().capitalize()"), "Заберите заказ до пятницы"),
+        new("Сводка сбоев", "status", "Замените общий счётчик на сводку только по сбоям.",
+            new("Всего проверок", "[200, 200, 503, 404, 502]", "len({value})"),
+            new("Сбои сервиса", "[200, 200, 503, 404, 502]", "sum(code >= 500 for code in {value})"), "2"),
+        new("Фильтр заказов", "orders", "Отключите вывод всех заказов. Включите вывод готовых к выдаче.",
+            new("Все номера", "[104, 105, 106]", "', '.join(map(str, {value}))"),
+            new("Готовы к выдаче", "{104: True, 105: False, 106: True}", "', '.join(str(n) for n, ready in {value}.items() if ready)"), "104, 106"),
+        new("Порог оповещения", "threshold", "Смените тестовый порог на порог из рабочей настройки.",
+            new("Тестовый порог", "{'warn': 5}", "{value}['warn']"),
+            new("Рабочий порог", "{'warn': 50, 'limit': 75}", "{value}['warn']"), "50"),
+        new("Выгрузка за неделю", "weekly", "Отключите сводку за один день. Включите сводку за неделю.",
+            new("Записей за день", "[18]", "max({value})"),
+            new("Записей за неделю", "[18, 19, 17, 26, 22]", "sum({value})"), "102"),
+        new("Отделы для рассылки", "delivery", "Отключите пробный список. Включите список отделов без повторов.",
+            new("Пробный адрес", "['test@office.test']", "{value}[0]"),
+            new("Отделы", "['склад', 'сервис', 'склад']", "', '.join(dict.fromkeys({value}))"), "склад, сервис")
     ];
 
     private readonly Revision revision;
     private readonly string draft, final;
-    private bool Publishing => Solved >= 2;
-    private string Block => Publishing ? final : draft;
+    private bool Enabling => Solved >= 2;
+    private string Block => Enabling ? final : draft;
     private int Lines => Block.Count(c => c == '\n') + 1;
-    private string Operation => Publishing ? "Раскомментируйте" : "Закомментируйте";
     private bool Ready
     {
         get
@@ -42,22 +76,16 @@ internal sealed class CommentProject : EditorProject
         }
     }
 
-    private static string Message(string label, string value, int lines) => lines switch
-    {
-        1 => $"print('{label}: {value}')",
-        2 => $"value = '{value}'\nprint('{label}:', value)",
-        _ => $"label = '{label}'\nvalue = '{value}'\nprint(label, value, sep=': ')"
-    };
-
+    private const string TemporaryBlock = "Временный блок";
+    private const string WorkBlock = "Рабочий блок";
     private static string Comment(string text) => "# " + text.Replace("\n", "\n# ");
 
-    internal CommentProject(Revision item, int index)
-        : base(item.Title, "Отключите текст КОНТУРа и включите вырезанную реплику")
+    internal CommentProject(Revision item, int index) : base(item.Title, item.Objective)
     {
         revision = item;
-        draft = Message(item.Label, item.Draft, 1 + index / 2);
-        final = Comment(Message(item.Label, item.Final, 1 + (index + 1) / 2));
-        Files = [new(item.File + ".py", $"# Черновик\n{draft}\n\n# Для публикации\n{final}\n")];
+        draft = item.Temporary.Code(1 + index / 2);
+        final = Comment(item.Work.Code(1 + (index + 1) / 2));
+        Files = [new(item.File + ".py", $"# {TemporaryBlock}\n{draft}\n\n# {WorkBlock}\n{final}\n")];
         Locate();
     }
 
@@ -69,14 +97,15 @@ internal sealed class CommentProject : EditorProject
     }
 
     internal override bool AllowRepeat => true;
-    internal override ProjectArtifact Artifact => Preview("poster", "БЕЗ ЦЕНЗУРЫ",
-        $"{revision.Label} · {revision.Draft}", "Старый текст выделен", "Старый текст снят", "Реплика готова к эфиру");
-    internal override string Output => $"{revision.Label}: {revision.Final}";
-    internal override string Task => Ready ? $"{Operation} выделение" :
-        $"Выделите {(Lines == 1 ? "строку" : $"{Lines} строки")} в блоке «{(Publishing ? "Для публикации" : "Черновик")}»";
+    internal override ProjectArtifact Artifact => Preview("poster", "РАБОЧИЙ РЕЖИМ",
+        revision.Temporary.Caption, "Временный блок выделен", "Временный блок отключён", "Рабочий блок выделен");
+    internal override string Output => $"{revision.Work.Caption}: {revision.Result}";
+    internal override string Task => Ready ?
+        (Enabling ? "Раскомментируйте строки рабочего блока" : "Закомментируйте строки временного блока") :
+        $"Выделите {(Lines == 1 ? "строку" : $"{Lines} строки")} в блоке «{(Enabling ? WorkBlock : TemporaryBlock)}»";
     internal override string Guidance()
     {
-        if (Ready) return $"Ctrl + / — {(Publishing ? "убрать" : "добавить")} комментарий в каждой строке";
+        if (Ready) return $"Ctrl + / — {(Enabling ? "убрать" : "добавить")} комментарий в каждой строке";
         if (Current.Anchor == Current.FocusStart && Current.Caret > Current.FocusEnd + 1)
             return "Shift + ↑ — уберите лишние строки снизу";
         if ((Current.Anchor == Current.FocusEnd || Current.Anchor == Current.FocusEnd + 1) &&
@@ -105,8 +134,8 @@ internal sealed class CommentProject : EditorProject
             return Miss("Ctrl + L", "Выделить строку", "Сначала выделите весь отмеченный блок без соседних строк.");
         if (!key.Control || key.Key is not ("/" or "NumDivide"))
             return Miss("Ctrl + /", "Комментарий", "Выделение готово. Переключите комментарий для всего блока.");
-        Current.Insert(Publishing ? final[2..].Replace("\n# ", "\n") : Comment(draft));
-        var result = Credit("Ctrl + /", "Комментарий", Publishing ? Output : "Черновик отключён");
+        Current.Insert(Enabling ? final[2..].Replace("\n# ", "\n") : Comment(draft));
+        var result = Credit("Ctrl + /", "Комментарий", Enabling ? Output : "Временный блок отключён");
         if (!Complete) Locate();
         return result;
     }

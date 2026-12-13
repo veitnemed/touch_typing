@@ -140,11 +140,10 @@ class PreviewTests(EditorCase):
                 with self.subTest(desktop=desktop, lesson=name):
                     state = self.begin(name, desktop, seed=712 if desktop == "ubuntu" else 751)
                     for step in range(20):
-                        if state["stageComplete"]:
-                            end = self.exercise(state)
-                            self.assertTrue(end[0]["state"]["stageComplete"])
-                            self.assertEqual("Enter", end[1]["keys"])
-                            state = self.tap("Enter")
+                        if step and step % 4 == 0:
+                            self.assertTrue(state["completedProject"])
+                            self.assertFalse(state["stageComplete"])
+                            self.assertNotEqual(state["scriptTitle"], state["completedProject"]["title"])
                         frames = self.exercise(state)
                         start, last = frames[0]["state"], frames[-1]["state"]
                         self.assertEqual(step, start["solved"])

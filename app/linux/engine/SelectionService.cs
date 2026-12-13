@@ -22,6 +22,8 @@ internal abstract class EditorSession
 {
     internal readonly string session = Guid.NewGuid().ToString("N");
     internal abstract bool Finished { get; }
+    internal LivePractice Practice { get; set; }
+    internal abstract LiveSample Sample { get; }
     internal abstract bool Paused { get; }
     internal abstract int PreviewIndex { get; }
     internal abstract void Demonstrate(LivePreview demo, int progress);
@@ -69,69 +71,24 @@ internal sealed partial class PracticeService
             selection = null;
             selectionClock = previewStart = null;
             previewSession = null;
+            practiceSeeds = null;
+            liveDeck = null;
             return true;
         }
-        if (command == "selection-start")
-        {
-            string id = Text(message, "id");
-            profile = store.Read();
-            int? seed = verifyInputs && message.TryGetProperty("seed", out _) ? Number(message, "seed") : null;
-            if (id.StartsWith("field-", StringComparison.Ordinal))
-            {
-                bool windows = RequestedDesktop(message) == "windows";
-                var entry = FieldCatalog.Find(id, windows);
-                int deal = seed ?? Random.Shared.Next();
-                var random = new Random(deal);
-                if (entry.App == "terminal")
-                {
-                    int variant = 0;
-                    if (entry.Basics)
-                    {
-                        variant = random.Next(TerminalCourse.Variants);
-                        if (!seed.HasValue)
-                        {
-                            string key = entry.ScoreKey(windows).Id;
-                            if (lastFieldTickets.GetValueOrDefault(key, -1) == variant)
-                                variant = (variant + 1) % TerminalCourse.Variants;
-                            lastFieldTickets[key] = variant;
-                        }
-                    }
-                    previewSession = () => new FieldConsole(entry, windows, new Random(deal), variant);
-                }
-                else
-                {
-                    int ticket = random.Next(120, 930);
-                    if (!seed.HasValue && lastFieldTickets.GetValueOrDefault(id) == ticket)
-                        ticket = ticket == 929 ? 120 : ticket + 1;
-                    previewSession = () =>
-                    {
-                        var replay = new Random(deal);
-                        replay.Next(120, 930); // skip the ticket already fixed for this attempt
-                        return new FieldBoard(entry, windows, FieldCatalog.Create(entry.App, entry.Index, windows, replay, ticket));
-                    };
-                    if (!seed.HasValue) lastFieldTickets[id] = ticket;
-                }
-            }
-            else if (id == NightExpressSession.Id)
-            {
-                var freight = ExpressFreight.Create(seed, lastOrder);
-                lastOrder = freight.Order;
-                previewSession = () => new NightExpressSession(freight);
-            }
-            else
-            {
-                var lesson = EditorLesson.Find(id);
-                var deck = seed.HasValue ? new EditorDeck(new Random(seed.Value)) : editorDeck;
-                var projects = deck.Deal(lesson, RequestedDesktop(message) == "windows");
-                previewSession = () => new SelectionTraining(lesson, projects(), lesson.Best(profile));
-            }
-            selection = previewSession();
-            previewDuration = 0;
-            previewStart = null;
-            selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
-            return selection.State(SelectionNow);
-        }
+        if (command == "selection-start") return StartSelection(message);
         if (selection == null) throw new InvalidOperationException("Сначала откройте тренировку Live.");
+        var practice = selection.Practice;
+        if (practice != null && !selection.Finished &&
+            (practice.Done || practice.Expired(SelectionNow) || command == "selection-finish"))
+        {
+            if (!practice.Done)
+            {
+                EndPreview();
+                selection.Pause(SelectionNow);
+                practice.Finish(SelectionNow);
+            }
+            return command == "selection-demo" ? new { } : selection.State(SelectionNow);
+        }
         if (command == "selection-demo")
         {
             if (selection.Finished || selection.Paused) return new { };
@@ -139,7 +96,11 @@ internal sealed partial class PracticeService
             try
             {
                 var intro = LivePreview.Play(previewSession, selection, Flag(message, "windowFallback"));
-                if (intro != null) return intro;
+                if (intro != null)
+                {
+                    practice?.Assisted();
+                    return intro;
+                }
                 EndPreview();
                 return new { };
             }
@@ -166,33 +127,43 @@ internal sealed partial class PracticeService
             case "selection-pointer":
                 if (selection is FieldSession field)
                 {
+                    if (Text(message, "session") == field.session && !field.Paused)
+                        practice?.Assisted();
                     field.Pointer(message, now);
-                    if (field.Finished && !field.Saved && field.SaveError == null)
-                        field.Save(store, ref profile);
                 }
                 break;
             case "selection-key":
                 if (selection is FieldBoard workspace && message.TryGetProperty("gridColumns", out var cols) &&
                     cols.ValueKind == JsonValueKind.Number && cols.TryGetInt32(out int columns))
                     workspace.GridColumns = Math.Clamp(columns, 1, 128);
+                if (Text(message, "key") == "F1" && Flag(message, "pressed") && !selection.Paused)
+                    practice?.Assisted();
                 selection.Key(Text(message, "key"), Flag(message, "pressed"), Flag(message, "repeat"), now,
                     message.TryGetProperty("character", out var character) ?
                         (character.ValueKind == JsonValueKind.String ? character.GetString() : "") : null);
-                if (selection.Finished && !selection.Saved && selection.SaveError == null)
-                    selection.Save(store, ref profile);
                 break;
             case "selection-pause": selection.Pause(now); break;
             case "selection-resume": selection.Resume(now); break;
             case "selection-state": break;
             case "selection-result":
                 if (!selection.Finished) throw new InvalidOperationException("Завершите все задания.");
-                selection.Save(store, ref profile);
                 break;
             case "selection-test-clock" when verifyInputs && selectionClock.HasValue:
                 selectionClock += Math.Clamp(Number(message, "milliseconds"), 0, 3600000);
+                now = SelectionNow;
                 break;
             default: throw new ArgumentException("Неизвестная команда тренировки.");
         }
-        return selection.State(SelectionNow);
+        if (practice?.Expired(now) == true)
+        {
+            selection.Pause(now);
+            practice.Finish(now);
+        }
+        else
+        {
+            CompleteSelection(now, command == "selection-result");
+            practice?.Sync(selection, now);
+        }
+        return selection.State(now);
     }
 }

@@ -7,7 +7,7 @@ internal sealed record AssemblyPiece(int Start, int Length);
 
 internal sealed record AssemblyPreview(string Kind, string Caption, string Start, string First, string Second, string Third);
 
-internal sealed record AssemblyScript(string Title, string Source, string Template,
+internal sealed record AssemblyScript(string Title, string Objective, string Source, string Template,
                                       string Output, AssemblyPiece[] Pieces, AssemblyPreview Preview);
 
 internal sealed class AssemblyScripts(Random random)
@@ -17,455 +17,196 @@ internal sealed class AssemblyScripts(Random random)
         internal Snippet(string code) : this(code, code) { }
     }
 
-    private sealed record Project(string Title, AssemblyPreview Preview, string Template, string Output,
+    private sealed record Project(string Title, string Objective, AssemblyPreview Preview, string Template, string Output,
                                   Snippet[] Targets, string[] Distractors);
 
-    private static readonly Project[][] Levels = [
-        // An erased voice. Full lines.
+    private static readonly Project[][] Levels =
+    [
+        // Copy whole lines into a new file without changing the source.
         [
-            new("Почта для мёртвых", new("ticket", "АНОНИМНОЕ ПИСЬМО",
-                "Отправитель исчез семь лет назад", "На конверте имя Ники", "На письме метка подполья", "Осталась одна строчка"), """
-                ░
-                ░
-                ░
-                ░
-                """, "Ника • Проверь голосовую почту",
-                [
-                    new("sender = 'Ника'"),
-                    new("mark = ' • '"),
-                    new("line = 'Проверь голосовую почту'"),
-                    new("print(sender, line, sep=mark)"),
-                ],
-                ["year = 2093", "priority = 'низкий'", "ad = 'Будь как все'"]),
-            new("Нулевой абонент", new("signal", "БОБИНА № 0",
-                "После гудков слышен шёпот", "Кто-то назвал частоту", "Голос называет канал", "На плёнке знакомый припев"), """
-                ░
-                ░
-                radio = f'{band} {unit}'
-
-                ░
-                ░
-                """, "99.1 FM · Ника, дубль 0",
-                [
-                    new("band = 99.1"),
-                    new("unit = 'FM'"),
-                    new("voice = 'Ника, дубль 0'"),
-                    new("print(f'{radio} · {voice}')"),
-                ],
-                ["duration = 9", "studio = 'верхняя'", "noise = True"]),
-            new("Пять секунд вне закона", new("score", "ЗАПРЕТ НА ЭФИР",
-                "Ники нет в сетке КОНТУРа", "Слышны восемь секунд записи", "Три секунды занял гудок", "Остаток запрещён к показу"), """
-                ░
-                ░
-                if tone < clip:
-                ░
-                ░
-                """, "Голос Ники · 5 с",
-                [
-                    new("clip = 8"),
-                    new("tone = 3"),
-                    new("def trim(clip, tone):\n    clip -= tone",
-                        "    clip -= tone"),
-                    new("print(f'Голос Ники · {clip} с')"),
-                ],
-                ["price = 0", "show = 'Тихий час'", "mute = True"]),
-            new("Имя под чёрной полосой", new("label", "СТЁРТЫЕ ТИТРЫ",
-                "В титрах одна чёрная полоса", "Под ней видны четыре буквы", "Возвращаем имя в титры", "Последний дубль спасён"), """
-                def restore(name, take):
-                ░
-                ░
-
-                ░
-                ░
-                """, "НИКА · дубль 07",
-                [
-                    new("def lettering(name):\n    title = name.upper()",
-                        "    title = name.upper()"),
-                    new("def sample(title, take):\n    return f'{title} · дубль {take}'",
-                        "    return f'{title} · дубль {take}'"),
-                    new("credits = ('ника', '07')"),
-                    new("print(restore(*credits))"),
-                ],
-                ["font = 'моно'", "reel = 'чистовая'", "ad = 'Слушай КОНТУР'"]),
-            new("Индекс запрещённых", new("poster", "ЧЁРНЫЙ СПИСОК",
-                "КОНТУР опубликовал новый запрет", "Первая фамилия закрашена", "Под краской псевдоним Ники", "В списке две записи"), """
-                banned = ['Хор']
-                ░
-                ░
-                ░
-                ░
-                """, "Ника · запрет 01 из 2",
-                [
-                    new("singer = 'Ника'"),
-                    new("banned.insert(0, singer)"),
-                    new("label = f'01 из {len(banned)}'"),
-                    new("print(f'{banned[0]} · запрет {label}')"),
-                ],
-                ["station = 'КОНТУР'", "appeal = False", "bulletin = 303"]),
+            new("Ярлык коробки", "Перенесите поля для складского ярлыка.",
+                new("label", "ЯРЛЫК КОРОБКИ", "Ярлык пуст", "Код товара перенесён", "Количество указано", "Ячейка склада указана"),
+                "░\n░\n░\n░", "A-031 · 12 шт. · B-14",
+                [new("sku = 'A-031'"), new("count = 12"), new("bin_code = 'B-14'"),
+                 new("print(f'{sku} · {count} шт. · {bin_code}')")],
+                ["colour = 'серый'", "batch = 2", "weight = 5"]),
+            new("Запись на приём", "Соберите строку записи для напоминания клиенту.",
+                new("ticket", "ЗАПИСЬ НА ПРИЁМ", "Напоминание пусто", "День указан", "Время указано", "Кабинет указан"),
+                "░\n░\n░\n░", "Ср · 14:30 · кабинет 12",
+                [new("day = 'Ср'"), new("time = '14:30'"), new("room = 'кабинет 12'"),
+                 new("print(day, time, room, sep=' · ')")],
+                ["queue = 2", "zone = 'южная'", "staff = 5"]),
+            new("Настройки кэша", "Перенесите параметры для локального запуска сервиса.",
+                new("signal", "ПРОФИЛЬ КЭША", "Профиль пока пуст", "Хост указан", "Порт указан", "Срок хранения указан"),
+                "░\n░\n░\n░", "localhost:6379 · 60 с",
+                [new("host = 'localhost'"), new("port = 6379"), new("ttl = 60"),
+                 new("print(f'{host}:{port} · {ttl} с')")],
+                ["tries = 2", "workers = 4", "region = 'test'"]),
+            new("Акт выдачи", "Заполните строку передачи инвентаря сотруднику.",
+                new("receipt", "ВЫДАЧА ИНВЕНТАРЯ", "Акт пуст", "Предмет указан", "Получатель указан", "Дата возврата указана"),
+                "░\n░\n░\n░", "Проектор → отдел обучения · до 12 мая",
+                [new("item = 'Проектор'"), new("recipient = 'отдел обучения'"),
+                 new("due = '12 мая'"), new("print(f'{item} → {recipient} · до {due}')")],
+                ["room = 'склад'", "price = 220", "stock = 3"]),
+            new("Файл выгрузки", "Перенесите параметры имени ежемесячной выгрузки.",
+                new("compass", "ИМЯ ВЫГРУЗКИ", "У файла ещё нет имени", "Раздел выбран", "Месяц указан", "Формат указан"),
+                "░\n░\n░\n░", "sales-2026-04.csv",
+                [new("category = 'sales'"), new("month = '2026-04'"), new("extension = 'csv'"),
+                 new("print(f'{category}-{month}.{extension}')")],
+                ["encoding = 'utf-8'", "rows = 20", "region = 'west'"]),
         ],
-        // The trail of Echo. Lines and words.
+        // Copy complete lines and exact identifiers within other lines.
         [
-            new("Эксплойт на виниле", new("receipt", "СЕКРЕТНАЯ ДОРОЖКА",
-                "Пластинка крутится без звука", "В канавке спрятаны тринадцать тактов", "Обложка скрывает короткое имя", "На дорожке слышен позывной"), """
-                name = 'Эхо'
-                beats = 13
-                ░
-                ░
-                label = f'{category} «{░}»'
-                print(f'{label} · {░} {unit}')
-                """, "Эксплойт «Эхо» · 13 тактов",
-                [
-                    new("category = 'Эксплойт'"),
-                    new("unit = 'тактов'"),
-                    new("name = 'Маяк'",
-                        "name"),
-                    new("beats = 7",
-                        "beats"),
-                ],
-                ["label_color = 'охра'", "speed = 33", "side = 'Б'"]),
-            new("Кино для пустого зала", new("ticket", "ЗАКРЫТЫЙ СЕАНС",
-                "У входа ни одного зрителя", "На билете название «Эхо»", "В кадре высветился ноль", "На экране адрес тайного клуба"), """
-                room = 'ангар'
-                ░
-                ░
-                sign = ░.░()
-                print(f'{sign} {hall} · {movie}')
-                """, "АНГАР 0 · Эхо",
-                [
-                    new("movie = 'Эхо'"),
-                    new("hall = 0"),
-                    new("room = 'Клуб'",
-                        "room"),
-                    new("sample = 'сцена'.upper()",
-                        "upper"),
-                ],
-                ["showtime = '03:22'", "rows = 6", "curtain = True"]),
-            new("Кассета с двумя днами", new("receipt", "ПЛЁНКА БЕЗ МАРКИ",
-                "На стороне А только шипение", "Послушайте обе стороны", "Два слова складываются в фразу", "Второй голос принадлежит Нике"), """
-                voices = ('Эхо', 'проснётся')
-                ░
-                phrase = sep.░(░)
-                ░
-                print(f'{label} · {phrase}')
-                """, "Сторона Б · Эхо проснётся",
-                [
-                    new("sep = ' '"),
-                    new("track = ' '.join(('шорох', 'снег'))",
-                        "join"),
-                    new("voices = ('повтор', 'шум')",
-                        "voices"),
-                    new("label = 'Сторона Б'"),
-                ],
-                ["minutes = 90", "noise = 60", "speed = 'обычная'"]),
-            new("Туннель под студией", new("compass", "ЗАБЫТАЯ ВЕТКА",
-                "Последний поезд ушёл без номера", "На стенах знак «Эха»", "Осталось сосчитать станции", "Линия уходит под студию"), """
-                route = ('порт', 'депо', 'студия')
-                ░
-                ░
-                print(f'{line} · {░(░)} {unit}')
-                """, "Ветка «Эхо» · 3 станции",
-                [
-                    new("line = 'Ветка «Эхо»'"),
-                    new("unit = 'станции'"),
-                    new("count = len(('двор', 'крыша'))",
-                        "len"),
-                    new("route = ('площадь', 'мост')",
-                        "route"),
-                ],
-                ["fare = 0", "conductor = 'Спит'", "printed = False"]),
-            new("Лифт без кабины", new("signal", "ЭТАЖ МИНУС ОДИН",
-                "Лифт забрали, кнопки горят", "Стрелка смотрит вниз", "Звук идёт из подвала", "На двери табличка с надписью"), """
-                title = 'Студия'
-                name = 'Эхо'
-                ░
-                ░
-                print(f'{░} «{░}» {arrow} {floor}')
-                """, "Студия «Эхо» ↓ -1",
-                [
-                    new("arrow = '↓'"),
-                    new("floor = -1"),
-                    new("title = 'Офис'",
-                        "title"),
-                    new("name = 'КОНТУР'",
-                        "name"),
-                ],
-                ["roof = 10", "bell = 'до'", "left = '←'"]),
+            new("Уведомления о заказах", "Подключите адрес для подтверждений и отдельный адрес для возвратов.",
+                new("label", "АДРЕСА УВЕДОМЛЕНИЙ", "Маршруты писем пусты", "Адрес подтверждений внесён", "Адрес возвратов внесён", "Подтверждения получат адрес"),
+                "░\n░\nprint(f'{░} / {░}')", "orders@shop.test / returns@shop.test",
+                [new("order = 'orders@shop.test'"), new("returns = 'returns@shop.test'"),
+                 new("notify_buyer = order", "order"), new("notify_team = returns", "returns")],
+                ["locale = 'ru'", "priority = 2", "enabled = True"]),
+            new("Место самовывоза", "Подключите к карточке адрес входа и номер окна выдачи.",
+                new("compass", "АДРЕС САМОВЫВОЗА", "В адресе нет ориентиров", "Вход найден в исходнике", "Номер окна найден", "Вход внесён в карточку"),
+                "░\n░\nprint(f'Вход {░} · окно {░}')", "Вход Б · окно 4",
+                [new("entry = 'Б'"), new("window = 4"),
+                 new("entrance_code = entry", "entry"), new("desk_number = window", "window")],
+                ["floors = 2", "item = 'коробка'", "building = 9"]),
+            new("Диапазон страниц", "Укажите первую и последнюю страницы отчёта для печати.",
+                new("score", "НАСТРОЙКИ ПЕЧАТИ", "Диапазон не указан", "Первая страница найдена", "Последняя страница найдена", "Начало подставлено в диапазон"),
+                "░\n░\nprint(f'Страницы {░}–{░}')", "Страницы 18–21",
+                [new("start = 18"), new("end = 21"),
+                 new("first_page = start", "start"), new("last_page = end", "end")],
+                ["copies = 2", "paper = 'A4'", "scale = 100"]),
+            new("Шапка счёта", "Свяжите шапку счёта с названием организации и номером заказа.",
+                new("poster", "ШАПКА СЧЁТА", "Шапка ещё не собрана", "Организация найдена", "Номер заказа найден", "Организация внесена в шапку"),
+                "░\n░\nprint(f'{░} · заказ {░}')", "Листва · заказ 502",
+                [new("company = 'Листва'"), new("order_id = 502"),
+                 new("legal_name = company", "company"), new("account = order_id", "order_id")],
+                ["tax = 20", "filled = False", "currency = 'RUB'"]),
+            new("Резервная папка", "Укажите, куда сохранять рабочие и резервные выгрузки.",
+                new("label", "ПАПКИ ВЫГРУЗКИ", "Назначение папок не указано", "Рабочая папка найдена", "Резервная папка найдена", "Рабочий путь подключён"),
+                "░\n░\nprint(f'Рабочая: {░} · резерв: {░}')", "Рабочая: ./out · резерв: ./backup",
+                [new("export_dir = './out'"), new("backup_dir = './backup'"),
+                 new("current_path = export_dir", "export_dir"), new("reserve_path = backup_dir", "backup_dir")],
+                ["compress = True", "retention_days = 7", "formatting = 'csv'"]),
         ],
-        // Censored recordings. Expressions and lines.
+        // Transfer literals and calculations without the surrounding assignments.
         [
-            new("Три дубля тишины", new("poster", "УТЕЧКА ИЗ СТУДИИ",
-                "На плёнке три звуковых дорожки", "КОНТУР пометил запись как брак", "На последней дорожке вдох Ники", "Других копий нет"), """
-                tracks = ('Шум', 'Тишина', 'Вдох')
-                ░
-                name = ░
-                total = ░
-                ░
-                """, "Брак · Вдох, дубль 3",
-                [
-                    new("stamp = 'Брак'"),
-                    new("last = tracks[-1]",
-                        "tracks[-1]"),
-                    new("size = len(tracks)",
-                        "len(tracks)"),
-                    new("print(f'{stamp} · {name}, дубль {total}')"),
-                ],
-                ["room = 'под крышей'", "rig = 'медь'", "loop = False"]),
-            new("Голос из зазеркалья", new("compass", "ОБРАТНАЯ СТОРОНА",
-                "Последнее слово записано наоборот", "На плёнке видны четыре знака", "Слышно первое слово", "В слове четыре буквы"), """
-                tape = 'УВИЖ'
-                ░
-                word = ░
-                length = ░
-                ░
-                """, "ЖИВУ · 4 буквы",
-                [
-                    new("unit = 'буквы'"),
-                    new("heard = tape[::-1]",
-                        "tape[::-1]"),
-                    new("size = len(word)",
-                        "len(word)"),
-                    new("print(f'{word} · {length} {unit}')"),
-                ],
-                ["side = 'А'", "screens = 2", "echo = False"]),
-            new("Дело без фамилии", new("ticket", "РЕЕСТР ЗАПРЕТОВ",
-                "На кассете нет фамилии", "Серия совпала с архивом КОНТУРа", "Сохранились только три буквы", "У записи появился номер"), """
-                issue = '7'
-                ░
-                prefix = ░
-                number = ░
-                ░
-                """, "Запрет № ГОЛ-07",
-                [
-                    new("series = 'ГОЛОС'"),
-                    new("mark = series[:3]",
-                        "series[:3]"),
-                    new("serial = issue.zfill(2)",
-                        "issue.zfill(2)"),
-                    new("print(f'Запрет № {prefix}-{number}')"),
-                ],
-                ["case = 'опечатано'", "copies = 0", "hall = 'Своды'"]),
-            new("Секунды на чёрном рынке", new("score", "ПРОПАВШЕЕ ВРЕМЯ",
-                "У песни вырезали три куска", "Нашли три обрывка ленты", "Они длятся десять секунд", "Хватит на пять тактов"), """
-                ░
-                seconds = ░
-                bars = ░
-                report = f'Возвращено {seconds} с'
-                ░
-                """, "Возвращено 10 с · тактов 5",
-                [
-                    new("clips = [2, 5, 3]"),
-                    new("length = sum(clips)",
-                        "sum(clips)"),
-                    new("size = seconds // 2",
-                        "seconds // 2"),
-                    new("print(f'{report} · тактов {bars}')"),
-                ],
-                ["reel = 'чистовая'", "tags = 3", "sealed = True"]),
-            new("Куплет под грифом", new("receipt", "ДЛЯ СЛУЖЕБНОГО УХА",
-                "Цензоры вычеркнули припев", "В архиве осталось четыре копии", "Каждая по 30 секунд", "Чистый звук длится две минуты"), """
-                stock = {'песня': 4, 'речь': 2}
-                count = ░
-                ░
-                total = ░
-                ░
-                """, "Плёнок 4 · 120 с без цензуры",
-                [
-                    new("copies = stock.get('песня', 0)",
-                        "stock.get('песня', 0)"),
-                    new("duration = 30"),
-                    new("length = count * duration",
-                        "count * duration"),
-                    new("print(f'Плёнок {count} · {total} с без цензуры')"),
-                ],
-                ["channel = '0'", "interval = 9", "silence = False"]),
+            new("Прирост заявок", "Сравните число заявок за эту и прошлую неделю.",
+                new("score", "НЕДЕЛЬНАЯ СВОДКА", "Нужна разница по неделям", "Число за эту неделю внесено", "Прошлая неделя внесена", "Разница посчитана"),
+                "░\nprevious = ░\nextra = ░\n░", "+65 заявок за неделю",
+                [new("current = 90"), new("weeks = [25, 90]", "25"),
+                 new("difference = current - previous", "current - previous"),
+                 new("print(f'{extra:+d} заявок за неделю')")],
+                ["month = 'май'", "staff = 10", "team = 'поддержка'"]),
+            new("Свободный бюджет", "Сложите расходы и проверьте остаток бюджета.",
+                new("receipt", "ОСТАТОК БЮДЖЕТА", "Хватит ли бюджета отдела?", "Расходы внесены", "Сумма рассчитана", "Остаток рассчитан"),
+                "░\ntotal = ░\nreserve = ░\n░", "Расход: 82 тыс. ₽ · остаток: 8 тыс. ₽",
+                [new("expenses = [24, 36, 22]"), new("spent = sum(expenses)", "sum(expenses)"),
+                 new("free = 90 - total", "90 - total"),
+                 new("print(f'Расход: {total} тыс. ₽ · остаток: {reserve} тыс. ₽')")],
+                ["invoices = 2", "discount = 0", "currency = 'RUB'"]),
+            new("Разброс показаний", "Сравните показания двух комнатных датчиков.",
+                new("ticket", "СВЕРКА ДАТЧИКОВ", "Нужно проверить разброс", "Замеры выписаны", "Максимум определён", "Разброс рассчитан"),
+                "░\nhighest = ░\nspread = ░\n░", "Разница датчиков: 3 °C",
+                [new("readings = [17, 20]"), new("high = max(readings)", "max(readings)"),
+                 new("delta = highest - min(readings)", "highest - min(readings)"),
+                 new("print(f'Разница датчиков: {spread} °C')")],
+                ["rooms = 2", "calibrated = True", "reading_date = 'среда'"]),
+            new("Коробки на полке", "Проверьте, сколько коробок помещается на полке.",
+                new("label", "МЕСТА НА ПОЛКЕ", "Нужно проверить вместимость", "Длина полки внесена", "Ширина коробки внесена", "Коробки посчитаны"),
+                "░\nwidth = ░\ncount = ░\n░", "96 см · поместится коробок: 3",
+                [new("available = 96"), new("widths = [30, 48]", "30"),
+                 new("boxes = available // width", "available // width"),
+                 new("print(f'{available} см · поместится коробок: {count}')")],
+                ["shelf = 4", "box_height = 22", "weight = 3"]),
+            new("Дедлайн по заявке", "Укажите, к какому дню нужно ответить на заявку.",
+                new("ticket", "СРОК ОТВЕТА", "Срок ещё не отмечен", "День подачи известен", "Лимит ожидания известен", "Крайний день рассчитан"),
+                "░\nlimit = ░\ndue = ░\n░", "Заявка 12 мая · ответ до 17 мая",
+                [new("submitted = 12"), new("response_days = [5, 10]", "5"),
+                 new("deadline = submitted + limit", "submitted + limit"),
+                 new("print(f'Заявка {submitted} мая · ответ до {due} мая')")],
+                ["request_type = 'обычная'", "priority = 2", "closed = False"]),
         ],
-        // Going live. Include multiline blocks.
+        // Copy multiline blocks together with their indentation.
         [
-            new("Красная кнопка", new("signal", "ПУЛЬТ «ЭХА»",
-                "Стрелка застыла у нуля", "Слышен гул усилителя", "Запись звучит слишком тихо", "Голос вышел на нужный уровень"), """
-                def meter(value):
-                ░
-
-                ░
-                print(░(░))
-                """, "Голос Ники · -3 дБ",
-                [
-                    new("def sample(value):\n    name = 'Голос Ники'\n    return f'{name} · {value} дБ'",
-                        "    name = 'Голос Ники'\n    return f'{name} · {value} дБ'"),
-                    new("reading = -9"),
-                    new("formatter = meter",
-                        "meter"),
-                    new("corrected = reading + 6",
-                        "reading + 6"),
-                ],
-                ["reverb = 2", "limit = 0", "tapes = 5"]),
-            new("Заговор крыш", new("compass", "НЕЗАВИСИМЫЕ СТАНЦИИ",
-                "Кто рискнёт поставить эту песню?", "Маяк и Лис готовы", "Имена появляются на табло", "Обе станции ответили"), """
-                names = []
-                ░
-                for radio in stations:
-                ░
-                print(░, ░)
-                """, "2 ЛИС / МАЯК",
-                [
-                    new("stations = ['Маяк', 'Лис']"),
-                    new("def call(names, radio):\n    names.append(radio.upper())\n    names.sort()",
-                        "    names.append(radio.upper())\n    names.sort()"),
-                    new("total = len(names)",
-                        "len(names)"),
-                    new("label = ' / '.join(names)",
-                        "' / '.join(names)"),
-                ],
-                ["hour = 12", "tower = 'восток'", "live = False"]),
-            new("Полночь по КОНТУРу", new("poster", "ОКНО ДЛЯ «ЭХА»",
-                "КОНТУР заканчивает вещание", "Часы на башне пробили полночь", "Сетка КОНТУРа опустела", "Микрофон переходит подполью"), """
-                ░
-                if ░:
-                ░
-                else:
-                    voice, show = 'Диктор', 'Сводка'
-                ░
-                """, "Ника • Живой эфир",
-                [
-                    new("hour = 0"),
-                    new("midnight = hour == 0",
-                        "hour == 0"),
-                    new("def night():\n    voice = 'Ника'\n    show = 'Живой эфир'",
-                        "    voice = 'Ника'\n    show = 'Живой эфир'"),
-                    new("print(f'{voice} • {show}')"),
-                ],
-                ["pause = 2", "rise = 8", "delay = 4"]),
-            new("До щелчка", new("score", "ПОСЛЕДНЯЯ СКЛЕЙКА",
-                "Три куска ленты в разных руках", "Вся плёнка на столе", "Проверяем каждый кусок", "На катушке снова целая песня"), """
-                ░
-                joined = 0
-                while ░:
-                ░
-                ░
-                """, "Склеено 3 из 3 · мастер готов",
-                [
-                    new("cuts = 3"),
-                    new("remaining = cuts > 0",
-                        "cuts > 0"),
-                    new("def edit(joined, cuts):\n    joined += 1\n    cuts -= 1",
-                        "    joined += 1\n    cuts -= 1"),
-                    new("print(f'Склеено {joined} из 3 · мастер готов')"),
-                ],
-                ["silent = 26", "speed = 4", "seal = 'красная'"]),
-            new("Чужое имя в титрах", new("label", "ПРАВО НА ГОЛОС",
-                "КОНТУР приписал песню диктору", "Раскрываем настоящие титры", "Два имени в черновике", "Возвращаем Нике её песню"), """
-                def credit(name, track):
-                ░
-
-                ░
-                print(credit(░, ░))
-                """, "Ника · трек 05",
-                [
-                    new("def sample(name, track):\n    author = name.title()\n    return f'{author} · трек {track:02d}'",
-                        "    author = name.title()\n    return f'{author} · трек {track:02d}'"),
-                    new("artists = ['ника', 'диктор']"),
-                    new("lead = artists[0]",
-                        "artists[0]"),
-                    new("index = 3 + 2",
-                        "3 + 2"),
-                ],
-                ["label = 'КОНТУР'", "minutes = 4", "muted = True"]),
+            new("Очередь записей", "Перенесите готовую сортировку времени для листа приёма.",
+                new("compass", "ПОРЯДОК ПРИЁМА", "Записи идут вперемешку", "Время трёх записей внесено", "Блок сортировки перенесён", "Список подключён"),
+                "░\ndef schedule(items):\n░\n\nprint(schedule(░), 'приём', sep=░)", "08:00 / 14:00 / 16:00 · приём",
+                [new("hours = [16, 8, 14]"),
+                 new("def order(items):\n    ordered = sorted(items)\n    return ' / '.join(f'{item:02d}:00' for item in ordered)",
+                     "    ordered = sorted(items)\n    return ' / '.join(f'{item:02d}:00' for item in ordered)"),
+                 new("selected = hours", "hours"), new("separator = ' · '", "' · '")],
+                ["day = 3", "room = 'переговорная'", "duration = 45"]),
+            new("Заказы к выдаче", "Перенесите фильтр готовых заказов для стойки выдачи.",
+                new("label", "ГОТОВЫЕ ЗАКАЗЫ", "В списке есть незавершённый заказ", "Подготовлен пустой список", "Проверка статуса перенесена", "Число готовых заказов подсчитано"),
+                "orders = [('A104', True), ('A105', False), ('A106', True)]\n░\nfor name, ready in orders:\n░\nprint(░, ░)", "2 A104 / A106",
+                [new("approved = []"),
+                 new("def keep(name, ready, approved):\n    if ready:\n        approved.append(name)",
+                     "    if ready:\n        approved.append(name)"),
+                 new("count = len(approved)", "len(approved)"),
+                 new("names = ' / '.join(approved)", "' / '.join(approved)")],
+                ["express = True", "limit = 4", "queue = 'основная'"]),
+            new("Режим отчёта", "Перенесите параметры сводки для рабочего профиля.",
+                new("poster", "ПРОФИЛЬ ОТЧЁТА", "Профиль нужно проверить", "Настройка среды перенесена", "Условие выбора перенесено", "Параметры отчёта заданы"),
+                "░\nif ░:\n░\nelse:\n    label = 'черновик'\n    keep_days = 1\n░", "Отчёт · хранить 30 дней",
+                [new("profile = 'work'"), new("enabled = profile == 'work'", "profile == 'work'"),
+                 new("def settings():\n    label = 'Отчёт'\n    keep_days = 30",
+                     "    label = 'Отчёт'\n    keep_days = 30"),
+                 new("print(f'{label} · хранить {keep_days} дней')")],
+                ["cache = True", "delay = 2", "email = False"]),
+            new("Вес партии", "Перенесите счётчик коробок и суммарного веса.",
+                new("score", "ВЕС ПАРТИИ", "Партия без итогового веса", "Вес коробок внесён", "Единица измерения указана", "Блок подсчёта перенесён"),
+                "░\ntotal = count = 0\n░\nfor weight in weights:\n░\n░", "3 коробки · 90 кг",
+                [new("weights = [25, 30, 35]"), new("unit = 'кг'"),
+                 new("def add(total, count, weight):\n    total += weight\n    count += 1",
+                     "    total += weight\n    count += 1"),
+                 new("print(f'{count} коробки · {total} {unit}')")],
+                ["count = 0", "limit = 100", "container = 'палета'"]),
+            new("Карточка мониторинга", "Перенесите формат показания и подпись датчика.",
+                new("signal", "СТАТУС ДАТЧИКА", "Показание пока без подписи", "Формат показания перенесён", "Замер внесён", "Формат связан с замером"),
+                "def caption(value):\n░\n░\nlabel = ░\nprint(label, ░, sep=' · ')", "Кабинет 9 · 21 °C · норма",
+                [new("def format_reading(value):\n    name = 'Кабинет 9'\n    return f'{name} · {value} °C'",
+                     "    name = 'Кабинет 9'\n    return f'{name} · {value} °C'"),
+                 new("reading = 21"), new("line = caption(reading)", "caption(reading)"),
+                 new("status = 'норма'", "'норма'")],
+                ["threshold = 28", "interval = 1", "active = True"]),
         ],
-        // The city answers. Mix ranges inside longer snippets.
+        // Mix full lines, identifiers, expressions and indented blocks.
         [
-            new("Песня под арестом", new("poster", "ПИРАТСКАЯ ПРЕМЬЕРА",
-                "До конца запрета ещё год", "Пятый дубль прервал цензор", "Шестую попытку никто не заглушит", "Вступление слышно в каждом районе"), """
-                artists = ('ника', 'диктор')
-                ░
-
-                def announce(name, take):
-                ░
-
-                print(announce(░[0], ░))
-                """, "Ника · дубль 6 в эфире",
-                [
-                    new("tries = 5"),
-                    new("def sample(name, take):\n    artist = name.capitalize()\n    return f'{artist} · дубль {take} в эфире'",
-                        "    artist = name.capitalize()\n    return f'{artist} · дубль {take} в эфире'"),
-                    new("artists = ('ведущий',)",
-                        "artists"),
-                    new("next_take = tries + 1",
-                        "tries + 1"),
-                ],
-                ["label = 'под запретом'", "clock = '23:15'", "mute = True"]),
-            new("Послание в шуме", new("signal", "ПОСЛАНИЕ НИКИ",
-                "Шум складывается в слова", "В эфир прорвалось первое слово", "На вокзале слышна пара слов", "Город подхватывает последнюю строку"), """
-                lyrics = {3: 'здесь', 1: 'Я', 2: 'всё ещё'}
-                order = (1, 2, 3)
-                ░
-                message = space.join(
-                    ░ for n in ░
-                )
-                ░
-                """, "Ника: Я всё ещё здесь",
-                [
-                    new("space = ' '"),
-                    new("word = lyrics[n]",
-                        "lyrics[n]"),
-                    new("order = (2, 3, 1)",
-                        "order"),
-                    new("print('Ника:', message)"),
-                ],
-                ["replay = False", "delay = 9", "song = 'Тишина'"]),
-            new("Радио без хозяина", new("score", "ОТКЛИК С УЛИЦ",
-                "Станции передают песню друг другу", "Три ответа в наушниках", "Только два передают песню целиком", "Позывные читают в эфире"), """
-                radios = {'Лис': 0, 'Искра': 1, 'Маяк': 1}
-                ░
-                for name in ░:
-                ░
-                print('Ника в эфире:', ░)
-                """, "Ника в эфире: Искра / Маяк",
-                [
-                    new("live = []"),
-                    new("radios = {'Звон': 1}",
-                        "radios"),
-                    new("def choose(radios, name, live):\n    if radios[name]:\n        live.append(name)",
-                        "    if radios[name]:\n        live.append(name)"),
-                    new("signals = ' / '.join(live)",
-                        "' / '.join(live)"),
-                ],
-                ["volume = 40", "frames = 4", "screen = 2"]),
-            new("Хит вне закона", new("label", "ГОРОДСКОЙ ХИТ-ПАРАД",
-                "Жители сами выбирают первую песню", "Три имени в списке", "Голосование закрыто", "Запрет КОНТУРа сорван"), """
-                votes = {'Шум': 8, 'Ника': 91, 'Гимн': 4}
-                order = ░(votes, key=votes.get, reverse=True)
-                voice = ░[0]
-                total = ░[voice]
-                ░
-                """, "Ника · 91 голос",
-                [
-                    new("chart = sorted(votes)",
-                        "sorted"),
-                    new("order = ['Гимн', 'Пауза']",
-                        "order"),
-                    new("votes = {'Пауза': 10}",
-                        "votes"),
-                    new("print(f'{voice} · {total} голос')"),
-                ],
-                ["price = 0", "capacity = 8", "studio = 'верхняя'"]),
-            new("Пять крыш поют", new("signal", "ГИМН ПОДПОЛЬЯ",
-                "Эфир уходит на крыши", "Первыми ответили четыре крыши", "Пятая вышла на связь", "Позывной Ники разносится над городом"), """
-                signals = {'Ника': 4, 'Шум': 1}
-                last = 1
-                ░
-                roofs = ░ + last
-                call = singer.░()
-                ░
-                """, "НИКА · 5 крыш поют",
-                [
-                    new("singer = max(signals, key=signals.get)"),
-                    new("count = signals[singer]",
-                        "signals[singer]"),
-                    new("title = 'песня'.upper()",
-                        "upper"),
-                    new("print(f'{call} · {roofs} крыш поют')"),
-                ],
-                ["crew = 'Эхо'", "length = 3", "preview = False"]),
+            new("Сводка отдела", "Перенесите шаблон заголовка для еженедельной сводки.",
+                new("poster", "ЗАГОЛОВОК СВОДКИ", "Заголовок не собран", "Числа за недели внесены", "Шаблон заголовка перенесён", "Название отдела подключено"),
+                "teams = ('поддержка', 'доставка')\n░\n\ndef summary(name, count):\n░\n\nprint(summary(░[0], ░))", "Поддержка · 90 заявок",
+                [new("counts = [25, 90]"),
+                 new("def format_title(name, count):\n    team = name.capitalize()\n    return f'{team} · {count} заявок'",
+                     "    team = name.capitalize()\n    return f'{team} · {count} заявок'"),
+                 new("items = teams", "teams"), new("current = counts[1]", "counts[1]")],
+                ["region = 'север'", "day = 'пятница'", "automatic = False"]),
+            new("Путь к отчёту", "Перенесите шаблон пути для сохранения апрельского отчёта.",
+                new("compass", "ПУТЬ СОХРАНЕНИЯ", "Каталоги пока не связаны", "Разделитель задан", "Части пути подключены", "Порядок каталогов указан"),
+                "folders = {3: '04.csv', 1: 'reports', 2: '2026'}\norder = (1, 2, 3)\n░\npath = separator.join(░ for n in ░)\n░", "reports/2026/04.csv",
+                [new("separator = '/'"), new("part = folders[n]", "folders[n]"),
+                 new("sequence = order", "order"), new("print(path)")],
+                ["file_count = 3", "root = '.'", "formatting = 'csv'"]),
+            new("Что заказать", "Перенесите проверку, которая отбирает расходники для закупки.",
+                new("receipt", "ЗАКУПКА РАСХОДНИКОВ", "Нужен список заканчивающихся позиций", "Список закупки подготовлен", "Остатки подключены", "Правило отбора перенесено"),
+                "needed = {'этикетки': True, 'папки': False, 'конверты': True}\n░\nfor name in ░:\n░\nprint('Заказать:', ░)", "Заказать: этикетки / конверты",
+                [new("shopping = []"), new("items = needed", "needed"),
+                 new("def keep(needed, name, shopping):\n    if needed[name]:\n        shopping.append(name)",
+                     "    if needed[name]:\n        shopping.append(name)"),
+                 new("label = ' / '.join(shopping)", "' / '.join(shopping)")],
+                ["sku_count = 3", "department = 'офис'", "budget = 2000"]),
+            new("Старшая заявка", "Перенесите поиск заявки, которая ждёт дольше остальных.",
+                new("ticket", "ОЧЕРЕДЬ ЗАЯВОК", "Нужно найти самую раннюю заявку", "Сортировка по времени перенесена", "Самая ранняя заявка выбрана", "Время взято из записи"),
+                "tickets = {'A042': '08:30', 'A037': '08:03', 'A048': '09:21'}\norder = ░(tickets, key=tickets.get)\nname = ░[0]\ntime = ░[name]\n░", "Первая заявка · A037 · 08:03",
+                [new("lookup = sorted(tickets)", "sorted"), new("chronology = order", "order"),
+                 new("arrival = tickets", "tickets"), new("print(f'Первая заявка · {name} · {time}')")],
+                ["team = 'поддержка'", "priority = 2", "queue = 1"]),
+            new("Предел хранилища", "Перенесите расчёт остатка места для новой выгрузки.",
+                new("score", "ЛИМИТ ХРАНИЛИЩА", "Нужно проверить свободное место", "Размеры папок внесены", "Занятое место подсчитано", "Свободное место найдено"),
+                "limit = 90\n░\nused = ░\nrest = ░\n░", "Занято: 85 ГБ · свободно: 5 ГБ",
+                [new("folders = [25, 30, 30]"), new("storage = sum(folders)", "sum(folders)"),
+                 new("available = limit - used", "limit - used"),
+                 new("print(f'Занято: {used} ГБ · свободно: {rest} ГБ')")],
+                ["drives = 3", "compression = 1", "folder = 'reports'"]),
         ],
     ];
 
@@ -517,7 +258,7 @@ internal sealed class AssemblyScripts(Random random)
             source.Append(snippet.Code).Append('\n');
         }
 
-        return new AssemblyScript(project.Title, source.ToString(), project.Template.ReplaceLineEndings("\n") + "\n",
+        return new AssemblyScript(project.Title, project.Objective, source.ToString(), project.Template.ReplaceLineEndings("\n") + "\n",
                                   project.Output, pieces, project.Preview);
     }
 }

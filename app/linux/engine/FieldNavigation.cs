@@ -36,6 +36,7 @@ internal sealed partial class FieldBoard
 
     private void BeginInput(string kind, string initial = "")
     {
+        pastedUrl = false;
         field = kind;
         quickIndex = 0;
         input = new(96);
@@ -94,9 +95,54 @@ internal sealed partial class FieldBoard
         return rows.Length > 0 ? rows : Matches(ExpressFind.OtherLayout(text));
     }
 
+    private bool FindInEditor(int delta)
+    {
+        if (!Page.Editor) return false;
+        // VS Code selects the actual characters and F3 can stop more than
+        // once on a line. Esc closes only the picker, leaving that selection.
+        var doc = Page.Document;
+        string search = Page.Query;
+        if (!doc.Text.Contains(search, StringComparison.OrdinalIgnoreCase))
+            search = ExpressFind.OtherLayout(search);
+        var offsets = new System.Collections.Generic.List<int>();
+        for (int i = 0; search.Length > 0 && i < doc.Text.Length;)
+        {
+            i = doc.Text.IndexOf(search, i, StringComparison.OrdinalIgnoreCase);
+            if (i < 0) break;
+            offsets.Add(i);
+            i += search.Length;
+        }
+        if (offsets.Count == 0) { Notice("Совпадений нет"); return true; }
+        int offset = Math.Min(doc.Caret, doc.Anchor);
+        int index = delta < 0 ? offsets.FindLastIndex(n => n < offset) :
+                                offsets.FindIndex(n => n >= offset + (delta > 0 ? 1 : 0));
+        if (index < 0) index = delta < 0 ? offsets.Count - 1 : 0;
+        int from = offsets[index];
+        Page.SelectText(from, from + search.Length);
+        Notice($"Совпадение {index + 1} из {offsets.Count}");
+        return true;
+    }
+
+    private bool JumpToLine(string value)
+    {
+        var parts = value.Split(':');
+        bool Parse(string number, out int position) => int.TryParse(number.Trim(),
+            System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out position);
+        if (parts.Length > 2 || !Parse(parts[0], out int line) || line < 1 || line > Page.Rows.Count) return false;
+        int column = 1;
+        if (parts.Length == 2 && (!Parse(parts[1], out column) || column < 1 ||
+                                 column > Page.Rows[line - 1][0].Length + 1)) return false;
+        Page.Seek(line - 1);
+        Page.Document.Place(Page.Offset(line - 1) + column - 1);
+        EndInput();
+        Notice("Строка " + line);
+        return true;
+    }
+
     private void Find(int delta)
     {
         if (Page.Query.Length == 0) { BeginInput("find"); return; }
+        if (FindInEditor(delta)) return;
         var rows = Hits(Page.Query);
         if (rows.Length == 0) { Notice("Совпадений нет"); return; }
         bool insideDirectory = Page.Files && Visit(Page).Location != null;
@@ -155,13 +201,7 @@ internal sealed partial class FieldBoard
             switch (field)
             {
                 case "line":
-                    if (int.TryParse(value, out int line) && line >= 1 && line <= Page.Rows.Count)
-                    {
-                        Page.Seek(line - 1);
-                        EndInput();
-                        Notice("Строка " + line);
-                    }
-                    else Notice($"Номер строки от 1 до {Page.Rows.Count}");
+                    if (!JumpToLine(value)) Notice($"Номер строки от 1 до {Page.Rows.Count} или строка и столбец через двоеточие");
                     return;
                 case "address":
                     Location(value);
@@ -174,6 +214,7 @@ internal sealed partial class FieldBoard
         string before = input.Text;
         if (key.Control && key.Key == "V" && clip != null)
         {
+            pastedUrl = field == "address" && CopiedFromDraft;
             foreach (char c in clip.Text.Take(96))
                 if (!char.IsControl(c)) input.Edit(key with { Key = "", Ctrl = false, Character = c.ToString() });
         }
@@ -211,6 +252,11 @@ internal sealed partial class FieldBoard
     private void Location(string value)
     {
         var g = Goal;
+        if (field == "address" && g.Action == FieldOp.VerifyLink && CopiedFromDraft && pastedUrl)
+        {
+            VerifyDraftAddress(value);
+            return;
+        }
         if (field == "address" && g.Action == FieldOp.Address && MatchesAddress(value, g))
         {
             if (!temporary.ContainsKey(Page) || g.Page.Files != Page.Files ||

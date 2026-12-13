@@ -315,13 +315,13 @@ class ExpressCanvas(ReferenceCanvas):
         rect(0, h - 23, w, 23, "#101720")
         rule(0, h - 23, w)
         label(14, h - 19, "⎇  main", 10)
-        suffix = f"{state.get('solved',0)} / 4       " + (
-            f"Cell {(state.get('notebook') or {}).get('selected',0)+1} of 4"
+        suffix = f"{state.get('solved',0)} / {state.get('total', len((state.get('notebook') or {}).get('cells') or []))}       " + (
+            f"Cell {(state.get('notebook') or {}).get('selected',0)+1} of {len((state.get('notebook') or {}).get('cells') or [])}"
             if active == 0
             else self.csv_status()
         )
         label(max(left + 10, w - 220), h - 19, suffix, 9)
-        hint = state.get("feedback") or state.get("hint") or ""
+        hint = state.get("feedback") if state.get("wrong") else ""
         if state.get("finished"):
             hint = "Enter — ещё раз  ·  Esc — в каталог"
         if hint:
@@ -345,25 +345,16 @@ class ExpressCanvas(ReferenceCanvas):
             # Keep the window controls live, but block every obscured editor hit.
             self.hits = self.hits[:3]
             rect(0, 0, w, h, "#10151d")
-            rect((w - 320) / 2, (h - 160) / 2, 320, 160, "#1b222d", "#444d59")
-            x = (w - 320) / 2
+            actions = self.owner.pause_actions()
+            panel_w = 40 + len(actions) * 96
+            rect((w - panel_w) / 2, (h - 160) / 2, panel_w, 160, "#1b222d", "#444d59")
+            x = (w - panel_w) / 2
             y = (h - 160) / 2
             label(x + 20, y + 18, "Пауза", 18, FG, bold=True)
-            for i, (name, action) in enumerate(
-                (
-                    ("Продолжить", self.owner.resume),
-                    ("Заново", self.owner.restart),
-                    ("В каталог", self.owner.go_catalog),
-                )
-            ):
-                rect(
-                    x + 20 + i * 96,
-                    y + 85,
-                    90,
-                    30,
-                    "#244768" if i == self.owner.pause_selection else "#303945",
-                    "#58616d",
-                )
+            label(x + 20, y + 52, "F1 — подсказка  ·  F7 — показать после продолжения", 10, MUTED)
+            for i, (name, action) in enumerate(actions):
+                rect(x + 20 + i * 96, y + 85, 90, 30,
+                     "#244768" if i == self.owner.pause_selection else "#303945", "#58616d")
                 label(x + 26 + i * 96, y + 94, name, 10)
                 hit(x + 20 + i * 96, y + 85, 90, 30, action)
 
@@ -495,22 +486,23 @@ class ExpressCanvas(ReferenceCanvas):
         cell_gap = 8 if compact else 12
         y = top + 54
         for i, cell in enumerate(cells):
-            if i == 3 and s.get("solved", 0) < 3:
+            if i >= max(3, s.get("solved", 0) + 1):
                 break
             code = cell.get("code", "").rstrip("\n").split("\n")
             code = code or [""]
             show_time = bool(cell.get("execution") and selected < 2)
             ch = line_height * len(code) + 12 + (11 if show_time else 0)
             output = str(cell.get("output") or "")
-            invoice = nb.get("invoice") if i == 3 else None
-            oh = 85 if invoice else (len(output.split("\n")) * line_height + 10 if output else 10)
+            invoice = nb.get("invoice") if i == len(cells) - 1 else None
+            oh = (108 if invoice.get("firstOrder") else 85) if invoice else (len(output.split("\n")) * line_height + 10 if output else 10)
             layouts.append((y, ch, oh, code, output))
             y += ch + oh + cell_gap
         viewport = h - top - 23
-        alignment = max(0, layouts[1][0] - top - 18) if selected >= 3 and len(layouts) > 1 else 0
+        alignment = 0
         self.owner.notebook_max_scroll = max(0, y - (h - 28), alignment)
         selected_cell = cells[selected] if 0 <= selected < len(cells) else {}
-        signature = (selected, selected_cell.get("code"), selected_cell.get("output"), h)
+        signature = (selected, selected_cell.get("code"), selected_cell.get("output"),
+                     s.get("solved", 0), len(cells), bool(nb.get("invoice")), h)
         desired = min(self.owner.notebook_scroll, self.owner.notebook_max_scroll)
         if signature != self.owner.notebook_signature and layouts and 0 <= selected < len(layouts):
             cy, ch, oh, _, _ = layouts[selected]
@@ -518,14 +510,19 @@ class ExpressCanvas(ReferenceCanvas):
                 desired = max(0, cy - top)
             elif cy + ch + oh - desired > h - 30:
                 desired = max(0, cy + ch + oh - (h - 30))
-            if s.get("solved", 0) >= 3 and selected == 2 and len(layouts) > 3:
-                # The next cell must be visible after the cargo is accepted.
-                next_y, next_height, _, _, _ = layouts[3]
-                desired = max(desired, next_y + next_height - (h - 30))
-                desired = min(desired, self.owner.notebook_max_scroll)
             if selected >= 3 and len(layouts) > 1:
-                # Show the second cell at the top, as in the dispatch reference.
-                desired = max(alignment, cy + ch + oh - (h - 30))
+                # Keep the preceding output visible whenever the viewport permits.
+                previous_y, previous_h, _, _, _ = layouts[selected - 1]
+                previous_output = previous_y + previous_h
+                needed = max(0, cy + ch + oh - (h - 30))
+                desired = min(max(desired, needed, 0), self.owner.notebook_max_scroll)
+                if previous_output - desired < top and cy + ch + oh - previous_output <= viewport:
+                    desired = max(0, previous_output - top)
+            solved = s.get("solved", 0)
+            if solved >= 3 and selected == solved - 1 and selected + 1 < len(layouts):
+                # Reveal the next destination while retaining the preceding output.
+                next_y, next_height, _, _, _ = layouts[selected + 1]
+                desired = max(desired, next_y + next_height - (h - 30))
                 desired = min(desired, self.owner.notebook_max_scroll)
         self.owner.notebook_signature = signature
         self.owner.notebook_scroll = desired
@@ -542,9 +539,9 @@ class ExpressCanvas(ReferenceCanvas):
             label(
                 left + 14,
                 cy + 7,
-                "✓" if s.get("finished") and i == 3 else "▷",
+                "✓" if s.get("finished") and i == len(cells) - 1 else "▷",
                 13,
-                GREEN if s.get("finished") and i == 3 else FG,
+                GREEN if s.get("finished") and i == len(cells) - 1 else FG,
             )
             n = cell_exec = cells[i].get("execution", 0)
             label(left + 36, cy + 8, f'[{n if n else " "}]', 10, FG, mono=True)
@@ -597,7 +594,7 @@ class ExpressCanvas(ReferenceCanvas):
                 )
             if n and selected < 2:
                 label(left + 72, cy + ch - 13, "✓  0.1s", 9, GREEN)
-            invoice = nb.get("invoice") if i == 3 else None
+            invoice = nb.get("invoice") if i == len(cells) - 1 else None
             if invoice:
                 x = left + 70
                 y = cy + ch + 7
@@ -613,13 +610,20 @@ class ExpressCanvas(ReferenceCanvas):
                         "Груз",
                         str(invoice.get("quantity", ""))
                         + " "
-                        + str(nb.get("quantityLabel") or "комплектов"),
+                        + str(nb.get("quantityLabel") or "посылок"),
                     ),
                 )
                 for dx, heading, value in columns:
                     label(x + dx, y + 25, heading, 9, MUTED)
                     label(x + dx, y + 41, value, 11, FG, mono=True)
-                label(x, y + 62, "Архив с музыкой отправлен в обход КОНТУРа", 11, GREEN)
+                if invoice.get("firstOrder"):
+                    first = (f"Первая партия: №{invoice.get('firstOrder')}  ·  "
+                             f"поезд №{invoice.get('firstTrain', '')}  ·  {invoice.get('firstCity', '')}  ·  "
+                             f"{invoice.get('firstQuantity', '')} {nb.get('firstQuantityLabel') or 'посылок'}  ·  {invoice.get('firstTime', '')}")
+                    label(x, y + 62, first, 10, MUTED)
+                    label(x, y + 82, "Обе партии в пути", 11, GREEN)
+                else:
+                    label(x, y + 62, "Оригиналы отправлены в редакцию", 11, GREEN)
             for j, line in enumerate(output.split("\n") if output and not invoice else []):
                 # Filename links and order/warehouse identifiers are accents.
                 parts = re.split(r"(\b[\w-]+\.csv\b|№\d+|\b[A-Z]-\d+\b|✓|✔)", line)

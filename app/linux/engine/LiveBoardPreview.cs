@@ -34,6 +34,15 @@ internal sealed partial class FieldBoard
             demo.Tap("Enter", "Откройте адрес и убедитесь, что видите нужное название.");
             return;
         }
+        if (g.Action is FieldOp.FindTab or FieldOp.InHistory)
+        {
+            bool history = g.Action == FieldOp.InHistory;
+            demo.Tap(history ? "Ctrl+H" : "Ctrl+Shift+A", history ?
+                "Откройте историю посещений." : "Все открытые вкладки собраны в одном списке.");
+            demo.Text(g.Value, history ? "Введите часть адреса сохранённой страницы." : "Отфильтруйте вкладки по адресу.");
+            demo.Tap("Enter", history ? "Вернитесь к записи из истории." : "Выбранная вкладка станет активной без открытия копии.");
+            return;
+        }
         if (g.Action == FieldOp.Restore)
         {
             if (!Page.Browser && Visible.FirstOrDefault(p => p.Browser) is { } browser)
@@ -47,10 +56,31 @@ internal sealed partial class FieldBoard
             return;
         }
 
+        if (g.Action == FieldOp.VerifyLink)
+        {
+            ShowTab(demo, Desk);
+            demo.Tap("Shift+Home", "От конца адреса выделите его до начала строки.");
+            demo.Tap("Ctrl+C", "Возьмите адрес именно из исправленного письма.");
+            demo.Tap("Ctrl+T", "Проверьте ссылку в чистой вкладке.");
+            demo.Tap("Ctrl+V", "Вставьте адрес в пустую адресную строку.");
+            demo.Tap("Enter", "Сверьте название открытой инструкции.");
+            return;
+        }
         ShowTab(demo, g.Page);
-        if (g.Row != null) ShowTarget(demo, g);
+        if (g.Row != null && g.Action is not (FieldOp.FindIssue or FieldOp.InsertMark)) ShowTarget(demo, g);
         switch (g.Action)
         {
+            case FieldOp.LineUp:
+            case FieldOp.LineDown:
+                demo.Tap(g.Action == FieldOp.LineUp ? "Alt+Up" : "Alt+Down", "Строка меняется местами с соседней. Курсор движется вместе с ней.");
+                break;
+            case FieldOp.FindIssue:
+                demo.Tap("F8", "Курсор переходит к пропущенной запятой.");
+                break;
+            case FieldOp.InsertMark:
+                if (!AtMark) demo.Tap("F8", "Вернитесь к пропуску.");
+                demo.Text(",", "Вставьте запятую между названием и числом.");
+                break;
             case FieldOp.Folder:
                 demo.Tap("Ctrl+Shift+N", "Появится поле для имени новой папки.");
                 demo.Text(g.Value, "Введите имя из задания вместе с номером.");
@@ -91,6 +121,8 @@ internal sealed partial class FieldBoard
                 demo.Tap("Ctrl+Shift+K", "Уберите отмеченную строку вместе с переносом.");
                 break;
             case FieldOp.Definition:
+                demo.Tap("End", "Перейдите в конец строки вызова.");
+                demo.Tap("Ctrl+Left", "Пройдите через скобки в начало имени.", 2);
                 demo.Tap("F12", "Откройте место, где задана отмеченная функция.");
                 break;
             case FieldOp.Send:
@@ -99,18 +131,25 @@ internal sealed partial class FieldBoard
                 break;
             case FieldOp.Copy:
             case FieldOp.Link:
+            case FieldOp.ReviseLink:
             case FieldOp.Move:
-                if (g.Action == FieldOp.Link)
+                if (g.Action is FieldOp.Link or FieldOp.ReviseLink)
                 {
                     if (!Page.Detail) demo.Tap("Enter", "Откройте страницу записи, чтобы получить её собственную ссылку.");
                     demo.Tap("Ctrl+L", "Выделите адрес этой страницы вверху.");
                 }
                 bool move = g.Action == FieldOp.Move;
                 demo.Tap(move ? "Ctrl+X" : "Ctrl+C", move ? "Вырежьте выбранное для переноса." :
-                    g.Action == FieldOp.Link ? "Скопируйте выделенную ссылку." : "Скопируйте выделенное. Оригинал останется на месте.");
+                    g.Action is FieldOp.Link or FieldOp.ReviseLink ? "Скопируйте выделенную ссылку." : "Скопируйте выделенное. Оригинал останется на месте.");
                 ShowTab(demo, Desk);
+                if (g.Action == FieldOp.ReviseLink)
+                {
+                    demo.Tap("Shift+End", "В письме выделите старый адрес до конца строки.");
+                    demo.Tap("Ctrl+V", "Проверьте, что заменилась только ссылка.");
+                    break;
+                }
                 demo.Tap("Ctrl+V", "Вставьте содержимое буфера в «" + Desk.Title + "».");
-                if (!Desk.Files) ShowCommit(demo, false);
+                if (!Desk.Files && !Desk.Editor) ShowCommit(demo, false);
                 break;
         }
     }
@@ -130,7 +169,8 @@ internal sealed partial class FieldBoard
         if (InDesktop && host != Host(Page))
         {
             int targetIndex = Array.IndexOf(Visible, target);
-            if (demo.WindowFallback && targetIndex >= 0)
+            // Reconstruct earlier steps with identical focus history in both previews.
+            if (demo.Recording && demo.WindowFallback && targetIndex >= 0)
             {
                 var (key, repeat) = DirectWindowKey(targetIndex);
                 demo.Tap(key, $"Перейдите в «{ViewTitle(target)}» внутри тренажёра.", repeat);
@@ -158,7 +198,18 @@ internal sealed partial class FieldBoard
     {
         int row = goal.Index;
         if (Page.Detail && Page.Cursor != row) demo.Tap("Alt+Left", "Вернитесь к списку.");
-        if (Page.Editor)
+        if (Page.Browser && goal.Row.Length >= 3 && !Page.Detail)
+        {
+            // Search the identifying title, not a row number. On each new
+            // deal its near match may come first or second in the results.
+            string query = goal.Row[1];
+            demo.Tap("Ctrl+F", "Ищите по названию. У двух версий оно может совпадать.");
+            demo.Text(query, "Сверьте последний столбец с заданием.");
+            int match = Array.IndexOf(Hits(query), row);
+            if (match > 0) demo.Tap("F3", $"Перейдите к совпадению с отметкой «{goal.Row[2]}».", match);
+            demo.Tap("Esc", "Закройте поиск. Нужная строка останется выделенной.");
+        }
+        else if (Page.Editor)
         {
             demo.Tap("Ctrl+G", "Вызовите переход к строке по номеру.");
             demo.Text((row + 1).ToString(), $"Введите номер строки — {row + 1}.");

@@ -26,15 +26,16 @@ namespace TouchTypingStudio
                 !SelectionItemsEqual(a.Items("matches"), b.Items("matches"), new[] { "start", "end" })) return false;
             a = left.D("notebook");
             b = right.D("notebook");
-            if (!SelectionFieldsEqual(a, b, new[] { "selected", "count", "quantityLabel" }) ||
+            if (!SelectionFieldsEqual(a, b, new[] { "selected", "count", "quantityLabel", "firstQuantityLabel" }) ||
                 !SelectionItemsEqual(a.Items("cells"), b.Items("cells"), new[] { "code", "execution", "output", "status", "pasted" })) return false;
             var firstInvoice = a.D("invoice");
             var secondInvoice = b.D("invoice");
             return firstInvoice.Exists == secondInvoice.Exists && SelectionFieldsEqual(firstInvoice, secondInvoice,
-                new[] { "order", "train", "city", "time", "quantity" });
+                new[] { "order", "train", "city", "time", "quantity", "firstOrder", "firstTrain", "firstCity", "firstTime", "firstQuantity" });
         }
         private void ExpressEngineFailure()
         {
+            StopSelectionPolling();
             StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose();
             selectionCapture = null;
@@ -202,22 +203,12 @@ namespace TouchTypingStudio
         }
         private void BuildExpressStatus(Grid frame, int activeFile)
         {
-            var status = new DockPanel { Background = Ui.Brush("#111720"), MinHeight = 28, LastChildFill = true };
-            var right = ExpressText(selectionState.I("solved") + " / 4       " + (activeFile == 0 ? "Cell " + (selectionState.D("notebook").I("selected") + 1) + " of 4" : "UTF-8     CSV") + "     ♧", 12, "#e3e5e9");
-            AutomationProperties.SetAutomationId(right, "SelectionProgress");
-            right.Margin = new Thickness(8, 3, 12, 3);
-            DockPanel.SetDock(right, Dock.Right);
-            status.Children.Add(right);
-            if (!selectionState.B("finished")) { var demoButton = SelectionDemoButton(); DockPanel.SetDock(demoButton, Dock.Right); status.Children.Add(demoButton); }
-            string message = selectionState.B("finished") ? "Enter — ещё раз  ·  Esc — в каталог" : selectionState.S("feedback");
-            if (String.IsNullOrEmpty(message)) message = selectionState.S("hint");
-            var hint = ExpressText("⑂  main     " + message, 12, "#d8dde3");
-            hint.TextWrapping = TextWrapping.Wrap;
-            hint.Margin = new Thickness(12, 3, 4, 3);
-            AutomationProperties.SetAutomationId(hint, "SelectionHint");
-            status.Children.Add(hint);
-            Grid.SetRow(status, 2);
-            frame.Children.Add(status);
+            if (selectionState.B("finished"))
+            {
+                var result = ExpressText("Enter — ещё раз  ·  Esc — в каталог", 12, "#d8dde3");
+                AutomationProperties.SetAutomationId(result, "SelectionHint");
+                Grid.SetRow(result, 2); frame.Children.Add(result);
+            }
         }
         private void BuildExpressSwitcher(Grid frame, Data[] files)
         {
@@ -251,10 +242,11 @@ namespace TouchTypingStudio
             var title = ExpressText(selectionState.S("lessonTitle", "Ночной экспресс"), 27, "#e4e6eb", true);
             title.Margin = new Thickness(26, 0, 0, 22);
             stack.Children.Add(title);
-            FrameworkElement selectedElement = null;
+            FrameworkElement selectedElement = null, previousElement = null;
             for (int i = 0; i < cells.Length; i++)
             {
-                if (i == 3 && selectionState.I("solved") < 3) break;
+                int solved = selectionState.I("solved");
+                if (i >= 3 && i > solved) break;
                 var cell = cells[i];
                 var block = new Grid { Margin = new Thickness(0, 0, 0, 16) };
                 block.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
@@ -272,7 +264,7 @@ namespace TouchTypingStudio
                 content.Children.Add(codeFrame);
                 string output = cell.S("output");
                 var invoice = notebook.D("invoice");
-                if (i == 3 && invoice.Exists) content.Children.Add(ExpressInvoice(invoice, notebook.S("quantityLabel", "комплектов")));
+                if (i == cells.Length - 1 && invoice.Exists) content.Children.Add(ExpressInvoice(invoice, notebook.S("quantityLabel", "посылок"), notebook.S("firstQuantityLabel", "посылок")));
                 else if (!String.IsNullOrEmpty(output))
                 {
                     var outputText = ExpressOutput(output, cell.S("status"));
@@ -283,6 +275,7 @@ namespace TouchTypingStudio
                 }
                 Grid.SetColumn(content, 1);
                 block.Children.Add(content);
+                if (i == selected - 1) previousElement = block;
                 if (i == selected)
                 {
                     block.Children.Add(new Border { Background = Ui.Brush("#168cf3"), Width = 3, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch });
@@ -294,7 +287,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(scroll, "SelectionEditor");
             Grid.SetRow(scroll, 2);
             editor.Children.Add(scroll);
-            string signature = selected >= 0 && selected < cells.Length ? selected + ":" + cells[selected].S("code") + ":" + cells[selected].S("output") : "";
+            string signature = selected >= 0 && selected < cells.Length ? selected + ":" + cells[selected].S("code") + ":" + cells[selected].S("output") + ":" + notebook.D("invoice").S("order") : "";
             bool restoreApplied = false;
             scroll.ScrollChanged += delegate
             {
@@ -306,16 +299,25 @@ namespace TouchTypingStudio
                 restoreApplied = true;
                 if ((selected != expressNotebookCell || signature != expressNotebookSignature) && selectedElement != null)
                 {
-                    selectedElement.BringIntoView();
+                    if (previousElement == null) selectedElement.BringIntoView();
+                    else
+                    {
+                        // Retain the preceding output while revealing the newly selected cell.
+                        double previousBottom = previousElement.TranslatePoint(new Point(0, previousElement.ActualHeight), stack).Y;
+                        double selectedBottom = selectedElement.TranslatePoint(new Point(0, selectedElement.ActualHeight), stack).Y;
+                        scroll.ScrollToVerticalOffset(Math.Max(0, Math.Min(previousBottom - 50, selectedBottom - scroll.ViewportHeight)));
+                    }
                     expressNotebookCell = selected;
                     expressNotebookSignature = signature;
                 }
             };
         }
-        private static UIElement ExpressInvoice(Data invoice, string quantityLabel)
+        private static UIElement ExpressInvoice(Data invoice, string quantityLabel, string firstQuantityLabel)
         {
             var panel = new StackPanel { Margin = new Thickness(8, 8, 0, 0), MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
-            var heading = ExpressText("✓  Накладная №" + invoice.I("order"), 17, "#e4e6eb", true);
+            bool hasFirst = invoice.I("firstOrder") > 0;
+            var heading = ExpressText(hasFirst ? "✓  Накладные №" + invoice.I("firstOrder") + " и №" + invoice.I("order") : "✓  Накладная №" + invoice.I("order"), 17, "#e4e6eb", true);
+            heading.TextWrapping = TextWrapping.Wrap;
             AutomationProperties.SetAutomationId(heading, "ExpressInvoice");
             panel.Children.Add(heading);
             panel.Children.Add(new Border { Background = Ui.Brush("#9299a2"), Height = 1, Margin = new Thickness(0, 6, 0, 5) });
@@ -323,8 +325,10 @@ namespace TouchTypingStudio
             foreach (double width in new[] { .18, .27, .27, .28 }) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star), MinWidth = 75 });
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (hasFirst) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             string[] headings = { "Поезд", "Назначение", "Отправление", "Груз" };
             string[] values = { "№" + invoice.I("train"), invoice.S("city"), invoice.S("time"), invoice.I("quantity") + " " + quantityLabel };
+            string[] firstValues = { "№" + invoice.I("firstTrain"), invoice.S("firstCity"), invoice.S("firstTime"), invoice.I("firstQuantity") + " " + firstQuantityLabel };
             for (int i = 0; i < 4; i++)
             {
                 var h = ExpressText(headings[i], 12, "#a9aeb6");
@@ -335,11 +339,17 @@ namespace TouchTypingStudio
                 v.TextWrapping = TextWrapping.Wrap;
                 v.Margin = new Thickness(0, 0, 8, 0);
                 Grid.SetColumn(v, i);
-                Grid.SetRow(v, 1);
+                Grid.SetRow(v, hasFirst ? 2 : 1);
                 table.Children.Add(v);
+                if (hasFirst)
+                {
+                    var first = ExpressText(firstValues[i], 14, "#e4e6eb", false, true);
+                    first.TextWrapping = TextWrapping.Wrap; first.Margin = new Thickness(0, 0, 8, 3);
+                    Grid.SetColumn(first, i); Grid.SetRow(first, 1); table.Children.Add(first);
+                }
             }
             panel.Children.Add(table);
-            var done = ExpressText("Архив с музыкой отправлен в обход КОНТУРа", 14, "#79dfa0", false, true);
+            var done = ExpressText(hasFirst ? "Обе партии посылок отправлены" : "Партия посылок отправлена", 14, "#79dfa0", false, true);
             done.TextWrapping = TextWrapping.Wrap;
             done.Margin = new Thickness(0, 10, 0, 0);
             panel.Children.Add(done);

@@ -6,38 +6,58 @@ namespace TouchTypingStudio;
 // The next symbol is a target, never an implicit cursor movement.
 internal sealed class DefinitionProject : EditorProject
 {
-    internal sealed record Label(string Title, string Module, string First, string Left, string Second, string Right);
+    internal sealed record Definition(string Name, string Value, string Body = null)
+    {
+        internal string Code => $"def {Name}():\n{Body ?? $"    return '{Value}'"}\n";
+    }
+
+    internal sealed record Label(string Title, string Objective, string Module, Definition First, Definition Second);
     internal static readonly Label[] Bank =
     [
-        new("Лифт пропускает этаж", "elevator", "button", "Кнопка без цифры", "floor", "Уровень −1"),
-        new("Кто-то ждёт у двери", "intercom", "voice", "Голос Ники", "reply", "Выключи свет"),
-        new("Двойник диспетчера", "dispatch", "clock", "Встреча в 00:17", "entrance", "Чёрный ход"),
-        new("Карта для слепых", "corridor", "start", "Арка с глазом", "finish", "Дверь без ручки"),
-        new("Телефон в бетоне", "receiver", "phone", "Красная трубка", "rings", "Три гудка"),
-        new("Станция наизнанку", "metro", "stop", "Конечная «Реверс»", "exit", "Лестница вниз"),
-        new("Квартира 0", "apartment", "door", "За дверью № 0", "route", "Налево за штору"),
-        new("Проводник без лица", "courier", "alias", "Посыльный «Моль»", "sign", "Белая перчатка"),
-        new("Часы идут назад", "clockwork", "hour", "Без минуты полночь", "signal", "Двойной звонок"),
-        new("Радио в подвале", "studio", "studio_name", "Радио «Изнанка»", "light", "Красная лампа")
+        new("Формат выгрузки", "Проверьте, какой формат и кодировка попадут в параметры экспорта.",
+            "export_config", new("file_format", "CSV"), new("encoding", "UTF-8", "    return 'utf-8'.upper()")),
+        new("Адрес доставки", "Сверьте склад отправления и пункт выдачи по справочнику.",
+            "locations", new("sender_site", "Московский склад"), new("pickup_point", "Пункт 7", "    point = 7\n    return f'Пункт {point}'")),
+        new("Расписание дежурств", "Уточните начало и конец дежурства в настройках.",
+            "schedule", new("opens_at", "09:00", "    hour = 9\n    return f'{hour:02d}:00'"),
+            new("closes_at", "18:00", "    hour = 18\n    return f'{hour:02d}:00'")),
+        new("Кэш приложения", "Проверьте хранилище кэша и срок хранения в рабочем профиле.",
+            "cache_config", new("backend", "Локальный Redis"),
+            new("retention", "10 минут", "    seconds = 600\n    return f'{seconds // 60} минут'")),
+        new("Шаблон чека", "Проверьте валюту и формат даты, которые подставятся в чек.",
+            "billing", new("currency", "RUB"), new("date_format", "ДД.ММ.ГГГГ")),
+        new("Параметры отчёта", "Сверьте, какой период и какое подразделение выбраны для сводки.",
+            "report_defaults", new("report_period", "Апрель"), new("department", "Поддержка")),
+        new("Тема и получатель", "Уточните тему и адрес для уведомлений о возвратах.",
+            "notifications", new("subject_line", "Заявка на возврат"),
+            new("recipient", "returns@shop.test", "    domain = 'shop.test'\n    return f'returns@{domain}'")),
+        new("Пакет перевода", "Проверьте, какой язык и регион открывает действующий профиль.",
+            "locale_config", new("language", "Португальский"), new("region", "Бразилия")),
+        new("Доступ к документам", "Сверьте роль по умолчанию и видимую ей папку.",
+            "permissions", new("default_role", "Читатель"),
+            new("shared_folder", "Общие шаблоны", "    return ' '.join(['Общие', 'шаблоны'])")),
+        new("Окно обновления", "Уточните день и длительность регламентных работ.",
+            "maintenance", new("weekday", "Воскресенье"),
+            new("window_length", "30 минут", "    start, end = 60, 90\n    return f'{end - start} минут'"))
     ];
 
     private readonly Label label;
     private readonly bool windows;
     private bool Returning => Active == 1;
-    private string Symbol => Solved < 2 ? label.First : label.Second;
+    private Definition CurrentDefinition => Solved < 2 ? label.First : label.Second;
+    private string Symbol => CurrentDefinition.Name;
     internal bool Windows => windows;
     private string BackShortcut => windows ? "Alt + ←" : "Ctrl + Alt + −";
-    private string Value => Solved < 2 ? label.Left : label.Right;
 
     internal DefinitionProject(Label item, bool windows)
-        : base(item.Title, "Узнайте две детали пути в подпольную студию")
+        : base(item.Title, item.Objective)
     {
         label = item;
         this.windows = windows;
         Files = [
-            new("card.py", $"from {item.Module} import {item.First}, {item.Second}\n\n" +
-                $"title = {item.First}()\nextra = {item.Second}()\nprint(title, extra, sep=' · ')\n"),
-            new($"{item.Module}.py", $"def {item.First}():\n    return '{item.Left}'\n\n\ndef {item.Second}():\n    return '{item.Right}'\n")
+            new("card.py", $"from {item.Module} import {item.First.Name}, {item.Second.Name}\n\n" +
+                $"title = {item.First.Name}()\nextra = {item.Second.Name}()\nprint(title, extra, sep=' · ')\n"),
+            new($"{item.Module}.py", $"{item.First.Code}\n\n{item.Second.Code}")
         ];
         LocateCall();
     }
@@ -52,19 +72,19 @@ internal sealed class DefinitionProject : EditorProject
     internal override bool AllowRepeat => true;
     private bool OnTarget => Current.Caret >= Current.FocusStart && Current.Caret <= Current.FocusEnd;
     internal override string Task => Returning ? $"Вернитесь к вызову {Symbol}() в card.py" :
-        OnTarget ? $"Перейдите к определению {Symbol}()" : $"Поставьте курсор на вызов {Symbol}() в card.py";
+        OnTarget ? $"Перейдите к определению {Symbol}(), чтобы прочитать исходное значение" : $"Поставьте курсор на вызов {Symbol}() в card.py";
     internal override string Guidance()
     {
         if (Returning) return BackShortcut + " — назад к месту вызова";
-        if (OnTarget) return "F12 — перейти к определению функции";
-        int first = Current.Text.IndexOf(label.First + "()", StringComparison.Ordinal);
-        return Solved == 2 && Current.Caret >= first && Current.Caret <= first + Math.Min(label.First.Length, label.Second.Length)
+        if (OnTarget) return "F12 — открыть определение. Строка return задаёт результат вызова.";
+        int first = Current.Text.IndexOf(label.First.Name + "()", StringComparison.Ordinal);
+        return Solved == 2 && Current.Caret >= first && Current.Caret <= first + Math.Min(label.First.Name.Length, label.Second.Name.Length)
             ? $"↓ — к вызову {Symbol}() на следующей строке"
             : $"Стрелками переместите курсор на подсвеченное имя {Symbol} в строке {(Solved == 0 ? 3 : 4)}.";
     }
-    internal override ProjectArtifact Artifact => Preview("label", "МАРШРУТ",
-        "Соберите маршрут по двум зацепкам", $"Найдено · {label.Left}", $"{label.Left} · …", $"Найдено · {label.Right}");
-    internal override string Output => $"{label.Left} · {label.Right}";
+    internal override ProjectArtifact Artifact => Preview("label", "СВЕРКА ИСТОЧНИКОВ",
+        "Нужно проверить оба значения", label.First.Value, $"Записано: {label.First.Value}", label.Second.Value);
+    internal override string Output => $"{label.First.Value} · {label.Second.Value}";
     internal override string FileName => $"{Files[1].Name} + {Files[0].Name}";
     internal override string Code => $"# {Files[1].Name}\n{Files[1].Text}\n# {Files[0].Name}\n{Files[0].Text}";
     internal override EditorAction Press(EditorKey key)
@@ -78,14 +98,14 @@ internal sealed class DefinitionProject : EditorProject
                 return Miss("F12", "К определению", $"Откройте реализацию {Symbol}() прямо из строки вызова.");
             Active = 1;
             LocateCall();
-            return Credit("F12", "К определению", $"{Symbol}() возвращает «{Value}»");
+            return Credit("F12", "К определению", $"{Symbol}() возвращает «{CurrentDefinition.Value}»");
         }
         bool goBack = key.Alt && !key.Shift &&
             (windows ? !key.Ctrl && key.Key == "Left" : key.Ctrl && key.Key == "-");
         if (!goBack)
             return Miss(BackShortcut, "К вызову", "Вернитесь по истории переходов в редакторе.");
         Active = 0;
-        var action = Credit(BackShortcut, "К вызову", Solved == 1 ? $"Маршрут · {label.Left} · …" : Output);
+        var action = Credit(BackShortcut, "К вызову", Solved == 1 ? $"Записано · {label.First.Value}" : Output);
         if (!Complete) LocateCall(place: false);
         return action;
     }

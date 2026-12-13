@@ -32,7 +32,8 @@ namespace TouchTypingStudio
             string recipient = mail.S("to"), address = mail.S("address"), subject = mail.S("subject");
             var lines = mail.Items("lines").Select(item => item.Value()).ToArray();
             var attachments = mail.Items("attachments").Select(item => item.Value()).ToArray();
-            double height = Math.Max(0, bottom - top), sidebar = width >= 760 ? 182 : width >= 560 ? 56 : 0;
+            int editLine = mail.I("editLine", -1);
+            double height = Math.Max(0, bottom - top), sidebar = editLine >= 0 ? 0 : width >= 760 ? 182 : width >= 560 ? 56 : 0;
             Rectangle(0, top, width, height, "#F6F8FC");
             Rectangle(0, top, width, 48, "#FFFFFF");
             Text("✉", 20, top + 10, 21, "#C45148", 27);
@@ -78,6 +79,13 @@ namespace TouchTypingStudio
             if (fieldMailKey != key) { fieldMailKey = key; fieldMailOffset = 0; fieldMailSignature = ""; }
             fieldMailMaximum = Math.Max(0, contentHeight - Math.Max(0, bodyBottom - bodyTop));
             if (fieldMailSignature != signature) { fieldMailSignature = signature; fieldMailOffset = fieldMailMaximum; }
+            if (window.B("active") && editLine >= 0 && editLine < lines.Length)
+            {
+                double editTop = heights.Take(editLine).Sum(), editBottom = editTop + heights[editLine];
+                double viewport = Math.Max(0, bodyBottom - bodyTop);
+                if (editTop < fieldMailOffset) fieldMailOffset = editTop;
+                else if (editBottom > fieldMailOffset + viewport) fieldMailOffset = editBottom - viewport;
+            }
             fieldMailOffset = Math.Max(0, Math.Min(fieldMailMaximum, fieldMailOffset));
             fieldMailBounds = window.B("active") ? NotebookToSurface(new Rect(left, bodyTop, inner, Math.Max(0, bodyBottom - bodyTop))) : Rect.Empty;
             double textY = bodyTop - fieldMailOffset;
@@ -85,7 +93,20 @@ namespace TouchTypingStudio
             {
                 string line = lines[i];
                 string color = line.IndexOf("https://", StringComparison.OrdinalIgnoreCase) >= 0 || line.IndexOf("http://", StringComparison.OrdinalIgnoreCase) >= 0 ? "#1768C5" : "#33475B";
-                if (textY + heights[i] > bodyTop && textY < bodyBottom) Text(line, left, textY, 14, color, inner, 20);
+                if (textY + heights[i] > bodyTop && textY < bodyBottom)
+                {
+                    if (window.B("active") && i == editLine)
+                    {
+                        int start = Math.Max(0, Math.Min(line.Length, mail.I("start")));
+                        int end = Math.Max(0, Math.Min(line.Length, mail.I("end")));
+                        int low = Math.Min(start, end), high = Math.Max(start, end);
+                        double before = MeasureSceneText(line.Substring(0, low), 14);
+                        double selected = MeasureSceneText(line.Substring(low, high - low), 14);
+                        Rectangle(left + before, textY, high == low ? 1.5 : Math.Max(1, selected), 20,
+                            high == low ? "#24577A" : "#B9D9F8");
+                    }
+                    Text(line, left, textY, 14, color, inner, 20);
+                }
                 textY += heights[i];
             }
             double pillX = left, pillY = textY + (attachments.Length > 0 ? 7 : 0);

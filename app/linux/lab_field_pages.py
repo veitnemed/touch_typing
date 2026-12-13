@@ -15,7 +15,7 @@ class FieldPagesSurface:
         self.fill("#d94c3e", x + 20, top + 18, 19, 16, 3)
         label("М", x + 23, top + 18, 12, "#ffffff", bold=True)
         label("Почта", x + 50, top + 16, 19, "#3c4043", width=100)
-        sidebar = 190 if width >= 740 else 0
+        sidebar = 190 if width >= 1000 else 0
         if sidebar:
             for i, caption in enumerate(("Входящие", "Помеченные", "Отправленные", "Черновики")):
                 yy = top + 77 + i * 33
@@ -48,12 +48,27 @@ class FieldPagesSurface:
         footer = cy + ch - 48
         content_y = cy + 119
         self.snapshot.push_clip(self.rect(left + pad, content_y, inner, max(0, footer - content_y - 4)))
-        yy = content_y + 4
-        for line in mail.get("lines") or []:
-            line = str(line)
-            label(line, left + pad, yy, 13, "#0b57d0" if line.startswith(("https://", "http://")) else "#202124", width=inner)
-            yy += 22
+        lines = mail.get("lines") or []
         attachments = mail.get("attachments") or []
+        edit_line = mail.get("editLine", -1)
+        edit_line = edit_line if isinstance(edit_line, int) else -1
+        viewport = max(0, footer - content_y - 4)
+        # Follow the edited line, then expose attachments once editing ends.
+        target_bottom = ((edit_line + 1) * 22 if 0 <= edit_line < len(lines)
+                         else len(lines) * 22 + (13 + len(attachments) * 38 if attachments else 0))
+        scroll = max(0, target_bottom + 8 - viewport)
+        yy = content_y + 4 - scroll
+        for index, line in enumerate(lines):
+            line = str(line)
+            color = "#0b57d0" if line.startswith(("https://", "http://")) else "#202124"
+            if index == edit_line and window.get("active"):
+                start = max(0, min(len(line), int(mail.get("start", 0))))
+                end = max(0, min(len(line), int(mail.get("end", start))))
+                self.field(line, {"cursor": end, "anchor": start}, left + pad, yy, inner, 13, color,
+                           focused=True, mono=False, family=self.chrome_font, selection_color="#a7c6fa", caret_color="#1f334c")
+            else:
+                label(line, left + pad, yy, 13, color, width=inner)
+            yy += 22
         if attachments:
             yy += 13
             for attachment in attachments:

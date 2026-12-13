@@ -45,10 +45,7 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(back, "SelectionCatalogBack"); root.Children.Add(back);
             var selectedClass = catalog.Items("classes").FirstOrDefault(x => x.S("id") == labApp);
             var heading = TerminalHeading(selectedClass != null ? selectedClass.S("title") : "VS Code"); heading.Margin = new Thickness(0, 20, 0, 6); root.Children.Add(heading);
-            var story = ReferenceLabel("Взлом КОНТУРа  /  Перехват эфира", 13, ReferenceAccent, true);
-            story.Margin = new Thickness(0, 0, 0, 5); story.TextWrapping = TextWrapping.Wrap;
-            AutomationProperties.SetAutomationId(story, "LiveStory"); root.Children.Add(story);
-            root.Children.Add(ReferenceLabel(labApp == "terminal" ? (labDesktopProfile == "windows" ? "PowerShell" : "Bash") + " · Все действия проходят в учебных файлах" : "Практические задания для работы без мыши", 15, ReferenceMuted, false));
+            root.Children.Add(SelectionDurationChoice());
             var assignments = selectedClass == null ? new Data[0] : selectedClass.Items("assignments").ToArray();
             Button terminalTab = null;
             if (labApp == "terminal")
@@ -59,7 +56,7 @@ namespace TouchTypingStudio
                 AutomationProperties.SetAutomationId(basics, "TerminalCourseBasics");
                 AutomationProperties.SetAutomationId(practice, "TerminalCoursePractice");
                 AutomationProperties.SetHelpText(basics, "Пошаговые уроки для начинающих");
-                AutomationProperties.SetHelpText(practice, "Практические миссии терминала");
+                AutomationProperties.SetHelpText(practice, "Практические тренировки терминала");
                 tabs.Children.Add(basics); tabs.Children.Add(practice); root.Children.Add(tabs);
                 terminalTab = terminalPracticeTab ? practice : basics;
                 if (!terminalPracticeTab) assignments = selectedClass == null ? new Data[0] : selectedClass.Items("terminalLessons").ToArray();
@@ -70,80 +67,19 @@ namespace TouchTypingStudio
                 if (mission.Exists && mission.B("available") && !assignments.Any(x => x.S("id") == "night-express")) assignments = new[] { mission }.Concat(assignments).ToArray();
                 assignments = assignments.OrderBy(x => x.S("id") == "night-express" ? 0 : 1).ToArray();
             }
+            if (labApp == "code")
+            {
+                var lessons = catalog.D("selection").Items("lessons").ToArray();
+                if (lessons.Length == 0 && catalog.D("selection").B("available")) lessons = new[] { catalog.D("selection") };
+                assignments = assignments.Concat(lessons.Where(lesson => !assignments.Any(item => item.S("id") == lesson.S("id")))).ToArray();
+            }
             Button assignmentCard = assignments.Length > 0 ? BuildFieldAssignmentCards(root, assignments, labApp == "terminal" && !terminalPracticeTab) : null;
-            Button missionCard = null;
-            if (labApp == "code" && mission.Exists && mission.B("available") && !assignments.Any(x => x.S("id") == "night-express"))
-            {
-                missionCard = ArcadeCard(delegate { StartSelection("night-express"); });
-                missionCard.Margin = new Thickness(0, 20, 0, 0); missionCard.MinHeight = 85;
-                ModeCard(missionCard, Ui.Brush("#211f27"), Ui.Brush("#50485a"));
-                var missionFace = Stack();
-                var missionBadge = LiveMissionBadge(mission.S("icon")); if (missionBadge != null) missionFace.Children.Add(missionBadge);
-                missionFace.Children.Add(ReferenceLabel("МИССИЯ  ·  " + mission.S("title", "Ночной экспресс"), 18, ReferenceText, true));
-                var missionDescription = ReferenceLabel(mission.S("description"), 13, ReferenceMuted, false); missionDescription.TextWrapping = TextWrapping.Wrap; missionFace.Children.Add(missionDescription);
-                string missionSteps = LiveCardSteps(mission);
-                if (missionSteps.Length > 0) { var detail = ReferenceLabel(missionSteps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); missionFace.Children.Add(detail); }
-                SetLiveCardAccessibility(missionCard, mission, "Миссия");
-                missionCard.Content = missionFace; AutomationProperties.SetAutomationId(missionCard, "SelectionStart-night-express"); root.Children.Add(missionCard);
-            }
-            var lessons = labApp == "code" ? catalog.D("selection").Items("lessons").ToArray() : new Data[0];
-            if (labApp == "code" && lessons.Length == 0) lessons = new[] { catalog.D("selection") };
-            int completed = lessons.Count(x => x.D("best").Exists);
-            var count = ReferenceLabel("УРОКИ  ·  ПРОЙДЕНО  " + completed + " / " + lessons.Length, 12, ReferenceAccent, true);
-            count.Margin = new Thickness(0, 20, 0, 8); if (lessons.Length > 0) root.Children.Add(count);
-            var cards = new WrapPanel { Orientation = Orientation.Horizontal };
-            Button first = null; int lessonIndex = 0;
-            foreach (var lesson in lessons)
-            {
-                string id = lesson.S("id", "selection-tabs"); int number = ++lessonIndex;
-                var card = ArcadeCard(delegate { StartSelection(id); });
-                card.Width = 292; card.MinHeight = 150; card.Margin = new Thickness(0, 0, 12, 12);
-                ModeCard(card, Ui.Brush("#211f27"), Ui.Brush("#50485a"));
-                var face = Stack();
-                string[] skillIcons = { "window-stack", "browser-tabs", "direction", "words", "punctuation", "document" };
-                string cardLabel = "УРОК  " + number.ToString("00");
-                var cardHeader = new DockPanel();
-                var badge = LiveMissionBadge(lesson.S("icon")) ?? ReferenceIcon(skillIcons[Math.Min(number - 1, skillIcons.Length - 1)], 25, color: ReferenceAccent);
-                DockPanel.SetDock(badge, Dock.Right); cardHeader.Children.Add(badge);
-                var numberLabel = ReferenceLabel(cardLabel, 11, ReferenceAccent, true);
-                numberLabel.VerticalAlignment = VerticalAlignment.Center; cardHeader.Children.Add(numberLabel);
-                face.Children.Add(cardHeader);
-                var title = ReferenceLabel(lesson.S("title", "Эксплойт «Эхо»"), 17, ReferenceText, true);
-                title.Margin = new Thickness(0, 7, 0, 4); title.TextWrapping = TextWrapping.Wrap; face.Children.Add(title);
-                var description = ReferenceLabel(lesson.S("description"), 13, ReferenceMuted, false);
-                description.TextWrapping = TextWrapping.Wrap; face.Children.Add(description);
-                string steps = LiveCardSteps(lesson);
-                if (lesson.D("best").Exists) steps += (steps.Length > 0 ? "  ·  " : "") + "Пройдено";
-                if (steps.Length > 0) { var detail = ReferenceLabel(steps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(detail); }
-                SetLiveCardAccessibility(card, lesson, cardLabel);
-                card.Content = face; AutomationProperties.SetAutomationId(card, number == 1 ? "SelectionStart" : "SelectionStart-" + id);
-                cards.Children.Add(card); if (first == null) first = card;
-            }
-            cards.SizeChanged += delegate
-            {
-                double width = cards.ActualWidth;
-                if (width <= 0) return;
-                int columns = width >= 900 ? 3 : width >= 600 ? 2 : 1;
-                double cardWidth = Math.Max(0, (width - 12 * columns) / columns);
-                foreach (Button card in cards.Children) card.Width = cardWidth;
-            };
-            root.Children.Add(cards);
-            var archive = new Expander { Header = "Другие тренировки · скоро", Foreground = ReferenceMuted, Margin = new Thickness(0, 12, 0, 0) };
-            var archived = Stack();
-            foreach (var archivedMission in catalog.Items("missions").Where(x => x.S("app") == "code"))
-            {
-                var old = ArcadeCard(null); old.IsEnabled = false; old.Focusable = false;
-                old.Margin = new Thickness(0, 0, 0, 8);
-                old.Content = ReferenceLabel("🔒  " + archivedMission.S("title", archivedMission.S("name", "Тренировка VS Code")) + " · Скоро", 15, ReferenceMuted, false);
-                archived.Children.Add(old);
-            }
-            archive.Content = archived; if (labApp == "code") root.Children.Add(archive);
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionCatalogScroll");
             ApplyLiveScrollStyle(scroll); center.Content = scroll;
             UpdateHeader();
             if (terminalTab != null) terminalTab.Focus();
-            else if (assignmentCard != null) assignmentCard.Focus(); else if (missionCard != null) missionCard.Focus(); else if (first != null) first.Focus();
+            else if (assignmentCard != null) assignmentCard.Focus();
         }
 
         private void StartSelection() { StartSelection("selection-tabs"); }
@@ -154,8 +90,8 @@ namespace TouchTypingStudio
             if (!EnsureMenuEngine()) { if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return; }
             selectionLessonId = id;
             var next = id == "night-express" && verifyMode ?
-                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile, "verifyClock", true, "seed", 417) :
-                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile);
+                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile, "verifyClock", true, "seed", 417, "practiceSeconds", livePracticeSeconds) :
+                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds);
             if (!next.Exists) { if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return; }
             selectionRunning = true; selectionState = next;
             if (IsExpressMission(id)) { selectionPauseButton = null; SetExpressShell(true); }
@@ -174,7 +110,7 @@ namespace TouchTypingStudio
                 SetNotice("Не удалось перехватить клавиатуру: " + error.Message); OpenSelectionCatalog(); return;
             }
             RenderSelection();
-            StartSelectionDemo(true);
+            StartSelectionPolling();
         }
 
         private void SelectionPhysicalKey(int vk, int scan, bool extended, bool down, bool repeat, string text, IntPtr layout)
@@ -274,10 +210,13 @@ namespace TouchTypingStudio
             else next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat);
             if (!next.Exists) { if (IsExpressMission(selectionLessonId)) ExpressEngineFailure(); else LeaveSelection(); return; }
             Data previous = selectionState;
-            bool changed = selectionLessonId.StartsWith("field-") ? !FieldVisualEqual(previous, next) : (selectionLessonId == "night-express" ? !ExpressVisualEqual(previous, next) : !SelectionVisualEqual(previous, next));
+            bool episode = SelectionEpisodeChanged(previous, next);
+            bool changed = episode || SelectionVisualChanged(previous, next);
             selectionState = next;
+            if (episode) ResetSelectionEpisode();
             if (next.B("finished") && selectionCapture != null) selectionCapture.Suspend(true);
-            if (changed && !RefreshTerminalLine(previous)) RenderSelection();
+            if (changed && (episode || !RefreshTerminalLine(previous))) RenderSelection();
+            else UpdateSelectionPracticeStatus();
         }
 
         private static readonly string[] SelectionStateFields = { "active", "task", "hint", "wrong", "solved", "total", "errors", "paused", "finished", "scriptTitle", "scriptNumber", "scriptCount", "part", "parts", "streak", "bestStreak", "clipboard", "clipboardReady", "feedback", "stageComplete", "output", "objective", "milestone", "lessonId", "lessonTitle", "progressLabel" };
@@ -305,7 +244,8 @@ namespace TouchTypingStudio
         }
         private static bool SelectionVisualEqual(Data left, Data right)
         {
-            if (!SelectionFieldsEqual(left, right, SelectionStateFields) ||
+            if (!left.D("cue").Same(right.D("cue")) || !left.D("completedProject").Same(right.D("completedProject")) ||
+                !SelectionFieldsEqual(left, right, SelectionStateFields) ||
                 !SelectionItemsEqual(left.Items("files"), right.Items("files"), SelectionFileFields)) return false;
             var leftArtwork = left.D("artifact"); var rightArtwork = right.D("artifact");
             if (leftArtwork.Exists != rightArtwork.Exists || !SelectionFieldsEqual(leftArtwork, rightArtwork, new[] { "kind", "caption", "title", "step", "detail" })) return false;
@@ -340,6 +280,7 @@ namespace TouchTypingStudio
         }
         private void LeaveSelection()
         {
+            StopSelectionPolling();
             StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;
             if (selectionRunning) Request("selection-leave");
@@ -353,6 +294,17 @@ namespace TouchTypingStudio
         // frame need not have keyboard focus yet, so route results at window level.
         private bool HandleMissionResultKey(Key input, ModifierKeys modifiers, bool repeat)
         {
+            if (PracticeFinished(selectionState))
+            {
+                if (input != Key.Enter || modifiers != ModifierKeys.None) return false;
+                if (!repeat)
+                {
+                    var focused = Keyboard.FocusedElement as DependencyObject;
+                    if (focused != null && AutomationProperties.GetAutomationId(focused) == "LivePracticeBack") LeaveSelection();
+                    else RestartSelection();
+                }
+                return true;
+            }
             if (!selectionState.B("finished") || !IsExpressMission(selectionLessonId)) return false;
             bool unsaved = selectionLessonId.StartsWith("field-") && !selectionState.B("saved", true);
             bool coach = selectionState.D("coach").Exists;
@@ -370,6 +322,7 @@ namespace TouchTypingStudio
 
         private void RestartSelection()
         {
+            StopSelectionPolling();
             StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;
             selectionRunning = false; StartSelection(selectionLessonId);
@@ -377,6 +330,7 @@ namespace TouchTypingStudio
         private void RenderSelectionCore()
         {
             if (!selectionRunning) return;
+            if (PracticeFinished(selectionState)) { RenderSelectionPracticeResult(); return; }
             if (selectionLessonId.StartsWith("field-") && !selectionState.B("paused")) { RenderFieldMission(); return; }
             if (selectionLessonId == "night-express" && !selectionState.B("paused")) { RenderExpress(); return; }
             selectionEditorScroll = null;
@@ -387,34 +341,6 @@ namespace TouchTypingStudio
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition());
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var pauseButton = ActionButton("Пауза  Esc", PauseSelection); selectionPauseButton = pauseButton;
-            pauseButton.VerticalAlignment = VerticalAlignment.Top;
-            AutomationProperties.SetAutomationId(pauseButton, "SelectionPause");
-            DockPanel.SetDock(pauseButton, Dock.Right); top.Children.Add(pauseButton);
-            var demoButton = SelectionDemoButton();
-            demoButton.MinHeight = 32; demoButton.FontSize = 12; demoButton.Margin = new Thickness(0, 0, 6, 0);
-            DockPanel.SetDock(demoButton, Dock.Right); top.Children.Add(demoButton);
-            var labels = Stack();
-            var task = ReferenceLabel(selectionState.S("task"), 18, Brushes.White, true);
-            task.TextWrapping = TextWrapping.Wrap;
-            AutomationProperties.SetAutomationId(task, "SelectionTask"); labels.Children.Add(new Border { Background = Ui.Brush("#302a39"), BorderBrush = Ui.Brush("#50485a"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 6, 12, 6), MinHeight = 50, Child = task });
-            var projectCaption = ReferenceLabel("ПРОЕКТ " + selectionState.I("scriptNumber") + " ИЗ " + selectionState.I("scriptCount", 5) + "  ·  " + selectionState.S("scriptTitle"), 12, Ui.Brush("#b7a9c5"), true);
-            projectCaption.TextWrapping = TextWrapping.Wrap; projectCaption.Margin = new Thickness(0, 7, 0, 0); labels.Children.Add(projectCaption);
-            var progressMarks = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
-            for (int mark = 0; mark < selectionState.I("total", 20); mark++)
-                progressMarks.Children.Add(new Border { Width = 12, Height = 3, Margin = new Thickness(0, 0, mark % 4 == 3 ? 5 : 2, 0), Background = Ui.Brush(mark < selectionState.I("solved") ? "#c9acf1" : "#50485a"), CornerRadius = new CornerRadius(1) });
-            labels.Children.Add(progressMarks);
-            var progressText = ReferenceLabel(selectionState.S("objective"), 12, Ui.Brush("#B4C4CC"), false);
-            progressText.TextWrapping = TextWrapping.Wrap;
-            progressText.Margin = new Thickness(0, 5, 0, 0); labels.Children.Add(progressText); top.Children.Add(labels); main.Children.Add(top);
-            if (selectionState.B("wrong")) task.Foreground = Ui.Brush("#F4A7A7");
-            var hint = ReferenceLabel(selectionState.S("hint"), 14, Ui.Brush("#EBCB8B"), false);
-            hint.Text = string.IsNullOrEmpty(hint.Text) ? "F1 — подсказка" : hint.Text;
-            hint.Visibility = Visibility.Visible;
-            hint.TextWrapping = TextWrapping.Wrap;
-            hint.MinHeight = 30;
-            hint.Margin = new Thickness(0, 0, 0, 6); AutomationProperties.SetAutomationId(hint, "SelectionHint"); Grid.SetRow(hint, 1); main.Children.Add(hint);
             var editor = new Grid { Background = Ui.Brush("#1E1E1E") };
             editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); editor.RowDefinitions.Add(new RowDefinition()); editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var tabs = new StackPanel { Orientation = Orientation.Horizontal, Background = Ui.Brush("#252526") };
@@ -487,10 +413,9 @@ namespace TouchTypingStudio
                 Grid.SetColumn(liveArtworkFrame, 2); codeViews.Children.Add(liveArtworkFrame);
                 Action updateArtwork = delegate
                 {
-                    bool show = editor.ActualWidth >= (selectionLessonId == "selection-tabs" ? 1400 : 940);
+                    bool show = false;
                     artworkColumn.Width = new GridLength(show ? 270 : 0);
                     liveArtworkFrame.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                    projectCaption.Text = "ПРОЕКТ " + selectionState.I("scriptNumber") + " ИЗ " + selectionState.I("scriptCount", 5) + (show ? "" : "  ·  " + selectionState.S("scriptTitle"));
                 };
                 editor.Loaded += delegate { updateArtwork(); };
                 editor.SizeChanged += delegate { updateArtwork(); };
@@ -547,7 +472,7 @@ namespace TouchTypingStudio
             detail.Text = selectionState.I("streak") > 0 ? "Серия: " + selectionState.I("streak") : "";
             detail.TextTrimming = TextTrimming.CharacterEllipsis;
             detail.Margin = new Thickness(12, 3, 8, 3); AutomationProperties.SetAutomationId(detail, "SelectionDetails"); AutomationProperties.SetName(detail, accessibleDetail); status.Children.Add(detail);
-            AutomationProperties.SetAutomationId(position, "SelectionProgress"); Grid.SetRow(status, 2); editor.Children.Add(status);
+            status.Visibility = Visibility.Collapsed; Grid.SetRow(status, 2); editor.Children.Add(status);
             Grid.SetRow(editor, 2); main.Children.Add(editor);
             var bottom = Stack(); bottom.MinHeight = 110; bottom.Margin = new Thickness(0, 8, 0, 0);
             string clip = rawClip.Replace("\r", "").Replace("\n", " ↵ ");
@@ -559,36 +484,18 @@ namespace TouchTypingStudio
             milestone.Margin = new Thickness(0, 2, 0, 2); AutomationProperties.SetAutomationId(milestone, "SelectionMilestone");
             if (selectionLessonId == "run-cells") { milestone.Height = 0; milestone.Margin = new Thickness(0); milestone.Opacity = 0; }
             bottom.Children.Add(milestone);
-            if (selectionState.B("stageComplete"))
+            string feedbackText = selectionState.S("feedback");
+            var completedProject = selectionState.D("completedProject");
+            if (String.IsNullOrWhiteSpace(feedbackText) && completedProject.Exists)
             {
-                var console = Stack();
-                var command = ReferenceLabel("РЕЗУЛЬТАТ ПРОЕКТА", 12, Ui.Brush("#AAB7C7"), false);
-                command.FontFamily = new FontFamily("Consolas"); console.Children.Add(command);
-                var output = ReferenceLabel(selectionState.S("output"), liveArtifact.Exists ? 16 : 13, Ui.Brush("#e7c484"), true);
-                output.TextWrapping = TextWrapping.Wrap; output.FontFamily = new FontFamily("Consolas"); AutomationProperties.SetAutomationId(output, "SelectionFeedback"); console.Children.Add(output);
-                FrameworkElement resultContent = console;
-                if (selectionLessonId != "run-cells" && liveArtifact.Exists)
-                {
-                    var compact = new Grid();
-                    compact.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    compact.ColumnDefinitions.Add(new ColumnDefinition());
-                    var compactArt = SelectionArtworkVisual(liveArtifact, "SelectionLiveArtworkCompact", 58);
-                    compactArt.Width = 94; compactArt.Margin = new Thickness(0, 0, 12, 0);
-                    compact.Children.Add(compactArt); Grid.SetColumn(console, 1); compact.Children.Add(console);
-                    Action updateCompact = delegate { compactArt.Visibility = liveArtworkFrame != null && liveArtworkFrame.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; };
-                    editor.Loaded += delegate { updateCompact(); };
-                    editor.SizeChanged += delegate { updateCompact(); };
-                    resultContent = compact;
-                }
-                bottom.Children.Add(new Border { Background = Ui.Brush("#211f27"), BorderBrush = Ui.Brush("#50485a"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 5, 0, 0), Child = resultContent });
+                string projectTitle = completedProject.S("title"), output = completedProject.S("output");
+                feedbackText = "✓  " + projectTitle + (output.Length > 0 ? "  ·  " + output.Replace("\r", " ").Replace("\n", " ") : "");
             }
-            else
-            {
-                var feedback = ReferenceLabel(selectionState.S("feedback"), 13, Ui.Brush(selectionState.B("wrong") ? "#F2D18C" : "#CFD7E1"), true);
-                feedback.TextWrapping = TextWrapping.Wrap;
-                AutomationProperties.SetAutomationId(feedback, "SelectionFeedback"); bottom.Children.Add(feedback);
-            }
-            Grid.SetRow(bottom, 3); main.Children.Add(bottom);
+            var feedback = ReferenceLabel(feedbackText, 13, Ui.Brush(selectionState.B("wrong") ? "#F2D18C" : "#CFD7E1"), true);
+            feedback.TextWrapping = TextWrapping.NoWrap; feedback.TextTrimming = TextTrimming.CharacterEllipsis;
+            feedback.ToolTip = feedbackText;
+            AutomationProperties.SetAutomationId(feedback, "SelectionFeedback"); AutomationProperties.SetName(feedback, feedbackText); bottom.Children.Add(feedback);
+            bottom.Visibility = Visibility.Collapsed; Grid.SetRow(bottom, 3); main.Children.Add(bottom);
             var switcher = selectionState.D("switcher");
             if (switcher.Exists)
             {
@@ -653,9 +560,16 @@ namespace TouchTypingStudio
         {
             var root = Stack(); root.MaxWidth = 510; root.VerticalAlignment = VerticalAlignment.Center;
             root.Children.Add(TerminalHeading("Пауза"));
-            var intro = ReferenceLabel("Тренировка сохранена до возвращения.", 16, ReferenceMuted, false); intro.Margin = new Thickness(0, 10, 0, 20); root.Children.Add(intro);
+            var intro = ReferenceLabel("F1 — подсказка · F7 — показать действие\nТренировка сохранена до возвращения.", 16, ReferenceMuted, false); intro.Margin = new Thickness(0, 10, 0, 20); root.Children.Add(intro);
             var resume = ActionButton("Продолжить", ResumeSelection); AutomationProperties.SetAutomationId(resume, "SelectionResume"); root.Children.Add(resume);
+            var show = ActionButton("Показать действие · F7", delegate { ResumeSelection(); StartSelectionDemo(); });
+            show.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(show, "SelectionDemoShow"); root.Children.Add(show);
             var restart = ActionButton("Начать заново", RestartSelection); restart.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(restart, "SelectionRestart"); root.Children.Add(restart);
+            if (selectionState.D("practice").Exists && !selectionState.D("practice").B("done"))
+            {
+                var finish = ActionButton("Завершить тренировку", FinishSelectionPractice);
+                finish.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(finish, "LivePracticeFinish"); root.Children.Add(finish);
+            }
             var back = ActionButton("К списку тренировок", LeaveSelection); back.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(back, "SelectionLeave"); root.Children.Add(back);
             center.Content = root;
             Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && selectionState.B("paused")) resume.Focus(); }));
@@ -665,6 +579,7 @@ namespace TouchTypingStudio
             var report = selectionState.D("report");
             var projects = report.Items("projects").ToArray();
             var root = Stack(); root.MaxWidth = 860; root.Margin = new Thickness(30, 24, 30, 32);
+            var resultCue = LiveMissionCue(selectionState, true); if (resultCue != null) root.Children.Add(resultCue);
             var label = ReferenceLabel(selectionState.S("lessonTitle", "Урок") + "  ·  ПРОЙДЕНО", 12, Ui.Brush("#B3A5C4"), true);
             label.TextWrapping = TextWrapping.Wrap; root.Children.Add(label);
             string headline = report.S("headline");
@@ -728,7 +643,7 @@ namespace TouchTypingStudio
                 string error = report.S("saveError"); if (String.IsNullOrWhiteSpace(error)) error = "Не удалось сохранить результат.";
                 var errorText = ReferenceLabel(error, 13, Error, false); errorText.TextWrapping = TextWrapping.Wrap;
                 errorText.Margin = new Thickness(0, 2, 0, 4); root.Children.Add(errorText);
-                var retry = ActionButton("Повторить сохранение", delegate { var next = Request("selection-result"); if (next.Exists) { selectionState = next; RenderSelectionResult(); } });
+                var retry = ActionButton("Повторить сохранение", RetryFieldSave);
                 retry.HorizontalAlignment = HorizontalAlignment.Left; retry.Margin = new Thickness(0, 0, 0, 8); root.Children.Add(retry);
             }
             if (projects.Length > 0)

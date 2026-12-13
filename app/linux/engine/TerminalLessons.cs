@@ -10,244 +10,293 @@ internal sealed partial class TerminalCourse
         string list = windows ? "dir" : "ls", read = windows ? "type" : "cat";
         string copy = windows ? "copy" : "cp", move = windows ? "move" : "mv";
         string rename = windows ? "ren" : "mv";
-        string home = windows ? @"C:\Users\Student" : "/home/student";
-        string path(string value) => windows ? value.Replace('/', '\\') : value;
-        string time = Pick("10:30", "11:00", "12:45", "14:20", "16:15", "18:00");
-        string note = Pick("plan", "memo", "today", "visit", "meet", "time") + ".txt";
-        string place = Pick("neon", "wave", "pulse", "orbit", "echo", "dawn");
-        string ruPlace = Pick("на крыше", "в студии", "в переходе", "у вышки", "на площади", "в подвале");
+        string Path(string value) => windows ? value.Replace('/', '\\') : value;
+        string time = Pick("08:50", "09:20", "10:15", "13:25", "14:40", "16:30");
+        string followupFolder = Pick("Downloads", "Documents", "Pictures", "Downloads", "Documents", "Pictures");
+        string followupFile = Pick("delivery.txt", "inventory.txt", "room-plan.txt", "checklist.txt", "minutes.txt", "entry-map.txt");
+        string pickupTime = Pick("09:10", "10:35", "11:40", "14:25", "15:20", "17:15");
+        bool shorterLog = variant % 2 == 0;
+        int recentLines = shorterLog ? 2 : 3, expandedLines = shorterLog ? 4 : 5, noteLines = shorterLog ? 3 : 2;
         string number = Pick("24", "31", "42", "58", "63", "76");
-        string receipt = "tape" + number + ".txt";
-        string box = Pick("radio", "signal", "music", "loop", "chorus", "news");
-        string quoted = "my " + box + ".txt";
-        string item = Pick("drums", "piano", "bass", "noise", "guitar", "beat");
-        string memo = $"Говорит Ника. КОНТУР запретил мой голос. Встреча {ruPlace} в {time}.\n";
-        string ticket = $"Запись {number} · «Голос вне закона» · эфир в {time}.\n";
-        string catalogTip = windows
-            ? "dir — короткое имя Get-ChildItem. Знак \\ в списке отмечает папки."
-            : "ls — две маленькие буквы L и S. Знак / в этом списке отмечает папки.";
-        string readTip = windows
-            ? "type — короткое имя Get-Content. После пробела укажите имя вместе с .txt."
-            : "После cat поставьте пробел. В имени важны регистр и окончание .txt.";
-        string search(string word, string file) => windows ? $"Select-String -Path {file} -Pattern {word}" : $"grep {word} {file}";
-        string findTip = windows ? "После -Path укажите файл, после -Pattern — что в нём искать."
-            : "Сначала укажите, что ищете, затем имя файла. Важны большие и маленькие буквы.";
-        string end(int count) => windows ? $"Get-Content sync.log -Tail {count}" : $"tail -n {count} sync.log";
-        string save(string text, bool append) => windows
-            ? $"{(append ? "Add" : "Set")}-Content list.txt {text}"
-            : $"echo {text} {(append ? ">>" : ">")} list.txt";
-        string upTip = "Нажмите ↑, чтобы вернуть предыдущую команду. Стрелками ← и → перемещайте курсор.";
+        string notes = Pick("intake", "schedule", "arrival", "handover", "checkin", "notice") + ".txt";
+        string item = $"pickup-{number}.txt";
+        string directory = Pick("proof", "review", "staging", "release", "pickup", "delivery");
+        string memo = $"Дежурный начал работу в {time}. Адрес выдачи уточнили в новой записке.";
+        string pickupText = $"COPY {number}\nDESK FRONT\nSTATE READY\n";
+        string listTip = windows
+            ? "dir — короткое имя Get-ChildItem. В этом списке знак \\ отмечает папки."
+            : "ls — маленькие латинские L и S. В этом списке / после имени отмечает папку.";
+        string readTip = $"{read} выводит содержимое. После пробела укажите имя вместе с .txt.";
         string pathTip = windows
-            ? "Разделяйте папки знаком \\. Начните вводить имя и нажмите Tab для дополнения."
-            : "Разделяйте папки знаком /. Начните вводить имя и нажмите Tab для дополнения.";
-        string cdTip(string folder) => windows
-            ? $"cd — короткое имя Set-Location. После пробела укажите папку {folder}."
-            : $"cd меняет рабочую папку. Введите {folder} с заглавной буквы D.";
-        string separator = windows ? ">" : "$";
+            ? "Папки обычно разделяют знаком \\. Начните вводить имя и нажмите Tab для дополнения."
+            : "Папки разделяют знаком /. Начните вводить имя и нажмите Tab для дополнения.";
+        string CdTip(string folder) => windows
+            ? $"cd — короткое имя Set-Location. После пробела укажите {folder}."
+            : $"cd меняет рабочую папку. Напишите {folder} так, как оно указано в задании.";
+        string searchName = windows ? "Select-String" : "grep";
+        string Search(string word, string file) => windows
+            ? $"Select-String -Path {file} -Pattern {word}" : $"grep {word} {file}";
+        string searchTip = windows ? "После -Path укажите имя файла, после -Pattern — искомый текст."
+            : "Первым аргументом идёт искомый текст, вторым — имя файла. Важен регистр.";
+        string Tail(string file, int count) => windows ? $"Get-Content {file} -Tail {count}" : $"tail -n {count} {file}";
+        string tailTip = windows ? "-Tail задаёт количество последних строк файла."
+            : "-n и число задают количество строк, которые tail возьмёт с конца.";
+        string Save(string file, string text, bool append = false) => windows
+            ? $"{(append ? "Add" : "Set")}-Content {file} {text}"
+            : $"echo {text} {(append ? ">>" : ">")} {file}";
+        const string historyTip = "Нажмите ↑, чтобы вернуть предыдущую команду. Стрелками ← и → перемещайте курсор.";
 
-        return index switch
+        string minuteFile = Pick("desk note", "archive note", "shift sheet", "draft receipt", "front desk", "delivery note") + ".txt";
+        string minutePath = Path("Documents/" + minuteFile), timePath = Path("Documents/check time.txt");
+        string copyPath = Path("Documents/desk-copy.txt"), sourcePath = Path("Downloads/" + item);
+        string testimony = Pick("desk", "handover", "arrival", "notice", "delivery", "front") + ".txt";
+        string statement = $"Записку для коллег оставили на стойке в {time}. Она касается следующей выдачи.";
+        string archive = Pick("BIN04", "BIN11", "BIN18", "BIN29", "BIN42", "BIN57");
+        string spare = Pick("FUSE", "STOCK", "LIGHT", "PATCH", "COIL", "LAMP");
+        string package = Path("Documents/" + directory);
+
+        Lesson Handoff()
         {
-            0 => new("Письмо из подполья", "Ника пропала из эфира. Найдите её письмо и узнайте время встречи.",
-                $"pwd — где я  ·  {list} — что здесь  ·  {read} — прочитать",
-                $"Встреча {ruPlace} в {time}. Ника ждёт вас с кассетой, которую запретил КОНТУР.",
-                new() { [note] = memo, ["ideas.txt"] = "На кассете мой первый запрещённый трек. Ищите её в Downloads.\n" },
+            string file = Pick("copy-log", "ticket", "dispatch", "handoff", "room-check", "receipt") + ".txt";
+            string first = Pick("COPY-READY", "PASS-ISSUED", "SHIPMENT-SENT", "PICKUP-CLOSED", "DOOR-LOCKED", "ORDER-PAID");
+            string second = Pick("REVIEWED", "ID-CHECKED", "LABEL-SAVED", "ORIGINAL-SAVED", "LIGHTS-OFF", "RECEIPT-PRINTED");
+            bool keep = variant is 1 or 2 or 4;
+            string initial = keep ? $"OPEN-{number}" : "TEST";
+            string appendHelp = windows ? "Add-Content добавляет строку в конец файла, сохраняя написанное выше."
+                : "Два знака >> дописывают строку в конец. Один знак > заменил бы первую отметку.";
+            string hint = windows ? "Используйте Add-Content с тем же файлом." : "Наберите два знака > вплотную друг к другу.";
+            return new("Дополнить записку", "Отличите пробную строку от рабочей. Сохраните нужное и допишите две отметки.",
+                windows ? "Set-Content — записать  ·  Add-Content — дописать"
+                    : "echo текст > файл — записать  ·  >> — дописать",
+                $"{file} проверен. В нём сохранились обе отметки.",
+                new() { [file] = initial + "\n", ["protocol.txt"] = $"Запись №{number} открыта в {time}. Удалять можно только TEST.\n" },
+                [
+                    new($"Прочитайте {file} перед изменением", $"{read} {file}",
+                        "Если первая строка рабочая, её нужно сохранить. Только TEST можно заменить.",
+                        readTip, $"В файле одна строка — {initial}.", file),
+                    keep
+                        ? new($"Сохраните {initial} и допишите {first} в {file}", Save(file, first, append: true),
+                            appendHelp, hint, "Исходная запись осталась на месте.", file)
+                        : new($"Запишите {first} вместо пробной строки в {file}", Save(file, first),
+                            windows ? "Set-Content записывает текст, заменяя содержимое файла."
+                                : "echo выводит текст. Знак > направляет его в файл и заменяет прежнее содержимое.",
+                            windows ? "После Set-Content укажите файл, затем текст." : "После > укажите файл назначения.",
+                            $"Пробная строка заменена отметкой {first}.", file),
+                    new($"Допишите {second} в конец {file}", Save(file, second, append: true),
+                        appendHelp, hint, "Сохранены обе отметки.", file, Recall: keep),
+                    new($"Прочитайте {file} и проверьте обе отметки", $"{read} {file}",
+                        "Выведите запись на экран. Первая отметка должна сохраниться.",
+                        readTip, $"{first} и {second} на месте.", file, Recall: true)
+                ], keep ? "Оставить первую строку" : "Заменить строку", "Дополнить и проверить", 2);
+        }
+
+        Lesson lesson = index switch
+        {
+            0 => new("Прочитать записку", "Вы впервые открыли терминал. Найдите дежурную записку и проверьте, где лежат материалы.",
+                $"pwd — путь  ·  {list} — список  ·  {read} — чтение",
+                $"Вы нашли дежурную записку и проверили, где искать следующие материалы.",
+                new() { [notes] = memo + "\n",
+                    ["followup.txt"] = $"Следующий материал: {followupFolder}/{followupFile}. Оригинал оставьте на месте.\n",
+                    [$"{followupFolder}/{followupFile}"] = $"Записка №{number}. Уточните адрес у дежурного.\n",
+                    ["board.txt"] = "Сначала проверьте время в записке дежурного.\n" },
                 [
                     new("Узнайте, в какой папке вы находитесь", "pwd",
-                        $"Введите три буквы pwd и нажмите Enter. Всё до знака {separator} уже напечатано.",
-                        windows ? "pwd выводит адрес текущей папки. В PowerShell полное имя команды — Get-Location."
-                                : "pwd выводит адрес текущей папки. Знак ~ в начале строки означает домашнюю папку.",
-                        $"Сейчас вы в домашней папке {home}."),
+                        "Командная строка принимает команду и аргументы. У pwd аргументов нет. Нажмите Enter, чтобы её выполнить.",
+                        windows ? "pwd выводит адрес рабочей папки. В PowerShell полное имя команды — Get-Location."
+                                : "pwd выводит адрес рабочей папки. Знак ~ в приглашении означает домашнюю папку.",
+                        "Вы в домашней папке учебного компьютера.", "Домашняя папка"),
                     new("Посмотрите имена файлов и папок", list,
-                        $"Команда {list} показывает содержимое текущей папки. Найдите в списке {note}.",
-                        catalogTip, $"Записка {note} лежит прямо здесь."),
-                    new($"Прочитайте {note} и узнайте время встречи", $"{read} {note}",
-                        $"{read} выводит текст файла на экран. Между командой и именем нужен пробел.",
-                        readTip, memo.Trim()),
-                    new("Теперь прочитайте ideas.txt", $"{read} ideas.txt",
-                        "Попробуйте сами. Команда та же, меняется только имя файла.",
-                        upTip, "Кассету для первого эфира ищите в Downloads.", true)
-                ]),
-            1 => new("Контрабанда звука", "Запись Ники застряла в загрузках. Найдите её и проверьте архив подполья.",
-                $"cd Downloads — войти  ·  cd .. — на уровень выше  ·  pwd — путь",
-                $"В Downloads найдена запись №{number}. Через домашнюю папку вы добрались до архива Documents.",
-                new() { ["Downloads/" + receipt] = ticket, ["Documents/" + note] = memo },
+                        $"{list} показывает содержимое рабочей папки. Ищите имя {notes}.",
+                        listTip, $"В этой папке есть {notes}.", "Домашняя папка"),
+                    new($"Прочитайте {notes} и узнайте, когда началось дежурство", $"{read} {notes}",
+                        $"У {read} есть аргумент — имя файла. Отделите его от команды пробелом.",
+                        readTip, memo, notes),
+                    new("Прочитайте followup.txt и выясните, где продолжить работу", $"{read} followup.txt",
+                        "Используйте ту же операцию с другим файлом.", historyTip,
+                        $"Следующий материал — {followupFile} в {followupFolder}.", "followup.txt", Recall: true)
+                ], "Имя рабочей папки", "Вторая записка", 3),
+            1 => new("Перейти в нужную папку", "Записка о выдаче лежит в загрузках. Прочитайте её и перейдите к записке дежурного в Documents.",
+                $"cd Downloads — войти  ·  cd .. — подняться  ·  {list} — сверить",
+                $"Вы прочитали {item} из Downloads и нашли записку дежурного в Documents.",
+                new() { ["Downloads/" + item] = pickupText, ["Documents/" + notes] = $"Рабочие материалы принесли на переднюю стойку в {time}.\n" },
                 [
-                    new("Откройте папку Downloads", "cd Downloads",
-                        "cd меняет папку, в которой будут выполняться следующие команды.", cdTip("Downloads"),
-                        "Путь в начале строки изменился. Теперь вы в Downloads."),
-                    new("Проверьте полный путь", "pwd", "Проверьте, где вы оказались после перехода.",
-                        "Команда pwd работает в любой папке.", path($"Текущая папка — {home}/Downloads."), true),
-                    new("Посмотрите, что скачалось", list, "Запросите список файлов в текущей папке.",
-                        catalogTip, $"В загрузках есть {receipt}.", true),
-                    new("Поднимитесь на одну папку выше", "cd ..",
-                        "Две точки означают родительскую папку. Перед ними нужен пробел.",
-                        "Одна точка означает папку, где вы уже находитесь. Две ведут на уровень выше.",
-                        "Вы вернулись в домашнюю папку."),
-                    new("Теперь перейдите в Documents", "cd Documents",
-                        "Эта папка находится рядом с Downloads. Попробуйте перейти в неё сами.",
-                        "Начните с cd Doc и нажмите Tab.", "Открыта папка Documents.", true),
-                    new("Проверьте, какие здесь файлы", list, "Выведите список документов.",
-                        catalogTip, $"В документах лежит {note}.", true)
-                ]),
-            2 => new("Двойное дно", "В двух файлах с пробелами в имени спрятано время выхода «Эха» в эфир.",
-                $"{list} Documents  ·  {read} \"{path("Documents/" + quoted)}\"  ·  Tab — дополнить",
-                $"В {time} «Эхо» проснётся. Кавычки помогли прочитать оба файла с пробелами в именах.",
-                new() { ["Documents/" + quoted] = "«Эхо» — легендарный эксплойт из песен Ники.\nЭксплойт — программа или приём, использующий уязвимость.\nВремя эфира — в air time.txt.\n",
-                    ["Documents/air time.txt"] = $"Первый сигнал в {time}, сцена 3.\n" },
+                    new("Перейдите в папку Downloads", "cd Downloads",
+                        "cd меняет рабочую папку. В следующей команде относительные имена будут отсчитываться от неё.",
+                        CdTip("Downloads"), "Приглашение изменилось: вы в Downloads.", "Downloads"),
+                    new($"Прочитайте {item} из Downloads", $"{read} {item}",
+                        "Вы уже в нужной папке, поэтому в команде достаточно имени файла.",
+                        readTip, "Записка подтверждает выдачу у передней стойки.", item, Recall: true),
+                    new("Вернитесь в родительскую папку", "cd ..",
+                        "Две точки обозначают папку на уровень выше, одна точка — текущую папку.",
+                        "Поставьте между cd и двумя точками пробел.", "Вы вернулись в домашнюю папку.", "Домашняя папка"),
+                    new("Теперь перейдите в соседнюю папку Documents", "cd Documents",
+                        "Обе папки лежат на одном уровне. После возврата домой можно открыть Documents.",
+                        CdTip("Documents"), "Папка документов открыта.", "Documents", Recall: true),
+                    new($"Прочитайте {notes} из рабочей папки", $"{read} {notes}",
+                        "Вы уже в Documents, поэтому перед именем файла не нужен путь к этой папке.",
+                        readTip, $"Рабочие материалы принесли на переднюю стойку в {time}.", notes, Recall: true)
+                ], "Переход в загрузки", "Записка в документах", 3),
+            2 => new("Открыть файл с пробелом", "В Documents лежат адрес выдачи и время проверки. Оба файла содержат пробелы в имени.",
+                $"{list} Documents  ·  {read} \"{minutePath}\"  ·  Tab — дополнить",
+                $"Время проверки — {time}, место выдачи — передняя стойка.",
+                new() { ["Documents/" + minuteFile] = "Выдача у передней стойки.\nДежурный сверит оба экземпляра.\nВремя проверки указано в check time.txt.\n",
+                    ["Documents/check time.txt"] = $"Проверка комплекта назначена на {time}.\n" },
                 [
-                    new("Посмотрите содержимое папки Documents", $"{list} Documents",
-                        $"Укажите папку после {list}, чтобы заглянуть внутрь и остаться на месте.",
-                        catalogTip, $"В названии {quoted} есть пробел."),
-                    new($"Прочитайте «{quoted}» из Documents", $"{read} \"{path("Documents/" + quoted)}\"",
-                        "Кавычки объединяют весь путь с пробелами в одно имя.",
-                        $"Можно набрать {read} {path("Documents/my")} и нажать Tab.", "Команда просит проверить время выхода в эфир."),
-                    new("Узнайте время сигнала из air time.txt", $"{read} \"{path("Documents/air time.txt")}\"",
-                        "Расписание лежит в той же папке. Оберните путь в кавычки или попробуйте Tab.",
-                        pathTip, $"Выход в эфир в {time}.", true),
-                    new("Убедитесь, что остались дома", "pwd",
-                        "Чтение файла по пути не меняет текущую папку.", "Введите pwd и проверьте путь.", $"Вы всё ещё в {home}.", true)
-                ]),
-            3 => new("Фото из запретной зоны", "Лица подполья появятся в клипе Ники. Подготовьте папку для фотографий.",
+                    new("Посмотрите содержимое Documents", $"{list} Documents",
+                        $"Имя папки после {list} позволяет заглянуть внутрь, оставаясь на месте.",
+                        listTip, $"В имени {minuteFile} есть пробел.", "Documents"),
+                    new($"Прочитайте «{minuteFile}» из Documents", $"{read} \"{minutePath}\"",
+                        "Терминал обычно делит аргументы по пробелам. Кавычки удерживают путь с пробелом целиком.",
+                        $"Можно начать вводить путь в кавычках и нажать Tab. {pathTip}", "Стойка выдачи найдена. Теперь проверьте время.", minuteFile),
+                    new("Прочитайте check time.txt из той же папки", $"{read} \"{timePath}\"",
+                        "Снова укажите полный относительный путь к файлу, имя которого содержит пробел.",
+                        pathTip, $"Лист сверят в {time}.", "check time.txt", Recall: true),
+                    new("Откройте Documents, чтобы продолжить работу рядом с записками", "cd Documents",
+                        "Два чтения не меняли рабочую папку. Для перехода нужна команда cd.",
+                        CdTip("Documents"), "Теперь вы находитесь рядом с рабочими записками.", "Documents", Recall: true)
+                ], "Путь с пробелом", "Место и время выдачи", 2),
+            3 => new("Подготовить папку", "Создайте папку для выдачи и положите туда копию записки. Исходный файл останется в Documents.",
                 $"mkdir — создать папку  ·  cd — войти  ·  {list} — проверить",
-                $"В Documents готова папка {path(box + "/photos")} для снимков.",
-                new() { ["Documents/" + note] = memo },
+                $"В папке {Path(directory + "/copies")} лежит копия записки. Оригинал остался в Documents.",
+                new() { ["Documents/" + notes] = "Положите сюда копию записки для дежурного.\n" },
                 [
-                    new("Перейдите в Documents", "cd Documents", "Создадим здесь рабочее место для студии.",
-                        cdTip("Documents"), "Вы в документах."),
-                    new($"Создайте папку {box}", $"mkdir {box}", "mkdir создаёт папку с указанным именем.",
-                        "Имя пишется после пробела. В открывшуюся строку можно сразу вводить следующую команду.",
-                        $"Папка {box} создана. Вы пока в Documents."),
-                    new("Проверьте, что папка появилась", list, "Если ответ пустой, проверьте результат по списку.",
-                        catalogTip, $"В списке есть {box}.", true),
-                    new($"Перейдите в {box}", $"cd {box}", "Следующую папку нужно создать внутри неё.",
-                        "Введите cd и имя папки через пробел.", $"Теперь вы в {box}.", true),
-                    new("Создайте здесь папку photos", "mkdir photos", "Тем же способом добавьте место для фотографий.",
-                        "Папку создаёт mkdir, а открывает cd.", "Готово. Папка для снимков на месте.", true)
-                ]),
-            4 => new("Единственная кассета", "КОНТУР изъял тираж. Сделайте копию и проверьте, что оригинал уцелел.",
-                $"{copy} — откуда и куда  ·  {list} — проверить  ·  {read} — прочитать",
-                $"Трек {receipt} теперь есть и в Downloads, и в Documents.",
-                new() { ["Downloads/" + receipt] = ticket, ["Downloads/show.txt"] = "Программа эфира\n" },
+                    new("Перейдите в Documents", "cd Documents", "Рабочую папку создадим рядом с запиской.",
+                        CdTip("Documents"), "Открыта папка Documents.", "Documents"),
+                    new($"Создайте папку {directory}", $"mkdir {directory}",
+                        "mkdir создаёт папку с указанным именем. Рабочая папка при этом не меняется.",
+                        "Укажите одно имя после mkdir. Пустой ответ обычно означает, что команда сработала.", "Рабочая папка создана.", directory),
+                    new("Проверьте созданную папку по списку", list,
+                        "Проверьте точное имя папки рядом с запиской.",
+                        listTip, $"В списке есть {directory}.", directory, Recall: true),
+                    new($"Перейдите в {directory}", $"cd {directory}", "Следующая папка должна находиться внутри новой.",
+                        CdTip(directory), "Открыта папка рабочих материалов.", directory, Recall: true),
+                    new("Создайте внутри папку takes", "mkdir copies",
+                        "Вложенная папка отделит материалы выдачи от остальных записок.",
+                        "После mkdir укажите takes.", "Есть отдельное место для записки.", "copies", Recall: true),
+                    new($"Скопируйте {notes} из Documents в copies", $"{copy} {Path("../" + notes)} copies",
+                        "Две точки ведут к исходной записке. Папка copies примет её копию.",
+                        "Первым аргументом укажите исходник, вторым — папку назначения.", "Копия находится в папке выдачи.", "copies", Recall: true)
+                ], "Рабочая папка", "Место для копии", 2),
+            4 => new("Проверить копию файла", "Сделайте копии двух материалов и откройте нужную именно из папки назначения.",
+                $"{copy} — источник и назначение  ·  {list} — проверка копии",
+                $"Копия под именем {copyPath} готова для дежурного. Файл {item} остался в загрузках.",
+                new() { ["Downloads/" + item] = pickupText, ["Downloads/old-note.txt"] = "Пробные материалы лежат у дежурного.\n",
+                    ["Downloads/instructions.txt"] = "Выдайте рабочую копию в конверте.\n" },
                 [
-                    new("Найдите запись в Downloads", $"{list} Downloads",
-                        "Посмотрите файлы в загрузках. Имя записи начинается с tape.", catalogTip,
-                        $"Нужен файл {receipt}."),
-                    new("Скопируйте запись в Documents", $"{copy} {path("Downloads/" + receipt)} Documents",
-                        $"После {copy} напишите путь к файлу, затем через пробел папку для копии.",
-                        windows ? "copy — короткое имя Copy-Item. Если файл с таким именем уже есть, сначала проверьте его."
-                            : "Команда cp может заменить одноимённый файл. Проверьте папку назначения перед копированием.",
-                        "Копия создана. Исходный файл остался на месте."),
-                    new("Проверьте список файлов в Documents", $"{list} Documents",
-                        "Убедитесь, что имя копии совпадает с оригиналом.", catalogTip, "Копия есть.", true),
-                    new($"Прочитайте копию {receipt} в Documents", $"{read} {path("Documents/" + receipt)}",
-                        "Укажите путь к копии, чтобы узнать время эфира.", pathTip, ticket.Trim(), true),
-                    new("Проверьте, что осталось в Downloads", $"{list} Downloads",
-                        "Убедитесь по списку, что исходный файл на месте.", $"Укажите Downloads после {list}. Переходить в папку не нужно.", "Оригинал сохранился.", true)
-                ]),
-            5 => new("Курьер без имени", "Вам оставили письмо со временем встречи. Переименуйте его и передайте студии.",
+                    new("Найдите записку в Downloads", $"{list} Downloads",
+                        "Откройте список. Имя записки начинается с pickup-.",
+                        listTip, $"Нужен файл {item}.", "Downloads"),
+                    new($"Скопируйте {item} как desk-copy.txt в Documents", $"{copy} {sourcePath} {copyPath}",
+                        "Первый путь указывает исходный файл. Второй задаёт папку и новое имя копии.",
+                        "Проверьте оба пути. Если файл назначения уже существует, копирование может заменить его.",
+                        "Копия получила отдельное имя. Оригинал остался в загрузках.", "desk-copy.txt"),
+                    new("Прочитайте desk-copy.txt в Documents", $"{read} {copyPath}",
+                        "Откройте копию по её пути и сверьте адрес выдачи.",
+                        pathTip, "Адрес выдачи сохранён в копии.", "desk-copy.txt", Recall: true),
+                    new("Скопируйте instructions.txt из Downloads в Documents под прежним именем", $"{copy} {Path("Downloads/instructions.txt")} Documents",
+                        "Когда второй аргумент — уже существующая папка, файл сохраняет своё имя.",
+                        "После пути к instructions.txt укажите папку Documents.", "У памятки теперь отдельная копия.", "instructions.txt", Recall: true),
+                    new("Проверьте, что оба оригинала остались в Downloads", $"{list} Downloads",
+                        "По списку видно, что копирование сохранило исходные файлы.",
+                        listTip, $"{item} и instructions.txt остались на месте.", "Downloads", Recall: true)
+                ], "Именованная копия", "Проверка оригиналов", 2),
+            5 => new("Переименовать и перенести", "В загрузках есть записка с временным именем. Назовите её по назначению и перенесите в Documents.",
                 windows ? "ren — переименовать  ·  move — перенести" : "mv файл имя — переименовать  ·  mv файл папка/ — перенести",
-                $"Из загрузок в студию. Теперь записка лежит в {path("Documents/" + note)}.",
-                new() { [$"Downloads/file{number}.txt"] = memo, ["Downloads/mix.txt"] = "Плейлист\n" },
+                $"Рабочая записка теперь в {Path("Documents/" + testimony)}. В загрузках её больше нет.",
+                new() { [$"Downloads/intake-{number}.txt"] = statement + "\n", ["Downloads/delivery.log"] = "Журнал поступлений.\n" },
                 [
-                    new("Откройте Downloads", "cd Downloads", "Здесь лежит заметка с непонятным именем.", cdTip("Downloads"),
-                        "Вы в загрузках."),
-                    new($"Переименуйте file{number}.txt в {note}", $"{rename} file{number}.txt {note}",
-                        "Сначала укажите старое имя, после пробела новое.",
-                        windows ? "ren — короткая форма Rename-Item. Новое имя укажите без пути."
-                            : "В Bash команда mv меняет имя, если у второго пути нет готовой папки.",
-                        $"Теперь файл называется {note}."),
-                    new($"Переместите {note} в Documents", $"{move} {note} {path("../Documents")}",
-                        "Две точки ведут на уровень выше, где лежит папка Documents.", pathTip,
-                        "Файл переехал. В загрузках его больше нет."),
-                    new("Проверьте, что осталось в Downloads", list, "Посмотрите список файлов здесь.",
-                        catalogTip, "Здесь остался только плейлист.", true),
-                    new("Проверьте список файлов в Documents", $"{list} {path("../Documents")}",
-                        "Оставайтесь в загрузках. Укажите путь через две точки.", pathTip,
-                        $"В документах теперь есть {note}.", true)
-                ]),
-            6 => new("Минута без хозяина", "У КОНТУРа в расписании дыра. Найдите паузу для нелегальной премьеры.",
-                windows ? "Select-String -Path файл -Pattern слово  ·  sls — короткое имя" : "grep слово файл  ·  ↑ — повторить и изменить",
-                $"В {time} у Ники целая минута. КОНТУР оставил её между рекламными блоками.",
-                new() { ["times.txt"] = $"09:00 ads\n{time} break\n18:40 news\n21:30 ads\n" },
+                    new("Откройте Downloads", "cd Downloads", "В загрузках лежит записка с временным именем.",
+                        CdTip("Downloads"), "Вы в загрузках.", "Downloads"),
+                    new($"Переименуйте intake-{number}.txt в {testimony}", $"{rename} intake-{number}.txt {testimony}",
+                        "Сначала укажите прежнее имя, затем новое. Оба пути ведут в одну папку.",
+                        windows ? "ren — короткая форма Rename-Item. Для нового имени не требуется путь."
+                            : "В Bash mv меняет имя, когда второй аргумент — новое имя, а не существующая папка.",
+                        $"Теперь записка называется {testimony}.", testimony),
+                    new($"Перенесите {testimony} в Documents", $"{move} {testimony} {Path("../Documents")}",
+                        "Две точки ведут на уровень выше, где лежит папка Documents. Перенос уберёт исходный файл из загрузок.",
+                        pathTip, "Записка перенесена в папку документов.", testimony, Recall: true),
+                    new("Проверьте, что осталось в Downloads", list, "Проверьте исходную папку, прежде чем читать записку.",
+                        listTip, "В загрузках остался журнал поступлений.", "Downloads", Recall: true),
+                    new($"Прочитайте {testimony} из Documents, оставаясь в Downloads", $"{read} {Path("../Documents/" + testimony)}",
+                        "Относительный путь начинается в текущей папке. Через две точки можно обратиться к соседней.",
+                        pathTip, statement, testimony, Recall: true)
+                ], "Переименование", "Перенос записки", 2),
+            6 => new("Искать слово и фразу", "Узнайте, где поставить свободную коробку, и найдите в журнале время приёма.",
+                windows ? "Select-String -Path файл -Pattern текст  ·  ↑ — изменить команду"
+                    : "grep текст файл  ·  ↑ — изменить команду",
+                $"Ячейка {archive} свободна, приём начинается в {time}.",
+                new() { ["shelves.txt"] = $"BIN01 OCCUPIED\n{archive} AVAILABLE\nBIN99 RESERVED\nBIN81 OCCUPIED\n",
+                    ["handover.log"] = $"07:00 CLOSED\n{time} CHECK IN\n18:15 CHECK OUT\n" },
                 [
-                    new("Посмотрите расписание times.txt", $"{read} times.txt",
-                        "В каждой строке записаны время и тип передачи.", readTip, "Ищем в расписании строку с break."),
-                    new("Найдите строку с break", search("break", "times.txt"),
-                        "Поиск выводит только те строки файла, в которых встречается нужное слово.", findTip,
-                        $"Перерыв назначен на {time}."),
-                    new("Найдите выпуск новостей по слову news", search("news", "times.txt"),
-                        "Верните команду стрелкой ↑ и замените break на news.", upTip, "Новости в 18:40.", true),
-                    new("Найдите оба рекламных блока ads", search("ads", "times.txt"),
-                        "Одной командой можно найти сразу несколько совпадений.", findTip,
-                        "Реклама в 09:00 и 21:30.", true)
-                ]),
-            7 => new("Пиратский плейлист", "У записи два слоя. Сохраните музыку и вокал Ники по порядку в одном списке.",
-                windows ? "Set-Content — записать заново  ·  Add-Content — дополнить" : "echo — вывести  ·  > — заменить  ·  >> — дополнить",
-                $"Список для эфира готов. За {item} в list.txt теперь идёт голос Ники — vocals.",
-                new() { ["tracks.txt"] = "vocals 90\n" },
-                [
-                    new($"Выведите на экран слово {item}", $"echo {item}", "echo выводит текст без сохранения в файл.",
-                        "Введите echo, пробел и слово.", "Строка есть на экране. Теперь сохраним её."),
-                    new($"Запишите {item} в новый list.txt", save(item, false),
-                        windows ? "Set-Content создаёт файл или заменяет его содержимое. Здесь файл новый."
-                            : "Знак > направляет текст в файл. Если файл уже есть, старый текст сотрётся.",
-                        windows ? "Сначала укажите имя файла, потом текст." : "После > укажите имя нового файла.",
-                        "Первая строка сохранена."),
-                    new("Добавьте vocals второй строкой", save("vocals", true),
-                        windows ? "Add-Content дописывает строку в конец файла, сохраняя прежний текст."
-                            : "Два знака >> дописывают строку в конец. Один знак затёр бы первый трек.",
-                        windows ? "Для дополнения используйте Add-Content вместо Set-Content."
-                            : "Наберите два знака > вплотную друг к другу.", "В файле две строки."),
-                    new("Прочитайте list.txt и проверьте обе строки", $"{read} list.txt",
-                        "Откройте свой плейлист прямо в терминале.", readTip, "Плейлист готов.", true)
-                ]),
-            8 => new("Глушилка или сбой?", "Перед премьерой пропала музыка. Прочитайте конец журнала и узнайте причину.",
+                    new("Прочитайте список ячеек shelves.txt", $"{read} shelves.txt",
+                        "В каждой строке есть номер ячейки и её состояние.",
+                        readTip, "Слово AVAILABLE отмечает свободное место.", "shelves.txt"),
+                    new("Найдите строку с AVAILABLE", Search("AVAILABLE", "shelves.txt"),
+                        $"{searchName} оставляет строки, в которых встречается указанный текст.",
+                        searchTip, $"Свободна ячейка {archive}.", "shelves.txt"),
+                    new("Найдите все занятые ячейки по слову OCCUPIED", Search("OCCUPIED", "shelves.txt"),
+                        "У одного слова может быть несколько совпадений. Все подходящие строки видны в ответе.",
+                        historyTip, "Заняты две ячейки, их оставляем как есть.", "shelves.txt", Recall: true),
+                    new("Найдите время начала приёма по фразе CHECK IN в handover.log",
+                        Search("\"CHECK IN\"", "handover.log"), "Поиск умеет работать с фразой. Передайте её как один аргумент.",
+                        searchTip + " Возьмите фразу в кавычки.", $"Приём начинается в {time}.", "handover.log", Recall: true)
+                ], "Поиск по слову", "Поиск по фразе", 2),
+            7 => Handoff(),
+            8 => new("Прочитать конец журнала", "Посмотрите свежие записи двух смен и найдите все упоминания нужного номера.",
                 windows ? "Get-Content файл -Tail 3  ·  Select-String — поиск" : "tail -n 3 файл  ·  grep — поиск",
-                $"В {time} закончилось место для {place}.zip. Повторная загрузка прошла успешно.",
-                new() { ["sync.log"] = $"08:05 start\n08:06 connected\n08:09 upload notes.txt\n08:20 done\n{time} ERROR disk full: {place}.zip\n19:10 retry\n19:11 upload {place}.zip\n19:12 done\n" },
+                $"Коробку {spare} отметили в {time}. В журнале есть её выдача и возврат.",
+                new() { ["counter.log"] = $"07:30 OPEN\n07:40 NOTE REVIEWED\n08:05 BOX NOT READY\n{time} BOX ISSUED {spare}\n17:06 BOX RETURNED {spare}\n17:07 REGISTER CHECKED\n17:08 CLOSED\n",
+                    ["brief.log"] = $"08:03 DRAFT\n11:33 NOTE READ\n15:52 KEEP ORIGINAL {number}\n16:53 DESK CLOSED\n" },
                 [
-                    new("Прочитайте последние три строки sync.log", end(3),
-                        "Приложения записывают события в журнал. Самые свежие строки обычно в конце.",
-                        windows ? "Число после -Tail задаёт количество последних строк."
-                            : "Число после -n задаёт количество последних строк.", "Повторная загрузка завершилась в 19:12."),
-                    new("Расширьте просмотр до пяти последних строк", end(5),
-                        "Нажмите ↑ и замените 3 на 5. Посмотрите, что было до повторной попытки.",
-                        upTip, "В журнале есть строка ERROR.", true),
-                    new("Найдите в sync.log строку с ERROR", search("ERROR", "sync.log"),
-                        "Так можно узнать причину сбоя, даже если журнал длинный.", findTip,
-                        "disk full означает, что закончилось место на диске.", true),
-                    new($"Найдите все строки с {place} в sync.log", search(place, "sync.log"),
-                        "Проверьте, что после сбоя программа ещё раз отправила тот же архив.", findTip,
-                        "Обе записи относятся к одному архиву.", true)
-                ]),
-            9 => new("Захват эфира", "До премьеры один шаг. Соберите папку эфира и узнайте время выхода Ники.",
-                $"{list}  ·  mkdir  ·  {copy}  ·  cd  ·  {rename}  ·  {read}  ·  {(windows ? "Select-String" : "grep")}",
-                $"В {time} Ника появилась на экранах КОНТУРа. Ваша запись в {path("Documents/" + box)}.",
-                new() { ["Downloads/" + receipt] = $"tape {number}\nonair {time}\nstage 4\n", ["Downloads/poster.txt"] = "Афиша\n" },
+                    new($"Прочитайте последние строки counter.log. Нужны {recentLines} строки", Tail("counter.log", recentLines),
+                        "Журналы обычно дополняют с конца. Для свежих записей можно читать только нужное число последних строк.",
+                        tailTip, "Проверка списка завершена, журнал закрыт.", "counter.log"),
+                    new($"Расширьте просмотр counter.log до {expandedLines} последних строк", Tail("counter.log", expandedLines),
+                        "Повторите команду из истории и замените число. В вывод войдёт отметка о выдаче.",
+                        historyTip, $"Коробку выдали в {time}.", "counter.log", Recall: true),
+                    new($"Посмотрите конец brief.log. Нужны {noteLines} строки", Tail("brief.log", noteLines),
+                        "С этим журналом действует та же операция. Измените имя и число строк.",
+                        tailTip, $"На стойке остался оригинал №{number}.", "brief.log", Recall: true),
+                    new($"Найдите все упоминания {spare} в counter.log", Search(spare, "counter.log"),
+                        "По одному идентификатору можно собрать связанные события из всей записи.",
+                        searchTip, "Выдача и возврат относятся к одной коробке.", "counter.log", Recall: true)
+                ], "Конец журнала", "Сверка коробки", 2),
+            9 => new("Выдать комплект файлов", "Подготовьте документы для выдачи на стойке. Оставьте загрузку на месте и проверьте номер стойки в рабочей копии.",
+                $"{list}  ·  mkdir  ·  {copy}  ·  cd  ·  {rename}  ·  {read}  ·  {searchName}",
+                $"Комплект в {package} готов для выдачи в {pickupTime}. Оригинал остался в Downloads.",
+                new() { ["Downloads/" + item] = $"ITEM {number}\nDESK FRONT\nCOPIES TWO\nPICKUP {pickupTime}\nEND\n",
+                    ["Downloads/summary.txt"] = $"Записку сверили в {time}. Выдача в {pickupTime}.\n" },
                 [
                     new("Посмотрите список файлов в Downloads", $"{list} Downloads",
-                        "Имя нужной записи начинается с tape. Если забудете команду, нажмите F1.",
-                        catalogTip, $"Нашли запись {receipt}.", true),
-                    new($"Создайте папку {box} в Documents", $"mkdir {path("Documents/" + box)}",
-                        "Оставайтесь в домашней папке. Укажите путь к новой папке.",
-                        "После mkdir укажите путь с именем новой папки.", "Папка для эфира готова.", true),
-                    new($"Скопируйте {receipt} из Downloads в {path("Documents/" + box)}",
-                        $"{copy} {path("Downloads/" + receipt)} {path("Documents/" + box)}",
-                        "Сохраните исходный файл в загрузках.", "Сначала укажите исходный файл, затем папку для копии.",
-                        "Оригинал остался в загрузках.", true),
-                    new($"Перейдите в {path("Documents/" + box)}", $"cd {path("Documents/" + box)}",
-                        "Дальше будем работать с копией.", pathTip, "Вы в папке эфира.", true),
-                    new($"Переименуйте {receipt} в live.txt", $"{rename} {receipt} live.txt",
-                        "Назовите запись так, чтобы её было легко найти.", "Укажите прежнее имя и новое через пробел.",
-                        "Переименование выполнено.", true),
-                    new("Прочитайте live.txt", $"{read} live.txt",
-                        "Посмотрите, как подписано время начала эфира.", readTip,
-                        "Время указано в строке onair.", true),
-                    new("Найдите строку onair в live.txt", search("onair", "live.txt"),
-                        "Выведите только время начала эфира со словом onair.", findTip,
-                        $"В эфире с {time}.", true)
-                ]),
+                        "Найдите запись по префиксу pickup-. Если забудете команду, откройте подсказку F1.",
+                        listTip, $"Рабочий документ — {item}.", "Downloads", Recall: true),
+                    new($"Создайте папку {directory} в Documents", $"mkdir {package}",
+                        "Укажите путь к новой папке, оставаясь дома.",
+                        "После mkdir укажите путь с именем новой папки.", "Папка для выдачи готова.", directory, Recall: true),
+                    new($"Скопируйте {item} из Downloads в {package}", $"{copy} {sourcePath} {package}",
+                        "Работайте с отдельной копией. Оставьте исходный файл в загрузках.",
+                        "Первым аргументом укажите исходный файл. Вторым — папку для копии.", "Оригинал остался в загрузках.", item, Recall: true),
+                    new($"Перейдите в {package}", $"cd {package}",
+                        "Теперь в командах достаточно короткого имени рабочего файла.",
+                        pathTip, "Рабочая папка содержит копию.", directory, Recall: true),
+                    new($"Переименуйте {item} в pickup.txt", $"{rename} {item} pickup.txt",
+                        "Дайте копии постоянное имя перед передачей дежурному.",
+                        "Укажите прежнее имя и новое через пробел.", "Рабочая копия получила имя pickup.txt.", "pickup.txt", Recall: true),
+                    new("Прочитайте pickup.txt", $"{read} pickup.txt",
+                        "Сверьте стойку и число экземпляров.",
+                        readTip, "В комплекте два экземпляра. Их заберут у передней стойки.", "pickup.txt", Recall: true),
+                    new("Найдите строку PICKUP в pickup.txt", Search("PICKUP", "pickup.txt"),
+                        "Выведите только строку со временем выдачи.",
+                        searchTip, $"Комплект забирают в {pickupTime}.", "pickup.txt", Recall: true)
+                ], "Подготовка копии", "Проверка выдачи", 3),
             _ => throw new ArgumentOutOfRangeException(nameof(index))
         };
+        // These checks use independent files. Either order is useful once the
+        // source and destination are known, and the second task still uses recall.
+        if (shorterLog && index == 4)
+            (lesson.Steps[2], lesson.Steps[3]) = (lesson.Steps[3], lesson.Steps[2]);
+        if (shorterLog && index == 5)
+            (lesson.Steps[3], lesson.Steps[4]) = (lesson.Steps[4], lesson.Steps[3]);
+        return lesson;
     }
 }

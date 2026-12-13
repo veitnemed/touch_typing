@@ -7,30 +7,43 @@ namespace TouchTypingStudio;
 // batches of readings. The plotted samples come from those specific cells.
 internal sealed class CellProject : EditorProject
 {
-    internal sealed record Series(string Title, string Unit, string Prefix, int[] Samples);
+    internal sealed record Series(string Title, string Objective, string Unit, string Prefix,
+                                  string First, string Second, string Finding, int[] Samples);
 
     internal static readonly Series[] Bank =
     [
-        new("Пульс мёртвого района", "Импульсы", "pulse", [12, 21, 43, 62, 85, 92, 81, 64, 47, 19]),
-        new("Крики за стеной", "Громкость, %", "shouts", [98, 91, 83, 74, 62, 64, 48, 41, 28, 16]),
-        new("Незаконная частота", "Уровень сигнала, %", "pirate", [11, 23, 18, 45, 59, 71, 66, 42, 27, 8]),
-        new("Окна отвечают", "Окна со светом", "replies", [7, 29, 42, 70, 65, 88, 63, 54, 25, 4]),
-        new("Маяк на запретной крыше", "Вспышка, мс", "beacon", [24, 33, 54, 30, 58, 76, 80, 57, 48, 39]),
-        new("Гул под стадионом", "Громкость, %", "noise", [18, 32, 29, 62, 77, 42, 50, 81, 75, 96]),
-        new("Эксплойт «Шёпот»", "Длина паузы, мс", "whisper", [14, 53, 61, 43, 8, 24, 60, 85, 37, 26]),
-        new("Зона молчания", "Помехи, %", "muted", [92, 88, 49, 74, 51, 61, 37, 21, 12, 8]),
-        new("Кто слышит Нику", "Слушатели", "listeners", [24, 54, 87, 67, 45, 16, 49, 63, 44, 13]),
-        new("Неслышимый хор", "Голоса", "choir", [9, 37, 43, 11, 34, 54, 78, 13, 30, 39])
+        new("Время запроса", "Сравните замеры до и после добавления индекса", "Задержка, мс", "latency",
+            "до индекса", "после индекса", "После индекса запросы быстрее", [420, 470, 440, 500, 460, 110, 125, 100, 145, 130]),
+        new("Температура в офисе", "Сведите замеры двух соседних кабинетов", "Температура, °C", "rooms",
+            "кабинет 4", "кабинет 5", "В кабинете 5 прохладнее", [23, 24, 24, 25, 24, 20, 20, 21, 20, 19]),
+        new("Очередь поддержки", "Сравните очередь за час до обеда и после", "Заявки", "queue",
+            "до обеда", "после обеда", "После обеда очередь растёт", [2, 0, 3, 5, 6, 8, 11, 12, 14, 17]),
+        new("Расход воды", "Проверьте ночные замеры до и после замены крана", "Расход, л/ч", "meter",
+            "до замены", "после замены", "После замены ночной расход почти исчез", [9, 8, 9, 9, 8, 1, 0, 1, 0, 0]),
+        new("Входящие заявки", "Сравните число заявок за две рабочие недели", "Заявки за день", "tickets",
+            "прошлая неделя", "эта неделя", "На этой неделе больше заявок", [12, 16, 10, 14, 13, 18, 19, 17, 26, 22]),
+        new("Время копирования", "Сравните замеры на двух накопителях", "Длительность, с", "transfer",
+            "диск A", "диск B", "На диске B копирование быстрее", [48, 62, 57, 57, 59, 24, 22, 23, 25, 24]),
+        new("Заряд ноутбука", "Сведите замеры заряда до и после подключения питания", "Заряд, %", "battery",
+            "от батареи", "от сети", "После подключения заряд растёт", [66, 63, 59, 53, 49, 50, 54, 57, 61, 65]),
+        new("Вес посылок", "Сравните данные двух весов для одной партии", "Вес, г", "scales",
+            "весы A", "весы B", "Оба прибора дали близкие показания", [1000, 1000, 990, 1000, 990, 1000, 990, 1000, 1000, 990]),
+        new("Пропуски в выгрузке", "Проверьте пять файлов до и после обновления проверки", "Пустые поля", "export",
+            "до обновления", "после обновления", "После обновления пустых полей меньше", [19, 21, 24, 28, 31, 1, 2, 1, 1, 0]),
+        new("Нагрузка сервера", "Сравните обычную нагрузку с нагрузочным прогоном", "Загрузка CPU, %", "cpu",
+            "в покое", "под нагрузкой", "При нагрузке CPU дважды достигает предела", [28, 34, 30, 45, 37, 62, 84, 100, 100, 89])
     ];
 
     private readonly Series series;
     private readonly int[] targets;
+    private readonly int[][] readings;
     private int[] chart = [];
-    private int Batch => Solved / 2;
+    private int Batch => Math.Min(Solved / 2, targets.Length - 1);
     private bool Opening => Solved % 2 == 0;
     internal int Target => targets[Batch];
     private bool NeedsTab => Opening || Active != Target;
     private string Name => Files[Target].Name;
+    private string Interval => Batch == 0 ? series.First : series.Second;
 
     // Every four jumps visit all four positions. Avoid a repeated target
     // at a permutation boundary, so the learner has to look at the tabs.
@@ -49,7 +62,7 @@ internal sealed class CellProject : EditorProject
     }
 
     internal CellProject(Series data, int firstTab, int secondTab, Random random)
-        : base(data.Title, $"Поймайте ответ подпольной станции по двум сериям · {data.Unit}")
+        : base(data.Title, $"{data.Objective} · {data.Unit}")
     {
         series = data;
         // The distractors are other sample windows, not alternate names for the same cell.
@@ -57,28 +70,32 @@ internal sealed class CellProject : EditorProject
         int distractor = 3;
         int[] windows = Enumerable.Range(0, 4)
             .Select(i => i == firstTab ? 1 : i == secondTab ? 2 : distractor++).ToArray();
-        Files = windows.Select(n =>
+        readings = windows.Select(n => n <= 2 ? data.Samples[((n - 1) * 5)..(n * 5)] :
+            data.Samples.Skip(n).Take(5).Reverse().ToArray()).ToArray();
+        Files = windows.Select((n, tab) =>
         {
-            int[] readings = n <= 2 ? data.Samples[((n - 1) * 5)..(n * 5)] : data.Samples.Skip(n).Take(5).Reverse().ToArray();
-            string source = $"# {data.Title} · {data.Unit}\n# Серия {n}\n\n" +
-                $"values = [{string.Join(", ", readings)}]\n" +
+            string interval = n switch { 1 => data.First, 2 => data.Second, _ => "пробный замер" };
+            string source = $"# {data.Title} · {data.Unit}\n# Серия {n} · {interval}\n\n" +
+                $"values = [{string.Join(", ", readings[tab])}]\n" +
                 "print(values)\n";
             return new AssemblyDocument($"{data.Prefix}_{n}.ipynb", source);
         }).ToArray();
         Active = Array.IndexOf(windows, random.Next(3, 5));
     }
 
-    internal override string Task => NeedsTab ? $"Откройте {Name} по номеру вкладки" : $"Выполните ячейку в {Name}";
+    internal override string Task => NeedsTab ? $"Откройте {Name} · {Interval}" :
+        $"Выполните ячейку · {Interval}";
     internal override string Guidance() => NeedsTab ? $"Alt + {Target + 1} — вкладка {Name}" :
         "Ctrl + Enter — выполнить ячейку и оставить курсор на месте";
-    internal override string Output => $"{series.Unit} · минимум {chart.Min()} · максимум {chart.Max()}";
+    internal override string Output => $"{series.Finding} · {series.Unit}: {chart.Min()}–{chart.Max()}";
     internal override int[] Chart => chart;
     internal override string FileName => $"{series.Prefix}.ipynb";
     internal override string Code =>
         $"# {series.Title}\nfrom matplotlib import pyplot as plt\n\n" +
         $"values = [{string.Join(", ", chart)}]\n" +
-        $"print(f'{series.Unit} · минимум {{min(values)}} · максимум {{max(values)}}')\n" +
-        $"plt.plot(values, marker='o')\nplt.ylabel('{series.Unit}')\nplt.show()\n";
+        $"print(f'{series.Finding} · {series.Unit}: {{min(values)}}–{{max(values)}}')\n" +
+        $"plt.plot(values, marker='o')\nplt.axvline(4.5, linestyle='--')\n" +
+        $"plt.xticks([2, 7], ['{series.First}', '{series.Second}'])\nplt.ylabel('{series.Unit}')\nplt.show()\n";
     internal override EditorAction Press(EditorKey key)
     {
         bool changeTab = key.Alt && !key.Ctrl && !key.Shift && key.Key is "1" or "2" or "3" or "4";
@@ -106,7 +123,7 @@ internal sealed class CellProject : EditorProject
         if (!key.Control || !key.Enter)
             return Miss("Ctrl + Enter", "Запустить ячейку", "Вкладка уже открыта. Запустите выделенную ячейку.");
         Current.Mark(-1, -1);
-        chart = series.Samples[..((Batch + 1) * 5)];
+        chart = [..chart, ..readings[Active]];
         return Credit("Ctrl + Enter", "Запустить ячейку", $"На графике {chart.Length} из {series.Samples.Length} точек");
     }
 }

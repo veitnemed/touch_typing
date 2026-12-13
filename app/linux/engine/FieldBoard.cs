@@ -16,6 +16,7 @@ internal sealed partial class FieldBoard : FieldSession
     private readonly List<string[]> log = [];
     private readonly bool windows;
     private FieldPage Desk => plan.Desk;
+    private bool UsesNotebook => app == "code" && !Desk.Editor;
     private FieldPage Page => recent[0];
     private FieldPage[] Visible => plan.Pages.Where(p => !p.Hidden).ToArray();
     private int Active => Array.IndexOf(Visible, Page);
@@ -31,26 +32,29 @@ internal sealed partial class FieldBoard : FieldSession
     private sealed record Clip(FieldPage Page, string[][] Rows, bool Cut, bool Link, string Text,
         int Revision, bool Partial = false);
     private Clip clip, pending;
-    private (FieldPage Page, int Position)? origin;
+    private (FieldPage Page, int Position, int Caret, int Anchor, int RowAnchor)? origin;
     private (FieldPage Page, int Position, string[] Row)? discarded;
     protected override int Solved => completed;
+    protected override string Outcome => plan.Result;
 
     internal FieldBoard(FieldEntry entry, bool windows, FieldPlan plan) : base(entry, windows)
     {
         app = entry.App;
         this.windows = windows;
         this.plan = plan;
-        if (plan.Goals.Count != Total || Total < 1)
+        if (!plan.IsComplete || plan.Goals.Count != Total || Total < 1)
             throw new InvalidOperationException("Не удалось собрать задание.");
         if (windows)
             for (int i = 0; i < plan.Pages.Count; i++)
                 if (plan.Pages[i].Files) plan.Pages[i].FileWindow = "explorer-" + i;
+        PrepareDraft();
         recent = [.. Visible];
         desktop = new LabScene(windows ? "windows" : "ubuntu", "EN", true)
         {
             GnomeWindows = !windows, Clipboard = ""
         };
         BindWindows();
+        SeedHistory();
         Remember(Page);
         foreach (var g in plan.Goals.Where(g => g.Action == FieldOp.Restore)) closed.Push(g.Page);
     }
@@ -236,7 +240,7 @@ internal sealed partial class FieldBoard : FieldSession
     private void Operate(EditorKey k)
     {
         if (BrowserTools(k) || Page.Files && (InspectKey(k) || SearchListKey(k)) || DirectoryKey(k)) return;
-        if (Goal.Action == FieldOp.Back && k.Alt && (k.Key == "Left" || k.Ctrl && k.Key == "-"))
+        if (field.Length == 0 && Goal.Action == FieldOp.Back && HistoryBack(k))
         {
             CodeKey(k);
             return;
@@ -296,15 +300,16 @@ internal sealed partial class FieldBoard : FieldSession
             Edit(k);
             return;
         }
-        if (app == "code" && Page == Desk && k.Bare && k.Key is "Up" or "Down")
+        if (UsesNotebook && Page == Desk && k.Bare && k.Key is "Up" or "Down")
         {
             MoveCell(k.Key == "Up" ? -1 : 1);
             return;
         }
+        if (DraftKey(k)) return;
         if (Page.MoveEditor(k)) { Notice(""); return; }
         if (k.Control && k.Key is "C" or "X") { Copy(k.Key == "X", false); return; }
         if (k.Control && k.Key == "V") { Paste(); return; }
-        if (k.Enter && (k.Control || k.Bare) && At(Desk) && !Page.Files)
+        if (k.Enter && (k.Control || k.Bare) && At(Desk) && !Page.Files && !Page.Editor)
         {
             Commit(k);
             return;
@@ -351,16 +356,17 @@ internal sealed partial class FieldBoard : FieldSession
         }
         clip = new(Page.Source, rows, cut, link, str, revision, partial);
         if (partial) { Notice("Скопирован фрагмент · " + str.Length + " зн."); return; }
-        Notice(link ? "Ссылка скопирована" : (cut ? "К перемещению: " : "Скопировано: ") +
-            (rows.Length == 1 ? rows[0][0].Trim() : rows.Length + " строк"));
+        string summary = rows.Length == 1 ? rows[0][0].Trim() :
+            Page.Files ? $"файлов в группе — {rows.Length}" : $"строк в блоке — {rows.Length}";
+        Notice(link ? "Ссылка скопирована" : (cut ? "К перемещению: " : "Скопировано: ") + summary);
     }
 
     private bool Correct(Clip c)
     {
         var g = Goal;
-        return g.Action is FieldOp.Copy or FieldOp.Move or FieldOp.Link &&
+        return g.Action is FieldOp.Copy or FieldOp.Move or FieldOp.Link or FieldOp.ReviseLink &&
             c != null && !c.Partial && c.Revision == revision && c.Page == g.Page &&
-            c.Cut == (g.Action == FieldOp.Move) && c.Link == (g.Action == FieldOp.Link) &&
+            c.Cut == (g.Action == FieldOp.Move) && c.Link == (g.Action is FieldOp.Link or FieldOp.ReviseLink) &&
             c.Rows.Length == g.Count && g.Index >= 0 &&
             (g.Batch != null ? g.Batch.All(c.Rows.Contains) : c.Rows.SequenceEqual(g.Page.StoredRows.Skip(g.Index).Take(g.Count)));
     }
@@ -370,7 +376,7 @@ internal sealed partial class FieldBoard : FieldSession
         if (c.Page != Goal.Page) return "Другой источник. Откройте «" + Goal.Page.Title + "»";
         if (c.Partial) return "Скопирован фрагмент строки. Выделите строку целиком через Ctrl+L";
         if (c.Revision != revision) return "Данные изменились. Скопируйте их снова";
-        if (Goal.Action == FieldOp.Link && !c.Link) return "Нужна ссылка на запись из адресной строки";
+        if (Goal.Action is FieldOp.Link or FieldOp.ReviseLink && !c.Link) return "Нужна ссылка на запись из адресной строки";
         if (c.Cut != (Goal.Action == FieldOp.Move)) return c.Cut
             ? "Оригинал должен остаться на месте. Скопируйте его" : "Файл нужно переместить. Используйте вырезание";
         if (c.Rows.Length != Goal.Count) return $"Выбрано строк: {c.Rows.Length}. Нужно: {Goal.Count}";
@@ -409,21 +415,22 @@ internal sealed partial class FieldBoard : FieldSession
             Accept();
             return;
         }
+        if (Desk.Editor) { PasteLines(); return; }
         pending = clip;
-        if (app == "code") PrepareCell();
+        if (UsesNotebook) PrepareCell();
         Notice(clip.Partial ? "Вставлен фрагмент строки" :
             clip.Rows[0][0].Trim() + (clip.Rows.Length > 1 ? $"  ·  строк: {clip.Rows.Length}" : ""));
     }
 
     private void Commit(EditorKey k)
     {
-        bool needsCtrl = app == "code" || Goal.Action == FieldOp.Send;
+        bool needsCtrl = UsesNotebook || Goal.Action == FieldOp.Send;
         if (needsCtrl && !k.Control)
         {
             Notice(Goal.Action == FieldOp.Send ? "Ctrl+Enter — отправить" : "Ctrl+Enter — выполнить ячейку");
             return;
         }
-        if (app == "code" && !CheckCell()) return;
+        if (UsesNotebook && !CheckCell()) return;
         if (Goal.Action is FieldOp.Send or FieldOp.Run)
         {
             Accept();

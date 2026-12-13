@@ -4,6 +4,8 @@ using static TouchTypingStudio.FieldOp;
 
 namespace TouchTypingStudio;
 
+// The learner always gets the text, value or location to work with.
+// Ready-made examples in the two notebooks are never programming questions.
 internal static partial class FieldCatalog
 {
     private static FieldPage Script(string name, string folder, params string[] lines)
@@ -13,212 +15,271 @@ internal static partial class FieldCatalog
         return file;
     }
 
-    private static FieldPlan Studio(int index, Random rng, int ticket)
+    private sealed record DeskJob(string Folder, string Name, string Venue, string Item, string Event, string Code,
+        string Contact, string Schedule, string Destination, string Tag);
+
+    private static readonly DeskJob[] EditorJobs =
+    [
+        new("press", "афиша", "Riviera", "афиш", "Ночное кино", "poster", "guests", "doors", "poster.md", "show"),
+        new("dispatch", "рассылка", "Lincoln", "писем", "Открытие выставки", "invite", "readers", "pickup", "letter.md", "send"),
+        new("team", "заявка", "Midway", "пропусков", "Встреча редакции", "pass", "crew", "meeting", "passes.md", "team")
+    ];
+
+    private static FieldPlan Studio(int index, Random rng, int ticket, int material)
     {
-        int a = rng.Next(18, 60), b = rng.Next(6, 16), c = rng.Next(3, 10);
-        string district = Districts[rng.Next(Districts.Length)], name = Names[rng.Next(Names.Length)];
-        string panel = $"panel_{ticket}";
-        var notebook = new FieldPage("check.ipynb", "kontur / check.ipynb", "code", $"Проверка показа №{ticket}",
-            "Ячейка", "Значение", "Статус");
+        var job = EditorJobs[material];
+        string place = job.Venue, item = job.Item, tag = job.Tag;
+        int boxes = rng.Next(4, 12), count = rng.Next(10, 26), start = rng.Next(17, 22);
+        string time = $"{start}:{rng.Next(0, 4) * 15:00}", room = $"{(char)('A' + rng.Next(5))}{rng.Next(11, 34)}";
+        string sign = Names[rng.Next(Names.Length)];
         FieldPlan plan = null;
-        void Start(string title, string description, string keys, string result)
+        void Start(string title, string skill, string brief, string keys, string result, FieldPage desk = null)
         {
-            plan = new(title, description, keys, notebook, result);
+            desk ??= new FieldPage("check.ipynb", job.Folder + " / check.ipynb", "code", $"Сводка №{ticket}",
+                "Ячейка", "Значение", "Статус");
+            plan = new(title, brief, keys, desk, result) { Skill = skill };
         }
         FieldPage File(string file, params string[] lines)
         {
-            var script = Script(file, "kontur", lines);
+            var script = Script(file, job.Folder, lines);
             plan.Pages.Add(script);
-            script.Rows.Insert(0, [$"# {plan.Title} · {ticket}"]);
-            if (rng.Next(2) == 1) script.Rows.Insert(1, [$"# Квартал «{district}» · площадка «{name}»"]);
+            script.Rows.Insert(0, [$"# {job.Event} · заявка {ticket}"]);
             script.Rows.Insert(1, [""]);
+            if (rng.Next(2) == 1) script.Rows.Insert(1, [$"# {place} · {sign}"]);
             return script;
         }
         string[] At(FieldPage p, string line) => p.Rows.Single(row => row[0].Trim() == line);
-        void Take(FieldPage p, string first, int count = 1, string label = "Параметр")
+        void Take(FieldPage p, string first, int size = 1, string label = "Строка")
         {
             var row = At(p, first);
-            string item = count == 1 ? $"строку «{first}»" : $"{count} строки начиная с «{first}»";
-            plan.Step(Copy, p, $"Из {p.Title} перенесите в блокнот {item}.",
-                label, count == 1 ? first : $"{count} строки · {p.Title}", row, count,
-                problem: $"Начните со строки {first}");
+            string portion = size == 1 ? $"строку «{first}»" : $"{size} строки с «{first}»";
+            plan.Step(Copy, p, $"Перенесите из {p.Title} в {plan.Desk.Title} {portion}.", label, first, row, size,
+                problem: $"Начните со строки «{first}»");
         }
-        void Edit(FieldPage p, FieldOp op, string first, int count = 1)
+        void Edit(FieldPage p, FieldOp op, string first, int size = 1)
         {
             string verb = op == Comment ? "Закомментируйте" : op == Uncomment ? "Раскомментируйте" : "Удалите";
-            string range = count == 1 ? $"строку «{first}»" : $"{count} строки начиная с «{first}»";
+            string range = size == 1 ? $"строку «{first}»" : $"{size} строки начиная с «{first}»";
             plan.Step(op, p, $"{verb} в {p.Title} {range}.",
                 op == Comment ? "Отключено" : op == Uncomment ? "Включено" : "Удалено", first,
-                At(p, first), count, problem: $"Нужна строка «{first}» в {p.Title}");
+                At(p, first), size, problem: $"Нужна строка «{first}» в {p.Title}");
         }
         void Keep(FieldPage p) => plan.Step(Save, p, $"Сохраните изменения в {p.Title}.", "Сохранено", p.Title);
-        void Look(FieldPage p, string call, string target)
-        {
+        void Look(FieldPage p, string call, string target) =>
             plan.Step(Definition, p, $"В {p.Title} перейдите от «{call}» к определению {target}.",
                 "Определение", target, At(p, call), value: target);
-        }
         void Return(FieldPage p) => plan.Step(Back, p, $"Вернитесь к месту вызова в {p.Title}.", "Возврат", p.Title);
-        void Run(string check, string code) => plan.Step(FieldOp.Run, notebook,
-            "В check.ipynb запустите " + check + ".", "Проверка", "Выполнена", value: code);
-        string[] Series(int amount, string keyName, string separator, Func<int,string> val)
+        void Run(string check, string code, string output = null) => plan.Step(FieldOp.Run, plan.Desk,
+            "В check.ipynb запустите " + check + ".", "Сводка", output ?? plan.Result, value: code);
+        string[] Series(int amount, string keyName, Func<int, int> value)
         {
-            int start = ticket - rng.Next(2, amount-1);
-            return Enumerable.Range(start, amount).Select(i => $"{keyName}{i}{separator}{val(i)}").ToArray();
+            int from = ticket - rng.Next(2, amount-1);
+            return Enumerable.Range(from, amount).Select(i => $"{keyName}{i} = {value(i)}").ToArray();
         }
+        FieldPage Brief(params string[] lines)
+        {
+            var brief = Script("brief.md", job.Folder, [$"# {job.Event} · №{ticket}", "", .. lines]);
+            brief.Heading = $"{job.Event} · №{ticket}";
+            return brief;
+        }
+        FieldPage Note() => Script(job.Destination, job.Folder, $"# {job.Event} · {ticket}", "");
+        void Order(FieldPage doc, string row, bool up)
+        {
+            string way = up ? "вверх" : "вниз";
+            plan.Step(up ? LineUp : LineDown, doc, $"В {doc.Title} сдвиньте «{row}» на строку {way}.",
+                "Порядок", row, At(doc, row));
+        }
+        void Repair(FieldPage doc, string row)
+        {
+            var line = At(doc, row);
+            plan.Step(FindIssue, doc, $"Перейдите к следующей ошибке в {doc.Title}.", "Пропуск", row, line);
+            plan.Step(InsertMark, doc, "Вставьте запятую в отмеченное место.", "Исправлено", row, line);
+        }
+
         switch (index)
         {
             case 0:
             {
-                Start("Кадр из чёрного списка", "КОНТУР запрещает даже силуэт Ники. Подберите рамку и время для её портрета.",
-                    "Ctrl+P · Ctrl+L · Ctrl+Enter", $"Портрет Ники на экране {ticket} · ширина {a*10} пикселей, показ {a+60} с");
-                var panels = File("panels.py", ["# Снимок Ники · ширина рамки в пикселях", .. Series(14, "panel_", " = ",
-                    i => (i == ticket ? a*10 : rng.Next(24,62)*10).ToString())]);
-                var times = File("timings.py", ["# Время показа в секундах", .. Series(12, "seconds_", " = ",
-                    i => (i == ticket ? a+60 : rng.Next(81,122)).ToString())]);
-                var preview = File("preview.py", "from panels import " + panel, "from timings import seconds_" + ticket, "",
-                    $"width = {panel}", $"seconds = seconds_{ticket}", "", "print(width, seconds)");
-                Take(panels, $"{panel} = {a*10}", label:"Ширина рамки");
-                Take(times, $"seconds_{ticket} = {a+60}", label:"Время показа");
-                Take(preview, $"width = {panel}", 2, "Параметры рамки");
-                Run("проверку рамки", $"print('Экран {ticket}', width, 'пикселей', seconds, 'с')");
+                string panel = $"panel_{ticket}";
+                Start("Строки для сводки", "Поиск в файле и перенос строк",
+                    "Соберите данные о тираже из двух файлов. Готовые ячейки посчитают итог.",
+                    "Ctrl+F · Ctrl+L · Ctrl+Enter", $"{place} · {time} · {item}: {count * boxes}");
+                var inventory = File("panels.py", ["# Количество в одной коробке",
+                    .. Series(14, "panel_", i => i == ticket ? count : rng.Next(8, 41))]);
+                var times = File("timings.py", "# План на вечер", $"draft = {boxes-1}", $"boxes = {boxes}", "",
+                    $"place = '{place}'", $"time = '{time}'", "", $"event = '{job.Event}'", $"unit = '{item}'");
+                plan.Stage("Объём заказа");
+                Take(inventory, $"{panel} = {count}", 1, "В коробке");
+                Take(times, $"boxes = {boxes}", 1, "Коробок");
+                Run("готовый подсчёт", $"total = {panel} * boxes\nprint(total)", (count * boxes).ToString());
+                plan.Stage("Куда и когда");
+                Take(times, $"place = '{place}'", 2, "Место и время");
+                Run("строку доставки", "print(place, time)", $"{place} {time}");
+                plan.Stage("Проверить сводку");
+                Take(times, $"event = '{job.Event}'", 2, "Подпись");
+                Run("итоговую сводку", "print(f'{place} · {time} · {unit}: {total}')");
                 break;
             }
             case 1:
             {
-                Start("Хор нелегалов", "Запись из закрытого цеха попала к вам. Переключите студию на запрещённый хор.",
-                    "Ctrl+F · Ctrl+/ · Ctrl+S", $"«{name}» · после {c} с тишины на канале {ticket} запел закрытый цех");
-                var settings = File("station.py", "from preview import describe", "",
-                    $"studio = '{name}'", "volume = 0.75", "", "# Канал КОНТУРа",
-                    "channel = 'corporate'", "delay = 12", "", "# Хор закрытого цеха",
-                    $"# channel = 'choir-{ticket}'", $"# delay = {c}", "", "describe(studio, channel, delay)");
-                File("preview.py", "def describe(studio, channel, delay):", "    label = f'{studio} · {channel}'",
-                    "    print(label)", "    print('Пауза', delay)");
-                Edit(settings, Comment, "channel = 'corporate'", 2);
-                Edit(settings, Uncomment, $"# channel = 'choir-{ticket}'", 2);
-                Keep(settings);
-                Run("проверку канала", "import station\nprint(station.studio, station.channel)");
+                Start("Отключить черновик", "Комментарии к блоку строк",
+                    "Уберите пробную подпись и включите готовый текст сразу в двух файлах.",
+                    "Ctrl+L · Ctrl+/ · Ctrl+S", $"Выпуск {ticket} · подпись и адрес обновлены",
+                    Brief("Измените две пары строк. Пробу можно будет вернуть позже."));
+                var station = File("station.py", "# Пробный выпуск", "source = 'buzz'", "draft = True", "",
+                    "# Новая подпись", $"# source = '{job.Code}_{ticket}'", "# draft = False", "", "print(source)");
+                var note = File(job.Contact + ".py", "# Черновик", "venue = 'Studio'", "office = 'B1'", "",
+                    "# Получатель", $"# venue = '{place}'", $"# office = '{room}'", "", "print(venue, office)");
+                plan.Stage("Подпись");
+                Edit(station, Comment, "source = 'buzz'", 2);
+                Edit(station, Uncomment, $"# source = '{job.Code}_{ticket}'", 2);
+                Keep(station);
+                plan.Stage("Адрес");
+                Edit(note, Comment, "venue = 'Studio'", 2);
+                Edit(note, Uncomment, $"# venue = '{place}'", 2);
+                Keep(note);
                 break;
             }
             case 2:
             {
-                Start("Эксплойт «Петля»", "КОНТУР крутит рекламу по кругу. Подсчитайте длину петли для пиратской вставки.",
-                    "F12 · Ctrl+Tab · Alt+←", $"«Петля» №{ticket} · {b} фрагментов по {a} с, в эфире {a*b} с свободы");
-                var durations = File("duration.py", "def trailer(n):", "    return n * 70", "",
-                    $"def duration_{ticket}(n):", $"    seconds = {a}", "    return n * seconds", "",
-                    "def credits(n):", "    return n * 20");
-                var app = File("loop.py", $"from duration import duration_{ticket}", "", $"clips = {b}", "",
-                    $"total = duration_{ticket}(clips)", "print(total)");
-                Look(app, $"total = duration_{ticket}(clips)", "duration_" + ticket);
-                Take(durations, $"seconds = {a}", label:"Длительность фрагмента");
-                Return(app);
-                Take(app, $"clips = {b}", label:"Число фрагментов");
-                Run("длительность петли", "total = clips * seconds\nprint(clips, '×', seconds, '=', total, 'с')");
+                Start("От вызова к источнику", "Определение и точный возврат",
+                    "Соберите два значения из определений и вернитесь к исходным строкам.",
+                    "F12 · Ctrl+L · Назад", $"{place} · {count} мин · зал {room}");
+                string fn = $"duration_{ticket}", hall = $"room_{ticket}";
+                var duration = File("duration.py", $"def {fn}():", $"    minutes = {count}", "    return minutes", "",
+                    $"def {hall}():", $"    place = '{place}'", $"    room = '{room}'", "    return place, room");
+                var loop = File("loop.py", $"from duration import {fn}, {hall}", "",
+                    $"total = {fn}()", $"destination = {hall}()", "print(total, destination)");
+                plan.Stage("Время");
+                Look(loop, $"total = {fn}()", fn);
+                Take(duration, $"minutes = {count}", 1, "Минут");
+                Return(loop);
+                plan.Stage("Адрес");
+                Look(loop, $"destination = {hall}()", hall);
+                Take(duration, $"place = '{place}'", 2, "Зал");
+                Return(loop);
+                plan.Stage("Общая строка");
+                Run("карточку встречи", "print(f'{place} · {minutes} мин · зал {room}')");
                 break;
             }
             case 3:
             {
-                Start("Фильм на один раз", "Запрещённая короткометражка должна пройти один раз. Снимите пробные надписи и уберите дубль.",
-                    "Ctrl+G · Ctrl+Shift+K · Ctrl+S", $"Фильм №{ticket} вышел один раз. К утру его помнил весь город.");
-                var app = File("show.py", "from screen import play", "", $"clip = 'independent_{ticket}'",
-                    $"frames = {a*24}", "", "print('Число кадров', frames)", "print('Пробный показ', clip)",
-                    "", "play(clip)", "play(clip)  # дубль");
-                File("screen.py", "def play(clip):", "    print('Сейчас в эфире', clip)");
-                Edit(app, DeleteLine, "print('Число кадров', frames)", 2);
-                Edit(app, DeleteLine, "play(clip)  # дубль");
-                Keep(app);
-                Run("предпросмотр", "import show");
+                Start("Убрать лишние строки", "Удаление целых строк",
+                    "В двух списках остались пробные записи. Удалите только указанные строки.",
+                    "Ctrl+G · Ctrl+Shift+K · Ctrl+S", $"Два списка для {place} очищены от пробных записей",
+                    Brief("Рабочие контакты должны остаться в обоих списках."));
+                var roster = File(job.Contact + ".md", "## Участники", "North", "Пробная запись", "Отменено",
+                    sign, "", "## Допуск", $"Зал {room}", "Копия для пробы", $"Начало {time}");
+                var hours = File(job.Schedule + ".md", "## Расписание", $"Группа {ticket}", "Старый адрес",
+                    "Старое время", $"Открытие {time}", $"{place} · {room}");
+                plan.Stage("Список участников");
+                Edit(roster, DeleteLine, "Пробная запись", 2);
+                Edit(roster, DeleteLine, "Копия для пробы");
+                Keep(roster);
+                plan.Stage("Расписание");
+                Edit(hours, DeleteLine, "Старый адрес", 2);
+                Keep(hours);
                 break;
             }
             case 4:
             {
-                Start("Морзянка за стеклом", "Витрины передают сигнал подполья. Сравните вспышки в фойе и во дворе.",
-                    "Ctrl+L · Shift+↓ · Ctrl+V", $"{district} отвечает · 6 замеров, самая яркая вспышка {a+3}%");
-                foreach (string display in new[]{"lobby", "court"})
-                {
-                    string start = $"{display}_am = " + (display == "lobby" ? b : a);
-                    var readings = File(display + ".py", $"# {district} · витрина {ticket}", "interval = 60", "",
-                        "# Яркость утром, днём и вечером", start, $"{display}_day = " + (display == "lobby" ? b+1 : a+3),
-                        $"{display}_pm = " + (display == "lobby" ? b+2 : a-1), "", $"print({display}_day)");
-                    Take(readings, start, 3, display == "lobby" ? "Витрина в фойе" : "Витрина во дворе");
-                }
-                var totals = File("brightness.py", "from lobby import lobby_am, lobby_day, lobby_pm",
-                    "from court import court_am, court_day, court_pm", "", "lobby = [lobby_am, lobby_day, lobby_pm]",
-                    "court = [court_am, court_day, court_pm]", "peak = max(lobby + court)", "", "print(peak)");
-                Take(totals, "lobby = [lobby_am, lobby_day, lobby_pm]", 3, "Сравнение");
-                Run("проверку яркости", $"print('{district}', len(lobby + court), 'значений, максимум', str(peak) + '%')");
+                Start("Собрать записку", "Блоки строк и буфер обмена",
+                    "Соберите один документ из трёх фрагментов. Исходные файлы останутся на месте.",
+                    "Ctrl+L · Ctrl+C · Ctrl+Tab · Ctrl+V", $"Готова записка {job.Destination} · {place}, {time}", Note());
+                var address = File("contacts.md", "## Днём", "Oak Park", "", "## Вечером", $"Адрес · {place}",
+                    $"Зал · {room}", $"Дежурный · {sign}");
+                var shifts = File(job.Schedule + ".md", "Ранее", "Начало · 16:00", "", "Утверждено",
+                    $"Начало · {time}", $"Группа · {ticket}", "Распечатать до обеда");
+                plan.Stage("Место");
+                Take(address, $"Адрес · {place}", 2);
+                plan.Stage("Сбор");
+                Take(shifts, $"Начало · {time}", 2);
+                Take(address, $"Дежурный · {sign}");
+                Keep(plan.Desk);
                 break;
             }
             case 5:
             {
-                Start("Цвет под запретом", "В городе разрешён только серый. Найдите в палитре второй оттенок и верните его на экран.",
-                    "F12 · Ctrl+/ · Ctrl+S", $"На экране №{ticket} вспыхнул запрещённый оттенок {b}");
-                var main = File("main.py", "from palette import choose", "", $"screen = {ticket}", "",
-                    "tone = choose(screen)", "print(tone)");
-                var palette = File("palette.py", "def ready():", "    return True", "", "def choose(screen):",
-                    "    shade = 0", $"    # shade = {b}", "    return screen, shade");
-                Look(main, "tone = choose(screen)", "choose");
-                Edit(palette, Comment, "shade = 0");
-                Edit(palette, Uncomment, $"# shade = {b}");
-                Keep(palette);
-                Return(main);
-                Run("проверку цвета", $"from palette import choose\nprint(choose({ticket}))");
+                Start("Исправить по подсказке", "Переход между ошибками",
+                    "Два списка не открываются из-за пропущенных запятых. Редактор покажет каждое место.",
+                    "F8 · , · Ctrl+S", $"Проверено два списка · все запятые на месте",
+                    Brief("Ошибки отмечены в двух файлах. Текст вводить не придётся."));
+                foreach (string file in new[] {job.Code, job.Contact})
+                {
+                    int n = rng.Next(10, 98);
+                    string line1 = $"    ('{sign}' {n}),", line2 = $"    ('{place}' {n + 1}),";
+                    var doc = File(file + ".py", "copies = [", $"    ('Lakeview', {count}),", line1,
+                        $"    ('West', {n + 2}),", line2, "]", "print(copies)");
+                    plan.Stage(file + ".py");
+                    Repair(doc, line1.Trim());
+                    Repair(doc, line2.Trim());
+                    Keep(doc);
+                }
                 break;
             }
             case 6:
             {
-                Start("Стена заговорила", "На стене башни появится манифест подполья. Узнайте, сколько букв поместится в строке.",
-                    "Ctrl+P · Ctrl+F · Shift+↓", $"{district} · панель {ticket} приняла манифест. До {b} букв в строке, интервал {c} пикс.");
-                var panels = File("lettering.py", $"# Панели квартала «{district}»", "");
-                int start = ticket - rng.Next(2,7);
-                foreach (int i in Enumerable.Range(start, 9))
-                {
-                    panels.Add($"panel_{i} = {{");
-                    panels.Add($"    'length': {(i == ticket ? b : rng.Next(4,23))},");
-                    panels.Add($"    'spacing': {(i == ticket ? c : rng.Next(1,11))}}}");
-                    panels.Add("");
-                }
-                var book = File("districts.py", ["# Кварталы показа", .. Series(14, "place_", " = ",
-                    i => "'" + (i == ticket ? district : Districts[rng.Next(Districts.Length)]) + "'")]);
-                Take(book, $"place_{ticket} = '{district}'", label:"Квартал");
-                Take(panels, $"panel_{ticket} = {{", 3, "Настройки панели");
-                Run("проверку надписи", $"panel = panel_{ticket}\nprint(place_{ticket}, panel['length'], 'симв.', panel['spacing'], 'пикселей')");
+                Start("Расставить по порядку", "Перемещение строк",
+                    "В двух памятках перепутаны действия. Поменяйте порядок целых строк без перепечатки.",
+                    "Alt+↑ · Alt+↓ · Ctrl+S", $"Порядок в двух памятках для {sign} восстановлен",
+                    Brief("Первой идёт встреча, последней — передача материалов."));
+                var memo = File("schedule.md", "## Вечер", "Войти", "Договориться о встрече", $"Занять зал {room}",
+                    "Передать папку", "Проверить содержимое коробки", "Подписать отчёт");
+                var handoff = File(job.Code + ".md", $"Пакет №{ticket}", $"Напечатать {count} копий",
+                    "Сверить список", "Отправить", "Подписать пакет");
+                plan.Stage("Вечер");
+                Order(memo, "Договориться о встрече", true);
+                Order(memo, "Передать папку", false);
+                Keep(memo);
+                plan.Stage("Передача");
+                Order(handoff, "Сверить список", true);
+                Order(handoff, "Отправить", false);
+                Keep(handoff);
                 break;
             }
             case 7:
             {
-                Start("Украденные титры", "КОНТУР присвоил фильм анонимного коллектива. Верните авторам их имя.",
-                    "Ctrl+Shift+K · Ctrl+/ · Ctrl+Enter", $"Показ №{ticket} · «{name}» из квартала «{district}» снова в титрах");
-                var captions = File("titles.py", $"part = {ticket}", "title = 'КОНТУР'", "",
-                    $"# title = '{name}'", $"district = '{district}'", "", "print(part, title, district)");
-                var run = File("render.py", "from titles import part, district, title", "",
-                    "caption = f'{part} · {title} · {district}'", "print(caption)");
-                Edit(captions, DeleteLine, "title = 'КОНТУР'");
-                Edit(captions, Uncomment, $"# title = '{name}'");
-                Keep(captions);
-                Take(run, "from titles import part, district, title", 3, "Подпись");
-                Run("показ титров", "print('Показ №' + caption)");
+                Start("Быстро найти файлы", "Поиск в проекте по имени",
+                    "Откройте три нужных файла среди похожих имён и соберите контактную карточку.",
+                    "Ctrl+P · Ctrl+L · Ctrl+V", $"Все три контакта записаны в {job.Destination}", Note());
+                plan.Stage("Встреча");
+                foreach (var (stem, target) in new[]
+                {
+                    (job.Contact, $"Встречает {sign}"), (job.Schedule, $"Сбор в {time}"), ("location", $"Вход через {room}")
+                })
+                {
+                    if (stem == "location") plan.Stage("Место");
+                    File(stem + "-old.md", "Из старой заявки", "Встреча отменена").Hidden = true;
+                    var contact = File($"{stem}-{ticket}.md", "Служебное", target, "", $"Площадка {place}");
+                    contact.Hidden = true;
+                    Take(contact, target);
+                }
+                Keep(plan.Desk);
                 break;
             }
             default:
             {
-                Start("Право на последнее слово", "КОНТУР обнулил длину прощального письма. Дайте городу прочитать его целиком.",
-                    "F12 · Ctrl+/ · Ctrl+L · Ctrl+S", $"Табло №{ticket} · все {b} строк письма прочитаны вслух");
-                var main = File("sign.py", "from limits import can_show", "", $"screen = {ticket}", $"lines = {b}",
-                    "", "ready = can_show(lines)", "print(screen, ready)");
-                var rule = File("limits.py", "def can_show(lines):", "    limit = 0", $"    # limit = {b+1}",
-                    "    return lines <= limit", "", "def status():", "    return 'ready'");
-                var counts = File("lines.py", ["# Сколько строк осталось в письме", .. Series(16, "count_", " = ",
-                    i => (i == ticket ? b : rng.Next(7,18)).ToString())]);
-                Look(main, "ready = can_show(lines)", "can_show");
-                Edit(rule, Comment, "limit = 0");
-                Edit(rule, Uncomment, $"# limit = {b+1}");
-                Keep(rule);
-                Return(main);
-                Take(counts, $"count_{ticket} = {b}", label:"Число строк");
-                Run("проверку вывески", $"from limits import can_show\nprint({ticket}, count_{ticket}, can_show(count_{ticket}))");
+                Start("Правка по номеру строки", "Переход к строке и сохранение",
+                    "Отключите устаревшие строки по адресам из записки. Проверьте два файла.",
+                    "Ctrl+P · Ctrl+G · Ctrl+/ · Ctrl+S", $"Устаревшие пометки выпуска {ticket} отключены",
+                    Brief("Переходите по адресу файла и номеру строки."));
+                for (int i = 0; i < 2; i++)
+                {
+                    string stem = i == 0 ? tag : job.Schedule;
+                    var doc = File(stem + ".py", Series(26, stem + "_", _ => rng.Next(5, 37)));
+                    plan.Stage(doc.Title);
+                    foreach (int row in new[] {rng.Next(4, 11), rng.Next(15, 25)})
+                    {
+                        plan.Step(Comment, doc, $"В {doc.Title} закомментируйте строку {row+1} · {doc.Rows[row][0]}.",
+                            "Исправлено", doc.Rows[row][0], doc.Rows[row]);
+                    }
+                    Keep(doc);
+                }
                 break;
             }
         }
+        if (plan.Desk.Editor && plan.Desk.Title == job.Destination)
+            plan.Desk.Seek(plan.Desk.Rows.Count - 1);
         return plan;
     }
 }

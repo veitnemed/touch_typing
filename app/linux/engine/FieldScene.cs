@@ -60,7 +60,7 @@ internal sealed partial class FieldBoard
 
     private LabTab Document(FieldPage p)
     {
-        bool notebook = app == "code" && p == Desk;
+        bool notebook = UsesNotebook && p == Desk;
         string url = p.Files ? FolderPath(p) : p.Kind == "code" ?
             "/home/student/project/" + p.Path.Replace(" / ", "/") : BrowserAddress(p);
         string body = p.Editor ? p.Document.Text : notebook ? NotebookJson() : "";

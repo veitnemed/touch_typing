@@ -12,7 +12,7 @@ internal sealed class SelectionEditor : EditorProject
     private string clipboard = "";
     private int? switchTo;
 
-    internal SelectionEditor(AssemblyScript project) : base(project.Title, "Перенесите четыре фрагмента из source.py в main.py")
+    internal SelectionEditor(AssemblyScript project) : base(project.Title, project.Objective)
     {
         script = project;
         source = new("source.py", project.Source);
@@ -46,7 +46,7 @@ internal sealed class SelectionEditor : EditorProject
     {
         get
         {
-            if (Complete) return "Скрипт собран";
+            if (Complete) return "Рабочий файл готов";
             if (ClipboardReady)
                 return Active == 0 ? "Перейдите в main.py с готовым фрагментом" : "Вставьте фрагмент в подсвеченный пропуск";
             if (Active == 1) return "Вернитесь в source.py за подсвеченным фрагментом";
@@ -139,7 +139,7 @@ internal sealed class SelectionEditor : EditorProject
                 main.Insert(Target);
                 clipboard = "";
                 var result = Credit("Ctrl + V", "Вставить", Solved + 1 == Parts ?
-                    "Скрипт готов" : $"Заполнено {Solved + 1} из {Parts} пропусков");
+                    "Рабочий файл готов" : $"Заполнено {Solved + 1} из {Parts} пропусков");
                 if (!Complete) FocusNext();
                 return result;
             default: return default;

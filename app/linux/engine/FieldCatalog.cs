@@ -6,7 +6,7 @@ namespace TouchTypingStudio;
 
 // The public assignments share the editor session lifecycle. An archived route
 // name (or a catalog index supplied by a client) is never treated as a mission.
-internal sealed record FieldEntry(string App, int Index, EditorLesson Lesson, bool Basics = false)
+internal sealed record FieldEntry(string App, int Index, EditorLesson Lesson, string Skill, bool Basics = false)
 {
     internal string Id => Lesson.Id;
     internal EditorLesson ScoreKey(bool windows) => windows && App is "terminal" or "workday" or "circle"
@@ -22,20 +22,34 @@ internal static partial class FieldCatalog
     private static FieldEntry[] Build(bool windows)
     {
         var entries = new List<FieldEntry>();
-        void Add(string app, int i, string title, string description, string keys, int total) =>
-            entries.Add(new(app, i, new($"field-{app}-{i + 1:00}", title, description, keys, total)));
+        void Add(string app, int i, string title, string description, string keys, int total, string skill) =>
+            entries.Add(new(app, i, new($"field-{app}-{i + 1:00}", title, description, keys, total), skill));
 
         var console = FieldTerminal.Catalog();
         for (int i = 0; i < console.Length; i++)
         {
             var (title, description, total) = console[i];
-            Add("terminal", i, title, description, windows ? "PowerShell · Tab · ↑" : "Bash · Tab · ↑", total);
+            Add("terminal", i, title, description, windows ? "PowerShell · Tab · ↑" : "Bash · Tab · ↑", total,
+                ConsoleSkills[i]);
         }
         foreach (var lesson in TerminalCourse.Catalog(windows))
-            entries.Add(new("terminal", lesson.Index, lesson.Card, Basics: true));
+            entries.Add(new("terminal", lesson.Index, lesson.Card, BasicSkills[lesson.Index], Basics: true));
         RegisterPlans(windows, Add);
         return entries.ToArray();
     }
+
+    private static readonly string[] BasicSkills =
+    [
+        "Чтение и повтор команды", "Переход между папками", "Пути с пробелами", "Папка для выдачи",
+        "Копирование с новым именем", "Переименование и перенос", "Поиск слова и фразы", "Перезапись и добавление",
+        "Последние строки журнала", "Сборка набора файлов"
+    ];
+    private static readonly string[] ConsoleSkills =
+    [
+        "Фильтр и выдержка", "Слежение и остановка", "Перенос по метке", "Выбор версии по описи",
+        "Реестр без дублей", "Сопоставление двух журналов", "Очистка очереди печати", "Сборка манифеста",
+        "Поиск записей по номеру", "Поиск во вложенных папках"
+    ];
 
     internal static FieldEntry Find(string id, bool windows) =>
         Array.Find(Items(windows), entry => entry.Id == id)
@@ -49,7 +63,8 @@ internal static partial class FieldCatalog
             var lesson = item.Lesson;
             yield return new
             {
-                lesson.Id, lesson.Title, lesson.Description, lesson.Shortcuts, icon = LiveBadges.For(item.Id), total = lesson.Steps, available = true,
+                lesson.Id, lesson.Title, lesson.Description, lesson.Shortcuts, item.Skill,
+                icon = LiveBadges.For(item.Id), total = lesson.Steps, available = true,
                 best = SelectionTraining.Record(item.ScoreKey(windows).Best(profile), lesson.Steps)
             };
         }

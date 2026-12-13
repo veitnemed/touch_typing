@@ -146,10 +146,10 @@
 .live-demo-dock-hint { color: #a9bfce; font-size: 11px; }
 .live-demo-title { color: #c8e8ff; font-size: 10px; font-weight: 700; }
 .live-demo-objective { color: #b7cbd9; font-size: 11px; }
-.live-demo-keys { color: #f7e3b1; background: #293d4e; border: 1px solid #58758b; border-radius: 5px; padding: 3px 7px; font-family: monospace; font-size: 12px; font-weight: 700; }
-.live-demo-action { color: #edf4f9; font-size: 12px; }
+.live-demo-keys { color: #f7e3b1; background: #293d4e; border: 1px solid #58758b; border-radius: 5px; padding: 3px 7px; font-family: monospace; font-size: 14px; font-weight: 700; }
+.live-demo-action { color: #edf4f9; font-size: 14px; }
 .arcade-window button.live-demo-trigger { color: #d3e9f8; background: #294254; border: 1px solid #58768e; border-radius: 6px; padding: 4px 8px; font-size: 11px; }
-.arcade-window button.live-demo-skip { color: #dcebf6; background: #314b60; border: 1px solid #69879e; border-radius: 5px; padding: 3px 7px; font-size: 10px; }
+.arcade-window button.live-demo-skip { color: #dcebf6; background: #314b60; border: 1px solid #69879e; border-radius: 5px; padding: 4px 8px; font-size: 12px; }
 .arcade-window button.live-demo-trigger:focus-visible, .arcade-window button.live-demo-skip:focus-visible { outline: 2px solid #c6e4ff; outline-offset: -3px; }
 .arcade-window button.field-coach-primary { background: #315f84; color: #fff; padding: 5px 12px; }
 .arcade-window button.field-coach-secondary { background: #293b4b; color: #e6edf4; padding: 5px 12px; }
@@ -200,3 +200,27 @@
 
 .workshop-report-project-status { color: #a9a2b7; font-size: 11px; }
 .arcade-window .workshop-results button.workshop-project-choice.has-errors.active { border-color: #e4b2a1; }
+
+/* A phase marker stays subordinate to the current instruction. */
+.live-cue { min-width: 0; }
+.live-cue-mark { background: transparent; border: 0; padding: 0; }
+.live-cue-caption { color: #b7cbdc; font-size: 11px; font-weight: 700; }
+.selection-live .live-cue-caption { color: #cdb8dd; }
+.workshop-card-skill { color: #c4afd3; font-size: 11px; font-weight: 700; }
+.live-night-instruction { color: #e6edf2; font-size: 13px; font-weight: 600; }
+.live-demo-dock .live-cue-caption { font-size: 13px; }
+.live-public-home .live-home-record { color: #d3b9e8; font-size: 12px; font-weight: 700; letter-spacing: .3px; }
+
+.live-public-home .live-home-heading { color: #b6d2e0; }
+.live-public-home .live-home-record { color: #9fbcca; }
+.live-duration-row { margin-bottom: 2px; }
+.live-duration-switch { background: #211e28; border: 1px solid #554b60; border-radius: 7px; padding: 3px; }
+.arcade-window button.live-duration-choice { color: #d3c8dc; background: transparent; border: 0; border-radius: 4px; padding: 6px 12px; font-size: 12px; }
+.arcade-window button.live-duration-choice:checked { color: #fff; background: #51405f; }
+.arcade-window button.live-duration-choice:focus-visible { outline: 2px solid #ddc1f5; outline-offset: -2px; }
+.live-practice-status { color: #c9dbe5; font-size: 12px; font-weight: 700; }
+.live-practice-result-layer { background: alpha(#101923, .92); }
+.live-practice-result { background: #1c2834; border: 1px solid #587184; border-radius: 9px; padding: 22px 26px; min-width: 340px; }
+.live-practice-result-kicker { color: #a9c5d5; font-size: 11px; font-weight: 700; }
+.live-practice-result-title { color: #f0f5f8; font-size: 22px; font-weight: 700; }
+.live-practice-result-copy { color: #d3e2ea; font-size: 13px; }

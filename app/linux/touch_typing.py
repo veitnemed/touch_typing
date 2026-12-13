@@ -1766,8 +1766,8 @@ class Studio(Gtk.Application):
             commands.set_center_widget(catalog_heading("Практика без мыши"))
         else:
             intro = box(Gtk.Orientation.VERTICAL, 4, "live-home-intro")
-            heading = text("> Взлом КОНТУРа_", "live-home-heading")
-            subtitle = text("Перехватите эфир. Замените рекламу своей музыкой и видео.", "live-home-subtitle", wrap=True)
+            heading = text("Клавиатура в действии", "live-home-heading")
+            subtitle = text("Практикуйте полезные приёмы в знакомых приложениях.", "live-home-subtitle", wrap=True)
             subtitle.set_lines(2)
             subtitle.set_ellipsize(Pango.EllipsizeMode.END)
             add(intro, heading, subtitle)
@@ -1812,14 +1812,9 @@ class Studio(Gtk.Application):
             else:
                 selection = catalog.get("selection") or {}
                 count = len(course.get("assignments") or ())
-                noun = "миссия" if count % 10 == 1 and count % 100 != 11 else (
-                    "миссии" if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14 else "миссий")
+                noun = "тренировка" if count % 10 == 1 and count % 100 != 11 else (
+                    "тренировки" if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14 else "тренировок")
                 caption = f"{count} {noun}"
-                if module in ("code", "terminal"):
-                    lessons_count = len((selection.get("lessons") if module == "code" else course.get("terminalLessons")) or ())
-                    lesson_noun = "урок" if lessons_count % 10 == 1 and lessons_count % 100 != 11 else (
-                        "урока" if 2 <= lessons_count % 10 <= 4 and not 12 <= lessons_count % 100 <= 14 else "уроков")
-                    caption += f" · {lessons_count} {lesson_noun}"
                 status = text("🔒  Скоро появится" if locked else caption, "selection-card-status")
             if not legacy and course.get("icon"):
                 glyph = Gtk.CenterBox(orientation=Gtk.Orientation.VERTICAL)

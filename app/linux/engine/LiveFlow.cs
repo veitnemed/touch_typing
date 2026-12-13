@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+
+namespace TouchTypingStudio;
+
+internal sealed partial class PracticeService
+{
+    private EditorDeck liveDeck;
+    private Random practiceSeeds;
+    private string practiceId;
+    private bool practiceWindows;
+    private readonly Dictionary<string, int> lastMaterials = [];
+    // Vary the kind of source before varying its values. A preview is a
+    // replay of the current deal, never another draw from this sequence.
+    private int Material(string id, int? seed, bool next)
+    {
+        int initial = seed.HasValue ? (seed.Value & int.MaxValue) % FieldCatalog.MaterialCount
+                                    : Random.Shared.Next(FieldCatalog.MaterialCount);
+        if ((next || !seed.HasValue) && lastMaterials.TryGetValue(id, out int prior))
+            initial = (prior + 1) % FieldCatalog.MaterialCount;
+        lastMaterials[id] = initial;
+        return initial;
+    }
+
+    private object StartSelection(JsonElement message)
+    {
+        int duration = Number(message, "practiceSeconds");
+        if (duration is not (0 or LivePractice.Minutes * 60))
+            throw new ArgumentException("Выберите одно задание или десять минут.");
+        int? seed = verifyInputs && message.TryGetProperty("seed", out _) ? Number(message, "seed") : null;
+        string id = Text(message, "id");
+        bool windows = RequestedDesktop(message) == "windows";
+        // Look up a validated card before replacing any active workspace.
+        if (id.StartsWith("field-", StringComparison.Ordinal)) FieldCatalog.Find(id, windows);
+        else if (id != NightExpressSession.Id) EditorLesson.Find(id);
+        profile = store.Read();
+        practiceId = id;
+        practiceWindows = windows;
+        liveDeck = seed.HasValue ? new EditorDeck(new Random(seed.Value)) : editorDeck;
+        practiceSeeds = seed.HasValue ? new Random(seed.Value) : null;
+        DealSelection(id, windows, seed, false);
+        previewDuration = 0;
+        previewStart = null;
+        selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
+        selection = previewSession();
+        if (duration != 0) selection.Practice = new LivePractice();
+        return selection.State(SelectionNow);
+    }
+
+    private void DealSelection(string id, bool windows, int? seed, bool next)
+    {
+        if (id.StartsWith("field-", StringComparison.Ordinal))
+        {
+            var entry = FieldCatalog.Find(id, windows);
+            int deal = seed ?? Random.Shared.Next();
+            var random = new Random(deal);
+            if (entry.App == "terminal")
+            {
+                int variant = 0;
+                if (entry.Basics)
+                {
+                    variant = random.Next(TerminalCourse.Variants);
+                    if (!seed.HasValue || next)
+                    {
+                        string key = entry.ScoreKey(windows).Id;
+                        if (lastFieldTickets.GetValueOrDefault(key, -1) == variant)
+                            variant = (variant + 1) % TerminalCourse.Variants;
+                    }
+                }
+                else variant = Material(id, seed, next);
+                if (entry.Basics) lastFieldTickets[entry.ScoreKey(windows).Id] = variant;
+                previewSession = () => new FieldConsole(entry, windows, new Random(deal), variant);
+            }
+            else
+            {
+                int material = Material(id, seed, next);
+                int ticket = random.Next(120, 930);
+                if ((!seed.HasValue || next) && lastFieldTickets.GetValueOrDefault(id) == ticket)
+                    ticket = ticket == 929 ? 120 : ticket + 1;
+                previewSession = () =>
+                {
+                    var replay = new Random(deal);
+                    replay.Next(120, 930); // skip the ticket already fixed for this attempt
+                    return new FieldBoard(entry, windows, FieldCatalog.Create(entry.App, entry.Index, windows, replay, ticket, material));
+                };
+                lastFieldTickets[id] = ticket;
+            }
+        }
+        else if (id == NightExpressSession.Id)
+        {
+            var freight = ExpressFreight.Create(seed, lastOrder, next);
+            lastOrder = freight.First.Order;
+            previewSession = () => new NightExpressSession(freight);
+        }
+        else
+        {
+            var lesson = EditorLesson.Find(id);
+            var projects = liveDeck.Deal(lesson, windows);
+            previewSession = () => new SelectionTraining(lesson, projects(), lesson.Best(profile));
+        }
+    }
+
+    private void CompleteSelection(long now, bool retry)
+    {
+        if (!selection.Finished || selection.Saved) return;
+        var practice = selection.Practice;
+        if (selection.SaveError == null || retry) selection.Save(store, ref profile);
+        // Keep the current artifact intact on a failed write. A successful
+        // retry enters the very same continuation as a normal completion.
+        if (practice == null || !selection.Saved) return;
+        practice.Complete(selection, now);
+        DealSelection(practiceId, practiceWindows, practiceSeeds?.Next(), true);
+        selection = previewSession();
+        selection.Practice = practice;
+    }
+}

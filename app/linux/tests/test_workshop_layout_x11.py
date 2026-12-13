@@ -21,7 +21,8 @@ class CompactWorkshop(EditorWindow):
             yield
         self.inside(view.workspace)
         assert abs(self.top(view) - expected_y) <= 1, (expected_y, self.top(view), view.state["task"])
-        assert view.script_title.get_mapped() and view.script_title.get_label() == view.state["scriptTitle"]
+        assert not view.script_title.get_mapped()
+        assert view.task.get_mapped() and view.task.get_label()
         assert not view.task.get_layout().is_ellipsized()
         tabs = list(view.tabs)
         assert len(tabs) == 4 and len(view.state["files"]) == 4
@@ -37,6 +38,7 @@ class CompactWorkshop(EditorWindow):
         for scale in (100, 125):
             self.ui_scale.set_percent(scale)
             yield from self.until(lambda: self.ui_scale.factor == scale / 100)
+            self.live_practice_seconds = 0
             self.navigate("selection-live", selection_id="run-cells")
             view = self.selection
             yield from self.until(lambda: view.get_mapped() and view.workspace.get_height() > 0)
@@ -44,7 +46,7 @@ class CompactWorkshop(EditorWindow):
                 yield
             initial = self.top(view)
             yield from self.check_layout(view, initial)
-            assert view.indicators.get_mapped() and view.indicators.get_label().count("F1") == 1
+            assert not view.indicators.get_mapped()
             assert not view.hint.get_visible()
             yield from self.proof("compact-start", scale)
             target = int(next(gestures(view.state, "ubuntu"))[-1]) - 1
@@ -59,10 +61,10 @@ class CompactWorkshop(EditorWindow):
             yield from self.check_layout(view, initial)
             yield from self.chord("F1")
             for solved in range(20):
-                if view.state["stageComplete"]:
-                    assert "Enter" in view.feedback.get_label() and not view.indicators.get_visible()
-                    assert not view.meta.get_visible() or "Постройте" not in view.meta.get_label()
-                    yield from self.chord("Enter")
+                if solved and solved % 4 == 0:
+                    assert view.state["completedProject"] and not view.indicators.get_mapped()
+                    assert view.state["scriptNumber"] == 1 + solved // 4
+                    assert "Enter" not in view.feedback.get_label()
                 for combo in gestures(view.state, "ubuntu"):
                     yield from self.chord(combo)
                 assert view.state["solved"] == solved + 1

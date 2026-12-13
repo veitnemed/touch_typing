@@ -85,31 +85,37 @@ class NightExpressTests(EditorCase):
     def test_reference_route_and_waybill_survive_held_enter(self):
         selection = self.engine.call("lab-catalog")["selection"]
         mission = selection["mission"]
-        self.assertEqual((MISSION, "Ночной экспресс", True, 4, None),
+        self.assertEqual((MISSION, "Ночной экспресс", True, 7, None),
                          tuple(mission[key] for key in ("id", "title", "available", "total", "best")))
         self.assertEqual(6, len(selection["lessons"]))
         self.assertNotIn(MISSION, [item["id"] for item in selection["lessons"]])
 
         state = self.start()
-        self.assertEqual((MISSION, "Ночной экспресс", 0, 0, 4),
+        self.assertEqual((MISSION, "Ночной экспресс", 0, 0, 7),
                          tuple(state[key] for key in ("lessonId", "title", "active", "solved", "total")))
         self.assertEqual(FILES, tuple(document["name"] for document in state["files"]))
         self.assertEqual("", state["files"][0]["text"])
-        self.assertEqual((0, 4, None), tuple(state["notebook"][key] for key in ("selected", "count", "invoice")))
+        self.assertEqual((0, 7, None), tuple(state["notebook"][key] for key in ("selected", "count", "invoice")))
         source_texts = [f["text"] for f in state["files"]]
-        for cell in range(4):
+        for cell in range(7):
             self.assert_cell(state, cell, "idle", 0)
-        self.assertTrue(state["hint"])
+        self.assertIn("первую ячейку", state["task"])
+        self.assertFalse(state["hint"])
+        hinted = self.tap("F1")
+        self.assertIn("Ctrl+Enter", hinted["hint"])
+        for field in ("task", "files", "notebook", "solved", "errors", "seconds"):
+            self.assertEqual(state[field], hinted[field])
+        self.assertFalse(self.tap("F1")["hint"])
 
         state = self.run_cell()
         self.assertEqual((1, 0), (state["solved"], state["notebook"]["selected"]))
-        self.assert_cell(state, 0, "success", 1, output=(417, "orders.csv"))
-        self.assertEqual("417,Казань,12,B-14", self.copy_rows(1, "417"))
+        self.assert_cell(state, 0, "success", 1, output=(417, "канцелярия", "orders.csv"))
+        self.assertEqual("417,Чикаго,12,B-14", self.copy_rows(1, "417"))
         self.assertEqual([21], matching_lines(self.engine.call("selection-state")))
         self.assertEqual(1, self.paste()["notebook"]["selected"])
         state = self.run_cell()
         self.assertEqual(2, state["solved"])
-        self.assert_cell(state, 1, "success", 2, "417,Казань,12,B-14", ("Казань", 12, "B-14", "warehouse.csv"))
+        self.assert_cell(state, 1, "success", 2, "417,Чикаго,12,B-14", ("Чикаго", 12, "B-14", "warehouse.csv"))
 
         cargo = "B-14,BOX-071,5\nB-14,BOX-072,4\nB-14,BOX-073,3"
         self.tap("LAlt", "3")
@@ -123,7 +129,7 @@ class NightExpressTests(EditorCase):
         self.assertEqual(3, state["solved"])
         self.assert_cell(state, 2, "success", 3, cargo, ("B-14", 12))
 
-        self.assertEqual("56,Казань,22:10,8", self.copy_rows(3, "Казань"))
+        self.assertEqual("56,Чикаго,22:10,8", self.copy_rows(3, "Чикаго"))
         self.assertEqual([6, 14], matching_lines(self.engine.call("selection-state")))
         notebook = self.paste()["notebook"]
         self.assertEqual(3, notebook["selected"])
@@ -132,18 +138,39 @@ class NightExpressTests(EditorCase):
         self.assertEqual((3, 1, False), (failed["solved"], failed["errors"], failed["finished"]))
         self.assertIsNone(failed["notebook"]["invoice"])
         self.assertEqual(completed, failed["notebook"]["cells"][:3])
-        self.assert_cell(failed, 3, "error", 4, "56,Казань,22:10,8", (56, 8, 12, "trains.csv"))
+        self.assert_cell(failed, 3, "error", 4, "56,Чикаго,22:10,8", (56, 8, 12, "trains.csv"))
 
-        self.assertEqual("82,Казань,23:40,14", self.copy_rows(3, "Казань", match=2))
+        self.assertEqual("82,Чикаго,23:40,14", self.copy_rows(3, "Чикаго", match=2))
+        self.paste()
+        self.key("LCtrl")
+        first_departure = self.key("Enter")
+        self.assertEqual(4, first_departure["solved"])
+        self.assertFalse(first_departure["finished"])
+        self.assertIsNone(first_departure["notebook"]["invoice"])
+        self.assertEqual(first_departure, self.key("Enter", repeat=True))
+        self.key("Enter", False)
+        self.key("LCtrl", False)
+        self.assert_cell(first_departure, 3, "success", 5, "82,Чикаго,23:40,14", ("432", "книги для библиотеки", "orders.csv"))
+        self.assertIsNone(self.engine.call("lab-catalog")["selection"]["mission"]["best"])
+        for tab, query, rows in ((1, "432", 1), (2, "C-15", 2)):
+            self.copy_rows(tab, query, rows)
+            self.paste()
+            self.assertEqual(tab + 4, self.run_cell()["solved"])
+        self.copy_rows(3, "Аврора", match=2)
         self.paste()
         self.key("LCtrl")
         finished = self.key("Enter")
-        self.assertEqual((4, 1, True, 0),
+        self.assertEqual((7, 1, True, 0),
                          tuple(finished[key] for key in ("solved", "errors", "finished", "active")))
         self.assertEqual(completed, finished["notebook"]["cells"][:3])
-        self.assert_cell(finished, 3, "success", 5, "82,Казань,23:40,14")
-        self.assertEqual({"order": 417, "train": 82, "city": "Казань", "time": "23:40", "quantity": 12},
+        self.assert_cell(finished, 3, "success", 5, "82,Чикаго,23:40,14")
+        self.assertEqual({"firstOrder": 417, "firstTrain": 82, "firstCity": "Чикаго", "firstTime": "23:40",
+                          "firstQuantity": 12, "order": 432, "train": 92, "city": "Аврора", "time": "00:10",
+                          "quantity": 10},
                          finished["notebook"]["invoice"])
+        self.assertEqual(("посылок", "посылок"),
+                         (finished["notebook"]["firstQuantityLabel"], finished["notebook"]["quantityLabel"]))
+        self.assertEqual("Обе партии в пути", finished["task"])
         self.assertEqual(source_texts, [f["text"] for f in finished["files"]])
         self.assertEqual(finished, self.key("Enter", repeat=True))
         self.key("LCtrl", False)
@@ -164,14 +191,14 @@ class NightExpressTests(EditorCase):
         self.tap("LAlt", "4")
         empty = self.tap("RCtrl", "F")["find"]
         self.assertEqual(("", 0, 0), (empty["query"], empty["count"], empty["index"]))
-        state = self.find("Казанъ")
+        state = self.find("Чикагъ")
         self.assertEqual((0, 0, []), tuple(state["find"][key] for key in ("count", "index", "matches")))
         self.tap("LShift", "Left")
-        state = self.write_find("ь")
+        state = self.write_find("о")
         search = state["find"]
         text = state["files"][3]["text"]
-        matches = [{"start": m.start(), "end": m.end()} for m in re.finditer("Казань", text)]
-        self.assertEqual(("Казань", 6, 6), tuple(search[key] for key in ("query", "anchor", "caret")))
+        matches = [{"start": m.start(), "end": m.end()} for m in re.finditer("Чикаго", text)]
+        self.assertEqual(("Чикаго", 6, 6), tuple(search[key] for key in ("query", "anchor", "caret")))
         self.assertEqual((2, 1, matches), tuple(search[key] for key in ("count", "index", "matches")))
         for keys, index in (("Enter", 2), ("F3", 1), ("RShift+Enter", 2), ("LShift+F3", 1)):
             self.assertEqual(index, self.tap(*keys.split("+"))["find"]["index"])
@@ -179,7 +206,7 @@ class NightExpressTests(EditorCase):
         selected = self.tap("LCtrl", "L")
         self.assertFalse(selected["find"]["focused"])
         self.assertEqual(matches, selected["find"]["matches"])
-        self.assertEqual("56,Казань,22:10,8", selected_text(selected["files"][3]).rstrip("\n"))
+        self.assertEqual("56,Чикаго,22:10,8", selected_text(selected["files"][3]).rstrip("\n"))
         closed = self.tap("Esc")
         self.assertIsNone(closed["find"])
         self.assertFalse(closed["paused"])
@@ -215,8 +242,8 @@ class NightExpressTests(EditorCase):
     def test_find_matches_the_other_keyboard_layout_when_needed(self):
         self.start()
         # These are the characters a learner actually types with an English
-        # layout for Казань and a Russian layout for the Latin shelf code.
-        for tab, query, target, lines in ((3, "Rfpfym", "Казань", [6, 14]),
+        # layout for Чикаго and a Russian layout for the Latin shelf code.
+        for tab, query, target, lines in ((3, "Xbrfuj", "Чикаго", [6, 14]),
                                           (2, "И-14", "B-14", [71, 72, 73])):
             with self.subTest(query=query):
                 self.tap("LAlt", str(tab + 1))
@@ -232,7 +259,7 @@ class NightExpressTests(EditorCase):
         self.assertEqual(0, waiting["seconds"])
         self.run_cell()
         self.advance(1200)
-        self.assertEqual("417,Казань,12,B-14", self.copy_rows(1, "417"))
+        self.assertEqual("417,Чикаго,12,B-14", self.copy_rows(1, "417"))
         orders = self.engine.call("selection-state")["files"][1]
         self.tap("LCtrl", "PageDown")
         self.assertEqual(1, self.tap("RCtrl", "PageUp")["active"])
@@ -295,12 +322,14 @@ class NightExpressTests(EditorCase):
         self.tap("LShift", "End")
         self.tap("LShift", "Left")
         partial = self.tap("LCtrl", "C")["clipboard"]
-        self.assertEqual("417,Казань,12,B-1", partial)
+        self.assertEqual("417,Чикаго,12,B-1", partial)
         self.paste()
         self.assert_rejected(1, [first])
         self.copy_rows(1, "416")
         self.paste()
         self.assert_rejected(1, [first], output=(417,))
+        self.assertTrue(self.engine.call("selection-state")["hint"])
+        self.assertFalse(self.tap("F1")["hint"])
         self.assertTrue(self.tap("F1")["hint"])
         self.copy_rows(3, "82")
         self.paste()
@@ -326,12 +355,27 @@ class NightExpressTests(EditorCase):
         self.paste()
         ready = self.run_cell()
         self.assertEqual(3, ready["solved"])
-        self.assertEqual("58,Сочи,22:15,20", self.copy_rows(3, "58"))
+        self.assertEqual("58,Джолиет,22:15,20", self.copy_rows(3, "58"))
         completed = self.paste()["notebook"]["cells"][:3]
-        self.assert_rejected(3, completed, output=(58, "Казань"))
-        self.copy_rows(3, "Казань", match=2)
+        self.assert_rejected(3, completed, output=(58, "Чикаго"))
+        self.copy_rows(3, "Чикаго", match=2)
         self.paste()
-        self.assertTrue(self.run_cell()["finished"])
+        state = self.run_cell()
+        first_departure = state["notebook"]["cells"][:4]
+        self.assertEqual(4, state["solved"])
+        for step, (bad, good, clue) in enumerate((
+                ((1, "417"), (1, "432"), "432"),
+                ((2, "C-15", 3), (2, "C-15", 2), "C-15"),
+                ((3, "Аврора"), (3, "Аврора", 1, 2), "9")), 4):
+            self.copy_rows(*bad)
+            before = self.paste()["notebook"]["cells"][:step]
+            self.assert_rejected(step, before, (clue,))
+            self.copy_rows(*good)
+            self.paste()
+            state = self.run_cell()
+            self.assertEqual(first_departure, state["notebook"]["cells"][:4])
+            self.assertEqual(step + 1, state["solved"])
+        self.assertTrue(state["finished"])
 
     def assert_rejected(self, solved, completed, output=()):
         errors = self.engine.call("selection-state")["errors"]
@@ -354,7 +398,7 @@ class NightExpressTests(EditorCase):
         frames = self.engine.call("selection-demo")["steps"]
         step = state["solved"]
         self.assertEqual(step, frames[0]["state"]["solved"])
-        self.assertEqual("Alt + " + str(step + 1), frames[1]["keys"])
+        self.assertEqual("Alt + " + str(2 + (step - 1) % 3), frames[1]["keys"])
         self.assertEqual("Ctrl + V", frames[-1]["keys"])
         last = frames[-1]["state"]
         self.assertNotEqual(state["session"], last["session"])
@@ -363,56 +407,115 @@ class NightExpressTests(EditorCase):
         self.assertEqual(state, self.engine.call("selection-demo-end", session=state["session"]))
 
     def test_generated_puzzles_are_solved_from_notebook_clues_and_csv_data(self):
-        orders, cities, areas, departures, manifests = set(), set(), set(), set(), set()
-        suitable_matches = set()
+        orders, cities, areas, departures, manifests, goods = (set() for _ in range(6))
+        suitable_matches, exact_capacity, quantity_labels = set(), set(), set()
         for seed in (*range(20), -(2**31), 2**31 - 1):
             with self.subTest(seed=seed):
                 initial = self.start(seed)
                 orders_csv, cargo_csv, trains_csv = [list(csv.reader(f["text"].splitlines()))[1:]
                                                      for f in initial["files"][1:]]
+                stock = {}
+                for shelf, _, quantity in cargo_csv:
+                    stock[shelf] = stock.get(shelf, 0) + int(quantity)
+                self.assertTrue(all(stock[shelf] == int(quantity) for _, _, quantity, shelf in orders_csv))
                 state = self.run_cell()
-                prompt = state["notebook"]["cells"][0]["output"]
-                order = re.search(r"№\s*(\d+)", prompt).group(1)
-                [row] = [row for row in orders_csv if row[0] == order]
-                _, city, quantity, area = row
-                self._check_current_example(state, ",".join(row))
-                self.assertEqual(",".join(row), self.copy_rows(1, order))
-                self.paste()
-                state = self.run_cell()
-                self.assert_cell(state, 1, "success", output=(city, quantity, area))
+                parsed, shipment_goods = [], []
+                for offset in (0, 3):
+                    self.assertFalse(state["finished"])
+                    prompt = state["notebook"]["cells"][offset]["output"]
+                    order, cargo_label = re.search(r"[зЗ]аказ №\s*(\d+) · ([^\n]+)", prompt).groups()
+                    shipment_goods.append(cargo_label)
+                    [row] = [row for row in orders_csv if row[0] == order]
+                    _, city, quantity, area = row
+                    self._check_current_example(state, ",".join(row))
+                    self.assertEqual(",".join(row), self.copy_rows(1, order))
+                    self.paste()
+                    state = self.run_cell()
+                    self.assert_cell(state, offset + 1, "success", output=(city, quantity, area))
 
-                cargo = [row for row in cargo_csv if row[0] == area]
-                self.assertGreater(len(cargo), 1)
-                self.assertEqual(int(quantity), sum(int(row[2]) for row in cargo))
-                manifest = "\n".join(",".join(row) for row in cargo)
-                self._check_current_example(state, manifest)
-                self.assertEqual(manifest, self.copy_rows(2, area, rows=len(cargo)))
-                self.paste()
-                state = self.run_cell()
-                self.assertEqual(3, state["solved"])
+                    cargo = [row for row in cargo_csv if row[0] == area]
+                    self.assertIn(len(cargo), {2, 4} if offset else {3})
+                    self.assertEqual(int(quantity), sum(int(row[2]) for row in cargo))
+                    manifest = "\n".join(",".join(row) for row in cargo)
+                    self._check_current_example(state, manifest)
+                    self.assertEqual(manifest, self.copy_rows(2, area, rows=len(cargo)))
+                    self.paste()
+                    state = self.run_cell()
+                    self.assertEqual(offset + 3, state["solved"])
 
-                to_city = [row for row in trains_csv if row[1] == city]
-                self.assertTrue(any(int(row[3]) < int(quantity) for row in to_city))
-                match, train = next((index, row) for index, row in enumerate(to_city, 1)
-                                    if int(row[3]) >= int(quantity))
-                train_number, _, departure, _ = train
-                self._check_current_example(state, ",".join(train))
-                self.assertEqual(",".join(train), self.copy_rows(3, city, match=match))
-                self.paste()
-                state = self.run_cell()
+                    to_city = [row for row in trains_csv if row[1] == city]
+                    self.assertEqual(2, len(to_city))
+                    self.assertTrue(any(int(row[3]) < int(quantity) for row in to_city))
+                    [(match, train)] = [(index, row) for index, row in enumerate(to_city, 1)
+                                        if int(row[3]) >= int(quantity)]
+                    train_number, _, departure, _ = train
+                    self._check_current_example(state, ",".join(train))
+                    self.assertEqual(",".join(train), self.copy_rows(3, city, match=match))
+                    self.paste()
+                    state = self.run_cell()
+                    parsed.append((int(order), int(train_number), city, departure, int(quantity)))
+                    orders.add(order)
+                    cities.add(city)
+                    areas.add(area)
+                    departures.add(departure)
+                    manifests.add(tuple(tuple(row) for row in cargo))
+                    suitable_matches.add(match)
+                    if int(train[3]) == int(quantity):
+                        exact_capacity.add(offset)
+                self.assertEqual(2, len(set(shipment_goods)))
+                goods.update(shipment_goods)
+                quantity_labels.add((state["notebook"]["firstQuantityLabel"], state["notebook"]["quantityLabel"]))
                 self.assertTrue(state["finished"])
-                self.assertEqual((4, 0, 100), (state["solved"], state["errors"], state["report"]["accuracy"]))
-                self.assertEqual({"order": int(order), "train": int(train_number), "city": city,
-                                  "time": departure, "quantity": int(quantity)}, state["notebook"]["invoice"])
-                orders.add(order)
-                cities.add(city)
-                areas.add(area)
-                departures.add(departure)
-                manifests.add(tuple(tuple(row) for row in cargo))
-                suitable_matches.add(match)
-        for values in (orders, cities, areas, departures, manifests):
+                self.assertEqual((7, 0, 100), (state["solved"], state["errors"], state["report"]["accuracy"]))
+                bill = state["notebook"]["invoice"]
+                self.assertNotEqual(parsed[0][0], parsed[1][0])
+                self.assertNotEqual(parsed[0][2], parsed[1][2])
+                self.assertEqual(parsed[0], tuple(bill["first" + key] for key in
+                                                  ("Order", "Train", "City", "Time", "Quantity")))
+                self.assertEqual(parsed[1], tuple(bill[key] for key in ("order", "train", "city", "time", "quantity")))
+        for values in (orders, cities, areas, departures, manifests, goods, quantity_labels):
             self.assertGreater(len(values), 1)
-        self.assertTrue({1, 2} <= suitable_matches)
+        self.assertEqual({1, 2}, suitable_matches)
+        self.assertEqual({0, 3}, exact_capacity)
+
+    def test_timed_practice_uses_fresh_shipments_and_keeps_cumulative_progress(self):
+        state = self.engine.call("selection-start", id=MISSION, seed=417, verifyClock=True, practiceSeconds=600)
+        previous = None
+        for completed in range(1, 6):
+            with self.subTest(round=completed):
+                session = state["session"]
+                before = state["practice"]["remaining"]
+                files = state["files"]
+                orders, cargo, trains = [list(csv.reader(f["text"].splitlines()))[1:] for f in files[1:]]
+                state = self.run_cell()
+                for offset in (0, 3):
+                    prompt = state["notebook"]["cells"][offset]["output"]
+                    order_id = re.search(r"[зЗ]аказ №(\d+)", prompt)[1]
+                    if not offset:
+                        self.assertNotEqual(previous, order_id)
+                        previous = order_id
+                    [order] = [row for row in orders if row[0] == order_id]
+                    _, city, quantity, shelf = order
+                    boxes = [row for row in cargo if row[0] == shelf]
+                    services = [row for row in trains if row[1] == city]
+                    [match] = [i for i, row in enumerate(services, 1) if int(row[3]) >= int(quantity)]
+                    for tab, query, rows, position in ((1, order_id, 1, 1), (2, shelf, len(boxes), 1), (3, city, 1, match)):
+                        self.copy_rows(tab, query, rows, position)
+                        self.paste()
+                        self.advance(300)
+                        state = self.run_cell()
+                self.assertNotEqual(session, state["session"])
+                self.assertNotEqual(files, state["files"])
+                self.assertEqual((0, 0, False), (state["solved"], state["errors"], state["finished"]))
+                self.assertEqual((completed, completed * 7, completed - 1),
+                                 tuple(state["practice"][key] for key in ("completed", "solved", "independent")))
+                self.assertLessEqual(state["practice"]["remaining"], before)
+                self.assertEqual("Обе партии отправлены", state["practice"]["lastResult"])
+                self.assertEqual(state, self.key("Enter", repeat=True))
+        result = self.engine.call("selection-finish")
+        self.assertTrue(result["finished"] and result["practice"]["done"])
+        self.assertEqual((35, 100), (result["practice"]["solved"], result["practice"]["accuracy"]))
+        self.assertIsNotNone(self.engine.call("lab-catalog")["selection"]["mission"]["best"])
 
     def test_large_selections_empty_search_and_recovery(self):
         self.start()
@@ -440,11 +543,12 @@ class NightExpressTests(EditorCase):
     def test_waybill_survives_storage_failure_and_retry(self):
         self.start()
         self.run_cell()
-        for tab, query, rows, match in [(1, "417", 1, 1), (2, "B-14", 3, 1), (3, "Казань", 1, 2)]:
+        for tab, query, rows, match in [(1, "417", 1, 1), (2, "B-14", 3, 1), (3, "Чикаго", 1, 2),
+                                        (1, "432", 1, 1), (2, "C-15", 2, 1), (3, "Аврора", 1, 2)]:
             self.copy_rows(tab, query, rows, match)
             self.paste()
             self.advance(1000)
-            if tab == 3:
+            if query == "Аврора":
                 self.path.parent.mkdir(exist_ok=True)
                 self.path.mkdir()
             state = self.run_cell()
@@ -456,35 +560,40 @@ class NightExpressTests(EditorCase):
         retried = self.engine.call("selection-result")
         self.assertEqual(state["notebook"], retried["notebook"])
         self.assertTrue(retried["report"]["saved"])
-        self.assertEqual(3, retried["seconds"])
+        self.assertEqual(6, retried["seconds"])
         self.assertEqual(retried["report"], self.engine.call("selection-result")["report"])
-        self.assertNotIn("Казань", self.path.read_text(encoding="utf-8-sig"))
+        self.assertNotIn("Чикаго", self.path.read_text(encoding="utf-8-sig"))
         self.assertEqual(100, self.open().call("lab-catalog")["selection"]["mission"]["best"]["accuracy"])
 
-    def test_three_errors_restore_the_hint_and_a_valid_step_resets_it(self):
+    def test_two_errors_restore_the_hint_and_a_valid_step_resets_it(self):
         self.start()
         self.run_cell()
         self.copy_rows(1, "417")
         self.paste()
         self.run_cell()
         self.copy_rows(2, "B-14", rows=2)
-        for errors in (1, 2, 3):
+        for errors in (1, 2):
             self.paste()
             rejected = self.run_cell()
             self.assertEqual(errors, rejected["taskErrors"])
+            self.assertEqual(errors == 2, bool(rejected["hint"]))
         self.assertIn("warehouse.csv", rejected["hint"])
+        self.assertFalse(self.tap("F1")["hint"])
         self.copy_rows(2, "B-14", rows=3)
         self.paste()
-        self.assertEqual(0, self.run_cell()["taskErrors"])
-        self.copy_rows(3, "Казань")
+        recovered = self.run_cell()
+        self.assertEqual(0, recovered["taskErrors"])
+        self.assertFalse(recovered["hint"])
+        self.copy_rows(3, "Чикаго")
         self.paste()
         self.run_cell()
-        self.assertIn("F3", self.tap("LCtrl", "Tab")["hint"])
+        self.assertFalse(self.tap("LCtrl", "Tab")["hint"])
+        self.assertIn("F3", self.tap("F1")["hint"])
         self.assertNotIn("F3", self.tap("F3")["hint"])
         self.tap("LCtrl", "L")
         self.tap("LCtrl", "C")
-        self.tap("LAlt", "1")
-        self.assertIn("Ctrl+V", self.tap("F1")["hint"])
+        self.assertIn("Ctrl+V", self.tap("LAlt", "1")["hint"])
+        self.assertFalse(self.tap("F1")["hint"])
 
     def test_nonverified_launches_ignore_requested_seed_and_clock(self):
         reference = [f["text"] for f in self.start()["files"]]

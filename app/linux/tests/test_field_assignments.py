@@ -31,6 +31,14 @@ def guided(state):
     hint, task = state["hint"], state["task"]
     if not hint:
         return ["F1"]
+    if state["field"] in ("tabs", "history") and hint.startswith("Введите "):
+        return ["LCtrl+A", *labels(hint.split()[1]), "Enter"]
+    if hint.startswith("Ctrl+Shift+A"):
+        return ["LCtrl+LShift+A"]
+    if state["field"] == "quick":
+        return [*labels(state["cue"]["focus"]), "Enter"]
+    if hint.startswith(("Alt+↑", "Alt+↓")):
+        return ["LAlt+" + ("Up" if "↑" in hint else "Down")]
     if hint.startswith("↓ —"):
         return ["Down"]
     if state["field"] == "confirm":
@@ -39,6 +47,10 @@ def guided(state):
         value = task.rstrip(".").split()[-1]
         return ["LCtrl+A", *labels(value), "Enter"]
     if state["field"] == "address":
+        if hint.startswith("Ctrl+V"):
+            return ["LCtrl+V"]
+        if hint.startswith("Enter — проверить"):
+            return ["Enter"]
         if "скопировать" in hint:
             return ["LCtrl+C"]
         return [*labels(task.split()[-1]), "Enter"]
@@ -61,6 +73,8 @@ def guided(state):
         return ["LCtrl+L", "LCtrl+C"]
     if hint.startswith("Ctrl+Alt+−"):
         return ["LCtrl+LAlt+-"]
+    if hint.startswith("End · Ctrl+←"):
+        return ["End", "LCtrl+Left", "LCtrl+Left"]
     if hint.startswith("Alt+←"):
         return ["LAlt+Left"]
     return [hint.split(" — ")[0].replace("Ctrl+", "LCtrl+").replace("Shift+", "LShift+")]
@@ -124,9 +138,12 @@ class FieldAssignments(EditorCase):
                         self.assertEqual(start["lessonTitle"], spec["title"])
                         self.assertEqual(start["total"], spec["total"])
                         self.assertTrue(start["waitingForInput"])
-                        result = self.replay(start, minimum=spec["total"]*2)
+                        result = self.replay(start, minimum=spec["total"] * (1 if name == "code-07" else 2))
                         self.assertGreater(result["seconds"], 0)
-                        if app["id"] == "code":
+                        if app["id"] == "code" and name not in ("code-02", "code-04"):
+                            self.assertIsNone(result.get("notebook"))
+                            self.assertTrue(all("•" not in tab["title"] for tab in result["tabs"]))
+                        if name in ("code-02", "code-04"):
                             book = result["notebook"]
                             self.assertEqual(book["count"]-1, book["selected"])
                             for i, cell in enumerate(book["cells"], 1):
@@ -145,7 +162,7 @@ class FieldAssignments(EditorCase):
                     if app["id"] != "terminal" and spec["id"] != "night-express":
                         self.assertEqual(100, spec["best"]["accuracy"], spec)
 
-    def test_chrome_chooses_film_and_screen_group_by_criteria(self):
+    def test_chrome_chooses_broadcast_and_screen_group_by_criteria(self):
         for seed in range(16):
             first = self.begin("chrome-01", seed=seed)
             movie, hour = re.search(r"· «([^»]+)» после (\d+):00", first["task"]).groups()
@@ -169,7 +186,10 @@ class FieldAssignments(EditorCase):
             group, count = re.search(r"· «([^»]+)», минимум (\d+) экранов", check["task"]).groups()
             rows = self.gesture("LCtrl+3")["rows"]
             index = next(i for i, r in enumerate(rows) if r[1] == group and int(r[2].split()[-1]) >= int(count))
-            finish = self.keys(*(["Down"]*index), "LCtrl+C", "LCtrl+1", "LCtrl+V", "Enter", "Enter")
+            review = self.keys(*(["Down"]*index), "LCtrl+C", "LCtrl+1", "LCtrl+V", "Enter")
+            self.assertEqual((2, 2), (review["solved"], review["cue"]["phase"]))
+            self.assertNotIn("Без звука", review["task"])
+            finish = self.replay(review)
             self.assertTrue(finish["finished"] and finish["saved"])
             self.assertIn(movie, finish["feedback"])
             self.assertIn(shows[valid][2], finish["feedback"])
@@ -302,7 +322,7 @@ class FieldAssignments(EditorCase):
     def test_notebook_keeps_rejected_source_until_corrected_and_reviews_success(self):
         state = self.begin("code-02")
         ticket = re.search(r"panel_(\d+)", state["task"])[1]
-        self.assertEqual(4, state["notebook"]["count"])
+        self.assertEqual(7, state["notebook"]["count"])
         # Run the wrong cell using only physical transitions. The bad fragment
         # is displayed in place without evaluating or losing earlier progress.
         bad = self.keys("LAlt+2", "Home", "LCtrl+L", "LCtrl+C", "LCtrl+Tab", "LCtrl+V")
@@ -335,7 +355,7 @@ class FieldAssignments(EditorCase):
 
     def test_editor_copy_cannot_replace_an_edit_or_leave_a_stale_clipboard(self):
         self.begin("code-03")
-        source = self.keys("LAlt+2", "LCtrl+F", *labels("corporate"), "Esc")
+        source = self.keys("LAlt+2", "LCtrl+F", *labels("buzz"), "Esc")
         index = source["cursor"]
         selected = self.keys("LCtrl+L", "LShift+Down", "LCtrl+C")
         self.assertTrue(selected["clipboard"])
@@ -365,7 +385,7 @@ class FieldAssignments(EditorCase):
         self.assertTrue(forward["detail"])
         self.assertEqual(selection["rows"], forward["rows"])
         result = self.replay(self.gesture("LAlt+Left"))
-        self.assertEqual(4, result["solved"])
+        self.assertEqual(7, result["solved"])
 
     def test_open_new_directory_by_keyboard_and_validate_path(self):
         for desktop in ("ubuntu", "windows"):
@@ -406,7 +426,8 @@ class FieldAssignments(EditorCase):
                 break
             self.advance(300)
             state = self.keys(*guided(state))
-        self.assertEqual(2, state["solved"])
+        self.assertEqual(7, state["total"])
+        self.assertEqual(state["total"] - 1, state["solved"])
         self.path.parent.mkdir(exist_ok=True)
         self.path.mkdir()
         state = self.tap("Enter")
@@ -434,7 +455,7 @@ class FieldAssignments(EditorCase):
                             break
                         self.advance(260)
                         window = next(w for w in state["scene"]["windows"] if w["active"])
-                        view = window["fieldPage"]
+                        view = window["fieldPage"] or {}
                         def click(action):
                             return self.engine.call("selection-pointer", session=state["session"],
                                                     windowId=window["id"], source="field-page", action=action)
@@ -443,9 +464,9 @@ class FieldAssignments(EditorCase):
                             self.assertEqual(2, len(view["mail"]["attachments"]))
                             self.assertTrue(view["mail"]["address"].endswith(".test"))
                             action = "send"
-                        elif view["canAccept"]:
+                        elif view.get("canAccept"):
                             action = "accept"
-                        elif view["canSubmit"]:
+                        elif view.get("canSubmit"):
                             action = "submit"
                         else:
                             # A queued or premature click cannot dispatch the exercise.
@@ -480,8 +501,8 @@ class FieldAssignments(EditorCase):
 
                 self.begin("chrome-06", desktop)
                 extra = self.keys("LCtrl+LShift+T", "LCtrl+T", *labels("double.test"), "Enter")
-                appeal = re.search(r"· «([^»]+)» в EPUB", extra["task"])[1]
-                index = next(i for i, row in enumerate(extra["rows"]) if row[1:] == [appeal, "EPUB"])
+                appeal = re.search(r"· «([^»]+)», текст", extra["task"])[1]
+                index = next(i for i, row in enumerate(extra["rows"]) if row[1:] == [appeal, "Текст"])
                 confirm = self.keys(*(["Down"]*index), "Enter", "LCtrl+D", "Enter")
                 self.assertTrue(confirm["bookmarked"])
                 self.assertEqual((2, 0), (confirm["solved"], confirm["errors"]))

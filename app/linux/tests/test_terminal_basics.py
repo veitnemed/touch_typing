@@ -79,7 +79,8 @@ class BasicsTests(EditorCase):
                     self.assertGreater(self.state["seconds"], 0)
                     done = self.state["coach"]
                     if number == 3:
-                        self.assertIn("my ", done["keys"])
+                        self.assertIn('Documents', done["keys"])
+                        self.assertIn('"', done["keys"])
                     else:
                         self.assertEqual(card["shortcuts"], done["keys"])
                     self.assertTrue(done["summary"])
@@ -89,6 +90,39 @@ class BasicsTests(EditorCase):
                     self.assertEqual({}, self.engine.call("selection-demo"))
             self.assertTrue(all(c["best"] for c in self.cards(desktop)["terminalLessons"]))
             self.assertFalse(any(c["best"] for c in self.cards(desktop)["assignments"]))
+
+    def test_timed_repeat_hides_examples_and_tracks_help(self):
+        for desktop in DESKTOPS:
+            with self.subTest(desktop=desktop):
+                self.state = self.engine.call("selection-start", id="field-basics-01",
+                                              desktopProfile=desktop, verifyClock=True, seed=13,
+                                              practiceSeconds=600)
+                list_files = "dir" if desktop == "windows" else "ls"
+                read = "type" if desktop == "windows" else "cat"
+                help_command = "Get-Help" if desktop == "windows" else "help"
+                attempts = (
+                    (False, 0),   # baseline
+                    (False, 1),   # independent transfer
+                    (True, 1),    # command-line help
+                )
+                for completed, (help_requested, independent) in enumerate(attempts, 1):
+                    session = self.state["session"]
+                    if completed > 1:
+                        self.assertTrue(self.state["coach"]["recall"])
+                        self.assertEqual("", self.state["coach"]["command"])
+                    if help_requested:
+                        self.send(help_command)
+                        self.assertEqual("pwd", self.state["coach"]["command"])
+                        self.assertEqual(0, self.state["errors"])
+                    self.send("pwd")
+                    self.send(list_files)
+                    note = self.state["cue"]["focus"]
+                    self.send(f"{read} {note}")
+                    self.send(f"{read} followup.txt")
+                    self.assertNotEqual(session, self.state["session"])
+                    self.assertEqual(completed, self.state["practice"]["completed"])
+                    self.assertEqual(independent, self.state["practice"]["independent"])
+                    self.assertEqual(0, self.state["solved"])
 
     def test_fast_terminal_word_survives_overlapping_presses_and_replay(self):
         for desktop, word in (("windows", "type"), ("ubuntu", "cat")):
@@ -112,7 +146,7 @@ class BasicsTests(EditorCase):
                 self.assertEqual(command, self.state["scene"]["terminalInput"])
                 self.state = self.tap("Enter")
                 self.assertEqual((3, 0, ""), (self.state["solved"], self.state["errors"], self.state["input"]))
-                self.assertIn("ideas.txt", self.state["task"])
+                self.assertIn("followup.txt", self.state["task"])
 
     def test_change_directory_help_names_the_requested_folder(self):
         for desktop in DESKTOPS:
@@ -130,16 +164,16 @@ class BasicsTests(EditorCase):
             self.send("pwd | wc -l" if desktop == "ubuntu" else "pwd | Select-Object -First 0", fail=True)
             self.assertEqual(0, self.state["solved"])
             self.send("Get-Location" if desktop == "windows" else "  pwd   ")
-            self.send("ls ideas.txt", fail=True)
+            self.send("ls followup.txt", fail=True)
             self.assertEqual(1, self.state["solved"])
             self.send("Get-ChildItem ." if desktop == "windows" else "ls -l")
-            self.send("cat ideas.txt", fail=True)
+            self.send("cat followup.txt", fail=True)
             self.assertEqual(2, self.state["solved"])
             self.solve_step()
             self.assertFalse(self.state["coach"]["command"])
             self.send("cat missing.txt", fail=True)
-            self.assertIn("ideas.txt", self.state["coach"]["command"])
-            self.send("Get-Content .\\ideas.txt" if desktop == "windows" else "cat ./ideas.txt")
+            self.assertIn("followup.txt", self.state["coach"]["command"])
+            self.send("Get-Content .\\followup.txt" if desktop == "windows" else "cat ./followup.txt")
             self.assertTrue(self.state["finished"])
             self.assertEqual(4, self.state["errors"])
 
@@ -170,17 +204,43 @@ class BasicsTests(EditorCase):
             self.assertNotEqual(prompt, self.state["prompt"])
             self.begin(8, desktop)
             self.solve_step()
-            name = self.state["coach"]["command"].split(" ")[-1 if desktop == "windows" else 1]
+            name = "PICKUP-CLOSED"
             self.solve_step()
-            self.send("Set-Content list.txt vocals" if desktop == "windows" else "echo vocals > list.txt",
+            self.send("Set-Content handoff.txt ORIGINAL-SAVED" if desktop == "windows" else "echo ORIGINAL-SAVED > handoff.txt",
                       fail=True)
-            self.assertIn("первый трек", self.state["feedback"])
-            self.send("cat list.txt")
+            self.assertIn("первая отметка", self.state["feedback"])
+            self.send("cat handoff.txt")
             self.assertEqual(name, self.state["history"][-1])
             self.assertEqual(2, self.state["solved"])
             self.solve_step()
             self.solve_step()
-            self.assertEqual([name, "vocals"], self.state["history"][-2:])
+            self.assertEqual([name, "ORIGINAL-SAVED"], self.state["history"][-2:])
+
+    def test_handoff_alternates_replacement_and_preserving_an_existing_line(self):
+        for desktop in DESKTOPS:
+            covered = set()
+            for seed in range(50):
+                s = self.begin(8, desktop, seed=seed)
+                path = s["cue"]["focus"]
+                if path in covered:
+                    continue
+                covered.add(path)
+                self.solve_step()
+                original = self.state["history"][-1]
+                self.solve_step()
+                self.solve_step()
+                self.solve_step()
+                tail = self.state["history"][-3:]
+                if original == "TEST":
+                    self.assertNotIn("TEST", tail)
+                else:
+                    self.assertTrue(original.startswith("OPEN-"), original)
+                    self.assertEqual(original, tail[0])
+                self.assertEqual(0, self.state["errors"])
+                self.assertTrue(self.state["saved"])
+                if len(covered) == 6:
+                    break
+            self.assertEqual(6, len(covered))
 
     def test_no_start_for_help_key_unrelated_modifiers_or_blank_lines_and_no_held_enter(self):
         for desktop in DESKTOPS:
@@ -215,14 +275,17 @@ class BasicsTests(EditorCase):
             line = self.clue()
             self.send(line.replace('"', ''), fail=True)
             self.assertIn("кавычки", self.state["feedback"])
-            self.enter(line.split("my ")[0].replace('"', '') + "my")
+            prefix, location = line.split('"', 1)
+            separator = "\\" if desktop == "windows" else "/"
+            folder, filename = location.split(separator, 1)
+            self.enter(prefix + folder + separator + filename.split(" ")[0])
             completed = self.tap("Tab")
-            self.assertIn("my", completed["input"])
+            self.assertIn(filename.split(" ")[0], completed["input"])
             self.assertIn(".txt", completed["input"])
             self.state = self.tap("Enter")
             self.assertEqual(2, self.state["solved"], completed["input"])
             self.send("Get-Help" if desktop == "windows" else "help")
-            self.assertIn("air time", self.state["coach"]["command"])
+            self.assertIn("check time", self.state["coach"]["command"])
             self.assertEqual(1, self.state["errors"])
             self.solve_step()
             self.solve_step()
@@ -241,7 +304,9 @@ class BasicsTests(EditorCase):
         self.send("New-Item -ItemType Directory -Name " + folder.upper())
         self.send("GCI")
         self.send("cd " + folder)
-        self.send("md photos")
+        self.send("md " + self.clue().split()[-1])
+        self.assertFalse(self.state["finished"])
+        self.solve_step()
         self.assertTrue(self.state["finished"])
 
     def test_strict_scope_per_platform_and_retry_after_failed_save(self):
@@ -281,31 +346,93 @@ class BasicsTests(EditorCase):
             self.solve_step()
             self.assertEqual(line, self.clue())
 
+    def test_repeated_lessons_change_review_order_and_log_extent(self):
+        for desktop in DESKTOPS:
+            for number in (5, 6, 9):
+                with self.subTest(desktop=desktop, lesson=number):
+                    actions = set()
+                    for seed in (0, 1):
+                        self.begin(number, desktop, seed=seed)
+                        plan = []
+                        while not self.state["finished"]:
+                            command = self.clue()
+                            if number == 9:
+                                plan.append(tuple(part for part in command.split() if part.isdigit()))
+                            else:
+                                plan.append(command.split()[0])
+                            self.solve_step()
+                        self.assertTrue(self.state["saved"])
+                        actions.add(tuple(plan))
+                    self.assertEqual(2, len(actions))
+
+    def shown_command(self, command):
+        live = self.state
+        frames = self.engine.call("selection-demo")["steps"]
+        self.assertEqual("", frames[0]["state"]["input"])
+        self.assertEqual(command, next(s["state"]["input"] for s in frames if s["keys"] == "Enter"))
+        self.assertFalse(frames[-1]["state"]["failed"] or frames[-1]["state"]["saved"])
+        self.assertEqual(live, self.engine.call("selection-demo-end", session=live["session"]))
+        return frames[-1]["state"]
+
     def test_practice_examples_and_f1_lead_through_all_missions(self):
         for desktop in DESKTOPS:
             for number in range(1, 11):
+                for seed in range(3):
+                    with self.subTest(desktop=desktop, mission=number, material=seed):
+                        self.begin(number, desktop, group="terminal", seed=seed)
+                        self.assertIsNone(self.state["coach"])
+                        self.assertNotIn("↵", self.state["hint"])
+                        for _ in range(25):
+                            if self.state["finished"]:
+                                break
+                            if self.state["following"]:
+                                before = self.state
+                                frames = self.engine.call("selection-demo")["steps"]
+                                self.assertTrue(any(frame["keys"] == "Ctrl + C" for frame in frames))
+                                self.assertTrue(any("23:04 READY" in row for row in frames[-1]["state"]["history"]))
+                                self.assertEqual(before, self.engine.call("selection-demo-end", session=before["session"]))
+                                self.state = self.advance(1600)
+                                self.state = self.tap("LCtrl", "C")
+                                self.assertEqual(frames[-1]["state"]["solved"], self.state["solved"])
+                                continue
+                            self.enter("not-a-command")
+                            self.state = self.tap("LShift", "Left")
+                            draft = (self.state["input"], self.state["caret"], self.state["inputAnchor"])
+                            if "↵" not in self.state["hint"]:
+                                self.state = self.tap("F1")
+                            self.assertEqual(draft, (self.state["input"], self.state["caret"], self.state["inputAnchor"]))
+                            command, explanation = self.state["hint"].split("  ↵  ·  ")
+                            self.assertTrue(command and explanation)
+                            shown = self.shown_command(command)
+                            self.state = self.tap("LCtrl", "C")
+                            self.send(command)
+                            self.assertEqual(shown["solved"], self.state["solved"])
+                            self.assertEqual(shown["task"], self.state["task"])
+                        self.assertTrue(self.state["saved"], (number, self.state["task"], self.state["hint"]))
+                        self.assertEqual(0, self.state["errors"])
+
+    def test_lessons_show_the_active_step_with_a_partial_input_or_error(self):
+        for desktop in DESKTOPS:
+            for number in range(1, 11):
                 with self.subTest(desktop=desktop, lesson=number):
-                    self.begin(number, desktop, group="terminal", seed=number+951)
-                    self.assertIsNone(self.state["coach"])
-                    for _ in range(15):
-                        if self.state["finished"]:
-                            break
-                        if "↵" not in self.state["hint"]:
-                            self.state = self.tap("F1")
-                        hint = self.state["hint"]
-                        command, explanation = hint.split("  ↵  ·  ")
-                        self.assertTrue(command and explanation)
-                        frames = self.engine.call("selection-demo")["steps"]
-                        self.assertEqual(command, next(s["state"]["input"] for s in frames if s["keys"] == "Enter"))
-                        self.assertEqual(self.state, self.engine.call("selection-demo-end", session=self.state["session"]))
+                    self.begin(number, desktop, seed=number + 210)
+                    for step in range(self.state["total"]):
+                        if step == 1:
+                            self.send("unknown-command", fail=True)
+                        self.enter("pw")
+                        self.state = self.tap("LShift", "Left")
+                        command = self.clue()
+                        self.assertEqual("pw", self.state["input"])
+                        self.assertEqual(step + 1, self.shown_command(command)["solved"])
+                        self.state = self.tap("LCtrl", "C")
                         self.send(command)
-                    self.assertTrue(self.state["saved"], (number, self.state["task"], self.state["hint"]))
-                    self.assertEqual(0, self.state["errors"])
+                    self.assertTrue(self.state["finished"] and self.state["saved"])
+                    self.assertEqual(1, self.state["errors"])
 
     def test_examples_follow_away_folders_and_equivalent_quoted_commands(self):
         for desktop in DESKTOPS:
             home = self.begin(1, desktop, group="terminal")["prompt"]
-            self.send("cd orders")
+            self.send("cd inventory")
             self.assertNotEqual(home, self.state["prompt"])
             demo = self.engine.call("selection-demo")["steps"]
             self.assertEqual(self.state["prompt"], demo[0]["state"]["prompt"])
@@ -313,20 +440,15 @@ class BasicsTests(EditorCase):
             self.assertEqual(self.state, self.engine.call("selection-demo-end", session=self.state["session"]))
             self.send(demo[-2]["state"]["input"])
             self.assertEqual(home, self.state["prompt"])
-            self.begin(7, desktop, group="terminal")
-            self.send('cat "print-plan.txt"')
-            first = self.tap("F1")["hint"].split("  ↵")[0]
-            verb, target = first.split(" ")
-            self.assertTrue(target.startswith("queue/"), first)
-            self.send(f'{verb} "{target}"')
-            second = self.state["hint"].split("  ↵")[0]
-            self.assertNotIn(target, second)
-            demo = self.engine.call("selection-demo")["steps"]
-            self.assertEqual(second, demo[-2]["state"]["input"])
-            self.assertFalse(demo[-1]["state"]["finished"] or demo[-1]["state"]["failed"])
-            self.assertFalse(self.engine.call("selection-state")["finished"])
-            self.send(second)
-            self.assertTrue(self.state["finished"])
+
+            self.send('cat "intake.tsv"')
+            self.send("mkdir review")
+            self.state = self.tap("F1")
+            command = self.state["hint"].split("  ↵")[0]
+            self.assertIn("review/intake.txt", command)
+            self.assertEqual(2, self.shown_command(command)["solved"])
+            self.send(command)
+            self.assertEqual(2, self.state["solved"])
 
     def test_final_demo_shows_result_but_does_not_save_or_expose_partial_input(self):
         for desktop in DESKTOPS:

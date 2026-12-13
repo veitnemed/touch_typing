@@ -30,11 +30,11 @@ internal sealed partial class LabScene
         return snapshot;
     }
 
-    internal TerminalCommandResult SubmitFieldTerminal(TerminalCourse course = null)
+    internal TerminalCommandResult SubmitFieldTerminal(Func<string, TerminalCommandResult> execute)
     {
         var window = Active;
         string command = TerminalInput;
-        var result = course?.Submit(command) ?? Terminal.ExecuteField(command);
+        var result = execute(command);
         if (!string.IsNullOrWhiteSpace(command))
         {
             commands.Add(command);
@@ -45,7 +45,8 @@ internal sealed partial class LabScene
         TerminalInput = "";
         window.Cursor = 0;
         window.Title = Terminal.FieldTitle;
-        window.Status = result.Success ? "Команда выполнена" : "Проверьте команду";
+        window.Status = !result.Success ? "Проверьте команду" :
+            Terminal.FollowingLog ? "Чтение журнала · Ctrl+C" : "Команда выполнена";
         Version++;
         return result;
     }
@@ -169,7 +170,7 @@ internal sealed partial class VirtualTerminal
         return shell;
     }
 
-    internal string FieldPrompt => IsPowerShell ? $"PS {FieldWindowsPath(Cwd)}> " : Prompt;
+    internal string FieldPrompt => FollowingLog ? "" : IsPowerShell ? $"PS {FieldWindowsPath(Cwd)}> " : Prompt;
     internal string FieldTitle => IsPowerShell ? "Windows PowerShell" : $"student@ubuntu: {Abbreviate(Cwd)}";
     internal void FieldNote(params string[] lines)
     {
@@ -217,7 +218,7 @@ internal sealed partial class VirtualTerminal
             ["Add-Content"] = ["-Path", "-LiteralPath", "-Value"],
             ["Copy-Item"] = ["-Path", "-LiteralPath", "-Destination", "-Recurse", "-Force"],
             ["Get-ChildItem"] = ["-Path", "-LiteralPath", "-Filter", "-Recurse", "-File", "-Directory", "-Name", "-Force"],
-            ["Get-Content"] = ["-Path", "-LiteralPath", "-Tail", "-TotalCount", "-Raw"],
+            ["Get-Content"] = ["-Path", "-LiteralPath", "-Tail", "-TotalCount", "-Raw", "-Wait"],
             ["Measure-Object"] = ["-Line", "-Word", "-Character"],
             ["mkdir"] = ["-Path", "-Force"],
             ["Move-Item"] = ["-Path", "-LiteralPath", "-Destination", "-Force"],
@@ -234,7 +235,7 @@ internal sealed partial class VirtualTerminal
         };
 
     private const string FieldSwitches =
-        "|-recurse|-force|-file|-directory|-raw|-line|-word|-character|" +
+        "|-recurse|-force|-file|-directory|-raw|-wait|-line|-word|-character|" +
         "-simplematch|-casesensitive|-notmatch|-unique|-descending|";
 
     private sealed class FieldArguments
@@ -306,7 +307,8 @@ internal sealed partial class VirtualTerminal
         }
     }
 
-    private sealed record FieldLine(string Text, string Path = null, int Number = 0)
+    private sealed record FieldLine(string Text, string Path = null, int Number = 0,
+        IReadOnlyDictionary<string, int> Measures = null)
     {
         internal string Display => Path == null ? Text : $"{Path}:{Number}:{Text}";
     }
@@ -344,6 +346,63 @@ internal sealed partial class VirtualTerminal
         }
     }
 
+    internal TerminalCommandResult TryMissionCommand(string command, IReadOnlyList<string> preserved)
+    {
+        // A failed pipeline can leave intermediate writes behind. Work on a
+        // copy so a typo cannot damage the case files or the last valid result.
+        var attempt = Clone();
+        attempt.fieldBrief = fieldBrief;
+        var result = attempt.ExecuteField(command);
+        if (!result.Success || PreservedFilesChanged(attempt, preserved))
+        {
+            FieldRemember(command);
+            return FieldResult(false, !result.Success ? result.Output :
+                ["Исходные материалы защищены. Работайте с копиями в папке задания."]);
+        }
+
+        CopyFieldWorkspaceFrom(attempt);
+        return result;
+    }
+
+    internal void CopyFieldWorkspaceFrom(VirtualTerminal source)
+    {
+        CopyLessonWorkspaceFrom(source);
+        LoadBuffer(source.CaptureBuffer(), FieldRoot);
+        if (IsPowerShell) return;
+
+        packages.Clear();
+        packages.UnionWith(source.packages);
+        processes.Clear();
+        foreach (var process in source.processes) processes.Add(process.Key, process.Value);
+        packagesUpdated = source.packagesUpdated;
+        reboots = source.reboots;
+        shutdowns = source.shutdowns;
+        repository = source.repository;
+        branch = source.branch;
+        Replace(committed, source.committed);
+        Replace(index, source.index);
+        commits.Clear();
+        commits.AddRange(source.commits);
+        branches.Clear();
+        foreach (var item in source.branches) branches.Add(item.Key, new(item.Value));
+        branchLogs.Clear();
+        foreach (var item in source.branchLogs) branchLogs.Add(item.Key, new(item.Value));
+    }
+
+    private bool PreservedFilesChanged(VirtualTerminal after, IReadOnlyList<string> preserved)
+    {
+        foreach (string path in preserved.Prepend(FieldRoot))
+        {
+            if (directories.Contains(path) != after.directories.Contains(path) ||
+                files.GetValueOrDefault(path) != after.files.GetValueOrDefault(path) ||
+                modes.GetValueOrDefault(path) != after.modes.GetValueOrDefault(path) ||
+                owners.GetValueOrDefault(path) != after.owners.GetValueOrDefault(path))
+                return true;
+        }
+
+        return false;
+    }
+
     private TerminalCommandResult FieldResult(bool success, string[] output)
     {
         LastSuccess = success;
@@ -363,6 +422,10 @@ internal sealed partial class VirtualTerminal
 
     private static string FieldWindowsPath(string path) => path == Home ? FieldWindowsHome :
         FieldWindowsHome + path[Home.Length..].Replace('/', '\\');
+
+    internal string FieldWorkspacePath(string path) => IsPowerShell
+        ? FieldPath("~/station/" + path)
+        : FieldRoot + "/" + path;
 
     private string FieldPath(string input, bool validateNames = false)
     {
@@ -497,9 +560,10 @@ internal sealed partial class VirtualTerminal
         {
             var words = PowerShellWords(stage);
             if (words.Count == 0 || words[0].Quoted) throw Error("PowerShell", "ожидалось имя команды");
-            input = RunFieldWindowsStage(words, input);
+            input = RunFieldWindowsStage(words, input, commands.Count == 1 && redirect == null);
         }
-        if (redirect == null) return input.Select(item => item.Display).ToArray();
+        if (redirect == null)
+            return input.SelectMany(item => item.Measures == null ? [item.Display] : item.Display.Split('\n')).ToArray();
         FieldWrite(redirect, input.Select(item => item.Display), append);
         return [];
     }
@@ -507,7 +571,7 @@ internal sealed partial class VirtualTerminal
     private void FieldWrite(string path, IEnumerable<string> lines, bool append) =>
         Write(path, (append ? files.GetValueOrDefault(path, "") : "") + JoinLines(lines));
 
-    private FieldLine[] RunFieldWindowsStage(List<PsWord> words, FieldLine[] input)
+    private FieldLine[] RunFieldWindowsStage(List<PsWord> words, FieldLine[] input, bool standAlone)
     {
         string verb = FieldVerb(words[0].Value, true);
         var args = new FieldArguments(verb, words);
@@ -534,6 +598,13 @@ internal sealed partial class VirtualTerminal
                 if (filesToRead.Length == 0) throw Error(verb, "файл не найден");
                 int? tail = args.Count("-Tail"), first = args.Count("-TotalCount");
                 if (tail.HasValue && first.HasValue) throw Error(verb, "выберите -Tail или -TotalCount");
+                if (args.Has("-Wait"))
+                {
+                    if (!standAlone || filesToRead.Length != 1 || args.Has("-Raw") || first.HasValue || tail.HasValue)
+                        throw Error(verb, "для просмотра укажите один журнал и -Wait");
+                    args.Check();
+                    StartFollowingLog(filesToRead[0], "Get-Content");
+                }
                 output = filesToRead.SelectMany(path => args.Has("-Raw") ? [File(path).TrimEnd('\n')]
                     : tail is int t ? Lines(File(path)).TakeLast(t)
                     : first is int f ? Lines(File(path)).Take(f) : Lines(File(path))).ToArray();
@@ -611,14 +682,19 @@ internal sealed partial class VirtualTerminal
                 return sorted.ToArray();
             case "measure-object":
                 var lines = input.SelectMany(item => item.Text.Split('\n')).ToArray();
-                var measured = new List<string>();
-                if (args.Has("-Line")) measured.Add($"Lines      : {lines.Length}");
+                var measured = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                if (args.Has("-Line")) measured["Lines"] = lines.Length;
                 if (args.Has("-Word"))
-                    measured.Add($"Words      : {lines.Sum(item => item.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length)}");
-                if (args.Has("-Character"))
-                    measured.Add($"Characters : {lines.Sum(item => item.Length)}");
-                output = measured.Count > 0 ? measured.ToArray() : [$"Count : {input.Length}"];
-                break;
+                    measured["Words"] = lines.Sum(item => item.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length);
+                if (args.Has("-Character")) measured["Characters"] = lines.Sum(item => item.Length);
+                args.Check();
+                if (measured.Count == 0)
+                {
+                    measured["Count"] = input.Length;
+                    return [new FieldLine($"Count : {input.Length}", Measures: measured)];
+                }
+                return [new FieldLine(string.Join("\n", measured.Select(pair => $"{pair.Key,-11}: {pair.Value}")),
+                    Measures: measured)];
             case "write-output":
                 value = args.Value("-InputObject");
                 output = (value == null ? input.Select(item => item.Text)
@@ -700,12 +776,14 @@ internal sealed partial class VirtualTerminal
         string property = args.Named("-ExpandProperty");
         args.Check();
         if (property == null) return selected.ToArray();
-        return selected.Select(item => property.ToLowerInvariant() switch
+        return selected.Select(item => item.Measures?.TryGetValue(property, out int measure) == true
+            ? new FieldLine(measure.ToString())
+            : property.ToLowerInvariant() switch
         {
             "line" => new FieldLine(item.Text),
             "linenumber" => new FieldLine(item.Number.ToString()),
             "path" => new FieldLine(item.Path ?? ""),
-            _ => throw Error(verb, "доступны свойства Line, LineNumber и Path")
+            _ => throw Error(verb, "свойство не найдено: " + property)
         }).ToArray();
     }
 }

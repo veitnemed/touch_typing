@@ -7,19 +7,29 @@ namespace TouchTypingStudio;
 // recent files, real projects or clipboard. Keep typed text separate from matching.
 internal sealed class FileSearchProject : EditorProject
 {
-    internal sealed record Pair(string Title, string Source, string Left, string Detail, string Right);
+    internal sealed record Pair(string Title, string Objective, string Source, string Left, string Detail, string Right);
     internal static readonly Pair[] Bank =
     [
-        new("Нелегальный прогноз", "rain", "Чёрный снег", "forecast", "К утру накроет центр"),
-        new("Рубрика под запретом", "poems", "Стихи Ники", "edition", "Первая публикация"),
-        new("Колонка из подвала", "cellar", "Радио «Изнанка»", "reply", "Ответ слушателям"),
-        new("Список вычеркнутых", "missing", "Пятьдесят имён", "credits", "Все вернулись в титры"),
-        new("Без права на ответ", "letters", "Письмо из цеха", "seal", "Печать снята"),
-        new("Заголовок на вылет", "council", "Совет молчания", "headline", "Директор заговорил"),
-        new("Ночь длиннее суток", "curfew", "Лишний час", "clock", "Время 24:01"),
-        new("Частота для своих", "station", "Радио «Эхо»", "song", "Первая песня в полночь"),
-        new("Тираж для окраин", "press", "800 копий", "route", "Ночной трамвай"),
-        new("Сатира на развороте", "cartoon", "Портрет цензора", "ink", "Невидимые чернила")
+        new("Рабочий экспорт", "Откройте настройки выгрузки и правила для столбцов.",
+            "exports", "Формат CSV", "columns", "Столбцы: дата, сумма, валюта"),
+        new("Ответ на возврат", "Найдите шаблон письма и сроки возврата.",
+            "refund", "Тема: возврат принят", "deadline", "Срок: 14 дней"),
+        new("Запись к специалисту", "Найдите часы работы и адрес приёма.",
+            "schedule", "Приём: 09:00–18:00", "offices", "Кабинет 12"),
+        new("Выдача заказов", "Откройте правила выдачи и справочник зон хранения.",
+            "pickup", "Для выдачи нужен номер заказа", "storage", "Готовые заказы: стеллаж B"),
+        new("Профиль отчёта", "Найдите источник сводки и список получателей.",
+            "metrics", "Источник: заявки поддержки", "recipients", "Получатель: руководитель смены"),
+        new("Параметры тестов", "Откройте список проверок и их настройки.",
+            "smoke", "Проверка: запуск приложения", "timeouts", "Лимит: 30 с"),
+        new("Резервные копии", "Найдите расписание копирования и срок хранения.",
+            "backup", "Копирование в 01:00", "retention", "Хранить 14 дней"),
+        new("Правила доставки", "Найдите тариф и границы зоны доставки.",
+            "pricing", "Доставка: 250 ₽", "coverage", "В радиусе 20 км"),
+        new("Доступ к заявкам", "Откройте описание ролей и журнал изменений.",
+            "roles", "Оператор: создание заявок", "audit", "Хранить журнал 30 дней"),
+        new("Импорт товаров", "Найдите схему ввода и правила проверки цен.",
+            "schema", "Артикул и цена обязательны", "validation", "Цена больше нуля")
     ];
 
     private const int Page = 5, QueryLimit = 64;
@@ -34,10 +44,10 @@ internal sealed class FileSearchProject : EditorProject
     private string Value => First ? pair.Left : pair.Right;
 
     internal FileSearchProject(Pair data, Random random)
-        : base(data.Title, "Соберите заметку подпольного выпуска из двух файлов")
+        : base(data.Title, data.Objective)
     {
         pair = data;
-        Files = [new("brief.md", $"# {data.Title}\n\n1. {data.Source}.py\n2. {data.Detail}.py\n")];
+        Files = [new("brief.md", $"# {data.Title}\n\n{data.Objective}\n\n1. {data.Source}.py\n2. {data.Detail}.py\n")];
         string[] others = Bank.SelectMany(p => new[] { p.Source, p.Detail })
             .Where(s => s != data.Source && s != data.Detail).Select(s => s + ".py").ToArray();
         random.Shuffle(others);
@@ -109,15 +119,14 @@ internal sealed class FileSearchProject : EditorProject
         }
     }
 
-    internal override string Task => !open ? $"Откройте быстрый поиск для {Target}" :
-        NeedsCorrection ? $"Исправьте запрос, чтобы найти {Target}" :
-        !Narrowed ? $"Введите часть имени {Target} · от двух букв" : $"Найдите и откройте {Target}";
+    internal override string Task => open && NeedsCorrection ? $"Исправьте запрос, чтобы найти {Target}" :
+        $"Найдите и откройте {Target}";
     internal override string Guidance() => !open ? "Ctrl + P — быстрый поиск файла" :
         NeedsCorrection ? $"Ctrl + Backspace — очистить запрос. Затем введите «{Target[..3]}»." :
         Narrowed ? $"Выберите {Target} стрелками и нажмите Enter" :
         $"Введите «{Target[..3]}», выберите {Target} и нажмите Enter";
-    internal override ProjectArtifact Artifact => Preview("ticket", "САМИЗДАТ",
-        "Найдите обе части заметки", $"Первый файл · {pair.Source}.py", $"{pair.Left} · …", $"Второй файл · {pair.Detail}.py");
+    internal override ProjectArtifact Artifact => Preview("ticket", "ФАЙЛЫ ПРОЕКТА",
+        "Оба источника ещё закрыты", $"Ищем · {pair.Source}.py", pair.Left, $"Ищем · {pair.Detail}.py");
     internal override string Output => $"{pair.Left} · {pair.Right}";
     internal override string FileName => $"{pair.Source}.py + {pair.Detail}.py";
     internal override string Code => string.Join("\n", Files.Skip(1).Select(file => $"# {file.Name}\n{file.Text}"));
@@ -151,7 +160,7 @@ internal sealed class FileSearchProject : EditorProject
                 return Miss("Enter", "Открыть файл", $"Выбран другой файл. Нужен {Target}.",
                     "Перед нажатием Enter сверьте имя в выделенной строке с заданием.");
             string name = Target, value = Value;
-            var file = new AssemblyDocument(name, $"{(First ? "title" : "detail")} = '{value}'\n");
+            var file = new AssemblyDocument(name, $"{(First ? "summary" : "detail")} = '{value}'\n");
             Files = [..Files, file];
             Active = Files.Length - 1;
             open = false;

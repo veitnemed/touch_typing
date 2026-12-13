@@ -17,7 +17,7 @@ internal sealed partial class FieldBoard
             if (pending.Page.Files) attachments.AddRange(pending.Rows.Select(row => row[0]));
             else messageLines.Add(pending.Text);
         }
-        else if (step.Action == FieldOp.Bookmark) messageLines.Add(Page.Address);
+        else if (step.Action == FieldOp.Bookmark && plan.StaleUrl.Length == 0) messageLines.Add(Page.Address);
         else if (step.Action == FieldOp.Save) attachments.Add(step.Page.Title);
     }
 
@@ -32,6 +32,8 @@ internal sealed partial class FieldBoard
         }
         return new
         {
+            editLine = EditingDraft && field == "" ? UrlLine : -1,
+            start = mailUrl?.Anchor ?? 0, end = mailUrl?.Caret ?? 0,
             to = Desk.Title, address = Desk.Recipient, subject = Desk.Heading,
             lines = lines.SelectMany(s => s.Split('\n')).ToArray(), attachments = files.ToArray(),
             pending = pending != null, ready = Goal?.Action == FieldOp.Send, sent = Finished

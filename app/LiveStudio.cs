@@ -187,6 +187,7 @@ namespace TouchTypingStudio
             };
             Closed += delegate
             {
+                StopSelectionPolling();
                 StopSelectionDemo(false, false);
                 if (selectionCapture != null) selectionCapture.Dispose();
                 StopLabCapture();
@@ -1783,7 +1784,12 @@ namespace TouchTypingStudio
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
             if (selectionRunning)
             {
-                if (HandleMissionResultKey(input, Keyboard.Modifiers, e.IsRepeat)) e.Handled = true;
+                if (selectionState.B("paused") && input == Key.F7 && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    if (!e.IsRepeat) { ResumeSelection(); StartSelectionDemo(); }
+                    e.Handled = true;
+                }
+                else if (HandleMissionResultKey(input, Keyboard.Modifiers, e.IsRepeat)) e.Handled = true;
                 else if (!e.IsRepeat && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
                 {
                     if (selectionState.B("finished") || selectionState.B("paused")) LeaveSelection();

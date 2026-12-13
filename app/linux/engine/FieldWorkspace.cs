@@ -9,7 +9,8 @@ namespace TouchTypingStudio;
 internal enum FieldOp
 {
     Copy, Move, Link, Bookmark, Restore, Address, Close, Folder, OpenFolder, Rename, Discard, Undo,
-    Comment, Uncomment, DeleteLine, Definition, Back, Save, Send, Run
+    Comment, Uncomment, DeleteLine, Definition, Back, Save, Send, Run,
+    LineUp, LineDown, FindIssue, InsertMark, ReviseLink, VerifyLink, FindTab, InHistory
 }
 
 internal sealed record FieldGoal(FieldOp Action, FieldPage Page, string Task, string Label, string Output,
@@ -63,6 +64,7 @@ internal sealed class FieldPage(string title, string path, string kind, string h
 
     // Keep real editor offsets separate from the row IDs used by the
     // exercises. A selection ending at column 1 excludes that final line.
+    internal int Offset(int line) => Rows.Take(line).Sum(r => r[0].Length + 1);
     private AssemblyDocument document;
     internal AssemblyDocument Document
     {
@@ -71,7 +73,7 @@ internal sealed class FieldPage(string title, string path, string kind, string h
             if (document == null)
             {
                 document = new(Title, string.Join("\n", Rows.Select(r => r[0])));
-                document.Place(Rows.Take(Cursor).Sum(r => r[0].Length + 1));
+                document.Place(Offset(Cursor));
             }
             return document;
         }
@@ -93,10 +95,23 @@ internal sealed class FieldPage(string title, string path, string kind, string h
             for (int i = 0; i < 10; i++) doc.Move(key.Key == "PageDown" ? "Down" : "Up", false, key.Shift);
         }
         else return false;
+        UpdateSelection(doc);
+        return true;
+    }
+
+    internal void SelectText(int anchor, int caret)
+    {
+        var doc = Document;
+        doc.Place(anchor);
+        doc.Place(caret, true);
+        UpdateSelection(doc);
+    }
+
+    private void UpdateSelection(AssemblyDocument doc)
+    {
         int Line(int offset) => doc.Text.AsSpan(0, offset).Count('\n');
         Cursor = Line(doc.Caret > doc.Anchor ? doc.Caret-1 : doc.Caret);
         Anchor = doc.Anchor == doc.Caret ? -1 : Line(doc.Anchor > doc.Caret ? doc.Anchor-1 : doc.Anchor);
-        return true;
     }
 
     internal void Seek(int position, bool extend = false)
@@ -120,6 +135,26 @@ internal sealed class FieldPlan(string title, string description, string keys, F
     internal readonly List<FieldPage> Pages = [desk];
     internal readonly List<FieldGoal> Goals = [];
     internal FieldPage Desk => Pages[0];
+    internal string StaleUrl = "";
+    internal string Skill { get; set; }
+    private readonly List<(int Start, string Label)> stages = [];
+    internal int StageCount => stages.Count;
+
+    internal void Stage(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label) || (stages.Count == 0 ? Goals.Count != 0 : stages[^1].Start == Goals.Count))
+            throw new InvalidOperationException("Нужны название этапа и задания для каждого этапа.");
+        stages.Add((Goals.Count, label));
+    }
+
+    internal bool IsComplete => !string.IsNullOrWhiteSpace(Skill) && StageCount is >= 2 and <= 5 && stages[^1].Start < Goals.Count;
+
+    internal (int Phase, string Label) StageAt(int solved)
+    {
+        if (!IsComplete || solved < 0 || solved > Goals.Count) throw new InvalidOperationException("Не удалось определить этап урока.");
+        int index = stages.FindLastIndex(s => s.Start <= solved);
+        return (index + 1, stages[index].Label);
+    }
 
     internal void Step(FieldOp op, FieldPage page, string task, string label, string output,
         string[] row = null, int count = 1, string value = "", string problem = "") =>
@@ -128,7 +163,7 @@ internal sealed class FieldPlan(string title, string description, string keys, F
 
 internal static partial class FieldCatalog
 {
-    private static void RegisterPlans(bool windows, Action<string,int,string,string,string,int> add)
+    private static void RegisterPlans(bool windows, Action<string,int,string,string,string,int,string> add)
     {
         // Only metadata survives catalog initialization. New sessions always
         // get a fresh set of documents, even if a previous one was abandoned.
@@ -137,25 +172,28 @@ internal static partial class FieldCatalog
             for (int i = app == "code" ? 1 : 0; i < 10; i++)
             {
                 var demo = Create(app, i, windows, new Random(0), 123);
-                add(app, i, demo.Title, demo.Description, demo.Keys, demo.Goals.Count);
+                if (!demo.IsComplete) throw new InvalidOperationException($"Не хватает этапов урока {app}-{i + 1:00}.");
+                add(app, i, demo.Title, demo.Description, demo.Keys, demo.Goals.Count, demo.Skill);
             }
         }
     }
 
-    internal static FieldPlan Create(string app, int index, bool windows, Random rng, int ticket) => app switch
+    internal const int MaterialCount = 3;
+
+    internal static FieldPlan Create(string app, int index, bool windows, Random rng, int ticket, int material = 0) => app switch
     {
-        "chrome" => Browser(index, rng, ticket),
-        "code" => Studio(index - 1, rng, ticket),
-        "ubuntu" or "windows" => Files(index, windows, rng, ticket),
-        "workday" or "circle" => Shift(index, app == "circle", windows, rng, ticket),
+        "chrome" => Browser(index, rng, ticket, material),
+        "code" => Studio(index - 1, rng, ticket, material),
+        "ubuntu" or "windows" => Files(index, windows, rng, ticket, material),
+        "workday" or "circle" => Shift(index, app == "circle", windows, rng, ticket, material),
         _ => throw new ArgumentOutOfRangeException(nameof(app))
     };
 
-    private static readonly string[] Districts = ["Медные крыши", "Ломаный мост", "Сухой канал", "Лунный двор",
-        "Сад фонарей", "Синие арки", "Угольная набережная", "Бумажный холм", "Тихий проезд", "Меловой берег",
-        "Длинный спуск", "Старый переплёт", "Звонкая площадь", "Стекольный ряд", "Квартал ласточек", "Оловянные ворота", "Ясный тупик"];
-    private static readonly string[] Names = ["Призма", "Парус", "Меридиан", "Свеча", "Маятник", "Отблеск",
-        "Эхо", "Плёнка", "Фанера", "Фонарь", "Лампа", "Синус", "Окно", "Перемена", "Шов", "Искра"];
+    private static readonly string[] Districts = ["Линкольн-Парк", "Бриджпорт", "Беверли", "Гайд-Парк", "Роджерс-Парк",
+        "Бактаун", "Луп", "Остин", "Вест-Таун", "Уикер-Парк", "Логан-Сквер",
+        "Пилсен", "Оукленд", "Лейк-Вью", "Ривердейл", "Эйвондейл", "Эджуотер"];
+    private static readonly string[] Names = ["Prism", "Neon", "Midway", "Quartz", "Echo", "Lake",
+        "Vector", "Frame", "Pulse", "Tape", "Transit", "Signal", "Horizon", "Module", "Tempo", "Loop"];
     private static string[] Mix(string[] source, Random random)
     {
         string[] values = (string[])source.Clone();

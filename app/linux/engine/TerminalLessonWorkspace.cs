@@ -23,6 +23,9 @@ internal sealed partial class VirtualTerminal
         directories.Clear();
         directories.UnionWith(source.directories);
         Cwd = source.Cwd;
+        followedLogPath = source.followedLogPath;
+        liveLogNext = source.liveLogNext;
+        LogInterrupted = source.LogInterrupted;
         Version = source.Version;
     }
 
@@ -144,7 +147,7 @@ internal sealed partial class VirtualTerminal
             return "Введите только команду из примера. Начало строки уже напечатано.";
         if (sample.Contains(">>") && line.Contains('>') && !line.Contains(">>") ||
             goal == "add-content" && word == "set-content")
-            return "Так исчезнет первый трек. Файл сохранён без изменений. Допишите строку в конец.";
+            return "Так исчезнет первая отметка. Файл сохранён без изменений. Допишите строку в конец.";
         if (sample.Contains('"') && !line.Contains('"') && !line.Contains('\'') && !line.Contains("\\ "))
             return "В имени есть пробел. Заключите весь путь в двойные кавычки.";
         if (!IsPowerShell && word != goal && word.Equals(goal, StringComparison.OrdinalIgnoreCase))

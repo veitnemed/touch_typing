@@ -7,7 +7,7 @@ from test_selection_live import EditorCase
 
 
 SHIFTED_KEYS = dict(zip("~!@#$%^&*()_+{}|:\"<>?", "`1234567890-=[]\\;',./"))
-TOTALS = (2, 2, 2, 2, 2, 2, 1, 3, 1, 2)
+TOTALS = (5, 5, 6, 5, 6, 6, 6, 6, 7, 6)
 
 
 class FieldTerminalTests(EditorCase):
@@ -22,6 +22,9 @@ class FieldTerminalTests(EditorCase):
         self.assertEqual(self.current["solved"], 0)
         self.assertEqual(self.current["windows"], windows)
         self.assertTrue(self.current["task"])
+        cue = self.current["cue"]
+        self.assertEqual((1, 3), (cue["phase"], cue["phases"]))
+        self.assertTrue(0 < len(cue["label"]) <= 28 and 0 < len(cue["focus"]) <= 28)
         self.assertIn("учебных файлах", "\n".join(self.current["history"]))
         return self.current
 
@@ -46,7 +49,7 @@ class FieldTerminalTests(EditorCase):
         history = self.current["history"]
         invocation = max(i for i, row in enumerate(history) if row == prompt + line)
         return [row for row in history[invocation + 1:]
-                if not row.startswith(("✓ ", "↶ ", "Итог смены."))]
+                if not row.startswith(("✓ ", "↶ ", "Итог."))]
 
     def quote(self, text):
         return "'" + text.replace("'", "''") + "'" if self.windows else shlex.quote(text)
@@ -78,74 +81,131 @@ class FieldTerminalTests(EditorCase):
                                 f"{self.quote(text)} | {verb} {target}")
         return self.command(f"grep -F {self.quote(text)} {path} {'>>' if append else '>'} {target}")
 
+    def edge(self, path, count, target, *, last=False):
+        if self.windows:
+            flag = "-Tail" if last else "-TotalCount"
+            self.command(f"Get-Content {path} {flag} {count} | Set-Content {target}")
+        else:
+            tool = "tail" if last else "head"
+            self.command(f"{tool} -n {count} {path} > {target}")
+
+    def directory(self, path):
+        return self.command(("New-Item -ItemType Directory -Path " if self.windows else "mkdir ") + path)
+
+    def combine(self, first, second, target):
+        if self.windows:
+            self.command(f"Get-Content {first} | Set-Content {target}")
+            self.command(f"Get-Content {second} | Add-Content {target}")
+        else:
+            self.command(f"cat {first} {second} > {target}")
+
+    def count(self, source, target):
+        if self.windows:
+            self.command(f"Get-Content {source} | Measure-Object -Line | Select-Object -ExpandProperty Lines | Set-Content {target}")
+        else:
+            self.command(f"wc -l < {source} > {target}")
+
     def dispatch(self):
-        order = re.search(r"Накладная (Z-\d+)", "\n".join(self.current["history"]))[1]
-        subdir = "orders"
-        entries = self.command(("Get-ChildItem " if self.windows else "ls ") + subdir)
-        self.assertIn(f"{order}.txt", entries)
-        booking = self.read(f"orders/{order}.txt")
-        town = next(line.split()[1] for line in booking if line.startswith("CITY "))
-        crates = int(next(line.split()[1] for line in booking if line.startswith("CRATES ")))
-        timetable = [line.split() for line in self.read("timetable.tsv")[1:]]
-        rejected = next(route for route, city, free in timetable if city == town and int(free) < crates)
-        train = next(route for route, city, free in timetable if city == town and int(free) >= crates)
-        self.copy(f"orders/{order}.txt", f"outbox/{rejected}.txt")
-        self.assertEqual(0, self.current["solved"])
-        self.copy(f"orders/{order}.txt", f"outbox/{train}.txt")
-        self.assertEqual(0, self.current["solved"])
-        self.command(("Remove-Item " if self.windows else "rm ") + f"outbox/{rejected}.txt")
-        self.assertEqual(1, self.current["solved"])
-        self.assertEqual(booking, self.read(f"outbox/{train}.txt"))
-        self.write(train, "desk/slot.txt")
-        self.assertIn(train, self.current["feedback"])
+        rows = [line.split() for line in self.read("intake.tsv")[1:]]
+        chosen, = [name for name, count, owner, state in rows
+                   if (count, owner, state) == ("25", "DESK", "RECEIVED")]
+        rejected = next(name for name, _, owner, _ in rows if owner == "STORE" and name.startswith("S-"))
+        self.directory("review")
+        self.extract("intake.tsv", "RECEIVED", "review/intake.txt")
+        self.copy(f"inventory/{rejected}.txt", "review/first.txt")
+        self.assertEqual(2, self.current["solved"])
+        self.copy(f"inventory/{chosen}.txt", "review/first.txt")
+        self.copy("desk/format.txt", "review/format.txt")
+        self.combine("review/intake.txt", "review/format.txt", "review/bounds.txt")
+
+    def follow(self):
+        command = "Get-Content dispatch.log -Wait" if self.windows else "tail -f dispatch.log"
+        return self.command(command)
 
     def alarms(self):
-        sector = next(row.split()[1] for row in self.read("work-order.txt")
-                      if row.startswith("SECTOR "))
-        rows = self.read("track.log")
-        self.assertGreater(sum(" ALARM" in row for row in rows), 3)
-        self.assertEqual(3, sum(f"ALARM sector={sector}" in row for row in rows))
-        self.extract("track.log", "ALARM", "reports/alarms.txt")
-        self.assertEqual(0, self.current["solved"])
-        self.extract("track.log", f"ALARM sector={sector}", "reports/alarms.txt")
-        self.assertEqual(1, self.current["solved"])
-        if self.windows:
-            self.command("Get-Content reports/alarms.txt -Tail 1 | Set-Content reports/latest.txt")
-        else:
-            self.command("tail -n 1 reports/alarms.txt > reports/latest.txt")
+        self.extract("dispatch.log", "WAIT ", "review/pending.txt")
+        old, = [line for line in self.follow() if " READY " in line]
+        self.assertTrue(self.current["following"])
+        self.current = self.advance(1600)
+        new, = [line for line in self.current["history"] if " READY " in line and "BOX-" in line]
+        self.assertNotEqual(old, new)
+        self.press("LCtrl", "C")
+        marker = next(word for word in new.split() if word.startswith("id="))
+        self.extract("dispatch.log", marker, "review/delivery.txt")
+        self.count("review/delivery.txt", "review/count.txt")
+
+    def test_following_pauses_and_requires_new_marker_before_interrupt(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                self.begin(2, windows, 782)
+                self.press("LCtrl", "C")
+                self.assertEqual(0, self.current["solved"])
+                self.extract("dispatch.log", "WAIT ", "review/pending.txt")
+                self.read("dispatch.log")
+                self.assertEqual(1, self.current["solved"])
+                old, = [line for line in self.follow() if " READY " in line]
+                self.assertEqual(2, self.current["solved"])
+                self.assertEqual("", self.current["prompt"])
+                self.assertEqual("", self.type_line("x")["input"])
+                self.assertIn("Ctrl+C", self.press("F1")["hint"])
+                self.press("RCtrl", "C")
+                self.assertEqual(1, self.current["solved"])
+                self.assertFalse(self.current["following"])
+                self.assertTrue(self.current["prompt"])
+                self.command("gc -LiteralPath dispatch.log -Wait" if windows else "tail --follow dispatch.log")
+                self.current = self.engine.call("selection-pause")
+                self.assertTrue(self.current["paused"])
+                self.current = self.advance(5000)
+                self.assertNotIn("23:03 NOTE", "\n".join(self.current["history"]))
+                self.current = self.engine.call("selection-resume")
+                self.assertFalse(self.current["paused"])
+                self.current = self.advance(800)
+                self.assertIn("23:03 NOTE", "\n".join(self.current["history"]))
+                self.assertNotIn("23:04 READY", "\n".join(self.current["history"]))
+                self.current = self.advance(800)
+                self.press("RCtrl", "C")
+                self.assertFalse(self.current["following"])
+                self.assertEqual(3, self.current["solved"])
+                old_id = next(word for word in old.split() if word.startswith("id="))
+                self.extract("dispatch.log", old_id, "review/delivery.txt")
+                self.assertEqual(3, self.current["solved"])
+                new, = [line for line in self.current["history"] if line.startswith("23:04 READY")]
+                new_id = next(word for word in new.split() if word.startswith("id="))
+                self.extract("dispatch.log", new_id, "review/delivery.txt")
+                self.count("review/delivery.txt", "review/count.txt")
+                self.assertTrue(self.current["saved"])
 
     def quarantine(self):
-        fields = next(line.split() for line in self.read("scanner.log") if "SEAL BROKEN" in line)
-        parcel, ticket = fields[0], fields[-1]
-        self.move(f"sorting/{parcel}.txt", "hold")
-        self.assertEqual(1, self.current["solved"])
-        self.assertIn("SEAL BROKEN", self.read(f"hold/{parcel}.txt"))
+        incident = next(line for line in self.read("scanner.log") if "SEAL OPEN" in line)
+        item, *_, ticket = incident.split()
+        self.extract("scanner.log", "SEAL OPEN", "hold/selection.txt")
+        self.move(f"sorting/{item}.txt", "hold")
         self.write(ticket, "hold/recheck.txt")
+        self.edge(f"hold/{item}.txt", 2, "hold/identity.txt")
+        self.combine("hold/identity.txt", "hold/selection.txt", "hold/card.txt")
+        self.copy("desk/protocol.txt", "hold/protocol.txt")
 
     def restore(self):
-        variants = [line.split() for line in self.read("catalog.tsv")[1:]]
-        choice = max(item for item in variants if item[-1] == "APPROVED")[1]
-        original = self.read("live/routes.ini")
-        self.copy("live/routes.ini", "rollback/routes.ini")
-        self.assertEqual(original, self.read("rollback/routes.ini"))
-        self.assertEqual(1, self.current["solved"])
-        self.write("wrong backup", "rollback/routes.ini")
-        self.assertEqual(0, self.current["solved"])
-        self.copy("live/routes.ini", "rollback/routes.ini")
-        self.copy(f"snapshots/{choice}.ini", "live/routes.ini")
+        variants = [line.split() for line in self.read("versions.tsv")[1:]]
+        choice, = [item[0] for item in variants if item[1:] == ["v3", "VERIFIED"]]
+        self.copy("published.txt", "review/previous.txt")
+        self.extract("versions.tsv", "VERIFIED", "review/provenance.txt")
+        self.copy(f"versions/{choice}.txt", "review/approved.txt")
+        self.combine("versions/open.txt", "review/approved.txt", "review/full.txt")
+        self.copy("review/full.txt", "working/current.txt")
 
-    def radio(self):
-        rows = self.read("radio.txt")
+    def roster(self):
+        rows = self.read("registrations.log")
         self.assertGreater(len(rows), len(set(rows)))
+        self.extract("registrations.log", "ACTIVE ", "attendance/active.txt")
         if self.windows:
-            self.command("Get-Content radio.txt | Sort-Object -Unique | Set-Content reports/stations.txt")
+            self.command("Get-Content attendance/active.txt | Sort-Object -Unique | Set-Content attendance/roster.txt")
         else:
-            self.command("sort radio.txt | uniq > reports/stations.txt")
-        self.assertEqual(1, self.current["solved"])
-        if self.windows:
-            self.command("Get-Content reports/stations.txt -TotalCount 1 | Set-Content reports/fallback.txt")
-        else:
-            self.command("head -n 1 reports/stations.txt > reports/fallback.txt")
+            self.command("sort attendance/active.txt | uniq > attendance/roster.txt")
+        self.edge("attendance/roster.txt", 1, "attendance/open.txt")
+        self.edge("attendance/roster.txt", 1, "attendance/close.txt", last=True)
+        self.count("attendance/roster.txt", "attendance/count.txt")
+        self.combine("attendance/open.txt", "attendance/close.txt", "attendance/bounds.txt")
 
     def relay(self):
         outgoing = self.read("west/send.log")
@@ -153,65 +213,68 @@ class FieldTerminalTests(EditorCase):
         sent_ids = {re.search(r"request=(\S+)", row)[1] for row in outgoing}
         ack_ids = {re.search(r"request=(\S+)", row)[1] for row in incoming if " ACK " in row}
         request, = sent_ids & ack_ids
-        self.extract("west/send.log", request, "reports/receipt.txt")
-        self.assertEqual(0, self.current["solved"])
-        self.extract("east/receive.log", request, "reports/receipt.txt", append=True)
-        self.assertEqual(1, self.current["solved"])
-        evidence = self.read("reports/receipt.txt")
-        self.assertIn("SENT", evidence[0])
-        self.assertIn("ACK", evidence[1])
-        self.write(request, "reports/request.txt")
+        self.extract("east/receive.log", request, "proof/ack.txt")
+        self.extract("west/send.log", request, "proof/sent.txt")
+        self.combine("proof/sent.txt", "proof/ack.txt", "proof/exchange.txt")
+        self.write(request, "proof/request.txt")
+        self.directory("handover")
+        self.copy("proof/exchange.txt", "handover/confirmed.txt")
 
     def drafts(self):
         rows = self.read("print-plan.txt")[1:]
-        cancelled = [doc for doc, status in (row.split() for row in rows) if status == "CANCELLED"]
+        cancelled = [doc for doc, status in (row.split() for row in rows) if status == "VOID"]
+        main, = [doc for doc, status in (row.split() for row in rows) if status == "PRINT"]
+        appendix, = [doc for doc, status in (row.split() for row in rows) if status == "ATTACH"]
         self.assertEqual(2, len(cancelled))
-        verb = "Remove-Item" if self.windows else "rm"
-        for name in cancelled:
-            self.command(f"{verb} queue/{name}.txt")
+        verb = "Remove-Item " if self.windows else "rm "
+        for name in reversed(cancelled):
+            self.command(f"{verb}queue/{name}.txt")
+        self.extract("print-plan.txt", " PRINT", "print/approved.txt")
+        self.copy(f"queue/{main}.txt", "print/lead.txt")
+        self.copy(f"queue/{appendix}.txt", "print/annex.txt")
+        self.combine("print/lead.txt", "print/annex.txt", "print/full.txt")
+        self.count("print/full.txt", "print/count.txt")
 
     def depot(self):
-        instructions = dict(row.split() for row in self.read("instructions.txt"))
+        instructions = dict(row.split() for row in self.read("desk/instructions.txt"))
         folder, receipt = instructions["DESTINATION"], instructions["RECEIPT"]
-        if self.windows:
-            self.command(f"New-Item -ItemType Directory -Path {folder}")
-            self.command(f"Get-Content parts/header.txt | Set-Content {folder}/manifest.txt")
-            self.command(f"Get-Content parts/cargo.txt | Add-Content {folder}/manifest.txt")
-        else:
-            self.command(f"mkdir {folder}")
-            self.command(f"cat parts/header.txt parts/cargo.txt > {folder}/manifest.txt")
-        self.assertEqual(2, self.current["solved"])
-        manifest = self.read(f"{folder}/manifest.txt")
-        self.assertTrue(manifest[0].startswith("DEPOT "))
-        self.assertTrue(manifest[-1].startswith("CRATE "))
+        self.directory(folder)
+        self.combine("parts/header.txt", "parts/cargo.txt", f"{folder}/manifest.txt")
+        self.count(f"{folder}/manifest.txt", f"{folder}/count.txt")
         self.move(receipt, f"{folder}/receipt.txt")
+        self.extract("vault/stub.txt", "STAMP ", f"{folder}/stamp.txt")
+        self.combine(f"{folder}/manifest.txt", f"{folder}/receipt.txt", f"{folder}/handoff.txt")
 
     def ledger(self):
-        note = self.read("notice.txt")
-        _, ticket, _, car = note[0].split()
-        format_line = note[1].removeprefix("FORMAT ")
-        entry = format_line.replace("<ticket>", ticket).replace("<car>", car)
-        self.write(entry, "ledger.log", append=True)
-        self.assertIn(car, self.current["feedback"])
+        track = self.read("origin.txt")[0].split()[1]
+        for leg in ("archive", "transit", "warehouse"):
+            self.extract(f"legs/{leg}.log", f"track={track}", f"trace/{leg}.txt")
+        shelf = self.read("trace/warehouse.txt")[0].split()[-1]
+        self.copy(f"inventory/{shelf}.txt", "trace/shelf.txt")
+        self.write(shelf, "trace/locator.txt")
+        self.combine("trace/archive.txt", "trace/transit.txt", "trace/moves.txt")
+        self.combine("trace/moves.txt", "trace/warehouse.txt", "trace/full.txt")
 
-    def beacon(self):
-        tag = re.search(r"пломбой (B-\d+)", "\n".join(self.current["history"]))[1]
+    def labeled_kit(self):
+        tag = self.read("dispatch.txt")[0].split()[1]
         if self.windows:
-            rows = self.command(f"Get-ChildItem -Path store -Recurse -Filter seal-{tag}.txt")
+            rows = self.command(f"Get-ChildItem -Path store -Recurse -Filter seal-{tag}.txt -Name")
             marker, = [line for line in rows if line.endswith(f"seal-{tag}.txt")]
-            kit = marker.rsplit("\\", 1)[0].split("\\station\\", 1)[1]
+            kit = "store/" + marker.replace("\\", "/").rsplit("/", 1)[0]
         else:
             rows = self.command(f"find store -name 'seal-{tag}.txt'")
             marker, = [line for line in rows if line.endswith(f"seal-{tag}.txt")]
             kit = marker.rsplit("/", 1)[0]
         self.copy(kit, "rescue", recursive=True)
-        self.assertEqual(1, self.current["solved"])
-        self.assertIn(f"SEAL {tag}", self.read(f"rescue/kit/seal-{tag}.txt"))
         self.write(kit, "rescue/source.txt")
+        self.edge("rescue/kit/index.txt", 1, "rescue/label.txt")
+        self.extract("rescue/kit/index.txt", "BOX READY", "rescue/ready.txt")
+        self.copy("rescue/kit/desk/pickup.txt", "rescue/pickup.txt")
+        self.combine("rescue/label.txt", "rescue/pickup.txt", "rescue/handoff.txt")
 
     def routes(self):
-        return (self.dispatch, self.alarms, self.quarantine, self.restore, self.radio,
-                self.relay, self.drafts, self.depot, self.ledger, self.beacon)
+        return (self.dispatch, self.alarms, self.quarantine, self.restore, self.roster,
+                self.relay, self.drafts, self.depot, self.ledger, self.labeled_kit)
 
     def test_all_missions_require_the_requested_workspace_changes(self):
         for windows in (False, True):
@@ -221,10 +284,21 @@ class FieldTerminalTests(EditorCase):
                     solve()
                     self.assertTrue(self.current["finished"])
                     self.assertTrue(self.current["saved"])
+                    cue = self.current["cue"]
+                    self.assertEqual((3, 3, ""), (cue["phase"], cue["phases"], cue["focus"]))
                     self.assertEqual(TOTALS[number - 1], self.current["solved"])
                     self.assertEqual(0, self.current["errors"])
                     self.assertEqual(self.current["task"], self.current["feedback"])
-                    self.assertIn("Итог смены. " + self.current["feedback"], self.current["history"])
+                    self.assertIn("Итог. " + self.current["feedback"], self.current["history"])
+
+    def test_briefs_describe_the_artifact_at_each_end(self):
+        for windows in (False, True):
+            first = "\n".join(self.begin(1, windows)["history"])
+            self.assertIn("В журнале поступлений", first)
+            self.assertIn("принятую запись по пометке RECEIVED", first)
+            second = "\n".join(self.begin(10, windows)["history"])
+            self.assertIn("комплект с точной наклейкой", second)
+            self.assertIn("По номеру найдите папку", second)
 
     def test_review_history_without_starting_or_moving_the_input_caret(self):
         for windows in (False, True):
@@ -245,32 +319,85 @@ class FieldTerminalTests(EditorCase):
             self.assertEqual("briefing", self.current["input"])
             self.assertEqual(0, self.press("Enter")["errors"])
 
-    def test_departure_is_not_a_fixed_row_or_id(self):
-        rows = set()
+    def test_received_inventory_is_not_a_fixed_row_or_id(self):
+        positions = set()
         codes = set()
         for seed in range(20):
             self.begin(1, False, seed)
-            ticket = re.search(r"Накладная (Z-\d+)", "\n".join(self.current["history"]))[1]
-            booking = dict(row.split() for row in self.read("orders/" + ticket + ".txt"))
-            table = [line.split() for line in self.read("timetable.tsv")[1:]]
-            position = next(i for i, (_, city, seats) in enumerate(table)
-                            if city == booking["CITY"] and int(seats) >= int(booking["CRATES"]))
-            rows.add(position)
-            codes.add(table[position][0][-1])
-        self.assertGreaterEqual(len(rows), 3)
-        self.assertGreaterEqual(len(codes), 3)
+            rows = [line.split() for line in self.read("intake.tsv")[1:]]
+            position, = [i for i, (_, count, owner, state) in enumerate(rows)
+                         if (count, owner, state) == ("25", "DESK", "RECEIVED")]
+            positions.add(position)
+            codes.add(rows[position][0])
+        self.assertGreaterEqual(len(positions), 3)
+        self.assertGreaterEqual(len(codes), 18)
 
     def test_seeds_change_visible_data_in_each_mission(self):
-        witnesses = ("timetable.tsv", "track.log", "scanner.log", "catalog.tsv", "radio.txt",
-                     "west/send.log", "print-plan.txt", "instructions.txt", "notice.txt", None)
+        witnesses = ("intake.tsv", "dispatch.log", "scanner.log", "versions.tsv", "registrations.log",
+                     "west/send.log", "print-plan.txt", "desk/instructions.txt", "origin.txt", "dispatch.txt")
         for number, filename in enumerate(witnesses, 1):
             with self.subTest(mission=number):
                 def witness(seed):
-                    source = self.begin(number, False, seed)
-                    return self.read(filename) if filename else source["history"]
+                    self.begin(number, False, seed)
+                    return self.read(filename)
                 first = witness(13)
                 self.assertEqual(first, witness(13))
                 self.assertNotEqual(first, witness(782))
+
+    def test_mission_recovery_keeps_read_only_evidence_and_recovers_a_misplaced_item(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                self.begin(3, windows)
+                evidence = self.read("scanner.log")
+                self.command("Set-Content scanner.log wrong" if windows else "echo wrong > scanner.log", succeeds=False)
+                self.assertEqual(evidence, self.read("scanner.log"))
+                incident = next(line for line in evidence if "SEAL OPEN" in line)
+                item = incident.split()[0]
+                self.extract("scanner.log", "SEAL OPEN", "hold/selection.txt")
+                self.move(f"sorting/{item}.txt", "lost.txt")
+                self.read("hold/selection.txt")
+                state = self.press("F1")
+                recovery = state["hint"].split("  ↵")[0]
+                self.assertIn(f"vault/{item}.txt", recovery)
+                self.assertIn(f"sorting/{item}.txt", recovery)
+                self.command(recovery)
+                self.assertEqual(1, self.current["solved"])
+                self.move(f"sorting/{item}.txt", "hold")
+                self.assertEqual(2, self.current["solved"])
+                self.assertIn("SEAL OPEN", self.read(f"hold/{item}.txt"))
+
+    def test_stage_reopens_and_guidance_repairs_a_blocked_destination(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                start = self.begin(1, windows)
+                self.write("accidental file", "review")
+                state = self.press("F1")
+                repair = state["hint"].split("  ↵")[0]
+                self.assertEqual(("Remove-Item " if windows else "rm ") + "review", repair)
+                self.command(repair)
+                rows = self.read("intake.tsv")
+                chosen, = [row.split()[0] for row in rows if row.endswith("RECEIVED")]
+                self.directory("review")
+                self.extract("intake.tsv", "RECEIVED", "review/intake.txt")
+                self.copy(f"inventory/{chosen}.txt", "review/first.txt")
+                self.copy("desk/format.txt", "review/format.txt")
+                self.assertEqual(3, self.current["cue"]["phase"])
+                self.write("wrong version", "review/first.txt")
+                self.assertEqual((2, 3), (self.current["cue"]["phase"], self.current["solved"]))
+                self.assertNotEqual(start["cue"]["label"], self.current["cue"]["label"])
+                self.assertEqual("review/first.txt", self.current["cue"]["focus"])
+
+    def test_failed_pipeline_rolls_back_earlier_writes(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                self.begin(1, windows)
+                self.directory("review")
+                self.write("protected draft", "review/slate.txt")
+                invalid = ("Set-Content review/slate.txt wrong | missing-command" if windows
+                           else "echo wrong > review/slate.txt | missing-command")
+                self.command(invalid, succeeds=False)
+                self.assertEqual(["protected draft"], self.read("review/slate.txt"))
+                self.assertEqual(1, self.current["solved"])
 
     def test_editing_completion_history_errors_and_host_isolation(self):
         sentinel = self.data / "host-secret.txt"
@@ -282,11 +409,11 @@ class FieldTerminalTests(EditorCase):
                 first = "Get-Content" if windows else "cat"
                 self.type_line(first[:-1])
                 self.assertEqual(first, self.press("Tab")["input"])
-                self.type_line(" timet")
-                self.assertEqual(first + " timetable.tsv", self.press("Tab")["input"])
+                self.type_line(" inta")
+                self.assertEqual(first + " intake.tsv", self.press("Tab")["input"])
                 self.press("Enter")
                 self.type_line("saved draft")
-                self.assertEqual(first + " timetable.tsv", self.press("Up")["input"])
+                self.assertEqual(first + " intake.tsv", self.press("Up")["input"])
                 self.assertEqual("saved draft", self.press("Down")["input"])
                 self.press("Home")
                 self.press("Delete")
@@ -299,8 +426,8 @@ class FieldTerminalTests(EditorCase):
                 self.command(overwrite, succeeds=False)
                 self.assertEqual("untouched host file", sentinel.read_text(encoding="utf-8"))
                 self.assertEqual(2, self.current["errors"])
-                valid = self.read("timetable.tsv")
-                self.assertTrue(valid[0].startswith("TRAIN"))
+                valid = self.read("intake.tsv")
+                self.assertTrue(valid[0].startswith("BOX"))
                 self.assertFalse(self.current["failed"])
 
     def test_tab_completes_and_reads_paths_with_spaces(self):
@@ -425,8 +552,8 @@ class FieldTerminalTests(EditorCase):
 
     def test_bash_reverse_history_live_matches_and_escape_restore_selection(self):
         self.begin(1, False)
-        older = "cat timetable.tsv"
-        newer = "echo timetable preview"
+        older = "cat intake.tsv"
+        newer = "echo intake preview"
         self.command(older)
         self.command(newer)
         self.type_line("echo unfinished")
@@ -435,8 +562,8 @@ class FieldTerminalTests(EditorCase):
         history = self.current["history"]
         self.press("LCtrl", "R")
         self.assertEqual("reverse-search", self.terminal_window()["focus"])
-        self.type_line("timetable")
-        self.assertEqual("timetable", self.terminal_window()["query"])
+        self.type_line("intake")
+        self.assertEqual("intake", self.terminal_window()["query"])
         self.assertEqual(newer, self.current["input"])
         self.press("LCtrl", "R")
         self.assertEqual(older, self.current["input"])
@@ -459,8 +586,8 @@ class FieldTerminalTests(EditorCase):
         self.assertEqual("body", self.terminal_window()["focus"])
         self.assertEqual("", self.current["input"])
         self.assertEqual(newer, self.current["scene"]["terminal"]["lastCommand"])
-        self.assertGreater(self.current["history"].count("timetable preview"),
-                           history.count("timetable preview"))
+        self.assertGreater(self.current["history"].count("intake preview"),
+                           history.count("intake preview"))
 
     def test_bash_readline_word_movement_kill_yank_and_terminal_clipboard(self):
         self.begin(1, False)
@@ -537,8 +664,8 @@ class FieldTerminalTests(EditorCase):
                 self.current = self.advance(500)
                 self.assertTrue(self.current["waitingForInput"])
                 self.assertEqual(0, self.current["seconds"])
-                self.command("cd orders")
-                caption = expected if windows else expected + "/orders"
+                self.command("cd inventory")
+                caption = expected if windows else expected + "/inventory"
                 self.assertEqual(caption, self.window_controls()["title"])
                 self.assertEqual(caption, self.terminal_window()["title"])
 

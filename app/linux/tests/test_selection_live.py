@@ -1,6 +1,7 @@
 """Exercise the actual editor protocol without an expected-key oracle."""
 import ast
-from contextlib import closing
+from contextlib import closing, redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import tempfile
@@ -36,6 +37,14 @@ def source_gestures(state):
     yield "RCtrl+C"
 
 
+
+def script_output(code):
+    """Run a vetted lesson fragment and return what it prints."""
+    output = StringIO()
+    with redirect_stdout(output):
+        exec(code, {})
+    return output.getvalue().strip()
+
 class EditorCase(unittest.TestCase):
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -64,8 +73,6 @@ class EditorCase(unittest.TestCase):
         return state
 
     def solve_piece(self, state, delay=1):
-        if state["stageComplete"]:
-            state = self.tap("Enter")
         if state["active"]:
             state = self.tap("RCtrl", "Tab")
         for keys in source_gestures(state):
@@ -202,7 +209,8 @@ class SelectionTests(EditorCase):
                     targets.add(fragment)
                     expected = expected.replace("░░░░░", fragment, 1)
                     state = self.solve_piece(state)
-                    card = state["artifact"]
+                    completed = state["completedProject"] or state
+                    card = completed["artifact"]
                     self.assertEqual(card["step"], part + 1)
                     self.assertEqual(card["title"], title)
                     self.assertEqual(card["kind"], preview["kind"])
@@ -211,35 +219,37 @@ class SelectionTests(EditorCase):
                     details.add(card["detail"])
                     self.assertEqual(state["solved"], stage * 4 + part + 1)
                     self.assertEqual(state["solved"], state["streak"])
-                    self.assertEqual(state["files"][1]["text"], expected)
-                    self.assertEqual(state["files"][0]["text"], source)
-                    self.assertEqual(state["active"], 1)
+                    self.assertEqual(completed["files"][1]["text"], expected)
+                    self.assertEqual(completed["files"][0]["text"], source)
+                    self.assertEqual(completed["active"], 1)
                     self.assertFalse(state["clipboardReady"])
-                ast.parse(expected)
-                self.assertEqual(state["output"], state["artifact"]["detail"])
-                self.assertNotIn(state["output"], purpose)
-                self.assertTrue(state["stageComplete"] and state["output"])
+                self.assertEqual(completed["output"], script_output(expected), title)
+                self.assertEqual(completed["output"], completed["artifact"]["detail"])
+                self.assertNotIn(completed["output"], purpose)
+                self.assertTrue(completed["output"])
                 self.assertNotIn("░", expected)
-                self.assertTrue(all(f["focusStart"] == f["focusEnd"] == -1 for f in state["files"]))
+                self.assertTrue(all(f["focusStart"] == f["focusEnd"] == -1 for f in completed["files"]))
                 if stage == 0:
                     self.assertTrue(all("\n" + target + "\n" in "\n" + source for target in targets))
                 if stage == 3:
                     self.assertTrue(any("\n" in target for target in targets))
                 if stage != 4:
-                    self.assertIn("Enter", state["hint"])
+                    self.assertEqual(stage + 2, state["scriptNumber"])
+                    self.assertEqual(1, state["part"])
+                    self.assertNotIn("Enter", state["hint"])
+                    self.assertNotEqual(title, state["scriptTitle"])
                     self.assertEqual(self.advance(40000), state)
-                    self.assertEqual(self.tap("RCtrl", "V"), state)
+                    self.assertEqual(self.key("V", repeat=True), state)
                     self.engine.call("selection-pause")
                     self.engine.call("selection-resume")
                     self.assertEqual(self.advance(30000), state)
-                    state = self.tap("Enter")
                     self.assertFalse(state["active"] or state["clipboard"] or state["stageComplete"])
             report = state["report"]
             self.assertEqual((5, 20, 100, []), (report["scripts"], report["bestStreak"], report["accuracy"], report["weakest"]))
             self.assertEqual(state["output"], report["output"])
             self.assertEqual(len(report["projects"]), 5)
-            self.assertIn("Нику", report["headline"])
-            self.assertIn("Эхо", report["outcome"])
+            self.assertEqual("Фрагменты перенесены", report["headline"])
+            self.assertIn("Исходные файлы сохранены", report["outcome"])
             self.assertTrue(all(len(title) <= 30 for title in previous))
             self.assertTrue(all("вместо" not in title.lower() for title in previous))
             self.assertFalse(report["advice"])
@@ -249,8 +259,8 @@ class SelectionTests(EditorCase):
             for job in report["projects"]:
                 self.assertEqual((job["title"], job["output"], 4),
                                  (job["artifact"]["title"], job["artifact"]["detail"], job["artifact"]["step"]))
-        # No stage can depend on a particular previous draw. The same
-        # five-part story must also work across the shuffled bag boundary.
+        # No stage can depend on a particular previous draw. The five projects
+        # must also work across the shuffled bag boundary.
         self.assertEqual(25, len(set.union(*titles)))
         self.assertEqual(kinds, {"ticket", "signal", "label", "receipt", "compass", "poster", "score"})
         self.assertGreaterEqual(len(sources), 25)

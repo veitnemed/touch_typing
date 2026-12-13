@@ -1,117 +1,308 @@
 using System;
-using System.Linq;
 using static TouchTypingStudio.FieldOp;
 
 namespace TouchTypingStudio;
 
 internal static partial class FieldCatalog
 {
-    // One workspace links a browser entry, a document and the relevant line
-    // of a script. The dispatch note is populated only from the learner's input.
+    private sealed record DeskDetail(string Label, string Value);
     private sealed record ShiftBrief(string Title, string Brief, string Home, string Source, string Domain,
-        string File, string Extension, string Parameter, string Receipt);
+        string Extension, string Receipt, string Skill, string First, string Second, string Detail, string Check = "");
+    private sealed record ShiftMaterial(string Edition, string Criterion, string Alternate, string File,
+        string Detail, string Check = "", string Companion = "", string Superseded = "");
+
+    private static readonly string[] DeskDrafts =
+    [
+        "Лист согласования", "Утренний список", "Пробная рассылка", "Расписание комнат", "Заявка на стулья",
+        "Архив вложений", "Карточка посетителя", "Строка для дежурного", "Справка о пропусках",
+        "План уборки", "Очередь печати", "Записка из гардероба", "Список внутренних номеров",
+        "Черновой адрес", "Шаблон заявки"
+    ];
 
     private static readonly ShiftBrief[] Shifts =
     [
-        new("Стена помнит имена", "На стене КОНТУРа проступают имена уволенных дикторов. Соберите ссылку на показ, макет и номер экрана.",
-            "Видеостена", "Показы на стене", "wall", "note", "pdf", "screen", "На стене проступил полный список дикторов"),
-        new("Разрезанная вывеска", "Старую вывеску радиокружка распилили пополам. Соберите обе части, карточку и длительность показа.",
-            "Новая вывеска", "Вывески", "signage", "segment", "csv", "seconds", "Половины сошлись. Кружок снова видно с улицы"),
-        new("Репетиция для цензора", "Выставку в подвале пропустили как репетицию. Добавьте приглашение, отметьте карточку и включите показ.",
-            "Открытие выставки", "Выставки", "gallery", "invite", "pdf", "viewers", "Первый зритель уже в подвале"),
-        new("Метель из плёнки", "Табло хранит «Метель», сбой в ночь закрытия станции. Верните вкладку показа и добавьте свежий порядок сцен.",
-            "Ночной показ", "Показы табло", "snow", "scenes", "xlsx", "frames", "Город смотрит, как снег засыпает пустую студию"),
-        new("Атлас запретных этажей", "Под лестницей нашли чертежи изъятого этажа. Верните вкладку проекта, отметьте карточку и приложите две карты.",
-            "Путеводитель", "Этажи", "atlas", "level", "svg", "scale", "По путеводителю дошли до двери под лестницей"),
-        new("Три световых двери", "Свет за тремя дверями станет сигналом к показу. Соберите чертежи, ссылку на маршрут и номер сцены.",
-            "Световой маршрут", "Световые маршруты", "doors", "door", "pdf", "scene", "Свет зажёгся под всеми тремя дверями"),
-        new("Окно для Эхо-9", "У «Эхо-9» появилась передача. Включите показ афиши и приложите карточку выпуска, обложку и номер канала.",
-            "Афиша эфира", "Выпуски", "stream", "cover", "png", "channel", "Афиша в эфире. Позывной «Эхо-9» разошёлся по городу"),
-        new("Затмение над вывеской", "Ночью вывеска мешает увидеть сигнал с соседней крыши. Соберите журнал, карточку смены и длительность паузы.",
-            "Пауза на вывеске", "Смены вывески", "neon", "interval", "txt", "pause", "Вывеска погасла. На соседней крыше мигнул свет"),
-        new("Весточка из типографии", "Типографию опечатают к утру. Возьмите свежий макет афиши, число копий и карточку тиража.",
-            "Печатная очередь", "Макеты тиража", "print", "flyer", "pdf", "copies", "Свежие афиши уже у дверей соседних домов"),
-        new("Сцена без разрешения", "Оркестр лишился зала после запрета на гастроли. Соберите две афиши, карточку, число мест и включите показ.",
-            "Афиша концерта", "Сцены", "stage", "poster", "png", "seats", "Афиши разошлись. Оркестр играет при полном зале")
+        new("Передать место встречи", "Команда уточнила место встречи. Отправьте координатору действующую ссылку, памятку, время и контакт.",
+            "Письмо координатору", "Места встречи", "meetup", "pdf", "Координатор получил ссылку, памятку и контакты",
+            "Перенос из нескольких окон", "Источник и время", "Памятка и контакт", "Время сбора", "Встречает"),
+        new("Приложить полный комплект", "Коллеге нужны все части комплекта и порядок работы. Отберите файлы одной серии и добавьте актуальную запись из каталога.",
+            "Письмо о комплекте", "Опись комплектов", "packages", "pdf", "Коллега получил полный комплект и порядок работы",
+            "Перенос группы файлов", "Для рабочего комплекта", "Комплект и получатель", "Порядок работы", "Получатель"),
+        new("Включить готовое уведомление", "Подготовьте подтверждение для команды. Сохраните локальный шаблон с готовым сообщением, приложите образец и отметьте источник.",
+            "Письмо о готовности", "Шаблоны уведомлений", "notices", "txt", "В письме готовое уведомление, образец и адрес доставки",
+            "Две правки и сохранение", "Шаблон и образец", "Готовое уведомление", "Куда отправить"),
+        new("Вернуть закрытую вкладку", "Вкладку с рабочей записью закрыли. Верните её из окна «Почта», найдите действующее правило и приложите свежую таблицу.",
+            "Письмо об изменении", "Рабочие распоряжения", "desk-orders", "xlsx", "В письме действующая ссылка, новое правило и проверенная таблица",
+            "Возврат вкладки и сверка", "Возврат источника", "Правило и таблица", ""),
+        new("Обновить ссылку в письме", "В готовом письме осталась ссылка на архив. Найдите действующую инструкцию, замените прежнюю ссылку и приложите два документа.",
+            "Письмо с инструкцией", "Справочник команды", "guide", "pdf", "Коллега получил действующий адрес и оба приложения",
+            "Замена устаревшей ссылки", "Нужный раздел", "Ссылка и приложения", ""),
+        new("Передать три приложения", "К встрече нужны три части одного комплекта. Проверьте карточку, добавьте серию и укажите, где её оставить.",
+            "Письмо о встрече", "Порядок встречи", "schedule", "pdf", "Для встречи доступны все три приложения, время и место",
+            "Сборка комплекта к сроку", "Подготовка встречи", "Комплект и место", "Время", "Оставить"),
+        new("Сохранить рабочий шаблон", "В папке лежит шаблон с пробной строкой. Включите утверждённую строку, сохраните файл и подготовьте письмо с источником и приложением.",
+            "Письмо с шаблоном", "Утверждённые шаблоны", "templates", "pdf", "В письме сохранённый шаблон, ссылка и приложение",
+            "Правка перед отправкой", "Рабочий шаблон", "Вложения и получатель", "Кому", "Что проверить"),
+        new("Описать изменение плана", "План успели обновить после выдачи черновика. Отправьте действующую ссылку и таблицу, укажите, что поменялось и кого это касается.",
+            "Письмо об изменениях", "Журнал изменений", "changes", "csv", "Команда получила новую версию с коротким объяснением",
+            "Сверка обновления", "Что изменилось", "Таблица и уточнение", "Изменение", "Кому сообщить"),
+        new("Передать макет в печать", "Найдите утверждённую версию макета для печати. Сверьте тираж, сохраните закладку и укажите срок передачи.",
+            "Письмо в печать", "Готовые макеты", "print", "pdf", "Печатник получил актуальный макет, тираж и срок",
+            "Сверка версии перед печатью", "Макет и тираж", "Закладка и срок", "Тираж", "Передать"),
+        new("Закончить передачу дел", "Соберите комплект документов для следующего дежурного. В местном шаблоне включите рабочее сообщение и добавьте имя принимающего.",
+            "Письмо дежурному", "Подготовленные передачи", "handoffs", "txt", "Дежурный получил готовое сообщение, файлы и действующую ссылку",
+            "Правка без потери вложений", "Подготовка передачи", "Сообщение дежурному", "Принимает", "Куда положить")
     ];
 
-    private static FieldPlan Shift(int index, bool circle, bool windows, Random rng, int ticket)
+    private static readonly ShiftMaterial[][] ShiftMaterials =
+    [
+        [
+            new("Сбор у входа", "Боковой вход", "Главный вход", "entrance-meeting", "10:30", "Марта, у гардероба"),
+            new("Сбор в малой комнате", "Малая комната", "Большой зал", "meeting-rooms", "14:45", "Луис, у боковой двери"),
+            new("Сбор на складе", "Вход со двора", "Вход с улицы", "warehouse-entrance", "09:55", "Хелен, у стойки")
+        ],
+        [
+            new("Комплект пропусков", "На выдачу", "На проверку", "staff-badges", "Список, затем пропуска", "Сэм, охрана"),
+            new("Комплект заявок", "Подписан", "Ожидает подписи", "supply-orders", "Смета, затем бланк", "Тесс, снабжение"),
+            new("Комплект рассылки", "Проверена", "Пробный список", "weekly-mailing", "Письмо, затем адресаты", "Рэй, связь")
+        ],
+        [
+            new("Уведомление о доставке", "Версия для водителя", "Версия для склада", "arrival-sample", "Стойка доставки", "Доставка после 10:30", Superseded: "Проверка отправки"),
+            new("Подтверждение заявки", "Версия для команды", "Личная копия", "approval-sample", "Список участников", "Заявка согласована", Superseded: "Тестовое подтверждение"),
+            new("Сообщение о возврате", "Версия для владельца", "Версия для архива", "return-sample", "Журнал возврата", "Папка вернулась на стойку", Superseded: "Проверка возврата")
+        ],
+        [
+            new("Выдача ключей", "После 14:00", "До 14:00", "keys-roster", "", "У стойки дежурного", "Правило после закрытия"),
+            new("Парковка для команды", "Со стороны двора", "С улицы", "crew-parking", "", "Свободны места 4–8", "Обновление парковки"),
+            new("Заказ воды", "Поставка в пятницу", "Поставка в четверг", "water-order", "", "Примет Эд на складе", "Подтверждение заказа")
+        ],
+        [
+            new("Копия рабочих файлов", "Актуальный порядок", "Архивный порядок", "backup-guide", "", "Каталог backups, затем опись", "Проверка копии"),
+            new("Передача папки", "Действующая схема", "Снятая схема", "folder-handoff", "", "Папка и подпись получателя", "Пункт приёма"),
+            new("Очередь задач", "Готовый регламент", "Черновой регламент", "task-queue", "", "Сначала задачи на сегодня", "Действующий приоритет")
+        ],
+        [
+            new("Встреча с поставщиком", "Подтверждено", "На согласовании", "supplier-pack", "11:50", "Переговорная, стол у входа"),
+            new("Встреча смен", "Готово", "Нужно согласование", "shift-brief", "15:00", "Офис, малая комната"),
+            new("Инструктаж команды", "Главный комплект", "Запасной комплект", "orientation-notes", "08:10", "Склад, стойка выдачи")
+        ],
+        [
+            new("Подтверждение входа", "Для посетителей", "Для персонала", "entrance-card", "Группа посетителей", "Адрес бокового входа",
+                "Вход со двора открыт", "Пробный адрес входа"),
+            new("Памятка о шкафчике", "Для дежурного", "Для уборки", "locker-map", "Дежурная Мэй", "Номер ячейки 12",
+                "Ключ ждёт в ячейке 12", "Тестовая ячейка"),
+            new("Памятка о курьере", "Для курьера", "Для архива", "delivery-map", "Курьер Джо", "Заявка у стойки",
+                "Заявку заберут у стойки", "Пробная выдача")
+        ],
+        [
+            new("Перенос сбора", "Новый зал", "Старый зал", "meeting-change", "Сбор теперь в зале B2", "Марта и дежурные"),
+            new("Замена маршрута", "Через северный вход", "Через главный вход", "route-change", "Основной вход закрыт", "Луис и курьеры"),
+            new("Сдвиг доставки", "Доставить к 15:00", "Доставить к 14:00", "delivery-change", "Приём на час позже", "Хелен и кладовая")
+        ],
+        [
+            new("Афиша встречи", "Подписано в печать", "На цветопробе", "event-poster", "40 копий", "до 14:45"),
+            new("Памятка для гостей", "Макет готов", "Есть правки", "guest-handout", "18 копий", "до 09:55"),
+            new("Таблички на двери", "Финальная полоса", "Старая подпись", "door-signs", "6 копий", "до 15:00")
+        ],
+        [
+            new("Передача гардероба", "Подтверждено дежурным", "Черновик", "coat-check", "Сара", "У стойки",
+                "Остались две пронумерованные коробки", "Пробный подсчёт"),
+            new("Закрытие комнаты", "Согласовано", "На уточнении", "room-close", "Джордж", "В ячейку с ключом",
+                "Комната закрыта, ключ на месте", "Шаблон закрытия"),
+            new("Возврат инвентаря", "Закрыта заявка", "Открыта заявка", "stock-return", "Мэй", "На нижнюю полку",
+                "Бланки и таблички вернули", "Тестовый возврат")
+        ]
+    ];
+
+    private static FieldPlan Shift(int index, bool circle, bool windows, Random rng, int ticket, int material = 0)
     {
-        if (circle) return Circuit(index, windows, rng, ticket);
+        if (circle) return Circuit(index, windows, rng, ticket, material);
         var s = Shifts[index];
-        var names = Mix(Names, rng);
-        string name = names[^1];
-        int number = rng.Next(21, 94);
+        var m = ShiftMaterials[index][material];
         var mail = new FieldPage(s.Home, "Исходящие / " + s.Home, "workday", $"{s.Title}  ·  №{ticket}",
-            "Вложение", "Содержание", "Состояние") { Recipient = s.Domain + "@kontur.test" };
+            "Вложение", "Содержание", "Состояние") { Recipient = s.Domain + "@office.test" };
         var plan = new FieldPlan(s.Title, s.Brief, "Alt+Tab · Ctrl+C · Ctrl+Enter", mail,
-            $"{s.Receipt} · {name} №{ticket}");
-        var browser = Site(s.Source, s.Domain, s.Source, "Номер", "Название", "Статус");
-        var page = Listings(browser, rng, ticket, "W", name, "Готово", "Черновик", names,
-            i => i%3 == 0 ? "Черновик" : "Готово");
-        var files = FolderPage("Вложения", windows);
-        int count = index is 1 or 4 or 9 ? 2 : index == 5 ? 3 : 1;
-        var file = FileSet(files, rng, ticket, s.File, s.Extension, count, index is 3 or 8);
-        var script = Script("handoff.py", "kontur", $"# {s.Title}", $"# {name} №{ticket}", "");
-        var live = script.Add("preview = True");
-        var release = script.Add("# preview = False");
-        script.Add("");
-        int offset = ticket - rng.Next(2, 8);
-        string[] parameter = null;
-        for (int i = offset; i < offset + 11; i++)
+            $"{s.Receipt} · №{ticket}") { Skill = s.Skill };
+        var browser = Site(s.Source, s.Domain, s.Source, "Номер", "Выпуск", "Признак");
+        var names = Mix(DeskDrafts, rng);
+        var card = Listings(browser, rng, ticket, "W", m.Edition, m.Criterion, m.Alternate, names,
+            i => i % 2 == 0 ? m.Criterion : m.Alternate);
+        string[] adjacent = null;
+        if (index is 3 or 4)
         {
-            var row = script.Add($"{s.Parameter}_{i} = {(i == ticket ? number : rng.Next(21, 94))}");
-            if (i == ticket) parameter = row;
+            adjacent = browser.Add($"F{ticket}", m.Companion, m.Check);
+            var archive = browser.Add($"F{ticket + 1}", m.Companion, "Старая редакция");
+            if (index == 4) plan.StaleUrl = browser.RowAddress(archive);
+            browser.Shuffle(rng);
         }
-        var apps = new[]{browser, files, script};
+        var files = FolderPage("Вложения", windows);
+        int count = index switch { 1 => material + 2, 4 => 2, 5 => 3, 9 => material == 2 ? 3 : 2, _ => 1 };
+        bool versions = index is 3 or 8;
+        var asset = new FileAsset(m.File, s.Extension, s.Home, count, versions, EarlierApproved: versions && material == 2);
+        var file = ArchiveFileSet(files, rng, ticket, asset);
+        bool editable = index is 2 or 6 or 9;
+        var script = Script(m.File + (editable ? ".py" : "-notes.md"), "desk", $"# {m.Edition}", $"# Памятка №{ticket}", "");
+        string[] hide = null, reveal = null;
+        if (editable)
+        {
+            string published = index == 2 ? m.Check : m.Companion;
+            hide = script.Add(index == 6 ? "preview = True" : $"print('{m.Superseded}')");
+            reveal = script.Add(index == 6 ? "# preview = False" : $"# print('{published}')");
+            script.Add("");
+        }
+        var detail = new DeskDetail(s.Detail, m.Detail);
+        var note = new DeskDetail(s.Check, m.Check);
+        string[] write = AddNote(detail);
+        string[] check = AddNote(note);
+        var apps = new[] { browser, files, script };
         rng.Shuffle(apps);
         plan.Pages.AddRange(apps);
-        void SiteStep(FieldOp action)
+
+        string[] AddNote(DeskDetail note)
         {
-            string cmd = action == Link ? "Перенесите ссылку на карточку" :
-                action == Bookmark ? "Добавьте в закладки карточку" : "Перенесите строку с карточкой";
-            plan.Step(action, browser, $"«{s.Source}» · {cmd} «{name}» со статусом «Готово».",
-                s.Source, $"W{ticket} · {name}", page, problem:"Сверьте название и статус карточки");
+            if (note.Label.Length == 0) return null;
+            script.Add((editable ? "# " : "## ") + note.Label);
+            int position = rng.Next(1, 5);
+            string[] target = null;
+            for (int n = 0; n < 6; n++)
+            {
+                int id = ticket + n - position;
+                string status = id == ticket ? note.Value : DeskDrafts[(material * 5 + n + index) % DeskDrafts.Length];
+                string[] row = script.Add($"{(editable ? "# " : "")}{note.Label} №{id}: {status}");
+                if (id == ticket) target = row;
+            }
+            script.Add("");
+            return target;
         }
+
+        void SiteStep(FieldOp action, string[] row = null)
+        {
+            row ??= card;
+            string task = action switch
+            {
+                Link => $"Перенесите в письмо ссылку на «{row[1]}» с отметкой «{row[2]}».",
+                Bookmark => $"Добавьте в закладки «{row[1]}» с отметкой «{row[2]}».",
+                ReviseLink => $"Замените прежнюю ссылку в письме ссылкой на «{row[1]}» с отметкой «{row[2]}».",
+                _ => $"Перенесите в письмо строку «{row[1]}» с отметкой «{row[2]}»."
+            };
+            plan.Step(action, browser, task, s.Source, $"{row[1]} · {row[2]}", row);
+            if (action == ReviseLink)
+                plan.Step(VerifyLink, browser, "Проверьте ссылку из письма в новой вкладке.",
+                    "Проверка", "Открыта рабочая инструкция", row);
+        }
+
+        void Order(Action first, Action second)
+        {
+            if (material == 1) { first(); second(); }
+            else { second(); first(); }
+        }
+
         void FileStep()
         {
-            string wanted = count > 1 ? $"все {count} файла №{ticket}" :
-                index is 3 or 8 ? $"последнюю версию №{ticket}" : file[0];
-            plan.Step(Copy, files, $"Из «Вложений» добавьте в «{s.Home}» {wanted}.", "Вложения",
-                count > 1 ? $"{count} файла · {s.File}" : file[0], file, count);
+            string wanted = count > 1 ? $"все {count} файла серии {m.File} с номером {ticket}" :
+                asset.Versions ? VersionChoice(asset, file, ticket) : file[0];
+            plan.Step(Copy, files, $"В «Вложениях» выберите {wanted} и приложите к письму «{s.Home}».",
+                "Вложения", count > 1 ? $"{count} файла · {m.File}" : file[0], file, count);
         }
-        void ScriptStep() => plan.Step(Copy, script,
-            $"Перенесите из {script.Title} строку с {s.Parameter}_{ticket} в «{s.Home}».",
-            "Параметр", $"{s.Parameter} = {number}", parameter);
-        void Activate()
+
+        void ScriptStep(DeskDetail note, string[] row) =>
+            plan.Step(Copy, script, $"В {script.Title} найдите «{note.Label} №{ticket}» и перенесите эту строку в письмо.",
+                note.Label, note.Value, row);
+
+        void PrepareScript()
         {
-            plan.Step(Comment, script, $"В {script.Title} закомментируйте строку preview = True.", "Репетиция", "Отключена", live);
-            plan.Step(Uncomment, script, $"В {script.Title} раскомментируйте строку preview = False.", "Режим", "Показ", release);
-            plan.Step(Save, script, $"Сохраните изменения в {script.Title}.", "Настройки", "Сохранены");
+            plan.Step(Comment, script, $"В {script.Title} отключите пробную строку «{hide[0]}».", "Пробная строка", "Отключена", hide);
+            plan.Step(Uncomment, script, $"В {script.Title} включите рабочую строку «{reveal[0][2..]}».", "Рабочая строка", "Включена", reveal);
+            plan.Step(Save, script, $"Сохраните {script.Title}. Сохранённый файл попадёт в письмо.", "Вложение", script.Title);
         }
+
         void RestoreTab()
         {
             browser.Hidden = true;
-            // Keep a visible browser window for the keyboard restoration.
+            // Keep the inbox open in Chrome for the history shortcut.
             plan.Pages.Remove(script);
             plan.Pages.Add(Site("Почта", "mail", "Входящие", "Тема", "От кого", "Дата"));
             plan.Pages[^1].Add("Восстановить вкладку", s.Home, "Сегодня");
             plan.Step(Restore, browser, $"Из окна «Почта» верните закрытую вкладку «{s.Source}».", "Вкладка", s.Source);
         }
+
+        plan.Stage(s.First);
         switch (index)
         {
-            case 0: SiteStep(Link); FileStep(); ScriptStep(); break;
-            case 1: ScriptStep(); SiteStep(Copy); FileStep(); break;
-            case 2: FileStep(); SiteStep(Bookmark); Activate(); break;
-            case 3: RestoreTab(); SiteStep(Link); FileStep(); break;
-            case 4: RestoreTab(); FileStep(); SiteStep(Bookmark); break;
-            case 5: SiteStep(Link); ScriptStep(); FileStep(); break;
-            case 6: Activate(); ScriptStep(); SiteStep(Link); FileStep(); break;
-            case 7: ScriptStep(); FileStep(); SiteStep(Link); break;
-            case 8: FileStep(); ScriptStep(); SiteStep(Bookmark); break;
-            case 9: SiteStep(Link); FileStep(); Activate(); ScriptStep(); break;
+            case 0:
+                if (material == 2) { SiteStep(Link); FileStep(); }
+                else Order(() => SiteStep(Link), () => ScriptStep(detail, write));
+                plan.Stage(material == 2 ? "Время и контакт" : s.Second);
+                if (material == 2) { ScriptStep(detail, write); ScriptStep(note, check); }
+                else Order(FileStep, () => ScriptStep(note, check));
+                break;
+            case 1:
+                if (material == 0) { SiteStep(Copy); FileStep(); }
+                else { ScriptStep(detail, write); SiteStep(Copy); }
+                plan.Stage(material == 0 ? "Порядок и получатель" : s.Second);
+                if (material == 0) ScriptStep(detail, write);
+                else FileStep();
+                ScriptStep(note, check);
+                break;
+            case 2:
+                if (material == 2) PrepareScript();
+                else Order(FileStep, () => SiteStep(Bookmark));
+                plan.Stage(material == 2 ? "Образец и доставка" : s.Second);
+                if (material == 2) { SiteStep(Bookmark); FileStep(); }
+                else PrepareScript();
+                ScriptStep(detail, write);
+                break;
+            case 3:
+                RestoreTab(); SiteStep(Link);
+                plan.Stage(s.Second);
+                Order(() => SiteStep(Copy, adjacent), FileStep);
+                break;
+            case 4:
+                RestoreTab();
+                if (material == 2) SiteStep(ReviseLink, adjacent);
+                else SiteStep(Bookmark);
+                plan.Stage(material == 2 ? "Закладка и приложения" : s.Second);
+                if (material == 2) { SiteStep(Bookmark); FileStep(); }
+                else Order(FileStep, () => SiteStep(ReviseLink, adjacent));
+                break;
+            case 5:
+                if (material == 0) { FileStep(); ScriptStep(note, check); }
+                else Order(() => SiteStep(Link), () => ScriptStep(detail, write));
+                plan.Stage(material == 0 ? "Карточка и время" : s.Second);
+                if (material == 0) { SiteStep(Link); ScriptStep(detail, write); }
+                else Order(FileStep, () => ScriptStep(note, check));
+                break;
+            case 6:
+                PrepareScript();
+                plan.Stage(s.Second);
+                Order(() => ScriptStep(detail, write), () => SiteStep(Link));
+                Order(FileStep, () => ScriptStep(note, check));
+                break;
+            case 7:
+                if (material == 2) { SiteStep(Link); ScriptStep(detail, write); }
+                else Order(() => ScriptStep(detail, write), FileStep);
+                plan.Stage(material == 2 ? "Таблица и уточнение" : s.Second);
+                if (material == 2) FileStep();
+                else SiteStep(Link);
+                ScriptStep(note, check);
+                break;
+            case 8:
+                if (material == 2) { SiteStep(Bookmark); ScriptStep(detail, write); }
+                else Order(FileStep, () => ScriptStep(detail, write));
+                plan.Stage(material == 2 ? "Макет и срок" : s.Second);
+                if (material == 2) { FileStep(); ScriptStep(note, check); }
+                else Order(() => SiteStep(Bookmark), () => ScriptStep(note, check));
+                break;
+            case 9:
+                if (material == 0) PrepareScript();
+                else Order(() => SiteStep(Link), FileStep);
+                plan.Stage(material == 0 ? "Ссылка и приложения" : s.Second);
+                if (material == 0) { SiteStep(Link); FileStep(); }
+                else PrepareScript();
+                Order(() => ScriptStep(detail, write), () => ScriptStep(note, check));
+                break;
         }
-        plan.Step(Send, mail, $"Вернитесь в «{s.Home}» и отправьте собранный пакет.", "Отправка", "Доставлено");
+        plan.Stage("Письмо к отправке");
+        plan.Step(Send, mail, $"Вернитесь в «{s.Home}», проверьте строки и вложения письма и отправьте комплект.", "Отправка", "Доставлено");
         return plan;
     }
 }

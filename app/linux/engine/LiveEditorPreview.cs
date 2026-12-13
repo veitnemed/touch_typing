@@ -11,27 +11,19 @@ internal sealed partial class SelectionTraining
         while (!Finished && PreviewIndex < progress)
         {
             int before = PreviewIndex;
-            if (Project.Complete) demo.Tap("Enter");
-            else ShowPart(demo);
+            ShowPart(demo);
             if (PreviewIndex == before) return;
         }
         if (Finished) return;
-        if (Project.Complete)
-        {
-            demo.Start(Project.Title, "Проект готов. Результат останется в отчёте.");
-            demo.Tap("Enter", "Перейдите к следующему проекту.");
-            demo.Frame("", Project.Task);
-            return;
-        }
         string focus = Project switch
         {
             SelectionEditor when Project.Active == 1 => "Пропуск заполнен. Следующий фрагмент ждёт в source.py.",
             SelectionEditor => "В source.py отмечен нужный фрагмент. В main.py его ждёт пустое место.",
             CellProject => "Файлы .ipynb — это блокноты. Считайте вкладки вверху слева направо.",
-            DefinitionProject when Project.Active == 1 => "Значение после return откроет часть маршрута. Вернитесь к месту вызова.",
-            DefinitionProject => "Перейдите от вызова к функции с подсказкой о маршруте.",
-            CommentProject => "Знак # в начале строки отключает её. Верните в эфир вырезанную реплику.",
-            DiagnosticProject => "Редактор отмечает пропуск между названием и числом. Верните запятую.",
+            DefinitionProject when Project.Active == 1 => "Здесь функция формирует результат. Вернитесь к месту вызова.",
+            DefinitionProject => "Найдите в исходном модуле значение, которое получает этот вызов.",
+            CommentProject => "Знак # в начале строки отключает её, сохраняя текст в файле.",
+            DiagnosticProject => "Редактор отмечает место, где между соседними значениями не хватает запятой.",
             FileSearchProject search => $"Посмотрите на имя нужного файла — {search.Target}.",
             _ => Project.Task
         };
@@ -63,7 +55,7 @@ internal sealed partial class SelectionTraining
                 if (start)
                 {
                     if (!first) demo.Tap("Down", "Поставьте курсор на имя следующей функции.");
-                    demo.Tap("F12", "Откройте определение функции. Её результат записан после return.");
+                    demo.Tap("F12", "Откройте определение функции. Строка return задаёт результат вызова.");
                 }
                 else demo.Tap(definition.Windows ? "Alt+Left" : "Ctrl+Alt+-", "Вернитесь в card.py к месту вызова.");
                 break;
@@ -74,8 +66,8 @@ internal sealed partial class SelectionTraining
                     int count = file.Text.AsSpan(file.FocusStart, file.FocusEnd - file.FocusStart).Count('\n') + 1;
                     demo.Tap("Ctrl+L", "Выделите отмеченный блок. Каждое нажатие добавляет строку.", count);
                 }
-                else demo.Tap("Ctrl+/", first ? "В начале каждой строки появится #. Черновик выключен."
-                    : "Уберите знак # с новых строк, чтобы сменить объявление.");
+                else demo.Tap("Ctrl+/", first ? "В начале каждой строки появится #. Временный блок выключен."
+                    : "Уберите знак # с рабочих строк, чтобы они снова выполнялись.");
                 break;
             case DiagnosticProject:
                 if (start) demo.Tap("F8", "Перейдите к пропущенному знаку в подсвеченной строке.");
@@ -124,23 +116,19 @@ internal sealed partial class NightExpressSession
     internal override void Demonstrate(LivePreview demo, int progress)
     {
         if (progress == 0)
-            demo.Start(Mission.Description, "Отправьте запрещённый альбом Ники. Начните в dispatch.ipynb.");
+            demo.Start(Mission.Description, "Начните в dispatch.ipynb. Блокнот покажет заказ для первой партии.");
         demo.Tap("Ctrl+Enter", "Запустите ячейку. Номер нужного заказа появится прямо под ней.");
         while (Solved > 0 && Solved <= Math.Max(1, progress))
         {
-            int before = Solved;
+            int before = Solved, tab = book.Source;
             if (progress == before)
                 demo.Start(Mission.Description, $"Под ячейкой указан ориентир — {book.Target}. Перейдите к файлу с таблицей.");
-            demo.Tap("Alt+" + (before + 1), $"Откройте вкладку {files[before].Name}. Считайте вкладки слева.");
+            demo.Tap("Alt+" + (tab + 1), $"Откройте вкладку {files[tab].Name}. Считайте вкладки слева.");
             demo.Tap("Ctrl+F", "Откройте поиск по текущей таблице.");
             demo.Text(book.Target, "Введите значение из блокнота. Подсветка укажет на совпадение.");
-            if (before == 3 && Document.Selected.Length > 0)
-            {
-                string first = Document.Text.Split('\n')[Document.Text.AsSpan(0, Document.Caret).Count('\n')];
-                if (first.Split(',') is [_, _, _, var seats] && int.TryParse(seats, out int capacity) && capacity < freight.Quantity)
-                    demo.Tap("F3", "Мест мало. Перейдите к другому рейсу в этот город.");
-            }
-            demo.Tap("Ctrl+L", before == 2 ? "Для этого склада нужны три соседние строки." : "Выделите всю найденную строку.", before == 2 ? 3 : 1);
+            if (tab == 3 && book.LacksRoom(CurrentRow()))
+                demo.Tap("F3", "Мест мало. Сравните с другим поездом в этот город.");
+            demo.Tap("Ctrl+L", tab == 2 ? $"Выделите подряд все строки склада. Их здесь {book.CargoLines}." : "Выделите всю найденную строку.", tab == 2 ? book.CargoLines : 1);
             demo.Tap("Ctrl+C", "Скопируйте выделение из таблицы.");
             demo.Tap("Alt+1", "Вернитесь на первую вкладку к блокноту.");
             demo.Tap("Ctrl+V", "Вставьте данные в ячейку. Чтобы проверить их, нажмите Ctrl + Enter.");

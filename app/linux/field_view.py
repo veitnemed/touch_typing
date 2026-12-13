@@ -3,6 +3,7 @@
 from gi.repository import Gtk, Pango
 
 from lab_view import DesktopView
+from selection_live import LiveCue, practice_label, instruction_with_focus
 from studio_widgets import add, box, button, clear, expand, row, text
 
 
@@ -52,16 +53,19 @@ class FieldCanvas(Gtk.Box):
         self.progress.add_css_class("field-live-progress")
         self.progress.set_size_request(96, -1)
         self.controls = text("", "field-live-controls")
+        self.cue = LiveCue()
         detail = add(box(Gtk.Orientation.VERTICAL, 3), self.task, self.feedback, self.hint)
         detail.set_hexpand(True)
-        sidebar = add(box(Gtk.Orientation.VERTICAL, 6), self.status, self.progress, self.controls)
+        self.pause_button = button("Пауза  ·  Esc", self.owner.pause, "live-minimal-pause")
+        sidebar = add(box(Gtk.Orientation.VERTICAL, 5), self.status, self.progress, self.pause_button)
         self.demo_button = button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
-        sidebar.append(self.demo_button)
+        self.demo_button.set_visible(False)
         sidebar.set_size_request(145, -1)
         self.hud = add(row(16, "field-live-hud"), detail, sidebar)
         self.coach_task = text("", "field-coach-task", wrap=True)
         self.coach_task.set_hexpand(True)
         self.coach_shell = text("", "field-coach-shell")
+        self.coach_cue = LiveCue()
         self.coach_demo_button = button("Показать · F7", lambda: self.owner.demo.toggle(), "live-demo-trigger")
         self.coach_explanation = text("", "field-coach-explanation", wrap=True)
         self.coach_example_label = text("Пример", "field-coach-example-label")
@@ -78,13 +82,13 @@ class FieldCanvas(Gtk.Box):
         self.coach_catalog = button("К урокам", owner.go_catalog, "field-coach-secondary")
         add(self.coach_actions, self.coach_next, self.coach_repeat, self.coach_catalog)
         self.coach_hud = add(box(Gtk.Orientation.VERTICAL, 4, "field-coach-hud"),
-                             add(row(12), self.coach_task, self.coach_shell, self.coach_demo_button),
+                             add(row(12), self.coach_task, self.coach_cue, self.coach_shell, self.coach_demo_button),
                              self.coach_explanation, self.coach_example,
                              self.coach_feedback, self.coach_help, self.coach_actions)
         self.coach_hud.set_visible(False)
         self.hud_content = add(box(Gtk.Orientation.VERTICAL, 0), self.hud, self.coach_hud)
         self.hud_overlay = Gtk.Overlay(child=self.hud_content)
-        self.hud_overlay.set_size_request(-1, 120)
+        self.hud_overlay.set_size_request(-1, 88)
         self.hud_overlay.set_hexpand(True)
         self.append(self.hud_overlay)
         self.set_focusable(True)
@@ -94,6 +98,7 @@ class FieldCanvas(Gtk.Box):
         # element with the demonstration; no stale controls shine through.
         self.hud_content.set_opacity(0.0 if visible else 1.0)
         self.hud_content.set_can_target(not visible)
+        self.hud_overlay.set_size_request(-1, 88)
 
     def grab_focus(self):
         return self.desktop.grab_focus()
@@ -151,7 +156,7 @@ class FieldCanvas(Gtk.Box):
             return
         # Reserve enough room for every demo frame during an active lesson;
         # a finished result needs only its own natural height.
-        self.hud_overlay.set_size_request(-1, -1 if finished else 120)
+        self.hud_overlay.set_size_request(-1, -1 if finished else 88)
         task = state.get("task") or ""
         if isinstance(task, dict):
             task = task.get("title") or task.get("text") or ""
@@ -160,16 +165,17 @@ class FieldCanvas(Gtk.Box):
         if getattr(self.owner, "shortcut_access", "inactive") == "fallback" and state.get("windowFallback"):
             hint = state["windowFallback"]
         coach = state.get("coach")
-        self.hud.set_visible(not bool(coach))
-        self.coach_hud.set_visible(bool(coach))
-        self.demo_button.set_visible(not finished)
-        self.coach_demo_button.set_visible(not finished)
+        self.hud.set_visible(not (coach and finished))
+        self.coach_hud.set_visible(bool(coach and finished))
+        self.demo_button.set_visible(False)
+        self.coach_demo_button.set_visible(False)
+        self.pause_button.set_visible(not finished)
         for panel in (self.hud, self.coach_hud):
             if finished:
                 panel.add_css_class("field-live-finished")
             else:
                 panel.remove_css_class("field-live-finished")
-        if coach:
+        if coach and finished:
             self.redraw_coach(state, coach, task, feedback, hint, finished)
         if finished:
             self.task.set_label(feedback or task or "Задание выполнено")
@@ -178,8 +184,13 @@ class FieldCanvas(Gtk.Box):
             self.hint.set_label("Enter / Ctrl+S — сохранить  ·  Esc — в каталог" if state.get("saveError") else
                                 "Enter — ещё раз  ·  Esc — в каталог")
         else:
+            focus = str((state.get("cue") or {}).get("focus") or "")
+            task = str(task or (state.get("cue") or {}).get("label") or "")
+            task = instruction_with_focus(task, focus)
             self.task.set_label(task)
-            messages = [part for part in (feedback, hint) if part]
+            show_hint = bool(getattr(self.owner, "hint_requested", False) or state.get("failed") or state.get("taskErrors", 0) >= 2)
+            permission = "Разрешите системные клавиши" if getattr(self.owner, "shortcut_access", "inactive") == "pending" else ""
+            messages = [part for part in (feedback if state.get("failed") or state.get("taskErrors", 0) else "", hint if show_hint else "", permission) if part]
             if len(messages) == 2 and messages[0].split() == messages[1].split():
                 messages.pop()
             # Keep guidance and feedback on the same flowing line, so a new
@@ -196,21 +207,42 @@ class FieldCanvas(Gtk.Box):
         solved = solved if isinstance(solved, int) else 0
         total = total if isinstance(total, int) else 0
         step = min(total, solved + 1) if total else solved
-        self.status.set_label(f"{'ГОТОВО' if finished else 'ШАГ'}  {step} / {total}")
-        self.progress.set_fraction(max(0, min(1, solved / total)) if total else 0)
+        self.update_practice_status(state)
+        practice = state.get("practice") or {}
+        fraction = (practice.get("remaining", 0) / practice["duration"] if practice.get("duration") else solved / total if total else 0)
+        self.progress.set_fraction(max(0, min(1, fraction)))
         modal = bool(state.get("consumesEscape")) or bool(state.get("switcher")) or any(
             scene.get(name) for name in ("overview", "desktopOverlay", "switcher")) or state.get("field") not in (None, "", "terminal")
         controls = "Esc · отмена   ·   F1" if modal else "Esc · пауза   ·   F1"
         if getattr(self.owner, "shortcut_access", "inactive") == "pending":
             controls = "Разрешите системные клавиши"
         self.controls.set_label("" if finished else controls)
-        self.controls.set_visible(not finished)
+        self.controls.set_visible(False)
         self.show_overlay(state, scene, paused, finished)
+
+    def update_practice_status(self, state):
+        solved, total = state.get("solved", 0), state.get("total", 0)
+        solved = solved if isinstance(solved, int) else 0
+        total = total if isinstance(total, int) else 0
+        step = min(total, solved + 1) if total else solved
+        practice = state.get("practice") or {}
+        self.status.set_label(practice_label(practice) if practice and not state.get("finished") else "")
+        self.status.set_visible(bool(practice) and not state.get("finished"))
+        if practice.get("duration"):
+            self.progress.set_fraction(max(0, min(1, practice.get("remaining", 0) / practice["duration"])))
+        coach = state.get("coach") or {}
+        if coach:
+            shell = coach.get("shell") or ("PowerShell" if state.get("windows") else "Bash")
+            number = coach.get("number")
+            caption = f"{shell}  ·  Урок {number}" if number else shell
+            if state.get("practice") and not state.get("finished"):
+                caption += "  ·  " + practice_label(state["practice"])
+            self.coach_shell.set_label(caption)
 
     def redraw_coach(self, state, coach, task, feedback, hint, finished):
         number = coach.get("number")
         shell = coach.get("shell") or ("PowerShell" if state.get("windows") else "Bash")
-        self.coach_shell.set_label(f"{shell}  ·  Урок {number}" if number else shell)
+        self.update_practice_status(state)
         self.coach_task.set_label(task or ("Урок завершён" if finished else "Задание"))
         self.coach_actions.set_visible(finished)
         self.coach_example.set_visible(True)
@@ -253,10 +285,10 @@ class FieldCanvas(Gtk.Box):
         clear(self.layer)
         self.layer.set_visible(False)
         if paused:
-            card = add(box(Gtk.Orientation.VERTICAL, 14, "field-live-modal"), text("Пауза", "field-live-modal-title"))
+            card = add(box(Gtk.Orientation.VERTICAL, 14, "field-live-modal"), text("Пауза", "field-live-modal-title"),
+                       text("F1 — подсказка  ·  F7 — показать приём после продолжения", "field-live-modal-text", wrap=True))
             actions = row(8)
-            for i, (name, action) in enumerate((("Продолжить", self.owner.resume), ("Заново", self.owner.restart),
-                                                 ("В каталог", self.owner.go_catalog))):
+            for i, (name, action) in enumerate(self.owner.pause_actions()):
                 control = button(name, action, "field-live-modal-button")
                 if i == self.owner.pause_selection:
                     control.add_css_class("selected")

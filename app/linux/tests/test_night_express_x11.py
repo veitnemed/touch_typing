@@ -1,4 +1,4 @@
-"""Complete the four-cell dispatch with XTest and the real desktop engine."""
+"""Complete both shipments in the seven-cell dispatch with XTest and the real desktop engine."""
 import os
 import re
 import subprocess
@@ -13,6 +13,7 @@ class DispatchWindow(EditorWindow):
 
     def __init__(self):
         super().__init__()
+        self.demonstration_requests = 0
         self.window_size = (960, 600) if os.getenv("EXPRESS_SMALL") else (1672, 941)
 
     def do_activate(self):
@@ -26,6 +27,8 @@ class DispatchWindow(EditorWindow):
     def call(self, operation, **payload):
         if self.reference and operation == "selection-start":
             payload["seed"] = 417
+        if operation == "selection-demo":
+            self.demonstration_requests += 1
         return super().call(operation, **payload)
 
     def keys(self, *labels):
@@ -49,6 +52,52 @@ class DispatchWindow(EditorWindow):
         assert state["notebook"]["cells"][step]["pasted"]
         yield from self.chord("RCtrl+Enter")
 
+    def second_shipment(self, view, scale):
+        assert view.state["solved"] == 4 and not view.state["finished"]
+        notebook = view.state["notebook"]
+        assert notebook["invoice"] is None
+        first = notebook["cells"][:4]
+        order = re.search(r"заказ №(\d+)", first[3]["output"])[1]
+        yield from self.proof("07b-second-order", scale)
+        yield from self.search(1, order, 1)
+        yield from self.chord("LCtrl+L")
+        yield from self.deliver(4)
+        _, city, qty, shelf = view.state["clipboard"].strip().split(",")
+        rows = view.state["files"][2]["text"].splitlines()
+        count = sum(row.startswith(shelf + ",") for row in rows)
+        assert count in (2, 4)
+        yield from self.search(2, shelf, count)
+        yield from self.keys(*(["LCtrl+L"] * count))
+        yield from self.deliver(5)
+        yield from self.search(3, city, 2)
+        services = [line for line in view.state["files"][3]["text"].splitlines() if "," + city + "," in line]
+        if int(services[view.state["find"]["index"] - 1].split(",")[-1]) < int(qty):
+            yield from self.chord("F3")
+        yield from self.chord("LCtrl+L")
+        yield from self.deliver(6)
+        assert view.state["notebook"]["cells"][:4] == first
+        assert view.state["notebook"]["invoice"]["order"] == int(order)
+        assert view.state["notebook"]["firstQuantityLabel"] in {"посылка", "посылки", "посылок"}
+        assert view.state["notebook"]["quantityLabel"] in {"посылка", "посылки", "посылок"}
+
+    def check_optional_help(self, view):
+        start = view.state
+        requests = self.demonstration_requests
+        assert not start["hint"] and not view.demo_active
+        yield from self.chord("F1")
+        assert "Ctrl+Enter" in view.state["hint"] and not view.demo_active
+        assert self.demonstration_requests == requests
+        yield from self.chord("F1")
+        assert not view.state["hint"]
+
+        yield from self.chord("F7")
+        assert self.demonstration_requests == requests + 1 and view.demo_active
+        assert view.demo.steps[0]["state"]["session"] != start["session"]
+        yield from self.chord("F7")
+        assert not view.demo_active and self.demonstration_requests == requests + 1
+        for field in ("active", "solved", "task", "files", "hint", "seconds", "notebook", "errors"):
+            assert view.state[field] == start[field], field
+
     def walkthrough(self, view, scale):
         yield from self.chord("LCtrl+Enter")
         assert view.state["solved"] == 1
@@ -65,7 +114,7 @@ class DispatchWindow(EditorWindow):
         yield from self.deliver(2)
         assert view.state["solved"] == 3
         yield from self.proof("04-cargo", scale)
-        yield from self.search(3, "Казань", 2)
+        yield from self.search(3, "Чикаго", 2)
         yield from self.chord("LCtrl+L")
         yield from self.proof("05-train-56", scale)
         yield from self.deliver(3)
@@ -76,8 +125,10 @@ class DispatchWindow(EditorWindow):
         assert view.state["find"]["index"] == 2
         yield from self.proof("07-train-82", scale)
         yield from self.deliver(3)
+        yield from self.second_shipment(view, scale)
         assert view.state["finished"] and view.state["report"]["saved"]
-        assert view.state["notebook"]["invoice"]["train"] == 82
+        assert view.state["notebook"]["invoice"]["firstTrain"] == 82
+        assert view.state["notebook"]["invoice"]["train"] == 92
         yield from self.proof("08-waybill", scale)
         yield from self.check_completed_walkthrough(view, view.demo_button)
         self.reference = False
@@ -96,11 +147,17 @@ class DispatchWindow(EditorWindow):
             yield from self.tab_to_card(self.home_cards["code"])
             yield from self.until(lambda: self.mode == "selection-catalog")
             yield from self.proof("00-catalog", scale)
+            if self.live_practice_seconds:
+                yield from self.tab_to_card(self.live_duration_controls["one"])
+                yield from self.until(lambda: self.live_practice_seconds == 0)
+            requests = self.demonstration_requests
             yield from self.tab_to_card(self.express_card)
             yield from self.until(lambda: self.mode == "selection-live")
             view = self.selection
             assert view.state["waitingForInput"] and not self.reference_title_handle.get_visible()
             yield from self.proof("00-start", scale)
+            assert self.demonstration_requests == requests and not view.demo_active
+            yield from self.check_optional_help(view)
             # UiScale rounds the inner allocation up to the nearest logical
             # pixel. Allow that rounding, but never a clipped status bar.
             ok, bounds = view.canvas.compute_bounds(self.window)
@@ -133,8 +190,9 @@ class DispatchWindow(EditorWindow):
                 yield from self.chord("Enter")
             yield from self.chord("LCtrl+L")
             yield from self.deliver(3)
+            yield from self.second_shipment(view, scale)
             assert view.state["finished"] and view.state["errors"] == 0
-            assert view.state["notebook"]["invoice"]["order"] == int(order)
+            assert view.state["notebook"]["invoice"]["firstOrder"] == int(order)
             yield from self.proof("09-random", scale)
             yield from self.chord("Esc")
             assert self.mode == "selection-catalog" and self.reference_title_handle.get_visible()

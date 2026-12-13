@@ -2,7 +2,7 @@
 import subprocess
 from unittest.mock import patch
 
-from test_desktop_289_x11 import DesktopWindow
+from test_selection_live_x11 import EditorWindow
 from test_editor_workshop import LESSONS, gestures
 from selection_live import ArtifactArt, WorkshopChart
 from test_preview2_native import QA
@@ -21,7 +21,7 @@ def action(panel, label):
                 if isinstance(button, Gtk.Button) and (button.get_label() or "").startswith(label))
 
 
-class Workshop(DesktopWindow):
+class Workshop(EditorWindow):
     def proof(self, name):
         for _ in range(5):
             yield
@@ -72,13 +72,8 @@ class Workshop(DesktopWindow):
             yield from self.chord("F1")
             assert not view.state["hint"]
         for step in range(view.state["solved"], 20):
-            if view.state["stageComplete"]:
-                assert view.terminal.get_visible()
-                assert view.terminal_output.get_label() == view.state["output"]
-                if step == 4:
-                    yield from self.proof(lesson + "-completed-project")
-                yield from self.chord("Enter")
             assert not view.state["hint"] and view.state["solved"] == step
+            project = view.state["scriptTitle"]
             for key in gestures(view.state, desktop):
                 if key == "," and desktop == "windows":
                     key = "LShift+/"  # the 125% walkthrough uses the real Russian XKB layout
@@ -88,6 +83,13 @@ class Workshop(DesktopWindow):
                 yield from self.chord(key)
             assert view.state["solved"] == step + 1, (lesson, step, view.state["task"], view.state["feedback"])
             assert sum(s.has_css_class("done") for s in view.segments) == step + 1
+            if (step + 1) % 4 == 0 and step < 19:
+                receipt = view.state["completedProject"]
+                assert receipt["title"] == project and receipt["output"] and receipt["code"]
+                assert view.state["waitingForInput"] and not view.state["stageComplete"]
+                assert view.state["scriptNumber"] == (step + 1) // 4 + 1
+                if step == 3:
+                    yield from self.proof(lesson + "-completed-project")
             if lesson != "run-cells" and not view.state["finished"]:
                 card = view.state["artifact"]
                 if view.terminal.get_visible():
@@ -181,8 +183,9 @@ class Workshop(DesktopWindow):
             yield from self.until(lambda: self.lab_desktop_profile() == desktop)
             yield from self.activate(self.home_cards["code"])
             assert self.mode == "selection-catalog"
+            yield from self.choose_one_assignment()
             assert [k for k, card in self.selection_training_cards.items() if card.is_sensitive()] == (
-                [f"field-code-{i:02}" for i in range(2, 11)] + ["night-express"] + list(LESSONS))
+                ["night-express"] + [f"field-code-{i:02}" for i in range(2, 11)] + list(LESSONS))
             yield from self.proof("catalog")
             yield from self.activate(self.selection_training_cards["run-cells"])
             for lesson in LESSONS[1:]:

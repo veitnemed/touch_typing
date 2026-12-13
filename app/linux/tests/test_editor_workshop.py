@@ -1,10 +1,13 @@
 """Black-box checks shared with the native keyboard walkthrough."""
 import ast
 import re
+import sys
+from types import ModuleType
+from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 
 from platform_linux import EngineError
-from test_selection_live import EditorCase
+from test_selection_live import EditorCase, script_output
 
 
 LESSONS = ("selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open")
@@ -55,10 +58,10 @@ class WorkshopTests(EditorCase):
     def complete_lesson(self, lesson, desktop="ubuntu", state=None):
         state = state or self.begin(lesson, desktop)
         for step in range(20):
-            if state["stageComplete"]:
+            if step and step % 4 == 0:
                 self.assertEqual(step // 4, state["completedProjects"])
                 self.assertEqual(state, self.advance(30000))
-                state = self.tap("NumEnter")
+                self.assertTrue(state["waitingForInput"] and state["completedProject"])
             self.assertEqual((step, step // 4 + 1, step % 4 + 1),
                              (state["solved"], state["scriptNumber"], state["part"]))
             self.assertTrue(state["objective"])
@@ -75,55 +78,73 @@ class WorkshopTests(EditorCase):
                 self.advance(100)
                 state = self.tap(*chord.split("+"))
             self.assertEqual(step + 1, state["solved"], (lesson, state["task"], state["feedback"]))
-            self.assertTrue(state["milestone"])
+            final = state["completedProject"] or state
+            self.assertTrue(state["completedProject"] or state["milestone"])
             if lesson != "run-cells":
-                self.assertEqual(step % 4 + 1, state["artifact"]["step"])
-                self.assertNotEqual(preview["detail"], state["artifact"]["detail"])
-            self.assertEqual((step + 1) % 4 == 0, state["stageComplete"])
-            if state["stageComplete"]:
+                self.assertEqual(step % 4 + 1, final["artifact"]["step"])
+                self.assertNotEqual(preview["detail"], final["artifact"]["detail"])
+            self.assertEqual(step == 19, state["stageComplete"])
+            if (step + 1) % 4 == 0:
                 project = state["report"]["projects"][-1] if state["finished"] else state["completedProject"]
-                self.assertEqual(state["output"], project["output"])
-                self.assertEqual(state["artifact"], project["artifact"])
+                self.assertEqual(final["output"], project["output"])
+                self.assertEqual(final["artifact"], project["artifact"])
                 if lesson != "run-cells":
                     self.assertEqual(project["output"], project["artifact"]["detail"])
-                self.assertEqual(state["scriptTitle"], project["title"])
+                    self.assertEqual(preview["title"], project["title"])
                 self.assertTrue(project["fileName"] and project["code"] and project["output"])
-                self.assertFalse(any(f["focusStart"] >= 0 for f in state["files"]))
-                module = ast.parse(project["code"])
-                if lesson == "run-cells":
-                    values = [n for node in module.body if isinstance(node, ast.Assign)
-                              for n in ast.literal_eval(node.value)]
-                    self.assertEqual((10, values), (len(project["chart"]), project["chart"]))
-                    self.assertIn(str(max(values)), project["output"])
-                    self.assertIn(str(min(values)), project["output"])
-                    self.assertIn("plt.plot(values", project["code"])
-                    self.assertIn("plt.show()", project["code"])
-                elif lesson == "definitions":
-                    self.assertEqual(" + ".join(f["name"] for f in reversed(state["files"])), project["fileName"])
-                    self.assertEqual([ast.literal_eval(node.value) for node in ast.walk(module)
-                                      if isinstance(node, ast.Return)], project["output"].split(" · "))
-                elif lesson == "quick-open":
-                    self.assertEqual([ast.literal_eval(node.value) for node in module.body
-                                      if isinstance(node, ast.Assign)], project["output"].split(" · "))
-                elif lesson == "diagnostics":
-                    calls = [node.value for node in module.body if isinstance(node, ast.Assign)]
-                    expected = " · ".join(" × ".join(str(ast.literal_eval(a)) for a in c.args) for c in calls)
-                    self.assertEqual(expected, project["output"])
-                else:
-                    draft, final = project["code"].split("# Для публикации\n")
-                    self.assertFalse(ast.parse(draft).body)
-                    self.assertFalse("#" in final)
-                    self.assertIn(project["output"].split(": ", 1)[1], final)
+                self.assertFalse(any(f["focusStart"] >= 0 for f in final["files"]))
+                self.check_deliverable(lesson, final, project)
         self.assertTrue(state["finished"])
         self.assertEqual(state["report"], self.engine.call("selection-result")["report"])
         self.assertEqual(state, self.tap("Enter"))
         return state["report"]
 
+    def check_deliverable(self, lesson, state, project):
+        code, output, files = project["code"], project["output"], state["files"]
+        if lesson == "run-cells":
+            matplotlib = ModuleType("matplotlib")
+            matplotlib.pyplot = Mock()
+            with patch.dict(sys.modules, matplotlib=matplotlib):
+                self.assertEqual(output, script_output(code))
+            values = project["chart"]
+            self.assertEqual(10, len(values))
+            matplotlib.pyplot.plot.assert_called_once_with(values, marker="o")
+            matplotlib.pyplot.axvline.assert_called_once_with(4.5, linestyle="--")
+            ranges, labels = matplotlib.pyplot.xticks.call_args.args
+            self.assertEqual([2, 7], ranges)
+            self.assertEqual(2, len(set(labels)))
+            for label in labels:
+                self.assertTrue(any(label in file["text"] for file in files))
+            matplotlib.pyplot.show.assert_called_once()
+        elif lesson == "definitions":
+            card, source = files
+            self.assertEqual(f'{source["name"]} + {card["name"]}', project["fileName"])
+            module = ModuleType(source["name"].removesuffix(".py"))
+            exec(source["text"], module.__dict__)
+            with patch.dict(sys.modules, {module.__name__: module}):
+                self.assertEqual(output, script_output(card["text"]))
+        elif lesson == "quick-open":
+            manifest, *sources = files
+            self.assertEqual([f["name"] for f in sources], re.findall(r"^\d+\. (.+)$", manifest["text"], re.M))
+            values = [ast.literal_eval(node.value) for node in ast.parse(code).body]
+            self.assertEqual(output, " · ".join(values))
+        elif lesson == "diagnostics":
+            self.assertEqual(output, script_output(code))
+        else:
+            temporary, work = code.split("# Рабочий блок\n")
+            self.assertFalse(ast.parse(temporary).body)
+            self.assertTrue(ast.parse(work).body)
+            self.assertEqual(output, script_output(code))
+
     def test_entire_workshop_uses_separate_records_and_ten_examples_per_skill(self):
+        titles = ["Перенос фрагментов", "Запуск ячеек", "Переход к определению",
+                  "Комментарии в коде", "Переход к ошибке", "Поиск файла по имени"]
         for desktop in ("ubuntu", "windows"):
             catalog = self.engine.call("lab-catalog", desktopProfile=desktop)["selection"]["lessons"]
             self.assertEqual(list(LESSONS), [item["id"] for item in catalog if item["available"]])
+            self.assertEqual(titles, [item["title"] for item in catalog])
             self.assertTrue(all(item["total"] == 20 for item in catalog))
+            self.assertEqual(6, len({item["skill"] for item in catalog}))
             self.assertIn("Alt+←" if desktop == "windows" else "Ctrl+Alt+−", catalog[2]["shortcuts"])
         endings, scripts = set(), set()
         for index, lesson in enumerate(LESSONS[1:], 1):
@@ -138,8 +159,6 @@ class WorkshopTests(EditorCase):
                     self.assertTrue(0 < len(report["outcome"]) <= 130)
                     self.assertNotEqual(start["lessonTitle"], report["headline"])
                     endings.add(report["headline"])
-                    if lesson == "definitions":
-                        self.assertIn(report["projects"][-1]["output"], report["outcome"])
                     self.assertNotIn("{0}", report["outcome"])
                     scripts.update(project["title"] for project in report["projects"])
                     self.assertEqual((100, 0, 20, 5), (report["accuracy"], report["errors"],
@@ -197,7 +216,7 @@ class WorkshopTests(EditorCase):
                     self.engine.call("selection-state")
         self.assertFalse(self.path.exists())
 
-    def test_only_the_full_draft_or_publication_block_counts_as_selected(self):
+    def test_only_a_complete_temporary_or_work_block_counts_as_selected(self):
         for direction in ("forward", "backward"):
             with self.subTest(direction=direction):
                 state = self.begin("comments")
@@ -224,9 +243,8 @@ class WorkshopTests(EditorCase):
                         state = self.tap(*chord.split("+"))
                     for key in ("CapsLock", "ScrollLock"):
                         self.assertEqual(state, self.tap(key))
-                self.assertTrue(state["stageComplete"])
-                self.key("Down")
-                fresh = self.tap("Enter")
+                self.assertTrue(state["completedProject"])
+                fresh = state
                 self.assertTrue(fresh["waitingForInput"])
                 self.assertEqual(fresh, self.key("Down", repeat=True))
                 self.assertEqual(fresh, self.key("Down", False))
@@ -240,8 +258,7 @@ class WorkshopTests(EditorCase):
         self.tap("LShift", "Up")
         self.tap("LCtrl", "/")
         self.tap("LCtrl", "L")
-        self.assertTrue(self.tap("LCtrl", "/")["stageComplete"])
-        self.tap("Enter")
+        self.assertTrue(self.tap("LCtrl", "/")["completedProject"])
         self.tap("LCtrl", "L")
         self.tap("LCtrl", "/")
         self.tap("LCtrl", "End")
@@ -249,7 +266,7 @@ class WorkshopTests(EditorCase):
             self.tap("LShift", "Up")
         self.assertIn("Shift + ↓", self.tap("F1")["hint"])
         self.assertEqual(7, self.tap("LShift", "Down")["solved"])
-        self.assertTrue(self.tap("LCtrl", "/")["stageComplete"])
+        self.assertTrue(self.tap("LCtrl", "/")["completedProject"])
 
     def test_comments_correct_selection_after_overshoot_does_not_count_twice(self):
         self.begin("comments")
@@ -263,7 +280,7 @@ class WorkshopTests(EditorCase):
         self.assertEqual(2, self.tap("RCtrl", "NumDivide")["solved"])
         self.tap("LCtrl", "L")
         state = self.tap("LCtrl", "/")
-        self.assertTrue(state["stageComplete"] and state["output"])
+        self.assertTrue(state["completedProject"]["output"])
         self.assertEqual(1, state["completedProject"]["errors"])
 
     def test_definition_history_depends_on_desktop_not_host_os(self):
@@ -304,8 +321,8 @@ class WorkshopTests(EditorCase):
                 location = self.tap("Right")["files"][0]["caret"]
                 self.assertEqual(3, self.tap("F12")["solved"])
                 complete = self.tap(*back)
-                self.assertTrue(complete["stageComplete"])
-                self.assertEqual(location, complete["files"][0]["caret"])
+                self.assertTrue(complete["completedProject"])
+                self.assertEqual(location, complete["completedProject"]["files"][0]["caret"])
                 self.assertEqual(2, complete["completedProject"]["errors"])
 
     def test_cell_focus_and_plot_are_stable_across_misses(self):
@@ -319,7 +336,7 @@ class WorkshopTests(EditorCase):
         self.assertEqual(5, len(state["chart"]))
         self.assertEqual(state["chart"], self.tap("RCtrl", "Enter")["chart"])
         self.tap(*next(gestures(state, "ubuntu")).split("+"))
-        self.assertEqual(10, len(self.tap("LCtrl", "Enter")["chart"]))
+        self.assertEqual(10, len(self.tap("LCtrl", "Enter")["completedProject"]["chart"]))
 
     def test_wrong_notebook_switch_is_visible_but_cannot_run_in_place_of_the_target(self):
         for second in (False, True):
@@ -347,17 +364,15 @@ class WorkshopTests(EditorCase):
                 self.assertEqual(target, back["active"])
                 self.assertIn("Выполните", back["task"])
                 finished = self.tap("LCtrl", "Enter")
-                self.assertEqual(10 if second else 5, len(finished["chart"]))
+                self.assertEqual(10 if second else 5, len((finished["completedProject"] or finished)["chart"]))
                 self.assertEqual(state["solved"] + 2, finished["solved"])
 
     def test_search_advice_counts_failures_across_files_instead_of_filename_hints(self):
         state = self.begin("quick-open")
         for index in range(10):
-            if state["stageComplete"]:
-                self.tap("Enter")
             state = self.tap("LCtrl", "P")
             if index in (1, 2, 3):
-                self.assertEqual(-1, self.tap("X")["picker"]["selected"])
+                self.assertEqual(-1, self.tap("Q")["picker"]["selected"])
                 self.assertTrue(self.tap("Enter")["wrong"])
                 self.tap("LCtrl", "Backspace")
             sequence = list(gestures(state, "ubuntu"))
@@ -378,8 +393,8 @@ class WorkshopTests(EditorCase):
         self.begin("quick-open")
         picker = self.tap("LCtrl", "P")
         target = re.search(r"(\w+)\.py", picker["task"]).group(1)
-        self.tap("X")
-        empty = self.tap("X")
+        self.tap("Q")
+        empty = self.tap("Q")
         self.assertIn("запрос", empty["task"])
         self.assertIn("Backspace", self.tap("F1")["hint"])
         self.tap("RCtrl", "Backspace")
@@ -398,8 +413,8 @@ class WorkshopTests(EditorCase):
         self.assertEqual(1, self.tap("Down")["picker"]["selected"])
         self.assertEqual(0, self.tap("Up")["picker"]["selected"])
         for _ in range(80):
-            state = self.tap("X")
-        self.assertEqual({"items": [], "selected": -1, "query": "x"*64}, state["picker"])
+            state = self.tap("Q")
+        self.assertEqual({"items": [], "selected": -1, "query": "q"*64}, state["picker"])
         self.assertEqual(state["picker"], self.tap("Up")["picker"])
         self.assertTrue(self.tap("Enter")["wrong"])
         self.assertEqual(63, len(self.key("Backspace")["picker"]["query"]))
@@ -432,7 +447,7 @@ class WorkshopTests(EditorCase):
                 self.assertTrue(state["wrong"])
             self.assertEqual(2, self.native_key("/", ",", True)["solved"])
             self.tap("F8")
-            self.assertTrue(self.native_key(",", ",")["stageComplete"])
+            self.assertTrue(self.native_key(",", ",")["completedProject"])
 
             self.begin("quick-open", desktop)
             self.key("LCtrl")
@@ -470,18 +485,21 @@ class WorkshopTests(EditorCase):
                 self.assertEqual((1, query), (state["solved"], state["picker"]["query"]))
                 self.tap("LCtrl", "Backspace")
 
-    def test_diagnostics_commas_only_repair_the_marked_arguments(self):
+    def test_diagnostics_commas_only_repair_the_marked_separators(self):
         start = self.begin("diagnostics")
         self.assertEqual(start["files"], self.tap(",")["files"])
         for index in range(2):
             new = self.tap("F8")
             doc = new["files"][0]
             text, pos = doc["text"], doc["caret"]
+            with self.assertRaises(SyntaxError):
+                ast.parse(text)
+            self.assertIn(f'Строка {text.count(chr(10), 0, pos) + 1}', new["milestone"])
             self.assertEqual(new["files"], self.tap("F8")["files"])
             self.assertTrue(self.tap("LShift", "/")["wrong"])
             fixed = self.native_key("/", ",", True) if not index else self.tap(",")
-            self.assertEqual(text[:pos] + "," + text[pos:], fixed["files"][0]["text"])
-        self.assertTrue(fixed["stageComplete"])
+            self.assertEqual(text[:pos] + "," + text[pos:], (fixed["completedProject"] or fixed)["files"][0]["text"])
+        self.assertTrue(fixed["completedProject"])
 
     def test_records_are_merged_across_processes_and_retry_is_idempotent(self):
         other = self.open()
@@ -506,8 +524,6 @@ class WorkshopTests(EditorCase):
             state = self.begin("run-cells", seed=seed)
             tabs = []
             for _ in range(10):
-                if state["stageComplete"]:
-                    state = self.tap("Enter")
                 before = state["active"]
                 state = self.tap(*next(gestures(state, "ubuntu")).split("+"))
                 self.assertNotEqual(before, state["active"])
@@ -516,7 +532,7 @@ class WorkshopTests(EditorCase):
                 values = ast.literal_eval(ast.parse(selected).body[0].value)
                 chart = state["chart"]
                 state = self.tap("LCtrl", "Enter")
-                self.assertEqual(chart + values, state["chart"])
+                self.assertEqual(chart + values, (state["completedProject"] or state)["chart"])
             self.assertTrue(all(i != j for i, j in zip(tabs, tabs[1:])))
             self.assertEqual([2, 2, 3, 3], sorted(tabs.count(i) for i in range(4)))
             sequences.add(tuple(tabs))
@@ -529,7 +545,7 @@ class WorkshopTests(EditorCase):
             state = self.tap(key)
         self.assertEqual(3, state["seconds"])
         self.assertEqual(1, state["completedProjects"])
-        self.assertTrue(self.tap("Enter")["waitingForInput"])
+        self.assertTrue(state["waitingForInput"])
         self.advance(10000)
         self.engine.call("selection-pause")
         self.engine.call("selection-resume")

@@ -57,7 +57,7 @@ internal sealed partial class FieldBoard
             if (action == "open") Operate(Press("Enter"));
             return true;
         }
-        if (type == "notebook" && app == "code" && Page == Desk)
+        if (type == "notebook" && UsesNotebook && Page == Desk)
         {
             int cell = Number("cell");
             if (cell < 0 || cell > CurrentCell || action is not ("select" or "edit" or "run")) return false;

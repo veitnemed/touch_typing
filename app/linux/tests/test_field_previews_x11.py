@@ -25,7 +25,7 @@ class PreviewWindow(FieldWindow):
         assert demo.state["lessonId"] == view.state["lessonId"]
         assert not view.state["solved"] and not view.state["errors"]
         assert not demo.state.get("failed") and not demo.state.get("finished")
-        self.inside(demo.panel)
+        assert demo.panel.get_mapped()
         self.inside(demo.action)
         self.inside(demo.skip_button)
         assert demo.action.get_label()
@@ -36,6 +36,8 @@ class PreviewWindow(FieldWindow):
     def watch(self, name, scale, watch_all):
         view = self.selection
         start = view.state.copy()
+        assert not view.demo_active
+        yield from self.chord("F7")
         yield from self.frame(view, 0)
         if name == "field-code-02":
             assert len(view.demo.steps) > 10  # Final cell must not be clipped off the demo.
@@ -47,7 +49,7 @@ class PreviewWindow(FieldWindow):
                 assert time.monotonic() < deadline, name
                 assert not view.state["solved"] and view.state["waitingForInput"]
                 yield
-            assert view.demo.title.get_label() == "ВАША ОЧЕРЕДЬ"
+            assert not view.demo.panel.get_visible()
             yield from self.proof(name+"-ready", scale)
         else:
             yield from self.chord("F7")
@@ -142,17 +144,16 @@ class PreviewWindow(FieldWindow):
                     while child is not None:
                         pending.append(child)
                         child = child.get_next_sibling()
-            # The train is a full-width feature. Unavailable legacy entries
-            # live inside a collapsed expander and do not belong to the grid.
-            if ident == "night-express" or not card.is_sensitive():
+            # Unavailable legacy entries live inside a collapsed expander.
+            if not card.is_sensitive():
                 continue
-            group = "missions" if ident.startswith("field-") else "editor"
+            group = "missions" if ident.startswith("field-") or ident == "night-express" else "editor"
             found, rect = card.compute_bounds(self.window)
             coords = rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()
             assert found and min(coords[2:]) > 0, (ident, coords)
             assert -.5 <= coords[0] and coords[0] + coords[2] <= width + .5, (ident, coords, width)
             groups.setdefault(group, []).append(coords)
-        assert len(groups["missions"]) == (9 if module == "code" else 10)
+        assert len(groups["missions"]) == 10
         if module == "code":
             assert len(groups["editor"]) == 6
         for group, cards in groups.items():
@@ -190,6 +191,7 @@ class PreviewWindow(FieldWindow):
                 ("terminal", ("field-basics-01",))):
                 yield from self.tab_to_card(self.home_cards[module])
                 yield from self.until(lambda: self.mode == "selection-catalog")
+                yield from self.choose_one_assignment()
                 yield from self.proof(module+"-cards", scale)
                 self.assert_lesson_grid(module, scale)
                 if module == desktop:

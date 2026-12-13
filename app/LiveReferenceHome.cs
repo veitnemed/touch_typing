@@ -321,6 +321,7 @@ namespace TouchTypingStudio
             addUtility("Редактор упражнений", "Свои задания", "learn", EditorPage);
             addUtility("Обновления", "Проверить версию", "refresh", UpdatesPage);
             RefreshDashboardUpdate();
+
             var scroll = new ScrollViewer { Content = pageContent, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
             ApplyLiveScrollStyle(scroll);
@@ -353,15 +354,15 @@ namespace TouchTypingStudio
             pageContent.MaxWidth = 1120;
             var profile = BuildDesktopProfileChoice(delegate { center.Content = BuildReferenceHome(); });
             pageContent.Children.Add(profile);
-            var headline = TerminalHeading(legacyLiveTraining ? "Практика без мыши" : "Взлом КОНТУРа");
+            var headline = TerminalHeading(legacyLiveTraining ? "Практика без мыши" : "Практика с клавиатурой");
             AutomationProperties.SetAutomationId(headline, "HomeTitle");
             headline.Margin = new Thickness(0, 0, 0, legacyLiveTraining ? 15 : 4);
             pageContent.Children.Add(headline);
             if (!legacyLiveTraining)
             {
-                var premise = ReferenceLabel("Перехватите эфир. Замените рекламу своей музыкой и видео.", 13, ReferenceMuted, false);
+                var premise = ReferenceLabel("Выберите среду и тренируйте привычные действия с клавиатуры.", 13, ReferenceMuted, false);
                 premise.TextWrapping = TextWrapping.Wrap; premise.Margin = new Thickness(0, 0, 0, 15);
-                AutomationProperties.SetAutomationId(premise, "LivePremise"); pageContent.Children.Add(premise);
+                pageContent.Children.Add(premise);
             }
 
             var grid = new Grid();
@@ -464,7 +465,7 @@ namespace TouchTypingStudio
                     pageContent.Margin = compact ? new Thickness(20, 11, 20, 12) : new Thickness(32, 20, 32, 24);
                     headline.FontSize = compact ? 27 : 34;
                     headline.LineHeight = headline.FontSize * 1.26;
-                    headline.Margin = new Thickness(0, 0, 0, compact ? 9 : 15);
+                    headline.Margin = new Thickness(0, 0, 0, legacyLiveTraining ? (compact ? 9 : 15) : (compact ? 3 : 5));
                     foreach (var set in density) set(compact);
                     arrange(requested, compact);
                     if (cardHadFocus) focused.Focus();
@@ -483,7 +484,7 @@ namespace TouchTypingStudio
             ApplyLiveScrollStyle(scroll);
             main.Children.Add(scroll);
             AutomationProperties.SetAutomationId(scroll, "HomeDashboard");
-            AutomationProperties.SetName(scroll, "Практика без мыши");
+            AutomationProperties.SetName(scroll, legacyLiveTraining ? "Практика без мыши" : "Практика с клавиатурой");
             ApplyReferenceAppearance();
             return main;
         }
@@ -505,9 +506,9 @@ namespace TouchTypingStudio
             if (assignments.Length > 0)
             {
                 int done = assignments.Count(x => x.D("best").Exists);
-                publicProgress = assignments.Length + " миссий" + (app == "code" ? " · " + lessonCount + " уроков" : "") + " · пройдено " + done;
+                publicProgress = "Тренировки · " + done + " / " + assignments.Length;
                 int basics = course.Items("terminalLessons").Count();
-                if (app == "terminal" && basics > 0) publicProgress = assignments.Length + " миссий · " + basics + " уроков";
+                if (app == "terminal" && basics > 0) publicProgress = "Тренировки · " + done + " / " + assignments.Length;
             }
             var progress = Label(!legacyLiveTraining ? publicProgress :
                 completed > 0 ? "Освоено " + completed + " из " + total : PresetCount(total), 12, ReferenceMuted);

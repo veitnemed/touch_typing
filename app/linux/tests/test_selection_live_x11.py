@@ -26,6 +26,12 @@ class EditorWindow(DesktopWindow):
             yield from QA.chord(self, "Tab")
         raise AssertionError("card cannot be reached with Tab")
 
+    def choose_one_assignment(self):
+        choice = self.live_duration_controls["one"]
+        if not choice.get_active():
+            yield from self.tab_to_card(choice)
+        assert choice.get_active() and self.live_practice_seconds == 0
+
     def lose_switcher_focus(self, view, modifier):
         previous = view.state
         popup = Gtk.Window(title="QA focus")
@@ -114,8 +120,9 @@ class EditorWindow(DesktopWindow):
         # inner TextView used to hide a target on line 9 in short windows.
         source = "def quiet_sign():\n    text = 'Тихий час'\n    icon = '☾'\nvolume = 4\nquiet = hour >= 20\n" \
                  "hallway = 'восточный'\nprint(f'{icon} {text}')\nmorning = 8\nhour = 21\n"
+        source = "".join(f"line_{n} = {n}\n" for n in range(12)) + source
         start = source.index("hour = 21")
-        state = dict(active=0, task="Скопируйте строку 9 из source.py в пропуск main.py", files=[
+        state = dict(active=0, task="Скопируйте строку 21 из source.py в пропуск main.py", files=[
             dict(name="source.py", text=source, anchor=start, caret=start, focusStart=start, focusEnd=len(source)-1),
             dict(name="main.py", text="░░░░░", anchor=0, caret=5, focusStart=0, focusEnd=5)])
         window = Gtk.Window(default_width=1120, default_height=410)
@@ -131,7 +138,7 @@ class EditorWindow(DesktopWindow):
             return state
 
         view = SelectionLive(SimpleNamespace(window=window, call=compact_session))
-        assert requests == ["selection-start", "selection-demo", "selection-demo-end"]
+        assert requests == ["selection-start"]
         assert not view.demo_active
         window.set_child(view)
 
@@ -178,9 +185,10 @@ class EditorWindow(DesktopWindow):
                 self.engine.process.wait(timeout=5)
             yield from self.tab_to_card(self.home_cards["code"])
             assert self.mode == "selection-catalog"
+            yield from self.choose_one_assignment()
             cards = self.selection_training_cards
             assert self.express_card.is_sensitive()
-            assert [k for k, card in cards.items() if card.is_sensitive()] == [f"field-code-{i:02}" for i in range(2, 11)] + ["night-express"] + [
+            assert [k for k, card in cards.items() if card.is_sensitive()] == ["night-express"] + [f"field-code-{i:02}" for i in range(2, 11)] + [
                 "selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open"]
             yield from self.proof("catalog", scale)
             if scale == 125:
@@ -260,11 +268,6 @@ class EditorWindow(DesktopWindow):
             assert view.state["files"][1]["text"] == original
             yield from self.proof("hint", scale)
             for solved in range(20):
-                if view.state["stageComplete"]:
-                    assert "Enter" in view.feedback.get_label()
-                    assert view.terminal.get_visible() and view.terminal_output.get_label() == view.state["output"]
-                    yield from self.proof("project" + str(solved // 4), scale)
-                    yield from self.chord("Enter")
                 if view.state["active"]:
                     yield from self.chord("RCtrl+Tab")
                 before = view.state
@@ -293,10 +296,19 @@ class EditorWindow(DesktopWindow):
                     yield from self.proof("destination", scale)
                 yield from self.chord("RCtrl+V")
                 assert view.state["errors"] == 2 and view.state["solved"] == solved + 1
-                assert view.state["files"][0]["text"] == file["text"]
+                if (solved + 1) % 4 == 0 and solved < 19:
+                    receipt = view.state["completedProject"]
+                    assert receipt["title"] == before["scriptTitle"] and receipt["output"]
+                    assert receipt["files"][0]["text"] == file["text"]
+                    assert receipt["artifact"]["step"] == 4 and view.state["artifact"]["step"] == 0
+                    assert view.state["scriptNumber"] == before["scriptNumber"] + 1
+                    assert not view.state["stageComplete"] and view.state["waitingForInput"]
+                    yield from self.proof("project" + str((solved + 1) // 4), scale)
+                else:
+                    assert view.state["files"][0]["text"] == file["text"]
+                    assert view.state["artifact"]["step"] == solved % 4 + 1
                 if solved < 3:
                     yield from self.proof("project1-stage" + str(solved + 1), scale)
-                assert view.state["artifact"]["step"] == solved % 4 + 1
             assert view.state["finished"]
             report = view.state["report"]
             assert report["saved"] and report["bestStreak"] == 19

@@ -122,6 +122,7 @@ namespace TouchTypingStudio
         private void RenderSelection()
         {
             if (!selectionRunning) return;
+            selectionPracticeStatus = null;
             Data original = selectionState;
             try
             {
@@ -133,32 +134,19 @@ namespace TouchTypingStudio
             var frame = center.Content as Grid;
             if (frame == null || selectionState.B("paused") || selectionState.B("finished")) return;
             if (selectionDemoActive || selectionDemoReady) DrawSelectionDemoOverlay(frame);
+            AddSelectionPracticeHeader(frame);
         }
 
         private void DrawSelectionDemoOverlay(Grid frame)
         {
             int rows = Math.Max(1, frame.RowDefinitions.Count);
-            if (selectionDemoActive)
-            {
-                var blocker = new Border { Background = Brushes.Transparent };
-                Grid.SetRowSpan(blocker, rows);
-                blocker.MouseDown += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; StopSelectionDemo(true, true); };
-                frame.Children.Add(blocker);
-            }
             bool field = selectionLessonId.StartsWith("field-");
-            var panel = new Grid { Background = Ui.Brush("#1C2733"), MinHeight = field ? 0 : 65,
-                VerticalAlignment = field ? VerticalAlignment.Stretch : VerticalAlignment.Bottom,
+            var panel = new Grid { Background = Ui.Brush("#1C2733"), MinHeight = 65,
+                VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0), ClipToBounds = true };
             panel.ColumnDefinitions.Add(new ColumnDefinition());
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var labels = new StackPanel { Margin = new Thickness(16, 5, 8, 5), VerticalAlignment = VerticalAlignment.Center };
-            string caption = selectionDemoActive ? "ПОКАЗ  " + (selectionDemoIndex + 1) + " / " + selectionDemoSteps.Length +
-                (selectionDemoObjective.Length > 0 ? "  ·  " + selectionDemoObjective : selectionDemoTitle.Length > 0 ? "  ·  " + selectionDemoTitle : "") :
-                "ВАША ОЧЕРЕДЬ" + (selectionDemoObjective.Length > 0 ? "  ·  " + selectionDemoObjective : "");
-            var heading = ExpressText(caption, 11, "#9fc9e3", true);
-            heading.TextWrapping = TextWrapping.Wrap; heading.TextTrimming = TextTrimming.CharacterEllipsis; heading.MaxHeight = 30;
-            heading.ToolTip = caption;
-            AutomationProperties.SetAutomationId(heading, "SelectionDemoStatus"); labels.Children.Add(heading);
             string keys = selectionDemoActive ? selectionDemoSteps[selectionDemoIndex].S("keys") : selectionDemoFirstKeys;
             string action = selectionDemoActive ? selectionDemoSteps[selectionDemoIndex].S("action") : selectionDemoFirstAction;
             var instructionRow = new Grid { Margin = new Thickness(0, 3, 0, 0) };
@@ -189,8 +177,7 @@ namespace TouchTypingStudio
             button.MinHeight = 29; button.VerticalAlignment = VerticalAlignment.Center; button.Margin = new Thickness(4, 4, 16, 4);
             AutomationProperties.SetAutomationId(button, selectionDemoActive ? "SelectionDemoSkip" : "SelectionDemoShow");
             Grid.SetColumn(button, 1); panel.Children.Add(button);
-            if (field) Grid.SetRow(panel, Math.Min(1, rows - 1));
-            else Grid.SetRowSpan(panel, rows);
+            Grid.SetRowSpan(panel, rows);
             frame.Children.Add(panel);
         }
     }

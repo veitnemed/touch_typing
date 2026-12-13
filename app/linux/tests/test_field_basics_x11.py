@@ -23,6 +23,8 @@ class BasicsWindow(FieldWindow):
         print(name, number, scale, flush=True)
         assert start["lessonId"] == f"field-basics-{number:02}"
         assert start["coach"]["number"] == number and start["coach"]["shell"] == name
+        assert not view.demo_active
+        yield from self.chord("F7")
         yield from self.demo_frame(view, 0)
         if number == 1:
             yield from self.proof(f"{name}-intro", scale)
@@ -63,8 +65,8 @@ class BasicsWindow(FieldWindow):
                 yield from self.chord("F1")
                 coach = view.state["coach"]
                 assert coach["help"] and coach["command"]
-            self.inside(canvas.coach_command)
-            self.inside(canvas.coach_help)
+            self.inside(canvas.task)
+            assert canvas.task.get_label()
             if number in (1, 3, 10) and solved == 2:
                 yield from self.proof(f"{name}-lesson-{number:02}", scale)
             yield from self.text_line(view, coach["command"])
@@ -98,6 +100,7 @@ class BasicsWindow(FieldWindow):
             yield from self.until(lambda: self.lab_desktop_profile() == desktop)
             yield from self.tab_to_card(self.home_cards["terminal"])
             yield from self.until(lambda: self.mode == "selection-catalog")
+            yield from self.choose_one_assignment()
             assert self.terminal_course_tab == "basics"
             assert len(self.selection_training_cards) == 10
             yield from self.proof(f"{name}-lessons", scale)
