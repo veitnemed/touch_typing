@@ -145,7 +145,7 @@ namespace TouchTypingStudio
             return view;
         }
         private static readonly string[] TerminalFrameFields = {
-            "session", "lessonId", "windows", "paused", "finished", "task", "solved", "total",
+            "session", "lessonId", "windows", "paused", "finished", "task", "solved", "total", "errors",
             "feedback", "hint", "failed", "consumesEscape"
         };
 

@@ -1,0 +1,9 @@
+profile,trainer,seed,mode,firstChords,nextChords,totalChords,tailOutputEqual,completed,countedUse
+ubuntu,field-basics-09,13,full,22,22,44,1,2,
+ubuntu,field-basics-09,13,tab+history,15,7,22,1,2,shell-complete shell-history
+ubuntu,field-basics-09,13,history,22,7,29,1,2,shell-history
+ubuntu,field-basics-09,13,tab,15,22,37,1,2,shell-complete
+windows,field-basics-09,13,full,32,32,64,1,2,
+windows,field-basics-09,13,tab+history,25,4,29,1,2,shell-complete shell-history
+windows,field-basics-09,13,history,32,4,36,1,2,shell-history
+windows,field-basics-09,13,tab,25,32,57,1,2,shell-complete

@@ -25,7 +25,11 @@ class FieldTerminalTests(EditorCase):
         cue = self.current["cue"]
         self.assertEqual((1, 3), (cue["phase"], cue["phases"]))
         self.assertTrue(0 < len(cue["label"]) <= 28 and 0 < len(cue["focus"]) <= 28)
-        self.assertIn("учебных файлах", "\n".join(self.current["history"]))
+        history = self.current["history"]
+        self.assertTrue(history[0].strip())
+        self.assertTrue(history[1].strip())
+        self.assertNotEqual(history[0], history[1])
+        self.assertTrue(any("briefing" in line and "F7" in line for line in history))
         return self.current
 
     def type_line(self, text):
@@ -289,7 +293,8 @@ class FieldTerminalTests(EditorCase):
                     self.assertEqual(TOTALS[number - 1], self.current["solved"])
                     self.assertEqual(0, self.current["errors"])
                     self.assertEqual(self.current["task"], self.current["feedback"])
-                    self.assertIn("Итог. " + self.current["feedback"], self.current["history"])
+                    self.assertTrue(self.current["feedback"].strip())
+                    self.assertEqual(self.current["feedback"], self.current["history"][-1])
 
     def test_briefs_describe_the_artifact_at_each_end(self):
         for windows in (False, True):
@@ -408,12 +413,13 @@ class FieldTerminalTests(EditorCase):
                 self.assertNotEqual(start["hint"], self.press("F1")["hint"])
                 first = "Get-Content" if windows else "cat"
                 self.type_line(first[:-1])
-                self.assertEqual(first, self.press("Tab")["input"])
-                self.type_line(" inta")
-                self.assertEqual(first + " intake.tsv", self.press("Tab")["input"])
+                separator = "" if windows else " "
+                self.assertEqual(first + separator, self.press("Tab")["input"])
+                self.type_line(" inta" if windows else "inta")
+                self.assertEqual(first + " intake.tsv" + separator, self.press("Tab")["input"])
                 self.press("Enter")
                 self.type_line("saved draft")
-                self.assertEqual(first + " intake.tsv", self.press("Up")["input"])
+                self.assertEqual(first + " intake.tsv" + separator, self.press("Up")["input"])
                 self.assertEqual("saved draft", self.press("Down")["input"])
                 self.press("Home")
                 self.press("Delete")
@@ -443,7 +449,7 @@ class FieldTerminalTests(EditorCase):
                 self.assertEqual(len(f"{verb} {folder}") - int(windows), self.current["caret"])
                 self.type_line("draft")
                 path = "'meeting notes\\draft agenda.txt'" if windows else r"meeting\ notes/draft\ agenda.txt"
-                self.assertEqual(f"{verb} {path}", self.press("Tab")["input"])
+                self.assertEqual(f"{verb} {path}" + ("" if windows else " "), self.press("Tab")["input"])
                 self.press("Enter")
                 self.assertTrue(self.current["scene"]["terminal"]["lastSuccess"])
                 self.assertEqual("daily agenda", self.current["history"][-1])
@@ -703,7 +709,8 @@ class FieldTerminalTests(EditorCase):
                 self.assertTrue(self.window_pointer("menu")["rows"][copy]["enabled"])
                 self.assertFalse(self.window_pointer("option", str(copy))["menu"])
                 self.assertEqual(draft, self.current["scene"]["clipboard"])
-                self.press("LCtrl", "C")
+                self.press("Esc")
+                self.assertEqual("", self.current["input"])
                 self.press("F10")
                 self.assertEqual(paste, self.window_controls()["index"])
                 self.press("Enter")

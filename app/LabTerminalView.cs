@@ -99,7 +99,7 @@ namespace TouchTypingStudio
             int selected = completion.I("index", -1);
             bool fieldTerminal = scene.D("terminalWindow").Exists && !embedded;
             int zoom = fieldTerminal ? Math.Max(-1, Math.Min(1, scene.D("terminalWindow").I("zoom"))) : 0;
-            double fontSize = fieldTerminal ? 13 + zoom * 2 : 13, rowHeight = fieldTerminal ? fontSize * 1.55 : 20;
+            double fontSize = fieldTerminal ? 15 + zoom * 2 : 13, rowHeight = fieldTerminal ? fontSize * 1.55 : 20;
             double left = x + 16, contentWidth = width - 36;
             int capacity = Math.Max(0, (int)((height - 30) / rowHeight));
             int shelf = completion.Exists ? Math.Min(3, Math.Min(Math.Max(1, options.Length), Math.Max(0, capacity - 1))) : 0;

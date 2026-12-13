@@ -676,6 +676,96 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionVisible("FieldResult") && !SelectionExists("SelectionSaveRetry"); }, "single result saves after retry", 15000);
     }
 
+    private static void CheckTerminalPauseShortcuts(string desktop)
+    {
+        uint pid; uint thread = GetWindowThreadProcessId(trainer, out pid);
+        Check(pid == app.Id && thread != 0, "terminal keyboard layout belongs to trainer");
+        string progress = Name("SelectionProgress"), originalHint = Name("SelectionHint");
+        EnterCharacters("pw"); ExpectTerminalLine("pw");
+        try
+        {
+            Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "terminal paused by keyboard");
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Chord("LCtrl+F1"); Check(SelectionVisible("SelectionResume"), "Ctrl+F1 does not resume or request help");
+            var f1 = Parse("F1").Single();
+            try
+            {
+                Send(new[] { f1.Down() });
+                Until(delegate { return SelectionVisible("FieldScene") && SelectionMatches("SelectionHint", node => node.Current.Name == originalHint); }, "F1 from pause preserves open hint");
+                Send(new[] { f1.Down(), f1.Down() }); Wait(200);
+                Check(SelectionMatches("SelectionHint", node => node.Current.Name == originalHint), "holding F1 does not hide the hint");
+            }
+            finally { Send(new[] { f1.Up() }); }
+            ExpectTerminalLine("pw");
+            Check(SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("cursor:2")), "pause help preserves the caret");
+            Key("Q"); ExpectTerminalLine("pwй"); Key("Backspace"); ExpectTerminalLine("pw");
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            Check(Name("SelectionProgress") == progress, "pause help preserves draft and progress across Russian input");
+            Key("F1"); Until(delegate { return !SelectionVisible("SelectionHint"); }, "hint can be closed before pause");
+            Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "second terminal pause");
+            SetNativeLessonLayout(thread, "00000419", 0x0419); Key("F1");
+            Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name == originalHint); }, "F1 from pause opens a closed hint with Russian layout");
+            SetNativeLessonLayout(thread, "00000409", 0x0409); ExpectTerminalLine("pw");
+            CaptureReferenceFrame("terminal-" + desktop + "-pause-f1");
+            Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "pause before demonstration");
+            SetNativeLessonLayout(thread, "00000419", 0x0419); Key("F7");
+            Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "F7 from pause opens demonstration with Russian layout");
+            SetNativeLessonLayout(thread, "00000409", 0x0409); Key("F7");
+            Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "F7 ends demonstration from pause");
+            Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "demonstration handover is dismissed");
+            ExpectTerminalLine("pw"); Check(Name("SelectionProgress") == progress, "F7 from pause preserves draft and progress");
+            CheckFieldSceneBounds("terminal pause shortcuts");
+        }
+        finally { SetNativeLessonLayout(thread, "00000409", 0x0409); }
+    }
+
+    private static void CheckTerminalHelpRegression(string desktop)
+    {
+        Invoke("LabDesktopProfile-" + desktop);
+        Until(delegate { return Name("LabDesktopProfile-" + desktop).Contains("выбрано"); }, "terminal regression profile " + desktop);
+        Invoke("HomeClass-terminal");
+        const string id = "SelectionStart-field-terminal-09";
+        Until(delegate { return SelectionExists("TerminalCoursePractice"); }, "terminal course tabs"); Invoke("TerminalCoursePractice");
+        Until(delegate { return SelectionExists(id); }, "terminal practice catalog"); Invoke("LiveSingle");
+        RevealSelectionLesson(id); Invoke(id);
+        Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "terminal practice 09 opens");
+        Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("origin.txt")); }, "first hint names source");
+        string command = desktop == "windows" ? "Get-Content origin.txt" : "cat origin.txt";
+        EnterCharacters(command); ExpectTerminalLine(command); Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("TRK-")) && !SelectionVisible("SelectionHint"); }, "reading source closes prior hint");
+        string output = Find("FieldScene").Current.HelpText;
+        var token = System.Text.RegularExpressions.Regex.Match(output, @"TRK-\d+"); Check(token.Success, "read output contains ticket");
+        Chord("LCtrl+F1"); Check(!SelectionVisible("SelectionHint"), "Ctrl+F1 does not reveal the next hint");
+        Key("F1");
+        Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("track=" + token.Value)); }, "new F1 exposes the next command");
+        string hint = Name("SelectionHint");
+        CaptureReferenceFrame("terminal-" + desktop + "-second-hint");
+        EnterCharacters("bad-command"); ExpectTerminalLine("bad-command"); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 1")) &&
+            SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("bad-command")); }, "failed command appears in terminal output");
+        Check(SelectionMatches("SelectionHint", node => node.Current.Name == hint) && !SelectionVisible("SelectionFeedback"), "hint remains visible without duplicating output error");
+        CheckFieldSceneBounds("terminal error and hint"); CaptureReferenceFrame("terminal-" + desktop + "-error-hint");
+        Key("F1"); Until(delegate { return !SelectionVisible("SelectionHint"); }, "hint closes after error");
+        Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name == hint); }, "hint reopens after error");
+        int arrow = hint.IndexOf('↵'); Check(arrow > 0, "hint contains executable command");
+        string fix = hint.Substring(0, arrow).Trim();
+        string partial = fix.Substring(0, Math.Min(4, fix.Length));
+        EnterCharacters(partial); ExpectTerminalLine(partial);
+        Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "small terminal pauses with a draft");
+        Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name == hint); }, "small terminal resumes with its hint");
+        ExpectTerminalLine(partial); CaptureReferenceFrame("terminal-" + desktop + "-small-pause-f1");
+        Key("Esc"); Until(delegate { return SelectionVisible("SelectionResume"); }, "small terminal pauses before F7");
+        Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "small terminal starts F7 from pause");
+        Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "small terminal skips demonstration");
+        Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "small terminal leaves demonstration handover");
+        ExpectTerminalLine(partial);
+        EnterCharacters(fix.Substring(partial.Length)); ExpectTerminalLine(fix); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) && !SelectionVisible("SelectionHint"); }, "correct command repairs task and closes old hint");
+        Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Length > 0 && node.Current.Name != hint); }, "F1 after step change shows the new hint");
+        CaptureReferenceFrame("terminal-" + desktop + "-recovered");
+        CloseFieldMission(id); Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "terminal practice returns home");
+    }
+
     private static void ExerciseTerminal(string desktop, bool continuous)
     {
         Invoke("LabDesktopProfile-" + desktop);
@@ -691,10 +781,11 @@ internal static partial class LiveUiSmoke
         if (continuous) Check(SelectionVisible("LivePracticeStatus") && Name("LivePracticeStatus").Contains("10:00"), "clock waits for first action");
         CheckRequestedDemo();
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => !String.IsNullOrWhiteSpace(node.Current.Name)); }, "F1 opens terminal help");
+        CheckTerminalPauseShortcuts(desktop);
         if (continuous)
         {
             string task = Name("SelectionTask"), progress = Name("SelectionProgress"), hint = Name("SelectionHint");
-            EnterCharacters("pw"); ExpectTerminalLine("pw");
+            ExpectTerminalLine("pw");
             Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionResume"); }, "partial terminal input paused");
             string frozenClock = CheckPauseArchive("air-from-terminal-pause", true);
             Invoke("SelectionResume");
@@ -705,7 +796,7 @@ internal static partial class LiveUiSmoke
             EnterCharacters("d"); ExpectTerminalLine("pwd"); Key("Enter");
             Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 4", StringComparison.Ordinal)); }, "resumed partial command is accepted");
         }
-        else { Key("F1"); TerminalCommand("pwd", 1); }
+        else { Key("Backspace"); Key("Backspace"); ExpectTerminalLine(""); Key("F1"); TerminalCommand("pwd", 1); }
         TerminalCommand(desktop == "windows" ? "dir" : "ls", 2);
         Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains(".txt")); }, "note named in task");
         var match = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"[A-Za-z0-9_-]+\.txt");
@@ -815,28 +906,38 @@ internal static partial class LiveUiSmoke
     {
         string task = Name("SelectionTask");
         var file = System.Text.RegularExpressions.Regex.Match(task, @"([a-z0-9][a-z0-9-]*\.[a-z0-9]+)\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        Check(file.Success, "first file is named in the visible task");
-        string note = file.Groups[1].Value;
-        Chord("LAlt+3");
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "source folder focused");
-        Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(note);
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + note) && node.Current.HelpText.Contains("фокус в поиске")); }, "filter and source scope are exposed");
+        string search = profile == "windows" ? "LCtrl+E" : "LCtrl+F";
+        int completed = 0;
+        if (file.Success)
+        {
+            string note = file.Groups[1].Value;
+            Chord("LAlt+3");
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "source folder focused");
+            Chord(search); Chord("LCtrl+A"); EnterCharacters(note);
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + note) && node.Current.HelpText.Contains("фокус в поиске")); }, "filter and source scope are exposed");
+            Key("Esc"); Chord("LCtrl+C"); Chord("LAlt+1"); Chord("LCtrl+V");
+            Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) &&
+                SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 1: " + note)); }, "copy selects the actual destination file");
+            completed++;
+        }
+        var group = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"все ([234]) файла с номером (\d+)");
+        Check(group.Success, "group task names its size and ticket");
+        int count = Int32.Parse(group.Groups[1].Value);
+        string ticket = group.Groups[2].Value;
+        string selected = "Выделено объектов: " + count + ": ";
+        Chord("LAlt+2"); Chord(search); Chord("LCtrl+A"); EnterCharacters(ticket);
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + ticket) && node.Current.HelpText.Contains("фокус в поиске")); }, "group filter remains visible");
         CaptureReferenceFrame("files-" + profile + "-filter-" + percent);
-        Key("Esc"); Chord("LCtrl+C"); Chord("LAlt+1"); Chord("LCtrl+V");
-        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) &&
-            SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 1: " + note)); }, "copy selects the actual destination file");
-        var ticket = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"номером (\d+)");
-        Check(ticket.Success, "group task names its ticket");
-        Chord("LAlt+2"); Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(ticket.Groups[1].Value);
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + ticket.Groups[1].Value)); }, "group filter remains visible");
-        Key("Esc"); Chord("LShift+Down"); Chord("LShift+Down");
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 3")); }, "three source files are selected");
+        Key("Esc");
+        for (int index = 1; index < count; index++) Chord("LShift+Down");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(selected)); }, "named source group selected");
+        Chord("LCtrl+Home");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(selected) &&
+            node.Current.HelpText.Contains("Курсор: ") && !System.Text.RegularExpressions.Regex.IsMatch(node.Current.HelpText, @"Курсор: [^.;]*-" + ticket + "-")); }, "cursor can leave selected group");
         CaptureReferenceFrame("files-" + profile + "-source-" + percent);
         Chord("LCtrl+X"); Chord("LAlt+1"); Chord("LCtrl+V");
-        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)) &&
-            SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 3")); }, "pasted group remains selected");
-        Chord("LCtrl+End");
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 3") && node.Current.HelpText.Contains("Курсор: " + note)); }, "cursor and selected group remain distinct");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith((completed + 1) + " /", StringComparison.Ordinal)) &&
+            SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(selected)); }, "pasted group remains selected");
         CaptureReferenceFrame("files-" + profile + "-paste-" + percent);
         var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
         if (area.Width >= 1672 && area.Height >= 941)
@@ -847,8 +948,8 @@ internal static partial class LiveUiSmoke
         }
         else Console.WriteLine("SKIP large file view: work area " + area.Width + "x" + area.Height);
         Chord("LCtrl+Z");
-        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) &&
-            SelectionMatches("FieldScene", node => !node.Current.HelpText.Contains("Выделено объектов: 3")); }, "undo removes the group and restores task state");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith(completed + " /", StringComparison.Ordinal)) &&
+            SelectionMatches("FieldScene", node => !node.Current.HelpText.Contains(selected)); }, "undo removes the group and restores task state");
         CaptureReferenceFrame("files-" + profile + "-undo-" + percent);
     }
 
@@ -1595,6 +1696,9 @@ internal static partial class LiveUiSmoke
             SetProbeNumLock(false); SetSelectionProbeCapsLock(false); Focus();
             ExerciseTerminal("windows", true);
             ExerciseTerminal("ubuntu", false);
+            ResizeOwnedEditorClient(960, 600, true);
+            CheckTerminalHelpRegression("windows"); CheckTerminalHelpRegression("ubuntu");
+            TypingProofClient.Fit(app, trainer);
             Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
             CheckOtherFieldModes(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();
             Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "VS Code catalog");

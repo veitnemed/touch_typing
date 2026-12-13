@@ -315,6 +315,20 @@ namespace TouchTypingStudio
             if (selectionCapture != null) selectionCapture.Resume();
             RenderSelection();
         }
+        // F1 from the pause screen returns to the same input and asks the
+        // engine for help once. An already visible hint stays visible.
+        private void ResumeSelectionWithHint()
+        {
+            ResumeSelection();
+            if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
+            string hint = selectionState.S("hint"), instruction = selectionState.S("task");
+            if (!String.IsNullOrWhiteSpace(hint) && !hint.StartsWith("F1 — подсказка", StringComparison.Ordinal) && hint != instruction) return;
+            var down = Request("selection-key", "key", "F1", "pressed", true, "repeat", false);
+            if (!down.Exists) return;
+            var up = Request("selection-key", "key", "F1", "pressed", false, "repeat", false);
+            selectionState = up.Exists ? up : down;
+            RenderSelection();
+        }
         private bool SelectionHasUnsavedResult()
         {
             if (!selectionState.Exists) return false;

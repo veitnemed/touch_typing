@@ -177,6 +177,8 @@ class FieldCanvas(Gtk.Box):
                 panel.add_css_class("field-live-finished")
             else:
                 panel.remove_css_class("field-live-finished")
+        terminal = state.get("app") == "terminal"
+        error = ""
         if coach and finished:
             self.redraw_coach(state, coach, task, feedback, hint, finished)
         if finished:
@@ -189,9 +191,15 @@ class FieldCanvas(Gtk.Box):
             task = str(task or (state.get("cue") or {}).get("label") or "")
             task = instruction_with_focus(task, focus)
             self.task.set_label(task)
-            show_hint = bool(getattr(self.owner, "hint_requested", False) or state.get("failed") or state.get("taskErrors", 0) >= 2)
+            show_hint = (bool(hint) and not hint.startswith("F1 — подсказка") if terminal else
+                         bool(getattr(self.owner, "hint_requested", False) or state.get("failed") or state.get("taskErrors", 0) >= 2))
             permission = "Разрешите системные клавиши" if getattr(self.owner, "shortcut_access", "inactive") == "pending" else ""
-            messages = [part for part in (feedback if state.get("failed") or state.get("taskErrors", 0) else "", hint if show_hint else "", permission) if part]
+            error = feedback if state.get("failed") or state.get("taskErrors", 0) else ""
+            if terminal and error:
+                output = (scene.get("terminal") or {}).get("output") or []
+                if any(str(line).strip() == str(error).strip() for line in output):
+                    error = ""  # Already printed in the terminal itself.
+            messages = [part for part in (error, hint if show_hint else "", permission) if part]
             if len(messages) == 2 and messages[0].split() == messages[1].split():
                 messages.pop()
             # Keep guidance and feedback on the same flowing line, so a new
@@ -200,7 +208,7 @@ class FieldCanvas(Gtk.Box):
             self.hint.set_label("")
         self.feedback.set_visible(bool(self.feedback.get_label()))
         self.hint.set_visible(bool(self.hint.get_label()))
-        if state.get("failed") or state.get("saveError"):
+        if state.get("saveError") or (state.get("failed") and (not terminal or error)):
             self.feedback.add_css_class("field-live-error")
         else:
             self.feedback.remove_css_class("field-live-error")
@@ -302,7 +310,8 @@ class FieldCanvas(Gtk.Box):
         self.layer.set_visible(False)
         if paused:
             card = add(box(Gtk.Orientation.VERTICAL, 14, "field-live-modal"), text("Пауза", "field-live-modal-title"),
-                       text("F1 — подсказка  ·  F7 — показать приём после продолжения", "field-live-modal-text", wrap=True))
+                       text("F1 — подсказка  ·  F7 — показать приём" if state.get("app") == "terminal" else
+                            "F1 — подсказка  ·  F7 — показать приём после продолжения", "field-live-modal-text", wrap=True))
             actions = row(8)
             for i, (name, action) in enumerate(self.owner.pause_actions()):
                 control = button(name, action, "field-live-modal-button")

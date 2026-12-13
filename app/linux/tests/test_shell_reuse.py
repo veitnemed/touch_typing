@@ -1,0 +1,179 @@
+"""Successful terminal work, with and without reusing parts of a command."""
+import unittest
+from test_field_assignments import labels
+from test_selection_live import EditorCase
+
+
+class ShellReuse(EditorCase):
+    def begin(self, desktop, *, seed=13):
+        self.desktop = desktop
+        self.win = desktop == "windows"
+        self.strokes = 0
+        self.state = self.engine.call("selection-start", id="field-basics-09", desktopProfile=desktop,
+                                      seed=seed, verifyClock=True, practiceSeconds=600, recall=True)
+        return self.state
+
+    def send(self, *keys):
+        for chord in keys:
+            self.strokes += 1
+            self.state = self.tap(*chord.split("+"))
+        return self.state
+
+    def line(self, n):
+        return f"Get-Content counter.log -Tail {n}" if self.win else f"tail -n {n} counter.log"
+
+    def first(self, use_tab=False):
+        if use_tab:
+            if self.win:
+                self.send(*labels("Get-Content cou"), "Tab", *labels(" -Tail 3"))
+            else:
+                self.send(*labels("tail -n 3 cou"), "Tab")
+        else:
+            self.send(*labels(self.line(3)))
+        self.assertEqual(self.line(3), self.state["input"].rstrip())
+        self.assertEqual(self.send("Enter")["solved"], 1)
+
+    def revise(self, end=True):
+        if self.win:
+            self.send("Backspace", "5")
+        else:
+            if not end:
+                self.send("End")
+            self.send("LAlt+B", "LAlt+B", "LAlt+B", "Delete", "5")
+        self.assertEqual(self.line(5), self.state["input"].rstrip())
+        self.assertEqual(self.send("Enter")["solved"], 2)
+
+    def skills(self):
+        report = self.engine.call("selection-finish")["practice"]
+        return {row["id"]: row for row in report["skills"]}
+
+    def test_same_result_with_fewer_chords_and_no_spurious_history_credit(self):
+        for d in ("ubuntu", "windows"):
+            with self.subTest(d=d):
+                self.begin(d)
+                self.first()
+                full = self.send(*labels(self.line(5)), "Enter")
+                self.assertEqual(2, full["solved"])
+                strokes = self.strokes
+                regular = self.skills()
+                self.assertNotIn("shell-history", regular)
+                self.assertNotIn("shell-complete", regular)
+                self.begin(d)
+                self.first(use_tab=True)
+                self.send("Up")
+                self.revise()
+                self.assertEqual(full["history"][-5:], self.state["history"][-5:])
+                self.assertLess(self.strokes, strokes)
+                used = self.skills()
+                for skill in ("shell-history", "shell-complete"):
+                    self.assertEqual((1, 1), (used[skill]["solved"], used[skill]["independent"]))
+
+    def test_failed_or_replaced_completion_and_empty_tab_are_not_credit(self):
+        for d in ("ubuntu", "windows"):
+            with self.subTest(d=d):
+                self.begin(d)
+                prefix = "Get-Content cou" if self.win else "tail -n 3 cou"
+                self.send(*labels(prefix), "Tab")
+                self.assertIn("counter.log", self.state["input"])
+                self.send("LCtrl+C")
+                self.assertEqual("", self.state["input"])
+                self.send(*labels("nomatch"), "Tab", "Enter")
+                self.assertEqual(1, self.state["errors"])
+                self.first()
+                self.send("Up")
+                if self.win:
+                    self.send("LCtrl+A", "Backspace")
+                else:
+                    self.send("LCtrl+U")
+                self.assertEqual("", self.state["input"])
+                self.send(*labels(self.line(5)), "Enter")
+                self.assertEqual(2, self.state["solved"])
+                credit = self.skills()
+                self.assertNotIn("shell-history", credit)
+                self.assertNotIn("shell-complete", credit)
+
+    def test_return_to_draft_preserves_only_the_accepted_edit(self):
+        for desktop in ("ubuntu", "windows"):
+            with self.subTest(desktop=desktop):
+                self.begin(desktop)
+                self.first()
+                self.send(*labels("Get-Content cou" if self.win else "tail -n 5 cou"), "Tab")
+                draft = self.state["input"]
+                self.send("Up", "Down")
+                self.assertEqual(draft, self.state["input"])
+                self.send("LCtrl+R", *labels("counter"), "Esc")
+                self.assertEqual(draft, self.state["input"])
+                if self.win:
+                    self.send(*labels(" -Tail 5"))
+                self.assertEqual(self.send("Enter")["solved"], 2)
+                credit = self.skills()
+                self.assertNotIn("shell-history", credit)
+                self.assertEqual(1, credit["shell-complete"]["solved"])
+
+    def test_reverse_search_must_supply_a_useful_fragment(self):
+        for d in ("ubuntu", "windows"):
+            with self.subTest(d=d):
+                self.begin(d)
+                self.first()
+                self.send("LCtrl+R", *labels("zzz"), "Enter")
+                self.assertEqual(1, self.state["solved"])
+                self.send("Esc", "LCtrl+R", *labels("cou"), "Right")
+                self.assertEqual(self.line(3), self.state["input"])
+                self.revise()
+                credit = self.skills()
+                self.assertEqual(1, credit["shell-history"]["solved"])
+                self.assertNotIn("shell-complete", credit)
+
+    def test_hints_show_tab_and_recall_only_when_the_actual_history_supports_them(self):
+        for d in ("ubuntu", "windows"):
+            for number in (3, 9):
+                with self.subTest(d=d, number=number):
+                    self.state = self.engine.call("selection-start", id=f"field-basics-{number:02}",
+                                                  desktopProfile=d, seed=13, verifyClock=True)
+                    self.strokes = 0
+                    line = self.state["coach"]["command"]
+                    self.send(*labels(line), "Enter")
+                    saved = self.send("D", "C", "Left")
+                    demo = self.engine.call("selection-demo")["steps"]
+                    self.assertIn("↑" if number == 9 else "Tab", [f["keys"] for f in demo])
+                    self.assertEqual(saved["history"], demo[0]["state"]["history"])
+                    self.assertEqual(2, demo[-1]["state"]["solved"])
+                    self.assertFalse(demo[-1]["state"]["failed"])
+                    after = self.engine.call("selection-demo-end", session=saved["session"])
+                    for name in ("input", "caret", "history", "solved", "errors"):
+                        self.assertEqual(saved[name], after[name])
+                    if number == 9:
+                        self.send("LCtrl+C", *labels("history"), "Enter")
+                        self.assertEqual(1, self.state["solved"])
+                        demo = self.engine.call("selection-demo")["steps"]
+                        self.assertNotIn("↑", [f["keys"] for f in demo])
+                        self.assertEqual(2, demo[-1]["state"]["solved"])
+                        self.engine.call("selection-demo-end", session=saved["session"])
+
+    def test_only_spaces_completed_dont_show_a_skill(self):
+        self.begin("ubuntu")
+        self.send(*labels(self.line(3)), "Tab")
+        self.assertEqual(self.line(3) + " ", self.state["input"])
+        self.assertEqual(1, self.send("Enter")["solved"])
+        self.assertNotIn("shell-complete", self.skills())
+
+    def test_bash_readline_edges_and_inserted_suffix(self):
+        self.begin("ubuntu")
+        self.first()
+        self.assertEqual(self.line(3), self.send("LCtrl+P")["input"])
+        self.assertEqual("", self.send("LCtrl+N")["input"])
+        self.send("Up", "Home")
+        for caret in [4, 7, 9, 17]:
+            self.assertEqual(caret, self.send("LAlt+F")["caret"])
+        self.send("Home")
+        self.assertEqual(4, self.send("LCtrl+Right")["caret"])
+        self.send("End", "LCtrl+U", *labels("cat couXX"), "Left", "Left", "Tab")
+        self.assertEqual(("cat counter.logXX", 15), (self.state["input"], self.state["caret"]))
+        self.send("End", "LCtrl+U", *labels("cat cou"), "Tab")
+        self.assertEqual(("cat counter.log ", 16), (self.state["input"], self.state["caret"]))
+        self.send("LCtrl+U", *labels("cat 'cou"), "Tab")
+        self.assertEqual(("cat 'counter.log' ", 18), (self.state["input"], self.state["caret"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

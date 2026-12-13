@@ -161,7 +161,7 @@ class TerminalSurface:
         selected = completion.get("index", -1) if completion is not None else -1
         zoom = (self.scene.get("terminalWindow") or {}).get("zoom", 0) if field_window else 0
         zoom = max(-1, min(1, zoom)) if isinstance(zoom, int) else 0
-        font_size = 13 + 2 * zoom
+        font_size = (14 if field_window else 13) + 2 * zoom
         family = "Ubuntu Sans Mono,Ubuntu Mono,monospace" if field_window and not powershell else "Consolas,monospace" if field_window else None
         row_height, left = (font_size + 7 if field_window else 20), x + (8 if field_window else 16)
         capacity = max(0, int((h - 16 if field_window else h - 30) / row_height) - (1 if field_window else 0))

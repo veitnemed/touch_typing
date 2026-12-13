@@ -539,6 +539,18 @@ class ExpressView(Gtk.Box):
     def key_down(self, key, keyval=None):
         if not self.state or not key:
             return True
+        # A terminal learner can request help directly from the pause. Resume
+        # the same session first; an already visible hint must not be toggled off.
+        if (self.state.get("paused") and self.state.get("app") == "terminal" and
+                key in ("F1", "F7") and not self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper"}):
+            if key in self.pressed or (key == "F7" and self._demo_key_down):
+                return True
+            visible_hint = str(self.state.get("hint") or "")
+            self.resume()
+            if key == "F1" and visible_hint and not visible_hint.startswith("F1 — подсказка"):
+                self.pressed.add(key)
+                self._notebook_ui_keys.add(key)
+                return True
         if key == "F7":
             if not self._demo_key_down:
                 self._demo_key_down = True

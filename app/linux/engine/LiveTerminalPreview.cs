@@ -48,6 +48,9 @@ internal sealed partial class FieldTerminal
     internal void CopyWorkspaceFrom(FieldTerminal source)
     {
         shell.CopyFieldWorkspaceFrom(source.shell);
+        shell.FieldClear();
+        shell.FieldNote(source.History);
+        scene.RestorePreviewCommands(source.scene);
         observations.UnionWith(source.observations);
         course?.ResumeAt(source.Solved);
         scene.Active.Title = shell.FieldTitle;
@@ -60,6 +63,8 @@ internal sealed partial class FieldTerminal
         : course?.Sample ?? CurrentInstruction?.Line ?? "";
     internal string Purpose => Away ? ReturnToWorkspace : course?.Explanation ?? CurrentInstruction?.Purpose ?? "";
     internal bool IsWindows => windows;
+    internal TerminalCourse.ExampleKind ExampleKind => course?.Example ?? TerminalCourse.ExampleKind.Command;
+    internal string PreviousCommand => scene.LastCommandForPreview;
     private string GuideHint() => Following ? "Дождитесь новой строки с READY. Ctrl+C остановит только чтение." :
         Example.Length > 0 ? $"{Example}  ↵  ·  {Purpose}" : "";
 
@@ -123,6 +128,7 @@ internal sealed partial class FieldConsole
         string line = shell.Example;
         if (line.Length == 0) return;
         bool powershell = shell.IsWindows;
+        if (basics && ReuseExample(demo, line)) return;
         string marker = powershell ? ">" : "$";
         demo.Start(shell.Task, $"Печатайте в нижней строке после {marker}. Начало строки уже есть.");
         int end = line.IndexOf(' ');
@@ -163,6 +169,45 @@ internal sealed partial class FieldConsole
         demo.Tap("Enter");
         demo.Frame("", Following ? "Журнал открыт. Новые строки появятся без ввода команд." :
             shell.Feedback.Length > 0 ? shell.Feedback : "Ответ виден над новой строкой ввода.", 2000);
+    }
+
+    private bool ReuseExample(LivePreview demo, string line)
+    {
+        if (shell.ExampleKind == TerminalCourse.ExampleKind.CompletePath)
+        {
+            // Complete against the live document names, so the learner sees
+            // how the local shell escapes the space in the selected file.
+            string prefix = line.Replace("\"", "");
+            int separator = prefix.LastIndexOf(shell.IsWindows ? '\\' : '/');
+            if (separator <= 0 || separator + 4 >= prefix.Length) return false;
+            demo.Start(shell.Task, "Файл с пробелом можно открыть, не набирая имя полностью.");
+            demo.Text(prefix[..(separator + 4)], "Введите команду, папку и начало имени.");
+            demo.Tap("Tab", shell.IsWindows ? "PowerShell дописал путь и заключил его в кавычки." :
+                "Bash дописал путь. Обратная черта перед пробелом сохраняет имя целиком.");
+        }
+        else if (shell.ExampleKind == TerminalCourse.ExampleKind.ReviseCount)
+        {
+            string previous = shell.IsWindows ? shell.PreviousCommand : shell.PreviousCommand.TrimEnd();
+            int pos = shell.IsWindows ? line.Length - 1 : "tail -n ".Length;
+            if (previous.Length != line.Length || pos >= line.Length ||
+                !char.IsAsciiDigit(line[pos]) || !char.IsAsciiDigit(previous[pos]) ||
+                previous[pos] == line[pos] || previous.Remove(pos, 1) != line.Remove(pos, 1))
+                return false;
+            demo.Start(shell.Task, "Команда уже в истории. Нужно изменить одно число.");
+            demo.Tap("Up", "Стрелка вверх возвращает предыдущую команду.");
+            if (!shell.IsWindows)
+            {
+                demo.Tap("Alt+B", "Перейдите по словам к числу перед именем журнала.", 3);
+                demo.Tap("Delete", "Удалите старое число.");
+            }
+            else demo.Tap("Backspace", "Число стоит в конце команды. Удалите его.");
+            demo.Text(line[pos].ToString(), "Укажите, сколько строк нужно теперь.");
+        }
+        else return false;
+        demo.Frame("Enter", "Выполните команду.", 1000);
+        demo.Tap("Enter");
+        demo.Frame("", shell.Feedback, 2000);
+        return true;
     }
 
     private void ExplainArguments(LivePreview demo, string name, string rest)

@@ -41,9 +41,10 @@ internal sealed partial class FieldTerminal
         else { first(); second(); }
     }
 
-    private int GoalAt(string focus, string task, string result, Func<bool> check, bool? directory = false)
+    private int GoalAt(string focus, string task, string result, Func<bool> check, bool? directory = false,
+        Func<bool> invalid = null, string correction = "")
     {
-        goals.Add(new(phases.Count, focus, task, result, check, directory));
+        goals.Add(new(phases.Count, focus, task, result, check, directory, invalid, correction));
         return goals.Count - 1;
     }
 
@@ -55,9 +56,15 @@ internal sealed partial class FieldTerminal
     }
 
     private void Deliver(string source, string destination, string body, string task, string result,
+        params (string File, string Purpose)[] read) => Deliver(source, destination, body, task, result, false, read);
+
+    private void Deliver(string source, string destination, string body, string task, string result, bool requireSource,
         params (string File, string Purpose)[] read)
     {
-        int goal = GoalAt(destination, task, result, () => Matches(destination, body));
+        int goal = GoalAt(destination, task, result, () => Matches(destination, body) &&
+            (!requireSource || shell.FieldTransferred(source, destination, move: false)),
+            invalid: requireSource ? () => Matches(destination, body) && !shell.FieldTransferred(source, destination, move: false) : null,
+            correction: "Содержимое совпало. Для выдачи нужна копия из указанной исходной папки.");
         foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
         Teach(goal, $"cp {source} {destination}", $"Copy-Item {source} {destination}",
             "Первый путь — что копировать. Второй — имя готового файла.");
@@ -110,7 +117,10 @@ internal sealed partial class FieldTerminal
     private void MoveRecoverable(string source, string backup, string destination, string body,
         string task, string result, params (string File, string Purpose)[] read)
     {
-        int goal = GoalAt(destination, task, result, () => !Has(source) && Matches(destination, body));
+        int goal = GoalAt(destination, task, result, () => !Has(source) && Matches(destination, body) &&
+            shell.FieldTransferred(source, destination, move: true),
+            invalid: () => !Has(source) && Matches(destination, body) && !shell.FieldTransferred(source, destination, move: true),
+            correction: "В назначении оказалась другая копия. Восстановите рабочий файл и перенесите его из указанной папки.");
         foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
         Teach(goal, $"rm -r {source}", $"Remove-Item -Recurse {source}",
             "Освободите имя рабочего экземпляра. Под ним ошибочно создана папка.",
@@ -225,7 +235,7 @@ internal sealed partial class FieldTerminal
         if (copyForReview)
             Deliver(candidate, $"hold/{item}.txt", body,
                 "Файл в sorting ещё нужен на стойке. По hold/selection.txt найдите его и положите копию с тем же именем в hold.",
-                "У проверяющего есть отдельная копия.", selection);
+                "У проверяющего есть отдельная копия.", true, selection);
         else
             MoveRecoverable(candidate, backup, $"hold/{item}.txt", body,
                 "По hold/selection.txt найдите рабочий файл коробки. Перенесите его из sorting в hold под прежним именем.",

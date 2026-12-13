@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace TouchTypingStudio;
 
@@ -52,7 +53,6 @@ internal sealed partial class TerminalCourse
         string testimony = Pick("desk", "handover", "arrival", "notice", "delivery", "front") + ".txt";
         string statement = $"Записку для коллег оставили на стойке в {time}. Она касается следующей выдачи.";
         string archive = Pick("BIN04", "BIN11", "BIN18", "BIN29", "BIN42", "BIN57");
-        string spare = Pick("FUSE", "STOCK", "LIGHT", "PATCH", "COIL", "LAMP");
         string package = Path("Documents/" + directory);
 
         Lesson Handoff()
@@ -88,6 +88,58 @@ internal sealed partial class TerminalCourse
                         "Выведите запись на экран. Первая отметка должна сохраниться.",
                         readTip, $"{first} и {second} на месте.", file, Recall: true)
                 ], keep ? "Оставить первую строку" : "Заменить строку", "Дополнить и проверить", 2);
+        }
+
+        Lesson ShiftLog()
+        {
+            string log = Pick("returns", "desks", "loans", "counter", "orders", "rentals") + ".log";
+            string other = Pick("sorting", "badges", "library", "brief", "pickup", "keys") + ".log";
+            string tag = Pick("R24", "C31", "B42", "P58", "K63", "L76");
+            string opened = Pick("PARCEL ACCEPTED", "TEMP PASS ISSUED", "BOOK ON HOLD", "BOX ISSUED",
+                "ORDER PICKED", "BIKE CHECKED OUT");
+            string closed = Pick("SENT TO DEPOT", "PASS RETURNED", "BOOK COLLECTED", "BOX RETURNED",
+                "ORDER COLLECTED", "BIKE CHECKED IN");
+            string end = Pick("ALL BAGS SEALED", "DOORS LOCKED", "DESK EMPTY", "REGISTER CHECKED",
+                "PICKUP LIST CLEARED", "KEYS RETURNED");
+            string receipt = Pick("WEIGHED", "BADGE PRINTED", "SHELF LIST", "KEEP ORIGINAL",
+                "RECEIPT READY", "LOCK CHECKED");
+            string opening = Pick("Посылку приняли", "Пропуск выдали", "Книгу отложили", "Коробку выдали",
+                "Заказ собрали", "Велосипед выдали");
+            var files = new Dictionary<string, string>
+            {
+                [log] = $"07:30 OPEN\n07:40 SHIFT START\n08:05 REGISTER READY\n{time} {opened} {tag}\n" +
+                    $"17:06 {closed} {tag}\n17:07 {end}\n17:08 CLOSED\n",
+                [other] = $"08:03 SHIFT START\n11:33 MULTIPLE COPIES\n16:10 {receipt} {tag}\n16:53 CLOSED\n",
+                ["yesterday.log"] = $"08:00 OPEN\n11:22 {opened} X{number}\n17:52 {closed} X{number}\n18:02 CLOSED\n"
+            };
+            var late = new Step($"Проверьте закрытие смены. Покажите {recentLines} последние строки {log}",
+                Tail(log, recentLines), "В новых записях важен конец файла. Сколько строк показать, задаёт число.",
+                tailTip, "Смена закрыта в 17:08.", log);
+            var earlier = new Step($"Найдите начало записи {tag}. Расширьте просмотр {log} до {expandedLines} последних строк",
+                Tail(log, expandedLines), "В команде меняется только число. Верните предыдущую строку клавишей ↑.",
+                windows ? "Нажмите ↑, сотрите последнюю цифру и введите новую." :
+                "Нажмите ↑. Alt+B переходит к началу предыдущего слова. Остановитесь перед числом и замените его.",
+                $"{opening} в {time}.", log, Recall: true, Example: ExampleKind.ReviseCount);
+            var paired = new Step($"Во втором журнале {other} проверьте {noteLines} последние строки",
+                Tail(other, noteLines), "Здесь хранится отметка второй смены. Измените имя журнала и число строк.",
+                tailTip, $"Вторую отметку для {tag} оставили в 16:10.", other, Recall: true);
+            bool second = variant is 1 or 4;
+            string target = second ? other : log;
+            var filter = new Step($"Покажите все записи {tag} в {target}", Search(tag, target),
+                "По номеру видна вся история одной заявки, даже если между отметками прошла смена.",
+                searchTip, second ? $"Проверена отметка {tag}." : $"Обе отметки относятся к {tag}.", target, Recall: true);
+            // The assignment can start at the second desk, or ask to confirm
+            // the first log before crossing over to the other one.
+            Step[] steps = variant switch
+            {
+                2 or 5 => [paired with { Recall = false }, late with { Recall = true }, earlier, filter],
+                0 or 4 => [late, earlier, filter, paired],
+                _ => [late, earlier, paired, filter]
+            };
+            return new("Прочитать конец журнала", "В двух журналах остались записи одной смены. Найдите время и проверьте номер.",
+                windows ? "Get-Content файл -Tail 3  ·  ↑ — вернуть команду" : "tail -n 3 файл  ·  ↑ — вернуть команду",
+                $"{opening} в {time}. Номер {tag} есть в обоих журналах.", files,
+                steps, "Последние записи", "Сверка по номеру", 2);
         }
 
         Lesson lesson = index switch
@@ -147,10 +199,10 @@ internal sealed partial class TerminalCourse
                         listTip, $"В имени {minuteFile} есть пробел.", "Documents"),
                     new($"Прочитайте «{minuteFile}» из Documents", $"{read} \"{minutePath}\"",
                         "Терминал обычно делит аргументы по пробелам. Кавычки удерживают путь с пробелом целиком.",
-                        $"Можно начать вводить путь в кавычках и нажать Tab. {pathTip}", "Стойка выдачи найдена. Теперь проверьте время.", minuteFile),
+                        pathTip, "Стойка выдачи найдена. Теперь проверьте время.", minuteFile, Example: ExampleKind.CompletePath),
                     new("Прочитайте check time.txt из той же папки", $"{read} \"{timePath}\"",
                         "Снова укажите полный относительный путь к файлу, имя которого содержит пробел.",
-                        pathTip, $"Лист сверят в {time}.", "check time.txt", Recall: true),
+                        pathTip, $"Лист сверят в {time}.", "check time.txt", Recall: true, Example: ExampleKind.CompletePath),
                     new("Откройте Documents, чтобы продолжить работу рядом с записками", "cd Documents",
                         "Два чтения не меняли рабочую папку. Для перехода нужна команда cd.",
                         CdTip("Documents"), "Теперь вы находитесь рядом с рабочими записками.", "Documents", Recall: true)
@@ -170,9 +222,9 @@ internal sealed partial class TerminalCourse
                         listTip, $"В списке есть {directory}.", directory, Recall: true),
                     new($"Перейдите в {directory}", $"cd {directory}", "Следующая папка должна находиться внутри новой.",
                         CdTip(directory), "Открыта папка рабочих материалов.", directory, Recall: true),
-                    new("Создайте внутри папку takes", "mkdir copies",
+                    new("Создайте внутри папку copies", "mkdir copies",
                         "Вложенная папка отделит материалы выдачи от остальных записок.",
-                        "После mkdir укажите takes.", "Есть отдельное место для записки.", "copies", Recall: true),
+                        "После mkdir укажите copies.", "Есть отдельное место для записки.", "copies", Recall: true),
                     new($"Скопируйте {notes} из Documents в copies", $"{copy} {Path("../" + notes)} copies",
                         "Две точки ведут к исходной записке. Папка copies примет её копию.",
                         "Первым аргументом укажите исходник, вторым — папку назначения.", "Копия находится в папке выдачи.", "copies", Recall: true)
@@ -242,25 +294,7 @@ internal sealed partial class TerminalCourse
                         searchTip + " Возьмите фразу в кавычки.", $"Приём начинается в {time}.", "handover.log", Recall: true)
                 ], "Поиск по слову", "Поиск по фразе", 2),
             7 => Handoff(),
-            8 => new("Прочитать конец журнала", "Посмотрите свежие записи двух смен и найдите все упоминания нужного номера.",
-                windows ? "Get-Content файл -Tail 3  ·  Select-String — поиск" : "tail -n 3 файл  ·  grep — поиск",
-                $"Коробку {spare} отметили в {time}. В журнале есть её выдача и возврат.",
-                new() { ["counter.log"] = $"07:30 OPEN\n07:40 NOTE REVIEWED\n08:05 BOX NOT READY\n{time} BOX ISSUED {spare}\n17:06 BOX RETURNED {spare}\n17:07 REGISTER CHECKED\n17:08 CLOSED\n",
-                    ["brief.log"] = $"08:03 DRAFT\n11:33 NOTE READ\n15:52 KEEP ORIGINAL {number}\n16:53 DESK CLOSED\n" },
-                [
-                    new($"Прочитайте последние строки counter.log. Нужны {recentLines} строки", Tail("counter.log", recentLines),
-                        "Журналы обычно дополняют с конца. Для свежих записей можно читать только нужное число последних строк.",
-                        tailTip, "Проверка списка завершена, журнал закрыт.", "counter.log"),
-                    new($"Расширьте просмотр counter.log до {expandedLines} последних строк", Tail("counter.log", expandedLines),
-                        "Повторите команду из истории и замените число. В вывод войдёт отметка о выдаче.",
-                        historyTip, $"Коробку выдали в {time}.", "counter.log", Recall: true),
-                    new($"Посмотрите конец brief.log. Нужны {noteLines} строки", Tail("brief.log", noteLines),
-                        "С этим журналом действует та же операция. Измените имя и число строк.",
-                        tailTip, $"На стойке остался оригинал №{number}.", "brief.log", Recall: true),
-                    new($"Найдите все упоминания {spare} в counter.log", Search(spare, "counter.log"),
-                        "По одному идентификатору можно собрать связанные события из всей записи.",
-                        searchTip, "Выдача и возврат относятся к одной коробке.", "counter.log", Recall: true)
-                ], "Конец журнала", "Сверка коробки", 2),
+            8 => ShiftLog(),
             9 => new("Выдать комплект файлов", "Подготовьте документы для выдачи на стойке. Оставьте загрузку на месте и проверьте номер стойки в рабочей копии.",
                 $"{list}  ·  mkdir  ·  {copy}  ·  cd  ·  {rename}  ·  {read}  ·  {searchName}",
                 $"Комплект в {package} готов для выдачи в {pickupTime}. Оригинал остался в Downloads.",

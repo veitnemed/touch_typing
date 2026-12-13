@@ -1,0 +1,25 @@
+{"gesture": "Ctrl+P", "caret": 21, "line": "tail -n 3 counter.log"}
+{"gesture": "Ctrl+N", "caret": 0, "line": ""}
+{"gesture": "Up", "caret": 21, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+B", "caret": 18, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+B", "caret": 10, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+B", "caret": 8, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+F", "caret": 9, "line": "tail -n 3 counter.log"}
+{"gesture": "Ctrl+A", "caret": 0, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+F", "caret": 4, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+F", "caret": 7, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+F", "caret": 9, "line": "tail -n 3 counter.log"}
+{"gesture": "Alt+F", "caret": 17, "line": "tail -n 3 counter.log"}
+{"gesture": "End Ctrl+U tail -n 4 cou Tab", "caret": 22, "line": "tail -n 4 counter.log "}
+{"gesture": "Home Ctrl+Right", "caret": 4, "line": "tail -n 4 counter.log "}
+{"gesture": "End Ctrl+W", "caret": 10, "line": "tail -n 4 "}
+{"gesture": "new", "caret": 17, "line": "echo ab_01-cd.txt"}
+{"gesture": "Alt+B", "caret": 14, "line": "echo ab_01-cd.txt"}
+{"gesture": "Alt+B", "caret": 11, "line": "echo ab_01-cd.txt"}
+{"gesture": "Alt+B", "caret": 8, "line": "echo ab_01-cd.txt"}
+{"gesture": "Alt+B", "caret": 5, "line": "echo ab_01-cd.txt"}
+{"gesture": "complete", "caret": 22, "line": "tail -n 4 counter.log "}
+{"gesture": "complete before suffix", "caret": 15, "line": "cat counter.logXX"}
+{"gesture": "complete before space", "caret": 15, "line": "cat counter.log next"}
+{"gesture": "complete quoted", "caret": 18, "line": "cat 'counter.log' "}
+{"gesture": "Alt-F after path", "caret": 8, "line": "echo ref-77.log test"}

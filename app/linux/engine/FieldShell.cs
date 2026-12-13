@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -30,6 +31,15 @@ internal sealed partial class LabScene
         return snapshot;
     }
 
+    internal string LastCommandForPreview => commands.LastOrDefault() ?? "";
+
+    internal void RestorePreviewCommands(LabScene source)
+    {
+        commands.Clear();
+        commands.AddRange(source.commands);
+        commandIndex = commands.Count;
+    }
+
     internal TerminalCommandResult SubmitFieldTerminal(Func<string, TerminalCommandResult> execute)
     {
         var window = Active;
@@ -57,6 +67,26 @@ internal sealed partial class LabScene
         Apply("terminal-cancel");
         commandIndex = commands.Count;
         historyDraft = "";
+    }
+
+    // Readline's forward-word stops at the end of the word. The default
+    // desktop movement in LabScene jumps to the start of the next one.
+    internal void FieldForwardWord(bool extend)
+    {
+        int start = Active.Cursor, index = start;
+        foreach (Rune c in TerminalInput.AsSpan(start).EnumerateRunes())
+        {
+            if (Rune.IsLetterOrDigit(c)) break;
+            index += c.Utf16SequenceLength;
+        }
+        foreach (Rune c in TerminalInput.AsSpan(index).EnumerateRunes())
+        {
+            if (!Rune.IsLetterOrDigit(c)) break;
+            index += c.Utf16SequenceLength;
+        }
+        if (index == start && (!Active.Selected || extend)) return;
+        Active.Select(extend ? Active.Anchor : index, index);
+        Version++;
     }
 
     internal void FieldEraseWord(bool left, bool kill)
@@ -107,7 +137,9 @@ internal sealed partial class LabScene
 
         var (start, end, command, verb, prefix) = ShellTokenAt(line, caret, windows);
         string[] matches = Terminal.CompleteFieldWord(prefix, command, verb).ToArray();
-        var source = new ShellCompletion(line[..start], line[end..], matches, -1, line, caret);
+        // In Bash only the prefix up to point is replaced. PowerShell completes
+        // the token containing the caret, including its suffix.
+        var source = new ShellCompletion(line[..start], line[(windows ? end : caret)..], matches, -1, line, caret);
         if (matches.Length > 0 && (windows || matches.Length == 1))
         {
             int index = backwards ? matches.Length - 1 : 0;
@@ -133,11 +165,33 @@ internal sealed partial class LabScene
 
         void Complete(ShellCompletion completion, string option, int index)
         {
-            ApplyCompletion(window, completion, option, index);
+            bool directory = option.EndsWith('/');
+            bool unique = completion.Options.Length == 1;
+            int tokenStart = completion.Before.Length;
+            var quote = tokenStart < caret && line[tokenStart] is '\'' or '"' ? line[tokenStart] : '\0';
+            bool quoted = !windows && quote != '\0' && !option.Contains(quote) &&
+                !line.AsSpan(tokenStart + 1, caret - tokenStart - 1).Contains(quote);
+            if (quoted)
+            {
+                string close = directory || completion.After.StartsWith(quote) || !unique ? "" : quote.ToString();
+                string value = completion.Before + quote + option + close;
+                TerminalInput = value + completion.After;
+                window.Cursor = value.Length;
+                window.Completion = null;
+                window.Status = "";
+                Version++;
+            }
+            else ApplyCompletion(window, completion, option, index);
+            if (!windows && !directory && unique && caret == line.Length)
+            {
+                TerminalInput += " ";
+                window.Cursor = TerminalInput.Length;
+            }
             if (TerminalInput.Length > limit)
             {
                 TerminalInput = line;
                 window.Cursor = caret;
+                window.Completion = null;
                 return;
             }
             if (windows && (option.EndsWith('\\') || option.EndsWith('/')) &&
@@ -161,7 +215,7 @@ internal sealed partial class VirtualTerminal
 
     internal static VirtualTerminal NewFieldWorkspace(bool windows)
     {
-        var shell = new VirtualTerminal { IsPowerShell = windows };
+        var shell = new VirtualTerminal { IsPowerShell = windows, fieldTransfers = new(StringComparer.Ordinal) };
         shell.files.Clear();
         shell.directories.RemoveWhere(path => path.StartsWith(Home + "/", StringComparison.Ordinal));
         shell.directories.Add(FieldRoot);
@@ -600,7 +654,7 @@ internal sealed partial class VirtualTerminal
                 if (tail.HasValue && first.HasValue) throw Error(verb, "выберите -Tail или -TotalCount");
                 if (args.Has("-Wait"))
                 {
-                    if (!standAlone || filesToRead.Length != 1 || args.Has("-Raw") || first.HasValue || tail.HasValue)
+                    if (!standAlone || filesToRead.Length != 1 || args.Has("-Raw") || first.HasValue)
                         throw Error(verb, "для просмотра укажите один журнал и -Wait");
                     args.Check();
                     StartFollowingLog(filesToRead[0], "Get-Content");

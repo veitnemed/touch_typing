@@ -1786,9 +1786,13 @@ namespace TouchTypingStudio
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
             if (selectionRunning)
             {
-                if (selectionState.B("paused") && input == Key.F7 && Keyboard.Modifiers == ModifierKeys.None)
+                if (selectionState.B("paused") && (input == Key.F1 || input == Key.F7) && Keyboard.Modifiers == ModifierKeys.None)
                 {
-                    if (!e.IsRepeat) { ResumeSelection(); StartSelectionDemo(); }
+                    if (!e.IsRepeat)
+                    {
+                        if (input == Key.F1) ResumeSelectionWithHint();
+                        else { ResumeSelection(); StartSelectionDemo(); }
+                    }
                     e.Handled = true;
                 }
                 else if (HandleMissionResultKey(input, Keyboard.Modifiers, e.IsRepeat)) e.Handled = true;

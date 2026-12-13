@@ -20,6 +20,7 @@ internal sealed partial class VirtualTerminal
         Replace(files, source.files);
         Replace(modes, source.modes);
         Replace(owners, source.owners);
+        CopyFieldTransfersFrom(source);
         directories.Clear();
         directories.UnionWith(source.directories);
         Cwd = source.Cwd;

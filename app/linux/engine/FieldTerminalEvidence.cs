@@ -182,8 +182,8 @@ internal sealed partial class FieldTerminal
         Assemble($"{depot}/manifest.txt", starter + cargo, $"{depot}/receipt.txt", stamped, $"{depot}/handoff.txt",
             "Соберите handoff.txt в папке выдачи. Вначале манифест, следом квитанция.",
             "Передача записана единым документом.");
-        brief = "Для отправки готовы заголовок описи, список вложений и квитанция приёмщика.\n" +
-            "Соберите опись из двух частей и приложите квитанцию приёмщика.";
+        brief = "В описи нет второй страницы. Список вложений прислали отдельно.\n" +
+            "Соедините страницы и приложите квитанцию.";
         conclusion = $"Комплект принят со штампом {code}. Карточка передачи и манифест в комплекте {depot}.";
     }
 
@@ -193,7 +193,7 @@ internal sealed partial class FieldTerminal
         string picked = $"21:37 track={tracking} TAKEN ARCHIVE";
         string loaded = $"22:16 track={tracking} LOADED {Tag(r, "VAN")}";
         string arrived = $"22:50 track={tracking} STORED {shelf}";
-        string referral = Rows($"TRACK {tracking}", "Рабочая коробка записок. Не путать с возвратами.");
+        string referral = Rows($"TRACK {tracking}", "Получатель — ночная смена. Оригиналы ведомостей, одно место.");
         File("origin.txt", referral);
         File("legs/archive.log", Rows($"21:14 track={other} TAKEN ARCHIVE", picked, "21:47 REGISTER CLOSED"));
         File("legs/transit.log", Rows(loaded, $"22:18 track={other} RETURNED DESK", "22:30 VAN PARKED"));
@@ -204,13 +204,13 @@ internal sealed partial class FieldTerminal
 
         Stage("Сбор цепочки");
         void ArchiveEvent() => Extract("legs/archive.log", $"track={tracking}", "trace/archive.txt", Rows(picked),
-            "Найдите номер TRACK в origin.txt и сохраните строку этой коробки из legs/archive.log в trace/archive.txt.",
+            "По номеру из origin.txt сохраните строку из legs/archive.log в trace/archive.txt.",
             "Выдача из архива подтверждена.", ("origin.txt", "Во всех журналах ищите этот номер после track=."));
         void TransitEvent() => Extract("legs/transit.log", $"track={tracking}", "trace/transit.txt", Rows(loaded),
-            "По номеру TRACK из origin.txt сохраните строку той же коробки из legs/transit.log в trace/transit.txt.",
+            "По номеру из origin.txt сохраните строку из legs/transit.log в trace/transit.txt.",
             "Транспорт указан.", ("origin.txt", "Во всех журналах ищите этот номер после track=."));
         void WarehouseEvent() => Extract("legs/warehouse.log", $"track={tracking}", "trace/warehouse.txt", Rows(arrived),
-            "По номеру TRACK из origin.txt сохраните строку той же коробки из legs/warehouse.log в trace/warehouse.txt.",
+            "По номеру из origin.txt сохраните строку из legs/warehouse.log в trace/warehouse.txt.",
             "Указана полка для хранения.", ("origin.txt", "Во всех журналах ищите этот номер после track=."));
         if (material == 2) WarehouseEvent();
         InOrder(material == 0, ArchiveEvent, TransitEvent);
@@ -227,10 +227,10 @@ internal sealed partial class FieldTerminal
             "Выдача и перевозка соединены.");
         Assemble("trace/moves.txt", Rows(picked, loaded), "trace/warehouse.txt", Rows(arrived), "trace/full.txt",
             "Соберите trace/full.txt из trace/moves.txt и trace/warehouse.txt, в порядке событий.",
-            "В одном списке весь путь коробки.");
-        brief = "Кто-то переложил коробку с записками. Есть её номер и журналы трёх комнат.\n" +
-            "Найдите, где её оставили, и передайте адрес дежурному.";
-        conclusion = $"Коробка {tracking} на полке {shelf}. Адрес указан в выдержке.";
+            "Вся цепочка записана в trace/full.txt.");
+        brief = "Курьер уже у ворот. В накладной есть номер отправления, но нет полки.\n" +
+            "Восстановите маршрут от архива до склада.";
+        conclusion = $"Отправление {tracking} ждёт курьера на полке {shelf}.";
     }
 
     private void FindLabeledKit(Random r)
@@ -255,13 +255,15 @@ internal sealed partial class FieldTerminal
         File($"store/{lockers[1]}/kit/index.txt", Rows("TEST COPY"));
         File($"store/{lockers[2]}/kit/index.txt", Rows("OLD ORDER"));
         Folder("rescue");
+        var expectedKit = shell.CaptureFieldTree(source);
 
         Stage("Поиск точного ярлыка");
         int rescue = GoalAt("rescue/kit",
             "Найдите в store точную пломбу из dispatch.txt. Скопируйте всю папку kit с этой пломбой в rescue.",
             "Вся папка вместе с вложенной памяткой скопирована.",
-            () => Matches($"rescue/kit/{marker}", certificate) && Matches("rescue/kit/index.txt", timeline) &&
-                Matches("rescue/kit/desk/pickup.txt", script), directory: true);
+            () => shell.FieldTransferred(source, "rescue/kit", move: false) && shell.SameFieldTree(expectedKit, "rescue/kit"),
+            directory: true, invalid: () => shell.ExtraFieldEntries(expectedKit, "rescue/kit"),
+            correction: "В комплект попали посторонние файлы. Сверьте пломбу и очистите рабочую копию.");
         ReadStep(rescue, "dispatch.txt", "Запомните полную метку после SEAL.");
         Observe(rescue, $"find store -name '{marker}'", $"Get-ChildItem -Path store -Recurse -Filter {marker} -Name",
             "Найдите точное имя пломбы во всех подпапках. В ответе будет её папка kit.");
@@ -272,6 +274,13 @@ internal sealed partial class FieldTerminal
             Teach(rescue, $"rm -r {output}", $"Remove-Item -Recurse {output}",
                 "Освободите путь копируемого файла. Сейчас под этим именем находится папка.",
                 () => !IsFolder(output));
+        string wrongSeal = $"rescue/kit/seal-{seal}X.txt";
+        Teach(rescue, $"rm {wrongSeal}", $"Remove-Item {wrongSeal}",
+            "Уберите из рабочей копии наклейку от другого комплекта.",
+            () => !Has(wrongSeal) || IsFolder(wrongSeal));
+        Teach(rescue, "rm -r rescue/kit", "Remove-Item -Recurse rescue/kit",
+            "В рабочей копии есть лишние файлы. Уберите смешанный комплект из rescue и скопируйте верную папку заново.",
+            () => !shell.ExtraFieldEntries(expectedKit, "rescue/kit"));
         Teach(rescue, $"cp -r {source} rescue", $"Copy-Item -Recurse {source} rescue",
             "Скопируйте папку kit целиком. В rescue сохранится вложенная структура.");
         Write("rescue/source.txt", source, "Запишите в rescue/source.txt путь к найденной папке kit от store, через /, без начального ./.",

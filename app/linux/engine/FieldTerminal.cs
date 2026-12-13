@@ -7,7 +7,8 @@ namespace TouchTypingStudio;
 internal sealed partial class FieldTerminal
 {
     private sealed record Mission(string Title, string Description, Action<FieldTerminal, Random> Build);
-    private sealed record Goal(int Phase, string Focus, string Task, string Result, Func<bool> Check, bool? Directory);
+    private sealed record Goal(int Phase, string Focus, string Task, string Result, Func<bool> Check, bool? Directory,
+        Func<bool> InvalidResult, string Correction);
 
     private static readonly Mission[] Missions =
     [
@@ -19,7 +20,7 @@ internal sealed partial class FieldTerminal
         new("Сверка двух журналов", "Найдите, какую заявку подтвердили, и сохраните исходный обмен.", (terminal, random) => terminal.MatchRequests(random)),
         new("Очередь печати", "Снимите отозванные листы и соберите нужные материалы для печати.", (terminal, random) => terminal.Drafts(random)),
         new("Сводка и квитанция", "Соедините опись и квитанцию, чтобы коллега мог проверить комплект.", (terminal, random) => terminal.Depot(random)),
-        new("Поиск по номеру", "Найдите место выдачи по одному номеру в нескольких журналах.", (terminal, random) => terminal.LocateParcel(random)),
+        new("Путь отправления", "Проследите по накладной, где осталось отправление.", (terminal, random) => terminal.LocateParcel(random)),
         new("Поиск во вложенных папках", "Найдите набор по ярлыку и проверьте готовую копию.", (terminal, random) => terminal.FindLabeledKit(random))
     ];
 
@@ -54,7 +55,6 @@ internal sealed partial class FieldTerminal
         material = variant;
         Missions[entry.Index].Build(this, random);
         scene = new LabScene(shell);
-        shell.FieldNote($"РАБОЧИЙ ТЕРМИНАЛ  ·  {(windows ? "PowerShell" : "Bash")}", "");
         Brief();
     }
 
@@ -85,6 +85,7 @@ internal sealed partial class FieldTerminal
     internal bool HintRevealed => showHint && Hint.Length > 0;
     internal string Feedback { get; private set; } = "";
     internal bool Failed { get; private set; }
+    internal bool ResultRejected { get; private set; }
     internal bool Following => shell.FollowingLog;
     internal bool AppendWatchEvent() => shell.AppendLogFeedLine();
 
@@ -92,6 +93,8 @@ internal sealed partial class FieldTerminal
     internal string Input => scene.TerminalInput;
     internal int Caret => scene.Active.Cursor;
     internal int Anchor => scene.Active.Anchor;
+    internal bool Recalled => scene.CanHistoryDown;
+    internal bool Matching => scene.CanExecuteHistoryMatch;
     internal bool SearchingHistory => scene.Active.Focus == "reverse-search";
     internal bool ConsumesEscape => SearchingHistory || Input.Length > 0 || scene.Active.Completion != null;
 
@@ -110,6 +113,7 @@ internal sealed partial class FieldTerminal
     {
         if (course?.Finished ?? (Solved == goals.Count)) return;
         Failed = false;
+        ResultRejected = false;
         var window = scene.Active;
         bool hadCompletion = window.Completion != null;
         if (key.Key != "Tab") window.Completion = null;
@@ -124,6 +128,13 @@ internal sealed partial class FieldTerminal
         if (SearchingHistory)
         {
             SearchKey(key);
+            return;
+        }
+
+        if (!windows && (key.Alt && !key.Ctrl && key.Key is "Right" or "F" ||
+            key.Ctrl && !key.Alt && key.Key == "Right"))
+        {
+            scene.FieldForwardWord(key.Shift);
             return;
         }
 
@@ -142,7 +153,18 @@ internal sealed partial class FieldTerminal
         }
         if (key.Control)
         {
-            if (key.Key == "C") { scene.CancelFieldTerminal(interrupt: true); return; }
+            if (key.Key == "C")
+            {
+                if (windows && CanCopy) scene.Apply("terminal-copy");
+                else scene.CancelFieldTerminal(interrupt: true);
+                return;
+            }
+            if (windows && key.Key == "X" && CanCopy)
+            {
+                scene.Apply("terminal-copy");
+                scene.Text("Backspace", "");
+                return;
+            }
             if (windows && key.Key == "V") { scene.FieldPaste("paste", InputLimit); return; }
             if (windows && key.Key == "A") { window.Select(0, Input.Length); scene.Version++; return; }
             if (!windows && ReadlineKey(key.Key)) return;
@@ -172,6 +194,10 @@ internal sealed partial class FieldTerminal
     {
         switch (key)
         {
+            case "P": return scene.Apply("terminal-history-up");
+            case "N": return scene.Apply("terminal-history-down");
+            case "F": return scene.Text("Right", "");
+            case "B": return scene.Text("Left", "");
             case "A": return scene.Apply("terminal-home");
             case "E": return scene.Apply("terminal-end");
             case "U": return scene.Apply("terminal-erase");
@@ -189,7 +215,7 @@ internal sealed partial class FieldTerminal
             scene.Text("Right", "");
             Submit();
         }
-        else if (key.Control && key.Key == "C") scene.Text("Esc", "");
+        else if (key.Control && (key.Key == "C" || !windows && key.Key == "G")) scene.Text("Esc", "");
         else if (key.Bare && (key.Enter || key.Key is "Esc" or "Backspace" or "Left" or "Right"))
             scene.Text(key.Enter ? "Enter" : key.Key, "");
         else if (Printable(key) is char c && scene.Active.Query.Length < InputLimit)
@@ -217,6 +243,9 @@ internal sealed partial class FieldTerminal
             return;
         }
         bool[] before = GoalStatus();
+        string shown = showHint ? Example : null;
+        var objective = CurrentGoal;
+        bool invalidBefore = objective?.InvalidResult?.Invoke() == true;
         string entered = Input;
         var result = scene.SubmitFieldTerminal(command => shell.TryMissionCommand(command, preserved));
         if (result.Success) TrackInstruction(entered, result);
@@ -224,6 +253,13 @@ internal sealed partial class FieldTerminal
         Failed = !result.Success;
         Feedback = Failed ? result.Output.LastOrDefault() ?? "Команда не выполнена." : "";
         UpdateGoals(before);
+        if (result.Success && !invalidBefore && objective?.InvalidResult?.Invoke() == true)
+        {
+            ResultRejected = true;
+            Feedback = objective.Correction;
+            shell.FieldNote(Feedback);
+        }
+        if (shown != null && Example != shown) showHint = false;
     }
 
     private bool[] GoalStatus() => goals.Select(goal => goal.Check()).ToArray();
@@ -256,14 +292,13 @@ internal sealed partial class FieldTerminal
         }
         if (Solved != goals.Count) return;
         Feedback = conclusion;
-        shell.FieldNote("", "Итог. " + conclusion);
+        shell.FieldNote("", conclusion);
     }
 
     private void Brief()
     {
         shell.FieldNote(brief.Split('\n'));
-        shell.FieldNote("", "Вся работа идёт в учебных файлах. briefing — повторить задачу.");
-        shell.FieldNote("Ориентируйтесь на текущую задачу. F1 — подсказка, F7 — показ одного действия.");
+        shell.FieldNote("F1 — подсказка    F7 — показ    briefing — перечитать", "");
         shell.SetFieldBrief(brief.Split('\n'));
     }
 }

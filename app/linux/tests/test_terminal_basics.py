@@ -369,7 +369,16 @@ class BasicsTests(EditorCase):
         live = self.state
         frames = self.engine.call("selection-demo")["steps"]
         self.assertEqual("", frames[0]["state"]["input"])
-        self.assertEqual(command, next(s["state"]["input"] for s in frames if s["keys"] == "Enter"))
+        shown = next(s["state"]["input"] for s in frames if s["keys"] == "Enter")
+        if live["lessonId"] == "field-basics-03" and any(s["keys"] == "Tab" for s in frames):
+            # The same path is escaped by Readline or quoted by PSReadLine.
+            verb, path = command.split(" ", 1)
+            self.assertTrue(path.startswith('"') and path.endswith('"'))
+            completed = ("'" + path[1:-1] + "'" if verb == "type"
+                         else path[1:-1].replace(" ", "\\ ") + " ")
+            self.assertEqual(f"{verb} {completed}", shown)
+        else:
+            self.assertEqual(command, shown)
         self.assertFalse(frames[-1]["state"]["failed"] or frames[-1]["state"]["saved"])
         self.assertEqual(live, self.engine.call("selection-demo-end", session=live["session"]))
         return frames[-1]["state"]
@@ -404,7 +413,7 @@ class BasicsTests(EditorCase):
                             command, explanation = self.state["hint"].split("  ↵  ·  ")
                             self.assertTrue(command and explanation)
                             shown = self.shown_command(command)
-                            self.state = self.tap("LCtrl", "C")
+                            self.state = self.tap("Esc")
                             self.send(command)
                             self.assertEqual(shown["solved"], self.state["solved"])
                             self.assertEqual(shown["task"], self.state["task"])
@@ -424,7 +433,7 @@ class BasicsTests(EditorCase):
                         command = self.clue()
                         self.assertEqual("pw", self.state["input"])
                         self.assertEqual(step + 1, self.shown_command(command)["solved"])
-                        self.state = self.tap("LCtrl", "C")
+                        self.state = self.tap("Esc")
                         self.send(command)
                     self.assertTrue(self.state["finished"] and self.state["saved"])
                     self.assertEqual(1, self.state["errors"])

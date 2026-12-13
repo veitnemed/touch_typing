@@ -169,6 +169,7 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
     private static readonly MenuRow Separator = new("", "", Enabled: false);
     private readonly bool basics = entry.Basics;
     private readonly FieldTerminal shell = new(entry, windows, random, variant);
+    private readonly TerminalReuse reuse = new();
     private readonly FieldTab[] tabs = [new(windows ? "Windows PowerShell" : "Bash",
         windows ? "Windows Terminal" : "Терминал", "terminal")];
     private int historyOffset, zoom, menuIndex = -1;
@@ -289,14 +290,18 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         int observations = shell.ObservationCount;
         bool retryAlreadyRevealed = shell.RevealedRetryExample;
         string previousHint = key.Bare && key.Key == "F1" ? shell.Hint : null;
-        shell.Key(key);
+        var used = reuse.Apply(shell, key);
         if (previousHint != null && shell.HintRevealed && shell.Hint != previousHint) Practice?.Assisted();
         if (key.Enter && key.Bare)
         {
-            if (shell.Failed) Errors++;
+            if (shell.Failed || shell.ResultRejected) Errors++;
             else if (Practice != null && (previousSolved < Solved || observations < shell.ObservationCount))
             {
                 Practice.Submitted(LiveSkillMap.Shell(previous, shell.IsWindows));
+                if ((used & TerminalReuse.Source.History) != 0)
+                    Practice.Used(new("shell-history", "Повтор команды из истории"));
+                if ((used & TerminalReuse.Source.Completion) != 0)
+                    Practice.Used(new("shell-complete", "Дополнение команды или пути"));
                 foreach (var component in LiveSkillMap.ShellOperations(previous, shell.IsWindows))
                     Practice.Used(component);
             }
