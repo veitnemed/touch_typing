@@ -9,7 +9,11 @@ internal sealed class TerminalReuse
     [Flags]
     internal enum Source : byte { Typed, History = 1, Completion = 2 }
 
+    // Edits replace whole arrays, so the small undo records can retain an
+    // earlier reference without making every keystroke copy it twice.
     private Source[] origins = [], draft = [];
+    internal Source[] LineOrigins { get => origins; set => origins = value; }
+    internal void Clear() => origins = draft = [];
 
     internal Source Apply(FieldTerminal shell, EditorKey key)
     {
@@ -21,7 +25,9 @@ internal sealed class TerminalReuse
         shell.Key(key);
 
         if (shell.SearchingHistory) return Source.Typed;
-        if (searching && (!match || key.Key is not ("Left" or "Right" or "Enter" or "NumEnter")))
+        bool keepMatch = key.Key is "Left" or "Right" or "Enter" or "NumEnter" ||
+            shell.IsWindows && key.Key == "Esc";
+        if (searching && (!match || !keepMatch))
             return Source.Typed; // cancelled search, old draft restored
         if (searching) origins = FromHistory(original);
 
@@ -29,12 +35,13 @@ internal sealed class TerminalReuse
         {
             Source used = Source.Typed;
             foreach (var tag in origins) used |= tag;
-            origins = draft = [];
+            Clear();
             return used;
         }
         if (searching) return Source.Typed;
 
         bool browsing = key.Bare && key.Key is "Up" or "Down" ||
+            shell.IsWindows && key.Key == "F8" && !key.Ctrl && !key.Alt ||
             !shell.IsWindows && key.Control && key.Key is "P" or "N";
         if (browsing && (recalled || shell.Recalled))
         {
@@ -43,7 +50,9 @@ internal sealed class TerminalReuse
             else if (original != shell.Input) origins = FromHistory(shell.Input);
             return Source.Typed;
         }
-        if (original == shell.Input) return Source.Typed;
+        // The PowerShell edit journal captures the origins and the caret
+        // together, including changes introduced by undoing a replacement.
+        if (shell.IsWindows || original == shell.Input) return Source.Typed;
         if (shell.Input.Length == 0)
         {
             origins = [];
@@ -64,7 +73,7 @@ internal sealed class TerminalReuse
         return result;
     }
 
-    private void Edit(string before, string after, int start, int caret, Source insertion)
+    internal void Edit(string before, string after, int start, int caret, Source insertion)
     {
         // Keep both unchanged sides of an edit. Bound comparisons by the
         // actual caret, so repeated letters are attributed to the right edit.

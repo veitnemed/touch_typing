@@ -416,10 +416,11 @@ class FieldTerminalTests(EditorCase):
                 separator = "" if windows else " "
                 self.assertEqual(first + separator, self.press("Tab")["input"])
                 self.type_line(" inta" if windows else "inta")
-                self.assertEqual(first + " intake.tsv" + separator, self.press("Tab")["input"])
+                completed = first + (r" .\intake.tsv" if windows else " intake.tsv ")
+                self.assertEqual(completed, self.press("Tab")["input"])
                 self.press("Enter")
                 self.type_line("saved draft")
-                self.assertEqual(first + " intake.tsv" + separator, self.press("Up")["input"])
+                self.assertEqual(completed, self.press("Up")["input"])
                 self.assertEqual("saved draft", self.press("Down")["input"])
                 self.press("Home")
                 self.press("Delete")
@@ -444,11 +445,11 @@ class FieldTerminalTests(EditorCase):
                 self.write("daily agenda", "meeting notes/draft agenda.txt")
                 verb = "type" if windows else "cat"
                 self.type_line(verb + " meet")
-                folder = "'meeting notes\\'" if windows else r"meeting\ notes/"
+                folder = r"'.\meeting notes\'" if windows else r"meeting\ notes/"
                 self.assertEqual(f"{verb} {folder}", self.press("Tab")["input"])
                 self.assertEqual(len(f"{verb} {folder}") - int(windows), self.current["caret"])
                 self.type_line("draft")
-                path = "'meeting notes\\draft agenda.txt'" if windows else r"meeting\ notes/draft\ agenda.txt"
+                path = r"'.\meeting notes\draft agenda.txt'" if windows else r"meeting\ notes/draft\ agenda.txt"
                 self.assertEqual(f"{verb} {path}" + ("" if windows else " "), self.press("Tab")["input"])
                 self.press("Enter")
                 self.assertTrue(self.current["scene"]["terminal"]["lastSuccess"])
@@ -589,7 +590,7 @@ class FieldTerminalTests(EditorCase):
                     self.assertEqual("c", self.current["input"])
                 completed = self.current["input"]
                 self.press("Esc")
-                self.assertEqual(completed, self.current["input"])
+                self.assertEqual("" if windows else completed, self.current["input"])
                 self.assertIsNone(self.terminal_window()["terminalCompletion"])
                 self.press("LCtrl", "C")
                 self.command("Get-Location" if windows else "pwd")
@@ -770,14 +771,16 @@ class FieldTerminalTests(EditorCase):
                 self.assertEqual("reverse-search", self.terminal_window()["focus"])
                 self.assertFalse(self.current["paused"])
                 self.press("Esc")
-                self.assertEqual(draft, self.current["input"])
+                expected = "echo verified history" if windows else draft
+                self.assertEqual(expected, self.current["input"])
+                self.assertEqual(expected.index("verified") if windows else len(draft), self.current["caret"])
 
                 self.window_pointer("menu")
                 self.assertFalse(self.window_pointer("dismiss")["menu"])
                 self.window_pointer("menu")
                 self.window_pointer("option", str(clear))
                 self.assertEqual([], self.current["history"])
-                self.assertEqual(draft, self.current["input"])
+                self.assertEqual(expected, self.current["input"])
                 self.assertEqual(0, self.current["errors"])
 
     def test_terminal_close_and_minimize_follow_pause_clock_and_preserve_draft(self):

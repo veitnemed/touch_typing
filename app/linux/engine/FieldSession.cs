@@ -176,7 +176,6 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
     private readonly bool basics = entry.Basics;
     private readonly FieldTerminal shell = new(entry, windows, random, variant);
     internal string InputLayout { get => shell.InputLayout; set => shell.InputLayout = value; }
-    private readonly TerminalReuse reuse = new();
     private readonly FieldTab[] tabs = [new(windows ? "Windows PowerShell" : "Bash",
         windows ? "Windows Terminal" : "Терминал", "terminal")];
     private int historyOffset, zoom, menuIndex = -1;
@@ -297,7 +296,7 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         int observations = shell.ObservationCount;
         bool retryAlreadyRevealed = shell.RevealedRetryExample;
         string previousHint = key.Bare && key.Key == "F1" ? shell.Hint : null;
-        var used = reuse.Apply(shell, key);
+        var used = shell.ApplyKey(key);
         if (previousHint != null && shell.HintRevealed && shell.Hint != previousHint) Practice?.Assisted();
         if (key.Enter && key.Bare)
         {

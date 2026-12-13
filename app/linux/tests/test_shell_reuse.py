@@ -9,6 +9,7 @@ class ShellReuse(EditorCase):
         self.desktop = desktop
         self.win = desktop == "windows"
         self.strokes = 0
+        self.completed_path = False
         self.state = self.engine.call("selection-start", id="field-basics-09", desktopProfile=desktop,
                                       seed=seed, verifyClock=True, practiceSeconds=600, recall=True)
         return self.state
@@ -20,9 +21,11 @@ class ShellReuse(EditorCase):
         return self.state
 
     def line(self, n):
-        return f"Get-Content counter.log -Tail {n}" if self.win else f"tail -n {n} counter.log"
+        path = r".\counter.log" if self.completed_path else "counter.log"
+        return f"Get-Content {path} -Tail {n}" if self.win else f"tail -n {n} counter.log"
 
     def first(self, use_tab=False):
+        self.completed_path = self.win and use_tab
         if use_tab:
             if self.win:
                 self.send(*labels("Get-Content cou"), "Tab", *labels(" -Tail 3"))
@@ -101,7 +104,7 @@ class ShellReuse(EditorCase):
                 draft = self.state["input"]
                 self.send("Up", "Down")
                 self.assertEqual(draft, self.state["input"])
-                self.send("LCtrl+R", *labels("counter"), "Esc")
+                self.send("LCtrl+R", *labels("missing" if self.win else "counter"), "Esc")
                 self.assertEqual(draft, self.state["input"])
                 if self.win:
                     self.send(*labels(" -Tail 5"))
@@ -119,6 +122,9 @@ class ShellReuse(EditorCase):
                 self.assertEqual(1, self.state["solved"])
                 self.send("Esc", "LCtrl+R", *labels("cou"), "Right")
                 self.assertEqual(self.line(3), self.state["input"])
+                if self.win:
+                    self.assertEqual(self.line(3).index("cou") + 1, self.state["caret"])
+                    self.send("End")
                 self.revise()
                 credit = self.skills()
                 self.assertEqual(1, credit["shell-history"]["solved"])
@@ -173,6 +179,48 @@ class ShellReuse(EditorCase):
         self.assertEqual(("cat counter.log ", 16), (self.state["input"], self.state["caret"]))
         self.send("LCtrl+U", *labels("cat 'cou"), "Tab")
         self.assertEqual(("cat 'counter.log' ", 18), (self.state["input"], self.state["caret"]))
+
+    def test_powershell_credit_survives_accepted_prefix_undo_and_search_escape(self):
+        for route in ("prefix", "search", "undo"):
+            with self.subTest(route=route):
+                self.begin("windows")
+                self.first()
+                if route == "search":
+                    self.send("LCtrl+R", *labels("COU"), "Esc")
+                    self.assertEqual(self.line(3).index("cou"), self.state["caret"])
+                else:
+                    self.send(*labels("Get-Con"), "F8")
+                    self.assertEqual(7, self.state["caret"])
+                if route == "undo":
+                    self.send("LCtrl+A", "X", "LCtrl+Z")
+                self.send("End")
+                self.revise()
+                credit = self.skills()
+                self.assertEqual(1, credit["shell-history"]["independent"])
+                self.assertNotIn("shell-complete", credit)
+
+    def test_powershell_undo_and_redo_preserve_only_useful_completion(self):
+        for redo in (False, True):
+            with self.subTest(redo=redo):
+                self.begin("windows")
+                self.send(*labels("Get-Content cou"), "Tab", "LCtrl+Z")
+                self.assertEqual("Get-Content cou", self.state["input"])
+                if redo:
+                    self.send("LCtrl+Y")
+                else:
+                    self.send(*labels("nter.log"))
+                self.assertEqual(1, self.send(*labels(" -Tail 3"), "Enter")["solved"])
+                self.assertEqual(redo, "shell-complete" in self.skills())
+
+    def test_prefix_roundtrip_restores_the_original_draft_credit(self):
+        self.begin("windows")
+        self.first()
+        self.send(*labels("Get-Con"), "Tab", "F8", "LShift+F8")
+        self.assertEqual("Get-Content", self.state["input"])
+        self.assertEqual(2, self.send(*labels(" counter.log -Tail 5"), "Enter")["solved"])
+        use = self.skills()
+        self.assertIn("shell-complete", use)
+        self.assertNotIn("shell-history", use)
 
 
 if __name__ == "__main__":

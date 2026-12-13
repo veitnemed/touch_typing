@@ -216,6 +216,24 @@ class TerminalAuditWindow(BasicsWindow):
         yield from self.chord('F7')
         yield from self.until(lambda: not view.demo_active)
         assert view.state['history'] == history and view.state['solved'] == 1
+        if desktop == 'windows':
+            yield from self.sequence('LShift+G', 'E', 'T', '-', 'LShift+C', 'O', 'Tab')
+            assert view.state['input'] == 'Get-Command', view.state['input']
+            yield from self.chord('Tab')
+            assert view.state['input'] == 'Get-Content'
+            yield from self.proof('windows-tab-cycle', scale)
+            yield from self.chord('LCtrl+Z')
+            assert view.state['input'] == 'Get-Command'
+            yield from self.chord('LCtrl+Y')
+            assert view.state['input'] == 'Get-Content'
+            yield from self.chord('F8')
+            assert view.state['input'] == start and view.state['caret'] == len('Get-Content')
+            yield from self.proof('windows-f8-prefix', scale)
+            yield from self.chord('LShift+F8')
+            assert view.state['input'] == 'Get-Content'
+            yield from self.chord('Esc')
+            assert not view.state['input'] and not view.state['paused']
+            assert view.state['history'] == history and view.state['solved'] == 1
         yield from self.chord('Up')
         assert view.state['input'] == start
         if desktop == 'windows':

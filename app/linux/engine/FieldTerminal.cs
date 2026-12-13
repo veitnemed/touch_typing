@@ -122,6 +122,8 @@ internal sealed partial class FieldTerminal
         Failed = false;
         ResultRejected = false;
         var window = scene.Active;
+        bool prefixHistory = windows && key.Key == "F8" && !key.Ctrl && !key.Alt;
+        if (windows && !prefixHistory) scene.EndFieldPrefixHistory();
         bool hadCompletion = window.Completion != null;
         if (key.Key != "Tab") window.Completion = null;
         if (key.Bare && key.Key == "F1") { showHint = !showHint; return; }
@@ -135,6 +137,18 @@ internal sealed partial class FieldTerminal
         if (SearchingHistory)
         {
             SearchKey(key);
+            return;
+        }
+
+        if (prefixHistory)
+        {
+            RecallLine(() => scene.FieldPrefixHistory(key.Shift));
+            return;
+        }
+
+        if (windows && key.Ctrl && !key.Alt && key.Key is "Left" or "Right")
+        {
+            scene.MoveFieldPowerShellWord(left: key.Key == "Left", extend: key.Shift);
             return;
         }
 
@@ -156,45 +170,46 @@ internal sealed partial class FieldTerminal
         if (key.Ctrl && key.Shift)
         {
             if (key.Key == "C") { scene.Apply("terminal-copy"); return; }
-            if (key.Key == "V") { scene.FieldPaste("paste", InputLimit); return; }
+            if (key.Key == "V") { EditLine(() => scene.FieldPaste("paste", InputLimit)); return; }
         }
         if (key.Control)
         {
             if (key.Key == "C")
             {
                 if (windows && CanCopy) scene.Apply("terminal-copy");
-                else scene.CancelFieldTerminal(interrupt: true);
+                else CancelLine(interrupt: true);
                 return;
             }
             if (windows && key.Key == "X" && CanCopy)
             {
                 scene.Apply("terminal-copy");
-                scene.Text("Backspace", "");
+                EditLine(() => scene.Text("Backspace", ""));
                 return;
             }
-            if (windows && key.Key == "V") { scene.FieldPaste("paste", InputLimit); return; }
+            if (windows && key.Key == "V") { EditLine(() => scene.FieldPaste("paste", InputLimit)); return; }
+            if (windows && key.Key is "Z" or "Y") { RestoreLineEdit(redo: key.Key == "Y"); return; }
             if (windows && key.Key == "A") { window.Select(0, Input.Length); scene.Version++; return; }
             if (!windows && ReadlineKey(key.Key)) return;
         }
 
         switch (key.Key)
         {
-            case "Up" or "Down" when key.Bare: scene.Text(key.Key, ""); return;
-            case "Tab" when !key.Ctrl: scene.CompleteFieldTerminal(key.Shift, InputLimit); return;
+            case "Up" or "Down" when key.Bare: RecallLine(() => scene.Text(key.Key, "")); return;
+            case "Tab" when !key.Ctrl: EditLine(() => scene.CompleteFieldTerminal(key.Shift, InputLimit), completion: true); return;
             case "Esc" when key.Bare:
-                if (hadCompletion) scene.Version++;
-                else if (Input.Length > 0) scene.CancelFieldTerminal(interrupt: false);
+                if (hadCompletion && !windows) scene.Version++;
+                else if (Input.Length > 0) CancelLine(interrupt: false);
                 return;
             case "Left" or "Right" or "Home" or "End":
                 scene.Text(key.Key, "", extend: key.Shift, word: key.Ctrl); return;
             case "Backspace" or "Delete":
-                if (key.Ctrl) scene.FieldEraseWord(key.Key == "Backspace", kill: false);
-                else scene.Text(key.Key, "");
+                if (key.Ctrl) EditLine(() => scene.FieldEraseWord(key.Key == "Backspace", kill: false));
+                else EditLine(() => scene.Text(key.Key, ""));
                 return;
         }
         if (key.Enter && key.Bare) { Submit(); return; }
         if (key.Printable is char c && Input.Length - (window.End - window.Start) < InputLimit)
-            scene.Text(key.Key, c.ToString());
+            EditLine(() => scene.Text(key.Key, c.ToString()));
     }
 
     private bool ReadlineKey(string key)
@@ -222,7 +237,16 @@ internal sealed partial class FieldTerminal
             scene.Text("Right", "");
             Submit();
         }
-        else if (key.Control && (key.Key == "C" || !windows && key.Key == "G")) scene.Text("Esc", "");
+        else if (key.Control && (key.Key == "C" || !windows && key.Key == "G"))
+        {
+            scene.Text("Esc", "");
+            if (windows) CancelLine(interrupt: true);
+        }
+        else if (windows && key.Bare && Matching && key.Key is "Esc" or "Left" or "Right")
+        {
+            scene.AcceptFieldHistoryMatch(key.Key);
+            ClearLineEdits();
+        }
         else if (key.Bare && (key.Enter || key.Key is "Esc" or "Backspace" or "Left" or "Right"))
             scene.Text(key.Enter ? "Enter" : key.Key, "");
         else if (key.Printable is char c && scene.Active.Query.Length < InputLimit)
@@ -231,6 +255,7 @@ internal sealed partial class FieldTerminal
 
     private void Submit()
     {
+        ClearLineEdits();
         if (course != null)
         {
             int previous = Solved;

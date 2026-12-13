@@ -304,7 +304,7 @@ internal sealed partial class LabScene
         int match = -1;
         if (w.Query.Length > 0)
             for (int i = end - 1; i >= 0; --i)
-                if (commands[i].Contains(w.Query, StringComparison.Ordinal)) { match = i; break; }
+                if (commands[i].Contains(w.Query, TerminalHistoryComparison)) { match = i; break; }
         if (match < 0 && older && previous >= 0) match = previous;
         w.SearchIndex = match;
         TerminalInput = match >= 0 ? commands[match] : "";
@@ -318,7 +318,7 @@ internal sealed partial class LabScene
     private bool HasTerminalHistoryMatch(LabWindow w) =>
         w.Query.Length > 0 && w.SearchIndex >= 0 && w.SearchIndex < commands.Count &&
         string.Equals(TerminalInput, commands[w.SearchIndex], StringComparison.Ordinal) &&
-        TerminalInput.Contains(w.Query, StringComparison.Ordinal);
+        TerminalInput.Contains(w.Query, TerminalHistoryComparison);
 
     internal bool CanExecuteHistoryMatch => Active is LabWindow w && HasTerminalHistoryMatch(w);
 

@@ -64,13 +64,15 @@ internal sealed partial class LabScene
         return true;
     }
 
-    private void ApplyCompletion(LabWindow window, ShellCompletion source, string option, int index)
+    private void ApplyCompletion(LabWindow window, ShellCompletion source, string option, int index, char quote = '\0')
     {
         string token = Terminal.IsPowerShell
             ? option.Any(c => char.IsWhiteSpace(c) || "'\"|<>;&()$`,".Contains(c)) ? "'" + option.Replace("'", "''") + "'" : option
             : string.Concat(option.EnumerateRunes().Select(c =>
                 Rune.IsLetterOrDigit(c) || !Rune.IsWhiteSpace(c) && !c.IsAscii || c.IsAscii && "-_/~.".Contains((char)c.Value)
                     ? c.ToString() : "\\" + c));
+        if (Terminal.IsPowerShell && quote == '"' && option.IndexOfAny(['"', '$', '`']) < 0)
+            token = "\"" + option + "\"";
         string applied = source.Before + token + source.After;
         TerminalInput = applied;
         window.Cursor = source.Before.Length + token.Length;

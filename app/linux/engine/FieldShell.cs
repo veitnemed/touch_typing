@@ -13,6 +13,7 @@ internal sealed partial class LabScene
     {
         Terminal = fieldTerminal;
         WindowsDesktop = Terminal.IsPowerShell;
+        fieldPowerShellHistory = WindowsDesktop;
         if (WindowsDesktop) WorkspaceCount = 1;
         Layout = "EN";
         Clipboard = "pwd";
@@ -100,7 +101,7 @@ internal sealed partial class LabScene
                 while (edge > 0 && char.IsWhiteSpace(TerminalInput[edge - 1])) edge--;
                 while (edge > 0 && !char.IsWhiteSpace(TerminalInput[edge - 1])) edge--;
             }
-            else edge = WordBoundary(TerminalInput, edge, left);
+            else edge = Terminal.IsPowerShell ? FieldPowerShellWordEdge(left) : WordBoundary(TerminalInput, edge, left);
             window.Select(window.Cursor, edge);
         }
         if (!window.Selected) return;
@@ -136,9 +137,10 @@ internal sealed partial class LabScene
         }
 
         var (start, end, command, verb, prefix) = ShellTokenAt(line, caret, windows);
+        // PowerShell matches the whole token at point. Bash completes only
+        // the prefix before point and leaves the suffix in the input.
+        if (windows && caret < end) prefix = ShellTokenAt(line, end, windows).Prefix;
         string[] matches = Terminal.CompleteFieldWord(prefix, command, verb).ToArray();
-        // In Bash only the prefix up to point is replaced. PowerShell completes
-        // the token containing the caret, including its suffix.
         var source = new ShellCompletion(line[..start], line[(windows ? end : caret)..], matches, -1, line, caret);
         if (matches.Length > 0 && (windows || matches.Length == 1))
         {
@@ -181,7 +183,7 @@ internal sealed partial class LabScene
                 window.Status = "";
                 Version++;
             }
-            else ApplyCompletion(window, completion, option, index);
+            else ApplyCompletion(window, completion, option, index, quote);
             if (!windows && !directory && unique && caret == line.Length)
             {
                 TerminalInput += " ";
@@ -195,7 +197,7 @@ internal sealed partial class LabScene
                 return;
             }
             if (windows && (option.EndsWith('\\') || option.EndsWith('/')) &&
-                TerminalInput[window.Cursor - 1] == '\'')
+                window.Cursor > 0 && TerminalInput[window.Cursor - 1] is '\'' or '"')
             {
                 // Continue typing inside the quoted directory path.
                 window.Cursor--;
@@ -242,7 +244,7 @@ internal sealed partial class VirtualTerminal
 
     private static readonly string[] FieldWindowsCommands =
     [
-        "Add-Content", "Clear-Host", "Copy-Item", "Get-ChildItem", "Get-Content", "Get-Help",
+        "Add-Content", "Clear-Host", "Copy-Item", "Get-ChildItem", "Get-Command", "Get-Content", "Get-Help",
         "Get-History", "Get-Location", "Measure-Object", "mkdir", "Move-Item", "New-Item",
         "Remove-Item", "Rename-Item", "Select-Object", "Select-String", "Set-Content", "Set-Location",
         "Sort-Object", "Test-Path", "Write-Output"
@@ -251,6 +253,7 @@ internal sealed partial class VirtualTerminal
     private static readonly Dictionary<string, string> FieldWindowsAliases =
         new(StringComparer.OrdinalIgnoreCase)
         {
+            ["gcm"] = "Get-Command",
             ["cat"] = "Get-Content", ["gc"] = "Get-Content", ["type"] = "Get-Content",
             ["cd"] = "Set-Location", ["sl"] = "Set-Location", ["pwd"] = "Get-Location",
             ["ls"] = "Get-ChildItem", ["dir"] = "Get-ChildItem", ["gci"] = "Get-ChildItem",
@@ -272,6 +275,7 @@ internal sealed partial class VirtualTerminal
             ["Add-Content"] = ["-Path", "-LiteralPath", "-Value"],
             ["Copy-Item"] = ["-Path", "-LiteralPath", "-Destination", "-Recurse", "-Force"],
             ["Get-ChildItem"] = ["-Path", "-LiteralPath", "-Filter", "-Recurse", "-File", "-Directory", "-Name", "-Force"],
+            ["Get-Command"] = ["-Name"],
             ["Get-Content"] = ["-Path", "-LiteralPath", "-Tail", "-TotalCount", "-Raw", "-Wait"],
             ["Measure-Object"] = ["-Line", "-Word", "-Character"],
             ["mkdir"] = ["-Path", "-Force"],
@@ -380,7 +384,8 @@ internal sealed partial class VirtualTerminal
                     ? ["Файлы: dir, cd, type, copy, move, ren. Папки: mkdir.",
                        "Запись: New-Item, Set-Content, Add-Content, Remove-Item, >, >>.",
                        "Поиск: Select-String, Sort-Object. Конвейер соединяется через |.",
-                       "briefing — перечитать задание, Get-History — история команд."]
+                       "Get-Command Get-* — узнать команды. Get-History — введённые команды.",
+                       "briefing — перечитать задание."]
                     : ["Файлы: ls, cd, cat, cp, mv, mkdir, rm, find.",
                        "Строки: grep, head, tail, sort, uniq, wc. Конвейер соединяется через |.",
                        "Запись: echo, > заменяет файл, >> дописывает к нему.",
@@ -564,12 +569,15 @@ internal sealed partial class VirtualTerminal
         if (prefix.StartsWith('-'))
             return (FieldWindowsFlags.GetValueOrDefault(verb) ?? [])
                 .Where(name => name.StartsWith(prefix, comparison));
+        if (verb == "get-command")
+            return FieldWindowsCommands.Where(name => name.StartsWith(prefix, comparison));
         int slash = Math.Max(prefix.LastIndexOf('/'), prefix.LastIndexOf('\\'));
         string folder = prefix[..(slash + 1)];
         string directory;
         try { directory = FieldPath(folder.Length == 0 ? "." : folder); }
         catch (ArgumentException) { return []; }
         string separator = folder.EndsWith('/') ? "/" : "\\";
+        if (folder.Length == 0) folder = ".\\";
         return Children(directory).Order(StringComparer.OrdinalIgnoreCase)
             .Where(item => !verb.Equals("Set-Location", comparison) || directories.Contains(item))
             .Select(Name).Where(name => name.StartsWith(prefix[(slash + 1)..], comparison))
@@ -753,6 +761,13 @@ internal sealed partial class VirtualTerminal
                 value = args.Value("-InputObject");
                 output = (value == null ? input.Select(item => item.Text)
                     : new[] { value }.Concat(args.Rest())).ToArray();
+                break;
+            case "get-command":
+                // Show only commands actually available on the virtual workstation.
+                string pattern = args.Value("-Name", "*").ToUpperInvariant();
+                output = FieldWindowsCommands.Where(name => Wildcard(name.ToUpperInvariant(), pattern)).ToArray();
+                if (output.Length == 0 && !pattern.Contains('*') && !pattern.Contains('?'))
+                    throw Error(verb, "команда не найдена в учебной PowerShell");
                 break;
             case "get-history":
                 output = commandHistory.Select((command, index) => $"{index + 1}  {command}").ToArray();
