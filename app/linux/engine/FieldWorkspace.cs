@@ -157,6 +157,7 @@ internal sealed class FieldPlan(string title, string description, string keys, F
     internal FieldPage Desk => Pages[0];
     internal string StaleUrl = "";
     internal FieldEnvelope Envelope;
+    internal WebDossier Dossier;
     internal readonly Dictionary<FieldPage, (FieldPage Folder, string[] Row)> SavedTemplates = [];
     internal string Skill { get; set; }
     private readonly List<(int Start, string Label)> stages = [];

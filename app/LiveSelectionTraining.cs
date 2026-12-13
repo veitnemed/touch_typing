@@ -190,7 +190,7 @@ namespace TouchTypingStudio
                 if (!modal) { if (down && !repeat) PauseSelection(); return; }
             }
             if (down && !repeat && selectionLessonId.StartsWith("field-") && selectionModifiers.Count == 0 &&
-                fieldScene != null && fieldScene.FieldMailViewportKey(key))
+                fieldScene != null && (fieldScene.FieldDossierViewportKey(key) || fieldScene.FieldMailViewportKey(key)))
             { selectionLocalNotebookKeys.Add(key); return; }
             bool localMenuKey = key == "Esc" || key == "Up" || key == "Down" || key == "Enter" || key == "NumEnter";
             bool openNotebookMenu = key == "F10" && (selectionModifiers.Contains("LShift") || selectionModifiers.Contains("RShift"));

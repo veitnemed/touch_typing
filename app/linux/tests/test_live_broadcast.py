@@ -162,8 +162,7 @@ class NightShift(EditorCase):
             if desktop == "windows":
                 self.path.unlink()
                 self.engine = self.open()
-            ticket = []
-            times = []
+            ticket, times, captions, reports = [], [], [], []
             for n in range(1, 6):
                 seen = set()
                 for i in range(6):
@@ -177,6 +176,10 @@ class NightShift(EditorCase):
                         seen.add(s["task"])
                         if n == 1:
                             ticket.append(re.search(r"\d+", s["heading"])[0])
+                            cover = next(w for w in s["scene"]["windows"] if w["active"])["fieldPage"]["dossier"]
+                            self.assertEqual("night", cover["kind"])
+                            self.assertIn("WP-" + ticket[i], cover["issue"])
+                            reports.append(cover["note"].split("«")[1].rstrip("»"))
                         else:
                             self.assertIn(ticket[i], str(s["scene"]) + s["task"])
                         s = self.complete(s, show=desktop=="ubuntu")
@@ -191,10 +194,23 @@ class NightShift(EditorCase):
                             caption = next(t for t in editor["tabs"] if t["title"] == "voice-"+ticket[i]+".txt")
                             self.assertIn("Уэст-Пайк", caption["savedBody"])
                             self.assertNotRegex(caption["savedBody"], "Перезвонить|Квартира|только сводка")
+                            self.assertEqual(2, len(caption["savedBody"].splitlines()))
+                            captions.append(caption["savedBody"])
                         if n == 5:
                             mail = next(w for w in s["scene"]["windows"] if w["active"])["fieldPage"]["mail"]
                             self.assertIn("voice-"+ticket[i]+".txt", mail["attachments"])
                             self.assertNotRegex(str(mail["attachments"]), "signed-|draft|scan-")
+                            workspace = next(w for w in s["scene"]["windows"] if w["app"] == "code")
+                            documents = {t["title"]: t["savedBody"] for t in workspace["tabs"]}
+                            self.assertEqual(captions[i], documents["voice-"+ticket[i]+".txt"])
+                            self.assertIn(reports[i], documents["news-2100.md"])
+                            transcript = documents["wp-"+ticket[i]+".txt"].splitlines()
+                            self.assertEqual(["CALL", "RECEIVED", "HOLD"], [row.split()[2] for row in transcript])
+                            self.assertEqual(["WP-"+ticket[i]] * 3, [row.split()[1] for row in transcript])
+                            clock = [line[:5] for line in transcript]
+                            self.assertEqual(clock, sorted(clock))
+                            self.assertLess(clock[-1], "21:00")
+                            self.assertIn("signed-"+ticket[i]+".pdf", transcript[1])
                 self.assertGreaterEqual(len(seen), 3)
                 after = self.serial(desktop, self.open())
                 self.assertEqual(n == 5, after["finished"])

@@ -59,7 +59,10 @@ internal static partial class FieldCatalog
         {
             desk.Title = home;
             desk.Heading = $"{home}  ·  №{id}";
-            plan = new(title, description, keys, desk, result) { Skill = skill };
+            plan = new(title, description, keys, desk, result)
+            {
+                Skill = skill, Dossier = WebDossier.Application(index, id, home, material)
+            };
             plan.Stage(first);
         }
 

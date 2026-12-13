@@ -997,8 +997,17 @@ internal static partial class LiveUiSmoke
         throw new InvalidOperationException("The record named in the current task is not visible: " + name + ", " + stamp);
     }
 
+    private static void CheckDossier(string kind, string state, bool focused, string frame)
+    {
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("dossier=" + kind + ";dossier-focus-visible=True") &&
+            node.Current.HelpText.Contains(". Документ:") && (state.Length == 0 || node.Current.HelpText.Contains(": " + state)) &&
+            (!focused || node.Current.HelpText.Contains("(текущий элемент)"))); }, "dossier " + kind + " " + state + " is accessible and its current row is visible");
+        if (!String.IsNullOrEmpty(frame)) CaptureReferenceFrame(frame);
+    }
+
     private static void CheckSerialFirstMaterial()
     {
+        CheckDossier("night", "место для вставки", true, "dossier-night-ready-125");
         string initial = Find("FieldScene").Current.HelpText;
         int separator = initial.IndexOf(" — ", StringComparison.Ordinal);
         Check(separator > 0, "serial destination tab has a real title");
@@ -1006,8 +1015,16 @@ internal static partial class LiveUiSmoke
         var names = SerialTaskNames(); Check(names.Length >= 2, "first task identifies the source tab");
         SelectSerialTab(names[0]); SelectSerialRecord(); Key("Enter"); Key("Tab"); Key("Tab");
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ссылка в фокусе: Скопировать запись")); }, "copy command has keyboard focus");
-        Key("Enter"); SelectSerialTab(destination); Chord("LCtrl+V"); Key("Enter");
+        Key("Enter");
+        string copiedSource = Find("FieldScene").Current.HelpText;
+        CheckRequestedDemo();
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText == copiedSource); }, "F7 returns to the same source tab after copying");
+        SelectSerialTab(destination); Chord("LCtrl+V");
+        CheckDossier("night", "подготовлено", true, "dossier-night-pending-125");
+        Check(SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(names[1]) && node.Current.HelpText.Contains("Действие: ")), "pending night document exposes the actual record and action");
+        Key("Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)); }, "first serial record is filed");
+        CheckDossier("night", "принято", false, "dossier-night-saved-125");
         string task = Name("SelectionTask"); names = SerialTaskNames();
         var address = System.Text.RegularExpressions.Regex.Match(task, @"[a-z0-9][a-z0-9.-]*\.[a-z]{2,}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         Check(names.Length > 0 && address.Success, "tab search task provides its actual title and address");
@@ -1018,8 +1035,12 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("3 /", StringComparison.Ordinal)); }, "first reference is filed");
         names = SerialTaskNames(); Check(names.Length >= 2, "next task names its source tab");
         SelectSerialTab(names[0]); SelectSerialRecord(); Key("Enter"); Chord("LCtrl+L"); Chord("LCtrl+C");
-        SelectSerialTab(destination); Chord("LCtrl+V"); Key("Enter");
+        SelectSerialTab(destination); Chord("LCtrl+V");
+        CheckDossier("night", "подготовлено", true, "dossier-night-last-pending-125");
+        Key("Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("4 /", StringComparison.Ordinal)); }, "second reference is filed");
+        CheckDossier("night", "принято", false, "dossier-night-ready-to-file-125");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Действие: ") && !node.Current.HelpText.Contains(": подготовлено")); }, "the real final document action is available");
         Key("Enter");
         Until(delegate { return SelectionMatches("LivePracticeStatus", node => node.Current.Name.Contains("1/6")) &&
             SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 /", StringComparison.Ordinal)); }, "one serial material is saved and the next begins");
@@ -1079,7 +1100,7 @@ internal static partial class LiveUiSmoke
                 Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SerialStart"; }, "return focuses the next serial action");
                 CaptureReferenceFrame("serial-return-story-125");
                 Key("Enter"); Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "chapter can be entered again");
-                CheckRequestedDemo(); CheckSerialFirstMaterial();
+                CheckSerialFirstMaterial();
                 Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "reentered chapter can pause");
                 Invoke("SelectionLeave"); Until(delegate { return SelectionVisible("SerialStart") && SelectionMatches("SerialChapter-1", node => node.Current.Name.Contains("1 из 6")); }, "saved material remains in the story");
                 Check(!Find("SerialChapter-2").Current.IsEnabled, "next chapter remains locked after one material");
@@ -1358,6 +1379,7 @@ internal static partial class LiveUiSmoke
         RevealSelectionLesson(first); Invoke(first);
         Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "Chrome workspace");
         CheckActiveFrame(7);
+        CheckDossier("cinema", "место для вставки", true, "dossier-cinema-ready");
         Check(Name("SelectionTask").Contains("Вечерний сеанс"), "Chrome task identifies the destination");
         CheckRequestedDemo();
         CaptureReferenceFrame("live-field-chrome-after-demo");
@@ -1488,8 +1510,12 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=False")); }, "browser Back also returns to the cinema list");
         Key("Enter"); Chord("LCtrl+L");
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("address: https://airtime.test/s")); }, "selected screening address");
-        Chord("LCtrl+C"); Chord("LCtrl+1"); Chord("LCtrl+V"); Key("Enter");
+        Chord("LCtrl+C"); Chord("LCtrl+1"); Chord("LCtrl+V");
+        CheckDossier("cinema", "подготовлено", true, "dossier-cinema-pending");
+        Check(SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(targetUrl) && node.Current.HelpText.Contains("Действие: ")), "pending cinema link is the real copied address");
+        Key("Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)); }, "validated link advances the first step");
+        CheckDossier("cinema", "принято", true, "dossier-cinema-saved");
         CaptureReferenceFrame("live-field-chrome"); CloseFieldMission(first);
         Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Chrome returns to Live");
     }
@@ -1949,6 +1975,24 @@ internal static partial class LiveUiSmoke
             CaptureReferenceFrame("night-express-" + percent);
             Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "pause scaled express"); Invoke("SelectionLeave");
             Until(delegate { return SelectionExists("SelectionStart-night-express"); }, "leave scaled express");
+            if (percent == 100)
+            {
+                Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-chrome"); }, "return to Live before 100 percent dossier");
+                Invoke("HomeClass-chrome"); const string dossier100 = "SelectionStart-field-chrome-01";
+                Until(delegate { return SelectionExists(dossier100); }, "100 percent dossier lesson available");
+                RevealSelectionLesson(dossier100); Invoke(dossier100);
+                Until(delegate { return SelectionVisible("FieldScene"); }, "100 percent dossier opens");
+                CheckDossier("cinema", "место для вставки", true, "dossier-cinema-ready-small-100");
+                var display = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+                if (display.Width >= 1672 && display.Height >= 941)
+                {
+                    ResizeOwnedEditorClient(1672, 941, true); CheckDossier("cinema", "место для вставки", true, "dossier-cinema-ready-large-100");
+                    ResizeOwnedEditorClient(960, 600, true);
+                }
+                else Console.WriteLine("SKIP large dossier: work area " + display.Width + "x" + display.Height);
+                CloseFieldMission(dossier100); Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "leave 100 percent Chrome");
+                Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "return to editor after 100 percent dossier");
+            }
             if (percent == 125)
             {
                 Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-chrome"); }, "return to Live before compact web");
@@ -1956,6 +2000,21 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return SelectionExists(webLesson); }, "compact web lesson available");
                 RevealSelectionLesson(webLesson); Invoke(webLesson);
                 Until(delegate { return SelectionVisible("FieldScene"); }, "compact web opens");
+                CheckDossier("cinema", "место для вставки", true, "dossier-cinema-ready-small-125");
+                string dossierStatus = Find("FieldScene").Current.ItemStatus;
+                if (dossierStatus.Contains(";dossier-max=") && SelectionOffset(dossierStatus, "dossier-max") > 0)
+                {
+                    Key("PageDown"); Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";dossier-offset=") && SelectionOffset(node.Current.ItemStatus, "dossier-offset") > 0); }, "keyboard scroll reaches the lower dossier");
+                    CaptureReferenceFrame("dossier-cinema-scrolled-small-125");
+                    Key("PageUp"); Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";dossier-offset=") && SelectionOffset(node.Current.ItemStatus, "dossier-offset") == 0); }, "keyboard scroll returns to the top of the dossier");
+                }
+                var largeDossierDisplay = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+                if (largeDossierDisplay.Width >= 1672 && largeDossierDisplay.Height >= 941)
+                {
+                    ResizeOwnedEditorClient(1672, 941, true); CheckDossier("cinema", "место для вставки", true, "dossier-cinema-ready-large-125");
+                    ResizeOwnedEditorClient(960, 600, true);
+                }
+                else Console.WriteLine("SKIP large dossier: work area " + largeDossierDisplay.Width + "x" + largeDossierDisplay.Height);
                 Chord("LCtrl+2"); Key("Home");
                 Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-family=cinema") && node.Current.HelpText.Contains("Выбрано:")); }, "compact cinema list opens");
                 CaptureReferenceFrame("web-cinema-list-compact-125");
@@ -1967,6 +2026,14 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-match-visible=True")); }, "compact find fragment remains visible");
                 CaptureReferenceFrame("web-cinema-find-compact-125");
                 Key("Esc"); CloseFieldMission(webLesson);
+                foreach (var sample in new[] { Tuple.Create("02", "trip"), Tuple.Create("05", "expenses"), Tuple.Create("09", "agenda"), Tuple.Create("10", "handoff") })
+                {
+                    string dossierLesson = "SelectionStart-field-chrome-" + sample.Item1;
+                    RevealSelectionLesson(dossierLesson); Invoke(dossierLesson);
+                    Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "compact dossier " + sample.Item1 + " opens");
+                    CheckDossier(sample.Item2, "", false, "dossier-" + sample.Item2 + "-small-125");
+                    CloseFieldMission(dossierLesson);
+                }
                 Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "leave compact Chrome catalog");
                 Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "return to editor after compact Chrome");
             }

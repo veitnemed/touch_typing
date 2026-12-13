@@ -15,9 +15,9 @@ internal static partial class FieldCatalog
         {
             0 => "Нина, к первому голосу прилагаю время звонка. До повтора двенадцать минут.",
             1 => "Посмотри на вторую графу журнала. Ключи должны были вернуть в тот же день.",
-            2 => "Джоан согласилась на цитату. Она всё ещё за прилавком.",
+            2 => "Владелица лавки согласилась на цитату. Она всё ещё за прилавком.",
             3 => "Ключ вернули в запечатанном конверте. Снимок конверта остаётся у меня.",
-            4 => "Страница с подписями останется в редакции. В выпуск берём только слова Розы, без имени.",
+            4 => "Лист с подписями останется у меня. В эфир — только слова из прачечной.",
             _ => "Последний голос. После него оставь в кадре время на расписке."
         });
         var mail = new FieldPage("Пульт", "Исходящие / Ночная смена", "workday", $"{source.Name} · WP-{ticket}",
@@ -31,17 +31,17 @@ internal static partial class FieldCatalog
         {
             int number = story.Number(i);
             NightDocument(files, $"cue-{number}.py", $"22:{13+2*i:00}", 1);
-            var row = NightDocument(files, $"voice-{number}.txt", $"22:{12+2*i:00}", 1);
+            var row = NightDocument(files, story.RecordAt(i).CaptionFile, story.RecordAt(i).ReadyTime, 1);
             if (i == story.Slot) publicCopy = row;
         }
         SortArchive(files);
-        string sourceName = $"wp-{ticket}.txt";
-        string first = $"{source.Call}  WP-{ticket}  CALL  {source.Slug}  KEYS";
-        string cut = $"20:{53+story.Slot}  WP-{ticket}  HOLD  remove from 21:00";
-        var extract = Script(sourceName, "desk", first, $"20:51  WP-{ticket}  RECEIVED  signed-{ticket}.pdf", cut, "");
+        var entry = story.Document;
+        string sourceName = entry.ExtractFile;
+        var extract = Script(sourceName, "desk", entry.Incoming, entry.Received, entry.Removed, "");
+        var approved = Script(entry.CaptionFile, "desk", entry.Heading, entry.Quote, "");
         var other = NightSource.For((story.Slot + 1) % NightSource.All.Length);
         var previous = Script("news-2100.md", "desk", "# Север · 21:00", "", source.Report, "", other.Report);
-        plan.Pages.AddRange([cards, files, extract, previous]);
+        plan.Pages.AddRange([cards, files, extract, previous, approved]);
         rng.Shuffle(CollectionsMarshal.AsSpan(plan.Pages)[1..]);
 
         void Caption() => plan.Step(Copy, files, $"Приложите к письму «Пульт» файл {publicCopy[0]} из «К выпуску».",

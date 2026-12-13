@@ -270,7 +270,7 @@ namespace TouchTypingStudio
         {
             base.OnMouseWheel(e);
             var mouse = e.GetPosition(this);
-            if (ScrollFieldMail(mouse, e.Delta) || ScrollTerminalList(mouse, e.Delta) || ExplorerMenuWheel(mouse, e.Delta) ||
+            if (ScrollFieldDossier(mouse, e.Delta) || ScrollFieldMail(mouse, e.Delta) || ScrollTerminalList(mouse, e.Delta) || ExplorerMenuWheel(mouse, e.Delta) ||
                 TerminalOutputWheel(mouse, e.Delta)) { e.Handled = true; return; }
             if (notebookTarget == null || !notebookTarget.Bounds.Contains(mouse)) return;
             if (notebookMenuVisible && notebookMenu.Length != 0)

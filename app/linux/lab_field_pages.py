@@ -10,7 +10,7 @@ from lab_render import ink
 
 @lru_cache(maxsize=4)
 def web_photo(name):
-    if name not in ("cinema", "lake"):
+    if name not in ("cinema", "lake", "night"):
         return None
     root = Path(__file__).resolve().parent
     for folder in (root / "web", root / "assets" / "web", root.parent / "assets" / "web"):
@@ -174,6 +174,147 @@ class FieldPagesSurface:
         self._mail_scroll[identity] = (stamp, min(maximum, max(0, scroll + (distance if key == "PageDown" else -distance))))
         self.queue_draw()
         return True
+
+    def field_dossier(self, window, x, top, width, bottom, page):
+        """A destination document: content, progress and actions belong to the scene."""
+        doc = page["dossier"]
+        kind = str(doc.get("kind") or "guide")
+        # These are websites, not app panels: each family has its own paper,
+        # ink and typographic character while sharing the same interaction rules.
+        palettes = {
+            "cinema": ("#fbf6ee", "#342924", "#75645a", "#a84f3a", "#e6d9cd", "#f6e5d7"),
+            "trip": ("#f0f7f6", "#203b40", "#61777a", "#26777c", "#cfe0dd", "#d8efea"),
+            "purchase": ("#faf7f0", "#37332d", "#746e61", "#9a6541", "#e6ddcf", "#f5e8d7"),
+            "offers": ("#f4f7fa", "#293c4c", "#667a88", "#476e86", "#d8e2e8", "#e2eff5"),
+            "expenses": ("#f5f8f2", "#303d34", "#68776b", "#4a7964", "#d9e3d8", "#e4f0e2"),
+            "guide": ("#faf8f2", "#303935", "#69756c", "#477c6a", "#dde6dd", "#e5f1e7"),
+            "reminder": ("#fcf7f2", "#49352f", "#806c61", "#a85e47", "#ebdcd3", "#f6e4da"),
+            "event": ("#f8f6fb", "#383348", "#766e80", "#795f93", "#e2dce8", "#eee5f4"),
+            "agenda": ("#faf8f1", "#3b392f", "#777362", "#90743c", "#e8e2d0", "#f4ecd5"),
+            "handoff": ("#f3f8f6", "#2c3d38", "#697b73", "#51816d", "#d6e5dc", "#e2f0e6"),
+            "night": ("#f8f3ec", "#272c3d", "#6e6970", "#a8553e", "#e1d8ce", "#f3e2d8"),
+        }
+        paper, fg, muted, accent, rule, highlight = palettes.get(kind, palettes["guide"])
+        height = max(0, bottom - top)
+        self.fill(paper, x, top, width, height)
+        if width < 100 or height < 90:
+            return
+        label = partial(self.label, family=self.chrome_font)
+        left = x + max(20, (width - 1040) / 2)
+        content = max(1, width - 2 * (left - x))
+        # A receipt is deliberately narrower than an editorial spread; the
+        # surrounding quiet space makes short financial rows easier to scan.
+        if kind in ("purchase", "expenses") and content > 760:
+            left += (content - 760) / 2
+            content = 760
+        right = left + content
+        brand = str(doc.get("brand") or "")
+        issue = str(doc.get("issue") or "")
+        mast = 38
+        if kind == "night":
+            self.fill("#292f43", x, top, width, mast)
+            label(brand, left, top + 11, 13, "#fff8ef", bold=True, width=content * .65)
+            label(issue, right - min(220, content * .3), top + 12, 12, "#e4d7cf", width=min(220, content * .3))
+        else:
+            label(brand, left, top + 11, 13, accent, bold=True, width=content * .65)
+            label(issue, right - min(220, content * .3), top + 12, 12, muted, width=min(220, content * .3))
+            self.fill(rule, left, top + mast - 1, content, 1)
+
+        items = [item for item in (doc.get("items") or []) if isinstance(item, dict)]
+        action = str(doc.get("action") or "") if not doc.get("done") else ""
+        action_h = 40 if action else 0
+        hero_y = top + mast + 10
+        # When space is tight, the photo yields to the real document fields.
+        image = str(doc.get("image") or "")
+        texture = web_photo(image) if content >= 700 and height >= 350 else None
+        photo_w = min(300, content * .33) if texture else 0
+        split = kind in ("agenda", "handoff", "guide", "offers", "reminder") and len(items) <= 3 and content >= 760 and not texture
+        intro_w = content * .32 if split else content - (photo_w + 24 if texture else 0)
+        title = str(doc.get("title") or "")
+        title_font = "DejaVu Serif" if kind in ("cinema", "guide", "night") else self.chrome_font
+        title_layout = self.text_layout(title, 23, bold=True, family=title_font)
+        title_layout.set_width(max(1, int(intro_w * Pango.SCALE)))
+        title_layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+        title_height = title_layout.get_pixel_size()[1]
+        point = Graphene.Point(); point.init(left, hero_y)
+        self.snapshot.save(); self.snapshot.translate(point)
+        self.snapshot.append_layout(title_layout, ink(self.foreground(fg))); self.snapshot.restore()
+        note = str(doc.get("note") or "")
+        note_y = hero_y + title_height + 5
+        note_height = 0
+        if note:
+            layout = self.text_layout(note, 14, family=self.chrome_font)
+            layout.set_width(max(1, int(intro_w * Pango.SCALE)))
+            layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            note_height = layout.get_pixel_size()[1]
+            point = Graphene.Point(); point.init(left, note_y)
+            self.snapshot.save(); self.snapshot.translate(point)
+            self.snapshot.append_layout(layout, ink(self.foreground(muted))); self.snapshot.restore()
+        natural_hero = title_height + (note_height + 5 if note else 0)
+        if texture:
+            photo_h = min(100, photo_w * texture.get_height() / max(1, texture.get_width()))
+            px, py = right - photo_w, hero_y
+            self.snapshot.push_clip(self.rect(px, py, photo_w, photo_h))
+            ratio = max(photo_w / texture.get_width(), photo_h / texture.get_height())
+            tw, th = texture.get_width() * ratio, texture.get_height() * ratio
+            self.snapshot.append_texture(texture, self.rect(px + (photo_w-tw)/2, py + (photo_h-th)/2, tw, th))
+            self.snapshot.pop()
+            natural_hero = max(natural_hero, photo_h)
+        if split:
+            # Reader's introduction and working entries form two distinct
+            # columns, like a small editorial service rather than a dashboard.
+            shift = intro_w + 32
+            left += shift
+            content -= shift
+            row_y = hero_y + 2
+        else:
+            row_y = hero_y + natural_hero + 12
+        remaining = max(0, bottom - row_y - action_h - 8)
+        pitch = min(52, remaining / max(1, len(items))) if items else 0
+        label_width = min(174, max(110, content * .21))
+        for item in items:
+            state = str(item.get("state") or "empty")
+            focused = bool(item.get("focused") and window.get("active"))
+            # Keep keyboard focus distinct from an inserted, unaccepted value.
+            if state == "pending":
+                self.fill(highlight, left, row_y + 1, content, max(1, pitch - 3), 4)
+            if state in ("ready", "pending"):
+                self.fill(accent, left, row_y + 5, 3, max(1, pitch - 11), 1)
+            if focused:
+                self.fill(accent, left + label_width, row_y + pitch - 3, min(240, content - label_width - 10), 2, 1)
+            name = str(item.get("label") or "")
+            primary = str(item.get("primary") or "")
+            detail = str(item.get("detail") or "")
+            text_x = left + label_width
+            text_w = max(1, content - label_width - 10)
+            def wrapped(value, xx, yy, ww, size, color, bold=False):
+                layout = self.text_layout(value, size, bold=bold, family=self.chrome_font)
+                layout.set_width(max(1, int(ww * Pango.SCALE)))
+                layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+                self.snapshot.push_clip(self.rect(xx, row_y + 1, ww, max(1, pitch - 5)))
+                point = Graphene.Point(); point.init(xx, yy)
+                self.snapshot.save(); self.snapshot.translate(point)
+                self.snapshot.append_layout(layout, ink(self.foreground(color))); self.snapshot.restore()
+                self.snapshot.pop()
+            wrapped(name, left + 10, row_y + 7, label_width - 20, 13, muted, True)
+            if primary:
+                wrapped(primary, text_x, row_y + (4 if detail else 9), text_w, 15, fg, state == "pending")
+            if detail and pitch >= 31:
+                measure = self.text_layout(primary, 15, bold=state == "pending", family=self.chrome_font)
+                measure.set_width(max(1, int(text_w * Pango.SCALE)))
+                measure.set_wrap(Pango.WrapMode.WORD_CHAR)
+                if measure.get_pixel_size()[1] <= 20:
+                    label(detail, text_x, row_y + 23, 13, muted, width=text_w)
+            self.fill(rule, left + 10, row_y + pitch - 1, content - 20, 1)
+            row_y += pitch
+        if action:
+            by = min(bottom - 35, row_y + 6)
+            bw = min(content, max(104, self.text_width(action, 13) + 32))
+            self.fill(accent, left, by, bw, 30, 5)
+            label(action, left + 16, by + 7, 13, "#ffffff", bold=True, width=bw - 30)
+            if window.get("active") and self.field_page_command:
+                mode = "accept" if any(item.get("state") == "pending" for item in items) else "submit"
+                self._nb_hit((left, by, bw, 30), "field-page:" + mode, action, cell=0)
 
     def field_review(self, window, x, top, width, bottom, page):
         """An order/review form whose choices and actions come from the scene."""
@@ -631,6 +772,8 @@ class FieldPagesSurface:
             self.field_mail(window, x, top, width, bottom, page)
             return
         if role == "review":
+            if page.get("kind") == "chrome" and isinstance(page.get("dossier"), dict):
+                return self.field_dossier(window, x, top, width, bottom, page)
             self.field_review(window, x, top, width, bottom, page)
             return
         domain = urlsplit(window.get("url", "")).hostname or "Рабочая страница"

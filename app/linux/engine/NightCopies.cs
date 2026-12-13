@@ -64,7 +64,7 @@ internal static partial class FieldCatalog
             }
             plan.Step(Copy, ledger, $"«Вахта» · скопируйте в {destination} более поздний PDF с номером {number}.",
                 "Подпись", signed[0], signed, problem: $"Нужен №{number} с отметкой {story.Source.Call}.");
-            string name = $"signed-{number}.pdf";
+            string name = story.Document.SignedFile;
             plan.Step(Rename, desk, $"В {destination} переименуйте {signed[0]} в {name}.",
                 "Копия", name, signed, value: name);
         }

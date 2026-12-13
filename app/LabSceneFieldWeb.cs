@@ -35,7 +35,7 @@ namespace TouchTypingStudio
 
         private static BitmapSource FieldWebPhoto(string name)
         {
-            if (name != "cinema" && name != "lake") return null;
+            if (name != "cinema" && name != "lake" && name != "night") return null;
             BitmapSource cached;
             if (webPhotos.TryGetValue(name, out cached)) return cached;
             try

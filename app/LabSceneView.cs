@@ -38,6 +38,7 @@ namespace TouchTypingStudio
             fieldTerminalWheelOverride = false; fieldTerminalHistory = -1; fieldTerminalZoom = int.MinValue; fieldTerminalOutputStamp = "";
             fieldScroll.Clear();
             webViewports.Clear(); webScrollIds.Clear(); webBounds = Rect.Empty; webActiveKey = "";
+            dossierPositions.Clear(); dossierBounds = Rect.Empty; activeDossierKey = "";
             terminalListStart = 0;
             previousTerminal = "";
             InvalidateVisual();

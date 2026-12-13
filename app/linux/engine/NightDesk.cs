@@ -24,7 +24,7 @@ internal static partial class FieldCatalog
         {
             "north" => "21:00 · выпуск",
             "proof" => "20:51 · принято",
-            "voice" => "22:" + (12 + 2 * i) + " · к эфиру",
+            "voice" => story.RecordAt(i).ReadyTime + " · к эфиру",
             _ => source.Call + " · сегодня"
         };
         chosen = page.Add(Prefix(ticket), story.Source.Name, Stamp(story.Source, story.Slot));
@@ -49,7 +49,7 @@ internal static partial class FieldCatalog
     {
         var desk = Site("Лист смены", "shift", $"Уэст-Пайк · №{story.Ticket}", "Раздел", "Материал", "Проверка");
         var c = story.Chapter;
-        var plan = new FieldPlan(c.Title, c.Brief, "Ctrl+F · Ctrl+L · Ctrl+Tab", desk, story.Source.Receipt(1)) { Skill = c.Skill };
+        var plan = new FieldPlan(c.Title, c.Brief, "Ctrl+F · Ctrl+L · Ctrl+Tab", desk, story.Source.Receipt(1)) { Skill = c.Skill, Dossier = WebDossier.Night(story) };
         var calls = Edition("calls", "Телефон", "Журнал звонков", story, rng, out var call);
         var news = Edition("north", "Выпуски", "Заголовки новостей", story, rng, out var storyRow);
         var proof = Edition("proof", "Приёмная", "Доставка документов", story, rng, out var docket);

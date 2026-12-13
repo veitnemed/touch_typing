@@ -12,22 +12,23 @@ internal static partial class FieldCatalog
         var source = story.Source;
         string folder = "west-pike";
         int ticket = story.Ticket;
-        string caption = $"voice-{ticket}.txt";
+        var entry = story.Document;
+        string caption = entry.CaptionFile;
         var desk = Script("notes.md", folder, "# Ночной выпуск", "",
-            $"Лист WP-{ticket} · {source.Name}", $"Звонок {source.Call} · возражение снято в 20:{53+story.Slot}",
+            $"Лист WP-{ticket} · {source.Name}", $"Звонок {source.Call} · возражение снято в {entry.WithdrawalTime}",
             "", "Имя и номер квартиры оставляем у дежурного.", "В эфир идёт прямая речь.");
         var plan = new FieldPlan(c.Title, c.Brief, "Ctrl+P · Ctrl+Shift+K · Alt+↑ · Ctrl+S", desk,
             source.Receipt(4)) { Skill = c.Skill };
         string contact = $"Перезвонить: {source.Caller}", room = $"Квартира {source.Room}";
-        string heading = $"Уэст-Пайк · {source.Name}";
-        string words = $"«{source.Statement}»";
+        string heading = entry.Heading;
+        string words = entry.Quote;
         string withdrawn = "В эфире только сводка ведущего";
         bool separate = story.Route == 1;
         string[] lines = story.Route switch
         {
             0 => [contact, room, withdrawn, words, heading, ""],
             1 => [heading, contact, words, room, ""],
-            _ => [words, heading, "", withdrawn, contact, room, ""]
+            _ => [words, heading, withdrawn, contact, room, ""]
         };
         var page = Script(caption, folder, lines);
         var note = Script($"cue-{ticket}.py", folder, "# Второй пульт", "from pathlib import Path", "",
@@ -40,8 +41,8 @@ internal static partial class FieldCatalog
             if (story.Route != 0) page.Hidden = true;
         }
         var daily = Script("decisions.md", folder, "# Решения выпуска", "",
-            "20:51 Курьер принёс второй лист", $"20:{53+story.Slot} WP-{ticket} снято", "21:00 Только текст ведущего",
-            "", "22:10 Дежурный разрешил цитату без подписи");
+            "20:51 Курьер принёс второй лист", $"{entry.WithdrawalTime} WP-{ticket} снято", "21:00 Только текст ведущего",
+            "", "22:10 Жильцы согласны на публикацию без имён");
         daily.Hidden = true;
         plan.Pages.Add(daily);
         rng.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(plan.Pages)[1..]);

@@ -60,6 +60,25 @@ namespace TouchTypingStudio
             }
             var page = active.D("fieldPage");
             string summary = active.S("title") + ". " + page.S("heading");
+            var dossier = page.D("dossier");
+            if (page.S("role") == "review" && page.S("kind") == "chrome" && dossier.Exists)
+            {
+                summary = active.S("title");
+                summary += ". Документ: " + dossier.S("brand") + ". " + dossier.S("issue") + ". " + dossier.S("title") + ". " + dossier.S("note");
+                foreach (var item in dossier.Items("items"))
+                {
+                    string state = item.S("state");
+                    string status = state == "ready" ? "место для вставки" : state == "pending" ? "подготовлено" : state == "saved" ? "принято" : "пусто";
+                    summary += ". " + item.S("label") + ": " + status;
+                    if (!String.IsNullOrEmpty(item.S("primary"))) summary += ": " + item.S("primary");
+                    if (!String.IsNullOrEmpty(item.S("detail"))) summary += " · " + item.S("detail");
+                    if (item.B("focused") && state != "empty") summary += " (текущий элемент)";
+                }
+                if (!String.IsNullOrWhiteSpace(dossier.S("action"))) summary += ". Действие: " + dossier.S("action");
+                if (dossier.B("done")) summary += ". Документ завершён";
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, summary);
+                return;
+            }
             var crumbs = page.Items("breadcrumbs").Select(c => c.S("label")).Where(label => label.Length > 0).ToArray();
             if (crumbs.Length > 0) summary += ". Путь: " + String.Join(" / ", crumbs);
             int cursor = page.I("cursor", -1), anchor = page.I("anchor", -1); var rows = page.Items("rows").ToArray();
@@ -145,6 +164,11 @@ namespace TouchTypingStudio
             if (page.D("web").Exists)
             {
                 DrawFieldWeb(window, page, width, top, bottom);
+                return;
+            }
+            if (page.S("role") == "review" && page.S("kind") == "chrome" && page.D("dossier").Exists)
+            {
+                DrawFieldDossier(window, page, page.D("dossier"), width, top, bottom);
                 return;
             }
             var columns = page.Items("columns").Select(x => x.Value()).ToArray();

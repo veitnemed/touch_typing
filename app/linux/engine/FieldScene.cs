@@ -150,6 +150,7 @@ internal sealed partial class FieldBoard
         {
             heading = p == Page ? frame.Heading : p.Source.Heading, title = ViewTitle(p), columns, rows, cursor, anchor,
             role = p.Source == Desk ? (p.Source.Kind == "workday" ? "mail" : "review") : p.Detail ? "detail" : "list",
+            dossier = p.Source == Desk && plan.Dossier != null ? DossierView(plan.Dossier) : null,
             submitted = p.Source == Desk && Finished, grid = p.Files && grid,
             mail = p.Source == Desk && p.Source.Kind == "workday" ? Draft() : null, confirmation = Confirmation(p),
             canAccept = p.Source == Desk && pending != null, canSubmit = p.Source == Desk && Goal?.Action == FieldOp.Run,
