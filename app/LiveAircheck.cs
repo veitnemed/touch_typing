@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -268,7 +269,7 @@ namespace TouchTypingStudio
             try
             {
                 var data = new JavaScriptSerializer { MaxJsonLength = 4000000 }.Deserialize<Dictionary<string, object>>(File.ReadAllText(ChroniclePath(), Encoding.UTF8));
-                object raw; var items = data != null && data.TryGetValue("entries", out raw) ? raw as object[] : null;
+                object raw; var items = data != null && data.TryGetValue("entries", out raw) ? raw as IList : null;
                 if (items != null) foreach (var item in items) { var note = item as Dictionary<string, object>; if (note != null) chronicle.Add(note); }
             }
             catch (Exception ex)
@@ -290,6 +291,7 @@ namespace TouchTypingStudio
             chronicleScroll.ScrollToTop();
             noteWhen.Text = String.Join("  ·  ", new[] { NoteValue(item, "when"), NoteValue(item, "place"), NoteValue(item, "status") }.Where(x => x.Length > 0));
             noteTitle.Text = NoteValue(item, "title"); noteBody.Text = NoteValue(item, "body");
+            AutomationProperties.SetName(noteTitle, noteTitle.Text);
             noteSource.Text = "Источник: " + NoteValue(item, "source"); noteUrl.Text = NoteValue(item, "url");
             noteUrl.Visibility = noteUrl.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             noteIndex.Text = (entryIndex + 1) + " / " + chronicle.Count;
@@ -372,9 +374,10 @@ namespace TouchTypingStudio
         }
         private static int[] IntArray(object item)
         {
-            var values = item as object[];
+            // JavaScriptSerializer returns both ArrayList and object[] for nested JSON arrays.
+            var values = item as IList;
             if (values == null) throw new InvalidDataException("Неверный индекс записи.");
-            return values.Select(Convert.ToInt32).ToArray();
+            return values.Cast<object>().Select(Convert.ToInt32).ToArray();
         }
         private const int MaxIndexBytes = 64 * 1024, MaxFrameBytes = 256 * 1024;
         private const int MaxAudioBytes = 35 * 24000 * 2 + 4096;
@@ -440,8 +443,8 @@ namespace TouchTypingStudio
             times = IntArray(index["timeMs"]); audio = IntArray(index["audio"]); luma = IntArray(index["luma"]);
             int count = Convert.ToInt32(index["frames"]); durationMs = Convert.ToInt32(index["durationMs"]);
             ValidateTimeline(times, audio, luma, count, durationMs);
-            var lessons = index["lessons"] as object[];
-            if (lessons == null || lessons.Length != 3) throw new InvalidDataException("Уроки записи отсутствуют.");
+            var lessons = index["lessons"] as IList;
+            if (lessons == null || lessons.Count != 3) throw new InvalidDataException("Уроки записи отсутствуют.");
             titles = new string[3]; tasks = new string[3]; notes = new string[3]; targets = new int[3];
             for (int i = 0; i < 3; i++)
             {

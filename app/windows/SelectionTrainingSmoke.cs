@@ -202,12 +202,14 @@ internal static partial class LiveUiSmoke
             for (int i = 0; i < 30 && !SelectionVisible("LiveAircheck") && scroll.Current.VerticallyScrollable; i++) { scroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.SmallIncrement); Wait(50); }
         }
         Find("LiveAircheck").SetFocus(); Key("Enter"); var dialog = WaitAircheck();
+        CaptureAircheck(dialog, "air-chronicle-first", true);
+        var title = AircheckElement(dialog, "AircheckChronicleTitle");
+        Console.WriteLine("Chronicle opened: " + (title == null ? "missing title element" : title.Current.Name));
         Until(delegate { return AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name == "Вместо спортивных новостей"); }, "first chronicle note opens by default");
         Check(AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains("Факт")), "first note distinguishes fact");
         object urlPattern;
         Check(AircheckElement(dialog, "AircheckChronicleUrl").TryGetCurrentPattern(ValuePattern.Pattern, out urlPattern) &&
             ((ValuePattern)urlPattern).Current.IsReadOnly && ((ValuePattern)urlPattern).Current.Value.StartsWith("https://", StringComparison.Ordinal), "source address is selectable read-only text");
-        CaptureAircheck(dialog, "air-chronicle-first", true);
         AircheckElement(dialog, "AircheckChronicleTab").SetFocus(); AircheckChord(dialog, "Right");
         Until(delegate { return AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains("Оценка")); }, "arrow selects the estimate");
         Check(AircheckMatches(dialog, "AircheckAsideHeadline", node => node.Current.Name.Contains("25 с / 30 с")), "estimate has its own explanatory aside");
