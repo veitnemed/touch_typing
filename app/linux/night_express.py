@@ -436,8 +436,6 @@ class ExpressCanvas(ReferenceCanvas):
         )
         label(max(left + 10, w - 220), h - 19, suffix, 9)
         hint = state.get("feedback") if state.get("wrong") else ""
-        if state.get("finished"):
-            hint = "Enter — ещё раз  ·  Esc — в каталог"
         if hint:
             cr.save()
             cr.rectangle(left + 8, h - 23, max(0, w - left - 230), 23)

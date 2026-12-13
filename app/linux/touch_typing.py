@@ -2021,12 +2021,17 @@ class Studio(Gtk.Application):
                                    message_type=Gtk.MessageType.WARNING,
                                    text="Результат не сохранён")
         dialog.add_css_class("studio-dialog")
+        dialog.add_css_class("live-save-dialog")
         if self.window.has_css_class("reference-light"):
             dialog.add_css_class("light-dialog")
-        dialog.set_property("secondary-text", "Повторите сохранение или выйдите без сохранения результата.")
+        dialog.set_property("secondary-text", "При выходе результат этого занятия не будет записан.")
         stay = dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
         retry = dialog.add_button("Повторить сохранение", Gtk.ResponseType.APPLY)
         dialog.add_button("Выйти без сохранения", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
+        actions = stay.get_parent()
+        if isinstance(actions, Gtk.Box):
+            actions.set_homogeneous(False)
+            actions.set_spacing(8)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
         def answer(widget, response):
             widget.destroy()

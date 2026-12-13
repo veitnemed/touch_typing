@@ -115,7 +115,7 @@ class PracticeResultWindow(EditorWindow):
             yield from self.chord("F7"); yield from self.chord("Esc")
             yield from self.chord("Tab"); yield from self.chord("Enter")
             assert empty.state["finished"] and empty.state["practice"]["solved"] == 0
-            assert "details" not in self.controls(empty)
+            assert "details" in self.controls(empty)  # The explicitly opened F7 is observable.
             assert "Пока нет выполненных шагов" in self.labels(empty.practice_result_card)
             self.navigate("home"); self.open_reference_module("code")
             self.live_practice_seconds = 600
@@ -137,7 +137,7 @@ class PracticeResultWindow(EditorWindow):
             yield from self.chord("Tab"); yield from self.chord("Enter")
             assert view.state["finished"] and view.state["practice"]["done"]
             controls = self.controls(view)
-            assert controls["repeat"].has_focus() and controls["extend"].get_label() == "Продолжить"
+            assert controls["extend"].has_focus() and controls["extend"].get_label() == "Продолжить с этого места"
             assert controls.get("suggestion") and view.state["practice"].get("skills")
             self.capture_widget_png(out / f"real-result-{scale}.png")
             yield from self.tab_to(controls["details"])
@@ -224,7 +224,7 @@ class PracticeResultWindow(EditorWindow):
                 yield from self.chord("Tab"); yield from self.chord("Enter")
                 assert active.state["finished"] and active.state["practice"]["done"]
                 controls = self.controls(active)
-                assert controls["repeat"].has_focus() and controls["extend"].get_label() == "Продолжить"
+                assert controls["extend"].has_focus() and controls["extend"].get_label() == "Продолжить с этого места"
                 self.capture_widget_png(out / f"real-result-{ident}-{scale}.png")
                 yield from self.tab_to(controls["extend"])
                 yield from self.chord("Enter")
@@ -253,14 +253,14 @@ class PracticeResultWindow(EditorWindow):
                 self.result(view)
                 for _ in range(20): yield
                 controls = self.controls(view)
-                assert controls["repeat"].has_focus(), (ident, self.window.get_focus())
-                assert controls["extend"].get_label() == "Продолжить"
+                assert controls["save"].has_focus(), (ident, self.window.get_focus())
+                assert controls["extend"].get_label() == "Продолжить с этого места"
                 assert not controls["details"].get_expanded() and controls["save"].get_visible()
                 self.capture_widget_png(out / f"result-{ident}-{scale}.png")
                 yield from self.chord("Tab")
-                assert self.window.get_focus() is not controls["repeat"]
+                assert self.window.get_focus() is not controls["save"]
                 yield from self.chord("LShift+Tab")
-                assert controls["repeat"].has_focus()
+                assert controls["save"].has_focus()
                 yield from self.tab_to(controls["details"])
                 yield from self.chord("Enter")
                 assert controls["details"].get_expanded()

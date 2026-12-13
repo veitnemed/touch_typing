@@ -2524,3 +2524,8 @@ window.reference-light button.dashboard-utility:hover { background: #f0e5f5; }
 .arcade-window .exam-catalog .exam-status.upcoming { color: #c6b8cf; background: #352a40; }
 .arcade-window .exam-catalog .exam-status.passed { color: #b9ead0; background: #203d32; }
 .arcade-window .exam-catalog .exam-status.retry { color: #f7d09e; background: #4a352a; }
+
+window.live-save-dialog .message-area { padding: 22px 26px 18px; }
+window.live-save-dialog button { min-height: 38px; padding: 7px 16px; margin: 4px; }
+window.live-save-dialog button:focus, window.live-save-dialog button:focus-visible { outline: 2px solid #d5c1f3; outline-offset: -3px; }
+window.live-save-dialog.light-dialog button:focus, window.live-save-dialog.light-dialog button:focus-visible { outline-color: #514073; }

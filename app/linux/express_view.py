@@ -230,16 +230,27 @@ class ExpressView(Gtk.Box):
                 instruction = instruction.get("title") or instruction.get("text") or ""
             focus = str((state.get("cue") or {}).get("focus") or "")
             instruction = instruction_with_focus(instruction, focus)
+            single_done = bool(state.get("finished") and not practice.get("done") and not state.get("saveError"))
+            if single_done:
+                report = state.get("report") or {}
+                accuracy = float(report.get("accuracy", 0) or 0)
+                shown = "< 100%" if report.get("errors") and accuracy >= 99.95 else format_accuracy(accuracy)
+                instruction = "Задание выполнено  ·  Точность " + shown
+            if single_done: self.night_demo_bar.add_css_class("live-night-result")
+            else: self.night_demo_bar.remove_css_class("live-night-result")
             self.night_instruction.set_label(str(instruction))
-            hint = str(state.get("hint") or "")
+            hint = "Enter — заново  ·  Esc — к тренировкам" if single_done else str(state.get("hint") or "")
             self.night_hint.set_label(hint)
             self.night_hint.set_visible(bool(hint) and not state.get("paused"))
+            self.night_pause.set_visible(not single_done)
+            self.night_progress.set_visible(not single_done)
+            self.night_demo_overlay.set_size_request(-1, -1 if single_done else 88)
             total = state.get("total", 0) or 0
             fraction = (practice.get("remaining", 0) / practice["duration"] if practice.get("duration")
                         else state.get("solved", 0) / total if total else 0)
             self.night_progress.set_fraction(max(0, min(1, fraction)))
             self.night_instruction.set_visible(bool(instruction))
-            self.night_demo_overlay.set_visible(not bool(state.get("finished")))
+            self.night_demo_overlay.set_visible(not bool(state.get("finished")) or single_done)
         if state.get("paused") or state.get("finished"):
             self.release_shortcuts()
         elif previous is None or previous.get("paused") or previous.get("finished"):
@@ -280,7 +291,8 @@ class ExpressView(Gtk.Box):
         content, self.practice_result_controls = practice_result_widget(
             practice, repeat=self.restart, catalog=self.go_catalog, extend=self.extend_practice,
             recommend=self.recommend_practice, save=lambda: self.send("selection-result"),
-            discard=lambda: self.host.confirm_live_discard(self.go_catalog), save_error=(self.state or {}).get("saveError", ""), session=(self.state or {}).get("session", ""))
+            discard=lambda: self.host.confirm_live_discard(self.go_catalog), save_error=(self.state or {}).get("saveError", ""),
+            session=(self.state or {}).get("session", ""), lesson_title=(self.state or {}).get("lessonTitle") or (self.state or {}).get("title") or "")
         self.practice_result_card.append(content)
         self.practice_result_buttons = [self.practice_result_controls["repeat"], self.practice_result_controls["catalog"]]
         GLib.idle_add(self.focus_result_selection)
@@ -302,7 +314,8 @@ class ExpressView(Gtk.Box):
 
     def focus_result_selection(self):
         if self.practice_result_layer.get_mapped() and self.practice_result_controls:
-            control = self.practice_result_controls.get("save") or self.practice_result_controls.get("repeat")
+            controls = self.practice_result_controls
+            control = controls.get("save") or (controls.get("extend") if controls.get("extend") and controls["extend"].has_css_class("live-practice-primary") else controls.get("repeat"))
             if control: control.grab_focus()
         return GLib.SOURCE_REMOVE
 
@@ -575,6 +588,7 @@ class ExpressView(Gtk.Box):
                         return False
                     if key != "Space":
                         if self.host.live_save_blocked(): self.send("selection-result")
+                        elif (self.state.get("practice") or {}).get("canExtend"): self.extend_practice()
                         else: self.restart()
                         return True
                 return False

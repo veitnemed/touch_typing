@@ -163,7 +163,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     }
 
     // Only submitted steps count. Extra navigation neither pads nor damages a record.
-    private static double Accuracy(int correct, int errors) => 100d * correct / ((double)correct + errors);
+    internal static double Accuracy(int correct, int errors) => correct <= 0 ? 0 : 100d * correct / ((double)correct + errors);
     internal static bool Valid(SelectionRecord entry, int total = EditorProject.Total) => entry != null && entry.Correct == total &&
         entry.Errors >= 0 && double.IsFinite(entry.Seconds) && entry.Seconds >= 0;
     internal static object Record(SelectionRecord entry, int total = EditorProject.Total) => !Valid(entry, total) ? null : new

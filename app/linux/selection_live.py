@@ -33,7 +33,8 @@ def instruction_with_focus(task, focus):
 
 
 def format_accuracy(value):
-    return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
+    rounded = f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+    return "< 100%" if value < 100 and rounded == "100" else rounded + "%"
 
 
 def reveal_practice_control(control):
@@ -68,49 +69,62 @@ def cycle_practice_focus(controls, root, backwards=False):
                     if focused is control or focused and focused.is_ancestor(control)), None)
     target = items[((current + (-1 if backwards else 1)) % len(items)) if current is not None
                    else items.index(controls["save"]) if controls.get("save") in items
+                   else items.index(controls["extend"]) if controls.get("extend") in items and controls["extend"].has_css_class("live-practice-primary")
                    else items.index(controls["repeat"]) if controls.get("repeat") in items else 0]
     root.set_focus_visible(True)
     target.grab_focus()
 
 
-def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session=""):
-    """One compact result and keyboard-accessible actions for every Live host."""
-    content = box(Gtk.Orientation.VERTICAL, 10, "live-practice-result")
+def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session="", lesson_title=""):
+    """A result shared by every timed Live host, using only observed evidence."""
+    content = box(Gtk.Orientation.VERTICAL, 12, "live-practice-result")
     content.set_halign(Gtk.Align.CENTER)
     content.set_valign(Gtk.Align.START)
-    content.set_size_request(440, -1)
-    content.append(text("Итоги тренировки", "live-practice-result-title"))
-    seconds = max(0, int(practice.get("seconds", 0) or 0))
-    summary = (f"Шагов {practice.get('solved', 0)}  ·  Точность {format_accuracy(practice.get('accuracy', 0))}"
-               f"  ·  Время {seconds // 60:02d}:{seconds % 60:02d}")
-    content.append(text(summary, "live-practice-result-copy", wrap=True))
+    content.set_size_request(500, -1)
+    content.append(text(str(lesson_title or "Тренировка"), "live-practice-result-title", wrap=True))
+    solved = max(0, int(practice.get("solved", 0) or 0))
+    errors = max(0, int(practice.get("errors", 0) or 0))
+    end_reason = practice.get("endReason")
+    ending = {"time": "Время тренировки закончилось", "user": "Тренировка остановлена"}.get(end_reason)
+    if ending: content.append(text(ending, "live-practice-result-copy", wrap=True))
+    elapsed = max(0, int(practice.get("activeMilliseconds", 0) or 0))
+    if not elapsed and "activeMilliseconds" not in practice:
+        elapsed = max(0, int(practice.get("seconds", 0) or 0)) * 1000
+    duration = ("Меньше секунды" if 0 < elapsed < 1000 else
+                f"{elapsed // 60000:02d}:{(elapsed // 1000) % 60:02d}" if elapsed else "")
+    if solved:
+        metrics = row(28, "live-practice-metrics")
+        accuracy = box(Gtk.Orientation.VERTICAL, 0)
+        accuracy_value = float(practice.get("accuracy", 0) or 0)
+        accuracy_text = "< 100%" if errors and accuracy_value >= 99.95 else format_accuracy(accuracy_value)
+        accuracy.append(text(accuracy_text, "live-practice-accuracy"))
+        accuracy.append(text("Точность", "live-practice-metric-label"))
+        facts = box(Gtk.Orientation.VERTICAL, 4, "live-practice-facts")
+        facts.append(text(f"Выполнено шагов: {solved}", "live-practice-result-copy"))
+        if duration: facts.append(text("Время: " + duration, "live-practice-result-copy"))
+        metrics.append(accuracy); metrics.append(facts)
+        content.append(metrics)
+    else:
+        content.append(text("Пока нет выполненных шагов", "live-practice-empty", wrap=True))
+        if errors: content.append(text(f"Ошибок: {errors}", "live-practice-result-copy"))
+        if duration: content.append(text("Время: " + duration, "live-practice-result-copy"))
     skills = [item for item in (practice.get("skills") or [])
-              if isinstance(item, dict) and (item.get("solved", 0) or item.get("errors", 0))]
+              if isinstance(item, dict) and (item.get("solved", 0) or item.get("errors", 0) or item.get("demos", 0))]
     suggestion = practice.get("suggestion")
     suggestion = suggestion if isinstance(suggestion, dict) and suggestion.get("id") and suggestion.get("title") else None
-    if suggestion:
-        skill_name = str(suggestion.get("skill") or "Навык")
-        skill = next((item for item in skills if item.get("title") == skill_name), None)
-    else:
-        skill = skills[0] if skills else None
-        skill_name = str((skill or {}).get("title") or "")
-    if not practice.get("solved", 0):
-        content.append(text("Пока нет выполненных шагов", "live-practice-result-copy", wrap=True))
-    elif skill_name:
-        clean = (practice.get("solved", 0) > 0 and not practice.get("errors", 0)
-                 and all(not item.get("assisted", 0) and not item.get("demos", 0) for item in skills))
-        verdict = "Стоит повторить" if suggestion else "Уверенно" if clean else "Практиковали"
-        content.append(text(verdict + "  ·  " + skill_name, "live-practice-result-skill", wrap=True))
-        if skill and skill.get("solved", 0):
-            content.append(text(f"Без подсказки с первой попытки — {skill.get('independent', 0)} из {skill['solved']}",
-                                "live-practice-result-copy", wrap=True))
+    takeaway = practice.get("takeaway")
+    takeaway = takeaway if isinstance(takeaway, dict) else None
     controls = {}
+    if takeaway:
+        if takeaway.get("title") and str(takeaway["title"]).strip().casefold() != str(lesson_title or "").strip().casefold():
+            content.append(text(str(takeaway["title"]), "live-practice-result-skill", wrap=True))
+        if takeaway.get("text"):
+            content.append(text(str(takeaway["text"]), "live-practice-result-copy", wrap=True))
     if suggestion:
-        suggestion_title = "Попробовать „" + str(suggestion["title"]) + "“"
         controls["suggestion"] = button("", lambda: recommend(str(suggestion["id"])), "live-practice-secondary")
-        suggestion_label = text(suggestion_title, wrap=True)
-        suggestion_label.set_width_chars(1); suggestion_label.set_max_width_chars(45)
-        controls["suggestion"].set_child(suggestion_label)
+        label = text("Попробовать «" + str(suggestion["title"]) + "»", wrap=True)
+        label.set_width_chars(1); label.set_max_width_chars(45)
+        controls["suggestion"].set_child(label)
         controls["suggestion"].set_halign(Gtk.Align.START)
         content.append(controls["suggestion"])
     if skills:
@@ -120,19 +134,10 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         for item in skills:
             block = box(Gtk.Orientation.VERTICAL, 3, "live-practice-skill-row")
             heading = str(item.get("title") or "Навык")
-            if str(item.get("stage") or "").strip().casefold() == "стабильно": heading += "  ·  Стабильно"
-            block.append(text(heading, "live-practice-result-skill", wrap=True))
-            figures = []
-            if item is not skill and item.get("independent", 0):
-                figures.append(f"Без подсказки {item['independent']} из {item.get('solved', 0)}")
-            if item.get("errors"): figures.append(f"Ошибок {item['errors']}")
-            if item.get("assisted"): figures.append(f"С подсказкой {item['assisted']}")
-            if item.get("demos"): figures.append(f"Показов {item['demos']}")
-            if item.get("transfer"): figures.append(f"На новом материале {item['transfer']}")
-            if item.get("returning"): figures.append(f"В новой сессии {item['returning']}")
-            median = item.get("medianSeconds", 0) or 0
-            if median: figures.append(f"Обычно {str(round(float(median), 1)).replace('.', ',')} с")
-            if figures: block.append(text("  ·  ".join(figures), "live-practice-result-copy", wrap=True))
+            block.append(text(heading, "live-practice-detail-title", wrap=True))
+            detail = str(item.get("detail") or "")
+            if detail:
+                block.append(text(detail, "live-practice-result-copy", wrap=True))
             skill_list.append(block)
         details.set_child(skill_list)
         controls["details"] = details
@@ -148,10 +153,14 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         content.append(controls["discard"])
     actions = row(8, "live-practice-actions")
     if practice.get("canExtend") and session:
-        label = "Продолжить" if practice.get("remaining", 0) > 0 else "Ещё 10 минут"
-        controls["extend"] = button(label, extend, "live-practice-secondary")
+        label = "Продолжить с этого места" if practice.get("remaining", 0) > 0 else "Ещё 10 минут"
+        style = "live-practice-primary" if not error else "live-practice-secondary"
+        controls["extend"] = button(label, extend, style)
+        controls["extend"].set_tooltip_text("Вернуться к текущей тренировке" if practice.get("remaining", 0) > 0 else "Продолжить это занятие ещё 10 минут")
         actions.append(controls["extend"])
-    controls["repeat"] = button("Повторить", repeat, "live-practice-primary")
+    resume_default = bool(controls.get("extend") and not error)
+    controls["repeat"] = button("Заново", repeat, "live-practice-secondary" if resume_default else "live-practice-primary")
+    controls["repeat"].set_tooltip_text("Начать тренировку заново")
     actions.append(controls["repeat"])
     controls["catalog"] = button("К тренировкам", catalog, "live-practice-secondary")
     actions.append(controls["catalog"])
@@ -1555,6 +1564,8 @@ class SelectionLive(Gtk.Box):
                     self.resume()
                 elif self.host.live_save_blocked():
                     self.send("selection-result")
+                elif (self.state.get("practice") or {}).get("done") and (self.state.get("practice") or {}).get("canExtend"):
+                    self.extend_practice()
                 else:
                     self.restart()
                 return True
@@ -2082,9 +2093,12 @@ class SelectionLive(Gtk.Box):
             save=lambda: self.send("selection-result"),
             discard=lambda: self.host.confirm_live_discard(lambda: self.host.navigate("selection-catalog")),
             save_error=(self.state or {}).get("saveError", ""),
-            session=(self.state or {}).get("session", ""))
+            session=(self.state or {}).get("session", ""),
+            lesson_title=(self.state or {}).get("lessonTitle") or (self.state or {}).get("title") or "")
         self.panel.append(content)
-        self.practice_result_controls.get("save", self.practice_result_controls["repeat"]).grab_focus()
+        controls = self.practice_result_controls
+        target = controls.get("save") or (controls.get("extend") if controls.get("extend") and controls["extend"].has_css_class("live-practice-primary") else controls["repeat"])
+        target.grab_focus()
 
 
     def render_report(self, report, state):
@@ -2099,14 +2113,18 @@ class SelectionLive(Gtk.Box):
         if projects:
             self.panel.append(text(f"Без ошибок: {clean} из {len(projects)} проектов",
                                    "workshop-report-achievement", wrap=True))
-        metrics = row(0, "workshop-report-metrics")
-        values = (("Точность", format_accuracy(report.get("accuracy", 0))),
-                  ("Ошибок", str(report.get("errors", 0))),
-                  ("Время", f"{report.get('seconds', 0):.1f}".replace(".", ",") + " с"))
-        for index, (label, value) in enumerate(values):
-            if index:
-                metrics.append(text("   │   ", "workshop-report-divider"))
-            metrics.append(text(f"{label}  {value}", "workshop-report-metric"))
+        metrics = row(28, "workshop-report-metrics")
+        accuracy = float(report.get("accuracy", 0) or 0)
+        errors = int(report.get("errors", 0) or 0)
+        shown_accuracy = "< 100%" if errors and accuracy >= 99.95 else format_accuracy(accuracy)
+        accuracy_box = box(Gtk.Orientation.VERTICAL, 0)
+        accuracy_box.append(text(shown_accuracy, "live-practice-accuracy"))
+        accuracy_box.append(text("Точность", "live-practice-metric-label"))
+        facts = box(Gtk.Orientation.VERTICAL, 4, "live-practice-facts")
+        if errors: facts.append(text(f"Ошибок: {errors}", "live-practice-result-copy"))
+        if report.get("seconds"):
+            facts.append(text("Время: " + f"{report['seconds']:.1f}".replace(".", ",") + " с", "live-practice-result-copy"))
+        metrics.append(accuracy_box); metrics.append(facts)
         self.panel.append(metrics)
         actions = row(8, "workshop-report-actions")
         next_lesson = state.get("nextLesson")

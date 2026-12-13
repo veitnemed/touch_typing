@@ -113,15 +113,16 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
         int all = solved + sample.Solved;
         int misses = errors + sample.Errors;
         int seconds = (int)(Time(now) / 1000);
+        var reflection = Done && saveError == null ? Skills.Reflection() : default;
         return new
         {
             duration, seconds, remaining = duration - seconds, activeMilliseconds = Done ? Time(now) : 0L,
             endReason = Done ? (elapsed >= Limit ? "time" : "user") : "",
             running = !Done && since.HasValue, completed = Completed, solved = all, errors = misses,
-            accuracy = all == 0 ? 0 : 100d * all / (all + (double)misses), independent,
+            accuracy = SelectionTraining.Accuracy(all, misses), independent,
             @checked = Math.Max(0, Completed - (recall ? 0 : 1)), lastResult, done = Done,
             canExtend = CanExtend, saveError = saveError == null ? "" : "проверьте доступ к папке профиля и повторите сохранение.",
-            skills = Done ? Skills.View() : [], suggestion = Done && saveError == null ? Skills.Suggestion() : null
+            skills = Done ? Skills.View() : [], reflection.Takeaway, reflection.Suggestion
         };
     }
 }

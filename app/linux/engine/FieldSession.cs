@@ -148,6 +148,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         {
             session, lessonId = entry.Id, lessonTitle = score.Title, entry.App, windows, cue = Cue(),
             solved = Solved, total = Total, errors = Errors, seconds = Time(now) / 1000d,
+            accuracy = !demonstration && Finished ? SelectionTraining.Accuracy(Solved, Errors) : (double?)null,
             waitingForInput = !started, paused = paused && Practice?.Done != true,
             finished = !demonstration && (Finished || Practice?.Done == true), practice = Practice?.View(this, now), Saved, SaveError, newRecord,
             f.Task, f.Feedback, f.Hint, f.Failed, f.Tabs, f.Active, f.Heading, f.Columns, f.Rows,

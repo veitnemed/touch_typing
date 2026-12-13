@@ -96,6 +96,7 @@ class SkillEvidence(EditorCase):
         self.assertEqual(saved, self.engine.call("selection-result")["practice"])
         self.assertEqual((0, 1, 0), tuple(saved[k] for k in ("solved", "errors", "accuracy")))
         self.assertEqual("field-code-07", saved["suggestion"]["id"])
+        self.assertEqual("Пропущенные запятые", saved["suggestion"]["title"])
         self.assertEqual(("0", "1", "0"), tuple(self.rows()["ubuntu/issue"].get(k)
                                                   for k in ("Solved", "Errors", "Independent")))
         self.extend(start)
@@ -218,6 +219,64 @@ class SkillEvidence(EditorCase):
                 reason = (result.get("suggestion") or {}).get("reason")
                 self.assertEqual({"manual": "hint", "demo": "demo", "both": "demo", "corrected": "error"}.get(origin), reason)
 
+                observation = result["takeaway"]
+                if origin == "none":
+                    self.assertIsNone(observation)
+                else:
+                    self.assertEqual((row["id"], row["title"], reason),
+                                     tuple(observation[k] for k in ("ability", "title", "reason")))
+                    self.assertEqual(observation["ability"], result["suggestion"]["ability"])
+                    self.assertTrue(observation["text"])
+
+    def test_result_uses_one_named_skill_instead_of_summing_related_operations(self):
+        for desktop in ("ubuntu", "windows"):
+            with self.subTest(desktop=desktop):
+                s = self.recall(desktop=desktop)
+                self.assertIsNone(s["practice"]["takeaway"])
+                for key in ("F8", ",", "F8"):
+                    self.advance(300)
+                    self.assertIsNone(self.tap(key)["practice"]["takeaway"])
+                outcome = self.finish()
+                thought = outcome["takeaway"]
+                self.assertEqual(("issue", "clean"), (thought["ability"], thought["reason"]))
+                self.assertEqual(3, outcome["solved"])
+                self.assertIn("серия", thought["text"])
+                self.assertIn("2", thought["text"])
+                self.assertIn("2 из 2", next(r for r in outcome["skills"] if r["id"] == "issue")["detail"])
+                self.assertTrue(all(r["detail"] for r in outcome["skills"]))
+                self.assertNotIn("3", thought["text"])
+                self.assertIsNone(outcome["suggestion"])
+                self.assertIsNone(self.extend(s)["practice"]["takeaway"])
+                self.tap("F1")
+                self.tap(",")
+                review = self.finish()
+                self.assertEqual(("fix", "hint"), (review["takeaway"]["ability"], review["takeaway"]["reason"]))
+                self.assertEqual("fix", review["suggestion"]["ability"])
+                self.assertEqual(100, review["accuracy"])
+                self.assertEqual(review, self.finish())
+
+    def test_personal_run_requires_consecutive_unaided_uses_in_this_practice(self):
+        for divider in ("mistake", "demo", "hint"):
+            with self.subTest(divider=divider):
+                s = self.recall()
+                self.tap("F8")
+                self.tap(",")
+                if divider == "demo":
+                    self.engine.call("selection-demo", session=s["session"])
+                    self.engine.call("selection-demo-end", session=s["session"])
+                else:
+                    self.tap("F1" if divider == "hint" else ",")
+                for key in ("F8", ",", "F8", ",", "F8"):
+                    self.tap(key)
+                report = self.finish()
+                issue = next(r for r in report["skills"] if r["id"] == "issue")
+                self.assertEqual((3, 4), (issue["independent"], issue["solved"]))
+                self.assertIn("3 из 4", issue["detail"])
+                # Fixes had a clean series of three, jumps only two.
+                self.assertEqual(("clean", "fix"), (report["takeaway"]["reason"], report["takeaway"]["ability"]))
+                self.assertIn("3", report["takeaway"]["text"])
+                self.assertIsNone(report["suggestion"])
+
     def test_visible_example_is_not_a_request_for_help_or_a_mouse_action(self):
         self.begin("field-basics-01")
         for key in ("P", "W", "D", "Enter"):
@@ -226,6 +285,8 @@ class SkillEvidence(EditorCase):
         skill = p["skills"][0]
         self.assertEqual((1, 0, 0, 0), tuple(skill[k] for k in ("guided", "withHint", "withPointer", "withDemo")))
         self.assertEqual("example", p["suggestion"]["reason"])
+        self.assertEqual("example", p["takeaway"]["reason"])
+        self.assertIn("образец", p["takeaway"]["text"])
         self.assertEqual(skill["id"], p["suggestion"]["ability"])
 
     def test_early_result_has_exact_active_time_and_distinguishes_timeout(self):
@@ -251,6 +312,7 @@ class SkillEvidence(EditorCase):
         self.advance(50000)
         final = self.finish()
         self.assertEqual((0, 0, None), (final["solved"], final["seconds"], final["suggestion"]))
+        self.assertIsNone(final["takeaway"])
         [row] = final["skills"]
         self.assertEqual((1, 0, 0, 0), (row["demos"], row["solved"], row["assisted"], row["independent"]))
         self.assertFalse(self.path.exists())
@@ -320,7 +382,7 @@ class SkillEvidence(EditorCase):
         p = self.finish()
         self.assertTrue(p["saveError"])
         self.assertNotIn(str(self.data), p["saveError"])
-        self.assertFalse(p["canExtend"] or p["suggestion"])
+        self.assertFalse(p["canExtend"] or p["suggestion"] or p["takeaway"])
         with self.assertRaises(EngineError):
             self.extend(s)
         failed_again = self.engine.call("selection-result")

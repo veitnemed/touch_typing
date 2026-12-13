@@ -202,7 +202,7 @@ namespace TouchTypingStudio
             {
                 var result = new StackPanel { Margin = new Thickness(18, 12, 18, 12) };
                 CoachLine(result, state.S("feedback", state.S("task")), 17, "#d9f1e4", true, "FieldResult");
-                CoachLine(result, state.I("errors") + " ошибок  ·  " + state.N("seconds").ToString("0.#") + " с" + (state.B("newRecord") ? "  ·  Новый рекорд" : ""), 12, "#b5c5d4", false, null);
+                AppendSingleOutcomeMetrics(result, state);
                 bool unsaved = SelectionHasUnsavedResult();
                 selectionSaveRetry = null;
                 if (unsaved)
@@ -211,11 +211,12 @@ namespace TouchTypingStudio
                     CoachLine(result, error, 12, "#ef9696", false, "FieldSaveError");
                     AppendSelectionSaveActions(result);
                 }
-                else CoachLine(result, "Enter — ещё раз  ·  Esc — в каталог", 12, "#b5c5d4", false, "SelectionHint");
+                else AppendSingleOutcomeActions(result, false);
                 Grid.SetRow(result, 1); frame.Children.Add(result);
             }
             center.Content = frame; frame.Focus();
             if (SelectionHasUnsavedResult()) FocusSelectionSaveRetry();
+            else if (state.B("finished")) FocusSingleOutcome();
         }
         private void RetryFieldSave()
         {

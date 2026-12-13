@@ -288,7 +288,7 @@ internal sealed partial class NightExpressSession : EditorSession
         switcher = preview < 0 ? null : new { order = recent, selected = recent[preview] },
         report = previewOnly || !Finished ? null : new
         {
-            accuracy = 100d * Total / (Total + errors), errors, seconds = elapsed / 1000d,
+            accuracy = SelectionTraining.Accuracy(Total, errors), errors, seconds = elapsed / 1000d,
             newRecord, Saved, saveError = SaveError ?? ""
         }
     };

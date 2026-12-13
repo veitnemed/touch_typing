@@ -34,7 +34,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         internal readonly List<int> Times = [];
         internal LiveSkillRecord Lifetime;
         internal int Solved, Errors, Assisted, Independent, Demos, Transfer, Returning, Priority;
-        internal int Guided, WithHint, WithDemo, WithPointer, Corrected;
+        internal int Guided, WithHint, WithDemo, WithPointer, Corrected, CleanRun, LongestCleanRun;
         internal string LastDifficulty = "";
         internal double Accuracy => Solved == 0 ? 0 : 100d * Solved / (Solved + (double)Errors);
         internal string Stage
@@ -50,10 +50,27 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
                 return Transfer > 0 ? "На новом материале" : "Самостоятельно";
             }
         }
+        // Most observations have no bearing on the next action. Retain the
+        // raw counters for longitudinal comparisons, but report only what
+        // actually happened here. A preview need not have led to a solution.
+        private string Details()
+        {
+            var facts = new List<string>();
+            if (Independent > 0) facts.Add($"Без помощи с первого раза — {Independent} из {Solved}");
+            if (WithHint > 0) facts.Add($"С подсказкой — {WithHint}");
+            if (WithDemo > 0) facts.Add($"После показа — {WithDemo}");
+            if (WithPointer > 0) facts.Add($"С указателем — {WithPointer}");
+            if (Guided > 0) facts.Add($"По образцу — {Guided}");
+            if (Corrected > 0) facts.Add($"С исправлением — {Corrected}");
+            if (Errors > 0) facts.Add($"Ошибок — {Errors}");
+            if (Demos > WithDemo) facts.Add($"Открытий показа — {Demos}");
+            return string.Join("  ·  ", facts);
+        }
+
         internal object View() => new
         {
             Ability.Id, Ability.Title, Solved, Errors, Assisted, Independent, Transfer, Returning, Demos, Accuracy,
-            Guided, WithHint, WithDemo, WithPointer, Corrected,
+            Guided, WithHint, WithDemo, WithPointer, Corrected, detail = Details(),
             streak = Lifetime.Streak, medianSeconds = Median(Times) / 1000d, Stage
         };
     }
@@ -158,6 +175,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         var row = Row(trial.Ability);
         if (trial.Errors > 0)
         {
+            row.CleanRun = 0;
             row.Errors = Add(row.Errors, trial.Errors);
             row.LastDifficulty = "error";
             row.Priority = Math.Min(DifficultyLimit, row.Priority + Math.Min(trial.Errors, 2) * DifficultyPerError);
@@ -165,6 +183,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         else
         {
             row.Solved++;
+            if (trial.Help || trial.Corrected) row.CleanRun = 0;
             if (trial.Help)
             {
                 row.Assisted++;
@@ -195,6 +214,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
             else
             {
                 row.Independent++;
+                row.LongestCleanRun = Math.Max(row.LongestCleanRun, ++row.CleanRun);
                 row.Priority = Math.Max(0, row.Priority - 1);
                 var prior = row.Lifetime;
                 if (Changed(prior, trial)) row.Transfer++;
@@ -258,13 +278,40 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
     private IEnumerable<Summary> Ranked => rows.Values.OrderByDescending(row => row.Priority)
         .ThenBy(row => row.Accuracy).ThenByDescending(row => row.Solved);
     internal object[] View() => Ranked.Select(row => row.View()).ToArray();
-    internal object Suggestion()
+    // The observation and its optional destination refer to the same ability.
+    // The caller must not total counts across abilities: one task can involve
+    // both tab navigation and copying, for example.
+    internal (object Takeaway, object Suggestion) Reflection()
     {
+        Summary difficulty = null;
         foreach (var row in Ranked.Where(r => r.Priority > 0 && (r.Solved > 0 || r.Errors > 0)))
         {
+            difficulty ??= row;
             var next = FieldCatalog.Review(lesson, windows, row.Ability);
-            if (next != null) return new { next.Id, next.Title, skill = row.Ability.Title, ability = row.Ability.Id, reason = row.LastDifficulty };
+            if (next != null)
+                return (Observation(row, row.LastDifficulty),
+                    new { next.Id, next.Title, skill = row.Ability.Title, ability = row.Ability.Id, reason = row.LastDifficulty });
         }
-        return null;
+        if (difficulty != null) return (Observation(difficulty, difficulty.LastDifficulty), null);
+        // A single correct answer already has its accuracy at the top. Do
+        // not turn it into a claim of mastery or repeat the same number.
+        var clean = rows.Values.Where(row => row.LongestCleanRun > 1)
+            .OrderByDescending(row => row.LongestCleanRun).ThenByDescending(row => row.Transfer).FirstOrDefault();
+        return clean == null ? default : (Observation(clean, "clean"), null);
+    }
+
+    private static object Observation(Summary row, string reason)
+    {
+        string text = reason switch
+        {
+            "example" => "В задании был образец. Теперь можно по памяти.",
+            "pointer" => "Здесь вы воспользовались указателем. Можно и с клавиатуры.",
+            "demo" => "Вы выполнили это действие после показа.",
+            "hint" => "Вы открывали подсказку. Теперь можно без неё.",
+            "error" when row.Solved == 0 => "Этот шаг остался незавершённым.",
+            "error" => row.Errors == 1 ? "На этом действии была одна ошибка." : $"Ошибок в этом действии — {row.Errors}.",
+            _ => $"Лучшая серия без ошибок и подсказок — {row.LongestCleanRun}."
+        };
+        return new { ability = row.Ability.Id, row.Ability.Title, text, reason };
     }
 }

@@ -33,7 +33,7 @@ GTK_SUITES = (
     "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
     "test_exams_native", "test_desktop_289_x11", "test_exam_recovery_x11",
     "test_typing_save_retry_x11", "test_selection_live_x11", "test_night_express_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_basics_x11", "test_field_previews_x11", "test_workshop_x11", "test_workshop_layout_x11",
-    "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11",
+    "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
     "test_signal_gtk_cue", "test_signal_gtk_notebook", "test_dashboard_x11", "test_exam_events_x11",
     "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
     "test_arcade_catalog_native", "test_typing_visuals_x11", "test_workout_effects_x11",
@@ -122,14 +122,14 @@ def check_ui(bundle, output, windows_group="all"):
             run_env = env | {"TOUCH_TYPING_QA_DATA_ROOT": str(Path(profile) / "qa"), "XDG_DATA_HOME": str(data),
                              "XDG_RUNTIME_DIR": str(runtime), "TOUCH_TYPING_QA_OUTPUT": str(proof)}
             # Keep regression coverage of the dormant scenarios separate from the public Live catalog.
-            archived = (suite.startswith(("test_live_", "test_terminal_")) and suite not in ("test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11")) or suite in (
+            archived = (suite.startswith(("test_live_", "test_terminal_")) and suite not in ("test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11")) or suite in (
                 "test_exams_native", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_workout_effects_x11",
                 "test_practice_focus_x11", "test_layout_switch_focus_x11", "test_arcade_surfaces_x11")
             run_env["TOUCH_TYPING_QA_LEGACY_LIVE"] = "1" if archived else "0"
             if archived:
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
             large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_basics_x11", "test_field_previews_x11",
-                     "test_workshop_x11", "test_workshop_layout_x11", "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11",
+                     "test_workshop_x11", "test_workshop_layout_x11", "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
                      "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"
             subprocess.run([xvfb, "-a", "-s", f"-screen 0 {size} -nolisten tcp", "dbus-run-session", "--",

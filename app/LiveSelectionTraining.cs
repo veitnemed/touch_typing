@@ -26,7 +26,7 @@ namespace TouchTypingStudio
         private LabKeyboardCapture selectionCapture;
         private readonly HashSet<string> selectionModifiers = new HashSet<string>();
         private readonly Dictionary<string, string> selectionKeypadDown = new Dictionary<string, string>();
-        private Button selectionPauseButton, selectionSaveRetry;
+        private Button selectionPauseButton, selectionSaveRetry, selectionSinglePrimary;
         private bool selectionTabConsumed, selectionPickerEscapeDown;
         private ScrollViewer selectionEditorScroll;
         private string selectionScrollFile = "", selectionLastRenderedFile = "";
@@ -460,7 +460,7 @@ namespace TouchTypingStudio
                     case "LivePracticeSaveRetry": action = RetrySelectionPracticeSave; break;
                     default:
                         if (focused is ButtonBase || focused is Expander) return false;
-                        action = RestartSelection; break;
+                        action = selectionState.D("practice").B("canExtend") ? (Action)ExtendSelectionPractice : RestartSelection; break;
                 }
                 if (!repeat) action();
                 return true;
@@ -468,6 +468,16 @@ namespace TouchTypingStudio
             if (!selectionState.B("finished") || !IsExpressMission(selectionLessonId)) return false;
             bool unsaved = selectionLessonId.StartsWith("field-") && !selectionState.B("saved", true);
             bool coach = selectionState.D("coach").Exists;
+            if (input == Key.Enter && modifiers == ModifierKeys.None)
+            {
+                var focused = Keyboard.FocusedElement as DependencyObject;
+                string target = focused == null ? "" : AutomationProperties.GetAutomationId(focused);
+                Action selected = target == "SelectionSingleBack" ? (Action)LeaveSelection :
+                    target == "SelectionSingleRepeat" ? (coach ? (Action)RestartTerminalCoach : RestartSelection) :
+                    target == "SelectionSinglePrimary" ? (coach ? (Action)AdvanceTerminalCoach : RestartSelection) : null;
+                if (selected != null) { if (!repeat) selected(); return true; }
+                if (focused is ButtonBase) return false;
+            }
             bool enter = input == Key.Enter && modifiers == ModifierKeys.None;
             bool save = unsaved && input == Key.S && modifiers == ModifierKeys.Control;
             bool replay = coach && !unsaved && input == Key.R && modifiers == ModifierKeys.Control;
@@ -790,27 +800,27 @@ namespace TouchTypingStudio
                 }
                 else { record.Margin = new Thickness(0, 5, 0, 0); root.Children.Add(record); }
             }
-            string accuracy = SelectionResultNumber(report.N("accuracy")) + "%";
+            string accuracy = OutcomeAccuracy(report.N("accuracy"));
             string seconds = SelectionResultNumber(report.N("seconds")) + " с";
             string average = SelectionResultNumber(report.N("averageSeconds")) + " с";
-            var metrics = ReferenceLabel("Точность  " + accuracy + "     │     Ошибки  " + report.I("errors") + "     │     Время  " + seconds, 15, Ui.Brush("#E3DDE9"), true);
-            metrics.TextWrapping = TextWrapping.Wrap; metrics.Margin = new Thickness(0, 16, 0, 0);
-            AutomationProperties.SetAutomationId(metrics, "SelectionResult");
+            TextBlock metrics;
+            var metricGroup = OutcomeMetrics(selectionState.I("solved"), report.I("errors"), report.N("accuracy"),
+                report.N("seconds") * 1000, "SelectionResult", out metrics);
             AutomationProperties.SetName(metrics, "Точность  " + accuracy + "     Проектов  " + report.I("scripts", projects.Length) + "     Лучшая серия  " + report.I("bestStreak") + "     Ошибки  " + report.I("errors") + "     Время  " + seconds + "     Среднее на " + (selectionLessonId == "selection-tabs" ? "вставку" : "шаг") + "  " + average);
-            root.Children.Add(metrics);
+            root.Children.Add(metricGroup);
             var actions = new WrapPanel { Margin = new Thickness(0, 17, 0, 5) };
             var nextLesson = selectionState.D("nextLesson");
             if (nextLesson.Exists)
             {
                 string nextId = nextLesson.S("id");
-                var next = ActionButton("Следующий урок", delegate { if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; } StartSelection(nextId); }, true);
+                var next = ActionButton("Следующий урок", delegate { if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; } StartSelection(nextId); });
                 next.IsEnabled = !unsaved;
                 next.ToolTip = nextLesson.S("title"); next.Margin = new Thickness(0, 0, 8, 6);
                 AutomationProperties.SetAutomationId(next, "SelectionNextLesson"); actions.Children.Add(next);
             }
-            var again = ActionButton("Повторить · Enter", RestartSelection); again.IsEnabled = !unsaved; again.Margin = new Thickness(0, 0, 8, 6);
+            var again = ActionButton("Заново", RestartSelection, true); again.IsEnabled = !unsaved; again.Margin = new Thickness(0, 0, 8, 6);
             AutomationProperties.SetAutomationId(again, "SelectionRepeat"); actions.Children.Add(again);
-            var back = ActionButton("К тренировкам · Esc", LeaveSelection); back.IsEnabled = !unsaved; back.Margin = new Thickness(0, 0, 0, 6); actions.Children.Add(back);
+            var back = ActionButton("К тренировкам", LeaveSelection); back.IsEnabled = !unsaved; back.Margin = new Thickness(0, 0, 0, 6); actions.Children.Add(back);
             root.Children.Add(actions);
             if (unsaved)
             {
@@ -923,7 +933,7 @@ namespace TouchTypingStudio
             foreach (var item in report.Items("byShortcut"))
             {
                 string rowName = item.S("label") + "  ·  " + item.S("title") + "     Попыток: " + item.I("tasks") + "  ·  Ошибок: " + item.I("errors") + "  ·  Точность: " + SelectionResultNumber(item.N("accuracy")) + "%  ·  " + SelectionResultNumber(item.N("averageSeconds")) + " с";
-                table.Children.Add(SelectionResultRow(new[] { item.S("label"), item.S("title"), item.I("tasks").ToString(), item.I("errors").ToString(), SelectionResultNumber(item.N("accuracy")) + "%", SelectionResultNumber(item.N("averageSeconds")) + " с" }, rowIndex++, rowName));
+                table.Children.Add(SelectionResultRow(new[] { item.S("label"), item.S("title"), item.I("tasks").ToString(), item.I("errors").ToString(), OutcomeAccuracy(item.N("accuracy")), SelectionResultNumber(item.N("averageSeconds")) + " с" }, rowIndex++, rowName));
             }
             var tableFrame = new Border { Child = table, Padding = new Thickness(10, 7, 10, 7), Background = Ui.Brush("#191A24"), CornerRadius = new CornerRadius(5) };
             var tableScroll = new ScrollViewer { Content = tableFrame, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };

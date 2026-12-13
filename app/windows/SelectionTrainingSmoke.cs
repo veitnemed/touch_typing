@@ -650,9 +650,9 @@ internal static partial class LiveUiSmoke
             Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "pause offers early finish");
             FinishPracticeWithSaveFailure();
             Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionMatches("LivePracticeMetrics", node => node.Current.Name.Contains("Шаги  5")); }, "early finish counts five steps");
-            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeRepeat"; }, "repeat remains the default Enter action");
-            Check(SelectionMatches("LivePracticeContinue", node => node.Current.Name == "Продолжить"), "early finish offers remaining time");
-            Check(SelectionMatches("LivePracticeFocusSkill", node => node.Current.Name.StartsWith("Стоит повторить", StringComparison.Ordinal)) && SelectionMatches("LivePracticeFocusIndependent", node => node.Current.Name.Contains("Без подсказки с первой попытки")), "focus skill and independent attempts are visible");
+            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeContinue"; }, "continuation is the default Enter action");
+            Check(SelectionMatches("LivePracticeContinue", node => node.Current.Name == "Продолжить с этого места"), "early finish offers remaining time");
+            Check(SelectionMatches("LivePracticeFocusSkill", node => node.Current.Name.Length > 0) && SelectionMatches("LivePracticeTakeawayText", node => node.Current.Name.Length > 0), "engine takeaway is visible");
             var skillsElement = Find("LivePracticeSkills");
             var skills = (ExpandCollapsePattern)skillsElement.GetCurrentPattern(ExpandCollapsePattern.Pattern);
             Check(skills.Current.ExpandCollapseState == ExpandCollapseState.Collapsed, "skill detail is initially collapsed");
@@ -677,7 +677,8 @@ internal static partial class LiveUiSmoke
             Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "continued session can finish early");
             Invoke("LivePracticeFinish"); Until(delegate { return SelectionVisible("LivePracticeResult"); }, "continued session reports again");
             Until(delegate { return SelectionMatches("LivePracticeSuggestion", node => node.Current.Name.Length > 0); }, "related exercise is suggested after requested help");
-            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeRepeat"; }, "second result focus settles");
+            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeContinue"; }, "second result focus settles");
+            CaptureReferenceFrame("live-practice-result-assisted");
             Find("LivePracticeSuggestion").SetFocus();
             Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeSuggestion"; }, "suggestion has keyboard focus");
             Key("Space");
@@ -687,9 +688,19 @@ internal static partial class LiveUiSmoke
             Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "suggested exercise still offers F7 on request");
             Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "suggested demonstration can be skipped");
             Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "suggested exercise can be stopped");
-            Invoke("LivePracticeFinish"); Until(delegate { return SelectionVisible("LivePracticeResult"); }, "suggested exercise returns a result");
-            Check(SelectionMatches("LivePracticeMetrics", node => node.Current.Name.Contains("Пока нет выполненных шагов")) &&
-                !SelectionExists("LivePracticeFocusIndependent") && !SelectionExists("LivePracticeSkills"), "an empty attempt does not invent mastery or show zero-only skill rows");
+            Find("LivePracticeFinish").SetFocus();
+            var heldEnter = Parse("Enter").Single();
+            try
+            {
+                Send(new[] { heldEnter.Down() });
+                Until(delegate { return SelectionVisible("LivePracticeResult"); }, "held Enter finishes suggested exercise");
+                Send(new[] { heldEnter.Down(), heldEnter.Down() }); Wait(300);
+                Check(SelectionVisible("LivePracticeResult"), "repeated held Enter does not continue the result");
+            }
+            finally { Send(new[] { heldEnter.Up() }); }
+            CaptureReferenceFrame("live-practice-result-empty");
+            Check(SelectionMatches("LivePracticeMetrics", node => node.Current.Name.Contains("Пока нет выполненных шагов") && !node.Current.Name.Contains("%")) &&
+                !SelectionExists("LivePracticeFocusSkill") && !SelectionExists("LivePracticeSkills"), "an empty attempt does not invent mastery or show zero-only skill rows");
             Key("Esc"); Until(delegate { return SelectionVisible(first); }, "Escape returns to the same module catalog");
         }
         else
@@ -872,7 +883,12 @@ internal static partial class LiveUiSmoke
         Invoke("HomeClass-chrome"); Until(delegate { return SelectionExists(id); }, "guide lesson is in Chrome catalog");
         Invoke("LiveSingle"); RevealSelectionLesson(id); Invoke(id);
         Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "guide lesson opens");
-        Chord("LCtrl+3"); Key("Home");
+        // Only one variant starts with three tabs. All of them start with
+        // the actual templates closed. Restore that tab before reading it.
+        Chord("LCtrl+LShift+T");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-family=guide") &&
+            node.Current.HelpText.StartsWith("Шаблоны", StringComparison.Ordinal)); }, "closed templates reopened");
+        Key("Home");
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-family=guide") && node.Current.HelpText.Contains("Выбрано:")); }, "guide contents open");
         CaptureReferenceFrame("web-guide-list");
         Key("Enter");
@@ -1281,15 +1297,28 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("main.py;", StringComparison.Ordinal)); }, "scaled destination opens");
                 Chord("LCtrl+V"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "scaled insertion succeeds");
                 Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "scaled practice pauses"); Invoke("LivePracticeFinish");
-                Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionVisible("LivePracticeFocusSkill") && SelectionVisible("LivePracticeContinue") && SelectionVisible("LivePracticeRepeat"); }, "result summary and actions fit at " + percent);
+                Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionVisible("LivePracticeMetrics") && SelectionVisible("LivePracticeContinue") && SelectionVisible("LivePracticeRepeat"); }, "result summary and actions fit at " + percent);
                 var windowBounds = window.Current.BoundingRectangle;
-                foreach (string id in new[] { "LivePracticeResult", "LivePracticeFocusSkill", "LivePracticeContinue", "LivePracticeRepeat" })
+                foreach (string id in new[] { "LivePracticeResult", "LivePracticeMetrics", "LivePracticeContinue", "LivePracticeRepeat" })
                 {
                     var rect = Find(id).Current.BoundingRectangle;
                     Check(rect.Left >= windowBounds.Left && rect.Right <= windowBounds.Right && rect.Top >= windowBounds.Top && rect.Bottom <= windowBounds.Bottom,
                         id + " fits the compact result at " + percent);
                 }
+                Console.WriteLine("METRIC requested=" + percent + "% " + Find("LivePracticeResultScroll").Current.HelpText);
                 CaptureReferenceFrame("live-practice-result-" + percent);
+                var workArea = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+                if (workArea.Width >= 1672 && workArea.Height >= 941)
+                {
+                    ResizeOwnedEditorClient(1672, 941, true);
+                    string expectedScale = "Масштаб: " + (percent / 100.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                    Until(delegate { return SelectionMatches("LivePracticeResultScroll", node => node.Current.HelpText == expectedScale); }, "actual large-window scale " + percent);
+                    Check(SelectionVisible("LivePracticeMetrics") && SelectionVisible("LivePracticeContinue") && SelectionVisible("LivePracticeRepeat"), "large result controls visible at " + percent);
+                    Console.WriteLine("METRIC large requested=" + percent + "% " + Find("LivePracticeResultScroll").Current.HelpText);
+                    CaptureReferenceFrame("live-practice-result-large-" + percent);
+                    ResizeOwnedEditorClient(960, 600, true);
+                }
+                else Console.WriteLine("SKIP large result: work area " + workArea.Width + "x" + workArea.Height);
                 Invoke("LivePracticeBack");
             }
             else Invoke("SelectionLeave");

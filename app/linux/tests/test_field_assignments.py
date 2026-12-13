@@ -128,6 +128,7 @@ class FieldAssignments(EditorCase):
             if state["finished"]:
                 self.assertEqual(state["solved"], state["total"])
                 self.assertGreaterEqual(len(trace), minimum)
+                self.assertAlmostEqual(100 * state["solved"] / (state["solved"] + state["errors"]), state["accuracy"])
                 self.assertTrue(state["saved"])
                 self.assertFalse(state.get("saveError"))
                 self.assertTrue(state["feedback"])
@@ -452,6 +453,7 @@ class FieldAssignments(EditorCase):
             self.advance(300)
             state = self.keys(*guided(state))
         self.assertEqual(7, state["total"])
+        self.assertIsNone(state["accuracy"])
         self.assertEqual(state["total"] - 1, state["solved"])
         self.path.parent.mkdir(exist_ok=True)
         self.path.mkdir()

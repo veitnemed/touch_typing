@@ -30,6 +30,22 @@ class PublicationNavigation(EditorCase):
         self.keys("LCtrl+F", "LCtrl+A")
         return self.write(fragment)
 
+    def test_guide_opens_by_restoring_the_closed_tab_for_each_starting_layout(self):
+        for desktop in ("ubuntu", "windows"):
+            layouts = set()
+            for seed in range(9):
+                with self.subTest(desktop=desktop, seed=seed):
+                    state = self.begin("chrome-06", desktop, seed)
+                    layouts.add(len(state["tabs"]))
+                    restored = self.keys("LCtrl+LShift+T", "Home")
+                    self.assertEqual(1, restored["solved"])
+                    self.assertEqual("https://double.test", active(restored)["url"])
+                    self.assertTrue(active(restored)["title"].startswith("Шаблоны"))
+                    self.assertEqual("guide", web(restored)["family"])
+                    self.assertTrue(page(self.keys("Enter"))["detail"])
+                    self.assertFalse(page(self.keys("LAlt+Left"))["detail"])
+            self.assertEqual({2, 3}, layouts)
+
     def test_schedule_is_searchable_in_reading_order_and_preserves_choice_across_history(self):
         for profile in ("ubuntu", "windows"):
             mission = self.begin("chrome-01", profile)

@@ -100,6 +100,8 @@ class SaveGuard(FieldWindow):
             self.navigate('selection-live',selection_id='night-express'); yield from self.cancel_guard(view,session)
             self.window.close()
             assert self.window.get_mapped() and self.live_save_dialog
+            x.XSetInputFocus(ptr, GdkX11.X11Surface.get_xid(self.live_save_dialog.get_surface()), 1, 0); x.XFlush(ptr)
+            for _ in range(8): yield
             yield from self.snap('save-guard-dialog',scale,self.live_save_dialog)
             yield from self.cancel_guard(view,session)
             # Failed Enter repeats the write, never restarts the session.

@@ -332,8 +332,13 @@ class EditorWindow(DesktopWindow):
             assert report["projects"][0]["title"] == view.report_preview.get_first_child().get_label()
             project_status = view.report_preview.get_first_child().get_next_sibling().get_label()
             assert "Ошибок 2" in project_status and project_status.endswith(" с")
-            assert any(isinstance(c, Gtk.Label) and "90,9%" in c.get_label()
-                       for group in view.panel if isinstance(group, Gtk.Box) for c in group)
+            def visible_accuracy(widget):
+                if not widget.get_mapped():
+                    return False
+                if isinstance(widget, Gtk.Label):
+                    return widget.has_css_class("live-practice-accuracy") and widget.get_label() == "90,9%"
+                return any(visible_accuracy(child) for child in widget)
+            assert visible_accuracy(view.panel)
             details = view.report_preview.get_last_child()
             assert isinstance(details, Gtk.Expander) and not details.get_expanded()
             yield from self.activate(details)

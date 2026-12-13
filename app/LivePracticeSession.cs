@@ -234,7 +234,111 @@ namespace TouchTypingStudio
                 !String.IsNullOrWhiteSpace(suggestion.S("title")) && !String.IsNullOrWhiteSpace(skill) &&
                 skills.Any(item => String.Equals(item.S("title"), skill, StringComparison.Ordinal));
         }
-        private FrameworkElement SelectionPracticeSkills(Data[] skills, Data focusedSkill)
+        private static string PracticeTime(double milliseconds, bool started)
+        {
+            if (milliseconds <= 0) return started ? "меньше 1 с" : "";
+            if (milliseconds < 1000) return "меньше 1 с";
+            long seconds = (long)(milliseconds / 1000);
+            return (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+        }
+
+        private static string OutcomeAccuracy(double value)
+        {
+            string rounded = value.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
+            return value < 100 && rounded == "100" ? "< 100%" : rounded + "%";
+        }
+
+        // The text peer exposes one complete summary; the visual treatment keeps
+        // accuracy distinct from volume and elapsed time.
+        private FrameworkElement OutcomeMetrics(int solved, int errors, double accuracy, double milliseconds,
+            string automationId, out TextBlock summaryPeer)
+        {
+            var row = new WrapPanel { Margin = new Thickness(0, 18, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            string time = PracticeTime(milliseconds, solved > 0);
+            string accessible = solved > 0 ? "Точность " + OutcomeAccuracy(accuracy) + " · Шаги  " + solved : "Пока нет выполненных шагов";
+            if (errors > 0) accessible += " · Ошибок " + errors;
+            if (time.Length > 0) accessible += " · Время " + time;
+            if (solved > 0)
+            {
+                var focus = new StackPanel { Margin = new Thickness(0, 0, 32, 8) };
+                summaryPeer = ReferenceLabel(OutcomeAccuracy(accuracy), 40, ReferenceText, true);
+                AutomationProperties.SetAutomationId(summaryPeer, automationId);
+                AutomationProperties.SetName(summaryPeer, accessible);
+                focus.Children.Add(summaryPeer);
+                focus.Children.Add(ReferenceLabel("Точность", 13, ReferenceMuted, false)); row.Children.Add(focus);
+                var volume = new StackPanel { Margin = new Thickness(0, 5, 28, 8), VerticalAlignment = VerticalAlignment.Center };
+                volume.Children.Add(ReferenceLabel(solved.ToString(), 20, ReferenceText, true));
+                volume.Children.Add(ReferenceLabel("Выполнено шагов", 13, ReferenceMuted, false)); row.Children.Add(volume);
+            }
+            else
+            {
+                summaryPeer = ReferenceLabel("Пока нет выполненных шагов", 18, ReferenceText, true);
+                summaryPeer.TextWrapping = TextWrapping.Wrap;
+                AutomationProperties.SetAutomationId(summaryPeer, automationId); AutomationProperties.SetName(summaryPeer, accessible);
+                row.Children.Add(summaryPeer);
+            }
+            if (errors > 0 || time.Length > 0)
+            {
+                var context = new StackPanel { Margin = new Thickness(0, 5, 0, 8), VerticalAlignment = VerticalAlignment.Center };
+                if (errors > 0) context.Children.Add(ReferenceLabel(SelectionResultErrors(errors), 14, ReferenceText, false));
+                if (time.Length > 0) context.Children.Add(ReferenceLabel("Время · " + time, 14, ReferenceMuted, false));
+                row.Children.Add(context);
+            }
+            return row;
+        }
+
+        private void AppendSingleOutcomeMetrics(Panel target, Data state)
+        {
+            var report = state.D("report");
+            var row = new WrapPanel { Margin = new Thickness(0, 5, 0, 2) };
+            var score = report.D("accuracy").Exists ? report : state;
+            if (score.D("accuracy").Exists && state.I("solved") > 0)
+            {
+                var accuracy = ReferenceLabel(OutcomeAccuracy(score.N("accuracy")), 24, ReferenceText, true);
+                accuracy.Margin = new Thickness(0, 0, 14, 0); row.Children.Add(accuracy);
+                row.Children.Add(ReferenceLabel("Точность", 13, ReferenceMuted, false));
+            }
+            int solved = state.I("solved"), total = state.I("total"), errors = state.I("errors");
+            string summary = solved > 0 ? (total > 0 ? solved + " из " + total + " выполнено" : "Выполнено " + solved) : "";
+            if (errors > 0) summary += (summary.Length > 0 ? "  ·  " : "") + SelectionResultErrors(errors);
+            if (summary.Length > 0)
+            {
+                var label = ReferenceLabel(summary, 13, ReferenceMuted, false);
+                label.Margin = new Thickness(16, 3, 0, 0); label.TextWrapping = TextWrapping.Wrap; row.Children.Add(label);
+            }
+            if (row.Children.Count > 0) target.Children.Add(row);
+        }
+
+        private void AppendSingleOutcomeActions(Panel target, bool coach)
+        {
+            var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            bool next = coach && selectionState.D("coach").S("nextId").Length > 0;
+            string caption = coach ? (next ? "Следующий урок" : "К тренировкам") : "Заново";
+            var primary = ActionButton(caption, coach ? (Action)AdvanceTerminalCoach : RestartSelection, true);
+            AutomationProperties.SetAutomationId(primary, "SelectionSinglePrimary");
+            primary.Margin = new Thickness(0, 0, 8, 6); selectionSinglePrimary = primary; actions.Children.Add(primary);
+            if (coach)
+            {
+                var repeat = ActionButton("Заново", RestartTerminalCoach); repeat.Margin = new Thickness(0, 0, 8, 6);
+                AutomationProperties.SetAutomationId(repeat, "SelectionSingleRepeat"); actions.Children.Add(repeat);
+            }
+            if (!coach || next)
+            {
+                var back = ActionButton("К тренировкам", LeaveSelection); back.Margin = new Thickness(0, 0, 8, 6);
+                AutomationProperties.SetAutomationId(back, "SelectionSingleBack"); actions.Children.Add(back);
+            }
+            target.Children.Add(actions);
+        }
+
+        private void FocusSingleOutcome()
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate {
+                if (selectionRunning && selectionState.B("finished") && !SelectionHasUnsavedResult() &&
+                    selectionSinglePrimary != null && selectionSinglePrimary.IsVisible) selectionSinglePrimary.Focus();
+            }));
+        }
+
+        private FrameworkElement SelectionPracticeSkills(Data[] skills)
         {
             var list = new StackPanel(); int index = 0;
             foreach (var skill in skills)
@@ -242,28 +346,19 @@ namespace TouchTypingStudio
                 var group = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
                 var title = ReferenceLabel(skill.S("title"), 15, ReferenceText, true);
                 title.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(title, "LivePracticeSkill-" + index++); group.Children.Add(title);
-                var details = new List<string>();
-                if (skills.Length > 1 && skill.I("solved") > 0) details.Add("Шагов " + skill.I("solved"));
-                if (!ReferenceEquals(skill, focusedSkill) && skill.I("independent") > 0) details.Add("Без подсказки " + skill.I("independent"));
-                if (skill.I("assisted") > 0) details.Add("С подсказкой " + skill.I("assisted"));
-                if (skill.I("errors") > 0) details.Add("Ошибок " + skill.I("errors"));
-                if (skill.I("transfer") > 0) details.Add("На новом материале " + skill.I("transfer"));
-                if (skill.I("returning") > 0) details.Add("В новой сессии " + skill.I("returning"));
-                double median = skill.N("medianSeconds");
-                if (median > 0) details.Add("Медиана чистых попыток " + (median < .1 ? "< 0,1" : median.ToString("0.#")) + " с");
-                if (String.Equals(skill.S("stage"), "Стабильно", StringComparison.OrdinalIgnoreCase)) details.Add("Стабильно");
-                if (details.Count > 0)
+                string facts = skill.S("detail");
+                if (!String.IsNullOrWhiteSpace(facts))
                 {
-                    var detail = ReferenceLabel(String.Join("  ·  ", details), 13, ReferenceMuted, false);
+                    var detail = ReferenceLabel(facts, 13, ReferenceMuted, false);
                     detail.Margin = new Thickness(0, 4, 0, 0); detail.TextWrapping = TextWrapping.Wrap;
-                    detail.ToolTip = "На новом материале и в новой сессии — без подсказки с первой попытки.";
-                    AutomationProperties.SetHelpText(detail, (string)detail.ToolTip); group.Children.Add(detail);
+                    group.Children.Add(detail);
                 }
                 list.Children.Add(group);
             }
             var expander = new Expander { Header = "По навыкам", Content = list, Foreground = ReferenceText,
-                Margin = new Thickness(0, 18, 0, 0), IsExpanded = false };
+                Margin = new Thickness(0, 16, 0, 0), IsExpanded = false };
             AutomationProperties.SetAutomationId(expander, "LivePracticeSkills");
+            StyleSelectionResultExpander(expander); EnableSelectionExpanderEnter(expander);
             return expander;
         }
         private void RenderSelectionPracticeResult()
@@ -272,16 +367,18 @@ namespace TouchTypingStudio
             bool unsaved = SelectionHasUnsavedResult();
             selectionSaveRetry = null;
             var root = Stack(); root.MaxWidth = 680; root.Margin = new Thickness(30, 24, 30, 30);
-            var label = ReferenceLabel("РЕЗУЛЬТАТ", 12, ReferenceAccent, true); root.Children.Add(label);
-            var title = ReferenceLabel("Тренировка завершена", 28, ReferenceText, true);
-            title.Margin = new Thickness(0, 8, 0, 0); AutomationProperties.SetAutomationId(title, "LivePracticeResult"); root.Children.Add(title);
-            int seconds = Math.Max(0, practice.I("seconds"));
-            string summary = practice.I("solved") > 0 ? "Шаги  " + practice.I("solved") : "Пока нет выполненных шагов";
-            if (practice.I("solved") > 0) summary += "     ·     Точность  " + practice.N("accuracy").ToString("0.#") + "%";
-            summary += "     ·     Время  " + (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
-            var metrics = ReferenceLabel(summary, 16, ReferenceText, true);
-            metrics.TextWrapping = TextWrapping.Wrap; metrics.Margin = new Thickness(0, 16, 0, 0);
-            AutomationProperties.SetAutomationId(metrics, "LivePracticeMetrics"); root.Children.Add(metrics);
+            string lesson = selectionState.S("lessonTitle", "Тренировка");
+            if (String.IsNullOrWhiteSpace(lesson)) lesson = "Тренировка";
+            var title = ReferenceLabel(lesson, 26, ReferenceText, true);
+            title.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(title, "LivePracticeResult"); root.Children.Add(title);
+            string status = practice.S("endReason") == "time" ? "Время тренировки вышло" :
+                practice.S("endReason") == "user" ? "Тренировка остановлена" : "Итоги тренировки";
+            var statusText = ReferenceLabel(status, 14, ReferenceMuted, false);
+            statusText.Margin = new Thickness(0, 5, 0, 0); root.Children.Add(statusText);
+            int solved = Math.Max(0, practice.I("solved")), errors = Math.Max(0, practice.I("errors"));
+            double milliseconds = practice.D("activeMilliseconds").Exists ? Math.Max(0, practice.N("activeMilliseconds")) : Math.Max(0, practice.N("seconds")*1000);
+            TextBlock metrics;
+            root.Children.Add(OutcomeMetrics(solved, errors, practice.N("accuracy"), milliseconds, "LivePracticeMetrics", out metrics));
             selectionPracticeError = ReferenceLabel("", 14, Error, true);
             selectionPracticeError.TextWrapping = TextWrapping.Wrap; selectionPracticeError.Margin = new Thickness(0, 12, 0, 0);
             selectionPracticeError.Visibility = Visibility.Collapsed;
@@ -300,54 +397,58 @@ namespace TouchTypingStudio
                 var discard = SelectionDiscardButton(); discard.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(discard);
             }
             var skills = practice.Items("skills").Where(item => !String.IsNullOrWhiteSpace(item.S("title")) &&
-                (item.I("solved") > 0 || item.I("errors") > 0)).ToArray();
+                (item.I("solved") > 0 || item.I("errors") > 0 || item.I("demos") > 0)).ToArray();
             var suggestion = practice.D("suggestion"); bool suggest = ValidSelectionSuggestion(suggestion, skills);
-            Data focusedSkill = suggest ? skills.First(item => String.Equals(item.S("title"), suggestion.S("skill"), StringComparison.Ordinal)) :
-                practice.I("solved") > 0 ? skills.FirstOrDefault(item => item.I("solved") > 0) : null;
-            if (focusedSkill != null)
+            var takeaway = practice.D("takeaway");
+            if (takeaway.Exists && !String.IsNullOrWhiteSpace(takeaway.S("title")) && !String.IsNullOrWhiteSpace(takeaway.S("text")))
             {
-                bool clean = practice.I("solved") > 0 && practice.I("errors") == 0 &&
-                    skills.All(item => item.I("assisted") == 0 && item.I("demos") == 0);
-                string outcome = suggest ? "Стоит повторить · " : clean ? "Уверенно · " : "Практиковали · ";
-                var skillTitle = ReferenceLabel(outcome + focusedSkill.S("title"), 18, ReferenceText, true);
-                skillTitle.TextWrapping = TextWrapping.Wrap; skillTitle.Margin = new Thickness(0, 20, 0, 0);
-                AutomationProperties.SetAutomationId(skillTitle, "LivePracticeFocusSkill"); root.Children.Add(skillTitle);
-                if (focusedSkill.I("solved") > 0)
+                var sameTitle = String.Equals(takeaway.S("title"), lesson, StringComparison.OrdinalIgnoreCase);
+                if (!sameTitle)
                 {
-                    var line = ReferenceLabel("Без подсказки с первой попытки — " + focusedSkill.I("independent") + " из " + focusedSkill.I("solved"), 14, ReferenceMuted, false);
-                    line.TextWrapping = TextWrapping.Wrap; line.Margin = new Thickness(0, 6, 0, 0);
-                    AutomationProperties.SetAutomationId(line, "LivePracticeFocusIndependent"); root.Children.Add(line);
+                    var skillTitle = ReferenceLabel(takeaway.S("title"), 17, ReferenceText, true);
+                    skillTitle.TextWrapping = TextWrapping.Wrap; skillTitle.Margin = new Thickness(0, 14, 0, 0);
+                    AutomationProperties.SetAutomationId(skillTitle, "LivePracticeFocusSkill"); root.Children.Add(skillTitle);
                 }
+                var line = ReferenceLabel(takeaway.S("text"), 14, ReferenceMuted, false);
+                line.TextWrapping = TextWrapping.Wrap; line.Margin = new Thickness(0, 5, 0, 0);
+                if (sameTitle) line.Margin = new Thickness(0, 14, 0, 0);
+                AutomationProperties.SetAutomationId(line, "LivePracticeTakeawayText"); root.Children.Add(line);
             }
             if (suggest)
             {
-                string caption = "Попробовать „" + suggestion.S("title") + "“";
+                string caption = "Попробовать «" + suggestion.S("title") + "»";
                 var action = ActionButton("", StartSelectionSuggestion);
                 var actionText = ReferenceLabel(caption, 14, Ink, false); actionText.TextWrapping = TextWrapping.Wrap;
                 action.Content = actionText; action.HorizontalContentAlignment = HorizontalAlignment.Left;
-                action.HorizontalAlignment = HorizontalAlignment.Stretch; action.Margin = new Thickness(0, 12, 0, 0);
+                action.HorizontalAlignment = HorizontalAlignment.Left; action.MaxWidth = 540; action.Margin = new Thickness(0, 12, 0, 0);
                 AutomationProperties.SetAutomationId(action, "LivePracticeSuggestion"); AutomationProperties.SetName(action, caption);
-                AutomationProperties.SetHelpText(action, "Начать десятиминутную тренировку без подсказки и автоматического показа"); root.Children.Add(action);
+                AutomationProperties.SetHelpText(action, "Начать другую десятиминутную тренировку"); root.Children.Add(action);
             }
             var actions = new WrapPanel { Margin = new Thickness(0, 20, 0, 0) };
+            Button continuation = null;
             if (practice.B("canExtend"))
             {
-                var more = ActionButton(practice.I("remaining") > 0 ? "Продолжить" : "Ещё 10 минут", ExtendSelectionPractice);
-                more.IsEnabled = !unsaved;
+                var more = ActionButton(practice.I("remaining") > 0 ? "Продолжить с этого места" : "Ещё 10 минут", ExtendSelectionPractice, true);
+                continuation = more; more.IsEnabled = !unsaved;
+                AutomationProperties.SetHelpText(more, practice.I("remaining") > 0 ? "Вернуться к текущему документу и оставшемуся времени" : "Продолжить текущий документ ещё десять минут");
                 more.Margin = new Thickness(0, 0, 8, 6); AutomationProperties.SetAutomationId(more, "LivePracticeContinue"); actions.Children.Add(more);
             }
-            var repeat = ActionButton("Повторить · Enter", RestartSelection, true);
+            var repeat = ActionButton("Заново", RestartSelection, continuation == null);
             repeat.IsEnabled = !unsaved;
+            AutomationProperties.SetHelpText(repeat, "Начать занятие заново");
             repeat.Margin = new Thickness(0, 0, 8, 6); AutomationProperties.SetAutomationId(repeat, "LivePracticeRepeat"); actions.Children.Add(repeat);
-            var back = ActionButton("К тренировкам · Esc", LeaveSelection); back.Margin = new Thickness(0, 0, 8, 6);
+            var back = ActionButton("К тренировкам", LeaveSelection); back.Margin = new Thickness(0, 0, 8, 6);
             back.IsEnabled = !unsaved;
             AutomationProperties.SetAutomationId(back, "LivePracticeBack"); actions.Children.Add(back); root.Children.Add(actions);
-            if (skills.Length > 0) root.Children.Add(SelectionPracticeSkills(skills, focusedSkill));
+            if (skills.Length > 0) root.Children.Add(SelectionPracticeSkills(skills));
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
             AutomationProperties.SetAutomationId(scroll, "LivePracticeResultScroll");
+            AutomationProperties.SetHelpText(scroll, "Масштаб: " + uiScale.Factor.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            scroll.SizeChanged += delegate { AutomationProperties.SetHelpText(scroll, "Масштаб: " + uiScale.Factor.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)); };
+            KeyboardNavigation.SetTabNavigation(scroll, KeyboardNavigationMode.Cycle);
             ApplyLiveScrollStyle(scroll); center.Content = scroll;
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && PracticeFinished(selectionState) && ReferenceEquals(center.Content, scroll)) { if (unsaved && selectionSaveRetry != null) selectionSaveRetry.Focus(); else repeat.Focus(); } }));
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && PracticeFinished(selectionState) && ReferenceEquals(center.Content, scroll)) { if (unsaved && selectionSaveRetry != null) selectionSaveRetry.Focus(); else if (continuation != null && continuation.IsEnabled) continuation.Focus(); else repeat.Focus(); } }));
         }
     }
 }

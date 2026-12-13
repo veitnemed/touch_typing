@@ -3,7 +3,7 @@
 from gi.repository import Gtk, Pango
 
 from lab_view import DesktopView
-from selection_live import LiveCue, practice_label, instruction_with_focus
+from selection_live import LiveCue, practice_label, instruction_with_focus, format_accuracy
 from studio_widgets import add, box, button, clear, expand, row, text
 
 
@@ -180,11 +180,10 @@ class FieldCanvas(Gtk.Box):
         if coach and finished:
             self.redraw_coach(state, coach, task, feedback, hint, finished)
         if finished:
-            self.task.set_label(feedback or task or "Задание выполнено")
-            self.feedback.set_label(f"Ошибок: {state.get('errors', 0)}  ·  {state.get('seconds', 0):.0f} с" +
-                                    ("  ·  Новый рекорд" if state.get("newRecord") else ""))
+            self.task.set_label(("Готово · " + str(feedback)) if feedback and not state.get("saveError") else (feedback or "Задание выполнено"))
+            self.feedback.set_label(self.result_summary(state))
             self.hint.set_label("Enter / Ctrl+S — сохранить  ·  Esc — в каталог" if state.get("saveError") else
-                                "Enter — ещё раз  ·  Esc — в каталог")
+                                "Enter — заново  ·  Esc — к тренировкам")
         else:
             focus = str((state.get("cue") or {}).get("focus") or "")
             task = str(task or (state.get("cue") or {}).get("label") or "")
@@ -213,6 +212,7 @@ class FieldCanvas(Gtk.Box):
         practice = state.get("practice") or {}
         fraction = (practice.get("remaining", 0) / practice["duration"] if practice.get("duration") else solved / total if total else 0)
         self.progress.set_fraction(max(0, min(1, fraction)))
+        self.progress.set_visible(not finished)
         modal = bool(state.get("consumesEscape")) or bool(state.get("switcher")) or any(
             scene.get(name) for name in ("overview", "desktopOverlay", "switcher")) or state.get("field") not in (None, "", "terminal")
         controls = "Esc · отмена   ·   F1" if modal else "Esc · пауза   ·   F1"
@@ -241,6 +241,20 @@ class FieldCanvas(Gtk.Box):
                 caption += "  ·  " + practice_label(state["practice"])
             self.coach_shell.set_label(caption)
 
+    @staticmethod
+    def result_summary(state):
+        facts = []
+        if state.get("accuracy") is not None and state.get("solved"):
+            facts.append("Точность " + format_accuracy(state["accuracy"]))
+        if state.get("errors"):
+            facts.append(f"Ошибок — {state['errors']}")
+        seconds = state.get("seconds") or 0
+        if seconds > 0:
+            facts.append(f"{seconds:.0f} с" if seconds >= 1 else "Меньше секунды")
+        if state.get("newRecord"):
+            facts.append("Новый рекорд")
+        return "  ·  ".join(facts)
+
     def redraw_coach(self, state, coach, task, feedback, hint, finished):
         number = coach.get("number")
         shell = coach.get("shell") or ("PowerShell" if state.get("windows") else "Bash")
@@ -257,7 +271,7 @@ class FieldCanvas(Gtk.Box):
             self.coach_command.set_label(coach.get("keys") or "Повторите изученные команды в практике.")
             self.coach_enter.set_label("")
             error = state.get("saveError") or ""
-            self.coach_feedback.set_label(error or f"Ошибок: {state.get('errors', 0)}  ·  {state.get('seconds', 0):.0f} с")
+            self.coach_feedback.set_label(error or self.result_summary(state))
             next_id = coach.get("nextId") or ""
             self.coach_next.set_label("Сохранить · Enter / Ctrl+S" if error else
                                       "Следующий урок · Enter" if next_id else "К урокам · Enter / Esc")

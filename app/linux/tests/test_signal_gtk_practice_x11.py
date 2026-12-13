@@ -147,8 +147,14 @@ class TimedLive(EditorWindow):
             yield from self.chord("Tab"); yield from self.chord("Enter")
             assert view.state["finished"] and view.state["practice"]["done"]
             self.capture_widget_png(out / f"duration-express-result-{scale}.png")
+            previous_session = view.state["session"]
             yield from self.chord("Enter")
-            assert not view.state["finished"]
+            assert not view.state["finished"] and view.state["session"] == previous_session
+            yield from self.chord("Esc"); yield from self.chord("Tab"); yield from self.chord("Enter")
+            assert view.state["finished"]
+            assert view.practice_result_controls["repeat"].grab_focus()
+            yield from self.chord("Enter")
+            assert not view.state["finished"] and view.state["session"] != previous_session
             if view.demo_active: yield from self.chord("F7")
             yield from self.chord("LCtrl+Enter")
             assert view.state["practice"]["running"]

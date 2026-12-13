@@ -98,6 +98,7 @@ namespace TouchTypingStudio
             center.Content = frame;
             frame.Focus();
             if (SelectionHasUnsavedResult()) FocusSelectionSaveRetry();
+            else if (selectionState.B("finished")) FocusSingleOutcome();
         }
         private void BuildExpressMenu(Grid frame)
         {
@@ -193,6 +194,9 @@ namespace TouchTypingStudio
             if (selectionState.B("finished"))
             {
                 var result = new StackPanel { Margin = new Thickness(12, 4, 12, 4) };
+                var headline = ExpressText(selectionState.S("task", "Обе партии в пути"), 16, "#d9f1e4", true);
+                headline.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(headline, "FieldResult"); result.Children.Add(headline);
+                AppendSingleOutcomeMetrics(result, selectionState);
                 if (SelectionHasUnsavedResult())
                 {
                     selectionSaveRetry = null;
@@ -202,8 +206,7 @@ namespace TouchTypingStudio
                 }
                 else
                 {
-                    var hint = ExpressText("Enter — ещё раз  ·  Esc — в каталог", 12, "#d8dde3");
-                    AutomationProperties.SetAutomationId(hint, "SelectionHint"); result.Children.Add(hint);
+                    AppendSingleOutcomeActions(result, false);
                 }
                 Grid.SetRow(result, 2); frame.Children.Add(result);
             }
