@@ -983,6 +983,79 @@ internal static class LabTests
         Check(failed.Paused && failed.Solved == 2, "A failed exam can only be restarted");
     }
 
+    private static void TestReferenceFilesRemainIndependent()
+    {
+        foreach (bool windows in new[] { false, true })
+        for (int lesson = 0; lesson < 10; lesson++)
+        for (int material = 0; material < FieldCatalog.MaterialCount; material++)
+        {
+            var plan = FieldCatalog.Create(windows ? "windows" : "ubuntu", lesson, windows,
+                new Random(819 + lesson), 527, material);
+            foreach (var page in plan.Pages.Skip(1))
+            {
+                var files = page.Rows;
+                var names = files.Select(row => row[0]).ToArray();
+                var note = files.SingleOrDefault(r => !r[0].Any(char.IsDigit));
+                Check(note != null && !plan.Goals.Any(g => g.Row == note || g.Batch?.Contains(note) == true),
+                    "A reference document is distinct from the transfer target");
+                Check(names.SequenceEqual(names.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)),
+                    "Folder is sorted with no colliding names");
+                Check(files.All(row => row.Length == 3 && DateTime.TryParseExact(row[1], "yyyy-MM-dd HH:mm",
+                        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _) &&
+                        int.TryParse(row[2].Split(' ')[0], out int kb) && kb > 0),
+                    "File sizes and dates are usable for comparison");
+            }
+        }
+    }
+
+    private static void TestFileTransferNameCollisionIsAtomic()
+    {
+        foreach (bool windows in new[] { false, true })
+        foreach (bool move in new[] { false, true })
+        foreach (bool caseOnly in new[] { false, true })
+        {
+            string kind = windows ? "windows" : "ubuntu";
+            string root = windows ? @"C:\Users\Student\" : "/home/student/";
+            var desk = new FieldPage("Handoff", root + "Handoff", kind, "Handoff", "Name", "Modified", "Size");
+            var source = new FieldPage("Source", root + "Source", kind, "Source", "Name", "Modified", "Size");
+            var first = source.Add("other.txt", "2026-11-18 17:00", "22 КБ");
+            var second = source.Add("proof.txt", "2026-11-18 17:00", "23 КБ");
+            var conflict = desk.Add(caseOnly ? "Proof.txt" : "proof.txt", "2026-11-17 16:00", "12 КБ");
+            var plan = new FieldPlan("Folder", "Transfer two files", "Ctrl+V", desk, "Delivered") { Skill = "Transfer" };
+            plan.Pages.Add(source);
+            plan.Stage("Transfer");
+            plan.Step(move ? FieldOp.Move : FieldOp.Copy, source, "Transfer both files", "Transfer", "Done", first, 2);
+            plan.Stage("Review");
+            plan.Step(FieldOp.Rename, desk, "Rename copied file", "Rename", "Done", first, value:"final.txt");
+            var entry = new FieldEntry(kind, 0, new($"field-{kind}-02", "Folder", "Transfer", "Ctrl+V", 2), plan.Skill);
+            var board = new FieldBoard(entry, windows, plan);
+            long now = 0;
+            void Tap(params string[] keys)
+            {
+                foreach (string key in keys) board.Key(key, true, false, ++now);
+                foreach (string key in keys.Reverse()) board.Key(key, false, false, ++now);
+            }
+            Tap("LAlt", "2");
+            Tap("LCtrl", "A");
+            Tap("LCtrl", move ? "X" : "C");
+            Tap("LAlt", "1");
+            Tap("LCtrl", "V");
+            if (windows || !caseOnly)
+            {
+                Check(board.Sample.Solved == 0 && board.Sample.Errors == 0, "A collision does not accept a file batch or blame the learner");
+                Check(desk.StoredRows.SequenceEqual(new[] { conflict }) && source.StoredRows.SequenceEqual(new[] { first, second }),
+                    "A conflict on the second file must leave the entire batch in place");
+                Tap("LCtrl", "Z");
+                Check(board.Sample.Solved == 0 && desk.StoredRows.SequenceEqual(new[] { conflict }), "Nothing was committed to undo");
+            }
+            else
+            {
+                Check(board.Sample.Solved == 1 && desk.StoredRows.Count == 3 && desk.StoredRows.Contains(conflict),
+                    "POSIX distinguishes the two filename cases");
+            }
+        }
+    }
+
     private static void Main()
     {
         TestExplicitLiveTransitions();
@@ -999,6 +1072,8 @@ internal static class LabTests
         TestBrowserSearchClone();
         TestBrowserResearchRotation();
         TestHeldBackspaceInLiveFields();
+        TestReferenceFilesRemainIndependent();
+        TestFileTransferNameCollisionIsAtomic();
         TestCommandReviewWeighting();
         TestNativeEnglishTextAndRouteProgress();
         foreach (string app in LabCatalog.Apps)

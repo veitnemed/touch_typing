@@ -356,7 +356,8 @@ class FileManagerSurface(NautilusSurface, ExplorerRibbonSurface):
         self.fill(edge, x + side + 1, start - 3, w - side - 1, 1)
         row = 22 if win10 else 25
         visible = max(0, int((status_y - start) / row))
-        first = max(0, selected - visible + 1)
+        first = self.field_files_viewport(window, (x + side, start, w - side, max(0, status_y - start)),
+                                          len(entries), visible, selected, 1) if page else max(0, selected - visible + 1)
         selected_row_y = None
         for i, entry in enumerate(entries[first:first + visible], first):
             ty = start + (i - first) * row
@@ -368,15 +369,18 @@ class FileManagerSurface(NautilusSurface, ExplorerRibbonSurface):
             selected_row = (i in selection_set if selection_set is not None else
                             (selected >= 0 and min(selected, anchor) <= i <= max(selected, anchor)
                              if page and anchor >= 0 else i == selected))
+            list_focused = bool(window.get("active")) and (focus or "body") in ("body", "file-results")
             if selected_row:
-                row_focused = bool(window.get("active")) and focus not in ("file-search","file-name")
-                if win10 and row_focused:
-                    self.fill("#7db4da",x+side+4,ty,w-side-8,row-1)
-                    self.fill(selected_bg,x+side+5,ty+1,w-side-10,row-3)
-                else:
-                    self.fill("#e7e7e7" if win10 else selected_bg,x+side+4,ty,w-side-8,row-1,0 if win10 else 4)
+                self.fill(selected_bg if list_focused else "#e7e7e7", x + side + 4, ty,
+                          w - side - 8, row - 1, 0 if win10 else 4)
             elif not win10 and (i - first) % 2:
                 self.fill("#faf9f8", x + side + 1, ty, w - side - 1, row - 1)
+            if list_focused and i == selected:
+                outline = "#7db4da" if win10 else "#a1a1a1"
+                self.fill(outline, x + side + 4, ty, w - side - 8, 1)
+                self.fill(outline, x + side + 4, ty + row - 2, w - side - 8, 1)
+                self.fill(outline, x + side + 4, ty, 1, row - 1)
+                self.fill(outline, x + w - 5, ty, 1, row - 1)
             icon_x, icon_y = x + side + 11, ty + (row - 16) / 2
             if page:
                 if win10:

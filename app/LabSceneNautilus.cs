@@ -33,9 +33,11 @@ namespace TouchTypingStudio
             string folder = window.S("folder", FilesHome), focus = window.S("focus");
             string ink = NautilusTone("#303035", "#F3F3F2"), muted = NautilusTone("#858589", "#99999D"), sidebar = NautilusTone("#EAEAEA", "#343434");
             double side = Math.Min(240, Math.Max(142, width * .185));
-            if (width < 560) side = Math.Min(156, width * .30);
+            if (width < 560) side = Math.Min(125, width * .24);
             double head = 48, tabHeight = tabs.Length > 1 ? 42 : 0;
-            double listTop = head + tabHeight, headerHeight = 38;
+            bool searching = focus == "file-search" || focus == "file-results";
+            double scopeY = head + tabHeight;
+            double listTop = scopeY + (searching ? 28 : 0), headerHeight = 38;
             Rectangle(0, 0, width, height, NautilusTone("#FFFFFF", "#19191C"));
             Rectangle(0, 0, side, height, sidebar); Rectangle(side, 0, 1, height, NautilusTone("#D3D3D3", "#454547"));
             DrawChromeMark("search", 18, 15, 16, NautilusTone("#303035", "#F3F3F2"), sidebar);
@@ -87,10 +89,12 @@ namespace TouchTypingStudio
                 string path = folder == FilesHome ? "Домашняя папка" : folder.StartsWith(FilesHome + "/", StringComparison.Ordinal) ?
                     "Домашняя папка   /   " + folder.Substring(FilesHome.Length + 1).Replace("/", "   /   ") :
                     folder == "@starred" ? "Избранное" : folder == "@network" ? "Сеть" : folder == "/" ? "Локальный диск" : folder;
-                DrawFieldNautilusPlaceGlyph(FilesHome, "home", addressX + 13, 17);
+                bool compactAddress = addressWidth < 150;
+                if (!compactAddress) DrawFieldNautilusPlaceGlyph(FilesHome, "home", addressX + 13, 17);
                 FilesHit(window, new Rect(addressX, 7, Math.Max(1, addressWidth - 32), 34), "address", "Ввести адрес папки");
-                if (page.Items("breadcrumbs").Any()) DrawFieldBreadcrumbs(window, addressX + 34, 15, Math.Max(1, addressWidth - 68), 13, NautilusTone("#55555A", "#BEBEC0"));
-                else Text(path, addressX + 34, 15, 13, NautilusTone("#55555A", "#BEBEC0"), Math.Max(1, addressWidth - 54));
+                double pathInset = compactAddress ? 10 : 34;
+                if (page.Items("breadcrumbs").Any()) DrawFieldBreadcrumbs(window, addressX + pathInset, 15, Math.Max(1, addressWidth - pathInset - 29), 13, NautilusTone("#55555A", "#BEBEC0"));
+                else Text(path, addressX + pathInset, 15, 13, NautilusTone("#55555A", "#BEBEC0"), Math.Max(1, addressWidth - pathInset - 29));
                 Text("⋮", addressX + addressWidth - 24, 11, 17, NautilusTone("#55555A", "#BEBEC0"), 16);
                 FilesHit(window, new Rect(addressX + addressWidth - 31, 7, 30, 34), "menu", "Меню папки", "folder");
             }
@@ -137,11 +141,16 @@ namespace TouchTypingStudio
                 }
             }
             double listX = side + 24, listWidth = Math.Max(1, width - listX - 18);
+            if (searching)
+            {
+                string scope = FilesCaption(window, false);
+                Text("Поиск в «" + scope + "»", listX + 5, scopeY + 6, 12, muted, Math.Max(1, listWidth - 10));
+            }
             int zoom = Math.Max(-1, Math.Min(1, page.I("zoom")));
             double zoomScale = zoom < 0 ? .8 : zoom > 0 ? 1.2 : 1;
             string sort = page.S("sort", "name"), sortArrow = page.B("descending") ? " ⌄" : " ⌃";
-            bool dateVisible = listWidth >= 520, sizeVisible = listWidth >= 360;
-            double starWidth = 34, dateWidth = dateVisible ? Math.Min(155, listWidth * .19) : 0, sizeWidth = sizeVisible ? Math.Min(76, listWidth * .13) : 0;
+            bool dateVisible = listWidth >= 320, sizeVisible = listWidth >= 220;
+            double starWidth = 34, dateWidth = dateVisible ? Math.Min(155, listWidth * .26) : 0, sizeWidth = sizeVisible ? Math.Min(76, listWidth * .18) : 0;
             double nameWidth = Math.Max(40, listWidth - starWidth - dateWidth - sizeWidth);
             if (!page.B("grid"))
             {
@@ -152,26 +161,28 @@ namespace TouchTypingStudio
             }
             double rowHeight = 52 * zoomScale, rowsY = listTop + (page.B("grid") ? 10 : headerHeight);
             int selected = page.I("cursor", -1), anchor = page.I("anchor", -1);
+            var selectedSet = page.D("selected").Exists ? new System.Collections.Generic.HashSet<int>(page.Items("selected").Select(x => x.Integer(-1))) : null;
+            int selectedCount = selectedSet != null ? selectedSet.Count(i => i >= 0 && i < entries.Length) : selected >= 0 && selected < entries.Length ? (anchor < 0 ? 1 : Math.Min(entries.Length - 1, Math.Max(selected, anchor)) - Math.Max(0, Math.Min(selected, anchor)) + 1) : 0;
+            double listBottom = selectedCount > 0 && height - rowsY > 85 ? height - 36 : height;
             int gridColumns = Math.Max(1, (int)(listWidth / (100 * zoomScale)));
             if (window.B("active")) FieldGridColumns = gridColumns;
-            int listVisible = Math.Max(0, (int)Math.Ceiling(Math.Max(0, height - rowsY) / rowHeight));
+            int listVisible = Math.Max(0, (int)Math.Floor(Math.Max(0, listBottom - rowsY) / rowHeight));
             int listFirst = Math.Max(0, selected - Math.Max(1, listVisible) + 1);
-            int gridVisible = Math.Max(1, (int)Math.Ceiling(Math.Max(0, height - rowsY) / (92 * zoomScale)));
+            int gridVisible = Math.Max(1, (int)Math.Floor(Math.Max(0, listBottom - rowsY) / (92 * zoomScale)));
             int gridFirst = Math.Max(0, selected / gridColumns - gridVisible + 1);
             double renameY = page.B("grid") ? rowsY + (selected / gridColumns - gridFirst + 1) * (92 * zoomScale) : rowsY + (selected - listFirst + 1) * rowHeight;
             double renameX = page.B("grid") ? listX + (Math.Max(0, selected) % gridColumns) * (listWidth / gridColumns) : listX + Math.Min(200, listWidth * .24);
-            var selectedSet = page.D("selected").Exists ? new System.Collections.Generic.HashSet<int>(page.Items("selected").Select(x => x.Integer(-1))) : null;
-            if (page.B("grid")) DrawFieldNautilusGrid(window, entries, stars, listX, rowsY, listWidth, height, selected, anchor, selectedSet, zoomScale);
+            if (page.B("grid")) DrawFieldNautilusGrid(window, entries, stars, listX, rowsY, listWidth, listBottom, selected, anchor, selectedSet, zoomScale);
             else {
             int visible = listVisible;
             int first = listFirst;
-            context.PushClip(new RectangleGeometry(new Rect(listX, rowsY, listWidth, Math.Max(0, height - rowsY))));
+            context.PushClip(new RectangleGeometry(new Rect(listX, rowsY, listWidth, Math.Max(0, listBottom - rowsY))));
             for (int i = first; i < Math.Min(entries.Length, first + visible); i++)
             {
                 var entry = entries[i]; double y = rowsY + (i - first) * rowHeight;
                 bool selectedRow = selectedSet != null ? selectedSet.Contains(i) : selected >= 0 && (anchor < 0 ? i == selected : i >= Math.Min(anchor, selected) && i <= Math.Max(anchor, selected));
                 if (selectedRow) Rounded(listX, y + 3, listWidth, Math.Max(1, rowHeight - 8), NautilusTone("#E2E2E2", "#373739"), 9);
-                if (i == selected && window.B("active")) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#A2A2A2", "#858589")), 1.5), new Rect(listX + .75, y + 3.75, Math.Max(1, listWidth - 1.5), Math.Max(1, rowHeight - 9.5)), 9, 9);
+                if (i == selected && FilesListHasFocus(window)) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#A2A2A2", "#858589")), 1.5), new Rect(listX + .75, y + 3.75, Math.Max(1, listWidth - 1.5), Math.Max(1, rowHeight - 9.5)), 9, 9);
                 string name = entry.S("title"), path = entry.S("path"); bool directory = entry.S("kind") == "folder";
                 DrawFieldNautilusIcon(name, directory, listX + 10, y + Math.Max(5, (rowHeight - 27 * zoomScale) / 2), 1.35 * zoomScale);
                 Text(name, listX + 44, y + (rowHeight - 16) / 2, 13, ink, Math.Max(1, nameWidth - 50));
@@ -189,13 +200,12 @@ namespace TouchTypingStudio
             context.Pop();
             if (entries.Length > visible && visible > 0)
             {
-                double track = Math.Max(1, height - rowsY - 4), thumb = Math.Max(20, track * Math.Min(1, (double)visible / entries.Length));
+                double track = Math.Max(1, listBottom - rowsY - 4), thumb = Math.Max(20, track * Math.Min(1, (double)visible / entries.Length));
                 double position = entries.Length <= visible ? 0 : (track - thumb) * first / (entries.Length - visible);
                 Rounded(width - 7, rowsY + position, 3, thumb, NautilusTone("#D3D3D5", "#57575B"), 1.5);
             }
             }
             if (entries.Length == 0) Text(focus == "file-search" || focus == "file-results" ? "Нет совпадений" : "Папка пуста", listX + 10, rowsY + 18, 13, muted, listWidth - 20);
-            int selectedCount = selectedSet != null ? selectedSet.Count(i => i >= 0 && i < entries.Length) : selected >= 0 && selected < entries.Length ? (anchor < 0 ? 1 : Math.Min(entries.Length - 1, Math.Max(selected, anchor)) - Math.Max(0, Math.Min(selected, anchor)) + 1) : 0;
             if (selectedCount > 0)
             {
                 int count = selectedCount;
@@ -219,7 +229,7 @@ namespace TouchTypingStudio
             double width, double height, int selected, int anchor, System.Collections.Generic.HashSet<int> selectedSet, double zoomScale)
         {
             int columns = Math.Max(1, (int)(width / (100 * zoomScale))); double cellWidth = width / columns, cellHeight = 92 * zoomScale;
-            int visibleRows = Math.Max(1, (int)Math.Ceiling(Math.Max(0, height - y) / cellHeight));
+            int visibleRows = Math.Max(1, (int)Math.Floor(Math.Max(0, height - y) / cellHeight));
             int firstRow = Math.Max(0, selected / columns - visibleRows + 1);
             context.PushClip(new RectangleGeometry(new Rect(x, y, width, Math.Max(0, height - y))));
             for (int i = firstRow * columns; i < entries.Length && i < (firstRow + visibleRows) * columns; i++)
@@ -227,7 +237,7 @@ namespace TouchTypingStudio
                 var entry = entries[i]; double left = x + (i % columns) * cellWidth, top = y + (i / columns - firstRow) * cellHeight;
                 bool chosen = selectedSet != null ? selectedSet.Contains(i) : selected >= 0 && (anchor < 0 ? i == selected : i >= Math.Min(anchor, selected) && i <= Math.Max(anchor, selected));
                 if (chosen) Rounded(left + 3, top + 3, cellWidth - 6, cellHeight - 8, NautilusTone("#E2E2E2", "#373739"), 9);
-                if (i == selected && window.B("active")) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#A2A2A2", "#858589")), 1.5), new Rect(left + 4, top + 4, Math.Max(1, cellWidth - 8), cellHeight - 10), 8, 8);
+                if (i == selected && FilesListHasFocus(window)) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#A2A2A2", "#858589")), 1.5), new Rect(left + 4, top + 4, Math.Max(1, cellWidth - 8), cellHeight - 10), 8, 8);
                 string name = entry.S("title"), path = entry.S("path");
                 DrawFieldNautilusIcon(name, entry.S("kind") == "folder", left + cellWidth / 2 - 17 * zoomScale, top + 9 * zoomScale, 2.1 * zoomScale);
                 Text(name, left + 8, top + 63 * zoomScale, 13, NautilusTone("#303035", "#F3F3F2"), Math.Max(1, cellWidth - 16), 2);

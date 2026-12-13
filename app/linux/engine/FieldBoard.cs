@@ -31,10 +31,10 @@ internal sealed partial class FieldBoard : FieldSession
     private bool previewAlt;
     private int revision;
     private sealed record Clip(FieldPage Page, string[][] Rows, bool Cut, bool Link, string Text,
-        int Revision, bool Partial = false, bool FoundInPage = false);
+        int Revision, bool Partial = false, bool FoundInPage = false, bool FoundInFileSearch = false);
     private Clip clip, pending;
     private (FieldPage Page, int Position, int Caret, int Anchor, int RowAnchor)? origin;
-    private (FieldPage Page, int Position, string[] Row)? discarded;
+    private (FieldPage Page, string[] Row)? discarded;
     protected override int Solved => completed;
     protected override string Outcome => plan.Result;
 
@@ -79,6 +79,8 @@ internal sealed partial class FieldBoard : FieldSession
     private void Accept()
     {
         var g = Goal;
+        if (g.Page.Files && g.Action is (FieldOp.Copy or FieldOp.Move) && (pending ?? clip)?.FoundInFileSearch == true)
+            Practice?.Used(LiveSkillMap.Search);
         AcceptBrowserFind(g);
         AppendDraft(g);
         log.Add([g.Label, g.Output, "Готово"]);
@@ -108,12 +110,14 @@ internal sealed partial class FieldBoard : FieldSession
     private void SwitchContent(FieldPage next, bool focusHost)
     {
         SaveBrowserAddress();
+        SaveFileAddress();
         EndInput();
         if (IsSite) Host(Page).ChromeMenuSelection = -1;
         if (NotebookActive) notebook.Blur();
         recent.Remove(next);
         recent.Insert(0, next);
         if (focusHost) FocusPage(next);
+        else RestoreFileAddress();
         RestoreBrowserAddress();
         Notice("");
     }
@@ -147,6 +151,7 @@ internal sealed partial class FieldBoard : FieldSession
         if (Application(page) == "chrome") return CloseBrowserTab(page, transient);
         if (transient) { RemoveTemporary(page); return true; }
         bool active = Page == page;
+        if (page.Files) Visit(page).AddressDraft = null;
         dismissed.Push(page);
         page.Hidden = true;
         recent.Remove(page);
@@ -308,7 +313,7 @@ internal sealed partial class FieldBoard : FieldSession
         }
         if (k.Control && k.Key == "L" && Page.Files)
         {
-            BeginInput("address", FolderAddress(Page));
+            FocusFileAddress();
             return;
         }
         if (UsesNotebook && field is "find" or "quick" && k.Control && k.Key is "C" or "X" or "V")
@@ -353,8 +358,10 @@ internal sealed partial class FieldBoard : FieldSession
         };
         if (delta != 0 && Page.Rows.Count != 0)
         {
+            bool extend = k.Shift && k.Key != "Tab";
+            if (Page.Files && !extend) ClearFileSearchSelection();
             if (Page.WebSelection is { Row: < 0 }) Page.Seek(k.Key == "End" ? Page.Rows.Count - 1 : 0);
-            else Page.Seek(Page.Cursor + delta, k.Shift && k.Key != "Tab");
+            else Page.Seek(Page.Cursor + delta, extend);
             if (!CurrentBrowserFind || Page.Count != 1) ClearBrowserFind();
             Notice("");
         }
@@ -407,7 +414,8 @@ internal sealed partial class FieldBoard : FieldSession
             if (partial) str = selected;
         }
         bool foundInPage = CurrentBrowserFind && rows is [var row] && row == browserFind.Row;
-        clip = new(Page.Source, rows, cut, link, str, revision, partial, foundInPage);
+        clip = new(Page.Source, rows, cut, link, str, revision, partial, foundInPage,
+            Page.Files && FoundInFileSearch(rows));
         if (Practice != null && Correct(clip))
         {
             if (link) Practice.Used(LiveSkillMap.Address);
@@ -472,28 +480,7 @@ internal sealed partial class FieldBoard : FieldSession
             return;
         }
         if (clip == null) { Notice("Буфер пуст. Сначала скопируйте данные"); return; }
-        if (Desk.Files)
-        {
-            if (!Correct(clip)) { Reject(Explain(clip)); return; }
-            ChangeFolder(clip.Page, () =>
-            {
-                foreach (var row in clip.Rows)
-                {
-                    Desk.StoredRows.Add(row);
-                    if (clip.Cut)
-                    {
-                        if (starred.Remove(Canonical(clip.Page.Path) + "/" + row[0]))
-                            starred.Add(Canonical(Desk.Path) + "/" + row[0]);
-                        clip.Page.StoredRows.Remove(row);
-                    }
-                    else clip.Page.StoredRows[clip.Page.StoredRows.IndexOf(row)] = (string[])row.Clone();
-                }
-            });
-            Page.Seek(Desk.StoredRows.Count - 1);
-            revision++;
-            Accept();
-            return;
-        }
+        if (Desk.Files) { PasteFiles(); return; }
         if (Desk.Editor) { PasteLines(); return; }
         pending = clip;
         Notice(clip.Partial ? "Вставлен фрагмент строки" :

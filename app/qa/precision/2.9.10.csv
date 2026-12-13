@@ -1,0 +1,121 @@
+desktop,id,seed,activeVirtualSec,wallSec,inputs,hints,steps,rounds,contexts,skill,skills (id=confirmed/guided/independent/in changed context/new run)
+ubuntu,field-ubuntu-01,417,600,1.331,644,41,42,10,10,Папки и копирование,address=6/6/0/0/0 file-copy=20/20/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 switch=20/20/0/0/0
+ubuntu,field-ubuntu-01,1176,600,1.117,635,42,43,10,10,Папки и копирование,address=6/6/0/0/0 file-copy=21/21/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 switch=21/21/0/0/0
+ubuntu,field-ubuntu-02,417,600,1.064,510,34,34,11,11,Выделение и перенос группы,file-copy=11/11/0/0/0 file-cut=12/12/0/0/0 group=12/12/0/0/0 rename=11/11/0/0/0 switch=23/23/0/0/0
+ubuntu,field-ubuntu-02,1176,600,0.916,508,34,34,11,11,Выделение и перенос группы,file-copy=11/11/0/0/0 file-cut=12/12/0/0/0 group=12/12/0/0/0 rename=11/11/0/0/0 switch=23/23/0/0/0
+ubuntu,field-ubuntu-03,417,600,0.802,534,39,39,13,13,Поиск имени и сравнение версий,file-copy=26/26/0/0/0 rename=13/13/0/0/0 switch=26/26/0/0/0
+ubuntu,field-ubuntu-03,1176,600,0.631,533,39,39,13,13,Поиск имени и сравнение версий,file-copy=26/26/0/0/0 rename=13/13/0/0/0 switch=26/26/0/0/0
+ubuntu,field-ubuntu-04,417,600,0.736,660,39,39,13,13,Удаление и замена файла,address=13/13/0/0/0 discard=13/13/0/0/0 file-copy=4/4/0/0/0 file-cut=9/9/0/0/0 switch=22/22/0/0/0
+ubuntu,field-ubuntu-04,1176,600,0.756,658,39,39,13,13,Удаление и замена файла,address=13/13/0/0/0 discard=13/13/0/0/0 file-copy=4/4/0/0/0 file-cut=9/9/0/0/0 switch=22/22/0/0/0
+ubuntu,field-ubuntu-05,417,600,0.58,498,42,43,10,10,Выделение и копирование группы,file-copy=21/21/0/0/0 folder=11/11/0/0/0 group=11/11/0/0/0 open=11/11/0/0/0 switch=21/21/0/0/0
+ubuntu,field-ubuntu-05,1176,600,0.551,495,42,43,10,10,Выделение и копирование группы,file-copy=21/21/0/0/0 folder=11/11/0/0/0 group=11/11/0/0/0 open=11/11/0/0/0 switch=21/21/0/0/0
+ubuntu,field-ubuntu-06,417,600,0.5,355,51,51,12,12,Отмена удаления,discard=13/13/0/0/0 file-copy=21/21/0/0/0 file-cut=4/4/0/0/0 switch=38/38/0/0/0 undo=13/13/0/0/0
+ubuntu,field-ubuntu-06,1176,600,0.457,354,51,51,12,12,Отмена удаления,discard=13/13/0/0/0 file-copy=21/21/0/0/0 file-cut=4/4/0/0/0 switch=38/38/0/0/0 undo=13/13/0/0/0
+ubuntu,field-ubuntu-07,417,600,0.672,730,39,42,8,8,Выбор версии и ввод пути,address=11/11/0/0/0 file-copy=11/11/0/0/0 file-cut=6/6/0/0/0 folder=6/6/0/0/0 open=6/6/0/0/0 rename=2/2/0/0/0 switch=17/17/0/0/0
+ubuntu,field-ubuntu-07,1176,600,0.591,726,40,42,8,8,Выбор версии и ввод пути,address=11/11/0/0/0 file-copy=11/11/0/0/0 file-cut=6/6/0/0/0 folder=6/6/0/0/0 open=6/6/0/0/0 rename=2/2/0/0/0 switch=17/17/0/0/0
+ubuntu,field-ubuntu-08,417,600,0.553,609,37,37,12,12,Сравнение размеров файлов,file-copy=17/17/0/0/0 file-cut=8/8/0/0/0 rename=12/12/0/0/0 switch=25/25/0/0/0
+ubuntu,field-ubuntu-08,1176,600,0.501,609,37,37,12,12,Сравнение размеров файлов,file-copy=17/17/0/0/0 file-cut=8/8/0/0/0 rename=12/12/0/0/0 switch=25/25/0/0/0
+ubuntu,field-ubuntu-09,417,600,0.637,620,36,36,12,12,Сравнение дат изменения,address=12/12/0/0/0 file-copy=24/24/0/0/0 switch=24/24/0/0/0
+ubuntu,field-ubuntu-09,1176,600,0.516,620,36,36,12,12,Сравнение дат изменения,address=12/12/0/0/0 file-copy=24/24/0/0/0 switch=24/24/0/0/0
+ubuntu,field-ubuntu-10,417,600,0.772,787,40,44,7,7,Навигация по точному пути,address=14/13/1/0/0 file-copy=7/7/0/0/0 file-cut=7/7/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 switch=14/14/0/0/0
+ubuntu,field-ubuntu-10,1176,600,0.707,781,41,44,7,7,Навигация по точному пути,address=14/13/1/0/1 file-copy=7/7/0/0/0 file-cut=7/7/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 switch=14/14/0/0/0
+ubuntu,field-workday-01,417,600,1.258,456,30,31,6,6,Перенос из нескольких окон,copy=13/13/0/0/0 file-copy=6/6/0/0/0 search=5/5/0/0/0 select=13/13/0/0/0 send=6/6/0/0/0 transfer=13/13/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+ubuntu,field-workday-01,1176,600,1.285,454,30,31,6,6,Перенос из нескольких окон,copy=13/13/0/0/0 file-copy=6/6/0/0/0 search=6/6/0/0/0 select=13/13/0/0/0 send=6/6/0/0/0 transfer=13/13/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+ubuntu,field-workday-02,417,600,1.346,468,27,28,5,5,Перенос группы файлов,copy=12/12/0/0/0 file-copy=6/6/0/0/0 group=6/6/0/0/0 search=5/5/0/0/0 select=11/11/0/0/0 send=5/5/0/0/0 transfer=17/17/0/0/0 window=23/23/0/0/0
+ubuntu,field-workday-02,1176,600,1.331,458,26,27,5,5,Перенос группы файлов,copy=11/11/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 search=6/6/0/0/0 select=11/11/0/0/0 send=5/5/0/0/0 transfer=17/17/0/0/0 window=22/22/0/0/0
+ubuntu,field-workday-03,417,600,1.524,442,43,46,6,6,Две правки и сохранение,bookmark=7/7/0/0/0 comment=14/14/0/0/0 copy=6/6/0/0/0 file-copy=7/7/0/0/0 save=6/6/0/0/0 search=6/6/0/0/0 select=6/6/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 window=27/27/0/0/0
+ubuntu,field-workday-03,1176,600,1.439,444,42,45,6,6,Две правки и сохранение,bookmark=7/7/0/0/0 comment=13/13/0/0/0 copy=6/6/0/0/0 file-copy=7/7/0/0/0 save=6/6/0/0/0 search=7/7/0/0/0 select=6/6/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 window=27/27/0/0/0
+ubuntu,field-workday-04,417,600,1.23,418,29,32,6,6,Возврат вкладки и сверка,file-copy=6/6/0/0/0 restore=7/7/0/0/0 search=12/12/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 url=7/7/0/0/0 window=19/19/0/0/0
+ubuntu,field-workday-04,1176,600,0.972,416,29,31,6,6,Возврат вкладки и сверка,file-copy=6/6/0/0/0 restore=7/7/0/0/0 search=12/12/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 url=6/6/0/0/0 window=18/18/0/0/0
+ubuntu,field-workday-05,417,600,0.922,424,29,33,5,5,Замена устаревшей ссылки,bookmark=5/5/0/0/0 edit-link=6/6/0/0/0 file-copy=5/5/0/0/0 follow=6/6/0/0/0 group=5/5/0/0/0 restore=6/6/0/0/0 search=11/11/0/0/0 send=5/5/0/0/0 switch=5/5/0/0/0 url=6/6/0/0/0 window=12/12/0/0/0
+ubuntu,field-workday-05,1176,600,0.918,425,29,34,5,5,Замена устаревшей ссылки,bookmark=6/6/0/0/0 edit-link=6/6/0/0/0 file-copy=5/5/0/0/0 follow=6/6/0/0/0 group=5/5/0/0/0 restore=6/6/0/0/0 search=12/12/0/0/0 send=5/5/0/0/0 switch=5/5/0/0/0 url=6/6/0/0/0 window=13/13/0/0/0
+ubuntu,field-workday-06,417,600,1.198,453,28,30,6,6,Сборка комплекта к сроку,copy=12/12/0/0/0 file-copy=6/6/0/0/0 group=6/6/0/0/0 search=5/5/0/0/0 select=12/12/0/0/0 send=6/6/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=24/24/0/0/0
+ubuntu,field-workday-06,1176,600,1.235,456,27,28,5,5,Сборка комплекта к сроку,copy=12/12/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 search=6/6/0/0/0 select=12/12/0/0/0 send=5/5/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=23/23/0/0/0
+ubuntu,field-workday-07,417,600,1.269,447,38,40,5,5,Правка перед отправкой,comment=10/10/0/0/0 copy=10/10/0/0/0 file-copy=5/5/0/0/0 save=5/5/0/0/0 search=4/4/0/0/0 select=10/10/0/0/0 send=5/5/0/0/0 transfer=10/10/0/0/0 url=5/5/0/0/0 window=25/25/0/0/0
+ubuntu,field-workday-07,1176,600,1.833,447,37,40,5,5,Правка перед отправкой,comment=10/10/0/0/0 copy=10/10/0/0/0 file-copy=5/5/0/0/0 save=5/5/0/0/0 search=5/5/0/0/0 select=10/10/0/0/0 send=5/5/0/0/0 transfer=10/10/0/0/0 url=5/5/0/0/0 window=25/25/0/0/0
+ubuntu,field-workday-08,417,600,3.124,458,30,31,6,6,Сверка обновления,copy=12/12/0/0/0 file-copy=7/7/0/0/0 search=5/5/0/0/0 select=12/12/0/0/0 send=6/6/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+ubuntu,field-workday-08,1176,600,1.989,456,30,31,6,6,Сверка обновления,copy=12/12/0/0/0 file-copy=7/7/0/0/0 search=6/6/0/0/0 select=12/12/0/0/0 send=6/6/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+ubuntu,field-workday-09,417,600,1.485,467,32,33,6,6,Сверка версии перед печатью,bookmark=6/6/0/0/0 copy=14/14/0/0/0 file-copy=7/7/0/0/0 search=5/5/0/0/0 select=14/14/0/0/0 send=6/6/0/0/0 transfer=14/14/0/0/0 window=29/29/0/0/0
+ubuntu,field-workday-09,1176,600,1.27,467,32,33,6,6,Сверка версии перед печатью,bookmark=6/6/0/0/0 copy=14/14/0/0/0 file-copy=7/7/0/0/0 search=6/6/0/0/0 select=14/14/0/0/0 send=6/6/0/0/0 transfer=14/14/0/0/0 window=29/29/0/0/0
+ubuntu,field-workday-10,417,600,1.237,453,36,38,4,4,Правка без потери вложений,comment=10/10/0/0/0 copy=9/9/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 save=5/5/0/0/0 search=4/4/0/0/0 select=9/9/0/0/0 send=4/4/0/0/0 transfer=9/9/0/0/0 url=5/5/0/0/0 window=24/24/0/0/0
+ubuntu,field-workday-10,1176,600,1.307,449,36,38,4,4,Правка без потери вложений,comment=10/10/0/0/0 copy=9/9/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 save=5/5/0/0/0 search=5/5/0/0/0 select=9/9/0/0/0 send=4/4/0/0/0 transfer=9/9/0/0/0 url=5/5/0/0/0 window=24/24/0/0/0
+ubuntu,field-circle-01,417,600,0.788,413,20,21,3,3,Копирование адреса страницы,search=15/15/0/0/0 send=3/3/0/0/0 switch=9/9/0/0/0 url=18/18/0/0/0 window=18/18/0/0/0
+ubuntu,field-circle-01,1176,600,0.713,423,18,19,2,2,Копирование адреса страницы,search=17/17/0/0/0 send=2/2/0/0/0 switch=9/9/0/0/0 url=17/17/0/0/0 window=17/17/0/0/0
+ubuntu,field-circle-02,417,600,0.768,471,26,26,3,3,Выбор диапазона файлов,file-copy=23/23/0/0/0 group=12/12/0/0/0 send=3/3/0/0/0 switch=10/10/0/0/0 window=23/23/0/0/0
+ubuntu,field-circle-02,1176,600,0.865,481,26,26,3,3,Выбор диапазона файлов,file-copy=23/23/0/0/0 group=12/12/0/0/0 send=3/3/0/0/0 switch=12/12/0/0/0 window=23/23/0/0/0
+ubuntu,field-circle-03,417,600,1.3,451,30,30,4,4,Поиск точной строки,copy=26/26/0/0/0 select=26/26/0/0/0 send=4/4/0/0/0 switch=12/12/0/0/0 transfer=26/26/0/0/0 window=26/26/0/0/0
+ubuntu,field-circle-03,1176,600,1.338,451,30,30,4,4,Поиск точной строки,copy=26/26/0/0/0 select=26/26/0/0/0 send=4/4/0/0/0 switch=12/12/0/0/0 transfer=26/26/0/0/0 window=26/26/0/0/0
+ubuntu,field-circle-04,417,600,1.179,403,29,30,4,4,Отбор карточек в закладки,bookmark=26/26/0/0/0 search=23/23/0/0/0 send=4/4/0/0/0 switch=13/13/0/0/0 window=4/4/0/0/0
+ubuntu,field-circle-04,1176,600,1.319,410,29,30,4,4,Отбор карточек в закладки,bookmark=26/26/0/0/0 search=25/25/0/0/0 send=4/4/0/0/0 switch=13/13/0/0/0 window=4/4/0/0/0
+ubuntu,field-circle-05,417,600,1.436,483,30,30,4,4,Выбор последней версии,file-copy=26/26/0/0/0 send=4/4/0/0/0 switch=13/13/0/0/0 window=26/26/0/0/0
+ubuntu,field-circle-05,1176,600,1.387,494,30,30,4,4,Выбор последней версии,file-copy=26/26/0/0/0 send=4/4/0/0/0 switch=12/12/0/0/0 window=26/26/0/0/0
+ubuntu,field-circle-06,417,600,1.01,388,52,53,5,5,Блочная правка и сохранение,comment=32/32/0/0/0 save=16/16/0/0/0 send=5/5/0/0/0 switch=13/13/0/0/0 window=8/8/0/0/0
+ubuntu,field-circle-06,1176,600,0.986,388,52,53,5,5,Блочная правка и сохранение,comment=32/32/0/0/0 save=16/16/0/0/0 send=5/5/0/0/0 switch=13/13/0/0/0 window=8/8/0/0/0
+ubuntu,field-circle-07,417,600,1.725,440,25,26,3,3,Перенос между окнами,copy=7/7/0/0/0 file-copy=8/8/0/0/0 search=8/8/0/0/0 select=7/7/0/0/0 send=3/3/0/0/0 transfer=15/15/0/0/0 window=23/23/0/0/0
+ubuntu,field-circle-07,1176,600,1.756,442,25,26,3,3,Перенос между окнами,copy=7/7/0/0/0 file-copy=8/8/0/0/0 search=8/8/0/0/0 select=7/7/0/0/0 send=3/3/0/0/0 transfer=15/15/0/0/0 window=23/23/0/0/0
+ubuntu,field-circle-08,417,600,1.785,436,25,25,3,3,Перенос блоков строк,copy=22/22/0/0/0 select=22/22/0/0/0 send=3/3/0/0/0 switch=10/10/0/0/0 transfer=22/22/0/0/0 window=22/22/0/0/0
+ubuntu,field-circle-08,1176,600,1.912,436,25,25,3,3,Перенос блоков строк,copy=22/22/0/0/0 select=22/22/0/0/0 send=3/3/0/0/0 switch=10/10/0/0/0 transfer=22/22/0/0/0 window=22/22/0/0/0
+ubuntu,field-circle-09,417,600,1.783,503,29,29,4,4,Сверка файлов по номеру,file-copy=25/25/0/0/0 send=4/4/0/0/0 switch=13/13/0/0/0 window=25/25/0/0/0
+ubuntu,field-circle-09,1176,600,1.226,496,29,30,4,4,Сверка файлов по номеру,file-copy=26/26/0/0/0 send=4/4/0/0/0 switch=13/13/0/0/0 window=26/26/0/0/0
+ubuntu,field-circle-10,417,600,1.102,396,30,33,3,3,Закладки и закрытие вкладок,bookmark=10/10/0/0/0 close=10/10/0/0/0 search=17/17/0/0/0 send=3/3/0/0/0 switch=5/5/0/0/0 url=10/10/0/0/0 window=20/20/0/0/0
+ubuntu,field-circle-10,1176,600,0.914,401,30,33,3,3,Закладки и закрытие вкладок,bookmark=10/10/0/0/0 close=10/10/0/0/0 search=19/19/0/0/0 send=3/3/0/0/0 switch=5/5/0/0/0 url=10/10/0/0/0 window=20/20/0/0/0
+windows,field-windows-01,417,600,1.628,644,41,42,10,10,Папки и копирование,address=6/6/0/0/0 file-copy=20/20/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 window=20/20/0/0/0
+windows,field-windows-01,1176,600,1.455,635,42,43,10,10,Папки и копирование,address=6/6/0/0/0 file-copy=21/21/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 window=21/21/0/0/0
+windows,field-windows-02,417,600,1.363,532,33,33,11,11,Выделение и перенос группы,file-copy=11/11/0/0/0 file-cut=11/11/0/0/0 group=11/11/0/0/0 rename=11/11/0/0/0 window=22/22/0/0/0
+windows,field-windows-02,1176,600,1.268,531,33,33,11,11,Выделение и перенос группы,file-copy=11/11/0/0/0 file-cut=11/11/0/0/0 group=11/11/0/0/0 rename=11/11/0/0/0 window=22/22/0/0/0
+windows,field-windows-03,417,600,1.572,554,38,38,12,12,Поиск имени и сравнение версий,file-copy=25/25/0/0/0 rename=13/13/0/0/0 window=25/25/0/0/0
+windows,field-windows-03,1176,600,1.126,553,38,38,12,12,Поиск имени и сравнение версий,file-copy=25/25/0/0/0 rename=13/13/0/0/0 window=25/25/0/0/0
+windows,field-windows-04,417,600,1.074,650,39,39,13,13,Удаление и замена файла,address=13/13/0/0/0 discard=13/13/0/0/0 file-copy=4/4/0/0/0 file-cut=9/9/0/0/0 window=22/22/0/0/0
+windows,field-windows-04,1176,600,0.926,648,39,39,13,13,Удаление и замена файла,address=13/13/0/0/0 discard=13/13/0/0/0 file-copy=4/4/0/0/0 file-cut=9/9/0/0/0 window=22/22/0/0/0
+windows,field-windows-05,417,600,1.114,536,41,42,10,10,Выделение и копирование группы,file-copy=20/20/0/0/0 folder=11/11/0/0/0 group=10/10/0/0/0 open=11/11/0/0/0 window=20/20/0/0/0
+windows,field-windows-05,1176,600,1.095,533,41,42,10,10,Выделение и копирование группы,file-copy=20/20/0/0/0 folder=11/11/0/0/0 group=10/10/0/0/0 open=11/11/0/0/0 window=20/20/0/0/0
+windows,field-windows-06,417,600,0.805,371,50,51,12,12,Отмена удаления,discard=13/13/0/0/0 file-copy=21/21/0/0/0 file-cut=4/4/0/0/0 undo=13/13/0/0/0 window=38/38/0/0/0
+windows,field-windows-06,1176,600,0.838,370,50,51,12,12,Отмена удаления,discard=13/13/0/0/0 file-copy=21/21/0/0/0 file-cut=4/4/0/0/0 undo=13/13/0/0/0 window=38/38/0/0/0
+windows,field-windows-07,417,600,1.111,747,39,41,8,8,Выбор версии и ввод пути,address=11/11/0/0/0 file-copy=11/11/0/0/0 file-cut=5/5/0/0/0 folder=6/6/0/0/0 open=6/6/0/0/0 rename=2/2/0/0/0 window=16/16/0/0/0
+windows,field-windows-07,1176,600,1.124,743,39,41,8,8,Выбор версии и ввод пути,address=11/11/0/0/0 file-copy=11/11/0/0/0 file-cut=5/5/0/0/0 folder=6/6/0/0/0 open=6/6/0/0/0 rename=2/2/0/0/0 window=16/16/0/0/0
+windows,field-windows-08,417,600,1.204,639,36,36,12,12,Сравнение размеров файлов,file-copy=16/16/0/0/0 file-cut=8/8/0/0/0 rename=12/12/0/0/0 window=24/24/0/0/0
+windows,field-windows-08,1176,600,1.893,639,36,36,12,12,Сравнение размеров файлов,file-copy=16/16/0/0/0 file-cut=8/8/0/0/0 rename=12/12/0/0/0 window=24/24/0/0/0
+windows,field-windows-09,417,600,1.383,630,36,36,12,12,Сравнение дат изменения,address=12/12/0/0/0 file-copy=24/24/0/0/0 window=24/24/0/0/0
+windows,field-windows-09,1176,600,1.138,630,36,36,12,12,Сравнение дат изменения,address=12/12/0/0/0 file-copy=24/24/0/0/0 window=24/24/0/0/0
+windows,field-windows-10,417,600,1.13,765,41,44,7,7,Навигация по точному пути,address=14/13/1/0/0 file-copy=7/7/0/0/0 file-cut=7/7/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 window=14/14/0/0/0
+windows,field-windows-10,1176,600,1.081,762,41,44,7,7,Навигация по точному пути,address=14/13/1/0/1 file-copy=7/7/0/0/0 file-cut=7/7/0/0/0 folder=8/8/0/0/0 open=8/8/0/0/0 window=14/14/0/0/0
+windows,field-workday-01,417,600,1.235,456,30,31,6,6,Перенос из нескольких окон,copy=13/13/0/0/0 file-copy=6/6/0/0/0 search=5/5/0/0/0 select=13/13/0/0/0 send=6/6/0/0/0 transfer=13/13/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+windows,field-workday-01,1176,600,1.231,454,30,31,6,6,Перенос из нескольких окон,copy=13/13/0/0/0 file-copy=6/6/0/0/0 search=6/6/0/0/0 select=13/13/0/0/0 send=6/6/0/0/0 transfer=13/13/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+windows,field-workday-02,417,600,1.428,468,27,28,5,5,Перенос группы файлов,copy=12/12/0/0/0 file-copy=6/6/0/0/0 group=6/6/0/0/0 search=5/5/0/0/0 select=11/11/0/0/0 send=5/5/0/0/0 transfer=17/17/0/0/0 window=23/23/0/0/0
+windows,field-workday-02,1176,600,1.246,458,26,27,5,5,Перенос группы файлов,copy=11/11/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 search=6/6/0/0/0 select=11/11/0/0/0 send=5/5/0/0/0 transfer=17/17/0/0/0 window=22/22/0/0/0
+windows,field-workday-03,417,600,1.264,442,43,46,6,6,Две правки и сохранение,bookmark=7/7/0/0/0 comment=14/14/0/0/0 copy=6/6/0/0/0 file-copy=7/7/0/0/0 save=6/6/0/0/0 search=6/6/0/0/0 select=6/6/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 window=27/27/0/0/0
+windows,field-workday-03,1176,600,1.129,444,42,45,6,6,Две правки и сохранение,bookmark=7/7/0/0/0 comment=13/13/0/0/0 copy=6/6/0/0/0 file-copy=7/7/0/0/0 save=6/6/0/0/0 search=7/7/0/0/0 select=6/6/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 window=27/27/0/0/0
+windows,field-workday-04,417,600,0.82,418,29,32,6,6,Возврат вкладки и сверка,file-copy=6/6/0/0/0 restore=7/7/0/0/0 search=12/12/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 url=7/7/0/0/0 window=19/19/0/0/0
+windows,field-workday-04,1176,600,0.857,416,29,31,6,6,Возврат вкладки и сверка,file-copy=6/6/0/0/0 restore=7/7/0/0/0 search=12/12/0/0/0 send=6/6/0/0/0 transfer=6/6/0/0/0 url=6/6/0/0/0 window=18/18/0/0/0
+windows,field-workday-05,417,600,0.962,424,29,33,5,5,Замена устаревшей ссылки,bookmark=5/5/0/0/0 edit-link=6/6/0/0/0 file-copy=5/5/0/0/0 follow=6/6/0/0/0 group=5/5/0/0/0 restore=6/6/0/0/0 search=11/11/0/0/0 send=5/5/0/0/0 switch=5/5/0/0/0 url=6/6/0/0/0 window=12/12/0/0/0
+windows,field-workday-05,1176,600,1.011,425,29,34,5,5,Замена устаревшей ссылки,bookmark=6/6/0/0/0 edit-link=6/6/0/0/0 file-copy=5/5/0/0/0 follow=6/6/0/0/0 group=5/5/0/0/0 restore=6/6/0/0/0 search=12/12/0/0/0 send=5/5/0/0/0 switch=5/5/0/0/0 url=6/6/0/0/0 window=13/13/0/0/0
+windows,field-workday-06,417,600,1.793,453,28,30,6,6,Сборка комплекта к сроку,copy=12/12/0/0/0 file-copy=6/6/0/0/0 group=6/6/0/0/0 search=5/5/0/0/0 select=12/12/0/0/0 send=6/6/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=24/24/0/0/0
+windows,field-workday-06,1176,600,1.787,456,27,28,5,5,Сборка комплекта к сроку,copy=12/12/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 search=6/6/0/0/0 select=12/12/0/0/0 send=5/5/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=23/23/0/0/0
+windows,field-workday-07,417,600,1.687,447,38,40,5,5,Правка перед отправкой,comment=10/10/0/0/0 copy=10/10/0/0/0 file-copy=5/5/0/0/0 save=5/5/0/0/0 search=4/4/0/0/0 select=10/10/0/0/0 send=5/5/0/0/0 transfer=10/10/0/0/0 url=5/5/0/0/0 window=25/25/0/0/0
+windows,field-workday-07,1176,600,1.405,447,37,40,5,5,Правка перед отправкой,comment=10/10/0/0/0 copy=10/10/0/0/0 file-copy=5/5/0/0/0 save=5/5/0/0/0 search=5/5/0/0/0 select=10/10/0/0/0 send=5/5/0/0/0 transfer=10/10/0/0/0 url=5/5/0/0/0 window=25/25/0/0/0
+windows,field-workday-08,417,600,1.348,458,30,31,6,6,Сверка обновления,copy=12/12/0/0/0 file-copy=7/7/0/0/0 search=5/5/0/0/0 select=12/12/0/0/0 send=6/6/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+windows,field-workday-08,1176,600,2.061,456,30,31,6,6,Сверка обновления,copy=12/12/0/0/0 file-copy=7/7/0/0/0 search=6/6/0/0/0 select=12/12/0/0/0 send=6/6/0/0/0 transfer=12/12/0/0/0 url=6/6/0/0/0 window=25/25/0/0/0
+windows,field-workday-09,417,600,2.292,467,32,33,6,6,Сверка версии перед печатью,bookmark=6/6/0/0/0 copy=14/14/0/0/0 file-copy=7/7/0/0/0 search=5/5/0/0/0 select=14/14/0/0/0 send=6/6/0/0/0 transfer=14/14/0/0/0 window=29/29/0/0/0
+windows,field-workday-09,1176,600,2.329,467,32,33,6,6,Сверка версии перед печатью,bookmark=6/6/0/0/0 copy=14/14/0/0/0 file-copy=7/7/0/0/0 search=6/6/0/0/0 select=14/14/0/0/0 send=6/6/0/0/0 transfer=14/14/0/0/0 window=29/29/0/0/0
+windows,field-workday-10,417,600,1.833,453,36,38,4,4,Правка без потери вложений,comment=10/10/0/0/0 copy=9/9/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 save=5/5/0/0/0 search=4/4/0/0/0 select=9/9/0/0/0 send=4/4/0/0/0 transfer=9/9/0/0/0 url=5/5/0/0/0 window=24/24/0/0/0
+windows,field-workday-10,1176,600,1.305,449,36,38,4,4,Правка без потери вложений,comment=10/10/0/0/0 copy=9/9/0/0/0 file-copy=5/5/0/0/0 group=5/5/0/0/0 save=5/5/0/0/0 search=5/5/0/0/0 select=9/9/0/0/0 send=4/4/0/0/0 transfer=9/9/0/0/0 url=5/5/0/0/0 window=24/24/0/0/0
+windows,field-circle-01,417,600,0.671,413,20,21,3,3,Копирование адреса страницы,search=15/15/0/0/0 send=3/3/0/0/0 switch=9/9/0/0/0 url=18/18/0/0/0 window=18/18/0/0/0
+windows,field-circle-01,1176,600,0.716,423,18,19,2,2,Копирование адреса страницы,search=17/17/0/0/0 send=2/2/0/0/0 switch=9/9/0/0/0 url=17/17/0/0/0 window=17/17/0/0/0
+windows,field-circle-02,417,600,1.359,481,28,28,4,4,Выбор диапазона файлов,file-copy=24/24/0/0/0 group=12/12/0/0/0 send=4/4/0/0/0 window=24/24/0/0/0
+windows,field-circle-02,1176,600,1.059,493,28,28,4,4,Выбор диапазона файлов,file-copy=24/24/0/0/0 group=12/12/0/0/0 send=4/4/0/0/0 window=24/24/0/0/0
+windows,field-circle-03,417,600,0.638,451,30,30,4,4,Поиск точной строки,copy=26/26/0/0/0 select=26/26/0/0/0 send=4/4/0/0/0 switch=12/12/0/0/0 transfer=26/26/0/0/0 window=26/26/0/0/0
+windows,field-circle-03,1176,600,0.618,451,30,30,4,4,Поиск точной строки,copy=26/26/0/0/0 select=26/26/0/0/0 send=4/4/0/0/0 switch=12/12/0/0/0 transfer=26/26/0/0/0 window=26/26/0/0/0
+windows,field-circle-04,417,600,0.486,403,29,30,4,4,Отбор карточек в закладки,bookmark=26/26/0/0/0 search=23/23/0/0/0 send=4/4/0/0/0 switch=13/13/0/0/0 window=4/4/0/0/0
+windows,field-circle-04,1176,600,0.54,410,29,30,4,4,Отбор карточек в закладки,bookmark=26/26/0/0/0 search=25/25/0/0/0 send=4/4/0/0/0 switch=13/13/0/0/0 window=4/4/0/0/0
+windows,field-circle-05,417,600,1.21,505,31,31,4,4,Выбор последней версии,file-copy=27/27/0/0/0 send=4/4/0/0/0 window=27/27/0/0/0
+windows,field-circle-05,1176,600,1.366,512,31,31,4,4,Выбор последней версии,file-copy=27/27/0/0/0 send=4/4/0/0/0 window=27/27/0/0/0
+windows,field-circle-06,417,600,0.461,388,52,53,5,5,Блочная правка и сохранение,comment=32/32/0/0/0 save=16/16/0/0/0 send=5/5/0/0/0 switch=13/13/0/0/0 window=8/8/0/0/0
+windows,field-circle-06,1176,600,0.452,388,52,53,5,5,Блочная правка и сохранение,comment=32/32/0/0/0 save=16/16/0/0/0 send=5/5/0/0/0 switch=13/13/0/0/0 window=8/8/0/0/0
+windows,field-circle-07,417,600,1.283,440,25,26,3,3,Перенос между окнами,copy=7/7/0/0/0 file-copy=8/8/0/0/0 search=8/8/0/0/0 select=7/7/0/0/0 send=3/3/0/0/0 transfer=15/15/0/0/0 window=23/23/0/0/0
+windows,field-circle-07,1176,600,1.205,442,25,26,3,3,Перенос между окнами,copy=7/7/0/0/0 file-copy=8/8/0/0/0 search=8/8/0/0/0 select=7/7/0/0/0 send=3/3/0/0/0 transfer=15/15/0/0/0 window=23/23/0/0/0
+windows,field-circle-08,417,600,1.222,436,25,25,3,3,Перенос блоков строк,copy=22/22/0/0/0 select=22/22/0/0/0 send=3/3/0/0/0 switch=10/10/0/0/0 transfer=22/22/0/0/0 window=22/22/0/0/0
+windows,field-circle-08,1176,600,1.289,436,25,25,3,3,Перенос блоков строк,copy=22/22/0/0/0 select=22/22/0/0/0 send=3/3/0/0/0 switch=10/10/0/0/0 transfer=22/22/0/0/0 window=22/22/0/0/0
+windows,field-circle-09,417,600,1.274,519,31,31,4,4,Сверка файлов по номеру,file-copy=27/27/0/0/0 send=4/4/0/0/0 window=27/27/0/0/0
+windows,field-circle-09,1176,600,1.172,512,31,31,4,4,Сверка файлов по номеру,file-copy=27/27/0/0/0 send=4/4/0/0/0 window=27/27/0/0/0
+windows,field-circle-10,417,600,0.573,396,30,33,3,3,Закладки и закрытие вкладок,bookmark=10/10/0/0/0 close=10/10/0/0/0 search=17/17/0/0/0 send=3/3/0/0/0 switch=5/5/0/0/0 url=10/10/0/0/0 window=20/20/0/0/0
+windows,field-circle-10,1176,600,0.594,401,30,33,3,3,Закладки и закрытие вкладок,bookmark=10/10/0/0/0 close=10/10/0/0/0 search=19/19/0/0/0 send=3/3/0/0/0 switch=5/5/0/0/0 url=10/10/0/0/0 window=20/20/0/0/0

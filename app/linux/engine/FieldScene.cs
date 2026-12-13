@@ -51,6 +51,7 @@ internal sealed partial class FieldBoard
         var host = Host(p);
         if (desktop.DesktopOverlay.Length > 0) desktop.Apply("win-cancel");
         desktop.Activate(host);
+        if (p == Page) RestoreFileAddress();
     }
 
     private static string MailAddress(FieldPage p) => "https://mail.practice.local/drafts/" + p.Recipient.Split('@')[0];

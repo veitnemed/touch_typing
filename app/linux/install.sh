@@ -22,6 +22,12 @@ else
         echo 'Распакуйте готовый архив Linux целиком и запустите install.sh из этой папки.' >&2
         exit 2
     fi
+    for asset in web/{cinema,lake}.jpg; do
+        if [[ ! -f "$bundle/$asset" || ! -s "$bundle/$asset" ]]; then
+            printf 'В архиве отсутствует или пуст файл %s. Распакуйте архив целиком.\n' "$asset" >&2
+            exit 2
+        fi
+    done
     mkdir -p -- "$releases"
     destination=$(mktemp -d "$releases/linux.XXXXXXXX")
     cp -a -- "$bundle/VERSION" "$destination/"
@@ -30,7 +36,7 @@ else
         install -m "$mode" -- "$bundle/$file" "$destination/$file"
     done < "$bundle/runtime-files.txt"
     cp -a -- "$bundle/engine" "$bundle/qa" "$destination/"
-    cp -a -- "$bundle"/result-*.png "$bundle/fonts" "$bundle/arcade" "$bundle/sound" "$bundle/aircheck" "$destination/"
+    cp -a -- "$bundle"/result-*.png "$bundle"/{fonts,arcade,sound,aircheck,web} "$destination/"
     chmod u+x -- "$destination/touch_typing.py" "$destination/engine/TouchTyping.Engine"
     # Load frontend modules before replacing either shortcut. A reachable engine
     # alone does not prove that the freshly installed GTK program can import.

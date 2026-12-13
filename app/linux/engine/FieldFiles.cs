@@ -104,9 +104,20 @@ internal static partial class FieldCatalog
             return first;
         }
 
-        string[] AddRow(FieldPage page, string filename, int day, int size = 0) =>
-            page.Add(filename, $"2026-11-{day:00} {rng.Next(8, 21):00}:{rng.Next(60):00}",
-                $"{(size > 0 ? size : rng.Next(10, 300))} КБ");
+        string[] AddRow(FieldPage page, string filename, int day, int size = 0)
+        {
+            string stamp = $"2026-11-{day:00} {rng.Next(8, 21):00}:{rng.Next(60):00}";
+            if (size == 0) size = FileExtension(filename) switch
+            {
+                "jpg" or "png" => rng.Next(180, 3150),
+                "zip" => rng.Next(8000, 67000),
+                "txt" => rng.Next(1, 12),
+                "csv" => rng.Next(3, 54),
+                "pdf" => rng.Next(72, 880),
+                _ => rng.Next(12, 340)
+            };
+            return page.Add(filename, stamp, $"{size} КБ");
+        }
 
         (string[] Earlier, string[] Later) AddVersions(FieldPage page, string filename, bool byDate)
         {
@@ -273,12 +284,10 @@ internal static partial class FieldCatalog
             case 7:
                 bool smallest = material == 2;
                 plan.Stage(smallest ? "Самый маленький файл" : "Самый большой файл");
-                AddFiles(source, item.Primary);
-                // The required size is independent of the name and date.
-                int marker = ticket + rng.Next(15, 20);
-                var bySize = AddRow(source, $"{FileStem(item.Primary)}-{marker}.{FileExtension(item.Primary)}",
-                    19, smallest ? 6 : 920);
-                SortArchive(source);
+                AddFiles(source, item.Primary, slots: 8);
+                var bySize = source.Rows[rng.Next(source.Rows.Count)];
+                bySize[2] = smallest ? FileExtension(item.Primary) == "zip" ? "184 КБ" : "92 КБ"
+                    : FileExtension(item.Primary) == "zip" ? "70580 КБ" : "3810 КБ";
                 string size = smallest ? "маленький" : "большой";
                 Deliver(material == 0 ? Copy : Move, source, bySize,
                     description: $"самый {size} файл. Поможет сортировка по размеру",
@@ -331,6 +340,13 @@ internal static partial class FieldCatalog
                 }
                 break;
         }
+        // A working folder has reference material as well as a numbered series.
+        // Keep the measurements strictly between both date/size targets.
+        if (source.Rows.Count == 0) AddFiles(source, item.Primary, slots: 4);
+        AddRow(source, item.SourceNote, 19, index == 7 && material == 2 ? 378 : 0);
+        AddRow(extra, item.ExtraNote, 17);
+        SortArchive(source);
+        SortArchive(extra);
         return plan;
     }
 

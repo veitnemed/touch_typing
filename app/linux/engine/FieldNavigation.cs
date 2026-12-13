@@ -58,6 +58,7 @@ internal sealed partial class FieldBoard
             // Esc keeps the last query. A later selection in the unfiltered
             // folder must never leak into a new search or its context menu.
             Page.Query = input.Text;
+            ClearFileSearchSelection();
             if (Page.Query.Length > 0) Find(0);
             else if (Visit(Page).Location == null) Page.Seek(Page.Cursor);
         }
@@ -168,6 +169,7 @@ internal sealed partial class FieldBoard
         var rows = Hits(Page.Query);
         if (rows.Length == 0)
         {
+            if (Page.Files) ClearFileSearchSelection();
             ClearBrowserFind();
             Notice("Совпадений нет");
             return;
@@ -178,7 +180,8 @@ internal sealed partial class FieldBoard
         Page.Detail = false;
         if (insideDirectory) Visit(Page).Index = rows[next];
         else Page.Seek(rows[next]);
-        if (!insideDirectory && !Page.Source.Browser && Goal?.Page == Page.Source && rows[next] == Goal.Index)
+        if (Page.Files && !insideDirectory) Visit(Page).SearchSelection = true;
+        else if (!insideDirectory && !Page.Source.Browser && Goal?.Page == Page.Source && rows[next] == Goal.Index)
             Practice?.Used(LiveSkillMap.Search);
         RememberBrowserFind();
         Notice($"Совпадение {next + 1} из {rows.Length}");
@@ -261,6 +264,7 @@ internal sealed partial class FieldBoard
         if (field == "find")
         {
             Page.Query = input.Text;
+            if (Page.Files) ClearFileSearchSelection();
             if (Page.Query.Length > 0) Find(0);
         }
         else if (field == "quick")
@@ -400,20 +404,7 @@ internal sealed partial class FieldBoard
             else Notice("Здесь ничего удалять не нужно");
             return true;
         }
-        if (k.Control && k.Key == "Z")
-        {
-            if (g.Action == FieldOp.Undo && discarded.HasValue && At(discarded.Value.Page))
-            {
-                var old = discarded.Value;
-                ChangeFolder(Page.Source, () => Page.Rows.Insert(old.Position, old.Row));
-                Page.Seek(old.Position);
-                discarded = null;
-                revision++;
-                Accept();
-            }
-            else Notice("В этой папке сейчас нечего отменять");
-            return true;
-        }
+        if (k.Control && k.Key == "Z") return UndoFileOperation();
         return false;
     }
 
@@ -427,9 +418,10 @@ internal sealed partial class FieldBoard
         }
         if (confirmation == FieldOp.Discard)
         {
-            discarded = (Page.Source, Page.Cursor, Page.Current);
-            ChangeFolder(Page.Source, () => Page.Rows.RemoveAt(Page.Cursor));
-            Page.Seek(Page.Cursor);
+            var file = Page.Current;
+            if (FoundInFileSearch([file])) Practice?.Used(LiveSkillMap.Search);
+            discarded = (Page.Source, file);
+            ChangeFolder(Page.Source, () => Page.Rows.Remove(file));
             revision++;
         }
         Accept();
@@ -457,14 +449,17 @@ internal sealed partial class FieldBoard
         }
         if (field == "folder")
         {
-            Desk.StoredRows.Add([g.Value, "Сейчас", "Папка"]);
-            Page.Seek(Page.Rows.Count - 1);
+            string[] folder = [g.Value, "Сейчас", "Папка"];
+            ChangeFolder(Desk, () => Desk.StoredRows.Add(folder));
+            SelectFiles([folder]);
         }
         else
         {
+            var file = Page.Current;
+            if (FoundInFileSearch([file])) Practice?.Used(LiveSkillMap.Search);
             string path = FolderPath(Page) + "/";
-            if (starred.Remove(path + Page.Current[0])) starred.Add(path + g.Value);
-            Page.Current[0] = g.Value;
+            if (starred.Remove(path + file[0])) starred.Add(path + g.Value);
+            ChangeFolder(Page.Source, () => file[0] = g.Value);
         }
         revision++;
         EndInput();

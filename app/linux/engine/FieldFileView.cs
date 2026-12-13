@@ -41,25 +41,31 @@ internal sealed partial class FieldBoard
         var order = Visit(Page.Source);
         order.Sort = key;
         order.Descending = descending;
+        ChangeFolder(Page.Source);
+        Notice("");
+        return true;
+    }
+
+    private void SortFolderRows(FieldPage source)
+    {
+        var order = Visit(source);
         // Timestamps and byte sizes come from the mission, never from disk.
         static int Size(string[] row) =>
             int.TryParse(row.ElementAtOrDefault(2)?.Split(' ')[0], out int n) ? n : 0;
         static string Stamp(string[] row) =>
             (row[1].StartsWith("Сегодня", StringComparison.Ordinal) ? "1" : "0") + row[1];
-        ChangeFolder(Page.Source, () => Page.Rows.Sort((left, right) =>
+        source.StoredRows.Sort((left, right) =>
         {
-            int order = key switch
+            int comparison = order.Sort switch
             {
                 "size" => Size(left).CompareTo(Size(right)),
                 "modified" => string.CompareOrdinal(Stamp(left), Stamp(right)),
                 "type" => string.CompareOrdinal(left[0].Split('.').Last(), right[0].Split('.').Last()),
                 _ => 0
             };
-            if (order == 0) order = string.Compare(left[0], right[0], StringComparison.OrdinalIgnoreCase);
-            return descending ? -order : order;
-        }));
-        Notice("");
-        return true;
+            if (comparison == 0) comparison = string.Compare(left[0], right[0], StringComparison.OrdinalIgnoreCase);
+            return order.Descending ? -comparison : comparison;
+        });
     }
 
     private bool Zoom(int delta)
@@ -103,6 +109,7 @@ internal sealed partial class FieldBoard
         if (Visit(Page).Location != null || Page.Rows.Count == 0 || !key.Control) return false;
         if (key.Key == "Space")
         {
+            ClearFileSearchSelection();
             ToggleSelection(Page.Cursor);
             return true;
         }

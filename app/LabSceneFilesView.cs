@@ -12,6 +12,14 @@ namespace TouchTypingStudio
     {
         private const string FilesHome = "/home/student";
 
+        private static bool FilesListHasFocus(Data window)
+        {
+            string focus = window.S("focus"); var page = window.D("fieldPage");
+            if (!page.Exists) return window.B("active") && focus != "file-search" && focus != "file-name";
+            return window.B("active") && (focus == "body" || focus == "file-results") &&
+                !page.D("fileMenu").Exists && !page.D("properties").Exists;
+        }
+
         private static bool HasFilesSearch(Data window)
         {
             string focus = window.S("focus");
@@ -212,25 +220,26 @@ namespace TouchTypingStudio
             double kindX = side + (width - side) * (search || recent ? .59 : .72);
             bool fieldColumns = fieldPage.Exists && !search && !recent;
             double listWidth = Math.Max(0, width - side - 10);
-            bool showDate = fieldColumns && listWidth >= 470, showSize = fieldColumns && listWidth >= 610;
+            bool showDate = fieldColumns && listWidth >= 320, showSize = fieldColumns && listWidth >= 220;
+            bool showType = fieldColumns && listWidth >= 640;
             var columnNames = new System.Collections.Generic.List<string>();
             if (fieldColumns)
             {
                 columnNames.Add("Имя");
-                if (windows) { if (showDate) columnNames.Add("Дата изменения"); columnNames.Add("Тип"); if (showSize) columnNames.Add("Размер"); }
-                else { if (showSize) columnNames.Add("Размер"); columnNames.Add("Тип"); if (showDate) columnNames.Add("Изменён"); }
+                if (windows) { if (showDate) columnNames.Add("Дата изменения"); if (showType) columnNames.Add("Тип"); if (showSize) columnNames.Add("Размер"); }
+                else { if (showSize) columnNames.Add("Размер"); if (showType) columnNames.Add("Тип"); if (showDate) columnNames.Add("Изменён"); }
             }
             var columnLeft = new System.Collections.Generic.List<double>();
             var columnWidths = new System.Collections.Generic.List<double>();
             if (fieldColumns)
             {
-                double nameWidth = listWidth * (columnNames.Count == 2 ? .68 : columnNames.Count == 3 ? .49 : .40);
+                double nameWidth = listWidth * (columnNames.Count == 1 ? 1 : columnNames.Count == 2 ? .68 : columnNames.Count == 3 ? .49 : .40);
                 double remaining = Math.Max(0, listWidth - nameWidth), pos = side + 5;
                 for (int i = 0; i < columnNames.Count; i++) {
                     double cw = i == 0 ? nameWidth : remaining / (columnNames.Count - 1);
                     columnLeft.Add(pos); columnWidths.Add(cw); pos += cw;
                 }
-                kindX = columnLeft[1];
+                kindX = columnLeft[0] + columnWidths[0];
             }
             double start = listTop + 31;
             double available = Math.Max(0, height - bottom - start);
@@ -268,7 +277,7 @@ namespace TouchTypingStudio
                 bool selectedRow = fieldSelected != null ? fieldSelected.Contains(i) : i == selected || (selected >= 0 && selectionAnchor >= 0 && i >= Math.Min(selected, selectionAnchor) && i <= Math.Max(selected, selectionAnchor));
                 if (selectedRow)
                 {
-                    bool rowFocused=window.B("active") && focus!="file-search" && focus!="file-name";
+                    bool rowFocused = FilesListHasFocus(window);
                     if (windows && rowFocused)
                     {
                         Rectangle(side+5,y,width-side-10,row-1,"#7DB4DA");
@@ -277,6 +286,11 @@ namespace TouchTypingStudio
                     else Rounded(side+5,y,width-side-10,row-1,windows ? "#E7E7E7" : highlight,windows ? 0 : 5);
                 }
                 else if (!windows && (i - first) % 2 == 1) Rectangle(side + 1, y, width - side - 1, row - 1, "#FAF9F8");
+                if (windows && fieldPage.Exists && i == selected && FilesListHasFocus(window))
+                {
+                    var cursorPen = new Pen(SceneInk("#256A9D"), 1) { DashStyle = DashStyles.Dot };
+                    context.DrawRectangle(null, cursorPen, new Rect(side + 6.5, y + 1.5, Math.Max(1, width - side - 13), Math.Max(1, row - 4)));
+                }
                 FilesGlyph(directory ? "folder" : fieldColumns ? FieldFilesGlyph(name) : name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "picture" : "file",
                     side + 15, y + (row - 14) / 2, windows);
                 if (i == selected && window.S("focus") == "file-name")
@@ -323,14 +337,16 @@ namespace TouchTypingStudio
             if (fieldPage.Exists)
             {
                 int count = fieldSelected != null ? fieldSelected.Count(i => i >= 0 && i < entries.Length) : selected >= 0 && selected < entries.Length ? (selectionAnchor < 0 ? 1 : Math.Min(entries.Length - 1, Math.Max(selected, selectionAnchor)) - Math.Max(0, Math.Min(selected, selectionAnchor)) + 1) : 0;
-                if (count > 1) { multipleSelection = true; status = "Объектов: " + entries.Length + "   |   Выбрано: " + count; }
-                else if (count == 1 && fieldSelected != null) { int item = fieldSelected.Where(i => i >= 0 && i < entries.Length).First(); status = "Объектов: " + entries.Length + "   |   Выбран: " + entries[item].S("title"); }
-                else if (count == 0) status = "Объектов: " + entries.Length;
+                string countLabel = (search ? "Найдено: " : "Объектов: ") + entries.Length;
+                if (count > 1) { multipleSelection = true; status = countLabel + "   |   Выбрано: " + count; }
+                else if (count == 1 && fieldSelected != null) { int item = fieldSelected.Where(i => i >= 0 && i < entries.Length).First(); status = countLabel + "   |   Выбран: " + entries[item].S("title"); }
+                else if (count == 0) status = countLabel;
             }
             string actionStatus = window.S("status");
-            if (!multipleSelection && (focus == "file-name" || actionStatus.StartsWith("Создана копия:", StringComparison.Ordinal) ||
+            if (focus == "file-name") status = actionStatus;
+            else if (!multipleSelection && (actionStatus.StartsWith("Создана копия:", StringComparison.Ordinal) ||
                 actionStatus.StartsWith("К копированию:", StringComparison.Ordinal) || actionStatus.StartsWith("Перемещён:", StringComparison.Ordinal)))
-                status = actionStatus;
+                status = fieldPage.Exists ? status + "   |   " + actionStatus : actionStatus;
             Text(status, 12, height - bottom + 4, 11, muted, width - 24);
             if (windows && fieldPage.Exists) DrawFieldWindowsFileMenu(window, fieldPage, width, height, top, ribbonHeight);
             if (windows && fieldPage.Exists && fieldPage.D("properties").Exists)

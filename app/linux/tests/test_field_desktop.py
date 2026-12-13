@@ -311,7 +311,8 @@ class FieldDesktopTests(FieldDesktopCase):
             self.assertEqual(expected, {data["entries"][i]["title"] for i in data["fieldPage"]["selected"]})
             success = self.keys("LCtrl+X", "LAlt+1", "LCtrl+V")
             self.assertEqual(2, success["solved"])
-            self.assertEqual(expected, {row[0] for row in success["rows"][1:]})
+            self.assertEqual("name", self.active(success)["fieldPage"]["sort"])
+            self.assertEqual(sorted(expected | {name}, key=str.casefold), [row[0] for row in success["rows"]])
             remaining = self.keys("LAlt+2")
             self.assertTrue(expected.isdisjoint(row[0] for row in remaining["rows"]))
 

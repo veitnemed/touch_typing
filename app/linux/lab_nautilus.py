@@ -224,10 +224,12 @@ class NautilusSurface:
                 cell_x = line_x + (unit % grid_columns) * cell_w
                 if i == selected:
                     selected_row_x = cell_x
-                if chosen:
-                    self.fill("#a1a1a1" if i == selected and active else "#e4e4e4", cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
-                    if i == selected and active:
-                        self.fill("#e4e4e4", cell_x + 5, row_y + 4, cell_w - 10, unit_h - 9, 7)
+                cursor_focused = i == selected and active and focus in ("body", "file-results")
+                if cursor_focused:
+                    self.fill("#a1a1a1", cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
+                    self.fill("#e4e4e4" if chosen else "#ffffff", cell_x + 5, row_y + 4, cell_w - 10, unit_h - 9, 7)
+                elif chosen:
+                    self.fill("#e4e4e4", cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
                 name, path = entry.get("title", ""), entry.get("path", "")
                 is_folder = entry.get("kind") == "folder"
                 icon_size = 48 + zoom * 10
@@ -239,10 +241,12 @@ class NautilusSurface:
                 hit((cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5), "select", "Выбрать " + name, path)
                 hit((cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5), "open", "Открыть " + name, path, clicks=2)
                 continue
-            if chosen:
-                self.fill("#a1a1a1" if i == selected and active else "#e4e4e4", line_x, row_y + 4, line_w, row_h - 8, 9)
-                if i == selected and active:
-                    self.fill("#e4e4e4", line_x + 2, row_y + 6, line_w - 4, row_h - 12, 7)
+            cursor_focused = i == selected and active and focus in ("body", "file-results")
+            if cursor_focused:
+                self.fill("#a1a1a1", line_x, row_y + 4, line_w, row_h - 8, 9)
+                self.fill("#e4e4e4" if chosen else "#ffffff", line_x + 2, row_y + 6, line_w - 4, row_h - 12, 7)
+            elif chosen:
+                self.fill("#e4e4e4", line_x, row_y + 4, line_w, row_h - 8, 9)
             name, path = entry.get("title", ""), entry.get("path", "")
             is_folder = entry.get("kind") == "folder"
             icon_size = (27 if compact else 32) + zoom * 4
@@ -266,7 +270,7 @@ class NautilusSurface:
         if not entries:
             message = "Нет совпадений" if focus in ("file-search", "file-results") else "Папка пуста"
             self.label(message, line_x + 8, start + 18, 12, muted, width=line_w - 16)
-        elif 0 <= selected < len(entries) and (selection_set is None or selection_set):
+        elif (selection_set if selection_set is not None else 0 <= selected < len(entries)):
             first_chosen = max(0, min(selected, anchor)) if anchor >= 0 else selected
             last_chosen = min(len(entries) - 1, max(selected, anchor)) if anchor >= 0 else selected
             indices = sorted(selection_set) if selection_set is not None else list(range(first_chosen, last_chosen + 1))
@@ -307,7 +311,8 @@ class NautilusSurface:
         if not window.get("active") or getattr(self, "_preview_rendering", False):
             return default
         identity = window.get("id", "files")
-        signature = (window.get("folder"), total, visible, selected, columns)
+        signature = (window.get("folder"), total, visible, selected, columns,
+                     tuple(entry.get("path") for entry in window.get("entries", ())))
         old_signature, first = self._field_files_scroll.get(identity, (None, default))
         if old_signature != signature:
             if old_signature and old_signature[0] != signature[0]:
@@ -327,7 +332,7 @@ class NautilusSurface:
         identity, (x, y, w, h), maximum, signature = self._field_files_view
         point = self._notebook_pointer_pos
         active = next((window for window in self.scene.get("windows", ()) if window.get("active")), {})
-        if (not point or not (x <= point[0] < x + w and y <= point[1] < y + h) or not maximum or
+        if (active.get("id", "files") != identity or not point or not (x <= point[0] < x + w and y <= point[1] < y + h) or not maximum or
                 (active.get("fieldPage") or {}).get("field") in ("folder", "rename", "confirm")):
             return False
         old_signature, first = self._field_files_scroll.get(identity, (signature, 0))

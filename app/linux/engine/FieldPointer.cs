@@ -206,6 +206,7 @@ internal sealed partial class FieldBoard
                         return true;
                     }
                     EndInput();
+                    ClearFileSearchSelection();
                     if (Ctrl && action == "manager-select") ToggleSelection(i);
                     else Page.Seek(i, Shift && action == "manager-select");
                     Notice("");

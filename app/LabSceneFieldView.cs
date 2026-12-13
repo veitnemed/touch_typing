@@ -64,6 +64,15 @@ namespace TouchTypingStudio
             if (crumbs.Length > 0) summary += ". Путь: " + String.Join(" / ", crumbs);
             int cursor = page.I("cursor", -1), anchor = page.I("anchor", -1); var rows = page.Items("rows").ToArray();
             var entries = active.Items("entries").ToArray();
+            if (active.S("app") == "files")
+            {
+                string fileFocus = active.S("focus");
+                if (fileFocus == "file-search" || fileFocus == "file-results")
+                    summary += ". Поиск в папке: " + active.S("folder") + "; запрос: " + active.S(fileFocus == "file-search" ? "input" : "query") +
+                        (fileFocus == "file-search" ? "; фокус в поиске" : "; фокус в результатах");
+                else if (fileFocus == "file-address") summary += ". Фокус в адресной строке";
+                else if (fileFocus == "body") summary += ". Фокус в списке файлов";
+            }
             if (active.S("app") == "files" && page.D("selected").Exists) {
                 var selected = page.Items("selected").Select(item => item.Integer(-1)).Where(i => i >= 0 && i < entries.Length).Distinct().OrderBy(i => i).ToArray();
                 summary += ". Выделено объектов: " + selected.Length;

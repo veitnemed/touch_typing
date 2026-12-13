@@ -811,6 +811,102 @@ internal static partial class LiveUiSmoke
         Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
     }
 
+    private static void CheckFileViewTransfer(string profile, int percent)
+    {
+        string task = Name("SelectionTask");
+        var file = System.Text.RegularExpressions.Regex.Match(task, @"([a-z0-9][a-z0-9-]*\.[a-z0-9]+)\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Check(file.Success, "first file is named in the visible task");
+        string note = file.Groups[1].Value;
+        Chord("LAlt+3");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "source folder focused");
+        Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(note);
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + note) && node.Current.HelpText.Contains("фокус в поиске")); }, "filter and source scope are exposed");
+        CaptureReferenceFrame("files-" + profile + "-filter-" + percent);
+        Key("Esc"); Chord("LCtrl+C"); Chord("LAlt+1"); Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) &&
+            SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 1: " + note)); }, "copy selects the actual destination file");
+        var ticket = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"номером (\d+)");
+        Check(ticket.Success, "group task names its ticket");
+        Chord("LAlt+2"); Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(ticket.Groups[1].Value);
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + ticket.Groups[1].Value)); }, "group filter remains visible");
+        Key("Esc"); Chord("LShift+Down"); Chord("LShift+Down");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 3")); }, "three source files are selected");
+        CaptureReferenceFrame("files-" + profile + "-source-" + percent);
+        Chord("LCtrl+X"); Chord("LAlt+1"); Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)) &&
+            SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 3")); }, "pasted group remains selected");
+        Chord("LCtrl+End");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 3") && node.Current.HelpText.Contains("Курсор: " + note)); }, "cursor and selected group remain distinct");
+        CaptureReferenceFrame("files-" + profile + "-paste-" + percent);
+        var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+        if (area.Width >= 1672 && area.Height >= 941)
+        {
+            ResizeOwnedEditorClient(1672, 941, true);
+            CaptureReferenceFrame("files-" + profile + "-paste-large-" + percent);
+            ResizeOwnedEditorClient(960, 600, true);
+        }
+        else Console.WriteLine("SKIP large file view: work area " + area.Width + "x" + area.Height);
+        Chord("LCtrl+Z");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) &&
+            SelectionMatches("FieldScene", node => !node.Current.HelpText.Contains("Выделено объектов: 3")); }, "undo removes the group and restores task state");
+        CaptureReferenceFrame("files-" + profile + "-undo-" + percent);
+    }
+
+    private static void CheckFileViewLayouts()
+    {
+        foreach (int percent in new[] { 100, 125 })
+        {
+            Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home before file layouts");
+            Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "file scale setting");
+            Find("StudioInterfaceScale").SetFocus(); Key("End");
+            for (int step = percent; step < 125; step += 5) Key("Up");
+            var choice = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+            Check(choice.Current.GetSelection().Any(item => item.Current.Name == percent + "%"), "file requested scale " + percent);
+            ResizeOwnedEditorClient(960, 600, true);
+            var outer = window.Current.BoundingRectangle;
+            double fitted = Math.Min(percent / 100.0, Math.Min(outer.Width / 960.0, outer.Height / 620.0));
+            Console.WriteLine("FILE SCALE requested=" + percent + "% fitted=" + fitted.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home with file scale");
+            Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live home with file scale");
+            foreach (string profile in new[] { "windows", "ubuntu" })
+            {
+                Invoke("LabDesktopProfile-" + profile);
+                Until(delegate { return Name("LabDesktopProfile-" + profile).Contains("выбрано"); }, "file desktop profile " + profile);
+                Invoke("HomeClass-" + profile);
+                Until(delegate { return SelectionExists("SelectionStart-field-" + profile + "-01"); }, "file lesson catalog " + profile);
+                Invoke("LiveSingle");
+                for (int number = 1; number <= 10; number++)
+                {
+                    string id = "SelectionStart-field-" + profile + "-" + number.ToString("00");
+                    RevealSelectionLesson(id); Invoke(id);
+                    Until(delegate { return SelectionVisible("FieldScene") && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "file lesson opened " + id);
+                    Chord("LAlt+2");
+                    Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Путь:")); }, "file location is announced " + id);
+                    CaptureReferenceFrame("files-" + profile + "-" + number.ToString("00") + "-" + percent);
+                    Chord("LCtrl+L");
+                    Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в адресной строке")); }, "address receives focus " + id);
+                    if (number == 2 || number == 8 || number == 10) CaptureReferenceFrame("files-" + profile + "-" + number.ToString("00") + "-address-" + percent);
+                    Key("Esc");
+                    Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "address returns to list " + id);
+                    if (number == 2)
+                    {
+                        Chord("LAlt+1");
+                        CheckFileViewTransfer(profile, percent);
+                    }
+                    CloseFieldMission(id);
+                }
+                Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "file catalog returns home " + profile);
+            }
+        }
+        Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "file tests restore Windows profile");
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home after file layouts");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "restore scale after file layouts");
+        Find("StudioInterfaceScale").SetFocus(); Key("Home");
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "restored home");
+        TypingProofClient.Fit(app, trainer);
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "restored Live after file layouts");
+    }
+
     private static void CheckChromeFrame()
     {
         Invoke("HomeClass-chrome"); const string first = "SelectionStart-field-chrome-01";
@@ -1500,7 +1596,7 @@ internal static partial class LiveUiSmoke
             ExerciseTerminal("windows", true);
             ExerciseTerminal("ubuntu", false);
             Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
-            CheckOtherFieldModes(); CheckChromeFrame(); CheckWebGuideFrame();
+            CheckOtherFieldModes(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();
             Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "VS Code catalog");
             Invoke("LiveSingle");
             CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckPracticeRoundSaveFailure(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();

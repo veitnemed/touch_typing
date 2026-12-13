@@ -9,6 +9,26 @@ internal sealed partial class FieldBoard
 {
     private int nextExtraWindow;
 
+
+    private void SaveFileAddress()
+    {
+        if (Page.Files && field == "address") Visit(Page).AddressDraft = input;
+    }
+
+    private void RestoreFileAddress()
+    {
+        if (!Page.Files || field.Length > 0 || Visit(Page).AddressDraft is not { } address) return;
+        Visit(Page).AddressDraft = null;
+        field = "address";
+        input = address;
+    }
+
+    private void FocusFileAddress()
+    {
+        if (field == "address") input.Select(0, input.Text.Length);
+        else BeginInput("address", FolderAddress(Page));
+    }
+
     private string ViewTitle(FieldPage view) => view.Files ? FolderCaption(view) : view.Source.Title;
     private bool At(FieldPage source) => Page.Source == source && (!Page.Files || Visit(Page).Location == null);
 
@@ -90,6 +110,7 @@ internal sealed partial class FieldBoard
         Desk.Path += (windows ? "\\" : "/") + Goal.Value;
         Desk.Heading = Goal.Value;
         Page.Query = "";
+        ClearFileSearchSelection();
         EndInput();
         Accept();
         return true;
@@ -97,25 +118,40 @@ internal sealed partial class FieldBoard
 
     // Reconcile cursor and selections by object identity, not by the indices
     // left behind after sorting, moving or undoing an operation in another tab.
-    private void ChangeFolder(FieldPage source, Action change)
+    private void ChangeFolder(FieldPage source, Action change = null)
     {
-        var views = plan.Pages.Where(p => p.Files && p.Source == source).Select(p => new
+        var views = plan.Pages.Where(p => p.Files && p.Source == source && Visit(p).Location == null).Select(p => new
         {
             View = p,
             p.Cursor,
             p.Current,
+            Anchor = p.Anchor < 0 ? null : p.Rows.ElementAtOrDefault(p.Anchor),
             Selection = p.Selected.Select(i => p.Rows[i]).ToHashSet()
         }).ToArray();
-        change();
+        change?.Invoke();
+        SortFolderRows(source);
         foreach (var state in views)
         {
             var view = state.View;
-            var at = view.Rows.IndexOf(state.Current);
-            view.Seek(at >= 0 ? at : state.Cursor);
-            if (at < 0 && state.Selection.Count <= 1) continue;
+            int cursor = view.Rows.IndexOf(state.Current);
+            view.Seek(cursor >= 0 ? cursor : state.Cursor);
             state.Selection.IntersectWith(view.Rows);
-            if (state.Selection.Count != 1 || !state.Selection.Contains(view.Current))
+            int anchor = view.Rows.IndexOf(state.Anchor);
+            if (anchor >= 0 && cursor >= 0 &&
+                state.Selection.Count == Math.Abs(anchor - cursor) + 1 &&
+                view.Rows.Skip(Math.Min(anchor, cursor)).Take(state.Selection.Count).All(state.Selection.Contains))
+                view.Anchor = anchor;
+            else if (state.Selection.Count != 1 || !state.Selection.Contains(view.Current))
                 view.Marked = state.Selection;
         }
+    }
+
+    private void SelectFiles(string[][] rows)
+    {
+        int first = Page.Rows.FindIndex(rows.Contains);
+        if (first < 0) return;
+        ClearFileSearchSelection();
+        Page.Seek(first);
+        if (rows.Length > 1) Page.Marked = rows.ToHashSet();
     }
 }

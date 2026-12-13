@@ -1,0 +1,78 @@
+"""Verify the program launched by install.sh, in a disposable desktop profile."""
+from pathlib import Path
+import os
+import shlex
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+class InstalledContents(unittest.TestCase):
+    def setUp(self):
+        engine = os.environ.get("TOUCH_TYPING_ENGINE")
+        if not engine or Path(engine).parent.name != "engine":
+            self.skipTest("Requires a packaged Linux build")
+        self.bundle = Path(engine).resolve().parents[1]
+        self.assertTrue((self.bundle / "install.sh").is_file())
+        sandbox = tempfile.TemporaryDirectory(prefix="тест набирашки ")
+        self.addCleanup(sandbox.cleanup)
+        self.home = Path(sandbox.name)
+        helper = self.home / "xdg-user-dir"
+        helper.write_text('#!/bin/sh\nprintf "%s\\n" "$HOME/Desktop"\n')
+        helper.chmod(0o755)
+        self.env = {
+            "PATH": f"{self.home}:/usr/bin:/bin",
+            "HOME": str(self.home),
+            "XDG_DATA_HOME": str(self.home / "data"),
+            "XDG_CONFIG_HOME": str(self.home / "config"),
+            "XDG_CACHE_HOME": str(self.home / "cache"),
+            "GSETTINGS_BACKEND": "memory",
+            "NABIRASHKA_UPDATE_OFFLINE": "1",
+            "LANG": "C.UTF-8",
+        }
+        self.links = [self.home / folder / "com.veitnemed.TouchTyping.desktop"
+                      for folder in ("Desktop", "data/applications")]
+
+    def install(self, root):
+        return subprocess.run(["bash", root / "install.sh"], cwd=self.home, env=self.env,
+                              timeout=45, capture_output=True, text=True)
+
+    def test_shortcuts_use_the_installed_assets(self):
+        result = self.install(self.bundle)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.links[0].read_bytes(), self.links[1].read_bytes())
+        command = next(line[5:] for line in self.links[0].read_text().splitlines() if line.startswith("Exec="))
+        launch = shlex.split(command)
+        installed = Path(launch[1]).parent
+        self.assertEqual(installed.parent, self.home / "data/touch-typing/releases")
+        expected = ["web/lake.jpg", "web/cinema.jpg", "aircheck/wgn09.air", "aircheck/chronicle.json"]
+        for name in expected:
+            self.assertTrue((installed / name).is_file(), name)
+        for directory in ("web", "aircheck", "arcade", "fonts", "sound"):
+            for source in (self.bundle / directory).rglob("*"):
+                if source.is_file():
+                    target = installed / source.relative_to(self.bundle)
+                    self.assertEqual(target.read_bytes(), source.read_bytes(), source.name)
+        probe = subprocess.check_output([*launch, "--app-update-probe"], env=self.env,
+                                        cwd=self.home, text=True, timeout=30)
+        self.assertEqual(probe.strip(), (self.bundle / "VERSION").read_text().strip())
+
+    def test_partial_web_pack_does_not_replace_working_shortcuts(self):
+        for link in self.links:
+            link.parent.mkdir(parents=True)
+            link.write_text("original")
+        partial = self.home / "unpacked"
+        partial.mkdir()
+        for source in self.bundle.iterdir():
+            if source.name not in ("web", "install.sh"):
+                (partial / source.name).symlink_to(source)
+        shutil.copyfile(self.bundle / "install.sh", partial / "install.sh")
+        (partial / "web").mkdir()
+        (partial / "web/lake.jpg").touch()
+        shutil.copyfile(self.bundle / "web/cinema.jpg", partial / "web/cinema.jpg")
+        result = self.install(partial)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("web/lake.jpg", result.stderr)
+        self.assertEqual([link.read_text() for link in self.links], ["original", "original"])
+        self.assertFalse((self.home / "data/touch-typing/releases").exists())

@@ -123,13 +123,15 @@ class ControlWindow(FieldWindow):
         else:
             yield from self.hit(hit+"address-cancel")
             assert not view.state["field"]
+        paths = [item["path"] for item in self.mission_window["entries"]]
         yield from self.hit(hit+"search")
-        yield from self.chord("J")
-        assert view.state["input"] == "j" and not self.mission_window["entries"]
+        # A one-letter query can also match a supporting file or its extension.
+        yield from self.sequence(*labels("jxz"))
+        assert view.state["input"] == "jxz" and not self.mission_window["entries"]
         yield from self.proof("explorer-search" if windows else "files-search", scale)
         if not windows:
             yield from self.hit(hit+"search-clear")
-            assert len(self.mission_window["entries"]) == 12
+            assert [item["path"] for item in self.mission_window["entries"]] == paths
         yield from self.sequence("LCtrl+A", *labels(entry["title"]), "Down", "Down")
         assert self.mission_window["focus"] == "file-results"
         assert [e["path"] for e in self.mission_window["entries"]] == [entry["path"]]
@@ -212,7 +214,7 @@ class ControlWindow(FieldWindow):
             n = view.canvas.desktop.field_grid_columns
             assert n > 1 and self.field_page["grid"]
             yield from self.chord("Down")
-            assert self.mission_window["item"] == min(n, 11)
+            assert self.mission_window["item"] == min(n, len(paths) - 1), (n, len(paths), self.mission_window["item"])
             yield from self.hit(hit+"view")
             assert not self.field_page["grid"]
             yield from self.chord("F10")

@@ -13,6 +13,8 @@ internal sealed partial class FieldBoard
         internal readonly Stack<string> Back = [], Forward = [];
         internal string Location;
         internal bool SeparateWindow;
+        internal QuickInput AddressDraft;
+        internal bool SearchSelection;
         internal int Index;
         internal string Sort = "name";
         internal bool Descending;
@@ -267,6 +269,7 @@ internal sealed partial class FieldBoard
         }
         visit.Location = target == null ? path : null;
         p.Query = "";
+        visit.SearchSelection = false;
         visit.Index = Math.Max(0, Array.FindIndex(DirectoryRows(path), e => e.Path == old));
         EndInput();
         Notice("");
@@ -314,6 +317,7 @@ internal sealed partial class FieldBoard
                 {
                     "Left" => -1, "Right" => 1, "Up" => -GridColumns, _ => GridColumns
                 });
+                if (!key.Shift) ClearFileSearchSelection();
                 Page.Seek(next, key.Shift);
                 Notice("");
                 return true;
@@ -321,6 +325,7 @@ internal sealed partial class FieldBoard
             if (key.Bare && key.Key == "Backspace") { FolderHistory(false); return true; }
             if (key.Control && key.Key == "A" && Page.Rows.Count > 0)
             {
+                ClearFileSearchSelection();
                 Page.Seek(0);
                 Page.Seek(Page.Rows.Count - 1, true);
                 return true;

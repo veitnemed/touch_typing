@@ -23,7 +23,7 @@ internal sealed partial class FieldBoard
         var visit = Visit(Page);
         string sort = Visit(Page.Source).Sort;
         bool desc = Visit(Page.Source).Descending;
-        bool undo = Goal?.Action == FieldOp.Undo && discarded.HasValue && At(discarded.Value.Page);
+        bool undo = CanUndoDiscard || CanUndoTransfer;
         bool valid = visit.Location == null;
         bool pinned = pinnedFolders.ContainsKey(FolderPath(Page));
         FileCommand Order(string title, string name, bool reverse, bool first = false) =>

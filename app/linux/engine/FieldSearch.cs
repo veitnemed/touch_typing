@@ -8,6 +8,16 @@ internal sealed partial class FieldBoard
     private string typePrefix = "";
     private long typedAt;
 
+    private void ClearFileSearchSelection() => Visit(Page).SearchSelection = false;
+
+    private bool FoundInFileSearch(string[][] rows)
+    {
+        var visit = Visit(Page);
+        if (!visit.SearchSelection || visit.Location != null || Page.Query.Length == 0) return false;
+        var matches = Hits(Page.Query).Select(i => Page.Rows[i]).ToHashSet();
+        return rows.All(matches.Contains);
+    }
+
     // Explorer selects by prefix without filtering the view. A repeated
     // initial cycles through matching names. A new search starts after an
     // idle second, on pointer activity or after a navigation command.
@@ -43,7 +53,11 @@ internal sealed partial class FieldBoard
         int found = FindPrefix(prefix, cycle || typePrefix.Length == 0);
         if (found < 0) return true;
         typePrefix = prefix;
-        if (inFolder) Page.Seek(found);
+        if (inFolder)
+        {
+            ClearFileSearchSelection();
+            Page.Seek(found);
+        }
         else visit.Index = found;
         Notice("");
         return true;

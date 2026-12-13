@@ -32,7 +32,7 @@ internal sealed partial class FieldBoard
         return suffix switch
         {
             "PDF" or "DOCX" or "ODT" => "Документ " + suffix,
-            "CSV" or "XLSX" => "Таблица " + suffix,
+            "CSV" or "XLSX" or "ODS" => "Таблица " + suffix,
             "PNG" or "JPG" or "JPEG" or "SVG" => "Изображение " + suffix,
             "ZIP" or "TAR" => "Архив " + suffix,
             "WAV" or "MP3" => "Аудио " + suffix,

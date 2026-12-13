@@ -305,7 +305,12 @@ class FolderViewTests(FieldDesktopCase):
         typed = self.keys(*labels(chosen[1:]))
         self.assertEqual(6, typed["cursor"])
         self.assertEqual("", typed["field"])
-        self.assertEqual(12, len(self.active(typed)["entries"]))
+        # Prefix selection leaves the full directory visible, including the
+        # supporting document that does not share the numbered file prefix.
+        names = [e["title"] for e in self.active(typed)["entries"]]
+        self.assertEqual([row[0] for row in source["rows"]], names)
+        self.assertEqual(12, sum(name.upper().startswith(prefix) for name in names))
+        self.assertTrue(any(not name.upper().startswith(prefix) for name in names))
         self.advance(1100)
         again = self.tap(prefix)
         self.assertEqual(7, again["cursor"])
