@@ -38,9 +38,9 @@ class Outcomes(FieldWindow):
         for _ in range(12): yield
         self.focus_window(); view=self.selection
         if scenario == 'hint': yield from self.chord('F1')
-        if scenario == 'demo': yield from self.chord('F7'); yield from self.chord('F7')
+        if scenario in ('demo', 'demo-only'): yield from self.chord('F7'); yield from self.chord('F7')
         if scenario in ('error', 'error-only'): yield from self.chord(',')
-        if scenario not in ('empty', 'error-only'):
+        if scenario not in ('empty', 'demo-only', 'error-only'):
             yield from self.chord('F8')
             self.call('selection-test-clock', milliseconds=1500)
         if scenario == 'cleanmulti':
@@ -79,16 +79,20 @@ class Outcomes(FieldWindow):
             return
         for scale in (100,125):
             self.ui_scale.set_percent(scale)
-            for scenario in ('empty','error-only','clean','cleanmulti','hint','demo','error','time'):
+            for scenario in ('empty','demo-only','error-only','clean','cleanmulti','hint','demo','error','time'):
                 if os.getenv('OUTCOME_ONLY') and os.getenv('OUTCOME_ONLY') != scenario: continue
                 view=yield from self.start_result(scenario)
                 p=view.state['practice']; controls=view.practice_result_controls
                 text=' | '.join(labels(view.panel))
                 assert 'Уверенно' not in text
-                if scenario in ('empty','error-only'):
+                if scenario in ('empty','demo-only','error-only'):
                     assert p['solved']==0 and 'Пока нет выполненных шагов' in text and '0%' not in text
                 else:
                     assert p['solved'] > 0 and 'Точность' in text, (scenario,p,text)
+                if scenario == 'demo-only':
+                    assert any(skill['demos'] for skill in p['skills']) and p['solved'] == 0
+                    assert not p.get('takeaway') and not p.get('suggestion')
+                    assert 'details' not in controls, 'A demonstration without an attempt has no result to explain'
                 if scenario == 'cleanmulti':
                     assert p.get('takeaway') and p['takeaway']['reason']=='clean', p
                 if scenario == 'demo':

@@ -397,7 +397,7 @@ namespace TouchTypingStudio
                 var discard = SelectionDiscardButton(); discard.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(discard);
             }
             var skills = practice.Items("skills").Where(item => !String.IsNullOrWhiteSpace(item.S("title")) &&
-                (item.I("solved") > 0 || item.I("errors") > 0 || item.I("demos") > 0)).ToArray();
+                (item.I("solved") > 0 || item.I("errors") > 0)).ToArray();
             var suggestion = practice.D("suggestion"); bool suggest = ValidSelectionSuggestion(suggestion, skills);
             var takeaway = practice.D("takeaway");
             if (takeaway.Exists && !String.IsNullOrWhiteSpace(takeaway.S("title")) && !String.IsNullOrWhiteSpace(takeaway.S("text")))

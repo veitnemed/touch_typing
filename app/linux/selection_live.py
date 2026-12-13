@@ -109,7 +109,7 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         if errors: content.append(text(f"Ошибок: {errors}", "live-practice-result-copy"))
         if duration: content.append(text("Время: " + duration, "live-practice-result-copy"))
     skills = [item for item in (practice.get("skills") or [])
-              if isinstance(item, dict) and (item.get("solved", 0) or item.get("errors", 0) or item.get("demos", 0))]
+              if isinstance(item, dict) and (item.get("solved", 0) or item.get("errors", 0))]
     suggestion = practice.get("suggestion")
     suggestion = suggestion if isinstance(suggestion, dict) and suggestion.get("id") and suggestion.get("title") else None
     takeaway = practice.get("takeaway")
