@@ -1,0 +1,9 @@
+version,desktop,transfer_hint,material_sequence,goals,move_goals,independent_moves,assisted_moves,other_errors
+2.9.15,ubuntu,without,201201201201,60,8,8,0,0
+2.9.15,ubuntu,help,201201201201,60,8,0,8,0
+2.9.15,windows,without,201201201201,60,8,8,0,0
+2.9.15,windows,help,201201201201,60,8,0,8,0
+2.9.16,ubuntu,without,201201201201,60,8,8,0,0
+2.9.16,ubuntu,help,210212012102,60,9,0,9,0
+2.9.16,windows,without,201201201201,60,8,8,0,0
+2.9.16,windows,help,210212012102,60,9,0,9,0

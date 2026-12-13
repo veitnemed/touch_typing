@@ -94,6 +94,7 @@ internal sealed partial class PracticeService
         }
         if (command == "selection-leave")
         {
+            if (!Flag(message, "discardUnsaved")) RememberLiveAdaptation();
             selection = null;
             selectionClock = previewStart = null;
             previewSession = null;

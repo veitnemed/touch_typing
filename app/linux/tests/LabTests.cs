@@ -1058,6 +1058,7 @@ internal static class LabTests
 
     private static void Main()
     {
+        LiveScheduleChecks.Run();
         TestExplicitLiveTransitions();
         TestEditorChoicesAndTerminalSessions();
         TestRecordedNavigation();

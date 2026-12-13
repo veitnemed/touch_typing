@@ -35,26 +35,29 @@ internal sealed partial class PracticeService
         string id = Text(message, "id");
         bool windows = RequestedDesktop(message) == "windows";
         // Look up a validated card before replacing any active workspace.
-        var freshProfile = store.Read();
-        if (Broadcast.Owns(id)) Broadcast.Require(id, freshProfile);
-        else if (id.StartsWith("field-", StringComparison.Ordinal)) FieldCatalog.Find(id, windows);
-        else if (id != NightExpressSession.Id) EditorLesson.Find(id);
-        profile = freshProfile;
+        bool story = Broadcast.Owns(id);
+        var entry = !story && id.StartsWith("field-", StringComparison.Ordinal) ? FieldCatalog.Find(id, windows) : null;
+        if (story) Broadcast.Require(id, store.Read());
+        else if (entry == null && id != NightExpressSession.Id) EditorLesson.Find(id);
+        RememberLiveAdaptation();
+        profile = store.Read();
+        var adaptation = duration != 0 && entry != null && entry.App != "terminal"
+            ? new LiveAdaptation(id, windows, profile) : null;
         practiceId = id;
         practiceWindows = windows;
         liveDeck = seed.HasValue ? new EditorDeck(new Random(seed.Value)) : editorDeck;
         practiceSeeds = seed.HasValue ? new Random(seed.Value) : null;
-        DealSelection(id, windows, seed, false);
+        DealSelection(id, windows, seed, false, adaptation);
         previewDuration = 0;
         previewStart = null;
         selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
         selection = previewSession();
         if (selection is FieldConsole console) console.InputLayout = NativeInputLayout(message);
-        if (duration != 0) selection.Practice = new LivePractice(id, windows, profile, Flag(message, "recall"));
+        if (duration != 0) selection.Practice = new LivePractice(id, windows, profile, Flag(message, "recall"), adaptation);
         return selection.State(SelectionNow);
     }
 
-    private void DealSelection(string id, bool windows, int? seed, bool next)
+    private void DealSelection(string id, bool windows, int? seed, bool next, LiveAdaptation adaptation)
     {
         if (Broadcast.Owns(id))
         {
@@ -93,12 +96,18 @@ internal sealed partial class PracticeService
                 int ticket = random.Next(120, 930);
                 if ((!seed.HasValue || next) && lastFieldTickets.GetValueOrDefault(id) == ticket)
                     ticket = ticket == 929 ? 120 : ticket + 1;
-                previewSession = () =>
+                FieldPlan Plan(int variant)
                 {
                     var replay = new Random(deal);
                     replay.Next(120, 930); // skip the ticket already fixed for this attempt
-                    return new FieldBoard(entry, windows, FieldCatalog.Create(entry.App, entry.Index, windows, replay, ticket, material), material);
-                };
+                    return FieldCatalog.Create(entry.App, entry.Index, windows, replay, ticket, variant);
+                }
+                if (adaptation != null)
+                {
+                    if (next) lastMaterials[id] = material = adaptation.Advance(material, Plan);
+                    else adaptation.Enter(material);
+                }
+                previewSession = () => new FieldBoard(entry, windows, Plan(material), material);
                 lastFieldTickets[id] = ticket;
             }
         }
@@ -116,6 +125,15 @@ internal sealed partial class PracticeService
         }
     }
 
+    private void RememberLiveAdaptation()
+    {
+        if (selection?.Practice is not { Done: false, Adaptation: { Pending: true } adaptation }) return;
+        // Leaving or restarting still abandons the unfinished score. Only
+        // retain the scheduling observation if the profile is writable.
+        store.Update(adaptation.Merge);
+        if (store.Error == null) adaptation.Commit();
+    }
+
     private void CompleteSelection(long now, bool retry)
     {
         if (!selection.Finished || selection.Saved) return;
@@ -125,7 +143,7 @@ internal sealed partial class PracticeService
         // retry enters the very same continuation as a normal completion.
         if (practice == null || !selection.Saved) return;
         practice.Complete(selection, now);
-        DealSelection(practiceId, practiceWindows, practiceSeeds?.Next(), true);
+        DealSelection(practiceId, practiceWindows, practiceSeeds?.Next(), true, practice.Adaptation);
         string inputLayout = (selection as FieldConsole)?.InputLayout;
         selection = previewSession();
         if (selection is FieldConsole console) console.InputLayout = inputLayout;

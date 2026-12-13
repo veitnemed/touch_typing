@@ -6,7 +6,7 @@ namespace TouchTypingStudio;
 // the time spent reading a new brief. SelectionNow already excludes any F7 preview.
 internal readonly record struct LiveSample(int Solved, int Errors, bool Started, bool Running, string Outcome);
 
-internal sealed class LivePractice(string lesson, bool windows, StudioProfile profile, bool recall)
+internal sealed class LivePractice(string lesson, bool windows, StudioProfile profile, bool recall, LiveAdaptation adaptation = null)
 {
     internal const int Minutes = 10;
     private const int Duration = Minutes * 60;
@@ -18,10 +18,12 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
     private bool usedHelp;
     private string lastResult = "";
     private LiveTarget target;
+    private LiveOpportunity? opportunity;
     private LiveAbility? submitted;
     private LiveSample before;
     private string saveError;
-    internal LiveSkills Skills { get; } = new(lesson, windows, profile);
+    internal LiveSkills Skills { get; } = new(lesson, windows, profile, adaptation);
+    internal LiveAdaptation Adaptation => adaptation;
 
     internal int Completed { get; private set; }
     internal bool Done { get; private set; }
@@ -30,6 +32,7 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
     {
         usedHelp = true;
         Skills.Help(source);
+        if (source == PracticeAid.Hint) Adaptation?.Difficulty(opportunity);
     }
 
     internal void Demonstrated(EditorSession session)
@@ -43,12 +46,13 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
         submitted = null;
         before = session.Sample;
         target = session.Target;
+        opportunity = adaptation != null && session is FieldBoard board ? board.Opportunity : null;
     }
 
     internal void Submitted(LiveAbility skill) => submitted = skill;
     internal void Used(LiveAbility skill) => Skills.Used(skill);
     internal void ObserveInput(EditorSession session, long now) =>
-        Skills.Observe(target, before, session.Sample, Time(now), submitted);
+        Skills.Observe(target, before, session.Sample, Time(now), submitted, opportunity);
 
     private long Time(long now) => Math.Min(Limit, elapsed + (since.HasValue ? Math.Max(0, now - since.Value) : 0));
 

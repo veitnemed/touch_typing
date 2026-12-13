@@ -13,7 +13,7 @@ internal enum PracticeAid { None, Example, Pointer, Hint, Demo }
 
 // Evidence is collected in memory while typing. The pending delta is merged
 // under the same lock as the lesson record, and survives a failed write.
-internal sealed class LiveSkills(string lesson, bool windows, StudioProfile profile)
+internal sealed class LiveSkills(string lesson, bool windows, StudioProfile profile, LiveAdaptation adaptation = null)
 {
     private const int DifficultyLimit = 4, DifficultyPerError = 2, DifficultyWithHelp = 2;
     private readonly string run = Guid.NewGuid().ToString("N");
@@ -129,13 +129,15 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
 
     internal void Used(LiveAbility ability) => involved.Add(ability);
 
-    internal void Observe(LiveTarget target, LiveSample before, LiveSample after, long time, LiveAbility? submitted)
+    internal void Observe(LiveTarget target, LiveSample before, LiveSample after, long time, LiveAbility? submitted,
+        LiveOpportunity? opportunity)
     {
         int added = Math.Max(0, after.Errors - before.Errors);
         if (added > 0)
         {
             misses = Add(misses, added);
             Record(new(target.Ability, Errors: added));
+            adaptation?.Difficulty(opportunity);
         }
         if (after.Solved <= before.Solved && !submitted.HasValue) return;
         // Never pay twice for undo and redo of the same workspace state.
@@ -147,6 +149,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
             int ms = (int)Math.Clamp(time - started, 0, int.MaxValue);
             var support = aid != PracticeAid.None ? aid : target.Guided ? PracticeAid.Example : PracticeAid.None;
             Record(new(primary, context, support, ms, Corrected: misses > 0));
+            adaptation?.Confirmed(opportunity, support, misses > 0);
             foreach (var skill in involved)
                 if (skill != primary)
                     Record(new(skill, context, support, Corrected: misses > 0));
@@ -260,8 +263,12 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         if (r.Times.Count > 8) r.Times.RemoveRange(0, r.Times.Count - 8);
     }
 
-    internal bool Pending => pending.Count > 0;
-    internal void Commit() => pending.Clear();
+    internal bool Pending => pending.Count > 0 || adaptation?.Pending == true;
+    internal void Commit()
+    {
+        pending.Clear();
+        adaptation?.Commit();
+    }
 
     internal void Merge(StudioProfile current)
     {
@@ -273,6 +280,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
             if (record == null) current.LiveSkills.Add(record = new() { Key = key });
             Apply(record, trial);
         }
+        adaptation?.Merge(current);
     }
 
     private IEnumerable<Summary> Ranked => rows.Values.OrderByDescending(row => row.Priority)

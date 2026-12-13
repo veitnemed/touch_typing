@@ -48,6 +48,14 @@ namespace TouchTypingStudio
         [XmlAttribute] public int Chapter;
     }
 
+    public sealed class LiveAdaptiveFocus
+    {
+        [XmlAttribute] public string Key;
+        [XmlAttribute] public string Condition;
+        [XmlAttribute] public int Material;
+        [XmlAttribute] public int Priority;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -155,6 +163,9 @@ namespace TouchTypingStudio
             Drafts.RemoveAll(d => d.Lesson == id);
             if (draft != null) Drafts.Add(draft);
         }
+
+        public List<LiveAdaptiveFocus> LiveAdaptive = new List<LiveAdaptiveFocus>();
+        public bool ShouldSerializeLiveAdaptive() { return LiveAdaptive != null && LiveAdaptive.Count > 0; }
     }
 
     public class PracticeModeOptions

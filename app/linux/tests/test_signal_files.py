@@ -224,8 +224,13 @@ class SignalFilesTests(EditorCase):
                     self.assertTrue(state["practice"]["lastResult"])
                     self.assertFalse(state["rows"])
                     self.assertNotIn("Следующая сцена", state["task"])
-                self.assertEqual(3, len(set(materials[:3])))
-                self.assertEqual(materials[:-3], materials[3:])
+                all_materials = set(materials[:3])
+                self.assertEqual(3, len(all_materials))
+                for offset in range(0, len(materials), 3):
+                    block = materials[offset:offset + 3]
+                    self.assertEqual(len(block), len(set(block)))
+                    self.assertLessEqual(set(block), all_materials)
+                self.assertTrue(all(left != right for left, right in zip(materials, materials[1:])))
                 finished = self.advance(600_000)
                 self.assertTrue(finished["finished"] and finished["practice"]["done"])
                 self.assertEqual(0, finished["practice"]["remaining"])
