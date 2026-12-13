@@ -6,7 +6,7 @@ from pathlib import Path
 import cairo
 from air_source import AirArchive, archive_path, chronicle
 
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 from practice_widgets import ReferenceCanvas
 from studio_widgets import add, box, button, expand, row, text
@@ -16,6 +16,117 @@ from ui_scale import UiScale
 def timecode(ms):
     ms = max(0, int(ms))
     return f"{ms // 60000:02d}:{(ms // 1000) % 60:02d}.{ms % 1000:03d}"
+
+
+class ChronicleColumnLayout(Gtk.LayoutManager):
+    """Keep the article readable while the viewport and sources resize."""
+    def do_measure(self, widget, orientation, for_size):
+        child = widget.get_first_child()
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            minimum, natural, _, _ = child.measure(orientation, -1)
+            return min(minimum, widget.max_width), min(max(minimum, natural), widget.max_width), -1, -1
+        width = widget.max_width if for_size < 0 else min(widget.max_width, for_size)
+        minimum, natural, _, _ = child.measure(orientation, width)
+        return minimum, natural, -1, -1
+
+    def do_allocate(self, widget, width, height, baseline):
+        child = widget.get_first_child()
+        column = min(widget.max_width, width)
+        minimum, natural, _, _ = child.measure(Gtk.Orientation.VERTICAL, column)
+        x = max(0, (width-column)/2) if widget.centered else 0
+        transform = Gsk.Transform.new().translate(Graphene.Point().init(x, 0))
+        child.allocate(column, max(minimum, natural), -1, transform)
+
+
+class ChronicleColumn(Gtk.Widget):
+    def __init__(self, child, max_width=1040, centered=True):
+        super().__init__()
+        self.max_width, self.centered = max_width, centered
+        self.set_layout_manager(ChronicleColumnLayout())
+        child.set_parent(self)
+
+    def do_snapshot(self, snapshot):
+        child = self.get_first_child()
+        if child: self.snapshot_child(child, snapshot)
+
+
+class ChronicleCoverLayout(Gtk.LayoutManager):
+    def do_measure(self, widget, orientation, for_size):
+        size = 320 if orientation == Gtk.Orientation.HORIZONTAL else 240
+        return size, size, -1, -1
+
+    def do_allocate(self, widget, width, height, baseline):
+        widget.get_first_child().allocate(width, height, -1, None)
+
+
+class ChronicleCover(Gtk.Widget):
+    def __init__(self, picture):
+        super().__init__()
+        self.set_layout_manager(ChronicleCoverLayout())
+        self.set_halign(Gtk.Align.START)
+        picture.set_parent(self)
+
+    def do_snapshot(self, snapshot):
+        child = self.get_first_child()
+        if child: self.snapshot_child(child, snapshot)
+
+
+class ChronicleHeroLayout(Gtk.LayoutManager):
+    def do_measure(self, widget, orientation, for_size):
+        story = widget.get_first_child(); cover = story.get_next_sibling()
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return 320, 1040, -1, -1
+        width = 1040 if for_size < 0 else for_size
+        side = cover.get_visible() and width >= 880
+        text_width = max(1, width - 352) if side else width
+        minimum, natural, _, _ = story.measure(Gtk.Orientation.VERTICAL, text_width)
+        picture_height = 240 if cover.get_visible() else 0
+        height = max(natural, picture_height) if side else natural + (18 + picture_height if picture_height else 0)
+        return height, height, -1, -1
+
+    def do_allocate(self, widget, width, height, baseline):
+        story = widget.get_first_child(); cover = story.get_next_sibling()
+        side = cover.get_visible() and width >= 880
+        text_width = max(1, width - 352) if side else width
+        minimum, natural, _, _ = story.measure(Gtk.Orientation.VERTICAL, text_width)
+        story.allocate(text_width, max(minimum, natural), -1, None)
+        if cover.get_visible():
+            x, y = (width-320, 0) if side else (0, max(minimum, natural)+18)
+            transform = Gsk.Transform.new().translate(Graphene.Point().init(x, y))
+            cover.allocate(min(320, width), 240, -1, transform)
+
+
+class ChronicleHero(Gtk.Widget):
+    def __init__(self, story, cover):
+        super().__init__()
+        self.set_layout_manager(ChronicleHeroLayout())
+        story.set_parent(self); cover.set_parent(self)
+
+    def do_snapshot(self, snapshot):
+        child = self.get_first_child()
+        while child:
+            self.snapshot_child(child, snapshot)
+            child = child.get_next_sibling()
+
+
+class ChronicleSources(Gtk.Button):
+    """A keyboard-accessible disclosure with a stable focus target."""
+    def __init__(self, count, contents):
+        super().__init__()
+        self.count, self.contents, self.expanded = count, contents, False
+        self.add_css_class("chronicle-sources-toggle")
+        self.set_halign(Gtk.Align.START)
+        contents.set_visible(False)
+        self.set_expanded(False)
+        self.connect("clicked", lambda *_: self.set_expanded(not self.expanded))
+
+    def get_expanded(self):
+        return self.expanded
+
+    def set_expanded(self, expanded):
+        self.expanded = bool(expanded)
+        self.contents.set_visible(self.expanded)
+        self.set_label(("▾" if self.expanded else "▸") + f" Источники · {self.count}")
 
 
 class SignalGraph(ReferenceCanvas):
@@ -99,6 +210,7 @@ class AircheckWindow(Gtk.Window):
         self.entries = []
         self.entry_index = 0
         self.view_name = "chronicle"
+        self.return_target = None
         self.archive_file = Path(path or archive_path())
         self.css_provider = Gtk.CssProvider()
         css_path = Path(__file__).with_name("aircheck.css")
@@ -156,42 +268,19 @@ class AircheckWindow(Gtk.Window):
                    text("Источник: Wikimedia Commons / FuzzyMemories.TV", "aircheck-help", wrap=True))
         side.set_size_request(265, -1)
         side.set_valign(Gtk.Align.FILL)
-        self.note_when = text("", "chronicle-when")
-        self.note_title = text("", "chronicle-title", wrap=True)
-        self.note_body = text("", "chronicle-body", wrap=True)
-        self.note_body.set_max_width_chars(48)
-        self.note_source = text("", "chronicle-source", wrap=True)
-        self.note_url = Gtk.Entry()
-        self.note_url.set_editable(False)
-        self.note_url.set_hexpand(True)
-        self.note_url.add_css_class("chronicle-url")
-        self.note_picture = Gtk.Picture()
-        self.note_picture.set_content_fit(Gtk.ContentFit.CONTAIN)
-        self.note_picture.set_can_shrink(True)
-        self.note_picture.set_hexpand(True); self.note_picture.set_vexpand(True)
-        self.note_picture.add_css_class("chronicle-picture")
-        self.aside_label = text("", "chronicle-document-kicker", wrap=True)
-        self.aside_headline = text("", "chronicle-document-year", wrap=True)
-        self.aside_caption = text("", "chronicle-document-caption", wrap=True)
-        self.aside_link = button("", self.open_related, "chronicle-related")
-        self.aside_link.set_halign(Gtk.Align.START)
-        self.document = add(box(Gtk.Orientation.VERTICAL, 12, "chronicle-document"),
-                            self.aside_label, self.aside_headline, self.aside_caption, self.aside_link)
-        self.document.set_valign(Gtk.Align.CENTER)
-        self.preview = Gtk.Stack()
-        self.preview.set_transition_type(Gtk.StackTransitionType.NONE)
-        self.preview.add_named(self.note_picture, "frame")
-        self.preview.add_named(self.document, "document")
-        self.preview.set_hexpand(True); self.preview.set_vexpand(True)
-        self.open_frame = button("Открыть кадр записи  →", self.open_note_frame, "chronicle-action")
-        self.note_index = text("", "chronicle-index")
-        self.previous_note = button("←", lambda: self.select_note(self.entry_index - 1), "chronicle-nav")
-        self.next_note = button("→", lambda: self.select_note(self.entry_index + 1), "chronicle-nav")
-        nav = add(row(10), self.previous_note, self.note_index, self.next_note)
-        copy = add(box(Gtk.Orientation.VERTICAL, 12, "chronicle-copy"), self.note_when, self.note_title,
-                   self.note_body, self.note_source, self.note_url, self.open_frame, expand(box(), True), nav)
-        copy.set_hexpand(True); copy.set_vexpand(True)
-        chronicle = add(row(20, "chronicle-body-layout"), copy, self.preview)
+        self.note_picture = None
+        self.chapters = []
+        self.article = box(Gtk.Orientation.VERTICAL, 0, "chronicle-copy")
+        self.article_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.article_scroll.set_child(ChronicleColumn(self.article))
+        self.article_scroll.set_focusable(True)
+        manual_scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL)
+        manual_scroll.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        manual_scroll.connect("scroll", self.on_article_scroll)
+        self.article_scroll.add_controller(manual_scroll)
+        self.article_scroll.set_vexpand(True)
+        self.article_scroll.set_propagate_natural_height(False)
+        chronicle = add(box(Gtk.Orientation.VERTICAL, 0, "chronicle-body-layout"), self.article_scroll)
         chronicle.set_vexpand(True)
         record = add(row(18, "aircheck-body"), left, side)
         record.set_vexpand(True)
@@ -228,6 +317,8 @@ class AircheckWindow(Gtk.Window):
                 raise ValueError("Не удалось открыть первый кадр")
             self.update_lesson()
         except Exception as exc:
+            if self.sound:
+                self.sound.close(); self.sound = None
             if self.archive:
                 self.archive.close(); self.archive = None
             self.heading.set_label("Запись недоступна")
@@ -241,84 +332,172 @@ class AircheckWindow(Gtk.Window):
 
     def load_chronicle(self):
         self.entries = chronicle(self.archive_file.parent / "chronicle.json")
-        self.select_note(0)
+        self.chapters = []
+        if not self.entries:
+            heading = text("Хроника недоступна", "chronicle-title", wrap=True)
+            self.empty_title = heading
+            body = text("Исторические заметки не найдены. Запись WGN можно открыть отдельно.", "chronicle-body", wrap=True)
+            self.article.append(ChronicleColumn(add(box(Gtk.Orientation.VERTICAL, 14), heading, body), 680, False))
+            return
+        for index, item in enumerate(self.entries):
+            section = box(Gtk.Orientation.VERTICAL, 16, "chronicle-section")
+            when = text("  ·  ".join(str(item.get(k) or "") for k in ("when", "place", "status") if item.get(k)), "chronicle-when", wrap=True)
+            title = text(str(item.get("title") or ""), "chronicle-title", wrap=True)
+            heading = add(box(Gtk.Orientation.VERTICAL, 0, "chronicle-heading-focus"), title)
+            heading.set_focusable(True)
+            self.watch_article_focus(heading)
+            body = text(str(item.get("body") or ""), "chronicle-body", wrap=True)
+            body.set_width_chars(1); body.set_max_width_chars(72)
+            story = add(box(Gtk.Orientation.VERTICAL, 13), when, heading, body)
+            frame = item.get("frame")
+            has_frame = type(frame) is int and self.archive and 0 <= frame < self.archive.count
+            cover = item.get("cover")
+            picture = Gtk.Picture()
+            picture.set_content_fit(Gtk.ContentFit.CONTAIN); picture.set_can_shrink(True)
+            picture.add_css_class("chronicle-picture")
+            picture.set_visible(False)
+            cover_widget = ChronicleCover(picture)
+            cover_widget.set_visible(False)
+            if type(cover) is int and self.archive and 0 <= cover < self.archive.count:
+                try:
+                    stream = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(self.archive.frame(cover)))
+                    preview = GdkPixbuf.Pixbuf.new_from_stream_at_scale(stream, 320, 240, True, None)
+                    picture.set_paintable(Gdk.Texture.new_for_pixbuf(preview))
+                    picture.set_visible(True); cover_widget.set_visible(True)
+                except (OSError, KeyError, GLib.Error, ValueError):
+                    pass
+            if picture.get_visible():
+                section.append(ChronicleHero(story, cover_widget))
+                self.note_picture = picture
+            else:
+                section.append(ChronicleColumn(story, 680, False))
+            controls = box(Gtk.Orientation.VERTICAL, 12)
+            open_frame = None
+            if has_frame:
+                open_frame = button("Посмотреть в записи →", lambda value=frame: self.open_reference_frame(value), "chronicle-action")
+                open_frame.set_halign(Gtk.Align.START)
+                self.watch_article_focus(open_frame)
+                controls.append(open_frame)
+            source_list = box(Gtk.Orientation.VERTICAL, 16, "chronicle-sources")
+            sources = ChronicleSources(len(item.get("references") or []), source_list)
+            self.watch_article_focus(sources)
+            references = self.build_references(item.get("references") or [], source_list)
+            sources.set_visible(bool(references))
+            controls.append(sources)
+            controls.append(source_list)
+            if picture.get_visible(): story.append(controls)
+            else: section.append(ChronicleColumn(controls, 680, False))
+            self.article.append(section)
+            self.chapters.append({"item": item, "title": title, "focus": heading, "when": when, "body": body,
+                                  "picture": picture, "cover": cover_widget, "open": open_frame,
+                                  "sources": sources, "references": references, "section": section})
 
     def select_note(self, index):
-        if not self.entries:
-            self.note_when.set_label("АРХИВ · 1987")
-            self.note_title.set_label("Хроника недоступна")
-            self.note_body.set_label("Исторические заметки не найдены. Запись WGN можно открыть отдельно.")
-            self.note_source.set_label(""); self.note_url.set_visible(False)
-            self.open_frame.set_visible(False); self.note_index.set_label("")
-            self.previous_note.set_sensitive(False); self.next_note.set_sensitive(False)
-            self.preview.set_visible_child_name("document")
-            return
-        self.entry_index = max(0, min(len(self.entries) - 1, index))
-        item = self.entries[self.entry_index]
-        self.note_when.set_label("  ·  ".join(str(item.get(k) or "") for k in ("when", "place", "status") if item.get(k)))
-        self.note_title.set_label(str(item.get("title") or ""))
-        self.note_body.set_label(str(item.get("body") or ""))
-        self.note_source.set_label("Источник: " + str(item.get("source") or ""))
-        self.note_url.set_text(str(item.get("url") or "")); self.note_url.set_visible(bool(item.get("url")))
-        self.note_index.set_label(f"{self.entry_index + 1} / {len(self.entries)}")
-        self.previous_note.set_sensitive(self.entry_index > 0)
-        self.next_note.set_sensitive(self.entry_index + 1 < len(self.entries))
-        frame = item.get("frame")
-        has_frame = isinstance(frame, int) and not isinstance(frame, bool) and self.archive and 0 <= frame < self.archive.count
-        self.open_frame.set_visible(bool(has_frame))
-        if has_frame:
-            try:
-                self.note_picture.set_paintable(Gdk.Texture.new_from_bytes(GLib.Bytes.new(self.archive.frame(frame))))
-                self.preview.set_visible_child_name("frame")
-                return
-            except (OSError, KeyError, GLib.Error, ValueError):
-                self.open_frame.set_visible(False)
-        self.note_picture.set_paintable(None)
-        aside = item.get("aside") if isinstance(item.get("aside"), dict) else {}
-        self.aside_label.set_label(str(aside.get("label") or item.get("status") or "Материал"))
-        self.aside_headline.set_label(str(aside.get("headline") or item.get("when") or ""))
-        self.aside_caption.set_label(str(aside.get("caption") or item.get("source") or ""))
-        related = next((entry for entry in self.entries if entry.get("id") == aside.get("related")), None)
-        self.aside_link.set_visible(bool(related))
-        if related:
-            self.aside_link.set_label("К материалу: " + str(related.get("title") or "") + " →")
-            child = self.aside_link.get_child()
-            if isinstance(child, Gtk.Label):
-                child.set_wrap(True)
-                child.set_max_width_chars(28)
-        self.preview.set_visible_child_name("document")
+        if not self.chapters: return
+        self.entry_index = max(0, min(len(self.chapters)-1, index))
+        heading = self.chapters[self.entry_index]["focus"]
+        heading.grab_focus()
+        def reveal():
+            if self.get_focus() is not heading: return GLib.SOURCE_REMOVE
+            ok, rect = heading.compute_bounds(self.article)
+            if ok:
+                adj = self.article_scroll.get_vadjustment()
+                adj.set_value(max(adj.get_lower(), min(rect.get_y()-15, adj.get_upper()-adj.get_page_size())))
+            return GLib.SOURCE_REMOVE
+        GLib.idle_add(reveal)
 
-    def open_related(self):
-        item = self.entries[self.entry_index] if self.entries else {}
-        aside = item.get("aside") if isinstance(item.get("aside"), dict) else {}
-        related = aside.get("related")
-        target = next((i for i, entry in enumerate(self.entries) if entry.get("id") == related), None)
-        if target is not None:
-            self.select_note(target)
-            if self.aside_link.get_visible() and self.preview.get_visible_child_name() == "document":
-                self.aside_link.grab_focus()
-            elif self.open_frame.get_visible():
-                self.open_frame.grab_focus()
-            elif self.next_note.get_sensitive():
-                self.next_note.grab_focus()
-            else:
-                self.previous_note.grab_focus()
+    def current_chapter(self):
+        focused = self.get_focus()
+        for index, chapter in enumerate(self.chapters):
+            if focused is chapter["focus"]: return index
+        position = self.article_scroll.get_vadjustment().get_value() + 40
+        selected = 0
+        for index, chapter in enumerate(self.chapters):
+            ok, rect = chapter["title"].compute_bounds(self.article)
+            if ok and rect.get_y() <= position: selected = index
+        return selected
+
+    def build_references(self, references, source_list):
+        result = []
+        for ref in references:
+            source = box(Gtk.Orientation.VERTICAL, 6, "chronicle-source-item")
+            status = str(ref.get("status") or "")
+            if status: source.append(text(status, "chronicle-source-status", wrap=True))
+            source_name = text(str(ref.get("source") or ""), "chronicle-source-name", wrap=True)
+            source_name.set_width_chars(1); source_name.set_max_width_chars(68)
+            source.append(source_name)
+            if ref.get("note"):
+                note = text(str(ref["note"]), "chronicle-source-note", wrap=True)
+                note.set_width_chars(1); note.set_max_width_chars(68)
+                source.append(note)
+            actions = row(10)
+            copy_button = None
+            confirmation = text("", "chronicle-source-note")
+            confirmation.set_visible(False)
+            if ref.get("url"):
+                copy_button = button("Скопировать адрес", lambda _b=None, url=ref["url"], status=confirmation: self.copy_reference(url, status), "chronicle-reference-action")
+                actions.append(copy_button)
+            frame = ref.get("frame")
+            frame_button = None
+            if type(frame) is int and self.archive and 0 <= frame < self.archive.count:
+                frame_button = button("К кадру записи →", lambda _b=None, value=frame: self.open_reference_frame(value), "chronicle-reference-action")
+                actions.append(frame_button)
+            if copy_button: actions.append(confirmation)
+            for control in (copy_button, frame_button):
+                if control: self.watch_article_focus(control)
+            if copy_button or frame_button: source.append(actions)
+            result.append({"copy": copy_button, "frame": frame_button, "data": ref, "confirmation": confirmation})
+            source_list.append(source)
+        return result
+
+    def on_article_scroll(self, _controller, _dx, dy):
+        if dy and self.view_name == "chronicle": self.article_scroll.grab_focus()
+        return False
+
+    def watch_article_focus(self, widget):
+        focus = Gtk.EventControllerFocus.new()
+        def entered(*_):
+            GLib.idle_add(self.reveal_article_focus, widget)
+            GLib.timeout_add(60, self.reveal_article_focus, widget)
+        focus.connect("enter", entered)
+        widget.add_controller(focus)
+
+    def reveal_article_focus(self, widget):
+        if self.view_name != "chronicle" or not widget.get_mapped() or self.get_focus() is not widget:
+            return GLib.SOURCE_REMOVE
+        ok, rect = widget.compute_bounds(self.article_scroll)
+        if ok:
+            adj = self.article_scroll.get_vadjustment()
+            top, bottom = rect.get_y(), rect.get_y()+rect.get_height()
+            value, height = adj.get_value(), self.article_scroll.get_height()
+            if top < 12: value += top-12
+            elif bottom > height-12: value += bottom-height+12
+            adj.set_value(max(adj.get_lower(), min(value, adj.get_upper()-adj.get_page_size())))
+        return GLib.SOURCE_REMOVE
+
+    def copy_reference(self, url, confirmation):
+        self.get_display().get_clipboard().set(url)
+        confirmation.set_label("Адрес скопирован")
+        confirmation.set_visible(True)
 
     def show_view(self, name):
-        if name != "record":
-            self.pause()
+        if name != "record": self.pause()
+        previous = self.view_name
         self.view_name = name
         self.pages.set_visible_child_name(name)
+        self.chronicle_tab.set_label("← К заметке" if name == "record" else "Хроника")
         for control, selected in ((self.chronicle_tab, name == "chronicle"), (self.record_tab, name == "record")):
             if selected: control.add_css_class("active")
             else: control.remove_css_class("active")
+        if previous == "record" and name == "chronicle":
+            target = self.return_target or self.chronicle_tab
+            self.return_target = None
+            GLib.idle_add(lambda: (target.grab_focus(), GLib.SOURCE_REMOVE)[1])
 
-    def open_note_frame(self):
-        if self.entries:
-            frame = self.entries[self.entry_index].get("frame")
-            if isinstance(frame, int) and not isinstance(frame, bool) and self.archive and 0 <= frame < self.archive.count:
-                self.seek(frame)
-                self.show_view("record")
+    def open_reference_frame(self, frame):
+        self.return_target = self.get_focus()
+        self.seek(frame)
+        self.show_view("record")
 
     def update_frame(self):
         if not self.archive:
@@ -447,13 +626,20 @@ class AircheckWindow(Gtk.Window):
     def key_pressed(self, _controller, keyval, _keycode, state):
         name = Gdk.keyval_name(keyval)
         if name == "Escape":
-            self.close(); return True
+            if self.view_name == "record" and self.return_target is not None: self.show_view("chronicle")
+            else: self.close()
+            return True
         if self.view_name == "chronicle":
             focused = self.get_focus()
-            if focused is self.note_url or (focused and focused.is_ancestor(self.note_url)):
-                return False
-            if name in ("Left", "Up", "Right", "Down"):
-                self.select_note(self.entry_index + (-1 if name in ("Left", "Up") else 1))
+            if name in ("Left", "Right") and self.chapters:
+                self.select_note(self.current_chapter() + (-1 if name == "Left" else 1))
+                return True
+            if name in ("Page_Down", "Page_Up", "Next", "Prior", "Up", "Down"):
+                self.article_scroll.grab_focus()
+                adj = self.article_scroll.get_vadjustment()
+                direction = 1 if name in ("Page_Down", "Next", "Down") else -1
+                distance = 48 if name in ("Up", "Down") else adj.get_page_size()*.8
+                adj.set_value(max(adj.get_lower(), min(adj.get_value()+direction*distance, adj.get_upper()-adj.get_page_size())))
                 return True
             return False
         if name in ("space", "Left", "Right", "Home", "End", "Return", "KP_Enter") and self.archive:
@@ -488,7 +674,7 @@ class AircheckWindow(Gtk.Window):
             if self.archive:
                 self.archive.close(); self.archive = None
             self.picture.set_paintable(None)
-            self.note_picture.set_paintable(None)
+            if self.note_picture: self.note_picture.set_paintable(None)
             Gtk.StyleContext.remove_provider_for_display(self.get_display(), self.css_provider)
             self.graph.plot = None
             self.graph.plot_key = None

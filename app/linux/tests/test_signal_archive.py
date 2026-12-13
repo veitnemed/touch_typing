@@ -55,25 +55,24 @@ class SignalArchive(unittest.TestCase):
 
     def test_chronicle_separates_sources_and_fiction(self):
         entries = chronicle(self.path.with_name("chronicle.json"))
-        by_id = {entry["id"]: entry for entry in entries}
-        self.assertEqual(len(entries), len(by_id))
-        self.assertEqual(len(entries), 10)
-        self.assertEqual(by_id["wgn"]["frame"], 287)
-        self.assertEqual(by_id["copy"]["frame"], 783)
-        self.assertNotIn("frame", by_id["wttw"])
-        self.assertIn("23:10", by_id["wttw"]["when"])
-        self.assertIn("23:15", by_id["timings"]["when"])
-        self.assertEqual(by_id["timings"]["status"], "Расхождение")
-        self.assertEqual(by_id["theory"]["status"], "Гипотеза")
-        self.assertEqual(by_id["story"]["status"], "Вымысел")
-        callouts = [e for e in entries if "frame" not in e]
-        self.assertEqual(len({e["aside"]["headline"] for e in callouts}), len(callouts))
-        for entry in callouts:
-            related = entry["aside"]["related"]
-            self.assertIn(related, by_id)
-            self.assertNotEqual(entry["id"], related)
-        self.assertTrue(all(i["url"].startswith("https://") for i in entries))
-        self.assertGreaterEqual(len({i["url"] for i in entries}), 7)
+        self.assertEqual(["wgn", "wttw", "control", "tape", "names"], [e["id"] for e in entries])
+        self.assertEqual((287, 323), (entries[0]["frame"], entries[0]["cover"]))
+        self.assertEqual(783, entries[0]["references"][1]["frame"])
+        # The WGN footage cannot stand in for WTTW or the FBI's Q1 tape.
+        for item in entries[1:]:
+            self.assertNotIn("frame", item)
+            self.assertNotIn("cover", item)
+            self.assertTrue(all("frame" not in source for source in item["references"]))
+        self.assertEqual(["≈ 21:14", "≈ 23:10"], [e["when"] for e in entries[:2]])
+        self.assertEqual("Свидетельство", entries[2]["status"])
+        self.assertIn("Q1", entries[3]["body"])
+        refs = [r for e in entries for r in e["references"]]
+        self.assertTrue({"Оценка", "Расхождение", "Документ", "Гипотеза", "Вымысел"} <= {r["status"] for r in refs})
+        self.assertIn("23:15", " ".join(r["note"] for r in entries[1]["references"]))
+        self.assertIn("1984", refs[-1]["note"])
+        self.assertNotIn("url", refs[-1])
+        self.assertGreaterEqual(len({r["url"] for r in refs if "url" in r}), 7)
+        self.assertFalse(any("1984" in e["body"] for e in entries))
 
     def test_bad_notes_are_skipped_independently_of_the_player(self):
         with tempfile.TemporaryDirectory() as root:
@@ -83,8 +82,38 @@ class SignalArchive(unittest.TestCase):
                 file.write_bytes(invalid)
                 self.assertEqual(chronicle(file), [])
             valid = chronicle(self.path.with_name("chronicle.json"))[0]
-            file.write_text(json.dumps({"entries": [{**valid, "url": "file://abc"}, valid]}), encoding="utf-8")
+
+            def read(*items):
+                file.write_text(json.dumps({"entries": list(items)}), encoding="utf-8")
+                return chronicle(file)
+
+            self.assertEqual(read({**valid, "body": " "}, valid, valid, {"id": 8}), [valid])
+            ref = valid["references"][0]
+            broken = [None, [], {}, {"source": ""}, {**ref, "note": ["bad"]},
+                      *({**ref, "url": url} for url in (
+                          "https://", "file:///tmp/x", "https://host:garbage", "https://user@a.test",
+                          "https://[::1", "https://a.test\nx", "https://a.test\\test", False))]
+            item, = read({**valid, "references": [*broken[:10], ref]})
+            self.assertEqual(item["references"], [ref])
+            for bad in (*broken, {**ref, "note": "\ud800"}, {**ref, "url": "http://museum.test"}):
+                item, = read({**valid, "references": [bad]})
+                self.assertEqual(item["references"], [])
+            for invalid in (-1, 995, None, "20", True, 2.5):
+                item, = read({**valid, "frame": invalid, "cover": invalid,
+                              "references": [{**ref, "frame": invalid}]})
+                self.assertTrue({"frame", "cover"}.isdisjoint(item))
+                self.assertNotIn("frame", item["references"][0])
+
+            file.write_text(json.dumps({"entries": [{**valid, "body": "\ud800"}, valid]}), encoding="utf-8")
             self.assertEqual(chronicle(file), [valid])
+            item, = read({**valid, "references": [ref] * 13})
+            self.assertEqual(len(item["references"]), 12)
+            legacy = dict(valid, source=ref["source"], url=ref["url"])
+            del legacy["references"]
+            item, = read(legacy)
+            self.assertEqual(ref["url"], item["references"][0]["url"])
+            self.assertNotIn("frame", item["references"][0])
+            self.assertEqual([], read({**legacy, "url": "file://abc"})[0]["references"])
 
     def test_incomplete_or_corrupt_index_and_frames(self):
         original = self.archive.index

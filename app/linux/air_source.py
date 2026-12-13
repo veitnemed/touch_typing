@@ -1,6 +1,7 @@
 """Read the packaged WGN copy without extraction or URL access."""
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 import zipfile
 import zlib
 
@@ -17,7 +18,8 @@ def archive_path():
 
 
 def _text(value, maximum):
-    return isinstance(value, str) and 0 < len(value) <= maximum and bool(value.strip()) and "\0" not in value
+    return (isinstance(value, str) and 0 < len(value) <= maximum and bool(value.strip())
+            and "\0" not in value and not any(0xd800 <= ord(c) <= 0xdfff for c in value))
 
 
 def chronicle(path):
@@ -33,10 +35,49 @@ def chronicle(path):
     entries = data.get("entries") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         return []
-    keys = ("id", "when", "place", "status", "title", "body", "source")
-    return [entry for entry in entries if isinstance(entry, dict)
-            and all(_text(entry.get(key), 1024 if key == "body" else 140) for key in keys)
-            and ("url" not in entry or _text(entry["url"], 1024) and entry["url"].startswith("https://"))]
+    notes, seen = [], set()
+    for entry in entries[:64]:
+        if not isinstance(entry, dict) or not all(_text(entry.get(key), 1024 if key == "body" else 140)
+                for key in ("id", "when", "place", "status", "title", "body")):
+            continue
+        if entry["id"] in seen:
+            continue
+        sources = entry.get("references")
+        if not isinstance(sources, list):
+            # A user restoring the previous text files can still read them.
+            sources = [entry] if _text(entry.get("source"), 140) and _valid_link(entry.get("url")) else []
+        refs = []
+        for source in sources[:12]:
+            if not isinstance(source, dict) or not _text(source.get("source"), 140):
+                continue
+            if "url" in source and not _valid_link(source["url"]):
+                continue
+            if not _text(source.get("status", ""), 80):
+                continue
+            if "note" in source and not _text(source["note"], 1024):
+                continue
+            ref = {k: source[k] for k in ("status", "source", "url", "note") if k in source}
+            if source is not entry and _whole(source.get("frame"), 0, 994):
+                ref["frame"] = source["frame"]
+            refs.append(ref)
+        note = {k: entry[k] for k in ("id", "when", "place", "status", "title", "body")}
+        note["references"] = refs
+        for key in ("frame", "cover"):
+            if _whole(entry.get(key), 0, 994):
+                note[key] = entry[key]
+        notes.append(note)
+        seen.add(entry["id"])
+    return notes
+
+
+def _valid_link(url):
+    if not _text(url, 1024) or any(c.isspace() or ord(c) < 32 or c == "\\" for c in url):
+        return False
+    try:
+        parts = urlsplit(url)
+        return bool(parts.scheme == "https" and parts.hostname and parts.username is None and parts.port in (None, 443))
+    except ValueError:
+        return False
 
 
 def _whole(value, low, high):

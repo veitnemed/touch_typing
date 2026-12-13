@@ -35,3 +35,32 @@
 .aircheck-window button.aircheck-primary { color: #171322; background: #c9b6e4; border: 1px solid #dcccf0; border-radius: 6px; padding: 7px 10px; font-size: 12px; font-weight: 700; }
 .aircheck-window button.chronicle-related { color: #d7e8f2; background: transparent; border: 1px solid #718a9a; border-radius: 5px; padding: 6px 9px; font-size: 13px; }
 .aircheck-window button.chronicle-related:hover { background: #394853; }
+
+/* A single reading column; the picture and sources belong to the story. */
+.chronicle-body-layout { padding: 8px 18px 14px; }
+.chronicle-copy { padding: 20px 8px 12px; min-width: 0; }
+.chronicle-when { color: #d7bc8b; font-size: 13px; }
+.chronicle-title { color: #f5f2ee; font-size: 27px; }
+.chronicle-body { color: #e0e3e5; font-size: 16px; }
+.chronicle-picture { background: #070a0d; margin: 4px 0; }
+.chronicle-navigation { padding: 12px 0 0; }
+.aircheck-window button.chronicle-nav { background: #292f38; color: #e5e5e3; border-color: #5b6672; padding: 8px 14px; }
+.aircheck-window button.chronicle-nav:hover { background: #353c47; }
+.aircheck-window button.chronicle-action { background: #d8c6a9; color: #231d19; border-color: #e9dac3; }
+.chronicle-sources-toggle { color: #e5d6be; font-size: 15px; }
+.chronicle-sources { padding: 14px 0 12px; }
+.chronicle-source-item { padding: 4px 0 14px; border-bottom: 1px solid #48505a; }
+.chronicle-source-status { color: #d6bd93; font-size: 13px; font-weight: 700; }
+.chronicle-source-name { color: #f0eeea; font-size: 16px; font-weight: 700; }
+.chronicle-source-note { color: #cbd1d7; font-size: 14px; }
+.aircheck-window button.chronicle-reference-action { color: #e8dfd1; background: transparent; border: 1px solid #716e67; border-radius: 5px; padding: 6px 10px; font-size: 14px; }
+.aircheck-window button.chronicle-reference-action:hover { background: #35383c; }
+.aircheck-window button.chronicle-action { background: transparent; color: #e6dac9; border-color: #786f63; }
+.aircheck-window button.chronicle-action:hover { background: #35332f; }
+.aircheck-window button.chronicle-nav.chronicle-next:not(:disabled) { background: #d8c6a9; color: #231d19; border-color: #e9dac3; }
+.chronicle-copy { padding: 28px 8px 48px; }
+.chronicle-section { padding: 0 0 48px; }
+.chronicle-heading-focus:focus { outline: none; border-left: 3px solid #d5bd8b; padding-left: 7px; }
+.chronicle-sources-toggle { margin-top: 2px; }
+.aircheck-window button.chronicle-sources-toggle { color: #e5d6be; background: transparent; border: 0; padding: 4px 6px; font-size: 15px; }
+.aircheck-window button.chronicle-sources-toggle:hover { background: #292b2e; }

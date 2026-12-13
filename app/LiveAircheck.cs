@@ -63,16 +63,14 @@ namespace TouchTypingStudio
         private bool playing, ready, starting, closed;
         private string recap;
         private readonly List<Dictionary<string, object>> chronicle = new List<Dictionary<string, object>>();
-        private readonly TextBlock noteWhen = Text("", 13, B("#d7bc8b"), true), noteTitle = Text("", 24, Ink, true),
-            noteBody = Text("", 16, B("#dce2e7")), noteSource = Text("", 13, B("#bdc9d2")), noteIndex = Text("", 14, Muted);
-        private readonly TextBox noteUrl = new TextBox { IsReadOnly = true, Foreground = Ink, Background = B("#202a35"),
-            BorderBrush = B("#516171"), Padding = new Thickness(7, 5, 7, 5), FontSize = 13 };
-        private readonly Image notePicture = new Image { Stretch = Stretch.Uniform };
         private readonly Button chronicleTab = MakeButton("Хроника"), recordTab = MakeButton("Запись WGN"),
-            previousNote = MakeButton("←"), nextNote = MakeButton("→"), openFrame = MakeButton("Открыть кадр записи  →");
+            returnToNote = MakeButton("←  К заметке");
+        private readonly StackPanel chronicleStory = new StackPanel { MaxWidth = 1040, Margin = new Thickness(14, 8, 14, 36), HorizontalAlignment = HorizontalAlignment.Stretch };
+        private readonly List<TextBlock> noteTitles = new List<TextBlock>();
+        private readonly List<StackPanel> noteSections = new List<StackPanel>();
         private Grid chroniclePage, recordPage;
         private ScrollViewer chronicleScroll;
-        private Border notePreview;
+        private FrameworkElement frameOrigin;
         private int entryIndex;
         private bool showingChronicle = true;
 
@@ -90,6 +88,9 @@ namespace TouchTypingStudio
             Build();
             var scale = new InterfaceScale(this, (FrameworkElement)Content, false);
             scale.SetPercent(scalePercent);
+            Action scaleInfo = delegate { AutomationProperties.SetHelpText(this, "requested=" + scale.Percent + "; fitted=" + scale.Factor.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)); };
+            ((FrameworkElement)Content).SizeChanged += delegate { scaleInfo(); };
+            ContentRendered += delegate { scaleInfo(); };
             PreviewKeyDown += OnKey;
             Deactivated += delegate { StopPlayback(); };
             Closed += delegate { closed = true; StopPlayback(); if (archive != null) archive.Dispose(); if (source != null) source.Dispose(); };
@@ -113,6 +114,7 @@ namespace TouchTypingStudio
                 play.IsEnabled = mark.IsEnabled = again.IsEnabled = false;
             }
             LoadChronicle(); ShowView(true);
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!closed && showingChronicle && noteTitles.Count > 0) noteTitles[0].Focus(); }));
         }
 
         private static Brush B(string value) { return (Brush)new BrushConverter().ConvertFromString(value); }
@@ -127,6 +129,11 @@ namespace TouchTypingStudio
                 Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 8), Cursor = Cursors.Hand };
             return button;
         }
+        private static Button MakeTextButton(string label)
+        {
+            var button = MakeButton(label); button.Foreground = Accent; button.Background = Brushes.Transparent;
+            button.BorderBrush = Brushes.Transparent; button.Padding = new Thickness(0, 5, 0, 5); return button;
+        }
         private void Build()
         {
             var outer = new Grid { Margin = new Thickness(24, 18, 24, 18) };
@@ -138,7 +145,7 @@ namespace TouchTypingStudio
             close.Margin = new Thickness(12, 0, 0, 0); DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
             var label = Text("Архив · 1987", 20, Ink, true);
             label.Margin = new Thickness(0, 0, 20, 0); label.VerticalAlignment = VerticalAlignment.Center; header.Children.Add(label);
-            AutomationProperties.SetAutomationId(chronicleTab, "AircheckChronicleTab"); chronicleTab.Click += delegate { ShowView(true); }; header.Children.Add(chronicleTab);
+            AutomationProperties.SetAutomationId(chronicleTab, "AircheckChronicleTab"); chronicleTab.Click += delegate { if (frameOrigin != null && !showingChronicle) ReturnToNote(); else ShowView(true); }; header.Children.Add(chronicleTab);
             AutomationProperties.SetAutomationId(recordTab, "AircheckRecordTab"); recordTab.Click += delegate { ShowView(false); }; header.Children.Add(recordTab);
             outer.Children.Add(header);
             var pages = new Grid(); Grid.SetRow(pages, 1); outer.Children.Add(pages);
@@ -151,7 +158,7 @@ namespace TouchTypingStudio
             var left = new Grid();
             left.RowDefinitions.Add(new RowDefinition());
             left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            left.RowDefinitions.Add(new RowDefinition { Height = new GridLength(106) });
+            left.RowDefinitions.Add(new RowDefinition { Height = new GridLength(82) });
             left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             body.Children.Add(left);
             var monitor = new Border { Background = Brushes.Black, ClipToBounds = true, Child = picture };
@@ -165,7 +172,7 @@ namespace TouchTypingStudio
             legend.Children.Add(Text("ЯРКОСТЬ", 10, B("#c9a773"), true));
             DockPanel.SetDock(legend, Dock.Right); timeLine.Children.Add(legend); AutomationProperties.SetAutomationId(position, "AircheckPosition");
             timeLine.Children.Add(position); Grid.SetRow(timeLine, 1); left.Children.Add(timeLine);
-            graph.Height = 100; graph.Focusable = false; graph.Cursor = Cursors.Hand;
+            graph.Height = 76; graph.Focusable = false; graph.Cursor = Cursors.Hand;
             AutomationProperties.SetAutomationId(graph, "AircheckTimeline");
             AutomationProperties.SetName(graph, "Шкала звука и яркости; щёлкните для перехода");
             Grid.SetRow(graph, 2); left.Children.Add(graph);
@@ -182,6 +189,9 @@ namespace TouchTypingStudio
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = new StackPanel(), Focusable = false };
             Grid.SetColumn(right, 2); body.Children.Add(right);
             var side = (StackPanel)right.Content;
+            AutomationProperties.SetAutomationId(returnToNote, "AircheckReturnToNote");
+            returnToNote.Visibility = Visibility.Collapsed; returnToNote.HorizontalAlignment = HorizontalAlignment.Left;
+            returnToNote.Click += delegate { ReturnToNote(); }; side.Children.Add(returnToNote);
             var content = new StackPanel();
             var exercise = new Expander { Header = "Задание по записи · необязательно", Foreground = Ink, Content = content };
             AutomationProperties.SetAutomationId(exercise, "AircheckExercise"); side.Children.Add(exercise);
@@ -214,34 +224,60 @@ namespace TouchTypingStudio
         private Grid BuildChronicle()
         {
             var page = new Grid();
-            page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 280 });
-            page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
-            page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 250 });
-            var copy = new StackPanel { Margin = new Thickness(2, 4, 2, 0) };
-            noteWhen.Margin = new Thickness(0, 0, 0, 12); AutomationProperties.SetAutomationId(noteWhen, "AircheckChronicleWhen"); copy.Children.Add(noteWhen);
-            noteTitle.Margin = new Thickness(0, 0, 0, 14); noteTitle.Focusable = true; KeyboardNavigation.SetIsTabStop(noteTitle, false);
-            AutomationProperties.SetAutomationId(noteTitle, "AircheckChronicleTitle"); copy.Children.Add(noteTitle);
-            noteBody.Margin = new Thickness(0, 0, 0, 16); AutomationProperties.SetAutomationId(noteBody, "AircheckChronicleBody"); copy.Children.Add(noteBody);
-            noteSource.Margin = new Thickness(0, 0, 0, 7); AutomationProperties.SetAutomationId(noteSource, "AircheckChronicleSource"); copy.Children.Add(noteSource);
-            noteUrl.Margin = new Thickness(0, 0, 0, 12); AutomationProperties.SetAutomationId(noteUrl, "AircheckChronicleUrl");
-            AutomationProperties.SetName(noteUrl, "Адрес источника, только текст"); copy.Children.Add(noteUrl);
-            openFrame.HorizontalAlignment = HorizontalAlignment.Left; openFrame.Click += delegate { OpenNoteFrame(); };
-            AutomationProperties.SetAutomationId(openFrame, "AircheckOpenFrame"); copy.Children.Add(openFrame);
-            var nav = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
-            previousNote.Click += delegate { SelectNote(entryIndex - 1); }; AutomationProperties.SetAutomationId(previousNote, "AircheckPreviousNote");
-            AutomationProperties.SetName(previousNote, "Предыдущая заметка"); nav.Children.Add(previousNote);
-            noteIndex.VerticalAlignment = VerticalAlignment.Center; noteIndex.Margin = new Thickness(4, 0, 12, 8);
-            AutomationProperties.SetAutomationId(noteIndex, "AircheckChronicleIndex"); nav.Children.Add(noteIndex);
-            nextNote.Click += delegate { SelectNote(entryIndex + 1); }; AutomationProperties.SetAutomationId(nextNote, "AircheckNextNote");
-            AutomationProperties.SetName(nextNote, "Следующая заметка"); nav.Children.Add(nextNote); copy.Children.Add(nav);
-            chronicleScroll = new ScrollViewer { Content = copy, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-            AutomationProperties.SetAutomationId(chronicleScroll, "AircheckChronicleScroll"); page.Children.Add(chronicleScroll);
-            notePreview = new Border { Background = B("#292e32"), BorderBrush = B("#737066"), BorderThickness = new Thickness(1),
-                Padding = new Thickness(20), ClipToBounds = true };
-            AutomationProperties.SetAutomationId(notePreview, "AircheckChroniclePreview");
-            Grid.SetColumn(notePreview, 2); page.Children.Add(notePreview);
-            return page;
+            chronicleScroll = new ScrollViewer { Content = chronicleStory, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, CanContentScroll = false };
+            AutomationProperties.SetAutomationId(chronicleScroll, "AircheckChronicleScroll");
+            chronicleScroll.ScrollChanged += delegate { TrackVisibleNote(); };
+            page.Children.Add(chronicleScroll); return page;
+        }
+        private static string NoteId(string prefix, int note)
+        { return note == 0 ? prefix : prefix + "-" + note; }
+        private static string ReferenceId(string prefix, int note, int source)
+        { return prefix + (note == 0 ? "-" : "-" + note + "-") + source; }
+        private void TrackVisibleNote()
+        {
+            if (!showingChronicle || chronicleScroll == null || noteTitles.Count == 0) return;
+            int current = 0;
+            for (int i = 0; i < noteTitles.Count; i++)
+            {
+                try { if (noteTitles[i].TranslatePoint(new Point(0, 0), chronicleScroll).Y <= 45) current = i; else break; }
+                catch (InvalidOperationException) { return; }
+            }
+            entryIndex = current;
+        }
+        private void JumpNote(int direction)
+        {
+            if (noteTitles.Count == 0) return;
+            var focus = Keyboard.FocusedElement as DependencyObject;
+            int focused = noteTitles.IndexOf(focus as TextBlock), owner = -1;
+            for (DependencyObject node = focus; node != null; )
+            {
+                owner = noteSections.IndexOf(node as StackPanel);
+                if (owner >= 0) break;
+                node = node is Visual || node is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+            }
+            if (focused >= 0)
+            {
+                try
+                {
+                    double y = noteTitles[focused].TranslatePoint(new Point(0, 0), chronicleScroll).Y;
+                    if (y < 0 || y >= chronicleScroll.ViewportHeight) owner = -1;
+                }
+                catch (InvalidOperationException) { owner = -1; }
+            }
+            int current = owner >= 0 ? owner : entryIndex;
+            int target = Math.Max(0, Math.Min(noteTitles.Count - 1, current + direction));
+            entryIndex = target; noteTitles[target].Focus();
+            if (target == 0) chronicleScroll.ScrollToTop();
+            else if (target < noteSections.Count)
+            {
+                try
+                {
+                    double top = noteSections[target].TransformToAncestor(chronicleStory).Transform(new Point(0, 0)).Y;
+                    chronicleScroll.ScrollToVerticalOffset(Math.Max(0, top - 8));
+                }
+                catch (InvalidOperationException) { noteSections[target].BringIntoView(new Rect(0, 0, 1, 24)); }
+            }
         }
         private static string ChroniclePath()
         {
@@ -259,86 +295,218 @@ namespace TouchTypingStudio
             }
             return installed;
         }
+        private const int ChronicleLimit = 64 * 1024;
         private static string NoteValue(Dictionary<string, object> item, string key)
         {
-            object value; return item != null && item.TryGetValue(key, out value) && value != null ? Convert.ToString(value) : "";
+            object value;
+            return item != null && item.TryGetValue(key, out value) ? value as string ?? "" : "";
+        }
+        private static bool ValidText(Dictionary<string, object> item, string key, int limit = 140)
+        {
+            string value = NoteValue(item, key);
+            return !String.IsNullOrWhiteSpace(value) && value.Length <= limit && value.IndexOf('\0') < 0;
+        }
+        private static bool ValidSourceUrl(string text)
+        {
+            Uri link;
+            return text.Length <= 1024 && !text.Any(c => c == '\\' || Char.IsWhiteSpace(c) || Char.IsControl(c)) &&
+                   Uri.TryCreate(text, UriKind.Absolute, out link) && link.Scheme == Uri.UriSchemeHttps &&
+                   link.UserInfo.Length == 0 && !String.IsNullOrEmpty(link.Host) && link.IsDefaultPort;
+        }
+        private static List<Dictionary<string, object>> NoteReferences(Dictionary<string, object> item)
+        {
+            var sources = new List<Dictionary<string, object>>(); object raw;
+            var items = item != null && item.TryGetValue("references", out raw) ? raw as IList : null;
+            if (items == null)
+            {
+                if (ValidText(item, "source") && ValidSourceUrl(NoteValue(item, "url")))
+                    sources.Add(new Dictionary<string, object> { { "source", item["source"] }, { "url", item["url"] }, { "status", NoteValue(item, "status") } });
+                return sources;
+            }
+            foreach (var value in items.Cast<object>().Take(12))
+            {
+                var entry = value as Dictionary<string, object>;
+                if (!ValidText(entry, "source") || !ValidText(entry, "status", 80) ||
+                    (entry.ContainsKey("url") && !ValidSourceUrl(NoteValue(entry, "url"))) ||
+                    (entry.ContainsKey("note") && !ValidText(entry, "note", 1024))) continue;
+                sources.Add(entry);
+            }
+            return sources;
+        }
+        private static List<Dictionary<string, object>> ParseChronicle(string json)
+        {
+            var valid = new List<Dictionary<string, object>>();
+            if (String.IsNullOrEmpty(json) || json.Length > ChronicleLimit || Encoding.UTF8.GetByteCount(json) > ChronicleLimit) return valid;
+            try
+            {
+                var data = new JavaScriptSerializer { MaxJsonLength = ChronicleLimit }.Deserialize<Dictionary<string, object>>(json);
+                object raw; var items = data != null && data.TryGetValue("entries", out raw) ? raw as IList : null;
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                if (items != null) foreach (var item in items.Cast<object>().Take(64))
+                {
+                    var note = item as Dictionary<string, object>;
+                    if (!ValidText(note, "title") || !ValidText(note, "body", 1024)) continue;
+                    bool legacy = !note.ContainsKey("references") && ValidText(note, "source") && ValidSourceUrl(NoteValue(note, "url"));
+                    if (!legacy && (!ValidText(note, "id") || !ValidText(note, "place") || !ValidText(note, "when") || !ValidText(note, "status"))) continue;
+                    if (note.ContainsKey("id") && !seen.Add(NoteValue(note, "id"))) continue;
+                    valid.Add(note);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!(ex is InvalidOperationException || ex is ArgumentException || ex is FormatException || ex is OverflowException)) throw;
+                valid.Clear();
+            }
+            return valid;
         }
         private void LoadChronicle()
         {
             chronicle.Clear();
             try
             {
-                var data = new JavaScriptSerializer { MaxJsonLength = 4000000 }.Deserialize<Dictionary<string, object>>(File.ReadAllText(ChroniclePath(), Encoding.UTF8));
-                object raw; var items = data != null && data.TryGetValue("entries", out raw) ? raw as IList : null;
-                if (items != null) foreach (var item in items) { var note = item as Dictionary<string, object>; if (note != null) chronicle.Add(note); }
+                string path = ChroniclePath();
+                if (new FileInfo(path).Length <= ChronicleLimit) chronicle.AddRange(ParseChronicle(File.ReadAllText(path, Encoding.UTF8)));
             }
             catch (Exception ex)
             {
                 if (!(ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException)) throw;
             }
-            SelectNote(0);
+            RenderChronicle();
         }
-        private void SelectNote(int index)
+        private void RenderChronicle()
         {
+            noteTitles.Clear(); noteSections.Clear(); chronicleStory.Children.Clear(); entryIndex = 0; frameOrigin = null;
             if (chronicle.Count == 0)
             {
-                noteWhen.Text = "АРХИВ · 1987"; noteTitle.Text = "Хроника недоступна";
-                noteBody.Text = "Исторические заметки не найдены. Запись WGN можно открыть отдельно.";
-                noteSource.Text = noteIndex.Text = ""; noteUrl.Visibility = openFrame.Visibility = Visibility.Collapsed;
-                previousNote.IsEnabled = nextNote.IsEnabled = false; ShowDocument(null); return;
+                var unavailable = Text("Хроника недоступна", 26, Ink, true); unavailable.Focusable = true;
+                AutomationProperties.SetAutomationId(unavailable, "AircheckChronicleTitle"); noteTitles.Add(unavailable); chronicleStory.Children.Add(unavailable);
+                var explanation = Text("Исторические заметки не найдены. Запись WGN можно открыть отдельно.", 16, Muted);
+                explanation.Margin = new Thickness(0, 12, 0, 0); chronicleStory.Children.Add(explanation); return;
             }
-            entryIndex = Math.Max(0, Math.Min(chronicle.Count - 1, index)); var item = chronicle[entryIndex];
-            chronicleScroll.ScrollToTop();
-            noteWhen.Text = String.Join("  ·  ", new[] { NoteValue(item, "when"), NoteValue(item, "place"), NoteValue(item, "status") }.Where(x => x.Length > 0));
-            noteTitle.Text = NoteValue(item, "title"); noteBody.Text = NoteValue(item, "body");
-            AutomationProperties.SetName(noteTitle, noteTitle.Text);
-            noteSource.Text = "Источник: " + NoteValue(item, "source"); noteUrl.Text = NoteValue(item, "url");
-            noteUrl.Visibility = noteUrl.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            noteIndex.Text = (entryIndex + 1) + " / " + chronicle.Count;
-            previousNote.IsEnabled = entryIndex > 0; nextNote.IsEnabled = entryIndex + 1 < chronicle.Count;
-            int selected = -1; bool hasFrame = ready && Int32.TryParse(NoteValue(item, "frame"), out selected) && selected >= 0 && selected < times.Length;
-            openFrame.Visibility = hasFrame ? Visibility.Visible : Visibility.Collapsed;
-            if (hasFrame)
+            for (int index = 0; index < chronicle.Count; index++)
             {
-                try
+                int noteIndex = index; var item = chronicle[index];
+                var section = new StackPanel { Margin = new Thickness(0, index == 0 ? 0 : 34, 0, 10), HorizontalAlignment = HorizontalAlignment.Stretch };
+                AutomationProperties.SetAutomationId(section, NoteId("AircheckChronicleSection", index)); noteSections.Add(section);
+                var words = new StackPanel { MaxWidth = 660, HorizontalAlignment = HorizontalAlignment.Left };
+                string meta = String.Join("  ·  ", new[] { NoteValue(item, "when"), NoteValue(item, "place"), NoteValue(item, "status") }.Where(x => x.Length > 0));
+                var when = Text(meta, 13, B("#d7bc8b"), true); when.Margin = new Thickness(0, 0, 0, 9);
+                AutomationProperties.SetAutomationId(when, NoteId("AircheckChronicleWhen", index)); words.Children.Add(when);
+                var title = Text(NoteValue(item, "title"), index == 0 ? 27 : 24, Ink, true); title.Margin = new Thickness(0, 0, 0, 11);
+                title.Focusable = true; KeyboardNavigation.SetIsTabStop(title, false);
+                AutomationProperties.SetAutomationId(title, NoteId("AircheckChronicleTitle", index));
+                title.GotKeyboardFocus += delegate { entryIndex = noteIndex; title.Foreground = Accent; };
+                title.LostKeyboardFocus += delegate { title.Foreground = Ink; };
+                noteTitles.Add(title); words.Children.Add(title);
+                var body = Text(NoteValue(item, "body"), 16, B("#dce2e7")); body.LineHeight = 24; body.Margin = new Thickness(0, 0, 0, 12);
+                AutomationProperties.SetAutomationId(body, NoteId("AircheckChronicleBody", index)); words.Children.Add(body);
+                int selected, cover; bool hasFrame = TryFrame(item, out selected), hasCover = TryFrameValue(item, "cover", out cover);
+                if (!hasCover && hasFrame) { cover = selected; hasCover = true; }
+                Image image = null;
+                if (hasCover)
                 {
-                    notePicture.Source = ReadFrame(selected); AutomationProperties.SetAutomationId(notePicture, "AircheckChronicleFrame");
-                    AutomationProperties.SetName(notePicture, "Кадр " + selected + " архивной записи");
-                    notePreview.Padding = new Thickness(0); notePreview.Background = Brushes.Black; notePreview.Child = notePicture; return;
+                    try
+                    {
+                        image = new Image { Source = ReadFrame(cover), Stretch = Stretch.Uniform, MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Left };
+                        AutomationProperties.SetAutomationId(image, NoteId("AircheckChronicleFrame", index));
+                        AutomationProperties.SetName(image, "Кадр " + cover + " архивной записи WGN");
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!(ex is IOException || ex is InvalidDataException || ex is NotSupportedException || ex is FormatException || ex is ArgumentException)) throw;
+                    }
                 }
-                catch (Exception ex)
+                if (hasFrame)
                 {
-                    if (!(ex is IOException || ex is InvalidDataException || ex is NotSupportedException || ex is FormatException || ex is ArgumentException)) throw;
-                    openFrame.Visibility = Visibility.Collapsed;
+                    int target = selected; var action = MakeTextButton("Посмотреть в записи  →"); action.HorizontalAlignment = HorizontalAlignment.Left;
+                    AutomationProperties.SetAutomationId(action, NoteId("AircheckOpenFrame", index));
+                    action.Click += delegate { OpenFrame(target, action); }; words.Children.Add(action);
                 }
+                if (image != null)
+                {
+                    var art = new StackPanel { Margin = new Thickness(0, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+                    art.Children.Add(image); var caption = Text("Запись WGN · 22 ноября 1987", 12, Muted);
+                    caption.Margin = new Thickness(0, 5, 0, 0); art.Children.Add(caption);
+                    var layout = new Grid(); layout.Children.Add(words); layout.Children.Add(art);
+                    bool? wide = null;
+                    Action fit = delegate {
+                        bool useWide = chronicleScroll.ActualWidth >= 880;
+                        if (wide == useWide) return; wide = useWide;
+                        layout.ColumnDefinitions.Clear(); layout.RowDefinitions.Clear();
+                        if (useWide)
+                        {
+                            layout.ColumnDefinitions.Add(new ColumnDefinition()); layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(382) });
+                            Grid.SetRow(words, 0); Grid.SetColumn(words, 0); Grid.SetRow(art, 0); Grid.SetColumn(art, 1);
+                            words.Margin = new Thickness(0, 0, 24, 0); art.Margin = new Thickness(0, 0, 0, 0); image.MaxHeight = 270;
+                        }
+                        else
+                        {
+                            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                            Grid.SetRow(words, 0); Grid.SetColumn(words, 0); Grid.SetRow(art, 1); Grid.SetColumn(art, 0);
+                            words.Margin = new Thickness(0); art.Margin = new Thickness(0, 8, 0, 0); image.MaxHeight = 150;
+                        }
+                    };
+                    chronicleScroll.SizeChanged += delegate { fit(); }; layout.Loaded += delegate { fit(); }; section.Children.Add(layout);
+                }
+                else section.Children.Add(words);
+                var sourceEntries = NoteReferences(item);
+                if (sourceEntries.Count > 0)
+                {
+                    var referenceList = new StackPanel(); var references = new Expander { Header = "Источники · " + sourceEntries.Count,
+                        Foreground = Ink, FontSize = 15, Focusable = true, Content = referenceList, MaxWidth = 660,
+                        HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+                    AutomationProperties.SetAutomationId(references, NoteId("AircheckReferences", index));
+                    references.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                        if (e.Key == Key.Enter && !e.IsRepeat && Keyboard.Modifiers == ModifierKeys.None &&
+                            (ReferenceEquals(e.OriginalSource, references) || e.OriginalSource is System.Windows.Controls.Primitives.ToggleButton))
+                        { references.IsExpanded = !references.IsExpanded; e.Handled = true; }
+                    };
+                    for (int sourceIndex = 0; sourceIndex < sourceEntries.Count; sourceIndex++)
+                    {
+                        var entry = sourceEntries[sourceIndex]; string name = NoteValue(entry, "source"), info = NoteValue(entry, "note"), category = NoteValue(entry, "status");
+                        var group = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+                        if (category.Length > 0) { var tag = Text(category, 12, B("#d7bc8b"), true); tag.Margin = new Thickness(0, 0, 0, 4); group.Children.Add(tag); }
+                        var heading = Text(name, 15, Ink, true); AutomationProperties.SetAutomationId(heading, ReferenceId("AircheckReference", index, sourceIndex)); group.Children.Add(heading);
+                        if (info.Length > 0) { var note = Text(info, 14, B("#bdc9d2")); note.LineHeight = 21; note.Margin = new Thickness(0, 5, 0, 6); group.Children.Add(note); }
+                        var commands = new WrapPanel(); string url = NoteValue(entry, "url");
+                        var notice = Text("", 13, Muted); notice.Margin = new Thickness(0, 5, 0, 0);
+                        AutomationProperties.SetAutomationId(notice, ReferenceId("AircheckReferenceNotice", index, sourceIndex));
+                        AutomationProperties.SetLiveSetting(notice, AutomationLiveSetting.Polite);
+                        if (url.Length > 0)
+                        {
+                            var copy = MakeTextButton("Скопировать адрес"); copy.Margin = new Thickness(0, 2, 16, 2);
+                            AutomationProperties.SetAutomationId(copy, ReferenceId("AircheckReferenceCopy", index, sourceIndex));
+                            AutomationProperties.SetHelpText(copy, "Скопировать адрес: " + name);
+                            string savedUrl = url; copy.Click += delegate {
+                                try { Clipboard.SetText(savedUrl); notice.Text = "Адрес скопирован"; }
+                                catch (System.Runtime.InteropServices.ExternalException) { notice.Text = "Не удалось скопировать адрес. Попробуйте ещё раз."; }
+                            }; commands.Children.Add(copy);
+                        }
+                        int target;
+                        if (TryFrame(entry, out target))
+                        {
+                            int savedFrame = target; var frameLink = MakeTextButton("К кадру записи  →"); frameLink.Margin = new Thickness(0, 2, 8, 2);
+                            AutomationProperties.SetAutomationId(frameLink, ReferenceId("AircheckReferenceFrame", index, sourceIndex));
+                            AutomationProperties.SetHelpText(frameLink, "Открыть кадр " + target + " записи WGN");
+                            frameLink.Click += delegate { OpenFrame(savedFrame, frameLink); }; commands.Children.Add(frameLink);
+                        }
+                        if (commands.Children.Count > 0) group.Children.Add(commands);
+                        group.Children.Add(notice); referenceList.Children.Add(group);
+                    }
+                    section.Children.Add(references);
+                }
+                chronicleStory.Children.Add(section);
             }
-            ShowDocument(item);
         }
-        private void ShowDocument(Dictionary<string, object> item)
+        private bool TryFrame(Dictionary<string, object> item, out int value)
         {
-            notePicture.Source = null;
-            object raw; var aside = item != null && item.TryGetValue("aside", out raw) ? raw as Dictionary<string, object> : null;
-            string label = NoteValue(aside, "label"), headline = NoteValue(aside, "headline"), caption = NoteValue(aside, "caption"), related = NoteValue(aside, "related");
-            if (label.Length == 0) label = "ИСТОРИЧЕСКАЯ ЗАМЕТКА";
-            if (headline.Length == 0) headline = "1987";
-            if (caption.Length == 0) caption = "Свидетельства и источники";
-            var panel = new Grid(); panel.RowDefinitions.Add(new RowDefinition()); panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var document = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var kicker = Text(label, 12, B("#dbcba8"), true); AutomationProperties.SetAutomationId(kicker, "AircheckAsideLabel"); document.Children.Add(kicker);
-            var heading = Text(headline, 38, B("#f2e9d8"), true); heading.Margin = new Thickness(0, 12, 0, 12);
-            AutomationProperties.SetAutomationId(heading, "AircheckAsideHeadline"); document.Children.Add(heading);
-            var description = Text(caption, 15, B("#ddd4c2")); AutomationProperties.SetAutomationId(description, "AircheckAsideCaption"); document.Children.Add(description);
-            panel.Children.Add(document);
-            int target = chronicle.FindIndex(note => NoteValue(note, "id") == related);
-            if (related.Length > 0 && target >= 0 && target != entryIndex)
-            {
-                var link = MakeButton("К материалу →"); link.HorizontalAlignment = HorizontalAlignment.Left;
-                link.Margin = new Thickness(0, 12, 0, 0); AutomationProperties.SetAutomationId(link, "AircheckRelatedNote");
-                AutomationProperties.SetHelpText(link, "Открыть заметку: " + NoteValue(chronicle[target], "title"));
-                link.Click += delegate { SelectNote(target); noteTitle.Focus(); };
-                Grid.SetRow(link, 1); panel.Children.Add(link);
-            }
-            notePreview.Padding = new Thickness(28); notePreview.Background = B("#292e32"); notePreview.Child = panel;
+            return TryFrameValue(item, "frame", out value);
+        }
+        private bool TryFrameValue(Dictionary<string, object> item, string key, out int value)
+        {
+            object raw;
+            value = item.TryGetValue(key, out raw) && raw is int ? (int)raw : -1;
+            return ready && value >= 0 && value < times.Length;
         }
         private void ShowView(bool chronicleView)
         {
@@ -348,12 +516,17 @@ namespace TouchTypingStudio
             chronicleTab.Background = chronicleView ? B("#344658") : B("#212b36"); recordTab.Background = chronicleView ? B("#212b36") : B("#344658");
             AutomationProperties.SetItemStatus(chronicleTab, chronicleView ? "Выбрано" : "Не выбрано");
             AutomationProperties.SetItemStatus(recordTab, chronicleView ? "Не выбрано" : "Выбрано");
+            returnToNote.Visibility = !chronicleView && frameOrigin != null ? Visibility.Visible : Visibility.Collapsed;
         }
-        private void OpenNoteFrame()
+        private void OpenFrame(int target, FrameworkElement origin)
         {
-            if (chronicle.Count == 0 || !ready) return;
-            int target; if (!Int32.TryParse(NoteValue(chronicle[entryIndex], "frame"), out target) || target < 0 || target >= times.Length) return;
-            Seek(target); ShowView(false);
+            if (!ready || target < 0 || target >= times.Length) return;
+            frameOrigin = origin; Seek(target); ShowView(false); returnToNote.Focus();
+        }
+        private void ReturnToNote()
+        {
+            var origin = frameOrigin; ShowView(true); frameOrigin = null;
+            if (origin != null) Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (origin.IsVisible) { origin.BringIntoView(); origin.Focus(); } }));
         }
         private static string ArchivePath()
         {
@@ -534,14 +707,20 @@ namespace TouchTypingStudio
         }
         private void OnKey(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape) { Close(); e.Handled = true; return; }
+            if (e.Key == Key.Escape)
+            {
+                if (!showingChronicle && frameOrigin != null) ReturnToNote(); else Close();
+                e.Handled = true; return;
+            }
             if (showingChronicle)
             {
-                if (noteUrl.IsKeyboardFocusWithin) return;
-                if (e.Key == Key.Left || e.Key == Key.Up || e.Key == Key.Right || e.Key == Key.Down)
+                if (Keyboard.Modifiers == ModifierKeys.None && (e.Key == Key.PageDown || e.Key == Key.PageUp))
                 {
-                    SelectNote(entryIndex + (e.Key == Key.Left || e.Key == Key.Up ? -1 : 1)); e.Handled = true;
+                    if (e.Key == Key.PageDown) chronicleScroll.PageDown(); else chronicleScroll.PageUp();
+                    e.Handled = true; return;
                 }
+                if (!e.IsRepeat && Keyboard.Modifiers == ModifierKeys.None && (e.Key == Key.Left || e.Key == Key.Right))
+                { JumpNote(e.Key == Key.Left ? -1 : 1); e.Handled = true; }
                 return;
             }
             if (!ready) return;

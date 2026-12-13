@@ -4,10 +4,12 @@ import copy
 import ctypes as C
 import time
 import subprocess
+import tempfile
 from pathlib import Path
 import gi
 gi.require_version("Graphene", "1.0")
-from gi.repository import GdkX11, Graphene
+gi.require_version("Gtk", "4.0")
+from gi.repository import GdkX11, Graphene, Gtk
 from test_preview2_native import QA, ptr, x, xt
 from test_selection_live_x11 import EditorWindow
 from test_field_live_x11 import FieldWindow
@@ -17,7 +19,7 @@ from test_selection_live import source_gestures
 class AircheckQA(EditorWindow):
     def __init__(self):
         super().__init__()
-        self.window_size = (960, 600) if os.getenv("AIRCHECK_COMPACT") else (1280, 900)
+        self.window_size = (960, 600) if os.getenv("AIRCHECK_COMPACT") else (1672, 941)
 
     def do_activate(self):
         QA.do_activate(self)
@@ -45,6 +47,20 @@ class AircheckQA(EditorWindow):
         xt.XTestFakeButtonEvent(ptr, 1, 1, 0); xt.XTestFakeButtonEvent(ptr, 1, 0, 0)
         x.XFlush(ptr)
         for _ in range(10): yield
+
+    def archive_tab_to(self, player, target):
+        for _ in range(40):
+            if target.has_focus():
+                deadline = time.monotonic()+1
+                while time.monotonic() < deadline:
+                    ok, bounds = target.compute_bounds(player.article_scroll)
+                    height = min(bounds.get_height(), 32) if isinstance(target, Gtk.Expander) else bounds.get_height()
+                    if ok and bounds.get_y() >= 0 and bounds.get_y()+height <= player.article_scroll.get_height()+1: break
+                    yield
+                assert ok and bounds.get_y() >= 0 and bounds.get_y()+height <= player.article_scroll.get_height()+1, (target.get_label(), bounds.get_y(), height, player.article_scroll.get_height())
+                return
+            yield from self.chord("Tab")
+        raise AssertionError(("source control not reachable", target))
 
     def archive_from_pause(self, view, kind, scale):
         assert view.state.get("paused")
@@ -130,76 +146,126 @@ class AircheckQA(EditorWindow):
             x.XSetInputFocus(ptr, GdkX11.X11Surface.get_xid(player.get_surface()), 1, 0)
             x.XFlush(ptr)
             for _ in range(10): yield
+            print("ARCHIVE SIZE", self.window_size, "selected", scale, "actual", round(player.get_child().factor, 3), flush=True)
             assert player.frame == 0 and not player.playing and player.step == 0
             assert player.view_name == "chronicle" and player.entry_index == 0
-            for index, entry in enumerate(player.entries):
-                player.select_note(index)
-                for _ in range(4): yield
-                for widget in (player.note_title, player.note_body, player.note_source, player.note_url, player.note_index):
-                    if widget.get_visible():
-                        ok, bounds = widget.compute_bounds(player)
-                        assert ok and bounds.get_y() >= 0 and bounds.get_y() + bounds.get_height() <= player.get_height() + 1, (entry["id"], widget)
-                assert player.open_frame.get_visible() == ("frame" in entry)
-                if "aside" in entry:
-                    assert player.aside_label.get_label() == entry["aside"]["label"]
-                    assert player.aside_headline.get_label() == entry["aside"]["headline"]
-                    assert player.aside_caption.get_label() == entry["aside"]["caption"]
-                    assert player.aside_link.get_visible()
-                    for widget in (player.aside_headline, player.aside_caption, player.aside_link):
-                        ok, bounds = widget.compute_bounds(player)
-                        assert ok and bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= player.get_width() + 1, (entry["id"], widget)
-                        assert bounds.get_y() >= 0 and bounds.get_y() + bounds.get_height() <= player.get_height() + 1, (entry["id"], widget)
-                self.capture_widget_png(output / f"air-note-{entry['id']}-{scale}.png", player)
-                if "aside" in entry:
-                    assert player.aside_link.grab_focus()
-                    yield from self.chord("Enter")
-                    assert player.entries[player.entry_index]["id"] == entry["aside"]["related"]
-                    assert player.open_frame.has_focus() or player.aside_link.has_focus()
-                    player.set_focus(None)
+            assert len(player.entries) == len(player.chapters) == 5
+            assert player.chapters[0]["picture"].get_paintable()
+            assert all(not chapter["picture"].get_visible() for chapter in player.chapters[1:])
             player.select_note(0)
-            for _ in range(4): yield
-            assert player.note_title.get_label() == "Вместо спортивных новостей"
-            assert player.preview.get_visible_child_name() == "frame" and player.open_frame.get_visible()
+            for _ in range(10): yield
             self.capture_widget_png(output / f"air-chronicle-first-{scale}.png", player)
-            assert player.record_tab.grab_focus()
-            yield from self.chord("Enter")
-            assert player.view_name == "record" and player.frame == 0 and player.step == 0
-            assert player.record_about.get_visible()
-            assert player.chronicle_tab.grab_focus()
-            yield from self.chord("Enter")
-            assert player.view_name == "chronicle" and player.frame == 0
-            player.set_focus(None)
-            yield from self.chord("Right")
-            assert player.entry_index == 1 and player.preview.get_visible_child_name() == "document"
-            yield from self.chord("Down"); yield from self.chord("Down")
-            assert player.entry_index == 3 and player.note_title.get_label() == "Второй канал"
-            assert player.preview.get_visible_child_name() == "document" and not player.open_frame.get_visible()
-            assert "upi.com" in player.note_url.get_text()
-            self.capture_widget_png(output / f"air-chronicle-second-{scale}.png", player)
-            assert player.aside_link.grab_focus()
-            yield from self.chord("Enter")
-            assert player.entry_index == 0 and player.open_frame.has_focus()
-            player.set_focus(None)
-            for _ in range(3): yield from self.chord("Down")
-            assert player.entry_index == 3
-            assert player.note_url.grab_focus()
-            yield from self.chord("LCtrl+A")
-            assert player.note_url.get_selection_bounds()
-            yield from self.chord("Right")
-            assert player.entry_index == 3, "text navigation must not change the selected note"
-            player.set_focus(None)
-            for _ in range(3): yield from self.chord("Up")
-            assert player.entry_index == 0
-            assert player.open_frame.grab_focus()
+            for index, chapter in enumerate(player.chapters):
+                assert chapter["focus"].has_focus(), (index, player.get_focus())
+                assert chapter["title"].get_label() == player.entries[index]["title"]
+                assert chapter["body"].get_label() == player.entries[index]["body"]
+                self.capture_widget_png(output / f"air-note-{chapter['item']['id']}-{scale}.png", player)
+                yield from self.archive_tab_to(player, chapter["sources"])
+                yield from self.chord("Enter")
+                assert chapter["sources"].get_expanded()
+                for reference in chapter["references"]:
+                    for target in (reference["copy"], reference["frame"]):
+                        if target: yield from self.archive_tab_to(player, target)
+                if chapter["item"]["id"] == "names":
+                    assert chapter["references"][-1]["copy"] is None
+                if index == 0:
+                    first, second = chapter["references"][:2]
+                    yield from self.archive_tab_to(player, first["copy"])
+                    yield from self.chord("Enter")
+                    assert first["confirmation"].get_visible()
+                    copied = []
+                    board = player.get_display().get_clipboard()
+                    board.read_text_async(None, lambda board, reply: copied.append(board.read_text_finish(reply)))
+                    yield from self.until(lambda: bool(copied))
+                    assert copied[0] == chapter["item"]["references"][0]["url"]
+                    yield from self.archive_tab_to(player, second["frame"])
+                    yield from self.chord("Enter")
+                    assert player.view_name == "record" and player.frame == 783
+                    self.capture_widget_png(output / f"air-reference-frame-{scale}.png", player)
+                    yield from self.chord("Esc")
+                    for _ in range(8): yield
+                    assert player.view_name == "chronicle" and chapter["sources"].get_expanded()
+                    assert second["frame"].has_focus()
+                    self.capture_widget_png(output / f"air-source-return-{scale}.png", player)
+                yield from self.archive_tab_to(player, chapter["sources"])
+                yield from self.chord("Enter")
+                assert not chapter["sources"].get_expanded()
+                assert chapter["focus"].grab_focus()
+                if index + 1 < len(player.chapters):
+                    yield from self.chord("Right")
+                    for _ in range(8): yield
+                    yield from self.archive_tab_to(player, player.chapters[index+1]["focus"])
+            # Return by actual arrows, then wait out any previous focus callback.
+            for expected in range(len(player.chapters)-2, -1, -1):
+                yield from self.chord("Left")
+                assert player.chapters[expected]["focus"].has_focus(), expected
+            until=time.monotonic()+.2
+            while time.monotonic()<until: yield
+            before=player.article_scroll.get_vadjustment().get_value()
+            assert before < 80, ("first chapter was not revealed",before)
+            # Page movement is continuous and independent of chapter navigation.
+            yield from self.chord("PageDown")
+            assert player.article_scroll.get_vadjustment().get_value() > before
+            assert not player.chapters[0]["focus"].has_focus()
+            yield from self.chord("PageUp")
+            assert player.article_scroll.get_vadjustment().get_value() <= before + 1
+            yield from self.chord("Down")
+            moved=player.article_scroll.get_vadjustment().get_value()
+            until=time.monotonic()+.12
+            while time.monotonic()<until: yield
+            assert moved > before and player.article_scroll.get_vadjustment().get_value() == moved
+            yield from self.chord("Up")
+            # Let the focus-reveal layout settle before an independent wheel gesture.
+            until = time.monotonic() + .12
+            while time.monotonic() < until: yield
+            # A real X11 wheel event scrolls the same document.
+            before_wheel = player.article_scroll.get_vadjustment().get_value()
+            point = Graphene.Point().init(player.article_scroll.get_width()/2, player.article_scroll.get_height()/2)
+            okay, point = player.article_scroll.compute_point(player, point)
+            assert okay
+            sx, sy = player.get_surface_transform()
+            rx, ry, child = C.c_int(), C.c_int(), C.c_ulong()
+            xid = GdkX11.X11Surface.get_xid(player.get_surface())
+            root = x.XDefaultRootWindow(ptr)
+            x.XRaiseWindow.argtypes = [C.c_void_p, C.c_ulong]
+            x.XRaiseWindow(ptr, xid)
+            x.XFlush(ptr)
+            translated = x.XTranslateCoordinates(ptr, xid, root, round(point.x-sx), round(point.y-sy),
+                                                 C.byref(rx), C.byref(ry), C.byref(child))
+            assert translated
+            xt.XTestFakeMotionEvent.argtypes=[C.c_void_p,C.c_int,C.c_int,C.c_int,C.c_ulong]
+            xt.XTestFakeButtonEvent.argtypes=[C.c_void_p,C.c_uint,C.c_int,C.c_ulong]
+            assert xt.XTestFakeMotionEvent(ptr,-1,rx.value,ry.value,0)
+            x.XFlush(ptr)
+            for _ in range(8): yield
+            root_return, child_return = C.c_ulong(), C.c_ulong()
+            root_x,root_y,win_x,win_y = C.c_int(),C.c_int(),C.c_int(),C.c_int()
+            mask = C.c_uint()
+            x.XQueryPointer.argtypes = [C.c_void_p,C.c_ulong,C.POINTER(C.c_ulong),C.POINTER(C.c_ulong),
+                                        C.POINTER(C.c_int),C.POINTER(C.c_int),C.POINTER(C.c_int),C.POINTER(C.c_int),C.POINTER(C.c_uint)]
+            assert x.XQueryPointer(ptr,root,C.byref(root_return),C.byref(child_return),C.byref(root_x),C.byref(root_y),C.byref(win_x),C.byref(win_y),C.byref(mask))
+            print("WHEEL TARGET", hex(xid), hex(child_return.value), (rx.value,ry.value), (root_x.value,root_y.value), flush=True)
+            assert child_return.value == xid, (hex(xid),hex(child_return.value))
+            assert xt.XTestFakeButtonEvent(ptr,5,1,0); assert xt.XTestFakeButtonEvent(ptr,5,0,0); x.XFlush(ptr)
+            deadline = time.monotonic()+1
+            while player.article_scroll.get_vadjustment().get_value() <= before_wheel and time.monotonic()<deadline: yield
+            after_wheel = player.article_scroll.get_vadjustment().get_value()
+            print("WHEEL SCROLL", before, before_wheel, after_wheel, flush=True)
+            assert after_wheel > before_wheel
+            player.select_note(0)
+            for _ in range(8): yield
+            first=player.chapters[0]
+            yield from self.archive_tab_to(player, first["open"])
             yield from self.chord("Enter")
             assert player.view_name == "record" and player.frame == 287 and player.step == 0
             self.capture_widget_png(output / f"air-record-linked-{scale}.png", player)
-            assert player.chronicle_tab.grab_focus()
-            yield from self.chord("Enter")
-            assert player.view_name == "chronicle" and player.frame == 287 and player.step == 0
+            yield from self.chord("Esc")
+            for _ in range(8): yield
+            assert player.view_name == "chronicle" and player.frame == 287 and first["open"].has_focus()
             assert player.record_tab.grab_focus()
             yield from self.chord("Enter")
             assert player.view_name == "record" and player.frame == 287
+            assert player.record_about.get_visible()
             player.exercise.set_expanded(True)
             for _ in range(10): yield
             assert not player.record_about.get_visible()
@@ -294,6 +360,32 @@ class AircheckQA(EditorWindow):
             assert player.sound is None and player.picture.get_paintable() is None
             assert player.graph.plot is None and player.graph.cached_texture is None
             self.focus_window()
+        # Damaged recording must not take the independent text away.
+        from aircheck import AircheckWindow
+        with tempfile.TemporaryDirectory(prefix="aircheck-corrupt-") as tmp:
+            folder = Path(tmp)
+            (folder / "wgn09.air").write_bytes(b"not an archive")
+            original = Path(__file__).resolve().parents[2] / "assets" / "aircheck" / "chronicle.json"
+            (folder / "chronicle.json").write_bytes(original.read_bytes())
+            broken = AircheckWindow(self.window, folder / "wgn09.air")
+            broken.present()
+            for _ in range(12): yield
+            assert broken.archive is None and len(broken.entries) == 5
+            assert broken.chapters[0]["title"].get_label() == "Полминуты в воскресенье"
+            assert broken.chapters[0]["open"] is None and not broken.chapters[0]["picture"].get_visible()
+            assert broken.record_tab.grab_focus(); broken.show_view("record")
+            assert broken.heading.get_label() == "Запись недоступна"
+            broken.close()
+            for _ in range(6): yield
+            (folder / "chronicle.json").write_text("{broken", encoding="utf-8")
+            bad_text = AircheckWindow(self.window, folder / "wgn09.air")
+            bad_text.present()
+            for _ in range(12): yield
+            assert not bad_text.entries and bad_text.empty_title.get_label() == "Хроника недоступна"
+            assert bad_text.record_tab.get_sensitive()
+            bad_text.close()
+            for _ in range(6): yield
+        self.focus_window()
         # Open the archive through real pause controls in each active Live host.
         for scale in (100, 125):
             self.ui_scale.set_percent(scale)

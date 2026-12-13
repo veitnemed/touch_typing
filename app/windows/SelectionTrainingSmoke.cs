@@ -253,8 +253,51 @@ internal static partial class LiveUiSmoke
                 box.Top >= outer.Top - 1 && box.Bottom <= outer.Bottom + 1, id + " fits the compact archive window");
         }
     }
+    private static string[] AircheckNoteTitles()
+    {
+        string path = Path.Combine(Path.GetDirectoryName(app.MainModule.FileName), "aircheck", "chronicle.json");
+        var document = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path, System.Text.Encoding.UTF8));
+        var entries = (System.Collections.IList)document["entries"];
+        return entries.Cast<Dictionary<string, object>>().Select(entry => Convert.ToString(entry["title"])).ToArray();
+    }
+    private static string AircheckFirstSourceUrl()
+    {
+        string path = Path.Combine(Path.GetDirectoryName(app.MainModule.FileName), "aircheck", "chronicle.json");
+        var data = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(path, System.Text.Encoding.UTF8));
+        var notes = (System.Collections.IList)data["entries"];
+        var first = (Dictionary<string, object>)notes[0]; var refs = (System.Collections.IList)first["references"];
+        return Convert.ToString(((Dictionary<string, object>)refs[0])["url"]);
+    }
+    private static void CheckChronicleParser()
+    {
+        var assembly = System.Reflection.Assembly.LoadFrom(app.MainModule.FileName);
+        var type = assembly.GetType("TouchTypingStudio.AircheckWindow", true);
+        var parser = type.GetMethod("ParseChronicle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Func<string, System.Collections.IList> parse = json => (System.Collections.IList)parser.Invoke(null, new object[] { json });
+        var old = parse("{\"entries\":[{\"title\":\"Старая заметка\",\"body\":\"Текст\",\"source\":\"Архив\",\"url\":\"https://example.org\",\"frame\":287}]}");
+        var getSources = type.GetMethod("NoteReferences", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        var legacySources = (System.Collections.IList)getSources.Invoke(null, new object[] { old[0] });
+        Check(old.Count == 1 && legacySources.Count == 1 && ((Dictionary<string, object>)legacySources[0]).ContainsKey("url"), "legacy note and source survive parsing");
+        var validSource = new Dictionary<string, object> { { "source", "Музей" }, { "status", "Запись" }, { "url", "https://museum.test/recording" } };
+        var record = new Dictionary<string, object> {
+            { "id", "first" }, { "title", "Эфир" }, { "body", "Из новостей" }, { "when", "Вечер" }, { "place", "Чикаго" }, { "status", "Документ" }
+        };
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        foreach (var invalid in new[] { "https://", "file:///C:/bad", "https://host:garbage", "https://user@a.test", "https://[::1", "https://a.test\nx", "https://a.test\\test", "http://museum.test" })
+        {
+            var bad = new Dictionary<string, object>(validSource); bad["url"] = invalid;
+            record["references"] = new[] { bad, validSource };
+            var parsed = parse(serializer.Serialize(new { entries = new[] { record, record } }));
+            var links = (System.Collections.IList)getSources.Invoke(null, new object[] { parsed[0] });
+            Check(parsed.Count == 1 && links.Count == 1 && Object.Equals(((Dictionary<string, object>)links[0])["url"], validSource["url"]), "invalid source and duplicate note skipped");
+        }
+        Check(parse("{broken").Count == 0 && parse("{\"entries\":[null,{}, {\"title\":\"incomplete\"}, {\"title\":{},\"body\":\"bad\"}]}").Count == 0 && parse(new string('x', 4000001)).Count == 0,
+            "malformed, incomplete and oversized chronicles fail closed");
+    }
     private static void CheckAircheck()
     {
+        CheckChronicleParser();
+        string[] titles = AircheckNoteTitles(); Check(titles.Length == 5 && titles.All(title => title.Length > 0), "five authored notes are packaged");
         var entry = Find("LiveAircheck"); object scrollItem;
         if (entry.TryGetCurrentPattern(ScrollItemPattern.Pattern, out scrollItem)) ((ScrollItemPattern)scrollItem).ScrollIntoView();
         if (!SelectionVisible("LiveAircheck"))
@@ -264,36 +307,47 @@ internal static partial class LiveUiSmoke
         }
         Find("LiveAircheck").SetFocus(); Key("Enter"); var dialog = WaitAircheck();
         CaptureAircheck(dialog, "air-chronicle-first", true);
-        var title = AircheckElement(dialog, "AircheckChronicleTitle");
-        Console.WriteLine("Chronicle opened: " + (title == null ? "missing title element" : title.Current.Name));
-        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name == "Вместо спортивных новостей"); }, "first chronicle note opens by default");
-        Check(AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains("Факт")), "first note distinguishes fact");
-        object urlPattern;
-        Check(AircheckElement(dialog, "AircheckChronicleUrl").TryGetCurrentPattern(ValuePattern.Pattern, out urlPattern) &&
-            ((ValuePattern)urlPattern).Current.IsReadOnly && ((ValuePattern)urlPattern).Current.Value.StartsWith("https://", StringComparison.Ordinal), "source address is selectable read-only text");
-        AircheckElement(dialog, "AircheckChronicleTab").SetFocus(); AircheckChord(dialog, "Right");
-        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains("Оценка")); }, "arrow selects the estimate");
-        Check(AircheckMatches(dialog, "AircheckAsideHeadline", node => node.Current.Name.Contains("25 с / 30 с")), "estimate has its own explanatory aside");
-        Check(AircheckMatches(dialog, "AircheckRelatedNote", node => node.Current.HelpText.Contains("От картинки до темноты")), "related action names its destination");
-        InvokeDialog(dialog, "AircheckRelatedNote");
-        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("3 / 10")); }, "related material opens third note");
-        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "AircheckChronicleTitle"; }, "related note gives focus to its title");
-        AircheckElement(dialog, "AircheckChronicleUrl").SetFocus(); AircheckChord(dialog, "LCtrl+A"); AircheckChord(dialog, "Right");
-        Check(AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("3 / 10")), "source text cursor does not move chronicle");
-        AircheckElement(dialog, "AircheckChronicleTab").SetFocus(); AircheckChord(dialog, "Up"); AircheckChord(dialog, "Left");
-        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("1 / 10")); }, "arrow navigation returns to first note");
-        int noteNumber = 1;
-        foreach (string status in new[] { "Оценка", "По записи", "Факт", "Расхождение", "Свидетельство", "Документ", "Документ", "Гипотеза", "Вымысел" })
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name == titles[0]); }, "first chronicle note opens by default");
+        Check(AircheckMatches(dialog, "AircheckChronicleFrame", node => node.Current.Name.Contains("323")), "first note uses authentic cover frame 323");
+        var sources = (ExpandCollapsePattern)AircheckElement(dialog, "AircheckReferences").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        Check(sources.Current.ExpandCollapseState == ExpandCollapseState.Collapsed && !AircheckMatches(dialog, "AircheckReference-0", node => !node.Current.IsOffscreen), "source details start closed");
+        AircheckElement(dialog, "AircheckReferences").SetFocus(); AircheckChord(dialog, "Enter");
+        Until(delegate { return sources.Current.ExpandCollapseState == ExpandCollapseState.Expanded && AircheckMatches(dialog, "AircheckReference-1", node => node.Current.Name.Length > 0); }, "keyboard opens first note sources");
+        InvokeDialog(dialog, "AircheckReferenceCopy-0");
+        Until(delegate { return AircheckMatches(dialog, "AircheckReferenceNotice-0", node => node.Current.Name.Contains("скопирован")); }, "source address copied without leaving archive");
+        Check(System.Windows.Forms.Clipboard.GetText() == AircheckFirstSourceUrl(), "clipboard contains the exact source address");
+        var frameLink = AircheckElement(dialog, "AircheckReferenceFrame-1"); object linkScroll;
+        if (frameLink.TryGetCurrentPattern(ScrollItemPattern.Pattern, out linkScroll)) ((ScrollItemPattern)linkScroll).ScrollIntoView();
+        frameLink.SetFocus(); CaptureAircheck(dialog, "air-first-sources", false); AircheckChord(dialog, "Enter");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0783")); }, "source opens exact frame 783");
+        AircheckChord(dialog, "Esc");
+        Until(delegate { return AircheckMatches(dialog, "AircheckReference-1", node => node.Current.Name.Length > 0) && sources.Current.ExpandCollapseState == ExpandCollapseState.Expanded; }, "return preserves expanded source");
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "AircheckReferenceFrame-1"; }, "return restores source link focus");
+        sources.Collapse();
+        for (int i = 1; i < titles.Length; i++)
         {
-            AircheckChord(dialog, "Right"); noteNumber++; int expectedNote = noteNumber;
-            Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.StartsWith(expectedNote + " /", StringComparison.Ordinal)) &&
-                AircheckMatches(dialog, "AircheckChronicleWhen", node => node.Current.Name.Contains(status)); }, "chronicle distinguishes " + status);
-            Check(AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name.Length > 0) && AircheckMatches(dialog, "AircheckChronicleSource", node => node.Current.Name.StartsWith("Источник:", StringComparison.Ordinal)), "note exposes title and source");
+            int index = i;
+            AircheckChord(dialog, "Right");
+            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "AircheckChronicleTitle-" + index && focus.Current.Name == titles[index]; }, "right arrow reaches chapter " + index);
         }
-        for (int i = 0; i < 9; i++) AircheckChord(dialog, "Left");
-        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleIndex", node => node.Current.Name.Contains("1 / 10")); }, "returns from last note");
-        InvokeDialog(dialog, "AircheckOpenFrame");
-        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0287")); }, "explicit link opens frame 287");
+        CaptureAircheck(dialog, "air-last-note", false);
+        sources = (ExpandCollapsePattern)AircheckElement(dialog, "AircheckReferences-4").GetCurrentPattern(ExpandCollapsePattern.Pattern); sources.Expand();
+        Until(delegate { return AircheckMatches(dialog, "AircheckReference-4-1", node => node.Current.Name.Length > 0); }, "fiction is available without an external address");
+        Check(AircheckElement(dialog, "AircheckReferenceCopy-4-1") == null, "fiction has no fabricated link");
+        for (int i = 0; i < 4; i++) AircheckChord(dialog, "Left");
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "AircheckChronicleTitle"; }, "left arrow returns to first chapter");
+        var storyScroll = (ScrollPattern)AircheckElement(dialog, "AircheckChronicleScroll").GetCurrentPattern(ScrollPattern.Pattern);
+        double beforePage = storyScroll.Current.VerticalScrollPercent;
+        AircheckChord(dialog, "PageDown");
+        Until(delegate { return storyScroll.Current.VerticalScrollPercent > beforePage; }, "PageDown scrolls the continuous story");
+        AircheckChord(dialog, "PageUp");
+        Until(delegate { return storyScroll.Current.VerticalScrollPercent < 1; }, "PageUp returns toward the story beginning");
+        AircheckElement(dialog, "AircheckOpenFrame").SetFocus(); AircheckChord(dialog, "Enter");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0287")); }, "note opens recording at frame 287, independent of cover");
+        AircheckChord(dialog, "Esc");
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "AircheckOpenFrame"; }, "return restores article frame action");
+        AircheckChord(dialog, "Enter");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0287")); }, "article can reopen the same frame");
         Check(AircheckMatches(dialog, "AircheckFrame", node => !node.Current.IsOffscreen) && AircheckMatches(dialog, "AircheckTimeline", node => !node.Current.IsOffscreen), "recording and timeline are visible");
         Check(AircheckMatches(dialog, "AircheckMediaSummary", node => !node.Current.IsOffscreen && node.Current.Name.Contains("22 ноября 1987")), "collapsed exercise leaves a record description");
         CaptureAircheck(dialog, "air-record-linked", false);
@@ -340,12 +394,35 @@ internal static partial class LiveUiSmoke
         if (button.TryGetCurrentPattern(ScrollItemPattern.Pattern, out scrollItem)) ((ScrollItemPattern)scrollItem).ScrollIntoView();
         Until(delegate { return SelectionVisible("SelectionPauseArchive"); }, "pause archive action is visible");
         button.SetFocus(); Key("Enter"); var dialog = WaitAircheck();
-        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name == "Вместо спортивных новостей"); }, "archive opens at chronicle from pause");
+        Until(delegate { return AircheckMatches(dialog, "AircheckChronicleTitle", node => node.Current.Name == AircheckNoteTitles()[0]); }, "archive opens at chronicle from pause");
         if (!String.IsNullOrEmpty(capture))
         {
             CaptureAircheck(dialog, capture, compact);
-            CheckAircheckBounds(dialog, "AircheckChronicleTitle", "AircheckChronicleBody", "AircheckChronicleSource", "AircheckChronicleUrl", "AircheckChronicleIndex");
+            Console.WriteLine("ARCHIVE SCALE " + dialog.Current.HelpText);
+            CheckAircheckBounds(dialog, "AircheckChronicleTitle", "AircheckChronicleBody");
+            if (capture.EndsWith("-100", StringComparison.Ordinal) || capture.EndsWith("-125", StringComparison.Ordinal))
+            {
+                IntPtr handle = new IntPtr(dialog.Current.NativeWindowHandle);
+                var workArea = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+                if (workArea.Width >= 1672 && workArea.Height >= 941)
+                {
+                    Check(SetWindowPos(handle, IntPtr.Zero, workArea.X, workArea.Y, 1672, 941, 0x0014), "resize large archive within work area");
+                    string expected = capture.EndsWith("-125", StringComparison.Ordinal) ? "fitted=1.25" : "fitted=1";
+                    Until(delegate { return dialog.Current.HelpText.EndsWith(expected, StringComparison.Ordinal); }, "large archive actual scale " + expected);
+                    CaptureAircheck(dialog, capture + "-large", false);
+                    CaptureAircheck(dialog, capture + "-compact-return", true);
+                }
+                else Console.WriteLine("SKIP large archive: work area " + workArea.Width + "x" + workArea.Height);
+            }
         }
+        var pauseSources = (ExpandCollapsePattern)AircheckElement(dialog, "AircheckReferences").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        pauseSources.Expand();
+        Until(delegate { return AircheckElement(dialog, "AircheckReferenceFrame-1") != null; }, "pause archive exposes source frame");
+        InvokeDialog(dialog, "AircheckReferenceFrame-1");
+        Until(delegate { return AircheckMatches(dialog, "AircheckPosition", node => node.Current.Name.Contains("0783")); }, "pause archive opens source frame");
+        AircheckChord(dialog, "Esc");
+        Until(delegate { return pauseSources.Current.ExpandCollapseState == ExpandCollapseState.Expanded && AircheckMatches(dialog, "AircheckReference-1", node => node.Current.Name.Length > 0); }, "pause archive restores source context");
+        pauseSources.Collapse();
         InvokeDialog(dialog, "AircheckRecordTab");
         if (!String.IsNullOrEmpty(capture))
         {
