@@ -1,7 +1,26 @@
 """Field mission pages rendered inside the browser workbench."""
 
-from functools import partial
+from functools import lru_cache, partial
+from pathlib import Path
 from urllib.parse import urlsplit
+
+from gi.repository import Gdk, Graphene, Pango
+from lab_render import ink
+
+
+@lru_cache(maxsize=4)
+def web_photo(name):
+    if name not in ("cinema", "lake"):
+        return None
+    root = Path(__file__).resolve().parent
+    for folder in (root / "web", root / "assets" / "web", root.parent / "assets" / "web"):
+        path = folder / (name + ".jpg")
+        if path.is_file():
+            try:
+                return Gdk.Texture.new_from_filename(str(path))
+            except Exception:
+                return None
+    return None
 
 
 class FieldPagesSurface:
@@ -142,9 +161,404 @@ class FieldPagesSurface:
                     self._nb_hit((bx, footer + 10, 112, 36), "field-page:" + action, caption, cell=0)
                 bx += 122
 
+    def field_web(self, window, x, top, width, bottom, page):
+        """Curated, offline documents; all content and actions come from the engine."""
+        web = page["web"]
+        family = web.get("family") if web.get("family") in ("cinema", "travel", "ledger", "guide", "journal") else "guide"
+        palettes = {
+            "cinema": ("#fbf7f1", "#fffdf9", "#322b28", "#665b53", "#914c3a", "#e9ddd2"),
+            "travel": ("#f1f7f7", "#ffffff", "#20343b", "#53686e", "#226c75", "#cfe1e1"),
+            "ledger": ("#f3f6fa", "#ffffff", "#22334a", "#52677e", "#315d8a", "#d8e2ed"),
+            "guide": ("#faf8f3", "#fffefa", "#293438", "#596b6d", "#347267", "#e0e5df"),
+            "journal": ("#f2f6f7", "#ffffff", "#203746", "#536c79", "#376d87", "#d5e2e7"),
+        }
+        bg, paper, fg, muted, accent, divider = palettes[family]
+        height = max(0, bottom-top)
+        if width < 100 or height < 60:
+            return
+        self.fill(bg, x, top, width, height)
+        webfind = window.get("focus") == "find"
+        selection = bool(web.get("selection")) and not webfind
+        match = web.get("match") if (webfind or selection) and isinstance(web.get("match"), dict) else None
+        cursor = page.get("cursor", -1)
+        cursor = cursor if isinstance(cursor, int) else -1
+        anchor = page.get("anchor", -1)
+        anchor = anchor if isinstance(anchor, int) else -1
+        detail = bool(page.get("detail"))
+        items = web.get("items") or []
+        links = web.get("links") or []
+        body_focus = bool(window.get("active") and window.get("focus") == "body")
+        side = max(20, (width-1040)/2)
+        left, content_w = x+side, max(1, width-side*2)
+        content_w = min(1040, content_w)
+        # Browser find floats above a real page; reserve its narrow strip so
+        # the current match never ends up underneath the find control.
+        start = top + (46 if webfind else 0)
+        view_h = max(1, bottom-start)
+        doc_y = 0
+        texts, shapes, hits, targets, photos = [], [], [], {}, []
+
+        def utf8_offset(text, count):
+            prefix = text.encode("utf-16-le")[:max(0,int(count))*2].decode("utf-16-le", "ignore")
+            return len(prefix.encode("utf-8"))
+
+        def layout_for(node, value, w, size=15, color=fg, bold=False, family_name=None, underline=False):
+            value = str(value or "")
+            layout = self.text_layout(value, size, bold=bold, family=family_name or self.chrome_font)
+            layout.set_width(max(1, int(w*Pango.SCALE)))
+            layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            attrs = Pango.AttrList()
+            if underline and value:
+                attr = Pango.attr_underline_new(Pango.Underline.SINGLE)
+                attr.start_index, attr.end_index = 0, len(value.encode("utf-8"))
+                attrs.insert(attr)
+            if match and match.get("node") == node and value:
+                start_index = utf8_offset(value, match.get("start", 0))
+                end_index = utf8_offset(value, int(match.get("start", 0))+int(match.get("length", 0)))
+                if end_index > start_index:
+                    mark = (Pango.attr_background_new(45232, 54227, 61937) if selection
+                            else Pango.attr_background_new(65535, 56000, 30000))
+                    mark.start_index, mark.end_index = start_index, end_index
+                    attrs.insert(mark)
+                    mark_fg = (Pango.attr_foreground_new(6500, 13000, 19000) if selection
+                               else Pango.attr_foreground_new(12500, 10500, 6500))
+                    mark_fg.start_index, mark_fg.end_index = start_index, end_index
+                    attrs.insert(mark_fg)
+            layout.set_attributes(attrs)
+            return layout, max(1,layout.get_pixel_size()[1]), color
+
+        def match_extent(layout, value, size):
+            value = str(value or "")
+            start = max(0,int(match.get("start",0)))
+            length = max(0,int(match.get("length",0)))
+            a = layout.index_to_pos(utf8_offset(value,start))
+            b = layout.index_to_pos(utf8_offset(value,start+length))
+            first = min(a.y,b.y)/Pango.SCALE
+            last = max(a.y+max(a.height,size*Pango.SCALE),b.y+max(b.height,size*Pango.SCALE))/Pango.SCALE
+            return first,max(size*1.5,last-first)
+
+        def text(node, value, px, py, w, size=15, color=fg, bold=False, family_name=None, underline=False):
+            layout, th, color = layout_for(node,value,w,size,color,bold,family_name,underline)
+            texts.append((layout,px,py,color))
+            if match and match.get("node") == node:
+                offset,extent = match_extent(layout,value,size)
+                targets[node] = (py+offset,extent)
+            return th
+
+        # A restrained masthead distinguishes the site, without false navigation.
+        brand = str(web.get("brand") or "")
+        shapes.append(("fill", x, doc_y, width, 54, paper, 0))
+        shapes.append(("fill", x, doc_y+53, width, 1, divider, 0))
+        if family == "cinema":
+            shapes.append(("fill",left,doc_y+17,10,20,accent,0))
+        elif family == "travel":
+            shapes.append(("fill",left,doc_y+20,18,4,accent,2))
+            shapes.append(("fill",left+4,doc_y+27,14,4,accent,2))
+        else:
+            shapes.append(("fill",left,doc_y+20,12,12,accent,2))
+        text("brand",brand,left+28,doc_y+16,max(1,content_w-28),16,fg,True)
+        doc_y += 54
+
+        title = str(web.get("title") or "")
+        intro = str(web.get("intro") or "")
+        cover = web_photo(str(web.get("cover") or ""))
+        # On compact windows, document content takes precedence over photography.
+        show_photo = bool(cover and width >= 700 and view_h >= 315)
+        photo_w = min(320, content_w*.34) if show_photo else 0
+        photo_h = min(145, max(84, view_h*.29)) if show_photo else 0
+        text_w = max(1,content_w-(photo_w+28 if show_photo else 0))
+        hero_y = doc_y+(20 if detail else 26)
+        serif = "DejaVu Serif" if family in ("cinema", "guide") else self.chrome_font
+        duplicate_title = bool(detail and items and title and
+                               str(items[0].get("name") or "").casefold() == title.casefold())
+        if duplicate_title:
+            title = ""
+        title_h = text("title",title,left,hero_y,text_w,13 if detail else 24,
+                       muted if detail else fg,not detail,serif if not detail else None) if title else 0
+        intro_h = 0
+        if intro:
+            intro_h = text("intro",intro,left,hero_y+title_h+(9 if title_h else 0),text_w,14,muted)
+        if show_photo:
+            photos.append((cover,left+content_w-photo_w,hero_y,photo_w,photo_h))
+        doc_y = hero_y + max(title_h+((9 if title_h else 0)+intro_h if intro_h else 0),photo_h)
+        if detail:
+            doc_y += 14 if title_h or intro_h else 0
+        else:
+            doc_y += 26
+            shapes.append(("fill",left,doc_y-1,content_w,1,divider,0))
+            doc_y += 14
+
+        if not detail:
+            # Families use different information hierarchies rather than
+            # repainting one generic three-column table in different colours.
+            if family == "ledger":
+                columns = page.get("columns") or []
+                if len(columns) >= 3:
+                    header_y = doc_y
+                    code_w = min(95,max(68,content_w*.14))
+                    value_w = max(120,content_w*.25)
+                    text("c1",str(columns[1]),left+14,header_y,max(1,content_w-value_w-code_w-30),12,muted,True)
+                    text("c2",str(columns[2]),left+content_w-value_w-code_w,header_y,value_w-12,12,muted,True)
+                    text("c0",str(columns[0]),left+content_w-code_w,header_y,code_w-12,12,muted,True)
+                    doc_y += 27
+            grid = 2 if family == "cinema" and content_w >= 720 else 1
+            gap = 16 if grid == 2 else 0
+            cell_w = (content_w-gap*(grid-1))/grid
+            for group_start in range(0,len(items),grid):
+                batch = []
+                for local,item in enumerate(items[group_start:group_start+grid]):
+                    position = group_start+local
+                    try: index = int(item.get("index",position))
+                    except (TypeError,ValueError): index = position
+                    values = {k:str(item.get(k) or "") for k in ("name","value","note","code")}
+                    key = f"i{index}."
+                    cell_x = left+local*(cell_w+gap)
+                    layout_specs = []
+                    def prep(part,dx,dy,w,size,color,bold=False,underline=False):
+                        layout,th,_ = layout_for(key+part,values[part],max(1,w),size,color,bold,underline=underline)
+                        layout_specs.append((part,layout,dx,dy,th,color))
+                        return th
+                    if family == "cinema":
+                        value_w = min(105,max(75,cell_w*.25))
+                        name_x,name_w = 16,cell_w-value_w-40
+                        nh = prep("name",name_x,13,name_w,16,fg,True,True)
+                        vh = prep("value",cell_w-value_w-14,13,value_w,15,accent,True) if values["value"] else 0
+                        ny = 18+max(nh,vh)
+                        note_h = prep("note",name_x,ny,name_w,13,muted) if values["note"] else 0
+                        ch = prep("code",cell_w-value_w-14,ny,value_w,12,muted) if values["code"] else 0
+                        needed = max(88,ny+max(note_h,ch)+15)
+                    elif family == "travel":
+                        lane = min(115,max(88,cell_w*.18))
+                        name_x,name_w = lane+16,cell_w-lane-115
+                        vh = prep("value",14,12,lane-24,15,accent,True) if values["value"] else 0
+                        nh = prep("name",name_x,11,name_w,15,fg,True,True)
+                        second_y = 16+max(nh,vh)
+                        note_h = prep("note",name_x,second_y,name_w,13,muted) if values["note"] else 0
+                        code_h = prep("code",cell_w-90,second_y,76,12,muted) if values["code"] else 0
+                        needed = max(66,second_y+max(note_h,code_h)+12)
+                    elif family == "journal":
+                        value_w = min(155,max(100,cell_w*.23))
+                        name_x,name_w = 22,cell_w-value_w-45
+                        nh = prep("name",name_x,11,name_w,15,fg,True,True)
+                        vh = prep("value",cell_w-value_w-14,11,value_w,15,accent,True) if values["value"] else 0
+                        second_y = 16+max(nh,vh)
+                        note_h = prep("note",name_x,second_y,name_w,13,muted) if values["note"] else 0
+                        code_h = prep("code",cell_w-value_w-14,second_y,value_w,12,muted) if values["code"] else 0
+                        needed = max(66,second_y+max(note_h,code_h)+12)
+                    elif family == "ledger":
+                        code_w = min(95,max(68,cell_w*.14))
+                        value_w = max(120,cell_w*.25)
+                        name_x,name_w = 14,cell_w-value_w-code_w-30
+                        nh = prep("name",name_x,12,name_w,15,fg,True,True)
+                        vh = prep("value",cell_w-value_w-code_w,12,value_w-12,15,fg,True) if values["value"] else 0
+                        ch = prep("code",cell_w-code_w,13,code_w-12,12,muted) if values["code"] else 0
+                        second_y = 17+max(nh,vh,ch)
+                        note_h = prep("note",name_x,second_y,name_w,13,muted) if values["note"] else 0
+                        needed = max(62,second_y+note_h+12)
+                    else:  # reference / guide: a reading list rather than a table
+                        name_x,name_w = 16,cell_w-32
+                        nh = prep("name",name_x,12,name_w,16,accent,True,True)
+                        vy = 17+nh
+                        vh = prep("value",name_x,vy,name_w,14,fg) if values["value"] else 0
+                        ny = vy+(vh+4 if vh else 0)
+                        note_h = prep("note",name_x,ny,name_w,14,muted) if values["note"] else 0
+                        code_y = ny+(note_h+3 if note_h else 0)
+                        ch = prep("code",name_x,code_y,name_w,12,muted) if values["code"] else 0
+                        needed = max(70,code_y+ch+12)
+                    batch.append((index,cell_x,values,layout_specs,name_x,name_w,needed))
+                row_h = max((part[-1] for part in batch),default=0)
+                for index,cell_x,values,layout_specs,name_x,name_w,_ in batch:
+                    row_y = doc_y
+                    selected = cursor >= 0 and min(cursor,anchor if anchor>=0 else cursor) <= index <= max(cursor,anchor if anchor>=0 else cursor)
+                    shapes.append(("fill",cell_x,row_y,cell_w,row_h-1,paper,0))
+                    if selected: shapes.append(("fill",cell_x,row_y,cell_w,row_h-1,"#eaf2fa",0))
+                    if family == "journal": shapes.append(("fill",cell_x+8,row_y+12,3,row_h-24,accent,1))
+                    if body_focus and cursor == index:
+                        shapes.extend([("fill",cell_x,row_y,cell_w,2,"#2469a5",0),
+                                       ("fill",cell_x,row_y+row_h-3,cell_w,2,"#2469a5",0),
+                                       ("fill",cell_x,row_y,2,row_h-1,"#2469a5",0),
+                                       ("fill",cell_x+cell_w-2,row_y,2,row_h-1,"#2469a5",0)])
+                    name_box = None
+                    for part,layout,dx,dy,th,color in layout_specs:
+                        texts.append((layout,cell_x+dx,row_y+dy,color))
+                        if part == "name": name_box = (cell_x+dx,row_y+dy,name_w,th)
+                        node = f"i{index}.{part}"
+                        if match and match.get("node") == node:
+                            offset,extent = match_extent(layout,values[part],15)
+                            targets[node] = (row_y+dy+offset,extent)
+                    targets[f"item:{index}"] = (row_y,row_h)
+                    hits.append((cell_x,row_y,cell_w,row_h-1,"select",index))
+                    if name_box:
+                        nx,ny,nw,nh = name_box
+                        hits.append((nx,ny-3,nw,max(28,nh+6),"open",index))
+                    if grid == 1: shapes.append(("fill",cell_x,row_y+row_h-1,cell_w,1,divider,0))
+                doc_y += row_h+(gap if grid>1 else 0)
+        else:
+            item = items[0] if items else {}
+            index = item.get("index",0)
+            key = f"i{index}."
+            name = str(item.get("name") or "")
+            if name:
+                name_node = "title" if duplicate_title and match and match.get("node") == "title" else key+"name"
+                doc_y += text(name_node,name,left,doc_y,content_w,26,fg,True,serif)+16
+            value, note, code = (str(item.get(n) or "") for n in ("value","note","code"))
+            metadata = [(suffix,value_text) for suffix,value_text in (("value",value),("note",note),("code",code)) if value_text]
+            if len(metadata)>1 and content_w >= 580:
+                row_w = min(content_w,820)
+                col_w = (row_w-24*(len(metadata)-1))/len(metadata)
+                heights = []
+                for col,(suffix,value_text) in enumerate(metadata):
+                    heights.append(text(key+suffix,value_text,left+col*(col_w+24),doc_y,col_w,
+                                        15,fg if suffix=="value" else muted,suffix=="value"))
+                doc_y += max(heights,default=0)+15
+            else:
+                for suffix,value_text in metadata:
+                    doc_y += text(key+suffix,value_text,left,doc_y,content_w,15,
+                                  fg if suffix=="value" else muted,suffix=="value")+7
+            paragraph = str(item.get("text") or "")
+            if paragraph:
+                doc_y += 10 + text(key+"text",paragraph,left,doc_y+10,min(content_w,760),16,fg)+24
+            else:
+                doc_y += 12
+            for position, link in enumerate(links):
+                if position == 1 or (position == 2 and links[1].get("copy")):
+                    shapes.append(("fill",left,doc_y+1,min(content_w,760),1,divider,0))
+                    doc_y += 14
+                index_link = link.get("index",position)
+                try: index_link = int(index_link)
+                except (TypeError,ValueError): index_link = position
+                caption = str(link.get("label") or "")
+                if not caption: continue
+                link_w = min(content_w,760)
+                link_color = "#385f78" if link.get("copy") else "#185d94"
+                link_h = text(f"l{index_link}",caption,left,doc_y,link_w,15,link_color,False,underline=True)
+                # The ring belongs to the link, not an imaginary full-width button.
+                measured = self.text_layout(caption,15,family=self.chrome_font).get_pixel_size()[0]
+                focus_w = min(link_w+8,max(20,measured+8))
+                focus_h = max(29,link_h+8)
+                if body_focus and web.get("link",-1) == index_link:
+                    shapes.extend([("fill",left-4,doc_y-4,focus_w,2,"#2469a5",0),
+                                   ("fill",left-4,doc_y+focus_h-6,focus_w,2,"#2469a5",0),
+                                   ("fill",left-4,doc_y-4,2,focus_h,"#2469a5",0),
+                                   ("fill",left+focus_w-6,doc_y-4,2,focus_h,"#2469a5",0)])
+                targets[f"link:{index_link}"] = (doc_y,link_h)
+                hits.append((left-4,doc_y-4,focus_w,focus_h,"link",index_link))
+                doc_y += max(34,link_h+14)
+        doc_y += 20
+        max_scroll = max(0,doc_y-view_h)
+        tabs = window.get("tabs") or []
+        active_tab = window.get("activeTab",0)
+        tab = tabs[active_tab] if isinstance(active_tab,int) and 0 <= active_tab < len(tabs) else {}
+        key = (str(window.get("id") or ""),str(tab.get("id") or active_tab),str(window.get("url") or ""),title)
+        views = getattr(self,"_web_views",None)
+        if views is None:
+            views = self._web_views = {}
+        if key not in views:
+            if len(views)>=64: views.pop(next(iter(views)))
+            views[key] = {"scroll":0, "stamp":None}
+        view = views[key]
+        stamp = (cursor,anchor,body_focus,web.get("link",-1),
+                 (match.get("node"),match.get("start"),match.get("length")) if match else None,
+                 view_h,content_w,detail,
+                 tuple((str(item.get("id") or ""),str(item.get("name") or ""),
+                        str(item.get("value") or ""),str(item.get("note") or ""),str(item.get("text") or ""))
+                       for item in items), intro)
+        scroll = min(max_scroll,max(0,view.get("scroll",0)))
+        request = web.get("scroll") if isinstance(web.get("scroll"),dict) else None
+        request_id = request.get("id") if request else None
+        requested = request_id is not None and request_id != view.get("last_scroll")
+        if requested:
+            action = request.get("action")
+            if action == "top": scroll = 0
+            elif action == "bottom": scroll = max_scroll
+            elif action in ("page-up", "page-down", "up", "down"):
+                distance = view_h*.8 if action.startswith("page-") else 48
+                scroll += (-distance if action in ("page-up", "up") else distance)
+            scroll = min(max_scroll,max(0,scroll))
+            view["last_scroll"] = request_id
+            view["stamp"] = stamp
+        elif view.get("stamp") != stamp:
+            target = targets.get(match.get("node")) if match else None
+            if match and str(match.get("node") or "").startswith("i"):
+                match_item = str(match.get("node")).split(".",1)[0][1:]
+                whole = targets.get(f"item:{match_item}")
+                if whole and whole[1] <= view_h-16:
+                    target = whole
+            if target is None:
+                target = targets.get(f"link:{web.get('link',-1)}") if detail and body_focus else targets.get(f"item:{cursor}") if body_focus else None
+            if target:
+                target_y,target_h = target
+                if target_y-scroll < 8: scroll = max(0,target_y-8)
+                if target_y+min(target_h,view_h-16)-scroll > view_h-8:
+                    scroll = min(max_scroll,target_y+min(target_h,view_h-16)-view_h+8)
+            view["stamp"] = stamp
+        view["scroll"],view["max_scroll"] = scroll,max_scroll
+        if window.get("active"):
+            self._web_scroll_view = (key,(x,start,width,view_h))
+            self._web_geometry = {"viewport": (start,bottom), "scroll": scroll,
+                                  "maxScroll": max_scroll, "photo": bool(show_photo),
+                                  "targets": {node:(start+yy-scroll,hh) for node,(yy,hh) in targets.items()}}
+        self.snapshot.push_clip(self.rect(x,start,width,view_h))
+        for kind,sx,sy,sw,sh,color,radius in shapes:
+            self.fill(color,sx,start+sy-scroll,sw,sh,radius)
+        for texture,px,py,pw,ph in photos:
+            self.snapshot.push_clip(self.rect(px,start+py-scroll,pw,ph))
+            factor = max(pw/texture.get_width(),ph/texture.get_height())
+            tw,th = texture.get_width()*factor,texture.get_height()*factor
+            self.snapshot.append_texture(texture,self.rect(px+(pw-tw)/2,start+py-scroll+(ph-th)/2,tw,th))
+            self.snapshot.pop()
+        for layout,tx,ty,color in texts:
+            point = Graphene.Point().init(tx,start+ty-scroll)
+            self.snapshot.save(); self.snapshot.translate(point)
+            self.snapshot.append_layout(layout,ink(self.foreground(color)))
+            self.snapshot.restore()
+        self.snapshot.pop()
+        if window.get("active") and self.field_page_command:
+            for hx,hy,hw,hh,action,index in hits:
+                yy = start+hy-scroll
+                y1,y2 = max(start,yy),min(bottom,yy+hh)
+                if y2>y1:
+                    tip = {"select":"Выбрать", "open":"Открыть", "link":"Перейти"}[action]
+                    if action == "link":
+                        tip = next((str(link.get("label") or tip) for pos,link in enumerate(links)
+                                    if link.get("index",pos) == index),tip)
+                    self._nb_hit((hx,y1,hw,y2-y1),"field-page:"+action,tip,cell=index)
+        if max_scroll>0:
+            track=max(1,view_h-8); thumb=max(22,track*view_h/max(view_h,doc_y))
+            sy=start+4+(track-thumb)*scroll/max_scroll
+            self.fill("#c2d0d5",x+width-6,start+4,3,track,1)
+            self.fill("#68818b",x+width-6,sy,3,thumb,1)
+
+    def web_wheel(self, dx, dy):
+        if not dy:
+            return False
+        view_info = getattr(self,"_web_scroll_view",None)
+        if not view_info:
+            return False
+        key,bounds = view_info
+        active = next((w for w in self.scene.get("windows",()) if w.get("active")),{})
+        tabs = active.get("tabs") or []
+        active_tab = active.get("activeTab",0)
+        tab = tabs[active_tab] if isinstance(active_tab,int) and 0 <= active_tab < len(tabs) else {}
+        if (str(active.get("id") or "") != key[0] or str(tab.get("id") or active_tab) != key[1]
+                or str(active.get("url") or "") != key[2]
+                or not isinstance((active.get("fieldPage") or {}).get("web"),dict)
+                or active.get("tabSearch") or active.get("chromeMenu")):
+            return False
+        pointer = getattr(self,"_notebook_pointer_pos",None)
+        if pointer and not (bounds[0] <= pointer[0] <= bounds[0]+bounds[2] and bounds[1] <= pointer[1] <= bounds[1]+bounds[3]):
+            return False
+        view = getattr(self,"_web_views",{}).get(key)
+        if not view: return False
+        view["scroll"] = max(0,min(view.get("max_scroll",0),view.get("scroll",0)+dy*70))
+        self.queue_draw()
+        return True
+
     def field_site(self, window, x, top, width, bottom):
         """Render the real session data inside the existing Chrome workbench."""
         page = window.get("fieldPage") or {}
+        if isinstance(page.get("web"), dict):
+            return self.field_web(window, x, top, width, bottom, page)
         label = partial(self.label, family=self.chrome_font)
         role = page.get("role") or ("detail" if page.get("detail") else "mail" if page.get("kind") == "workday" else "list")
         if page.get("detail"):

@@ -207,6 +207,11 @@ internal sealed partial class FieldBoard
             case "restore-tab": return RestoreBrowserTab();
             case "refresh": Remember(Page); Notice("Страница обновлена"); break;
             case "bookmark": BrowserKey(Press("D", ctrl:true)); break;
+            case "find-next": case "find-prev": case "find-close":
+                if (field != "find") return false;
+                if (action == "find-close") { EndInput(); Notice(""); }
+                else Find(action == "find-prev" ? -1 : 1);
+                break;
             case "find":
                 string target = Page.Source.Path == "chrome://history" ? "history" : "find";
                 if (field == target) input.Select(0, input.Text.Length);

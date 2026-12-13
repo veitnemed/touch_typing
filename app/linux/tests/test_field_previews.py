@@ -1,7 +1,7 @@
 """Live examples are animated snapshots, not input to the user's real attempt."""
 import re
 
-from test_field_assignments import guided
+import test_field_assignments as assignments
 from test_selection_live import EditorCase
 
 
@@ -92,14 +92,8 @@ class PreviewTests(EditorCase):
                                     self.assertTrue(any("Ctrl + Alt + Page" in k for k in keys))
                                     self.assertEqual(checkpoint + 1, alternative[-1]["state"]["solved"], keys)
                             self.advance(200)
-                            for chord in guided(live):
-                                if chord.startswith("LAlt+TabTab"):
-                                    self.key("LAlt")
-                                    for _ in range(chord.count("Tab")):
-                                        self.tap("Tab")
-                                    live = self.key("LAlt", False)
-                                else:
-                                    live = self.tap(*chord.split("+"))
+                            for chord in assignments.guided(live):
+                                live = assignments.FieldAssignments.gesture(self, chord)
                         else:
                             self.fail(live["hint"])
 

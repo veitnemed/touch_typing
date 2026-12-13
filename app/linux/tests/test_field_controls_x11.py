@@ -19,13 +19,13 @@ class ControlWindow(FieldWindow):
     def field_page(self):
         return self.mission_window["fieldPage"]
 
-    def hit(self, label, path=None, horizontal=.5, button=1):
+    def hit(self, label, path=None, horizontal=.5, button=1, cell=None):
         """Use the coordinates registered by the real widget, not a model command."""
         surface = self.selection.canvas.desktop
         for _ in range(5):
             yield
         hit = next((h for h in reversed(surface._notebook_hits) if h[1] == label
-                    and (path is None or h[-1] == path)), None)
+                    and (path is None or h[-1] == path) and (cell is None or h[3] == cell)), None)
         assert hit, ("missing target", label, path, sorted(set(h[1] for h in surface._notebook_hits)))
         (bx, by, bw, bh) = hit[0]
         ok, point = surface.compute_point(self.window, Graphene.Point().init(bx+bw*horizontal, by+bh*.5))
@@ -238,7 +238,7 @@ class ControlWindow(FieldWindow):
         yield from self.sequence("LCtrl+2", "Down", "Enter")
         assert self.field_page["role"] == "detail"
         link = self.mission_window["url"]
-        yield from self.hit("field-page:back")
+        yield from self.hit("field-page:link", cell=0)
         assert self.field_page["role"] == "list"
         yield from self.chord("LCtrl+LShift+A")
         assert self.mission_window["tabSearch"]

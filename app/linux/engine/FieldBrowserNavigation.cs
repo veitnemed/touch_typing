@@ -8,7 +8,7 @@ namespace TouchTypingStudio;
 // its own route, query and selection even when two of them visit one URL.
 internal sealed partial class FieldBoard
 {
-    private sealed record VisitPoint(FieldPage Source, int Index, bool Detail, string Query);
+    private sealed record VisitPoint(FieldPage Source, int Index, bool Detail, string Query, int Link = -1, int Match = -1);
     private sealed class BrowserTrail
     {
         internal readonly List<VisitPoint> Back = [], Next = [];
@@ -21,7 +21,7 @@ internal sealed partial class FieldBoard
         return trail;
     }
 
-    private VisitPoint Here() => new(Page.Source, Page.Cursor, Page.Detail, Page.Query);
+    private VisitPoint Here() => new(Page.Source, Page.Cursor, Page.Detail, Page.Query, Page.WebLink, Page.WebMatch);
 
     private void DisplaySite(VisitPoint visit, bool followSelection = false)
     {
@@ -29,6 +29,9 @@ internal sealed partial class FieldBoard
         EndInput();
         Page.Mounted = visit.Source == Page ? null : visit.Source;
         Page.Query = visit.Query;
+        Page.Scroll = null;
+        Page.WebLink = visit.Link;
+        Page.WebMatch = visit.Match;
         Page.Seek(visit.Index);
         if (InternalPage(Page)) Page.Cursor = Math.Clamp(visit.Index, 0, Math.Max(0, InternalEntries(Page).Length - 1));
         Page.Detail = visit.Detail && Page.Current != null;

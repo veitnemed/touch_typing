@@ -226,6 +226,7 @@ internal sealed partial class FieldBoard : FieldSession
 
     protected override bool Input(EditorKey k)
     {
+        Page.Scroll = null;
         if (!k.Printable.HasValue || field != "" || !Page.Files) typePrefix = "";
         if (k.Key == "F1" && k.Bare && preview < 0)
         {
@@ -346,7 +347,8 @@ internal sealed partial class FieldBoard : FieldSession
         };
         if (delta != 0 && Page.Rows.Count != 0)
         {
-            Page.Seek(Page.Cursor + delta, k.Shift && k.Key != "Tab");
+            if (Page.WebSelection is { Row: < 0 }) Page.Seek(k.Key == "End" ? Page.Rows.Count - 1 : 0);
+            else Page.Seek(Page.Cursor + delta, k.Shift && k.Key != "Tab");
             if (!CurrentBrowserFind || Page.Count != 1) ClearBrowserFind();
             Notice("");
         }
@@ -358,12 +360,29 @@ internal sealed partial class FieldBoard : FieldSession
         else if (k.Bare && k.Enter) Notice("F1 — показать действие для этого шага");
     }
 
-    private void Copy(bool cut, bool link)
+    private void Copy(bool cut, bool link, bool siteAction = false)
     {
         if (At(Desk) || Page.Current == null || cut && !Page.Files)
         {
             Notice("Скопируйте данные из вкладки с источником");
             return;
+        }
+        if (!link && !siteAction && DocumentFor(Page) is { } website)
+        {
+            // Esc closes Chrome's Find bar but leaves the matched text selected.
+            // Copy includes its original case, never the rest of the record.
+            if (Page.WebSelection != null)
+            {
+                string selected = website.SelectedText(Page.WebSelection);
+                if (selected.Length > 0) clip = new(Page.Source, [[selected]], false, false, selected, revision, Partial: true);
+                Notice("Скопирован фрагмент");
+                return;
+            }
+            if (Page.Detail)
+            {
+                Notice("Для всей строки выберите «Скопировать запись»");
+                return;
+            }
         }
         var rows = Page.Selected.Select(i => Page.Rows[i]).ToArray();
         if (rows.Length == 0) { Notice("Сначала выберите файл"); return; }
@@ -387,7 +406,7 @@ internal sealed partial class FieldBoard : FieldSession
         {
             if (link) Practice.Used(LiveSkillMap.Address);
             else if (Page.Files && rows.Length > 1) Practice.Used(LiveSkillMap.Group);
-            else if (!Page.Files)
+            else if (!Page.Files && !siteAction)
             {
                 Practice.Used(LiveSkillMap.Copy);
                 if (Page.Anchor >= 0) Practice.Used(LiveSkillMap.Select);
@@ -425,6 +444,9 @@ internal sealed partial class FieldBoard : FieldSession
     private string Explain(Clip c)
     {
         if (c.Page != Goal.Page) return "Другой источник. Откройте «" + Goal.Page.Title + "»";
+        if (c.Partial && c.Page.Browser)
+            return Goal.Action is FieldOp.Link or FieldOp.ReviseLink ? "Вставьте адрес страницы записи" :
+                "Нужна вся строка. Откройте запись и выберите «Скопировать запись»";
         if (c.Partial) return "Скопирован фрагмент строки. Выделите строку целиком через Ctrl+L";
         if (c.Revision != revision) return "Данные изменились. Скопируйте их снова";
         if (Goal.Action is FieldOp.Link or FieldOp.ReviseLink && !c.Link) return "Нужна ссылка на запись из адресной строки";

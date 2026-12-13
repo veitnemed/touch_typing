@@ -277,13 +277,24 @@ class BrowserSurface(FieldPagesSurface):
             self.fill("#303134", x + w - 160, y + body_top + 2, 150, 25, 5)
             label("Масштаб  " + str(window["zoom"]) + "%", x + w - 147, y + body_top + 8, 10)
         if window.get("focus") == "find":
-            left = x + max(10, w - 300)
-            box_width = min(290, w - 20)
+            web = (window.get("fieldPage") or {}).get("web")
+            box_width = min(375 if isinstance(web, dict) else 290, w - 20)
+            left = x+w-box_width-10
             find_y = top + 3
             self.fill("#303134", left, find_y, box_width, 38, 6)
             self.chrome_mark("search", left+8, find_y+11, 14, "#c4c7c5", "#303134")
-            field(window.get("input", ""), window, left+29, find_y+10, box_width-42,
+            reserve = 147 if isinstance(web, dict) else 42
+            field(window.get("input", ""), window, left+29, find_y+10, max(1,box_width-reserve),
                   13, "#f3f3f3", scroll_key=("find", window.get("id")))
+            if isinstance(web, dict):
+                current, count = web.get("current",0), web.get("count",0)
+                label(f"{current}/{count}",left+box_width-115,find_y+11,12,"#c4c7c5",width=43)
+                for i,(caption,action,title) in enumerate((("↑","find-prev","Предыдущее совпадение"),
+                                                           ("↓","find-next","Следующее совпадение"),
+                                                           ("×","find-close","Закрыть поиск"))):
+                    bx=left+box_width-66+i*22
+                    label(caption,bx+4,find_y+8,16,"#e2e2e2",width=18)
+                    self.chrome_surface_hit(window,(bx,find_y+3,22,32),action,title)
         elif url not in ("chrome://bookmarks", "chrome://history", "chrome://downloads") and window.get("focus") in ("downloads", "history", "bookmarks"):
             self.fill("#303134", x + max(10, w - 300), y + 64, min(290, w - 20), 38, 5)
             label({"find": "Поиск", "downloads": "Загрузки", "history": "История", "bookmarks": "Закладки"}.get(window["focus"], "")

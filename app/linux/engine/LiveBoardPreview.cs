@@ -143,9 +143,23 @@ internal sealed partial class FieldBoard
                     if (!Page.Detail) demo.Tap("Enter", "Откройте страницу записи, чтобы получить её собственную ссылку.");
                     demo.Tap("Ctrl+L", "Выделите адрес этой страницы вверху.");
                 }
-                bool move = g.Action == FieldOp.Move;
-                demo.Tap(move ? "Ctrl+X" : "Ctrl+C", move ? "Вырежьте выбранное для переноса." :
-                    g.Action is FieldOp.Link or FieldOp.ReviseLink ? "Скопируйте выделенную ссылку." : "Скопируйте выделенное. Оригинал останется на месте.");
+                if (g.Action == FieldOp.Copy && Page.Source.Browser)
+                {
+                    if (!Page.Detail) demo.Tap("Enter", "Откройте запись. В списке выделена только часть названия.");
+                    if (DocumentFor(Page) is { } document)
+                    {
+                        int button = Array.FindIndex(document.Links, link => link.Copy);
+                        int tabs = (button - Page.WebLink + document.Links.Length) % document.Links.Length;
+                        if (tabs > 0) demo.Tap("Tab", "Перейдите к команде «Скопировать запись».", tabs);
+                    }
+                    demo.Tap("Enter", "Скопируйте всю строку вместе с номером и отметкой.");
+                }
+                else
+                {
+                    bool move = g.Action == FieldOp.Move;
+                    demo.Tap(move ? "Ctrl+X" : "Ctrl+C", move ? "Вырежьте выбранное для переноса." :
+                        g.Action is FieldOp.Link or FieldOp.ReviseLink ? "Скопируйте выделенную ссылку." : "Скопируйте выделенное. Оригинал останется на месте.");
+                }
                 ShowTab(demo, Desk);
                 if (g.Action == FieldOp.ReviseLink)
                 {
@@ -226,10 +240,12 @@ internal sealed partial class FieldBoard
             // deal its near match may come first or second in the results.
             string query = BrowserFindText(goal);
             demo.Tap("Ctrl+F", "Откройте поиск по странице. У двух версий название может совпадать.");
-            demo.Text(query, "Введите фрагмент названия и сверьте последний столбец с заданием.");
-            int match = Array.IndexOf(Hits(query), row);
+            demo.Text(query, "Введите часть названия и сверьте найденную запись.");
+            int match = DocumentFor(Page) is { } website
+                ? Array.FindIndex(website.Find(query), m => m.Row == row)
+                : Array.IndexOf(Hits(query), row);
             if (match > 0) demo.Tap("F3", $"Перейдите к совпадению с отметкой «{goal.Row[2]}».", match);
-            demo.Tap("Esc", "Закройте поиск. Нужная строка останется выделенной.");
+            demo.Tap("Esc", "Закройте поиск. Найденный фрагмент останется выделенным.");
         }
         else if (Page.Editor)
         {

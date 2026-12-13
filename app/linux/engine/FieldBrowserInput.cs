@@ -125,7 +125,12 @@ internal sealed partial class FieldBoard
             Page.Query = input.Text;
             if (field == "history") { historyChecks.Clear(); Page.Cursor = 0; }
             else if (Page.Query.Length > 0) Find(0);
-            else ClearBrowserFind();
+            else
+            {
+                Page.WebMatch = Page.WebLink = -1;
+                Page.WebSelection = null;
+                ClearBrowserFind();
+            }
         }
         if (field == "tabs") Host(Page).TabSearchIndex = 0;
     }

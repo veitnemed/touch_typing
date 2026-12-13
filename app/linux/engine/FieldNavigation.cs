@@ -154,6 +154,11 @@ internal sealed partial class FieldBoard
     {
         if (Page.Query.Length == 0) { BeginInput("find"); return; }
         if (FindInEditor(delta)) return;
+        if (DocumentFor(Page) is { } website)
+        {
+            FindInSite(website, delta);
+            return;
+        }
         if (Page.Source.Browser && Page.Detail)
         {
             bool found = Page.Current != null && Page.Current.Any(value => value.Contains(Page.Query, StringComparison.OrdinalIgnoreCase));
@@ -321,6 +326,12 @@ internal sealed partial class FieldBoard
             if (!RestoreBrowserTab()) Notice("Нет закрытых страниц для восстановления");
             return true;
         }
+        if (WebLinkKey(k)) return true;
+        if (!Page.Detail && k.Bare && k.Enter && Page.WebSelection is { Row: < 0 })
+        {
+            Notice("Tab — к первой записи");
+            return true;
+        }
         if (k.Control && k.Key == "D")
         {
             if (Page.Detail) Confirm(FieldOp.Bookmark, "Добавить в закладки · " + Page.Current[0]);
@@ -460,7 +471,7 @@ internal sealed partial class FieldBoard
         Accept();
     }
 
-    private bool AtTarget() => At(Goal.Page) && Goal.Index >= 0 &&
+    private bool AtTarget() => At(Goal.Page) && Goal.Index >= 0 && (Page.Detail || Page.WebSelection is not { Row: < 0 }) &&
         Page.Count == Goal.Count && (Goal.Batch != null
             ? Goal.Batch.All(row => Page.Selected.Contains(Page.Rows.IndexOf(row)))
             : (Page.Marked != null ? Page.Marked.Contains(Goal.Row) : Page.First == Goal.Index));

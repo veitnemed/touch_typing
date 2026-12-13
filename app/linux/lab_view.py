@@ -148,6 +148,20 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 detail = ("Лист сверки. " + ("Сохранено: " + review["saved"] if review["saved"] else
                           "Трёхзначный код: " + (review["code"] or "пусто") +
                           ". Скопированный адрес: " + (review["copied"] or "нет")))
+            elif isinstance((active.get("fieldPage") or {}).get("web"), dict):
+                page = active["fieldPage"]
+                web = page["web"]
+                pieces = [str(web.get(key) or "") for key in ("brand", "title", "intro")]
+                entries = web.get("items") or []
+                cursor = page.get("cursor", -1)
+                selected = next((item for item in entries if item.get("index") == cursor), None)
+                if selected is None and page.get("detail") and entries:
+                    selected = entries[0]
+                if selected:
+                    pieces.extend(str(selected.get(key) or "") for key in ("name", "value", "note", "text"))
+                if active.get("focus") == "find":
+                    pieces.append(f"Поиск: {web.get('current',0)} из {web.get('count',0)}")
+                detail = ". ".join(piece for piece in pieces if piece)
             elif active.get("url") == "chrome://history":
                 query = active.get("historySearch") or ""
                 rows = active.get("entries", ())
@@ -189,6 +203,11 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                   .get(scene.get("desktopOverlay"), "")
                  + active.get("title", "Рабочий стол") + ". " + detail + choices
                 + (" " + NB_A11Y if not scene.get("examMode") and active.get("notebook") and active.get("focus") == "body" else "")])
+
+    def _on_nb_scroll(self, controller, dx, dy):
+        if self.web_wheel(dx, dy):
+            return True
+        return NotebookSurface._on_nb_scroll(self, controller, dx, dy)
 
     @staticmethod
     def rect(x, y, width, height):

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from platform_linux import EngineError
 from test_selection_live import EditorCase
+from test_night_express import RU_KEYS
 
 
 def labels(text):
@@ -69,12 +70,20 @@ def guided(state):
         if "скопировать" in hint:
             return ["LCtrl+C"]
         return ["LCtrl+A", *labels(task.split()[-1]), "Enter"]
+    # Search by visible content and compare nearby entries. The translation
+    # travels with each key, exactly as with a non-English input method.
+    if hint.startswith("Ctrl+F — найти «"):
+        return ["LCtrl+F", "LCtrl+A", "Query:" + hint.split("«")[1].split("»")[0]]
+    if state["field"] == "find" and hint.startswith("Esc —"):
+        return ["Esc"]
+    if state["field"] == "find" and hint.startswith("Введите «"):
+        return ["LCtrl+A", "Query:" + hint.split("«")[1].split("»")[0]]
     if "к строке " in hint or "Выберите строку" in hint:
         line = int(re.search(r"строк[еу] (\d+)", hint)[1])
         if "Ctrl+G" in hint:
             return ["LCtrl+G", *labels(str(line)), "Enter"]
         return ["Home"] + ["Down"] * (line-1)
-    if "поиск" in hint or "найти фрагмент" in hint or hint.startswith("Ctrl+F — найти «"):
+    if "поиск" in hint or "найти фрагмент" in hint:
         return ["F1"]
     if hint.startswith("Shift+↓"):
         return ["LShift+Down"]
@@ -95,6 +104,12 @@ class FieldAssignments(EditorCase):
                                 seed=seed, verifyClock=True)
 
     def gesture(self, name):
+        if name.startswith("Query:"):
+            for char in name[6:].lower():
+                key = "Space" if char == " " else RU_KEYS.get(char, char.upper())
+                self.engine.call("selection-key", key=key, character=char, pressed=True, repeat=False)
+                state = self.key(key, False)
+            return state
         if name.startswith("LAlt+TabTab"):
             self.key("LAlt")
             for _ in range(name.count("Tab")):

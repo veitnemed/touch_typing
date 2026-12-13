@@ -480,6 +480,26 @@ internal static partial class LiveUiSmoke
         Check(!SelectionExists("SelectionDemoSkip"), "demonstration never starts without F7");
     }
 
+    private static void CheckFieldSceneBounds(string step)
+    {
+        Until(delegate {
+            var scene = Find("FieldScene").Current.BoundingRectangle;
+            var progress = Find("SelectionProgress").Current.BoundingRectangle;
+            var frame = window.Current.BoundingRectangle;
+            double usable = frame.Bottom-progress.Bottom;
+            return usable > 0 && scene.Height >= usable*.55 && scene.Top >= progress.Bottom-3 &&
+                scene.Top <= progress.Bottom+30 && scene.Bottom <= frame.Bottom+2;
+        }, "field scene fills available work area " + step);
+        var sceneBounds = Find("FieldScene").Current.BoundingRectangle;
+        var progressBounds = Find("SelectionProgress").Current.BoundingRectangle;
+        var outer = window.Current.BoundingRectangle;
+        double available = outer.Bottom - progressBounds.Bottom;
+        Check(available > 0 && sceneBounds.Height >= available*.55 &&
+            sceneBounds.Top >= progressBounds.Bottom-3 && sceneBounds.Top <= progressBounds.Bottom+30 &&
+            sceneBounds.Bottom <= outer.Bottom+2, "field scene fills available work area " + step);
+        Console.WriteLine("METRIC field scene " + step + " y=" + sceneBounds.Top + " height=" + sceneBounds.Height + " available=" + available);
+    }
+
     private static void CheckRequestedDemo()
     {
         string progress = Name("SelectionProgress");
@@ -490,6 +510,7 @@ internal static partial class LiveUiSmoke
             "F7 skips without changing progress");
         Key("LShift");
         Until(delegate { return !SelectionExists("SelectionDemoShow") && SelectionMatches("SelectionProgress", node => node.Current.Name == progress); }, "manual input dismisses the handover without changing score");
+        if (SelectionVisible("FieldScene")) CheckFieldSceneBounds("after F7");
     }
 
     private static void TerminalCommand(string command, int solved)
@@ -662,8 +683,10 @@ internal static partial class LiveUiSmoke
         CheckActiveFrame(7);
         Check(Name("SelectionTask").Contains("Вечерний сеанс"), "Chrome task identifies the destination");
         CheckRequestedDemo();
+        CaptureReferenceFrame("live-field-chrome-after-demo");
         Chord("LCtrl+H");
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус: поиск")); }, "history search receives focus");
+        CheckFieldSceneBounds("history search");
         foreach (char character in "airtime") { Send(Character(character)); Wait(50); }
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Поиск в истории: airtime") &&
             !node.Current.HelpText.Contains("Записей: 0")); }, "history filters visited pages");
@@ -682,23 +705,135 @@ internal static partial class LiveUiSmoke
         string wanted = names[names.Count - 1].Groups[1].Value;
         TimeSpan threshold = TimeSpan.Parse(time.Groups[1].Value);
         Chord("LCtrl+2"); Key("Home");
-        bool found = false;
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-family=cinema") && node.Current.HelpText.Contains("Выбрано:")); }, "cinema list is rendered");
+        CaptureReferenceFrame("web-cinema-list");
+        Key("PageDown");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";web-scroll=") && SelectionOffset(node.Current.ItemStatus, "web-scroll") > 0); }, "PageDown scrolls the web document");
+        CaptureReferenceFrame("web-cinema-scrolled");
+        Key("PageUp");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";web-scroll=") && SelectionOffset(node.Current.ItemStatus, "web-scroll") == 0); }, "PageUp returns toward the top of the web document");
+        string initialRow = Find("FieldScene").Current.HelpText;
+        var firstCode = System.Text.RegularExpressions.Regex.Match(initialRow, @"Выбрано: ([^·]+) ·");
+        var digits = System.Text.RegularExpressions.Regex.Match(firstCode.Success ? firstCode.Groups[1].Value : "", @"\d+");
+        Check(digits.Success, "cinema row exposes a searchable code");
+        Chord("LCtrl+F");
+        foreach (char character in digits.Value) { Send(Character(character)); Wait(50); }
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Совпадение 1 из ") &&
+            node.Current.ItemStatus.Contains("web-match-visible=True")); }, "current find fragment is visible on the page");
+        CaptureReferenceFrame("web-cinema-find");
+        if (digits.Value.Length > 1)
+        {
+        string previousFind = Find("FieldScene").Current.HelpText;
+        Chord("LCtrl+A"); Send(Character(digits.Value[0]));
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText != previousFind &&
+            node.Current.HelpText.Contains("Совпадение 1 из ") && node.Current.ItemStatus.Contains("web-match-visible=True")); }, "broader search reveals its first match");
+        var matchCount = System.Text.RegularExpressions.Regex.Match(Find("FieldScene").Current.HelpText, @"Совпадение 1 из (\d+)");
+        if (matchCount.Success && int.Parse(matchCount.Groups[1].Value) > 1)
+        {
+            Key("F3");
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Совпадение 2 из ") &&
+                node.Current.ItemStatus.Contains("web-match-visible=True")); }, "F3 reveals the next match");
+            CaptureReferenceFrame("web-cinema-find-next");
+        }
+        }
+        Chord("LCtrl+A");
+        uint layoutOwner; uint inputThread = GetWindowThreadProcessId(trainer, out layoutOwner);
+        Check(layoutOwner == app.Id && inputThread != 0, "search uses the owned trainer keyboard layout");
+        SetNativeLessonLayout(inputThread, "00000419", 0x0419);
+        try { foreach (string key in new[] { "H", "F", "C", "G" }) Key(key); }
+        finally { SetNativeLessonLayout(inputThread, "00000409", 0x0409); }
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("; узел title") &&
+            node.Current.ItemStatus.Contains("web-match-visible=True")); }, "search reveals a fragment in the page heading");
+        Key("Esc");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделенный текст: Расп") &&
+            node.Current.ItemStatus.Contains("web-selection-visible=True")); }, "closing find leaves the exact heading fragment visible");
+        CaptureReferenceFrame("web-cinema-heading-selection");
+        Chord("LCtrl+C"); Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=False") &&
+            node.Current.ItemStatus.Contains("web-selection-visible=True")); }, "Enter on selected heading leaves it selected");
+        Chord("LCtrl+L");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("address: https://airtime.test")); }, "Enter on heading keeps the list address");
+        Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("address: Расп")); }, "copy preserves only the selected heading fragment");
+        Key("Esc"); Key("Esc"); Key("Home");
+        bool found = false; int targetRow = -1; string targetCopy = "", targetUrl = "";
         for (int row = 0; row < 40; row++)
         {
             string summary = "";
             Until(delegate { return SelectionMatches("FieldScene", node => { summary = node.Current.HelpText; return summary.Contains("Выбрано:"); }); }, "selected schedule row");
             var selected = System.Text.RegularExpressions.Regex.Match(summary, @"Выбрано: ([^·]+) · ([^·]+) · (\d{2}:\d{2})");
-            if (selected.Success && selected.Groups[2].Value.Trim() == wanted && TimeSpan.Parse(selected.Groups[3].Value) > threshold) { found = true; break; }
+            if (selected.Success && selected.Groups[2].Value.Trim() == wanted && TimeSpan.Parse(selected.Groups[3].Value) > threshold)
+            {
+                found = true; targetRow = row;
+                string code = selected.Groups[1].Value.Trim();
+                targetCopy = code + " · " + selected.Groups[2].Value.Trim() + " · " + selected.Groups[3].Value;
+                targetUrl = "https://airtime.test/" + code.ToLowerInvariant();
+                break;
+            }
             Key("Down");
             Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText != summary); }, "schedule selection advances");
         }
         Check(found, "matching screening selected from visible rows");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=True")); }, "screening detail opens");
+        CaptureReferenceFrame("web-cinema-detail");
+        string detailStatus = Find("FieldScene").Current.ItemStatus;
+        if (detailStatus.Contains(";web-scroll-max=") && SelectionOffset(detailStatus, "web-scroll-max") > 0)
+        {
+            Key("PageDown");
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(";web-scroll=") &&
+                SelectionOffset(node.Current.ItemStatus, "web-scroll") > 0); }, "detail can scroll before link navigation");
+        }
+        Key("Tab");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ссылка в фокусе:") &&
+            node.Current.ItemStatus.Contains("web-focus-visible=True")); }, "detail return link receives visible focus");
+        CaptureReferenceFrame("web-cinema-link-focus");
+        Key("Tab");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ссылка в фокусе: Скопировать запись") &&
+            node.Current.ItemStatus.Contains("web-focus-visible=True")); }, "copy command receives visible focus");
+        CaptureReferenceFrame("web-cinema-copy-focus");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=True")); }, "copy keeps a detail page open");
+        Chord("LCtrl+L");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("address: " + targetUrl)); }, "copy preserves the exact detail address");
+        Chord("LCtrl+V");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("address: " + targetCopy)); }, "copy command places the complete record in the clipboard");
+        Key("Esc"); Key("Esc"); Chord("LShift+Tab");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ссылка в фокусе:") &&
+            !node.Current.HelpText.Contains("Ссылка в фокусе: Скопировать запись")); }, "return link receives focus after copying");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=False")); }, "detail link returns to the cinema list");
+        CaptureReferenceFrame("web-cinema-return");
+        Key("Home"); for (int row = 0; row < targetRow; row++) Key("Down");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=True")); }, "same screening opens from the list again");
+        Chord("LAlt+Left");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=False")); }, "browser Back also returns to the cinema list");
         Key("Enter"); Chord("LCtrl+L");
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("address: https://airtime.test/s")); }, "selected screening address");
         Chord("LCtrl+C"); Chord("LCtrl+1"); Chord("LCtrl+V"); Key("Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)); }, "validated link advances the first step");
         CaptureReferenceFrame("live-field-chrome"); CloseFieldMission(first);
         Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Chrome returns to Live");
+    }
+
+    private static void CheckWebGuideFrame()
+    {
+        const string id = "SelectionStart-field-chrome-06";
+        Invoke("HomeClass-chrome"); Until(delegate { return SelectionExists(id); }, "guide lesson is in Chrome catalog");
+        Invoke("LiveSingle"); RevealSelectionLesson(id); Invoke(id);
+        Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "guide lesson opens");
+        Chord("LCtrl+3"); Key("Home");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-family=guide") && node.Current.HelpText.Contains("Выбрано:")); }, "guide contents open");
+        CaptureReferenceFrame("web-guide-list");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=True")); }, "guide article opens");
+        CaptureReferenceFrame("web-guide-detail");
+        Chord("LAlt+Left");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-detail=False")); }, "guide returns to contents");
+        CaptureReferenceFrame("web-guide-return");
+        CloseFieldMission(id); Key("Esc");
+        Until(delegate { return SelectionVisible("HomeClass-code"); }, "guide returns to Live");
     }
 
     private static void CheckNightExpress()
@@ -1055,6 +1190,25 @@ internal static partial class LiveUiSmoke
             CaptureReferenceFrame("night-express-" + percent);
             Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "pause scaled express"); Invoke("SelectionLeave");
             Until(delegate { return SelectionExists("SelectionStart-night-express"); }, "leave scaled express");
+            if (percent == 125)
+            {
+                Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-chrome"); }, "return to Live before compact web");
+                Invoke("HomeClass-chrome"); const string webLesson = "SelectionStart-field-chrome-01";
+                Until(delegate { return SelectionExists(webLesson); }, "compact web lesson available");
+                RevealSelectionLesson(webLesson); Invoke(webLesson);
+                Until(delegate { return SelectionVisible("FieldScene"); }, "compact web opens");
+                Chord("LCtrl+2"); Key("Home");
+                Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-family=cinema") && node.Current.HelpText.Contains("Выбрано:")); }, "compact cinema list opens");
+                CaptureReferenceFrame("web-cinema-list-compact-125");
+                string row = Find("FieldScene").Current.HelpText;
+                var code = System.Text.RegularExpressions.Regex.Match(row, @"Выбрано: ([^·]+) ·");
+                var digits = System.Text.RegularExpressions.Regex.Match(code.Success ? code.Groups[1].Value : "", @"\d+");
+                Check(digits.Success, "compact cinema row has a searchable code");
+                Chord("LCtrl+F"); foreach (char character in digits.Value) { Send(Character(character)); Wait(50); }
+                Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-match-visible=True")); }, "compact find fragment remains visible");
+                CaptureReferenceFrame("web-cinema-find-compact-125");
+                Key("Esc"); CloseFieldMission(webLesson);
+            }
         }
     }
 
@@ -1125,7 +1279,7 @@ internal static partial class LiveUiSmoke
             ExerciseTerminal("windows", true);
             ExerciseTerminal("ubuntu", false);
             Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
-            CheckOtherFieldModes(); CheckChromeFrame();
+            CheckOtherFieldModes(); CheckChromeFrame(); CheckWebGuideFrame();
             Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "VS Code catalog");
             Invoke("LiveSingle");
             CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();

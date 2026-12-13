@@ -158,6 +158,7 @@ internal sealed partial class FieldBoard
             sort = p.Files ? Visit(p.Source).Sort : "", descending = p.Files && Visit(p.Source).Descending, zoom = p.Files ? zoom : 0,
             selected = p.Files ? SelectedItems(p, editing, cursor) : [],
             starred = p.Files ? starred.ToArray() : [],
+            web = DocumentFor(p)?.Snapshot(p, editing == "find", active && editing == ""),
             p.Detail, bookmarked = bookmarks.Contains(p.Address), kind = p.Source.Kind, field = editing,
             input = active ? frame.Input : "", inputAnchor = active ? frame.InputAnchor : -1,
             caret = active ? frame.Caret : 0, frame.Clipboard, tabs

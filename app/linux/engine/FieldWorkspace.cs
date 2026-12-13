@@ -40,6 +40,9 @@ internal sealed class FieldPage(string title, string path, string kind, string h
     internal FieldPage Source => Mounted ?? this;
     internal List<string[]> Rows => Source.StoredRows;
     internal int Cursor, Anchor = -1;
+    internal WebScroll Scroll;
+    internal WebMatch WebSelection;
+    internal int WebLink = -1, WebMatch = -1;
     internal bool Detail, Hidden, Dirty;
     internal string Query = "", Recipient = "";
     internal bool Files => Kind is "ubuntu" or "windows";
@@ -117,6 +120,7 @@ internal sealed class FieldPage(string title, string path, string kind, string h
     internal void Seek(int position, bool extend = false)
     {
         document = null;
+        WebSelection = null;
         Marked = null;
         if (extend && Anchor < 0) Anchor = Cursor;
         if (!extend) Anchor = -1;

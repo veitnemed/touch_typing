@@ -51,6 +51,7 @@ internal sealed partial class FieldBoard
         if (window == null || desktop.ShowDesktop || desktop.Overview || desktop.DesktopOverlay.Length > 0) return false;
         if (type == "explorer" && Page.Files) return FolderPointer(action, path);
         if (type == "field-page" && action is "accept" or "submit" or "send" or "back") return PagePointer(action);
+        if (type == "field-page" && action == "link") return OpenWebLink(index);
         if (type == "field-page" && Page.Source.Browser && !Page.Detail && !At(Desk) &&
             (uint)index < (uint)Page.Rows.Count && action is "select" or "open")
         {

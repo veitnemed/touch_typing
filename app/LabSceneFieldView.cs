@@ -16,10 +16,48 @@ namespace TouchTypingStudio
             return true;
         }
 
+        private static string FieldWebSelectionText(Data page, Data web, Data match)
+        {
+            string node = match.S("node"), value = "";
+            if (node == "brand" || node == "title" || node == "intro") value = web.S(node);
+            else if (node.StartsWith("c", StringComparison.Ordinal))
+            {
+                int index;
+                if (Int32.TryParse(node.Substring(1), out index))
+                    value = page.Items("columns").Skip(Math.Max(0, index)).Select(item => item.Value()).FirstOrDefault() ?? "";
+            }
+            else if (node.StartsWith("l", StringComparison.Ordinal))
+            {
+                int index;
+                if (Int32.TryParse(node.Substring(1), out index))
+                {
+                    var link = web.Items("links").FirstOrDefault(item => item.I("index", -1) == index);
+                    if (link != null) value = link.S("label");
+                }
+            }
+            else if (node.StartsWith("i", StringComparison.Ordinal))
+            {
+                int dot = node.IndexOf('.'), index;
+                if (dot > 1 && Int32.TryParse(node.Substring(1, dot-1), out index))
+                {
+                    var item = web.Items("items").FirstOrDefault(candidate => candidate.I("index", -1) == index);
+                    if (item != null) value = item.S(node.Substring(dot+1));
+                }
+            }
+            int start = Math.Max(0, Math.Min(value.Length, match.I("start")));
+            int length = Math.Max(0, Math.Min(value.Length-start, match.I("length")));
+            return value.Substring(start, length);
+        }
+
         private void UpdateFieldAccessibility()
         {
             var active = scene.Items("windows").FirstOrDefault(w => w.B("active"));
             if (active == null) return;
+            if (active.S("app") == "chrome" && active.S("url") == "chrome://history")
+            {
+                System.Windows.Automation.AutomationProperties.SetHelpText(this, ChromeHistoryAccessible(active));
+                return;
+            }
             var page = active.D("fieldPage");
             string summary = active.S("title") + ". " + page.S("heading");
             var crumbs = page.Items("breadcrumbs").Select(c => c.S("label")).Where(label => label.Length > 0).ToArray();
@@ -55,6 +93,22 @@ namespace TouchTypingStudio
             if (page.S("field").Length > 0) summary += ". " + page.S("field") + ": " + page.S("input") + ". Каретка " + page.I("caret") + ", начало выделения " + page.I("inputAnchor", -1);
             var mail = page.D("mail"); if (mail.Exists) summary += ". Кому: " + mail.S("to") + " " + mail.S("address") + ". Тема: " + mail.S("subject") + ". " + String.Join("; ", mail.Items("lines").Select(x => x.Value()).ToArray()) + ". Вложения: " + String.Join("; ", mail.Items("attachments").Select(x => x.Value()).ToArray()) + (mail.B("sent") ? ". Отправлено" : "");
             var menu = page.D("fileMenu"); if (menu.Exists) { var options = menu.Items("rows").ToArray(); int index = menu.I("index", -1); summary += ". Меню " + menu.S("kind"); if (index >= 0 && index < options.Length) summary += ". " + options[index].S("label") + (options[index].B("checked") ? ", выбрано" : "") + (options[index].B("enabled", true) ? "" : ", недоступно") + ". " + options[index].S("shortcut"); }
+            var web = page.D("web");
+            if (web.Exists)
+            {
+                var match = web.D("match");
+                summary += ". " + web.S("brand") + ". " + web.S("title");
+                if (active.S("focus") == "find") summary += ". Совпадение " + web.I("current") + " из " + web.I("count") +
+                    (match.Exists ? "; узел " + match.S("node") : "");
+                else if (web.B("selection") && match.Exists)
+                {
+                    string selectedText = FieldWebSelectionText(page, web, match);
+                    if (selectedText.Length > 0) summary += ". Выделенный текст: " + selectedText;
+                }
+                int link = web.I("link", -1);
+                var links = web.Items("links").ToArray();
+                if (link >= 0 && link < links.Length) summary += ". Ссылка в фокусе: " + links[link].S("label");
+            }
             if (active.S("app") == "chrome") summary += page.B("bookmarked") ? ". В закладках" : ". Не в закладках";
             var notebook = active.D("notebook");
             if (notebook.Exists) { var cells = notebook.Items("cells").ToArray(); int selected = notebook.I("selected", -1); if (selected >= 0 && selected < cells.Length) summary += ". Ячейка " + (selected + 1) + " из " + cells.Length +
@@ -70,6 +124,11 @@ namespace TouchTypingStudio
         private void DrawFieldPage(Data window, double width, double top, double bottom)
         {
             var page = window.D("fieldPage");
+            if (page.D("web").Exists)
+            {
+                DrawFieldWeb(window, page, width, top, bottom);
+                return;
+            }
             var columns = page.Items("columns").Select(x => x.Value()).ToArray();
             var rows = page.Items("rows").Select(row => row.Items().Select(x => x.Value()).ToArray()).ToArray();
             string role = page.S("role", page.B("detail") ? "detail" : "list");

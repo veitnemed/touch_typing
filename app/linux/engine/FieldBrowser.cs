@@ -14,10 +14,12 @@ internal static partial class FieldCatalog
     private static string[] Listings(FieldPage page, Random rng, int ticket, string prefix,
         string name, string good, string miss, string[] others, Func<int,string> detail)
     {
-        int start = ticket - rng.Next(1, 10);
+        // Preserve at least one alternative, but don't teach a fixed row count.
+        int count = Math.Min(others.Length, 10 + ticket % 7);
+        int start = ticket - rng.Next(1, count);
         var selected = page.Add(prefix + ticket, name, good);
         page.Add(prefix + start, name, miss);
-        for (int i = 1; i < 13; i++)
+        for (int i = 1; i < count; i++)
             if (start + i != ticket) page.Add(prefix + (start + i), others[i - 1], detail(i));
         page.Shuffle(rng);
         return selected;
@@ -33,7 +35,21 @@ internal static partial class FieldCatalog
             "Метро", "Тихий двор", "Остановка", "Вечер пятницы", "Новоселье", "Времена года", "Расписание", "Горизонт", "Трамвай"], rng);
         var cities = Mix(["Сосновск", "Яровое", "Лесное", "Мостовая", "Заречье", "Озёрный", "Вишнёвое", "Зелёный мыс",
             "Ладожская", "Луговая", "Речное", "Северный", "Новый город", "Ясное", "Петрово", "Речной вокзал"], rng);
-        var firms = Mix(Names, rng);
+        var firms = Mix(index switch
+        {
+            0 => ["Орбита", "Дальний свет", "Кинодом", "Панорама", "Луч", "Полдень", "Вега", "Высота",
+                "Салют", "Октябрь", "Факел", "Юность", "Атлас", "Пионер", "Маяк", "Звезда"],
+            2 => ["Ясень", "Два винта", "Чистый лист", "Шпунт", "Лоток", "Альбом", "Чертёж", "Опора",
+                "Город мастеров", "Кисть", "Переплёт", "Ватман", "Бук", "Матрица", "Полка", "Сосна"],
+            3 => ["Свод", "Картотека", "Папка", "День за днём", "Блокнот", "Листок", "Оттиск", "Верста",
+                "Поток", "Строка", "Почтамт", "Стол заказов", "Резерв", "Выборка", "Доска", "Пульс"],
+            4 => ["Светлова", "Рощин", "Белов", "Ким", "Волков", "Титова", "Котова", "Громова",
+                "Васильев", "Мельник", "Самойлова", "Соколов", "Макарова", "Павлов", "Ли", "Новикова"],
+            6 => ["Речной", "Северный", "На площади", "Южный", "У парка", "Озерки", "Горки", "Центр",
+                "Лесной", "Вокзальный", "Порт", "Старый город", "Западный", "Нагорный", "Солнечный", "Заводской"],
+            _ => ["Касса", "Редакция", "Медиатека", "Галерея", "Архив", "Фотостудия", "Сцена", "Лекторий",
+                "Снабжение", "Реквизит", "Свет", "Гардероб", "Прокат", "Навигация", "Афиша", "Мастерская"]
+        }, rng);
         int n = rng.Next(5, 10), hour = rng.Next(17, 21);
         string time = $"{hour+1}:{rng.Next(0, 4) * 15:00}", due = $"{rng.Next(10, 25)} мая";
         var desk = Site("Черновики", "desk", "", "Источник", "Выбор", "Состояние");
@@ -50,7 +66,10 @@ internal static partial class FieldCatalog
         FieldPage Register(string title, string domain, string facet, string[] pool = null)
         {
             var page = Site(title, domain, title, "Код",
-                pool == cities ? "Направление" : pool == shows ? "Название" : "Проект", facet);
+                pool == cities ? "Направление" : pool == shows ? "Фильм" : index switch
+                {
+                    0 => "Кинотеатр", 2 => "Поставщик", 3 => "Сервис", 4 => "Сотрудник", 6 => "Филиал", _ => "Отдел"
+                }, facet);
             plan.Pages.Add(page);
             return page;
         }
@@ -58,15 +77,24 @@ internal static partial class FieldCatalog
         string[] Entries(FieldPage page, string[] pool, string good, string miss, Func<int,string> detail = null)
         {
             string prefix = ((char)('S' - plan.Pages.IndexOf(page) + 1)).ToString();
-            return Listings(page, rng, id + (plan.Pages.IndexOf(page) - 1) * 16, prefix, pool[^1], good, miss,
-                pool, detail ?? (i => i % 2 == 0 ? good : miss));
+            string Other(int position)
+            {
+                if (detail != null) return detail(position);
+                int number = id + position * 7;
+                if (good.EndsWith(" мая", StringComparison.Ordinal)) return $"{1 + number % 28} мая";
+                if (TimeSpan.TryParseExact(good, @"hh\:mm", null, out _))
+                    return $"{8 + number % 12:00}:{15 * (position % 4):00}";
+                return position % 2 == 0 ? good : miss;
+            }
+            return Listings(page, rng, id + (plan.Pages.IndexOf(page) - 1) * 16, prefix, pool[^1], good, miss, pool, Other);
         }
 
         void Need(FieldPage page, FieldOp op, string[] row, string rule = null)
         {
             string choice = $"«{row[1]}»{rule ?? ", " + row[2]}";
-            string action = op == Bookmark ? "В закладки" : $"{(op == Link ? "Ссылку" : "Строку")} в «{desk.Title}»";
-            plan.Step(op, page, $"{action} из «{page.Title}» · {choice}",
+            string action = op == Bookmark ? $"Добавьте закладку на вкладке «{page.Title}»" :
+                $"В «{desk.Title}» нужна {(op == Link ? "ссылка" : "строка")} из вкладки «{page.Title}»";
+            plan.Step(op, page, $"{action} · {choice}",
                 page.Title, row[0] + " · " + row[1] + " · " + row[2], row,
                 problem: $"Сверьте запись в «{page.Title}» · {choice}");
         }
@@ -114,7 +142,8 @@ internal static partial class FieldCatalog
                     "Поиск на странице и адрес записи", "Ctrl+F · F3 · Ctrl+L", "Вечерний сеанс",
                     $"«{shows[^1]}» · {time} · {firms[^1]} · {kind}", "Время и площадка");
                 var listing = Register("Расписание", "airtime", "Начало", shows);
-                Pick(listing, Link, shows, time, "15:30", $" после {hour}:00", i => $"{10 + i % 11}:00");
+                Pick(listing, Link, shows, time, "15:30", $" после {hour}:00", i => $"{10 + i % 12}:{15 * (i % 4):00}");
+                if (material == 1) listing.Rows.Sort((a, b) => string.CompareOrdinal(a[2], b[2]));
                 var halls = Register("Площадки", "screens", "Доступно", firms);
                 Pick(halls, Copy, firms, $"Экранов: {n+1}", $"Экранов: {n-1}", $", минимум {n} экранов", i => $"Экранов: {i}");
                 plan.Stage("Бронирование");
@@ -151,16 +180,16 @@ internal static partial class FieldCatalog
             }
             case 2:
             {
-                string objectName = Choose("мебель", "бумагу", "инструменты");
+                string objectName = Choose("Мебель", "Бумага", "Инструменты");
                 Start("Найти вкладку поставщика", "Среди похожих вкладок найдите заказ, прайс и адрес склада.",
                     "Поиск открытых вкладок", "Ctrl+Shift+A · Enter · Ctrl+L", "Закупка",
-                    $"Заказ на {objectName} у {firms[^1]} · доставка {due}", "Заказ и цена");
+                    $"«{firms[^1]}» · {objectName} · цена от {due}", "Заказ и цена");
                 var orders = Register("Заказы · в работе", "orders", "Товар");
                 var prices = Register("Цены · для офиса", "price", "Дата");
                 var warehouse = Register("Склад · выдача", "pickup", "Статус");
                 foreach (var (title, domain) in new[]{("Заказы · архив","previous"), ("Цены · черновик","rates"), ("Склад · возврат","returns")})
                     Entries(Register(title, domain, "Данные"), firms, "Черновик", "Архив");
-                Two(() => { SearchTab(orders); Pick(orders, Link, firms, objectName, "доставку"); },
+                Two(() => { SearchTab(orders); Pick(orders, Link, firms, objectName, "Доставка"); },
                     () => { SearchTab(prices); Pick(prices, Copy, firms, due, "1 мая"); });
                 plan.Stage("Склад");
                 SearchTab(warehouse);
@@ -196,7 +225,8 @@ internal static partial class FieldCatalog
                     () => { Pick(road, Link, firms, due, "8 мая"); ClosePage(road); });
                 plan.Stage("Итог");
                 var totals = Register("Итого", "costs", "Сумма");
-                Pick(totals, material == 2 ? Link : Copy, firms, $"{n} 200 ₽", $"{n} 020 ₽");
+                Pick(totals, material == 2 ? Link : Copy, firms, TripReceipts.Total(id), TripReceipts.Total(id, false),
+                    detail: position => TripReceipts.Total(id + position));
                 Submit("сохраните отчёт");
                 break;
             }
@@ -204,7 +234,7 @@ internal static partial class FieldCatalog
             {
                 Start("Собрать справочник", "Верните закрытую подборку, оставьте нужные закладки и передайте ссылку на форму.",
                     "Закладки и возврат к списку", "Ctrl+Shift+T · Ctrl+D · Alt+←", "Инструкции",
-                    $"Две инструкции и форма для {firms[^1]} готовы", "Справка");
+                    $"Отдел «{firms[^1]}» получит две инструкции и форму", "Справка");
                 var help = Register("Шаблоны", "double", "Вид");
                 RestorePage(help);
                 Pick(help, Bookmark, firms, "Текст", "Пример", ", текст");
@@ -261,7 +291,7 @@ internal static partial class FieldCatalog
             {
                 Start("Открыть рабочие адреса", "Постройте план дня из трёх адресов, сохранив исходную вкладку.",
                     "Новые вкладки и ввод адреса", "Ctrl+T · Ctrl+L · Ctrl+1", "План дня",
-                    $"План команды {firms[^1]} готов · {due}", "План");
+                    $"План отдела «{firms[^1]}» готов · {due}", "План");
                 void Visit(string name, string host, string field, string good, string miss, FieldOp action)
                 {
                     var p = Register(name, host, field);

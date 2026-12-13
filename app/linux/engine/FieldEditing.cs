@@ -138,9 +138,14 @@ internal sealed partial class FieldBoard
         if (field == "results") return "↑ и ↓ — выбрать  ·  Tab — к поиску  ·  Esc — закрыть поиск";
         if (field == "find")
         {
-            if (Page.Source.Browser && !Page.Detail && input.Text.Length == 0 && Page.Source == Goal.Page &&
-                Goal.Row is { Length: >= 3 })
-                return $"Введите «{BrowserFindText(Goal)}»  ·  Esc — закрыть поиск";
+            if (!Page.Detail && Page.Source == Goal.Page && Goal.Row is { Length: >= 3 } &&
+                DocumentFor(Page) is { } website)
+            {
+                if (CurrentBrowserFind) return "Esc — закрыть поиск";
+                if (input.Text.Length == 0 || !website.Find(input.Text).Any(m => m.Row == Goal.Index))
+                    return $"Введите «{BrowserFindText(Goal)}»";
+                return $"F3 — следующее совпадение  ·  Ищите «{Goal.Row[2]}»";
+            }
             return "F3 — следующее совпадение  ·  Esc — закрыть поиск";
         }
         if (field == "address" && Goal.Action == FieldOp.VerifyLink)
@@ -148,8 +153,8 @@ internal sealed partial class FieldBoard
         bool copyingAddress = field == "address" && Page.Detail && Goal.Action is (FieldOp.Link or FieldOp.ReviseLink);
         if (field == "tabs" && Goal.Action == FieldOp.FindTab)
             return "Введите " + Goal.Value + " и нажмите Enter";
-        if (OnHistory && field is ("" or "history") && Goal.Action == FieldOp.InHistory)
-            return VisitHint(Goal);
+        if (OnHistory && field is ("" or "history"))
+            return Goal.Action == FieldOp.InHistory ? VisitHint(Goal) : "Ctrl+W — закрыть историю";
         if (field == "quick") return "Введите имя файла " + Goal.Page.Title;
         if (field != "" && !copyingAddress) return "Enter — подтвердить  ·  Esc — отменить";
         var g = Goal;
@@ -232,12 +237,12 @@ internal sealed partial class FieldBoard
             if (g.Count > 1 && Page.First == g.Index && Page.Count < g.Count)
                 return (grid && Page.Files ? "Shift+→" : "Shift+↓") + $" — выделите {g.Count} " +
                     (Page.Files ? "файла" : "строки");
+            if (Page.Source.Browser && g.Row.Length >= 3)
+                return $"Ctrl+F — найти «{BrowserFindText(g)}»  ·  F3 — следующее совпадение";
             if (manualHint || mistakes >= 2)
                 return Page.Editor ? $"Ctrl+G — перейти к строке {g.Index + 1}" :
                     Page.Files && grid ? $"Выберите файл {g.Index + 1} стрелками ← и →" :
                     $"Выберите строку {g.Index + 1} стрелками ↑ и ↓";
-            if (Page.Source.Browser && g.Row.Length >= 3)
-                return $"Ctrl+F — найти «{BrowserFindText(g)}»  ·  F3 — следующее совпадение";
             if (Page.Editor) return "Ctrl+F — найти фрагмент  ·  Ctrl+G — к строке";
             return grid && Page.Files ? "Ctrl+F — поиск  ·  ← и → — выбор файла" :
                 "Ctrl+F — поиск  ·  ↑ и ↓ — выбор строки";
@@ -257,6 +262,9 @@ internal sealed partial class FieldBoard
             FieldOp.Link or FieldOp.ReviseLink or FieldOp.Bookmark => "Enter — открыть страницу этой записи",
             FieldOp.Send => "Ctrl+Enter — отправить",
             FieldOp.Run => app == "code" ? "Ctrl+Enter — выполнить ячейку" : "Enter — подтвердить",
+            FieldOp.Copy when Page.Source.Browser && Page.Detail => Page.WebLink == 1
+                ? "Enter — скопировать запись" : "Tab — к команде «Скопировать запись»",
+            FieldOp.Copy when Page.Source.Browser && Page.WebSelection != null => "Enter — открыть запись для копирования",
             FieldOp.Move => "Ctrl+X — вырезать",
             FieldOp.Save => "Ctrl+S — сохранить изменения",
             FieldOp.Definition when !OnCallee() => "End · Ctrl+← ×2 — на имя " + g.Value,
@@ -284,7 +292,7 @@ internal sealed partial class FieldBoard
         }
         if (page.Detail && page.Current != null)
             return (page.Source.Columns, [page.Current], 0, -1);
-        return (page.Source.Columns, page.Rows, page.Rows.Count > 0 ? page.Cursor : -1, page.Anchor);
+        return (page.Source.Columns, page.Rows, page.Rows.Count > 0 && page.WebSelection is not { Row: < 0 } ? page.Cursor : -1, page.Anchor);
     }
 
     protected override FieldFrame Frame()

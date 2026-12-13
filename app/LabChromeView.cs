@@ -611,13 +611,29 @@ namespace TouchTypingStudio
                 DrawBrowserDocument(window, w, pageTop, bottom, url, title, body, entries, pageScale);
             if (window.S("focus") == "find")
             {
-                double boxWidth = Math.Min(323, w - 24), left = w-boxWidth-12, findTop = pageTop+3;
-                Rounded(left, findTop, boxWidth, 38, "#303134", 6);
+                var web = window.D("fieldPage").D("web");
+                double boxWidth = Math.Min(web.Exists ? 380 : 323, w - 24), left = w-boxWidth-12, findTop = pageTop+3;
+                string findBg = web.Exists && LivePalette.IsLight ? "#EAF0F5" : "#303134";
+                string findInk = web.Exists && LivePalette.IsLight ? "#23374C" : "#FFFFFF";
+                string findIcon = web.Exists && LivePalette.IsLight ? "#40566D" : ChromeIcon;
+                Rounded(left, findTop, boxWidth, 38, findBg, 6);
                 bool editingFind = window.S("focus") == "find";
-                DrawChromeMark("search",left+8,findTop+11,14,ChromeIcon,"#303134");
-                Field(editingFind ? window.S("input") : window.S("find"), window, left+29, findTop+10, boxWidth-86,
-                    13, "#FFFFFF", 0, editingFind && window.B("active"), scrollKey: "find:" + window.S("id"), face: regular);
-                Text("↑  ↓  ×", left+boxWidth-57, findTop+9, 13, ChromeIcon);
+                DrawChromeMark("search",left+8,findTop+11,14,findIcon,findBg);
+                double controls = web.Exists ? 155 : 86;
+                Field(editingFind ? window.S("input") : window.S("find"), window, left+29, findTop+10, Math.Max(1, boxWidth-controls),
+                    13, findInk, 0, editingFind && window.B("active"), scrollKey: "find:" + window.S("id"), face: regular);
+                if (web.Exists)
+                {
+                    string count = web.I("current") + "/" + web.I("count");
+                    Text(count, left+boxWidth-124, findTop+11, 12, findIcon, 45);
+                    Text("↑", left+boxWidth-76, findTop+9, 15, findIcon, 20);
+                    Text("↓", left+boxWidth-51, findTop+9, 15, findIcon, 20);
+                    DrawChromeMark("close", left+boxWidth-25, findTop+11, 15, findIcon, findBg);
+                    AddChromeSurfaceHit(window, new Rect(left+boxWidth-80, findTop+3, 25, 32), "find-prev", "Предыдущее совпадение");
+                    AddChromeSurfaceHit(window, new Rect(left+boxWidth-55, findTop+3, 25, 32), "find-next", "Следующее совпадение");
+                    AddChromeSurfaceHit(window, new Rect(left+boxWidth-30, findTop+3, 26, 32), "find-close", "Закрыть поиск");
+                }
+                else Text("↑  ↓  ×", left+boxWidth-57, findTop+9, 13, ChromeIcon);
             }
             if (showStatus)
             {

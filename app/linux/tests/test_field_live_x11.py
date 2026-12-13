@@ -4,7 +4,7 @@ import re
 import subprocess
 
 from test_selection_live_x11 import EditorWindow, QA
-from test_field_assignments import guided
+from test_field_assignments import RU_KEYS, guided
 from test_field_terminal import FieldTerminalTests, SHIFTED_KEYS
 from test_preview2_native import xt, x, ptr
 from gi.repository import Gio
@@ -59,7 +59,19 @@ class FieldWindow(EditorWindow):
 
     def sequence(self, *strokes):
         for label in strokes:
-            if label.startswith("LAlt+TabTab"):
+            if label.startswith("Query:"):
+                layout = "EN"
+                try:
+                    for char in label[6:].lower():
+                        locale = "RU" if char in RU_KEYS else "EN"
+                        if locale != layout and char != " ":
+                            yield from self.os_layout(locale)
+                            layout = locale
+                        yield from self.chord("Space" if char == " " else RU_KEYS.get(char, char.upper()))
+                finally:
+                    if layout != "EN":
+                        yield from self.os_layout("EN")
+            elif label.startswith("LAlt+TabTab"):
                 yield from self.physical("LAlt", True)
                 try:
                     for _ in range(label.count("Tab")):

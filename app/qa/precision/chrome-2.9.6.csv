@@ -1,0 +1,28 @@
+profile,stage,keys,title,copy-after-step
+match1,initial,C+1,Moonrise Cinema - Google Chrome,
+match1,start,C+1 C+l,Moonrise Cinema - Google Chrome,http://127.0.0.1:PORT/cinema
+match1,find,Escape C+f l a k e,Moonrise Cinema - Google Chrome,
+match1,next,F3,Moonrise Cinema - Google Chrome,
+match1,match,Escape,Moonrise Cinema - Google Chrome,Lake
+match1,link,Return,Lake Tour - Google Chrome,
+match1,back,A+Left,Moonrise Cinema - Google Chrome,
+match1,focuslink,Tab,Moonrise Cinema - Google Chrome,
+match1,headingFind,C+f C+a m o o n r i s e,Moonrise Cinema - Google Chrome,
+match1,headingEscape,Escape,Moonrise Cinema - Google Chrome,Moonrise
+match1,headingEnter,Return,Moonrise Cinema - Google Chrome,
+match1,headingTab,Tab Return,Moonrise Cinema - Google Chrome,
+match1,post,A+Left C+f C+a l a k e,Moonrise Cinema - Google Chrome,
+match1,linkEsc,Escape Return,Moonrise Cinema - Google Chrome,
+match2,initial,C+1,Moonrise Cinema - Google Chrome,
+match2,start,C+1 C+l,Moonrise Cinema - Google Chrome,http://127.0.0.1:PORT/cinema
+match2,find,Escape C+f l a k e,Moonrise Cinema - Google Chrome,
+match2,match,Escape,Moonrise Cinema - Google Chrome,Lake
+match2,unselect,Escape,Moonrise Cinema - Google Chrome,Lake
+match2,link,Return,Lake Railway - Google Chrome,
+match2,start2,C+1 A+Left,Moonrise Cinema - Google Chrome,
+match2,headingFind,C+f C+a c i n e m a,Moonrise Cinema - Google Chrome,
+match2,headingEscape,Escape,Moonrise Cinema - Google Chrome,Cinema
+match2,headingEnter,Return,Moonrise Cinema - Google Chrome,
+match2,headingTab,Tab Return,Lake Railway - Google Chrome,
+match2,post,A+Left C+f C+a l a k e,Moonrise Cinema - Google Chrome,
+match2,linkEsc,Escape Return,Lake Railway - Google Chrome,

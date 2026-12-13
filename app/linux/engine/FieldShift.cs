@@ -122,10 +122,9 @@ internal static partial class FieldCatalog
             "Вложение", "Содержание", "Состояние") { Recipient = s.Domain + "@office.test" };
         var plan = new FieldPlan(s.Title, s.Brief, "Alt+Tab · Ctrl+C · Ctrl+Enter", mail,
             $"{s.Receipt} · №{ticket}") { Skill = s.Skill };
-        var browser = Site(s.Source, s.Domain, s.Source, "Номер", "Выпуск", "Признак");
-        var names = Mix(DeskDrafts, rng);
-        var card = Listings(browser, rng, ticket, "W", m.Edition, m.Criterion, m.Alternate, names,
-            i => i % 2 == 0 ? m.Criterion : m.Alternate);
+        var browser = Site(s.Source, s.Domain, s.Source, "Номер", "Материал", "Состояние");
+        var (names, state) = OfficeBulletin.Issue(s.Domain, rng);
+        var card = Listings(browser, rng, ticket, "W", m.Edition, m.Criterion, m.Alternate, names, state);
         string[] adjacent = null;
         if (index is 3 or 4)
         {
@@ -220,8 +219,8 @@ internal static partial class FieldCatalog
             browser.Hidden = true;
             // Keep the inbox open in Chrome for the history shortcut.
             plan.Pages.Remove(script);
-            plan.Pages.Add(Site("Почта", "mail", "Входящие", "Тема", "От кого", "Дата"));
-            plan.Pages[^1].Add("Восстановить вкладку", s.Home, "Сегодня");
+            plan.Pages.Add(Site("Почта", "mail", "Входящие", "Письмо", "Тема", "Время"));
+            Inbox.Populate(plan.Pages[^1]);
             plan.Step(Restore, browser, $"Из окна «Почта» верните закрытую вкладку «{s.Source}».", "Вкладка", s.Source);
         }
 

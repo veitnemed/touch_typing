@@ -93,9 +93,8 @@ internal static partial class FieldCatalog
             if (index is 0 or 3 or 9 || index == 6 && role == 0)
             {
                 var site = Site(stage, $"desk-{index + 1}-{suffix}", stage, "Код", "Запись", "Отметка");
-                var names = Mix(DeskDrafts, rng);
-                var main = Listings(site, rng, id, "A", round.Entry, round.Status, round.Draft, names,
-                    n => n % 2 == 0 ? round.Status : round.Draft);
+                var (names, state) = OfficeBulletin.Issue(suffix, rng);
+                var main = Listings(site, rng, id, "A", round.Entry, round.Status, round.Draft, names, state);
                 var check = site.Add($"B{id}", round.Companion, round.Check);
                 for (int n = 1; n <= i + 1; n++)
                     site.Add($"B{id + n}", round.Companion, n == 1 ? "Предыдущая версия" : "На проверке");

@@ -110,6 +110,7 @@ class Replay(NightExpressTests):
             materials, cues, prompts, outcomes = set(), set(), set(), set()
             sessions, current = [], None
             signature = None
+            unchanged = set()
             final = None
             if paced:
                 data["model"] = "300 ms per key press + 2200 ms per prompt"
@@ -137,6 +138,14 @@ class Replay(NightExpressTests):
                 sample = [s.get(name) for name in ("task", "rows", "history", "scriptTitle", "tabs")]
                 sample.append([file.get("text") for file in s.get("files", [])])
                 signature.update(json.dumps(sample, sort_keys=True, ensure_ascii=False).encode())
+                if (s.get("field") == "find" and s.get("app") in ("chrome", "workday", "circle")
+                        and s.get("hint")):
+                    page = next((w.get("fieldPage") or {} for w in s["scene"]["windows"] if w["active"]), {})
+                    web = page.get("web") or {}
+                    if web:
+                        mark = (current, s["solved"], s["active"], s["input"], web["current"], s["hint"])
+                        self.assertNotIn(mark, unchanged, "Ctrl+F controller repeated a search without progress")
+                        unchanged.add(mark)
                 try:
                     self.advance(2200 if paced else 150)
                     s = self.attempt(s, lesson, desktop)
@@ -147,7 +156,12 @@ class Replay(NightExpressTests):
                     break
             else:
                 raise RuntimeError("No hand-off")
-            assert len(materials) >= 2 or paced and p["completed"] < 2, "Less than two distinct sets of tasks and visible data in the completed rounds"
+            # Running out the clock after a single correct step is not
+            # evidence of a complete route. Also catch stale prompt loops
+            # when the lesson happened to advance before the loop began.
+            self.assertGreater(p["completed"], 0, "Controller never completed an assignment")
+            if p["completed"] >= 2:
+                self.assertGreaterEqual(len(materials), 2, "Identical material in every completed assignment")
             data.update(rounds=p["completed"], inputs=q["keys"], hints=q["hints"],
                         contexts=len(materials), prompts=len(prompts), skill=s["cue"]["skill"],
                         phases=sorted(cues), outcomes=len(outcomes), independent=p["independent"],

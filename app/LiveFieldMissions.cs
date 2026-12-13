@@ -193,6 +193,9 @@ namespace TouchTypingStudio
             string presentation = scene.S("presentationApp", labApp);
             sceneView.FieldFinished = state.B("finished");
             sceneView.SetFieldEditorSwitcher(!scene.B("switcher") && state.I("preview", -1) >= 0 ? state.D("switcher") : Data.Empty, state.I("preview", -1));
+            // The same FrameworkElement is reparented on every redraw. The previous
+            // header shifted its attached row, so restore the scene row before reuse.
+            Grid.SetRow(sceneView, 0);
             sceneView.Update(scene, presentation); frame.Children.Add(sceneView);
             if (state.D("coach").Exists) { RenderTerminalCoach(frame, state); return; }
             if (state.B("finished"))
