@@ -75,7 +75,7 @@ def cycle_practice_focus(controls, root, backwards=False):
     target.grab_focus()
 
 
-def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session="", lesson_title=""):
+def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session="", lesson_title="", story=False, story_complete=False):
     """A result shared by every timed Live host, using only observed evidence."""
     content = box(Gtk.Orientation.VERTICAL, 12, "live-practice-result")
     content.set_halign(Gtk.Align.CENTER)
@@ -154,15 +154,16 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
     actions = row(8, "live-practice-actions")
     if practice.get("canExtend") and session:
         label = "Продолжить с этого места" if practice.get("remaining", 0) > 0 else "Ещё 10 минут"
-        style = "live-practice-primary" if not error else "live-practice-secondary"
+        style = "live-practice-primary" if not error and not story_complete else "live-practice-secondary"
         controls["extend"] = button(label, extend, style)
         controls["extend"].set_tooltip_text("Вернуться к текущей тренировке" if practice.get("remaining", 0) > 0 else "Продолжить это занятие ещё 10 минут")
         actions.append(controls["extend"])
-    resume_default = bool(controls.get("extend") and not error)
+    resume_default = bool((controls.get("extend") or story_complete) and not error)
     controls["repeat"] = button("Заново", repeat, "live-practice-secondary" if resume_default else "live-practice-primary")
     controls["repeat"].set_tooltip_text("Начать тренировку заново")
     actions.append(controls["repeat"])
-    controls["catalog"] = button("К тренировкам", catalog, "live-practice-secondary")
+    controls["catalog"] = button("К истории" if story else "К тренировкам", catalog,
+                                 "live-practice-primary" if story_complete and not error else "live-practice-secondary")
     actions.append(controls["catalog"])
     if error:
         for name in ("repeat", "catalog", "extend", "suggestion"):

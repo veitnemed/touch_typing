@@ -135,6 +135,15 @@ class TerminalAuditWindow(BasicsWindow):
         assert not view.state['paused'] and label.get_mapped() and 'track=' in label.get_label()
         assert (view.state['input'], view.state.get('caret'), view.state['solved'], list(view.state['scene']['terminal']['output'])) == before
         yield from self.proof(f'{desktop}-paused-f1-draft',scale)
+        yield from self.os_layout('RU')
+        yield from self.chord('Q')
+        print('NATIVE RUSSIAN', desktop, view.state['input'], flush=True)
+        yield from self.proof(f'{desktop}-russian-text',scale)
+        assert view.state['input'] == 'grepй'
+        assert view.state['scene']['layout'] == 'RU'
+        yield from self.chord('Backspace')
+        yield from self.os_layout('EN')
+        assert view.state['input'] == 'grep'
         yield from self.chord('F9')
         assert view.state['paused']
         yield from self.chord('F7')

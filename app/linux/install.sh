@@ -22,7 +22,7 @@ else
         echo 'Распакуйте готовый архив Linux целиком и запустите install.sh из этой папки.' >&2
         exit 2
     fi
-    for asset in web/{cinema,lake}.jpg; do
+    for asset in web/{cinema,lake,night}.jpg; do
         if [[ ! -f "$bundle/$asset" || ! -s "$bundle/$asset" ]]; then
             printf 'В архиве отсутствует или пуст файл %s. Распакуйте архив целиком.\n' "$asset" >&2
             exit 2

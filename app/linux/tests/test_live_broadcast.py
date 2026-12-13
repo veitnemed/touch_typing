@@ -1,0 +1,206 @@
+"""Follow the five connected local workspaces through the public controller."""
+import ast
+import re
+from xml.etree import ElementTree as ET
+
+import test_field_assignments as boards
+import test_field_previews as preview
+import measure_live_precision as measure
+from platform_linux import EngineError
+from test_selection_live import EditorCase
+
+
+class NightShift(EditorCase):
+    enter = measure.Replay.enter
+    terminal = measure.Replay.terminal
+    gesture = boards.FieldAssignments.gesture
+    exercise = preview.PreviewTests.exercise
+
+    def serial(self, desktop="ubuntu", engine=None):
+        return (engine or self.engine).call("lab-catalog", desktopProfile=desktop, menuOnly=True)["serial"]
+
+    def start_chapter(self, n, seed=13, desktop="ubuntu", duration=0):
+        return self.engine.call("selection-start", id=f"field-night-{n:02}", desktopProfile=desktop,
+                                practiceSeconds=duration, seed=seed, verifyClock=True)
+
+    def complete(self, s, *, show=False, before_submit=False):
+        first, step = s["session"], -1
+        for _ in range(130):
+            if s["finished"] or s["session"] != first:
+                break
+            if before_submit and s["solved"] == s["total"] - 1 and s["active"] == 0:
+                return s
+            if show and step != s["solved"]:
+                step = s["solved"]
+                frames = self.exercise(s)
+                if s["app"] != "terminal":
+                    self.assertEqual(step+1, frames[-1]["state"]["solved"])
+                self.assertEqual(s["story"], frames[0]["state"]["story"])
+            self.advance(5)
+            if s["app"] == "terminal":
+                s = self.terminal(s)
+            else:
+                for combo in boards.guided(s):
+                    s = self.gesture(combo)
+            self.assertFalse(s["failed"] or s["errors"], (s["task"], s["feedback"]))
+        else:
+            self.fail((s["task"], s["hint"]))
+        return s
+
+    def test_entry_is_independent_locked_attempt_does_not_replace_editor(self):
+        for desktop in ("ubuntu", "windows"):
+            catalog = self.engine.call("lab-catalog", desktopProfile=desktop)
+            self.assertEqual(catalog["serial"], self.serial(desktop))
+            decks = catalog["serial"]["chapters"]
+            self.assertEqual([True, False, False, False, False], [row["available"] for row in decks])
+            self.assertEqual(["chrome", desktop, "terminal", "code", "workday"], [row["app"] for row in decks])
+            self.assertEqual(len(set(row["icon"] for row in decks)), 5)
+            self.assertTrue(all(row["icon"].startswith("M") for row in decks))
+            self.assertFalse(any(c["id"].startswith("field-night-") for menu in catalog["classes"]
+                                 for c in menu["assignments"]))
+            ordinary = self.engine.call("selection-start", id="field-code-09", desktopProfile=desktop)
+            self.assertFalse(ordinary.get("story"))
+            original = self.tap("LCtrl", "P")
+            for n in (0, 2, 3, 5, 6, 50):
+                with self.assertRaises(EngineError):
+                    self.start_chapter(n)
+                self.assertEqual(original["session"], self.engine.call("selection-state")["session"])
+                self.assertEqual("quick", self.engine.call("selection-state")["field"])
+
+    def test_continuous_replay_can_end_early_extend_and_open_next_on_another_desktop(self):
+        s = self.start_chapter(1, duration=600)
+        self.assertEqual(0, self.advance(700000)["practice"]["seconds"])
+        self.assertEqual(0, self.serial()["chapters"][0]["collected"])
+        first = s["heading"]
+        for i in range(6):
+            s = self.complete(s)
+            self.assertFalse(s["finished"] or s["paused"])
+            self.assertEqual(i+1, s["practice"]["completed"])
+            self.assertEqual(i+1, s["story"]["collected"])
+            self.assertEqual(i==5, s["story"]["complete"])
+            self.assertEqual(i==5, self.serial()["chapters"][1]["available"])
+            self.assertEqual(s["story"]["receipt"], self.serial()["chapters"][0]["receipt"])
+            self.assertTrue(s["story"]["receipt"])
+        self.assertEqual("field-night-02", s["story"]["nextId"])
+        original = self.tap("LCtrl", "2")
+        end = self.engine.call("selection-finish")
+        self.assertTrue(end["practice"]["done"])
+        self.assertTrue(end["story"]["complete"])
+        resumed = self.engine.call("selection-extend", session=end["session"])
+        for key in ("session", "story", "active", "task", "solved", "cursor"):
+            self.assertEqual(original[key], resumed[key])
+        self.assertTrue(self.engine.call("selection-leave"))
+        reopened = self.open()
+        self.assertEqual("field-night-02", self.serial("windows", reopened)["current"])
+        another = reopened.call("selection-start", id="field-night-02", desktopProfile="windows")
+        self.assertIn(re.search(r"\d+", first)[0], another["task"])
+        self.assertEqual(6, len(ET.parse(self.path).findall(".//BroadcastFile")))
+        self.complete(self.start_chapter(1))
+        self.assertEqual(self.serial("windows", reopened), self.serial("windows"))
+
+    def test_repeat_visits_change_the_work_not_only_the_order_of_the_tabs(self):
+        state = self.start_chapter(1, duration=600)
+        visits = {}
+        for i in range(24):
+            number = re.search(r"\d+", state["heading"])[0]
+            task = state["task"]
+            kind = "restore" if "закрытую" in task else "history" if "истории" in task else "address"
+            if i >= 6:
+                visits.setdefault(number, set()).add(kind)
+            state = self.complete(state)
+        self.assertEqual(6, len(visits))
+        for paths in visits.values():
+            self.assertEqual({"restore", "history", "address"}, paths)
+        self.assertEqual([6,0,0,0,0], [c["collected"] for c in self.serial()["chapters"]])
+        self.assertEqual(6, len(ET.parse(self.path).findall(".//BroadcastFile")))
+
+    def test_pending_delivery_is_not_an_unlock_and_saving_twice_is_idempotent(self):
+        state = self.start_chapter(1)
+        self.complete(state, before_submit=True)
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.mkdir()
+        failed = self.tap("Enter")
+        self.assertTrue(failed["finished"] and failed["saveError"])
+        self.assertEqual(0, failed["story"]["collected"])
+        self.assertEqual(0, self.serial()["chapters"][0]["collected"])
+        with self.assertRaises(EngineError):
+            self.start_chapter(1)
+        self.path.rmdir()
+        retry = self.engine.call("selection-result")
+        self.assertTrue(retry["saved"])
+        self.assertEqual(1, retry["story"]["collected"])
+        self.assertEqual(retry, self.engine.call("selection-result"))
+        self.assertEqual(1, len(ET.parse(self.path).findall(".//BroadcastFile")))
+
+    def test_stale_chapter_duplicate_does_not_switch_ticket_or_skip_next(self):
+        self.start_chapter(1, seed=13)
+        first = self.engine
+        stale = self.open()
+        later = stale.call("selection-start", id="field-night-01", seed=77, verifyClock=True)
+        self.complete(self.engine.call("selection-state"))
+        before = ET.parse(self.path).find(".//BroadcastFile").attrib
+        self.engine = stale
+        self.complete(later)
+        self.engine = first
+        self.assertEqual([before], [r.attrib for r in ET.parse(self.path).findall(".//BroadcastFile")])
+        self.assertEqual(1, self.serial()["chapters"][0]["collected"])
+
+    def test_old_profile_and_untrusted_gaps_leave_later_chapters_locked(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for data in ("", '<BroadcastFile Slot="1" Chapter="4" Ticket="300"/>',
+                     '<BroadcastFile Slot="0" Chapter="8" Ticket="200"/>',
+                     '<BroadcastFile Slot="0" Chapter="5" Ticket="-1"/>'):
+            self.path.write_text("<StudioProfile><NightFiles>"+data+"</NightFiles></StudioProfile>")
+            self.assertEqual("field-night-01", self.serial(engine=self.open())["current"])
+        self.path.write_text('<StudioProfile><NightFiles>' +
+                             '<BroadcastFile Slot="0" Chapter="4" Ticket="150"/>' * 8 +
+                             '</NightFiles></StudioProfile>')
+        self.assertEqual([1, 0, 0, 0, 0], [c["collected"] for c in self.serial(engine=self.open())["chapters"]])
+
+    def test_from_the_first_call_to_the_air_on_both_profiles(self):
+        for desktop in ("ubuntu", "windows"):
+            if desktop == "windows":
+                self.path.unlink()
+                self.engine = self.open()
+            ticket = []
+            times = []
+            for n in range(1, 6):
+                seen = set()
+                for i in range(6):
+                    with self.subTest(desktop=desktop, chapter=n, slot=i):
+                        s = self.start_chapter(n, (417 if desktop == "ubuntu" else 1176) + i, desktop)
+                        story = s["story"]
+                        self.assertEqual(i, story["collected"])
+                        self.assertEqual(n, story["index"])
+                        self.assertFalse(story["complete"])
+                        times.append(story["time"])
+                        seen.add(s["task"])
+                        if n == 1:
+                            ticket.append(re.search(r"\d+", s["heading"])[0])
+                        else:
+                            self.assertIn(ticket[i], str(s["scene"]) + s["task"])
+                        s = self.complete(s, show=desktop=="ubuntu")
+                        self.assertTrue(s["finished"] and s["saved"])
+                        self.assertEqual(i+1, s["story"]["collected"])
+                        self.assertEqual(i==5, s["story"]["complete"])
+                        self.assertTrue(s["story"]["receipt"])
+                        if n == 4:
+                            editor = next(w for w in s["scene"]["windows"] if w["active"])
+                            script = next(t for t in editor["tabs"] if t["title"].endswith(".py"))
+                            ast.parse(script["savedBody"])
+                            caption = next(t for t in editor["tabs"] if t["title"] == "voice-"+ticket[i]+".txt")
+                            self.assertIn("Уэст-Пайк", caption["savedBody"])
+                            self.assertNotRegex(caption["savedBody"], "Перезвонить|Квартира|только сводка")
+                        if n == 5:
+                            mail = next(w for w in s["scene"]["windows"] if w["active"])["fieldPage"]["mail"]
+                            self.assertIn("voice-"+ticket[i]+".txt", mail["attachments"])
+                            self.assertNotRegex(str(mail["attachments"]), "signed-|draft|scan-")
+                self.assertGreaterEqual(len(seen), 3)
+                after = self.serial(desktop, self.open())
+                self.assertEqual(n == 5, after["finished"])
+                self.assertEqual(f"field-night-{min(5, n + 1):02}", after["current"])
+            self.assertEqual(sorted(set(times)), times)
+            self.assertTrue(times[-1] < "22:58")
+            self.assertIn("22:58", self.serial()["summary"])
+            self.assertEqual(len(set(ticket)), 6)
+            self.assertEqual(6, len(ET.parse(self.path).findall(".//BroadcastFile")))

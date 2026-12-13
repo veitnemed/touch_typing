@@ -1810,9 +1810,9 @@ namespace TouchTypingStudio
             }
             if (!active)
             {
-                if (page == SelectionPage && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                if ((page == SelectionPage || page == SerialPage) && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
                 {
-                    if (!e.IsRepeat) ReturnToLiveCatalog();
+                    if (!e.IsRepeat) { if (page == SerialPage) BackFromSerial(); else ReturnToLiveCatalog(); }
                     e.Handled = true;
                     return;
                 }

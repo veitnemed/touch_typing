@@ -163,11 +163,15 @@ class ExpressView(Gtk.Box):
         self.notebook_max_hscroll = 0
         self.notebook_signature = None
         payload = {"id": self.mission_id, "practiceSeconds": getattr(self.host, "live_practice_seconds", 600)}
+        if hasattr(self.host, "native_layout"):
+            payload["nativeLayout"] = self.host.native_layout() or ""
         if hasattr(self.host, "lab_desktop_profile"):
             payload["desktopProfile"] = self.host.lab_desktop_profile()
         if getattr(self.host, "live_recall_next", False): payload["recall"] = True
         self.state = None
+        self.story_was_complete = False
         self.render(self.host.call("selection-start", **payload))
+        self.story_was_complete = bool(((self.state or {}).get("story") or {}).get("complete"))
         return self.state
 
     def advance_coach(self):
@@ -218,7 +222,7 @@ class ExpressView(Gtk.Box):
         done = bool(state.get("finished") and practice.get("done"))
         single_error = bool(state.get("finished") and state.get("saveError") and not done)
         self.practice_result_layer.set_visible(done or single_error)
-        signature = (("practice", repr(practice), str(state.get("saveError") or ""), state.get("session")) if done
+        signature = (("practice", repr(practice), str(state.get("saveError") or ""), state.get("session"), repr(state.get("story"))) if done
                      else ("single", str(state.get("saveError")), state.get("session")) if single_error else None)
         if signature != self.practice_result_signature:
             self.practice_result_signature = signature
@@ -292,7 +296,8 @@ class ExpressView(Gtk.Box):
             practice, repeat=self.restart, catalog=self.go_catalog, extend=self.extend_practice,
             recommend=self.recommend_practice, save=lambda: self.send("selection-result"),
             discard=lambda: self.host.confirm_live_discard(self.go_catalog), save_error=(self.state or {}).get("saveError", ""),
-            session=(self.state or {}).get("session", ""), lesson_title=(self.state or {}).get("lessonTitle") or (self.state or {}).get("title") or "")
+            session=(self.state or {}).get("session", ""), lesson_title=(self.state or {}).get("lessonTitle") or (self.state or {}).get("title") or "",
+            story=bool((self.state or {}).get("story")), story_complete=bool(((self.state or {}).get("story") or {}).get("complete") and not self.story_was_complete))
         self.practice_result_card.append(content)
         self.practice_result_buttons = [self.practice_result_controls["repeat"], self.practice_result_controls["catalog"]]
         GLib.idle_add(self.focus_result_selection)
@@ -315,7 +320,7 @@ class ExpressView(Gtk.Box):
     def focus_result_selection(self):
         if self.practice_result_layer.get_mapped() and self.practice_result_controls:
             controls = self.practice_result_controls
-            control = controls.get("save") or (controls.get("extend") if controls.get("extend") and controls["extend"].has_css_class("live-practice-primary") else controls.get("repeat"))
+            control = controls.get("save") or (controls.get("catalog") if controls.get("catalog") and controls["catalog"].has_css_class("live-practice-primary") else None) or (controls.get("extend") if controls.get("extend") and controls["extend"].has_css_class("live-practice-primary") else controls.get("repeat"))
             if control: control.grab_focus()
         return GLib.SOURCE_REMOVE
 
@@ -324,7 +329,7 @@ class ExpressView(Gtk.Box):
         if (self.state or {}).get("practice"):
             actions.append(("Завершить", self.finish_practice))
         return actions + [("Заново", self.restart), ("Архив · 1987", lambda: self.host.open_aircheck(self.canvas)),
-                          ("В каталог", self.go_catalog)]
+                          ("К истории" if (self.state or {}).get("story") else "В каталог", self.go_catalog)]
 
     def finish_practice(self):
         self.send("selection-finish")
@@ -513,7 +518,7 @@ class ExpressView(Gtk.Box):
         return True
 
     def go_catalog(self):
-        self.host.navigate("selection-catalog")
+        self.host.navigate("broadcast" if self.mission_id.startswith("field-night-") else "selection-catalog")
 
     def focus(self, active):
         if not active:
@@ -611,6 +616,7 @@ class ExpressView(Gtk.Box):
                         return False
                     if key != "Space":
                         if self.host.live_save_blocked(): self.send("selection-result")
+                        elif (self.state.get("story") or {}).get("complete") and not self.story_was_complete: self.go_catalog()
                         elif (self.state.get("practice") or {}).get("canExtend"): self.extend_practice()
                         else: self.restart()
                         return True
@@ -683,6 +689,8 @@ class ExpressView(Gtk.Box):
             desktop = getattr(self.canvas, "desktop", None)
             if desktop is not None:
                 payload["gridColumns"] = max(1, int(getattr(desktop, "field_grid_columns", 1)))
+        if self.state.get("app") == "terminal" and hasattr(self.host, "native_layout"):
+            payload["nativeLayout"] = self.host.native_layout() or ""
         payload["character"] = chr(code) if code and code >= 32 else ""
         self.send("selection-key", **payload)
         return True

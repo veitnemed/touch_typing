@@ -46,7 +46,7 @@ class InstalledContents(unittest.TestCase):
         launch = shlex.split(command)
         installed = Path(launch[1]).parent
         self.assertEqual(installed.parent, self.home / "data/touch-typing/releases")
-        expected = ["web/lake.jpg", "web/cinema.jpg", "aircheck/wgn09.air", "aircheck/chronicle.json"]
+        expected = ["web/lake.jpg", "web/cinema.jpg", "web/night.jpg", "broadcast.py", "aircheck/wgn09.air", "aircheck/chronicle.json"]
         for name in expected:
             self.assertTrue((installed / name).is_file(), name)
         for directory in ("web", "aircheck", "arcade", "fonts", "sound"):

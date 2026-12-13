@@ -964,6 +964,138 @@ internal static partial class LiveUiSmoke
         Check(rect.Top > 0 && rect.Left >= 0 && rect.Right <= 145.01, "long wrapped URL keeps the caret in the text column");
     }
 
+    private static void SelectSerialTab(string title)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            if (SelectionMatches("FieldScene", node => node.Current.HelpText.StartsWith(title + " — ", StringComparison.Ordinal))) return;
+            Chord("LCtrl+Tab");
+        }
+        throw new InvalidOperationException("The named serial tab was not found: " + title);
+    }
+
+    private static string[] SerialTaskNames()
+    {
+        return System.Text.RegularExpressions.Regex.Matches(Name("SelectionTask"), @"«([^»]+)»")
+            .Cast<System.Text.RegularExpressions.Match>().Select(match => match.Groups[1].Value).ToArray();
+    }
+
+    private static void SelectSerialRecord()
+    {
+        string task = Name("SelectionTask"); var names = SerialTaskNames();
+        var time = System.Text.RegularExpressions.Regex.Match(task, @"\d{1,2}:\d{2}\s*·\s*[^.]+");
+        Check(names.Length >= 2 && time.Success, "serial task identifies the record and its time");
+        string name = names[1], stamp = time.Value.Trim(); Key("Home");
+        for (int i = 0; i < 60; i++)
+        {
+            string summary = Find("FieldScene").Current.HelpText;
+            int selected = summary.IndexOf("Выбрано:", StringComparison.Ordinal);
+            string row = selected < 0 ? "" : summary.Substring(selected);
+            if (row.Contains(name) && row.Contains(stamp)) return;
+            Key("Down");
+        }
+        throw new InvalidOperationException("The record named in the current task is not visible: " + name + ", " + stamp);
+    }
+
+    private static void CheckSerialFirstMaterial()
+    {
+        string initial = Find("FieldScene").Current.HelpText;
+        int separator = initial.IndexOf(" — ", StringComparison.Ordinal);
+        Check(separator > 0, "serial destination tab has a real title");
+        string destination = initial.Substring(0, separator);
+        var names = SerialTaskNames(); Check(names.Length >= 2, "first task identifies the source tab");
+        SelectSerialTab(names[0]); SelectSerialRecord(); Key("Enter"); Key("Tab"); Key("Tab");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ссылка в фокусе: Скопировать запись")); }, "copy command has keyboard focus");
+        Key("Enter"); SelectSerialTab(destination); Chord("LCtrl+V"); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)); }, "first serial record is filed");
+        string task = Name("SelectionTask"); names = SerialTaskNames();
+        var address = System.Text.RegularExpressions.Regex.Match(task, @"[a-z0-9][a-z0-9.-]*\.[a-z]{2,}", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Check(names.Length > 0 && address.Success, "tab search task provides its actual title and address");
+        Chord("LCtrl+LShift+A"); EnterCharacters(address.Value); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)) &&
+            SelectionMatches("FieldScene", node => node.Current.HelpText.StartsWith(names[0] + " — ", StringComparison.Ordinal)); }, "tab search opens the requested actual tab");
+        SelectSerialRecord(); Key("Enter"); Chord("LCtrl+L"); Chord("LCtrl+C"); SelectSerialTab(destination); Chord("LCtrl+V"); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("3 /", StringComparison.Ordinal)); }, "first reference is filed");
+        names = SerialTaskNames(); Check(names.Length >= 2, "next task names its source tab");
+        SelectSerialTab(names[0]); SelectSerialRecord(); Key("Enter"); Chord("LCtrl+L"); Chord("LCtrl+C");
+        SelectSerialTab(destination); Chord("LCtrl+V"); Key("Enter");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("4 /", StringComparison.Ordinal)); }, "second reference is filed");
+        Key("Enter");
+        Until(delegate { return SelectionMatches("LivePracticeStatus", node => node.Current.Name.Contains("1/6")) &&
+            SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 /", StringComparison.Ordinal)); }, "one serial material is saved and the next begins");
+        CaptureReferenceFrame("serial-first-material-125");
+    }
+
+    private static void CheckSerialLayouts()
+    {
+        foreach (int percent in new[] { 100, 125 })
+        {
+            Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home before serial scale");
+            Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "serial scale setting");
+            Find("StudioInterfaceScale").SetFocus(); Key("End");
+            for (int step = percent; step < 125; step += 5) Key("Up");
+            var scale = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+            Check(scale.Current.GetSelection().Any(item => item.Current.Name == percent + "%"), "serial requested scale " + percent);
+            ResizeOwnedEditorClient(960, 600, true);
+            Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "scaled home for serial");
+            Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("LiveSerial"); }, "serial entry is present");
+            Invoke("LiveSerial"); Until(delegate { return SelectionVisible("SerialTitle") && SelectionVisible("SerialStart"); }, "serial page opens");
+            Check(Name("SerialTitle") == "Второе включение", "serial title is exposed");
+            Check(!Find("SerialChapter-2").Current.IsEnabled && Name("SerialChapter-2").Contains("закрыта"), "future chapter is locked without its title");
+            Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SerialStart"; }, "serial primary action receives focus");
+            Console.WriteLine("SERIAL requested=" + percent + "% " + Find("SerialPage").Current.HelpText);
+            CaptureReferenceFrame("serial-page-small-" + percent);
+            var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+            if (area.Width >= 1672 && area.Height >= 941)
+            {
+                ResizeOwnedEditorClient(1672, 941, true);
+                Console.WriteLine("SERIAL large requested=" + percent + "% " + Find("SerialPage").Current.HelpText);
+                CaptureReferenceFrame("serial-page-large-" + percent);
+                ResizeOwnedEditorClient(960, 600, true);
+            }
+            else Console.WriteLine("SKIP large serial view: work area " + area.Width + "x" + area.Height);
+            if (percent == 125)
+            {
+                Find("SerialStart").SetFocus(); Key("Enter");
+                Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask") && SelectionVisible("LivePracticeStatus"); }, "serial first chapter starts by keyboard");
+                Check(Name("LivePracticeStatus").Contains("/"), "chapter progress is visible beside time");
+                string task = Name("SelectionTask"), progress = Name("SelectionProgress"), scene = Find("FieldScene").Current.HelpText;
+                CaptureReferenceFrame("serial-first-task-125");
+                Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionResume"); }, "serial lesson pauses");
+                CheckPauseArchive("serial-pause-archive", true);
+                Invoke("SelectionResume");
+                Until(delegate { return SelectionVisible("FieldScene") && Name("SelectionTask") == task && Name("SelectionProgress") == progress && Find("FieldScene").Current.HelpText == scene; }, "archive returns to the exact serial lesson");
+                CaptureReferenceFrame("serial-return-from-archive-125");
+                Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "serial pause offers early result");
+                Invoke("LivePracticeFinish");
+                Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionVisible("LivePracticeContinue") && SelectionVisible("LivePracticeBack"); }, "short serial attempt retains continuation and story return");
+                CaptureReferenceFrame("serial-short-result-125");
+                Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "LivePracticeContinue"; }, "short result focuses continuation");
+                Key("Enter");
+                Until(delegate { return SelectionVisible("FieldScene") && Name("SelectionTask") == task && Name("SelectionProgress") == progress && Find("FieldScene").Current.HelpText == scene; }, "short result resumes the same work");
+                Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "resumed chapter can finish");
+                Invoke("LivePracticeFinish"); Until(delegate { return SelectionVisible("LivePracticeBack"); }, "second short result offers story");
+                Invoke("LivePracticeBack"); Until(delegate { return SelectionVisible("SerialStart"); }, "short result returns to its story");
+                Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SerialStart"; }, "return focuses the next serial action");
+                CaptureReferenceFrame("serial-return-story-125");
+                Key("Enter"); Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "chapter can be entered again");
+                CheckRequestedDemo(); CheckSerialFirstMaterial();
+                Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "reentered chapter can pause");
+                Invoke("SelectionLeave"); Until(delegate { return SelectionVisible("SerialStart") && SelectionMatches("SerialChapter-1", node => node.Current.Name.Contains("1 из 6")); }, "saved material remains in the story");
+                Check(!Find("SerialChapter-2").Current.IsEnabled, "next chapter remains locked after one material");
+                CaptureReferenceFrame("serial-one-material-return-125");
+            }
+            Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "serial page returns to Live");
+            Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "LiveSerial"; }, "serial entry regains focus on return");
+        }
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home to restore serial scale");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "restore scale after serial");
+        Find("StudioInterfaceScale").SetFocus(); Key("Home");
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home after serial");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live after serial");
+        TypingProofClient.Fit(app, trainer);
+    }
+
     private static bool MailShown()
     {
         return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(". Кому:") &&
@@ -1902,7 +2034,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return SelectionVisible("Dashboard-live") || SelectionExists("HomeClass-code"); }, "dashboard or Live");
             if (SelectionVisible("Dashboard-live")) Invoke("Dashboard-live");
             Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live home");
-            CheckWrappedMailCaret(); CheckAircheck();
+            CheckWrappedMailCaret(); CheckAircheck(); CheckSerialLayouts();
             FocusProbeWindow(); Wait(100); originalNumLock = ProbeNumLock(); originalCapsLock = SelectionCapsLock();
             SetProbeNumLock(false); SetSelectionProbeCapsLock(false); Focus();
             ExerciseTerminal("windows", true);

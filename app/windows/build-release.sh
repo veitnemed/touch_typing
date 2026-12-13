@@ -23,7 +23,7 @@ for launcher in Start-Live.cmd Start-Workday.cmd; do
     sed "s/@ENTRY@/$entry/g" "$root/windows/$launcher" > "$target/$launcher"
 done
 git -C "$root" rev-parse HEAD > "$target/BUILD_SHA"
-for asset in cinema.jpg lake.jpg; do
+for asset in cinema.jpg lake.jpg night.jpg; do
     cmp "$root/assets/web/$asset" "$target/web/$asset"
 done
 for asset in wgn09.air README.md chronicle.json; do

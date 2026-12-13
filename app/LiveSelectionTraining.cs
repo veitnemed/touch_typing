@@ -104,7 +104,8 @@ namespace TouchTypingStudio
                 if (selectionRunning) { SetNotice("Не удалось открыть тренировку. Текущий результат сохранён на экране."); return; }
                 if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return;
             }
-            var fields = new List<object> { "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds };
+            var fields = new List<object> { "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds,
+                "nativeLayout", KnownNativeLessonLayout(KeyboardLayout(0)) ?? "" };
             if (id == "night-express" && verifyMode) { fields.Add("verifyClock"); fields.Add(true); fields.Add("seed"); fields.Add(417); }
             if (recall) { fields.Add("recall"); fields.Add(true); }
             var next = Request("selection-start", fields.ToArray());
@@ -255,7 +256,8 @@ namespace TouchTypingStudio
                 var fieldWindow = selectionState.D("scene").Items("windows").FirstOrDefault(w => w.B("active"));
                 if (fieldWindow != null && fieldWindow.S("app") == "files")
                     next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "", "gridColumns", fieldScene == null ? 1 : fieldScene.FieldGridColumns);
-                else next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "");
+                else next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "",
+                    "nativeLayout", KnownNativeLessonLayout(layout) ?? "");
             }
             else if (typing) next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat, "character", text ?? "");
             else next = Request("selection-key", "key", key, "pressed", down, "repeat", repeat);
@@ -440,9 +442,11 @@ namespace TouchTypingStudio
             StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;
             bool wasExpress = IsExpressMission(selectionLessonId);
+            bool wasSerial = selectionSerialRoute; selectionSerialRoute = false;
+            if (wasSerial) livePracticeSeconds = serialPreviousDuration;
             selectionRunning = false; selectionState = Data.Empty; selectionSaveRetry = null; SetExpressShell(false);
             if (wasExpress) center.Content = null;
-            OpenSelectionCatalog();
+            if (wasSerial) OpenSerial(); else OpenSelectionCatalog();
             if (wasExpress && center.Content == null) ExpressEngineFailure();
         }
         // The last keystroke suspends the capture and replaces the scene. The new
@@ -488,7 +492,7 @@ namespace TouchTypingStudio
                     case "LivePracticeSaveRetry": action = RetrySelectionPracticeSave; break;
                     default:
                         if (focused is ButtonBase || focused is Expander) return false;
-                        action = selectionState.D("practice").B("canExtend") ? (Action)ExtendSelectionPractice : RestartSelection; break;
+                        action = SerialChapterNewlyCompleted ? (Action)LeaveSelection : selectionState.D("practice").B("canExtend") ? (Action)ExtendSelectionPractice : RestartSelection; break;
                 }
                 if (!repeat) action();
                 return true;
@@ -502,7 +506,7 @@ namespace TouchTypingStudio
                 string target = focused == null ? "" : AutomationProperties.GetAutomationId(focused);
                 Action selected = target == "SelectionSingleBack" ? (Action)LeaveSelection :
                     target == "SelectionSingleRepeat" ? (coach ? (Action)RestartTerminalCoach : RestartSelection) :
-                    target == "SelectionSinglePrimary" ? (coach ? (Action)AdvanceTerminalCoach : RestartSelection) : null;
+                    target == "SelectionSinglePrimary" ? (selectionSerialRoute ? (Action)LeaveSelection : coach ? (Action)AdvanceTerminalCoach : RestartSelection) : null;
                 if (selected != null) { if (!repeat) selected(); return true; }
                 if (focused is ButtonBase) return false;
             }
@@ -512,6 +516,7 @@ namespace TouchTypingStudio
             if (!enter && !save && !replay) return false;
             if (repeat) return true;
             if (unsaved) RetryFieldSave();
+            else if (selectionSerialRoute && enter) LeaveSelection();
             else if (replay) RestartTerminalCoach();
             else if (coach) AdvanceTerminalCoach();
             else RestartSelection();
@@ -523,6 +528,7 @@ namespace TouchTypingStudio
             if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
             StopSelectionPolling();
             StopSelectionDemo(false, false);
+            if (selectionSerialRoute) selectionSerialStartedComplete = selectionState.D("story").B("complete");
             StartSelection(selectionLessonId);
         }
         private void RenderSelectionCore()

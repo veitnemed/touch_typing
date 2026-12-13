@@ -8,8 +8,9 @@ namespace TouchTypingStudio;
 // name (or a catalog index supplied by a client) is never treated as a mission.
 internal sealed record FieldEntry(string App, int Index, EditorLesson Lesson, string Skill, bool Basics = false)
 {
+    internal BroadcastDeal Story { get; init; }
     internal string Id => Lesson.Id;
-    internal EditorLesson ScoreKey(bool windows) => windows && App is "terminal" or "workday" or "circle"
+    internal EditorLesson ScoreKey(bool windows) => windows && (App is "terminal" or "workday" or "circle" || Story != null && App == "windows")
         ? Lesson with { Id = Id + "-windows" } : Lesson;
 }
 

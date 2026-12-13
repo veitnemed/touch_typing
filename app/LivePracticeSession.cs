@@ -106,7 +106,7 @@ namespace TouchTypingStudio
         private void UpdateSelectionPracticeStatus()
         {
             if (selectionPracticeStatus == null || !selectionState.D("practice").Exists) return;
-            string caption = SelectionPracticeCaption(selectionState.D("practice"));
+            string caption = SelectionHeaderCaption(selectionState.D("practice"));
             selectionPracticeStatus.Text = caption; selectionPracticeStatus.ToolTip = caption;
             AutomationProperties.SetName(selectionPracticeStatus, caption);
         }
@@ -114,6 +114,14 @@ namespace TouchTypingStudio
         {
             if (fieldScene != null) fieldScene.SetNotebookHostActive(active);
             if (expressNotebookView != null) expressNotebookView.SetNotebookHostActive(active);
+        }
+        private string SelectionHeaderCaption(Data practice)
+        {
+            string caption = SelectionPracticeCaption(practice);
+            var story = selectionState.D("story");
+            if (story.Exists && story.I("required") > 0)
+                caption = (story.B("complete") ? "Глава пройдена" : story.S("time")) + "  ·  " + story.I("collected") + "/" + story.I("required") + "  ·  " + caption;
+            return caption;
         }
         private void AddSelectionPracticeHeader(Grid frame)
         {
@@ -130,7 +138,7 @@ namespace TouchTypingStudio
             DockPanel.SetDock(pause, Dock.Right); line.Children.Add(pause);
             if (practice.Exists && !practice.B("done"))
             {
-                selectionPracticeStatus = ExpressText(SelectionPracticeCaption(practice), 14, "#c6d9e7");
+                selectionPracticeStatus = ExpressText(SelectionHeaderCaption(practice), 14, "#c6d9e7");
                 selectionPracticeStatus.Margin = new Thickness(12, 0, 14, 0);
                 AutomationProperties.SetAutomationId(selectionPracticeStatus, "LivePracticeStatus");
                 DockPanel.SetDock(selectionPracticeStatus, Dock.Right); line.Children.Add(selectionPracticeStatus);
@@ -322,8 +330,9 @@ namespace TouchTypingStudio
         {
             var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
             bool next = coach && selectionState.D("coach").S("nextId").Length > 0;
-            string caption = coach ? (next ? "Следующий урок" : "К тренировкам") : "Заново";
-            var primary = ActionButton(caption, coach ? (Action)AdvanceTerminalCoach : RestartSelection, true);
+            string caption = selectionSerialRoute ? "К истории" : coach ? (next ? "Следующий урок" : "К тренировкам") : "Заново";
+            var primary = ActionButton(caption, selectionSerialRoute ? (Action)LeaveSelection : coach ? (Action)AdvanceTerminalCoach : RestartSelection, true);
+            if (selectionSerialRoute) SerialPrimary(primary);
             AutomationProperties.SetAutomationId(primary, "SelectionSinglePrimary");
             primary.Margin = new Thickness(0, 0, 8, 6); selectionSinglePrimary = primary; actions.Children.Add(primary);
             if (coach)
@@ -331,7 +340,7 @@ namespace TouchTypingStudio
                 var repeat = ActionButton("Заново", RestartTerminalCoach); repeat.Margin = new Thickness(0, 0, 8, 6);
                 AutomationProperties.SetAutomationId(repeat, "SelectionSingleRepeat"); actions.Children.Add(repeat);
             }
-            if (!coach || next)
+            if ((!coach || next) && !selectionSerialRoute)
             {
                 var back = ActionButton("К тренировкам", LeaveSelection); back.Margin = new Thickness(0, 0, 8, 6);
                 AutomationProperties.SetAutomationId(back, "SelectionSingleBack"); actions.Children.Add(back);
@@ -434,21 +443,33 @@ namespace TouchTypingStudio
                 AutomationProperties.SetHelpText(action, "Начать другую десятиминутную тренировку"); root.Children.Add(action);
             }
             var actions = new WrapPanel { Margin = new Thickness(0, 20, 0, 0) };
+            bool serialComplete = SerialChapterNewlyCompleted;
+            Button storyBack = null;
+            if (serialComplete)
+            {
+                storyBack = ActionButton("К истории", LeaveSelection, true); SerialPrimary(storyBack); storyBack.IsEnabled = !unsaved;
+                storyBack.Margin = new Thickness(0, 0, 8, 6); AutomationProperties.SetAutomationId(storyBack, "LivePracticeBack"); actions.Children.Add(storyBack);
+            }
             Button continuation = null;
             if (practice.B("canExtend"))
             {
-                var more = ActionButton(practice.I("remaining") > 0 ? "Продолжить с этого места" : "Ещё 10 минут", ExtendSelectionPractice, true);
+                var more = ActionButton(practice.I("remaining") > 0 ? "Продолжить с этого места" : "Ещё 10 минут", ExtendSelectionPractice, !serialComplete);
+                if (selectionSerialRoute && !serialComplete) SerialPrimary(more);
                 continuation = more; more.IsEnabled = !unsaved;
                 AutomationProperties.SetHelpText(more, practice.I("remaining") > 0 ? "Вернуться к текущему документу и оставшемуся времени" : "Продолжить текущий документ ещё десять минут");
                 more.Margin = new Thickness(0, 0, 8, 6); AutomationProperties.SetAutomationId(more, "LivePracticeContinue"); actions.Children.Add(more);
             }
-            var repeat = ActionButton("Заново", RestartSelection, continuation == null);
+            var repeat = ActionButton("Заново", RestartSelection, continuation == null && !serialComplete);
             repeat.IsEnabled = !unsaved;
             AutomationProperties.SetHelpText(repeat, "Начать занятие заново");
             repeat.Margin = new Thickness(0, 0, 8, 6); AutomationProperties.SetAutomationId(repeat, "LivePracticeRepeat"); actions.Children.Add(repeat);
-            var back = ActionButton("К тренировкам", LeaveSelection); back.Margin = new Thickness(0, 0, 8, 6);
-            back.IsEnabled = !unsaved;
-            AutomationProperties.SetAutomationId(back, "LivePracticeBack"); actions.Children.Add(back); root.Children.Add(actions);
+            if (!serialComplete)
+            {
+                var back = ActionButton(selectionSerialRoute ? "К истории" : "К тренировкам", LeaveSelection); back.Margin = new Thickness(0, 0, 8, 6);
+                back.IsEnabled = !unsaved;
+                AutomationProperties.SetAutomationId(back, "LivePracticeBack"); actions.Children.Add(back);
+            }
+            root.Children.Add(actions);
             if (skills.Length > 0) root.Children.Add(SelectionPracticeSkills(skills));
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
@@ -457,7 +478,7 @@ namespace TouchTypingStudio
             scroll.SizeChanged += delegate { AutomationProperties.SetHelpText(scroll, "Масштаб: " + uiScale.Factor.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)); };
             KeyboardNavigation.SetTabNavigation(scroll, KeyboardNavigationMode.Cycle);
             ApplyLiveScrollStyle(scroll); center.Content = scroll;
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && PracticeFinished(selectionState) && ReferenceEquals(center.Content, scroll)) { if (unsaved && selectionSaveRetry != null) selectionSaveRetry.Focus(); else if (continuation != null && continuation.IsEnabled) continuation.Focus(); else repeat.Focus(); } }));
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && PracticeFinished(selectionState) && ReferenceEquals(center.Content, scroll)) { if (unsaved && selectionSaveRetry != null) selectionSaveRetry.Focus(); else if (storyBack != null && storyBack.IsEnabled) storyBack.Focus(); else if (continuation != null && continuation.IsEnabled) continuation.Focus(); else repeat.Focus(); } }));
         }
     }
 }

@@ -237,8 +237,20 @@ class FieldCanvas(Gtk.Box):
         total = total if isinstance(total, int) else 0
         step = min(total, solved + 1) if total else solved
         practice = state.get("practice") or {}
-        self.status.set_label(practice_label(practice) if practice and not state.get("finished") else "")
-        self.status.set_visible(bool(practice) and not state.get("finished"))
+        story = state.get("story") or {}
+        if story: self.status.add_css_class("broadcast-progress")
+        else: self.status.remove_css_class("broadcast-progress")
+        status = practice_label(practice) if practice and not state.get("finished") else ""
+        if story and not state.get("finished"):
+            count = max(0, int(story.get("collected") or 0))
+            total_story = max(0, int(story.get("required") or 0))
+            if story.get("complete"):
+                prefix = "Глава пройдена" + (f" · {count}/{total_story}" if total_story else "")
+            else:
+                prefix = " · ".join(part for part in (str(story.get("time") or ""), f"{count}/{total_story} материалов" if total_story else "") if part)
+            status = "\n".join(part for part in (prefix, status) if part)
+        self.status.set_label(status)
+        self.status.set_visible(bool(status))
         if practice.get("duration"):
             self.progress.set_fraction(max(0, min(1, practice.get("remaining", 0) / practice["duration"])))
         coach = state.get("coach") or {}

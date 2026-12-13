@@ -10,6 +10,7 @@ internal sealed class LiveAccess(bool archive, StudioProfile profile)
 {
     internal static readonly LiveAccess Default = new(false, null);
     internal bool Archive => archive;
+    internal object Serial(string environment) => Broadcast.Catalog(profile, environment == "windows");
     internal bool Module(string app) => archive || Array.IndexOf(LabCatalog.Apps, app) >= 0 || app == "circle";
     internal object Assignments(string app, string environment, bool basics = false) =>
         FieldCatalog.Assignments(app, environment == "windows", profile, basics);
@@ -173,6 +174,9 @@ internal sealed partial class PracticeService
                     practice?.Assisted(PracticeAid.Pointer);
                 break;
             case "selection-key":
+                if (selection is FieldConsole consoleInput && Flag(message, "pressed") &&
+                    !consoleInput.Paused && !consoleInput.Finished)
+                    consoleInput.InputLayout = NativeInputLayout(message);
                 if (selection is FieldBoard workspace && message.TryGetProperty("gridColumns", out var cols) &&
                     cols.ValueKind == JsonValueKind.Number && cols.TryGetInt32(out int columns))
                     workspace.GridColumns = Math.Clamp(columns, 1, 128);

@@ -39,6 +39,15 @@ namespace TouchTypingStudio
         [XmlElement("Time")] public List<int> Times = new List<int>();
     }
 
+    // The local story needs only a material number and its last completed
+    // chapter. No editor contents, messages or clipboard data are stored.
+    public sealed class BroadcastFile
+    {
+        [XmlAttribute] public int Slot;
+        [XmlAttribute] public int Ticket;
+        [XmlAttribute] public int Chapter;
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -50,6 +59,8 @@ namespace TouchTypingStudio
         public bool ShouldSerializeEditorLessonBests() { return EditorLessonBests.Count > 0; }
         public List<LiveSkillRecord> LiveSkills = new List<LiveSkillRecord>();
         public bool ShouldSerializeLiveSkills() { return LiveSkills != null && LiveSkills.Count > 0; }
+        public List<BroadcastFile> NightFiles = new List<BroadcastFile>();
+        public bool ShouldSerializeNightFiles() { return NightFiles != null && NightFiles.Count > 0; }
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;

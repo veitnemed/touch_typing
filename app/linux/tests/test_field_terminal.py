@@ -508,6 +508,49 @@ class FieldTerminalTests(EditorCase):
         self.assertEqual(self.current["caret"], window["cursor"])
         return window
 
+    def test_layout_supplies_text_in_the_prompt_and_history_without_changing_shortcuts(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                self.begin(1, windows)
+                self.type_line("pw")
+
+                def native(key, char):
+                    self.engine.call("selection-key", key=key, character=char, pressed=True, repeat=False)
+                    self.current = self.key(key, False)
+                    return self.current["input"]
+
+                self.assertEqual("pwй", native("Q", "й"))
+                self.assertEqual("pwйЁ", native("`", "Ё"))
+                self.assertEqual("pwйЁ", native("T", ""))
+                self.assertEqual("pwй", self.press("Backspace")["input"])
+                self.assertEqual("pw", self.press("Backspace")["input"])
+                self.press("LCtrl", "R")
+                native("Q", "й")
+                self.assertEqual("reverse-search", self.terminal_window()["focus"])
+                self.assertEqual("й", self.terminal_window()["query"])
+                self.assertEqual("pw", self.press("Esc")["input"])
+                self.assertEqual("pwd", native("D", "d"))
+                self.assertEqual(0, self.current["solved"])
+
+    def test_layout_badge_tracks_the_event_and_ignores_invalid_metadata_and_paused_input(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                start = self.engine.call("selection-start", id="field-terminal-01",
+                                         desktopProfile="windows" if windows else "ubuntu", nativeLayout="RU")
+                self.assertEqual("RU", start["scene"]["layout"])
+                for layout in ("", "JP", "ru", {}, None):
+                    self.engine.call("selection-key", key="Left", character="", nativeLayout=layout, pressed=True)
+                    self.assertEqual("RU", self.key("Left", False)["scene"]["layout"])
+                self.engine.call("selection-pause")
+                paused = self.engine.call("selection-key", key="Q", character="q", nativeLayout="EN", pressed=True)
+                self.assertEqual("RU", paused["scene"]["layout"])
+                self.assertEqual("", paused["input"])
+                self.engine.call("selection-resume")
+                self.key("Q", False)
+                real = self.engine.call("selection-key", key="Q", character="q", nativeLayout="EN", pressed=True)
+                self.assertEqual("EN", real["scene"]["layout"])
+                self.assertEqual("q", self.key("Q", False)["input"])
+
     def test_native_terminal_snapshot_and_completion(self):
         for windows in (False, True):
             with self.subTest(windows=windows):

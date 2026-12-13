@@ -323,3 +323,38 @@ expander-widget.live-practice-details:focus-within > box > title {
     padding-left: 5px;
 }
 expander-widget.live-practice-details:focus-within > box > title > label { text-decoration: underline; }
+
+/* Optional story: one image and a quiet, keyboard-selectable chapter list. */
+.broadcast-page { padding: 10px 24px 24px; }
+.broadcast-nav { min-height: 28px; }
+.broadcast-hero { border-radius: 12px; background: #101923; }
+.broadcast-hero-fallback { background: #101923; }
+.broadcast-hero-copy {
+  padding: 16px 24px;
+  background: linear-gradient(to right, rgba(10,18,28,0.97) 0%, rgba(10,18,28,0.88) 45%, rgba(10,18,28,0) 78%);
+  border-radius: 12px;
+}
+.broadcast-date { color: #b7c8d7; font-size: 13px; font-weight: 600; }
+.broadcast-title { color: #ffffff; font-size: 27px; font-weight: 700; }
+.broadcast-lead { color: #eef4f7; font-size: 16px; }
+.broadcast-summary { color: #b5c3d0; font-size: 14px; }
+.broadcast-chapters { background: transparent; }
+button.broadcast-chapter { background: transparent; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid alpha(#c6b3db, .16); border-radius: 0; box-shadow: none; padding: 5px 12px; min-height: 37px; }
+button.broadcast-chapter:hover { background: alpha(#c6b3db, .08); }
+button.broadcast-chapter:focus-visible { outline: 2px solid #c8b3e8; outline-offset: -2px; }
+button.broadcast-chapter.broadcast-selected { border-left-color: #bca4df; }
+button.broadcast-chapter:disabled { opacity: .57; }
+.broadcast-number { color: #8c9cab; font-size: 13px; font-weight: 700; }
+.broadcast-chapter-title { color: #f0f4f7; font-size: 14px; font-weight: 600; }
+.broadcast-chapter-detail { color: #aebdca; font-size: 12px; }
+.broadcast-chapter-time { color: #c4d2de; font-size: 13px; }
+button.broadcast-action, button.broadcast-entry { background: #cbb2ee; color: #251b34; border: 1px solid #dcc9f6; box-shadow: none; }
+button.broadcast-action { padding: 7px 20px; margin-top: 3px; }
+button.broadcast-entry { padding: 9px 16px; }
+button.broadcast-action:hover, button.broadcast-entry:hover { background: #ddcbf6; }
+button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { outline: 2px solid #e8dbfb; outline-offset: 2px; }
+
+.broadcast-entry-title { color: #21182e; font-weight: 700; }
+.broadcast-entry-detail { color: #4a385e; font-size: 11px; }
+
+.broadcast-progress { color: #e4d7f5; font-size: 12px; }

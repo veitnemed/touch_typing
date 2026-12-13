@@ -53,7 +53,8 @@ internal sealed partial class FieldTerminal
             return;
         }
         material = variant;
-        Missions[entry.Index].Build(this, random);
+        if (entry.Story != null) NightLine(entry.Story, random);
+        else Missions[entry.Index].Build(this, random);
         scene = new LabScene(shell);
         Brief();
     }
@@ -106,6 +107,12 @@ internal sealed partial class FieldTerminal
     internal bool CanPaste => !SearchingHistory && Clipboard.Length > 0 && scene.FieldCanInsert(Clipboard, InputLimit);
 
     internal void ToggleMaximized() => scene.Apply(Maximized ? "restore" : "maximize");
+    internal string InputLayout
+    {
+        get => scene.Layout;
+        set { if (value is "RU" or "EN") scene.Layout = value; }
+    }
+
     internal object Scene(int historyOffset, object terminalWindow) =>
         scene.FieldTerminalSnapshot(historyOffset, terminalWindow);
 
@@ -186,7 +193,7 @@ internal sealed partial class FieldTerminal
                 return;
         }
         if (key.Enter && key.Bare) { Submit(); return; }
-        if (Printable(key) is char c && Input.Length - (window.End - window.Start) < InputLimit)
+        if (key.Printable is char c && Input.Length - (window.End - window.Start) < InputLimit)
             scene.Text(key.Key, c.ToString());
     }
 
@@ -218,17 +225,8 @@ internal sealed partial class FieldTerminal
         else if (key.Control && (key.Key == "C" || !windows && key.Key == "G")) scene.Text("Esc", "");
         else if (key.Bare && (key.Enter || key.Key is "Esc" or "Backspace" or "Left" or "Right"))
             scene.Text(key.Enter ? "Enter" : key.Key, "");
-        else if (Printable(key) is char c && scene.Active.Query.Length < InputLimit)
+        else if (key.Printable is char c && scene.Active.Query.Length < InputLimit)
             scene.Text(key.Key, c.ToString());
-    }
-
-    private static char? Printable(EditorKey key)
-    {
-        // Station files use ASCII. Physical key positions remain usable in
-        // the application's Russian layout.
-        char? value = key.Printable;
-        return value is >= 'А' and <= 'я' or 'Ё' or 'ё'
-            ? (key with { Character = null }).Printable ?? value : value;
     }
 
     private void Submit()

@@ -27,6 +27,10 @@ internal sealed record WebPublication(string Site, string Family, string Brand, 
 
         return domain switch
         {
+            "calls" => Section("journal", "Прямая линия", "Звонки с Уэст-Пайк перенаправляют к ночному редактору. Дежурная оставляет на столе записки."),
+            "north" => Section("journal", "Север", "Тексты городских новостей. В полночь подшивку заберут в архив."),
+            "proof" => Section("ledger", "Курьерская", "В приёмной сверяют экземпляры с подписью. Черновики хранятся до конца смены."),
+            "voice" => Section("journal", "Ночной выпуск", "Жильцы разрешили прочитать их слова. Только без имён."),
             "airtime" => Film("Сегодня в клубе. До первого кадра есть время выбрать место — рекламы перед фильмами нет.", true),
             "tickets" => Film("Один фильм может идти в нескольких форматах. Название зала и условия брони указаны в билете."),
             "screens" => Film("Кинотеатры города и их филиалы. Небольшие залы работают и по утрам.", true),
@@ -91,6 +95,7 @@ internal sealed record WebPublication(string Site, string Family, string Brand, 
             "screens" or "halls" or "visit" => CinemaProgramme.Venue(Site, value, n),
             "booking" or "trip" or "gate" or "fares" or "stops" or "outdoors" => Journey(value, n),
             "meetup" when Family == "travel" => Journey(value, n),
+            "calls" or "north" or "proof" or "voice" => NightSource.Read(Site, name, value),
             "mail" => Inbox.Message(code),
             _ when Family == "ledger" => Register(value, n),
             _ when Family == "guide" => Article(name, value, n),

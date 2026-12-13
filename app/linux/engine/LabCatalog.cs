@@ -185,6 +185,7 @@ internal static partial class LabCatalog
         var profiles = new[] { new { id = "ubuntu", title = "Ubuntu" }, new { id = "windows", title = "Windows 10" } };
         return new {
             desktopProfile = environment, desktopProfiles = profiles,
+            serial = access.Archive ? null : access.Serial(environment),
             legacyTraining = access.Archive, selection = new { id = EditorLesson.Assembly, title = EditorLesson.Find(EditorLesson.Assembly).Title, app = "code",
                 total = EditorProject.Total, available = access.Module("code"), best = access.Best, mission = access.Mission, lessons = access.Lessons(environment) },
             recordedMissions = LiveCourse.Missions.Where(m => m.Id == LiveCourse.RecordedNavigation &&

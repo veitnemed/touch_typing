@@ -131,10 +131,15 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         if (!Finished || Saved) return;
         var attempt = new SelectionRecord { Correct = Total, Errors = Errors, Seconds = elapsed / 1000d };
         bool improved = false;
-        var updated = WriteResult(store, current => improved = score.Submit(current, attempt));
+        var updated = WriteResult(store, current =>
+        {
+            improved = score.Submit(current, attempt);
+            entry.Story?.Record(current);
+        });
         SaveError = store.Error;
         if (SaveError != null) return;
         profile = updated;
+        entry.Story?.Refresh(updated);
         newRecord = improved;
         Saved = true;
     }
@@ -147,6 +152,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         return new
         {
             session, lessonId = entry.Id, lessonTitle = score.Title, entry.App, windows, cue = Cue(),
+            story = entry.Story?.View(),
             solved = Solved, total = Total, errors = Errors, seconds = Time(now) / 1000d,
             accuracy = !demonstration && Finished ? SelectionTraining.Accuracy(Solved, Errors) : (double?)null,
             waitingForInput = !started, paused = paused && Practice?.Done != true,
@@ -169,6 +175,7 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
     private static readonly MenuRow Separator = new("", "", Enabled: false);
     private readonly bool basics = entry.Basics;
     private readonly FieldTerminal shell = new(entry, windows, random, variant);
+    internal string InputLayout { get => shell.InputLayout; set => shell.InputLayout = value; }
     private readonly TerminalReuse reuse = new();
     private readonly FieldTab[] tabs = [new(windows ? "Windows PowerShell" : "Bash",
         windows ? "Windows Terminal" : "Терминал", "terminal")];

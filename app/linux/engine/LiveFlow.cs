@@ -9,6 +9,9 @@ internal sealed partial class PracticeService
     private EditorDeck liveDeck;
     private Random practiceSeeds;
     private string practiceId;
+    private static string NativeInputLayout(JsonElement message) =>
+        message.TryGetProperty("nativeLayout", out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() : null;
     private bool practiceWindows;
     private readonly Dictionary<string, int> lastMaterials = [];
     // Vary the kind of source before varying its values. A preview is a
@@ -32,9 +35,11 @@ internal sealed partial class PracticeService
         string id = Text(message, "id");
         bool windows = RequestedDesktop(message) == "windows";
         // Look up a validated card before replacing any active workspace.
-        if (id.StartsWith("field-", StringComparison.Ordinal)) FieldCatalog.Find(id, windows);
+        var freshProfile = store.Read();
+        if (Broadcast.Owns(id)) Broadcast.Require(id, freshProfile);
+        else if (id.StartsWith("field-", StringComparison.Ordinal)) FieldCatalog.Find(id, windows);
         else if (id != NightExpressSession.Id) EditorLesson.Find(id);
-        profile = store.Read();
+        profile = freshProfile;
         practiceId = id;
         practiceWindows = windows;
         liveDeck = seed.HasValue ? new EditorDeck(new Random(seed.Value)) : editorDeck;
@@ -44,13 +49,23 @@ internal sealed partial class PracticeService
         previewStart = null;
         selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
         selection = previewSession();
+        if (selection is FieldConsole console) console.InputLayout = NativeInputLayout(message);
         if (duration != 0) selection.Practice = new LivePractice(id, windows, profile, Flag(message, "recall"));
         return selection.State(SelectionNow);
     }
 
     private void DealSelection(string id, bool windows, int? seed, bool next)
     {
-        if (id.StartsWith("field-", StringComparison.Ordinal))
+        if (Broadcast.Owns(id))
+        {
+            int deal = seed ?? Random.Shared.Next();
+            int variant = Material(id, seed, next);
+            int previous = lastFieldTickets.GetValueOrDefault(id, -1);
+            var story = Broadcast.Draw(id, profile, deal, variant, previous);
+            lastFieldTickets[id] = story.Slot * FieldCatalog.MaterialCount + story.Route;
+            previewSession = () => story.Workspace(windows);
+        }
+        else if (id.StartsWith("field-", StringComparison.Ordinal))
         {
             var entry = FieldCatalog.Find(id, windows);
             int deal = seed ?? Random.Shared.Next();
@@ -111,7 +126,9 @@ internal sealed partial class PracticeService
         if (practice == null || !selection.Saved) return;
         practice.Complete(selection, now);
         DealSelection(practiceId, practiceWindows, practiceSeeds?.Next(), true);
+        string inputLayout = (selection as FieldConsole)?.InputLayout;
         selection = previewSession();
+        if (selection is FieldConsole console) console.InputLayout = inputLayout;
         selection.Practice = practice;
     }
 }

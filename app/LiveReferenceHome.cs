@@ -152,7 +152,7 @@ namespace TouchTypingStudio
                 string currentPage = page == TypingPage || page == HotkeysPage ? practiceCatalog : page;
                 if (page == EditorPage && shortcutEditorSource) currentPage = HotkeysPage;
                 bool selected = target == currentPage || target == LivePage &&
-                    (page == ConfigurePage || page == LiveExamPage || page == CirclePage || page == SelectionPage);
+                    (page == ConfigurePage || page == LiveExamPage || page == CirclePage || page == SelectionPage || page == SerialPage);
                 item.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
                 item.Background = selected ? Ui.Brush("#30223D") : Brushes.Transparent;
                 AutomationProperties.SetName(item, titles[index]);
@@ -365,6 +365,25 @@ namespace TouchTypingStudio
                 pageContent.Children.Add(premise);
             }
 
+            serialEntryButton = null;
+            Button serialEntry = null;
+            if (!legacyLiveTraining && catalog.D("serial").Exists)
+            {
+                serialEntry = ReferenceButton(OpenSerial, 7);
+                serialEntryButton = serialEntry;
+                serialEntry.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                serialEntry.Background = ReferenceField; serialEntry.BorderBrush = ReferenceEdge; serialEntry.BorderThickness = new Thickness(1);
+                serialEntry.Padding = new Thickness(15, 10, 15, 10); serialEntry.Margin = new Thickness(0, 0, 0, 14);
+                var serialEntryContent = new DockPanel();
+                var serialArrow = ReferenceLabel("→", 20, ReferenceAccent, true); DockPanel.SetDock(serialArrow, Dock.Right); serialEntryContent.Children.Add(serialArrow);
+                var serialEntryText = new StackPanel();
+                serialEntryText.Children.Add(ReferenceLabel("Второе включение", 16, ReferenceText, true));
+                serialEntryText.Children.Add(ReferenceLabel("Чикаго, 1984 · Вымышленная история", 12, ReferenceMuted, false));
+                serialEntryContent.Children.Add(serialEntryText); serialEntry.Content = serialEntryContent;
+                AutomationProperties.SetAutomationId(serialEntry, "LiveSerial");
+                AutomationProperties.SetName(serialEntry, "Второе включение");
+                AutomationProperties.SetHelpText(serialEntry, "Вымышленная история · Чикаго, 1984");
+            }
             var grid = new Grid();
             pageContent.Children.Add(grid);
             var cards = new List<FrameworkElement>();
@@ -411,6 +430,7 @@ namespace TouchTypingStudio
                 cards.Add(tile);
             }
 
+            if (serialEntry != null) cards.Insert(Math.Min(2, cards.Count), serialEntry);
             if (cards.Count > 0)
             {
                 if (legacyLiveTraining)

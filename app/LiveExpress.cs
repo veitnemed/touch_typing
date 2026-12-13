@@ -40,7 +40,12 @@ namespace TouchTypingStudio
             message.TextWrapping = TextWrapping.Wrap;
             message.Margin = new Thickness(0, 10, 0, 18);
             panel.Children.Add(message);
-            var back = ActionButton("К каталогу тренировок", OpenSelectionCatalog);
+            bool serialFailure = selectionSerialRoute;
+            Action returnToCatalog = delegate {
+                if (serialFailure) { selectionSerialRoute = false; livePracticeSeconds = serialPreviousDuration; OpenSerial(); }
+                else OpenSelectionCatalog();
+            };
+            var back = ActionButton(serialFailure ? "К истории" : "К каталогу тренировок", returnToCatalog);
             panel.Children.Add(back);
             center.Content = panel;
             back.Focus();

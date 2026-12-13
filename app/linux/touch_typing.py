@@ -1847,12 +1847,31 @@ class Studio(Gtk.Application):
         modules.set_vexpand(False)
         board.append(modules)
         if not legacy:
+            entries = row(12)
+            if isinstance(catalog.get("serial"), dict):
+                self.broadcast_button = button("", lambda: self.navigate("broadcast"),
+                                               "broadcast-entry")
+                face = box(Gtk.Orientation.VERTICAL, 2)
+                add(face, text("Второе включение  →", "broadcast-entry-title"),
+                    text("Чикаго, 1984 · Вымышленная история", "broadcast-entry-detail"))
+                self.broadcast_button.set_child(face)
+                bind_name(self.broadcast_button, "Второе включение. Чикаго, 1984. Вымышленная история")
+                entries.append(self.broadcast_button)
             self.aircheck_button = button("Архив 1987  ↗", self.open_aircheck, "aircheck-entry")
             self.aircheck_button.set_halign(Gtk.Align.START)
             self.aircheck_button.set_tooltip_text("Хроника двух перерывов в эфире и покадровый просмотр записи WGN")
-            board.append(self.aircheck_button)
+            entries.append(self.aircheck_button)
+            board.append(entries)
         scene.set_child(board)
         self.body.append(expand(scroll(scene), True))
+
+    def leave_broadcast(self):
+        self.navigate("home")
+        def restore():
+            target = getattr(self, "broadcast_button", None)
+            if self.mode == "home" and target and target.get_mapped(): target.grab_focus()
+            return GLib.SOURCE_REMOVE
+        GLib.idle_add(restore)
 
     def open_aircheck(self, focus_target=None):
         """Open the archive without leaving or resuming the current Live pause."""
@@ -2061,6 +2080,7 @@ class Studio(Gtk.Application):
             return
         if page in ("lab", "circle") and not self.legacy_live_enabled():
             page = "home"
+        if page == "broadcast" and not self.ensure_menu_engine(): return
         if page in ("selection-catalog", "selection-live"):
             if not self.ensure_menu_engine():
                 return
@@ -2075,6 +2095,10 @@ class Studio(Gtk.Application):
                           for lesson in info.get("lessons", (info,)))
             if selection_id == "night-express":
                 allowed = bool((info.get("mission") or {}).get("available"))
+            elif selection_id.startswith("field-night-"):
+                allowed = any(item.get("id") == selection_id and item.get("available")
+                              for item in ((catalog.get("serial") or {}).get("chapters") or ()))
+                code_available = True
             elif selection_id.startswith("field-"):
                 allowed = any(item.get("id") == selection_id and item.get("available")
                               for item in (*(course.get("assignments") or ()),
@@ -2089,6 +2113,10 @@ class Studio(Gtk.Application):
             if not selection.leave():
                 return
             self.selection = None
+        if page == "broadcast":
+            # Read after leaving the old session so saved chapter facts are current.
+            self.broadcast_catalog = self.call("lab-catalog", desktopProfile=self.lab_desktop_profile(), menuOnly=True) or {}
+            if not isinstance(self.broadcast_catalog.get("serial"), dict): page = "home"
         if self.workout == "typing" or self.typing_session.phase in ("starting", "closing"):
             self.stop(show_result=False, after=lambda: self.navigate(
                 page, manual, selection_id=selection_id, keep_typing_capture=keep_typing_capture, circle=circle, lab_profile=lab_profile,
@@ -2133,7 +2161,7 @@ class Studio(Gtk.Application):
         elif self.engine.storage_error:
             self.message(self.engine.storage_error)
         active_nav = ("shortcuts" if command_editor is not None or page.startswith("shortcut-preset")
-                      else "home" if page in ("lab", "circle", "selection-catalog", "selection-live") else page)
+                      else "home" if page in ("lab", "circle", "selection-catalog", "selection-live", "broadcast") else page)
         for name, nav in self.navigation.items():
             if name == active_nav:
                 nav.add_css_class("active")
@@ -2168,6 +2196,11 @@ class Studio(Gtk.Application):
             return
         if page == "home":
             self.build_home()
+            return
+        if page == "broadcast":
+            from broadcast import BroadcastPage
+            self.broadcast_page = BroadcastPage(self, self.broadcast_catalog["serial"])
+            self.body.append(expand(self.broadcast_page, True))
             return
         practice = page in ("shortcuts", "typing")
         self.page = box(Gtk.Orientation.VERTICAL, 9 if practice else 14, "lesson-page" if practice else "page")
@@ -3946,10 +3979,11 @@ class Studio(Gtk.Application):
         if key == "F5" and not self.result_kind and self.mode in ("shortcuts", "typing"):
             self.toggle_shortcut() if self.mode == "shortcuts" else self.start_typing()
             return True
-        if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings", "updates", "components", "selection-catalog"):
+        if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings", "updates", "components", "selection-catalog", "broadcast"):
             destination = {"components": "settings", "shortcut-preset-editor": "shortcut-presets",
-                           "selection-catalog": "home"}
-            self.navigate(destination.get(self.mode, self.utility_return))
+                           "selection-catalog": "home", "broadcast": "home"}
+            if self.mode == "broadcast": self.leave_broadcast()
+            else: self.navigate(destination.get(self.mode, self.utility_return))
             return True
         if self.result_kind and key == "Esc":
             if self.result_kind == "typing":

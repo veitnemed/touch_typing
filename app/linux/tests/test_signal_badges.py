@@ -20,6 +20,7 @@ class SignalBadgesTest(unittest.TestCase):
                     ("basics", "terminal", "chrome", "ubuntu", "windows", "workday", "circle")
                     for i in range(1, 11)}
         expected |= {f"field-code-{i:02}" for i in range(2, 11)}
+        expected |= {f"field-night-{i:02}" for i in range(1, 6)}
         expected |= {"night-express", "selection-tabs", "run-cells", "definitions",
                      "comments", "diagnostics", "quick-open"}
         self.assertEqual(expected, set(self.badges))

@@ -15,7 +15,7 @@ namespace TouchTypingStudio
         private static bool FieldVisualEqual(Data a, Data b)
         {
             if (!SelectionFieldsEqual(a, b, new[] { "lessonId", "lessonTitle", "app", "windows", "paused", "finished", "saved", "saveError", "newRecord", "errors", "solved", "total", "task", "hint", "feedback", "failed", "active", "heading", "cursor", "anchor", "field", "input", "caret", "inputAnchor", "historyOffset", "detail", "bookmarked", "consumesEscape", "prompt", "preview" })) return false;
-            if (!a.D("coach").Same(b.D("coach")) || !a.D("cue").Same(b.D("cue"))) return false;
+            if (!a.D("coach").Same(b.D("coach")) || !a.D("cue").Same(b.D("cue")) || !a.D("story").Same(b.D("story"))) return false;
             if (a.B("finished") && a.S("seconds") != b.S("seconds")) return false;
             if (!a.D("scene").Same(b.D("scene"))) return false;
             if (!SelectionItemsEqual(a.Items("tabs"), b.Items("tabs"), new[] { "title", "path", "kind" }) ||

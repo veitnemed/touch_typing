@@ -68,7 +68,7 @@ class Replay(NightExpressTests):
     def attempt(self, state, lesson, desktop):
         if lesson == "night-express":
             return self.express(state)
-        if lesson.startswith(("field-terminal-", "field-basics-")):
+        if state.get("app") == "terminal" or lesson.startswith(("field-terminal-", "field-basics-")):
             return self.terminal(state)
         if lesson == "selection-tabs":
             return self.solve_piece(state)

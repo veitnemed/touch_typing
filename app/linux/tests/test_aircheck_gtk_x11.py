@@ -137,7 +137,11 @@ class AircheckQA(EditorWindow):
                 yield from self.chord("Tab")
                 assert card.has_focus(), ("card focus order", card)
             yield from self.chord("Tab")
-            assert self.aircheck_button.has_focus(), "archive follows main cards in Tab order"
+            story_entry = getattr(self, "broadcast_button", None)
+            if story_entry and story_entry.get_mapped():
+                assert story_entry.has_focus(), "story follows main cards in Tab order"
+                yield from self.chord("Tab")
+            assert self.aircheck_button.has_focus(), "archive follows the story entry in Tab order"
             yield from self.chord("Enter")
             player = self.aircheck_window
             player.set_default_size(*self.window_size)
