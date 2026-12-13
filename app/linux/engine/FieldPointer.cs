@@ -55,6 +55,7 @@ internal sealed partial class FieldBoard
             (uint)index < (uint)Page.Rows.Count && action is "select" or "open")
         {
             EndInput();
+            if (action == "select" || index != Page.Cursor) ClearBrowserFind();
             Page.Seek(index);
             Notice("");
             if (action == "open") Operate(Press("Enter"));
@@ -89,7 +90,7 @@ internal sealed partial class FieldBoard
             if ((uint)slot >= (uint)tabs.Length) return false;
             if (action == "tab")
             {
-                EndInput();
+                if (tabs[slot] == Page) EndInput();
                 Activate(tabs[slot]);
                 return true;
             }

@@ -51,7 +51,6 @@ internal sealed partial class FieldBoard
         var host = Host(p);
         if (desktop.DesktopOverlay.Length > 0) desktop.Apply("win-cancel");
         desktop.Activate(host);
-        Remember(p);
     }
 
     private static string MailAddress(FieldPage p) => "https://mail.practice.local/drafts/" + p.Recipient.Split('@')[0];
@@ -130,10 +129,12 @@ internal sealed partial class FieldBoard
         LabEntry[] explorer = files.Select(q => new LabEntry(q.Title, Document(q).Url, "file")).ToArray();
         if (editing == "quick")
             entries = QuickMatches().Select(q => new LabEntry(q.Title, Document(q).Url, "file")).ToArray();
+        bool historyPage = p.Source.Path == "chrome://history";
+        string visitControl = historyPage ? (active && p == Page ? HistoryFocus : "") : null;
         if (InternalPage(p))
         {
             entries = InternalEntries(p);
-            cursor = editing == "history" || entries.Length == 0 ? -1 : Math.Min(p.Cursor, entries.Length - 1);
+            cursor = entries.Length == 0 || historyPage && !(active && InHistoryRow) ? -1 : Math.Min(p.Cursor, entries.Length - 1);
         }
         window.Item = editing == "quick" ? (entries.Length > 0 ? quickIndex : -1) : cursor;
         if (window.App == "chrome")
@@ -165,7 +166,9 @@ internal sealed partial class FieldBoard
             window.App == "code" ? p.Path.Split(" / ")[0] : "", window.App == "code" ? p.Title : "",
             windowsPath: p.Files && windows ? FolderAddress(p) : null, explorerEntries: explorer,
             canPasteCell: notebookClipboard.Cells.Length > 0, fileManager: manager, chromeMenu: desktop.FieldMenu(window),
-            tabSearch: desktop.FieldTabSearch(window), fieldPage: InternalPage(p) ? null : page);
+            tabSearch: desktop.FieldTabSearch(window), fieldPage: InternalPage(p) ? null : page,
+            historyFocus: visitControl, historyChecked: historyPage ? historyChecks.ToArray() : null,
+            historyOptions: historyPage && active && historyOptions, visitQuery: historyPage ? p.Query : null);
     }
 
     protected override object Scene(FieldFrame f)

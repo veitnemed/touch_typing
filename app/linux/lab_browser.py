@@ -556,6 +556,8 @@ class BrowserSurface(FieldPagesSurface):
 
     def _draw_chrome_history(self, window, x, top, width, bottom, entries, hit):
         """Only the local lesson's visit ledger is rendered, never host history."""
+        if isinstance(window.get("historyFocus"), str):
+            return self._draw_live_history(window, x, top, width, bottom, entries, hit)
         label = partial(self.label, family=self.chrome_font)
         field = partial(self.field, family=self.chrome_font, mono=False)
         bg, card, fg, muted, blue = "#252629", "#2d2e31", "#e2e2e2", "#bdc1c6", "#a7c6fa"
@@ -642,6 +644,144 @@ class BrowserSurface(FieldPagesSurface):
             read = (track-thumb)*first/(len(entries)-visible)
             self.fill("#3b3c40",left+pane-5,panel_y+head_h,3,track,1.5)
             self.fill("#9aa0a6",left+pane-5,panel_y+head_h+read,3,thumb,1.5)
+
+    def _draw_live_history(self, window, x, top, width, bottom, entries, hit):
+        """Chrome history with semantic focus owned by the Live engine."""
+        label = partial(self.label, family=self.chrome_font)
+        field = partial(self.field, family=self.chrome_font, mono=False)
+        bg, card, fg, muted, blue = "#252629", "#2d2e31", "#e2e2e2", "#bdc1c6", "#a7c6fa"
+        active = bool(window.get("active", True))
+        focus = window.get("historyFocus", "") if active else ""
+        query = str(window.get("historySearch") or "")
+        checked = set(window.get("historyChecked") or ())
+        selected = window.get("item", -1)
+        selected = selected if isinstance(selected, int) else -1
+        interactive = active and bool(self.browser_history_command)
+        self.fill(bg, x, top, width, bottom-top)
+
+        def outline(rx, ry, rw, rh, color=blue, radius=4, inside=None):
+            if rw <= 2 or rh <= 2: return
+            self.fill(self.foreground(color),rx,ry,rw,rh,radius)
+            self.fill(inside or bg,rx+1.5,ry+1.5,rw-3,rh-3,max(0,radius-1))
+
+        roomy = width >= 650
+        rail = min(228, max(155, width*.22)) if roomy else 0
+        if roomy:
+            self.chrome_mark("chrome", x+18, top+13, 27, fg, bg)
+            label("История",x+58,top+14,21,fg,bold=True,width=max(1,rail-65))
+            side_y = top+64
+            self.fill("#89b3f8",x,side_y,rail,40,20)
+            self.fill("#89b3f8",x,side_y,rail/2,40)
+            if focus == "side": outline(x+1,side_y+1,rail-2,38,fg,19,"#89b3f8")
+            self.chrome_mark("history",x+21,side_y+11,18,"#161c22","#89b3f8")
+            label("История Chrome",x+51,side_y+11,13,"#17212a",bold=True,width=rail-58)
+            if interactive: hit(x,side_y,rail,40,"side","История Chrome")
+        else:
+            self.chrome_mark("chrome",x+14,top+7,20,fg,bg)
+            label("История",x+43,top+8,17,fg,bold=True,width=max(1,width-60))
+        left = x+rail+max(14,(width-rail-960)/2)
+        pane = min(960,x+width-left-14)
+        if pane <= 85: return
+        sy, sh = top+(8 if roomy else 34), 40
+        sw = min(698,pane-2)
+        focused = focus == "search"
+        self.fill(self.foreground(blue) if focused else "#515357",left+3,sy,sw,sh,sh/2)
+        self.fill("#292929",left+4.5,sy+1.5,sw-3,sh-3,sh/2-1)
+        self.chrome_mark("search",left+17,sy+12,16,muted,"#292929")
+        clear_width = 37 if query else 0
+        if not query:
+            label("Поиск в истории",left+40,sy+12,13,muted,width=max(1,sw-48))
+        if query or focused:
+            field(query,window,left+40,sy+11,max(1,sw-48-clear_width),13,fg,focused=focused,
+                  scroll_key=("history-search",window.get("id")),selection_color="#415c84",caret_color=fg)
+        if interactive: hit(left+3,sy,sw-clear_width,sh,"search","Поиск в истории")
+        if query:
+            clear_x = left+sw-28
+            if focus == "clear": outline(clear_x-4,sy+6,28,28,blue,14,"#292929")
+            self.chrome_mark("close",clear_x+3,sy+13,14,muted,"#292929")
+            if interactive: hit(clear_x-4,sy+4,30,32,"clear","Очистить поиск")
+        nav_y = sy+sh+8
+        if not roomy:
+            side_w = min(150, max(100,pane*.4))
+            if focus == "side": outline(left,nav_y,side_w,36,blue,4,bg)
+            label("История",left+10,nav_y+10,13,fg,width=side_w-20)
+            if interactive: hit(left,nav_y,side_w,36,"side","История Chrome")
+            date_x = left+side_w+8
+        else:
+            date_x = left+4
+        date_w = 110
+        if focus == "date": outline(date_x,nav_y,date_w,36,blue,4,bg)
+        label("≡",date_x+12,nav_y+9,15,blue,width=17)
+        label("По дате",date_x+36,nav_y+10,13,blue,bold=True,width=70)
+        self.fill(blue,date_x+12,nav_y+35,date_w-24,2,1)
+        if interactive: hit(date_x,nav_y,date_w,36,"date","По дате")
+        line_y = nav_y+39
+        self.fill("#3c3d41",left,line_y,pane,1)
+        panel_y = line_y+17
+        if bottom-panel_y < 48: return
+        head_h, pitch = 49, 48
+        visible = min(len(entries), max(0,int((bottom-panel_y-head_h-6)/pitch)))
+        first = max(0,min(max(0,len(entries)-visible),selected-visible+1)) if selected >= 0 and visible else 0
+        panel_h = min(bottom-panel_y-3,head_h+visible*pitch+8)
+        self.fill(card,left,panel_y,pane,panel_h,8)
+        if query:
+            count = len(entries)
+            noun = "результат" if count % 10 == 1 and count % 100 != 11 else (
+                "результата" if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14 else "результатов")
+            heading = f"Найдено: {count} {noun}" if count else "Ничего не найдено"
+        else:
+            heading = "Посещения в этом занятии" if entries else "История пока пуста"
+        label(heading,left+22,panel_y+17,15,fg,bold=True,width=max(1,pane-44))
+        for idx in range(first, first+visible):
+            entry = entries[idx]
+            row_y = panel_y+head_h+(idx-first)*pitch
+            path, title = str(entry.get("path") or ""), str(entry.get("title") or "")
+            check_x, check_y = left+18, row_y+15
+            if focus == "check" and idx == selected:
+                outline(check_x-4,check_y-4,24,24,blue,5,card)
+            self.fill("#89b3f8" if path in checked else self.foreground(muted),check_x,check_y,16,16,3)
+            if path in checked:
+                label("✓",check_x+2,check_y-1,13,"#17212a",bold=True,width=15)
+            else:
+                self.fill(card,check_x+1.5,check_y+1.5,13,13,2)
+            if interactive and path: hit(check_x-7,row_y+3,30,pitch-6,"check","Отметить: "+title,path=path)
+            icon_x = left+52
+            self.chrome_site_mark(path,icon_x,row_y+16,16,muted,card)
+            text_x = left+76
+            menu_x = left+pane-39
+            available = max(1,menu_x-text_x-10)
+            host,_ = self.browser_address_parts(path)
+            natural = self.text_layout(title,13,family=self.chrome_font).get_pixel_size()[0]
+            host_room = min(130, available*.3) if host and available >= 240 else 0
+            title_w = min(natural+4, max(1, available-host_room-(8 if host_room else 0)))
+            if focus == "link" and idx == selected:
+                outline(text_x-4,row_y+8,min(title_w+8,available+8),31,fg,4,card)
+            label(title,text_x,row_y+15,13,fg,bold=True,width=title_w)
+            host_x = text_x+title_w+8
+            if host and menu_x-host_x > 45:
+                label(host,host_x,row_y+16,12,muted,width=menu_x-host_x-4)
+            if interactive and path:
+                hit(icon_x-3,row_y+4,max(1,menu_x-icon_x-3),pitch-8,"entry","Открыть: "+title,path=path)
+            if focus == "menu" and idx == selected:
+                outline(menu_x-2,row_y+8,30,30,blue,15,card)
+            self.chrome_mark("more",menu_x+4,row_y+15,16,muted,card)
+            if interactive and path: hit(menu_x-5,row_y+4,34,pitch-8,"menu","Другие действия: "+title,path=path)
+        if len(entries)>visible and visible:
+            track = max(6,panel_h-head_h-10); thumb = max(19,track*visible/len(entries))
+            offset = (track-thumb)*first/max(1,len(entries)-visible)
+            self.fill("#3b3c40",left+pane-5,panel_y+head_h,3,track,1.5)
+            self.fill("#9aa0a6",left+pane-5,panel_y+head_h+offset,3,thumb,1.5)
+        if window.get("historyOptions") and 0 <= selected < len(entries) and visible:
+            path = str(entries[selected].get("path") or "")
+            row_y = panel_y+head_h+(selected-first)*pitch
+            menu_w = min(260,max(160,pane-16)); menu_h = 42
+            menu_x = left+pane-menu_w-8
+            menu_y = min(bottom-menu_h-5,max(panel_y+2,row_y+pitch-4))
+            self.fill("#515357",menu_x-1,menu_y-1,menu_w+2,menu_h+2,5)
+            self.fill(card,menu_x,menu_y,menu_w,menu_h,5)
+            outline(menu_x+3,menu_y+3,menu_w-6,menu_h-6,blue,4,card)
+            label("Другие записи с этого сайта",menu_x+12,menu_y+13,13,fg,width=menu_w-24)
+            if interactive and path: hit(menu_x,menu_y,menu_w,menu_h,"more","Другие записи с этого сайта",path=path)
 
     def browser_manager(self, window, x, top, width, bottom, url, entries, scale):
         label = partial(self.label, family=self.chrome_font)

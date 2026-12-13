@@ -7,7 +7,6 @@ internal sealed partial class FieldBoard
 {
     private const int UrlLine = 1;
     private AssemblyDocument mailUrl;
-    private bool pastedUrl;
     private bool EditingDraft => mailUrl != null && At(Desk) &&
         Goal?.Action is FieldOp.ReviseLink or FieldOp.VerifyLink;
     private bool UrlSelected => mailUrl != null && mailUrl.Selected == mailUrl.Text;
@@ -76,15 +75,15 @@ internal sealed partial class FieldBoard
 
     private string VerifyAddressHint()
     {
-        if (!CopiedFromDraft || !temporary.ContainsKey(Page) || Page.Source.Path != "about:blank")
+        if (!CopiedFromDraft || !NewBrowserTab)
             return "Esc — вернитесь к письму";
-        return input.Text == mailUrl.Text && pastedUrl ? "Enter — проверить ссылку" :
+        return VerifiedAddressPaste ? "Enter — проверить ссылку" :
             input.Text.Length == 0 ? "Ctrl+V — вставить адрес из письма" : "Ctrl+A — выделить адрес";
     }
 
     private void VerifyDraftAddress(string value)
     {
-        if (!temporary.ContainsKey(Page) || Page.Source.Path != "about:blank")
+        if (!NewBrowserTab)
         {
             Notice("Откройте новую вкладку. Эта страница останется на месте.");
             return;

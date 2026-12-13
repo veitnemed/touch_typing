@@ -1,0 +1,78 @@
+profile,stage,keys,title,copy-after-step
+first3,initial,C+1,Moonrise Cinema - Google Chrome,
+first3,address,C+l m a u n period t e s t C+l,Moonrise Cinema - Google Chrome,http://maun.test/
+first3,partial,Home S+Right S+Right,Moonrise Cinema - Google Chrome,ma
+first3,other,C+2,Lake Tour - Google Chrome,
+first3,restore,C+1,Moonrise Cinema - Google Chrome,ma
+first3,esc,Escape,Moonrise Cinema - Google Chrome,http://127.0.0.1:PORT/cinema
+first3,escape2,Escape,Moonrise Cinema - Google Chrome,
+first3,find,C+f m o o n,Moonrise Cinema - Google Chrome,
+first3,match,F3,Moonrise Cinema - Google Chrome,moon
+first3,from,Escape,Moonrise Cinema - Google Chrome,
+first3,hist,C+h,History - Google Chrome,
+first3,query,m o o n,History - Google Chrome,
+first3,enter,Return,History - Google Chrome,
+first3,focus01,Tab,History - Google Chrome,
+first3,focus02,Tab,History - Google Chrome,
+first3,focus03,Tab,History - Google Chrome,
+first3,focus04,Tab,History - Google Chrome,
+first3,focus05,Tab,History - Google Chrome,
+first3,focus06,Tab,History - Google Chrome,
+first3,focus07,Tab,History - Google Chrome,
+first3,focus08,Tab,History - Google Chrome,
+first3,focus09,Tab,History - Google Chrome,
+history1,initial,C+1,Moonrise Cinema - Google Chrome,
+history1,hist,C+h,History - Google Chrome,
+history1,query,m o o n,History - Google Chrome,
+history1,down,Down,History - Google Chrome,
+history1,hit,Return,History - Google Chrome,
+history1,focus01,Tab,History - Google Chrome,
+history1,focus02,Tab,History - Google Chrome,
+history1,focus03,Tab,History - Google Chrome,
+history1,focus04,Tab,History - Google Chrome,
+history1,focus05,Tab,History - Google Chrome,
+history1,enter,Return,Moonrise Cinema - Google Chrome,
+history1,return,A+Left,History - Google Chrome,
+history1,new,C+h,History - Google Chrome,
+history1,filter,C+f C+a m o o n,History - Google Chrome,
+history1,esc,Escape,History - Google Chrome,
+history1,tab,Tab,History - Google Chrome,
+clip1,initial,C+1,Moonrise Cinema - Google Chrome,
+clip1,term00,C+l t e r m C+a,Moonrise Cinema - Google Chrome,term
+clip1,term01,C+l w o r d space p a i r C+a,Moonrise Cinema - Google Chrome,word pair
+clip1,term02,C+l l e t t e r period t e s t C+a,Moonrise Cinema - Google Chrome,http://letter.test/
+clip1,term03,C+l a l p h a period e x a m p l e C+a,Moonrise Cinema - Google Chrome,http://alpha.example/
+clip1,term04,C+l s a m p l e period w o r k period n e t C+a,Moonrise Cinema - Google Chrome,http://sample.work.net/
+clip1,term05,C+l a l p h a period x y z C+a,Moonrise Cinema - Google Chrome,http://alpha.xyz/
+clip1,term06,C+l n a period m e slash r o u t e C+a,Moonrise Cinema - Google Chrome,http://na.me/route
+clip1,term07,C+l n a period m e slash C+a,Moonrise Cinema - Google Chrome,http://na.me/
+clip1,term08,C+l m a i l period t e s t slash a C+a,Moonrise Cinema - Google Chrome,http://mail.test/a
+clip1,term09,C+l m a i l period t e s t S+slash x C+a,Moonrise Cinema - Google Chrome,http://mail.test/?x
+clip1,term10,C+l m a i l period t e s t S+3 a b c C+a,Moonrise Cinema - Google Chrome,http://mail.test/#abc
+clip1,term11,C+l m a i l period t e s t S+semicolon 8 8 C+a,Moonrise Cinema - Google Chrome,http://mail.test:88/
+clip1,term12,C+l 1 2 7 period 0 period 0 period 1 C+a,Moonrise Cinema - Google Chrome,http://127.0.0.1/
+clip1,term13,C+l x period q C+a,Moonrise Cinema - Google Chrome,x.q
+clip1,term14,C+l 1 1 period 2 0 C+a,Moonrise Cinema - Google Chrome,11.20
+clip1,term15,C+l a b c period d e f g h C+a,Moonrise Cinema - Google Chrome,abc.defgh
+clip1,term16,C+l n o t e s period t x t C+a,Moonrise Cinema - Google Chrome,notes.txt
+clip1,term17,C+l t w o period w o r d s C+a,Moonrise Cinema - Google Chrome,two.words
+clip1,term18,C+l t e s t period l o c a l C+a,Moonrise Cinema - Google Chrome,http://test.local/
+clip1,tab,C+2 C+l m a u n period t e s t C+l,Lake Tour - Google Chrome,http://maun.test/
+clip1,cut,C+x,Lake Tour - Google Chrome,
+clip1,undo,C+z,Lake Tour - Google Chrome,http://maun.test/
+history2,initial,C+1,Moonrise Cinema - Google Chrome,
+history2,hist,C+h,History - Google Chrome,
+history2,query,m o o n,History - Google Chrome,
+history2,down,Down,History - Google Chrome,
+history2,hit,Return,History - Google Chrome,
+history2,focus01,Tab,History - Google Chrome,
+history2,focus02,Tab,History - Google Chrome,
+history2,focus03,Tab,History - Google Chrome,
+history2,focus04,Tab,History - Google Chrome,
+history2,focus05,Tab,History - Google Chrome,
+history2,enter,Return,Lake Tour - Google Chrome,
+history2,return,A+Left,History - Google Chrome,
+history2,new,C+h,History - Google Chrome,
+history2,filter,C+f C+a m o o n,History - Google Chrome,
+history2,esc,Escape,History - Google Chrome,
+history2,tab,Tab,History - Google Chrome,

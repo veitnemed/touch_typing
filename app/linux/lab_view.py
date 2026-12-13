@@ -154,7 +154,20 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 item = active.get("item", -1)
                 selected = rows[item].get("title", "") if 0 <= item < len(rows) else ""
                 detail = f"История Chrome. Поиск в истории: {query or 'пусто'}. Записей: {len(rows)}. "
-                detail += (f"Выбрано: {selected}. Enter — открыть." if selected else "Введите запрос или нажмите Tab, чтобы выбрать запись.")
+                history_focus = active.get("historyFocus")
+                if isinstance(history_focus, str):
+                    names = {"search": "Поиск в истории", "clear": "Очистить поиск",
+                             "side": "История Chrome", "date": "По дате", "check": "Флажок",
+                             "link": "Ссылка", "menu": "Меню записи"}
+                    target = names.get(history_focus, "")
+                    detail += (f"Фокус: {target}" + (f" — {selected}" if selected else "") + ". ") if target else ""
+                    if history_focus == "check" and 0 <= item < len(rows):
+                        marked = rows[item].get("path", "") in (active.get("historyChecked") or ())
+                        detail += "Отмечено. " if marked else "Не отмечено. "
+                    if active.get("historyOptions"):
+                        detail += "Меню: другие записи с этого сайта."
+                else:
+                    detail += (f"Выбрано: {selected}. Enter — открыть." if selected else "Введите запрос или нажмите Tab, чтобы выбрать запись.")
             if scene.get("desktopOverlay") == "start" and "startApps" in scene:
                 apps = scene["startApps"]
                 index = scene.get("desktopOverlaySelection", 0)

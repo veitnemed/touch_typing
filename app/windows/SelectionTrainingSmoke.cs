@@ -662,6 +662,19 @@ internal static partial class LiveUiSmoke
         CheckActiveFrame(7);
         Check(Name("SelectionTask").Contains("Вечерний сеанс"), "Chrome task identifies the destination");
         CheckRequestedDemo();
+        Chord("LCtrl+H");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус: поиск")); }, "history search receives focus");
+        foreach (char character in "airtime") { Send(Character(character)); Wait(50); }
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Поиск в истории: airtime") &&
+            !node.Current.HelpText.Contains("Записей: 0")); }, "history filters visited pages");
+        foreach (string target in new[] { "очистить поиск", "История Chrome", "По дате", "флажок", "ссылка", "меню записи" })
+        {
+            Key("Tab");
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус: " + target)); }, "history focus reaches " + target);
+        }
+        CaptureReferenceFrame("live-chrome-history-focus");
+        Chord("LCtrl+W");
+        Until(delegate { return SelectionMatches("FieldScene", node => !node.Current.HelpText.Contains("История Chrome. Поиск в истории:")); }, "closing history returns to the task");
         string task = Name("SelectionTask");
         var names = System.Text.RegularExpressions.Regex.Matches(task, @"«([^»]+)»");
         var time = System.Text.RegularExpressions.Regex.Match(task, @"после (\d{2}:\d{2})");

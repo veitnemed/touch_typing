@@ -32,16 +32,25 @@ internal sealed partial class FieldBoard
     {
         fileMenu = "";
         field = "";
+        LeaveHistoryControl();
         input = new(96);
+        ResetBrowserEdits();
+    }
+
+    private static QuickInput BuildInput(string initial)
+    {
+        var result = new QuickInput(96);
+        foreach (char c in initial) result.Edit(new("", false, false, false, c.ToString()));
+        return result;
     }
 
     private void BeginInput(string kind, string initial = "")
     {
-        pastedUrl = false;
+        ResetBrowserEdits();
+        LeaveHistoryControl();
         field = kind;
         quickIndex = 0;
-        input = new(96);
-        foreach (char c in initial) input.Edit(new("", false, false, false, c.ToString()));
+        input = BuildInput(initial);
         if (initial.Length > 0) input.Edit(new("A", true, false, false));
         Notice("");
         if (kind == "find" && Page.Files)
@@ -93,7 +102,7 @@ internal sealed partial class FieldBoard
                 .Contains(q, StringComparison.OrdinalIgnoreCase)
                 : Page.Rows[i].Any(v => v.Contains(q, StringComparison.OrdinalIgnoreCase))).ToArray();
         var rows = Matches(text);
-        return rows.Length > 0 ? rows : Matches(ExpressFind.OtherLayout(text));
+        return rows.Length > 0 || Page.Source.Browser ? rows : Matches(ExpressFind.OtherLayout(text));
     }
 
     private bool FindInEditor(int delta)
@@ -145,16 +154,28 @@ internal sealed partial class FieldBoard
     {
         if (Page.Query.Length == 0) { BeginInput("find"); return; }
         if (FindInEditor(delta)) return;
+        if (Page.Source.Browser && Page.Detail)
+        {
+            bool found = Page.Current != null && Page.Current.Any(value => value.Contains(Page.Query, StringComparison.OrdinalIgnoreCase));
+            Notice(found ? "На открытой странице есть совпадение" : "Совпадений нет");
+            return;
+        }
         var rows = Hits(Page.Query);
-        if (rows.Length == 0) { Notice("Совпадений нет"); return; }
+        if (rows.Length == 0)
+        {
+            ClearBrowserFind();
+            Notice("Совпадений нет");
+            return;
+        }
         bool insideDirectory = Page.Files && Visit(Page).Location != null;
         int i = Array.IndexOf(rows, insideDirectory ? Visit(Page).Index : Page.Cursor);
         int next = delta == 0 || i < 0 ? 0 : (i + delta + rows.Length) % rows.Length;
         Page.Detail = false;
         if (insideDirectory) Visit(Page).Index = rows[next];
         else Page.Seek(rows[next]);
-        if (!insideDirectory && Goal?.Page == Page.Source && rows[next] == Goal.Index)
+        if (!insideDirectory && !Page.Source.Browser && Goal?.Page == Page.Source && rows[next] == Goal.Index)
             Practice?.Used(LiveSkillMap.Search);
+        RememberBrowserFind();
         Notice($"Совпадение {next + 1} из {rows.Length}");
     }
 
@@ -172,9 +193,8 @@ internal sealed partial class FieldBoard
         if (field == "line" && key.Bare && string.IsNullOrEmpty(key.Character) &&
             key.Key.Length == 1 && key.Key[0] is >= '0' and <= '9')
             key = key with { Character = key.Key };
-        // File names, project paths and URLs created by the exercise are
-        // ASCII. Search still accepts the actual text in either layout.
-        if ((field is "quick" or "folder" or "rename" || field == "address" && !Page.Files) &&
+        // File commands retain their existing handling of physical ASCII keys.
+        if (field is ("quick" or "folder" or "rename") &&
             key.Printable is > (char)127 &&
             (key with { Character = null }).Printable is char physical)
             key = key with { Character = physical.ToString() };
@@ -215,13 +235,17 @@ internal sealed partial class FieldBoard
                     return;
             }
         }
+        if (IsSite && field is ("address" or "find"))
+        {
+            EditBrowserInput(key);
+            return;
+        }
         string before = input.Text;
         bool copiedOrPasted = UsesNotebook && field is ("find" or "quick") && input.ClipboardKey(key, notebookClipboard);
         if (!copiedOrPasted)
         {
             if (key.Control && key.Key == "V" && clip != null)
             {
-                pastedUrl = field == "address" && CopiedFromDraft;
                 foreach (char c in clip.Text.Take(96))
                     if (!char.IsControl(c)) input.Edit(key with { Key = "", Ctrl = false, Character = c.ToString() });
             }
@@ -243,11 +267,11 @@ internal sealed partial class FieldBoard
 
     private bool MatchesAddress(string value, FieldGoal goal)
     {
+        if (goal.Page.Browser) return SameBrowserAddress(value, goal.Value);
         bool IsAddress(string address)
         {
             string Normalize(string s)
             {
-                if (goal.Page.Browser && s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s[8..];
                 if (goal.Page.Files && Page.Files) return TypedPath(s);
                 return s.TrimEnd('/');
             }
@@ -260,7 +284,7 @@ internal sealed partial class FieldBoard
     private void Location(string value)
     {
         var g = Goal;
-        if (field == "address" && g.Action == FieldOp.VerifyLink && CopiedFromDraft && pastedUrl)
+        if (field == "address" && g.Action == FieldOp.VerifyLink && VerifiedAddressPaste)
         {
             VerifyDraftAddress(value);
             return;
@@ -268,7 +292,7 @@ internal sealed partial class FieldBoard
         if (field == "address" && g.Action == FieldOp.Address && MatchesAddress(value, g))
         {
             if (!temporary.ContainsKey(Page) || g.Page.Files != Page.Files ||
-                Page.Files && !ForAddress(Page))
+                Page.Files && !ForAddress(Page) || g.Page.Browser && !NewBrowserTab)
             {
                 Notice(Page.Files && windows ? "Сначала откройте новое окно: Ctrl+N" :
                     "Сначала откройте новую вкладку: Ctrl+T");
@@ -285,7 +309,7 @@ internal sealed partial class FieldBoard
             Notice("Адреса нет в учебном пространстве");
             return;
         }
-        if (IsSite && (FollowAddress(value) || FollowAddress(ExpressFind.OtherLayout(value)))) return;
+        if (IsSite && FollowAddress(value)) return;
         Notice("Адреса нет в учебном пространстве");
     }
 
@@ -303,9 +327,9 @@ internal sealed partial class FieldBoard
             else Notice("Чтобы сохранить запись, сначала откройте её клавишей Enter");
             return true;
         }
-        if (k.Bare && k.Enter && !At(Desk) && Page.Current != null)
+        if (k.Bare && k.Enter && !At(Desk) && !Page.Detail && Page.Current != null)
         {
-            NavigateSite(Page.Source, Page.Cursor, true);
+            NavigateSite(Page.Source, Page.Cursor, true, followSelection: true);
             Notice("Страница открыта  ·  Alt+← — к списку");
             return true;
         }

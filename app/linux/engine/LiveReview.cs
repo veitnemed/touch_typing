@@ -27,6 +27,8 @@ internal static partial class FieldCatalog
             foreach (var goal in plan.Goals)
             {
                 skills.Add(LiveSkillMap.Board(goal));
+                if (goal is { Page.Browser: true, Row: not null, Action: FieldOp.Copy or FieldOp.Link or FieldOp.Bookmark or FieldOp.ReviseLink })
+                    skills.Add(LiveSkillMap.Search);
                 if (goal.Page.Files && goal.Count > 1) skills.Add(LiveSkillMap.Group);
                 if (goal is { Action: FieldOp.Copy, Page.Files: false }) skills.Add(LiveSkillMap.Copy);
             }

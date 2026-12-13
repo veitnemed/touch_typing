@@ -21,8 +21,10 @@ internal sealed partial class FieldBoard
 {
     private readonly Dictionary<FieldPage, string> temporary = [];
     private readonly List<LabEntry> history = [];
+    private readonly FieldPage browserHome = new("Новая вкладка", "about:blank", "chrome", "Новая вкладка");
     private static bool InternalPage(FieldPage p) => p.Source.Path.StartsWith("chrome://") || p.Source.Path == "about:blank";
     private bool IsSite => Page.Browser || Page.Kind == "workday";
+    private bool NewBrowserTab => Page.Source == Page && Page.Path == "about:blank" && temporary.ContainsKey(Page);
 
     private void Remember(FieldPage p)
     {
@@ -31,12 +33,16 @@ internal sealed partial class FieldBoard
         history.RemoveAll(e => e.Path == address);
         string title = p.Detail && p.Current != null ? p.Current[1] + " · " + p.Source.Title : p.Source.Title;
         history.Insert(0, new(title, address, "history", new Uri(address).Host));
-        if (history.Count > 64) history.RemoveAt(history.Count - 1);
+        if (history.Count > 64)
+        {
+            historyChecks.Remove(history[^1].Path);
+            history.RemoveAt(history.Count - 1);
+        }
     }
 
     private void OpenTemporary(string uri, string title)
     {
-        var existing = temporary.Keys.FirstOrDefault(q => q.Source.Path == uri && HostKey(q) == HostKey(Page));
+        var existing = temporary.Keys.FirstOrDefault(q => !q.Hidden && q.Source.Path == uri && HostKey(q) == HostKey(Page));
         if (existing != null && uri != "about:blank") Activate(existing);
         else
         {
@@ -47,7 +53,7 @@ internal sealed partial class FieldBoard
             Activate(p);
         }
         if (uri == "about:blank") BeginInput("address");
-        else if (uri == "chrome://history") BeginInput("history");
+        else if (uri == "chrome://history") BeginInput("history", Page.Query);
     }
 
     private void RemoveTemporary(FieldPage p)
@@ -57,6 +63,7 @@ internal sealed partial class FieldBoard
         recent.Remove(p);
         plan.Pages.Remove(p);
         documents.Remove(p);
+        addressDrafts.Remove(p);
         visits.Remove(p);
         routes.Remove(p);
         if (p.Files && owner.StartsWith("extra-", StringComparison.Ordinal) && !plan.Pages.Any(q => HostKey(q) == owner)
@@ -66,16 +73,43 @@ internal sealed partial class FieldBoard
         if (current) { FocusPage(Page); Notice(""); }
     }
 
-    private bool CloseBrowserTab(FieldPage p)
+    private bool CloseBrowserTab(FieldPage page, bool transient)
     {
-        p.Hidden = true;
-        closed.Push(p);
-        if (p == Page) EndInput();
-        recent.Remove(p);
-        BindWindows();
-        FocusPage(Page);
-        Accept();
+        addressDrafts.Remove(page);
+        bool active = page == Page;
+        var tabs = Hosted(Host(page));
+        int index = Array.IndexOf(tabs, page);
+        var adjacent = tabs.ElementAtOrDefault(index + 1) ?? tabs.ElementAtOrDefault(index - 1);
+        var trail = Trail(page);
+        bool visited = page.Source.Path != "about:blank" || trail.Back.Concat(trail.Next).Any(point => point.Source.Path != "about:blank");
+        if (transient && !visited) RemoveTemporary(page);
+        else
+        {
+            page.Hidden = true;
+            dismissed.Push(page);
+            recent.Remove(page);
+            if (active) EndInput();
+            ForgetOldTemporaryTabs();
+            BindWindows();
+        }
+        if (active)
+        {
+            if (adjacent != null) Activate(adjacent);
+            else FocusPage(Page);
+        }
+        if (Goal.Action == FieldOp.Close && page == Goal.Page && page.Source == Goal.Page) Accept();
+        else Notice("Закрыто: " + ViewTitle(page));
         return true;
+    }
+
+    private void ForgetOldTemporaryTabs()
+    {
+        var expired = dismissed.Where(p => temporary.ContainsKey(p)).Skip(12).ToArray();
+        if (expired.Length == 0) return;
+        var remaining = dismissed.Where(p => !expired.Contains(p)).Reverse().ToArray();
+        dismissed.Clear();
+        foreach (var page in remaining) dismissed.Push(page);
+        foreach (var page in expired) RemoveTemporary(page);
     }
 
     private bool BrowserTabs(string action, int index)
@@ -143,17 +177,6 @@ internal sealed partial class FieldBoard
         _ => []
     };
 
-    private bool OpenHistory(string action, string path)
-    {
-        if (Page.Source.Path != "chrome://history") return false;
-        if (action == "search") { BeginInput("history", Page.Query); return true; }
-        var entries = InternalEntries(Page);
-        int i = Array.FindIndex(entries, e => e.Path == path);
-        if (action != "entry" || i < 0) return false;
-        Page.Cursor = i;
-        return OpenVisit(entries[i].Path);
-    }
-
     private bool BrowserPointer(string action, int slot = -1)
     {
         if (!IsSite) return false;
@@ -169,8 +192,7 @@ internal sealed partial class FieldBoard
         {
             case "menu": case "menu-prev": case "menu-next":
                 return desktop.ChromeSurfacePointer(w.Id, action, -1);
-            case "address": case "page-search":
-                BeginInput("address", Page.Source.Path == "about:blank" ? "" : BrowserAddress(Page)); break;
+            case "address": case "page-search": FocusBrowserAddress(); break;
             case "history": OpenTemporary("chrome://history", "История"); break;
             case "downloads": OpenTemporary("chrome://downloads", "Загрузки"); break;
             case "bookmark-manager": OpenTemporary("chrome://bookmarks", "Закладки"); break;
@@ -179,12 +201,17 @@ internal sealed partial class FieldBoard
                 return (uint)slot < (uint)entries.Length && OpenVisit(entries[slot].Path);
             case "saved-bookmark":
                 return (uint)slot < (uint)w.SavedBookmarks.Count && FollowAddress(w.SavedBookmarks.ElementAt(slot));
-            case "new-tab": case "home": OpenTemporary("about:blank", "Новая вкладка"); break;
+            case "new-tab": OpenTemporary(browserHome.Path, browserHome.Title); break;
+            case "home": NavigateSite(browserHome, 0, false); break;
             case "back": case "forward": BrowseHistory(action == "forward"); break;
             case "restore-tab": return RestoreBrowserTab();
             case "refresh": Remember(Page); Notice("Страница обновлена"); break;
             case "bookmark": BrowserKey(Press("D", ctrl:true)); break;
-            case "find": BeginInput(Page.Source.Path == "chrome://history" ? "history" : "find", Page.Query); break;
+            case "find":
+                string target = Page.Source.Path == "chrome://history" ? "history" : "find";
+                if (field == target) input.Select(0, input.Text.Length);
+                else BeginInput(target, Page.Query);
+                break;
             case "zoom-in": case "zoom-out": case "zoom-reset": case "bookmarks": case "fullscreen":
                 return desktop.Apply(action);
             default: return false;
@@ -207,7 +234,9 @@ internal sealed partial class FieldBoard
             BrowseHistory(k.Key == "Right");
             return true;
         }
-        if (k.Alt && !k.Ctrl && k.Key == "F") return BrowserPointer("menu");
+        if (k.Alt && !k.Ctrl && !k.Shift && k.Key is "F" or "E") return BrowserPointer("menu");
+        if (k.Alt && !k.Ctrl && !k.Shift && k.Key == "D") return BrowserPointer("address");
+        if (k.Alt && !k.Ctrl && !k.Shift && k.Key == "Home") return BrowserPointer("home");
         if (k.Ctrl && k.Shift && !k.Alt && k.Key == "A") return BrowserTabs("open", -1);
         if (field == "tabs")
         {
@@ -218,11 +247,23 @@ internal sealed partial class FieldBoard
                 int count = MatchingTabs(w).Length;
                 if (count > 0) w.TabSearchIndex = (w.TabSearchIndex + (k.Key == "Up" ? count - 1 : 1)) % count;
             }
-            else { input.Edit(k); w.TabSearchIndex = 0; }
+            else EditBrowserInput(k);
+            return true;
+        }
+        if (field == "address" && k.Bare && k.Key == "Esc")
+        {
+            EscapeBrowserAddress();
             return true;
         }
         if (k.Key == "F11") return BrowserPointer("fullscreen");
         if (k.Key == "F5") return BrowserPointer("refresh");
+        if (k.Key == "F3" && !k.Ctrl && !k.Alt || k.Ctrl && !k.Alt && k.Key == "G")
+        {
+            if (InternalPage(Page) || Page.Query.Length == 0) return BrowserPointer("find");
+            if (field != "find") BeginInput("find", Page.Query);
+            Find(k.Shift ? -1 : 1);
+            return true;
+        }
         if (k.Ctrl && !k.Alt)
         {
             string cmd = (k.Key, k.Shift) switch
@@ -238,22 +279,16 @@ internal sealed partial class FieldBoard
         }
         if (!InternalPage(Page) || field is "address" or "find") return false;
         var entries = InternalEntries(Page);
-        if (k.Key == "Esc") { if (field == "") RemoveTemporary(Page); else EndInput(); }
-        else if (field == "history" && k.Key is not ("Tab" or "Down" or "Enter" or "NumEnter"))
-        {
-            input.Edit(k);
-            Page.Query = input.Text;
-            Page.Cursor = 0;
-        }
-        else if (k.Enter)
-        {
-            if ((uint)Page.Cursor < (uint)entries.Length) OpenVisit(entries[Page.Cursor].Path);
-            else Notice("В истории нет таких страниц");
-        }
+        if (OnHistory) VisitKey(k, entries);
+        else if (k.Key == "Esc") EndInput();
+        else if (k.Bare && k.Enter && (uint)Page.Cursor < (uint)entries.Length) OpenVisit(entries[Page.Cursor].Path);
         else if (k.Key is "Tab" or "Up" or "Down" or "Home" or "End")
         {
-            int delta = k.Key switch { "Home" => -entries.Length, "End" => entries.Length,
-                "Up" => -1, _ => field == "history" ? 0 : 1 };
+            int delta = k.Key switch
+            {
+                "Home" => -entries.Length, "End" => entries.Length,
+                "Up" => -1, "Tab" when k.Shift => -1, _ => 1
+            };
             EndInput();
             Page.Cursor = Math.Clamp(Page.Cursor + delta, 0, Math.Max(0, entries.Length - 1));
         }

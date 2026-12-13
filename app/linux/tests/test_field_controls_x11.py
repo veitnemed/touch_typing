@@ -248,7 +248,7 @@ class ControlWindow(FieldWindow):
         yield from self.proof("browser-history", scale)
         slot = next(i for i, item in enumerate(self.mission_window["entries"]) if item["path"] == link)
         identity = self.mission_window["tabs"][-1]["id"]
-        yield from self.sequence(*(["Down"] * (slot+1)), "Enter")
+        yield from self.sequence(*(["Tab"] * 4), *(["Down"] * slot), "Enter")
         assert self.mission_window["url"] == link and self.field_page["role"] == "detail"
         assert self.mission_window["tabs"][-1]["id"] == identity
         yield from self.chord("LAlt+Left")

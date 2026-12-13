@@ -38,7 +38,7 @@ internal sealed partial class FieldBoard
 
     // Restoring hidden documents needs a slot even after someone has
     // filled every other slot with new windows or tabs.
-    private bool RoomForView => Visible.Length + dismissed.Count +
+    private bool RoomForView => Visible.Length + dismissed.Count(p => !temporary.ContainsKey(p)) +
         plan.Goals.Skip(Solved).Count(g => g.Action == FieldOp.Restore && g.Page.Hidden) < 9;
 
     // Resolve in the tab where the URL or folder path was entered. Keep its
@@ -56,8 +56,12 @@ internal sealed partial class FieldBoard
             visits[target] = visit;
             target.FileWindow = temporary[current];
         }
+        else
+        {
+            NavigateSite(target, 0, false);
+            if (routes.Remove(current, out var trail)) routes[target] = trail;
+        }
         temporary.Remove(current);
-        routes.Remove(current);
         target.Hidden = false;
         int original = plan.Pages.IndexOf(target);
         plan.Pages[plan.Pages.IndexOf(current)] = target;

@@ -49,7 +49,7 @@ class PrecisionNavigation(EditorCase):
         self.assertEqual(0, direct["solved"])
         self.assertTrue(direct["detail"])
         self.assertEqual(0, self.keys("LCtrl+H", *labels("unknown"), "Enter")["solved"])
-        result = self.keys("LCtrl+A", *labels(target), "Enter")
+        result = self.keys("LCtrl+A", *labels(target), *(["Tab"] * 5), "Enter")
         self.assertEqual(1, result["solved"])
         self.assertTrue(result["detail"])
         self.assertIn(target, window(result)["url"])

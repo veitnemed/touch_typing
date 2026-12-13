@@ -23,8 +23,9 @@ internal sealed partial class FieldBoard
 
     private VisitPoint Here() => new(Page.Source, Page.Cursor, Page.Detail, Page.Query);
 
-    private void DisplaySite(VisitPoint visit)
+    private void DisplaySite(VisitPoint visit, bool followSelection = false)
     {
+        if (!followSelection) ClearBrowserFind();
         EndInput();
         Page.Mounted = visit.Source == Page ? null : visit.Source;
         Page.Query = visit.Query;
@@ -35,7 +36,7 @@ internal sealed partial class FieldBoard
         Notice("");
     }
 
-    private void NavigateSite(FieldPage target, int index, bool detail)
+    private void NavigateSite(FieldPage target, int index, bool detail, bool followSelection = false)
     {
         var trail = Trail(Page);
         var here = Here();
@@ -45,7 +46,7 @@ internal sealed partial class FieldBoard
             trail.Back.Add(here);
             trail.Next.Clear();
         }
-        DisplaySite(new(target, index, detail, target == here.Source ? here.Query : ""));
+        DisplaySite(new(target, index, detail, target == here.Source ? here.Query : ""), followSelection);
     }
 
     private void BrowseHistory(bool forward)
@@ -77,11 +78,23 @@ internal sealed partial class FieldBoard
         tab.History.AddRange(trail.Next.AsEnumerable().Reverse().Select(LocationOf));
     }
 
+    private static bool SameBrowserAddress(string address, string expected)
+    {
+        static (string Host, string Path) Split(string input)
+        {
+            if (input.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) input = input[8..];
+            int start = input.IndexOfAny(['/', '?', '#']);
+            if (start < 0) return (input, "");
+            string host = input[..start], path = input[start..];
+            return (host, path == "/" ? "" : path);
+        }
+        var requested = Split(address);
+        var stored = Split(expected);
+        return requested.Host.Equals(stored.Host, StringComparison.OrdinalIgnoreCase) && requested.Path == stored.Path;
+    }
+
     private bool FollowAddress(string path)
     {
-        static string Normalize(string address) => (address.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-            ? address[8..] : address).TrimEnd('/');
-        string requested = Normalize(path);
         // Only sites already issued by the lesson can be visited. A manually
         // closed tab is still a valid site, unlike a future restore/address goal.
         foreach (var target in plan.Pages.Where(p => (p.Browser || p.Kind == "workday") &&
@@ -89,9 +102,9 @@ internal sealed partial class FieldBoard
                 !plan.Goals.Skip(Solved).Any(g => g.Action == FieldOp.Restore && g.Page == p))))
         {
             int row = target.Browser ? target.StoredRows.FindIndex(r =>
-                Normalize(target.RowAddress(r)).Equals(requested, StringComparison.OrdinalIgnoreCase)) : -1;
+                SameBrowserAddress(path, target.RowAddress(r))) : -1;
             var url = target.Browser ? target.Path : MailAddress(target);
-            if (row < 0 && !Normalize(url).Equals(requested, StringComparison.OrdinalIgnoreCase)) continue;
+            if (row < 0 && !SameBrowserAddress(path, url)) continue;
             NavigateSite(target, Math.Max(0, row), row >= 0);
             return true;
         }
@@ -104,13 +117,17 @@ internal sealed partial class FieldBoard
     {
         if (LastBrowserTab is { } last)
         {
+            if (temporary.ContainsKey(last) && !RoomForView)
+            {
+                Notice("Освободите место для закрытой вкладки");
+                return true;
+            }
             OpenDocument(last);
             return true;
         }
-        if (Goal.Action != FieldOp.Restore || !closed.Contains(Goal.Page)) return false;
-        var target = Goal.Page;
+        if (Goal.Action != FieldOp.Restore || !closed.TryPeek(out var target) || target != Goal.Page) return false;
+        closed.Pop();
         target.Hidden = false;
-        closed.Clear();
         Activate(target);
         Accept();
         return true;

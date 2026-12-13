@@ -40,6 +40,11 @@ internal sealed partial class FieldBoard
             demo.Tap(history ? "Ctrl+H" : "Ctrl+Shift+A", history ?
                 "Откройте историю посещений." : "Все открытые вкладки собраны в одном списке.");
             demo.Text(g.Value, history ? "Введите часть адреса сохранённой страницы." : "Отфильтруйте вкладки по адресу.");
+            if (history)
+            {
+                demo.Tap("Tab", "Дойдите до флажка рядом с найденной записью.", repeat: HistoryFiltered.Length - 3);
+                demo.Tap("Tab", "Теперь в фокусе сама ссылка.");
+            }
             demo.Tap("Enter", history ? "Вернитесь к записи из истории." : "Выбранная вкладка станет активной без открытия копии.");
             return;
         }
@@ -219,9 +224,9 @@ internal sealed partial class FieldBoard
         {
             // Search the identifying title, not a row number. On each new
             // deal its near match may come first or second in the results.
-            string query = goal.Row[1];
-            demo.Tap("Ctrl+F", "Ищите по названию. У двух версий оно может совпадать.");
-            demo.Text(query, "Сверьте последний столбец с заданием.");
+            string query = BrowserFindText(goal);
+            demo.Tap("Ctrl+F", "Откройте поиск по странице. У двух версий название может совпадать.");
+            demo.Text(query, "Введите фрагмент названия и сверьте последний столбец с заданием.");
             int match = Array.IndexOf(Hits(query), row);
             if (match > 0) demo.Tap("F3", $"Перейдите к совпадению с отметкой «{goal.Row[2]}».", match);
             demo.Tap("Esc", "Закройте поиск. Нужная строка останется выделенной.");

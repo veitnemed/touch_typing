@@ -89,7 +89,7 @@ class PreviewTests(EditorCase):
                                     alternative = self.exercise(live, windowFallback=True)
                                     keys = [step["keys"] for step in alternative]
                                     self.assertFalse(any("Alt + Tab" in k for k in keys))
-                                    self.assertTrue(any("Ctrl + Page" in k for k in keys))
+                                    self.assertTrue(any("Ctrl + Alt + Page" in k for k in keys))
                                     self.assertEqual(checkpoint + 1, alternative[-1]["state"]["solved"], keys)
                             self.advance(200)
                             for chord in guided(live):

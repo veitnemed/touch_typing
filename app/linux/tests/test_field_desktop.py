@@ -206,7 +206,8 @@ class FieldDesktopTests(FieldDesktopCase):
         history = self.keys("LCtrl+H")
         self.assertEqual("chrome://history", self.active(history)["url"])
         self.assertIn(link, [row["path"] for row in self.active(history)["entries"]])
-        self.assertTrue(self.tap("Enter")["detail"])
+        self.assertEqual("chrome://history", self.active(self.tap("Enter"))["url"])
+        self.assertTrue(self.keys(*(["Tab"] * 4), "Enter")["detail"])
         self.assertEqual(0, self.engine.call("selection-state")["solved"])
 
     def test_editor_explorer_actual_body_selection_and_notebook(self):
@@ -238,9 +239,10 @@ class FieldDesktopTests(FieldDesktopCase):
         self.assertEqual({"files", "code", "chrome"}, {v["app"] for v in mail["scene"]["windows"]})
         self.assertTrue(w["url"].startswith("https://mail.practice.local/"))
         self.assertIn("Alt+", mail["hint"])
-        self.assertIn("Ctrl+Page", mail["windowFallback"])
+        self.assertIn("Ctrl+Alt+Page", mail["windowFallback"])
+        self.assertIn("внутри тренажёра", mail["windowFallback"])
         for _ in range(len(mail["tabs"])):
-            restored = self.keys("LCtrl+PageDown")
+            restored = self.keys("LCtrl+LAlt+PageDown")
         self.assertEqual(0, restored["active"])
         self.assertEqual(w["id"], self.active(restored)["id"])
 
@@ -393,7 +395,7 @@ class FieldDesktopTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin("workday-04", desktop)
-                source = self.keys("LCtrl+PageUp")
+                source = self.keys("LCtrl+LAlt+PageUp")
                 self.assertEqual("chrome", source["tabs"][source["active"]]["kind"])
                 closed = self.keys("LCtrl+W")
                 self.assertEqual(0, closed["solved"])
@@ -717,7 +719,7 @@ class FieldDesktopTests(FieldDesktopCase):
                     entries = self.active(history)["entries"]
                     index = next(i for i, row in enumerate(entries) if row["path"] == link)
                     if via == "keyboard":
-                        opened = self.keys("Down", *(["Down"] * index), "Enter")
+                        opened = self.keys(*(["Tab"] * 4), *(["Down"] * index), "Enter")
                     else:
                         opened = self.click(history, "browser-history", "entry", path=link)
                     self.assertTrue(opened["detail"])
@@ -765,7 +767,7 @@ class FieldDesktopTests(FieldDesktopCase):
             for via in ("menu", "keys"):
                 with self.subTest(desktop=desktop, via=via):
                     self.begin("workday-04", desktop)
-                    closed = self.keys("LAlt+2", "LCtrl+W", "LCtrl+PageUp")
+                    closed = self.keys("LAlt+2", "LCtrl+W", "LCtrl+LAlt+PageUp")
                     self.assertEqual("Почта", closed["tabs"][closed["active"]]["title"])
                     if via == "menu":
                         menu = self.keys("LAlt+F")
@@ -779,9 +781,10 @@ class FieldDesktopTests(FieldDesktopCase):
                     self.assertEqual("chrome", self.active(restored)["app"])
                     self.assertNotIn("Вложения", [t["title"] for t in restored["tabs"]])
                     self.assertEqual(0, restored["errors"])
-                    files = self.keys("LCtrl+LShift+T")
-                    self.assertEqual("files", self.active(files)["app"])
-                    self.assertEqual(1, files["solved"])
+                    again = self.keys("LCtrl+LShift+T")
+                    self.assertEqual("chrome", self.active(again)["app"])
+                    self.assertNotIn("Вложения", [t["title"] for t in again["tabs"]])
+                    self.assertEqual(1, again["solved"])
 
 
     def test_site_back_link_returns_to_list_even_from_a_direct_history_visit(self):

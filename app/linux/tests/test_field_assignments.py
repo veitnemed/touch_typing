@@ -32,7 +32,8 @@ def guided(state):
     if not hint:
         return ["F1"]
     if state["field"] in ("tabs", "history") and hint.startswith("Введите "):
-        return ["LCtrl+A", *labels(hint.split()[1]), "Enter"]
+        confirm = "Tab" if state["field"] == "history" else "Enter"
+        return ["LCtrl+A", *labels(hint.split()[1]), confirm]
     if hint.startswith("Ctrl+Shift+A"):
         return ["LCtrl+LShift+A"]
     if state["field"] == "quick":
@@ -48,27 +49,33 @@ def guided(state):
     if state["field"] in ("folder", "rename"):
         value = task.rstrip(".").split()[-1]
         return ["LCtrl+A", *labels(value), "Enter"]
-    if state["field"] == "address":
-        if hint.startswith("Ctrl+V"):
-            return ["LCtrl+V"]
-        if hint.startswith("Enter — проверить"):
-            return ["Enter"]
-        if "скопировать" in hint:
-            return ["LCtrl+C"]
-        return [*labels(task.split()[-1]), "Enter"]
-    if "к строке " in hint or "Выберите строку" in hint:
-        line = int(re.search(r"строк[еу] (\d+)", hint)[1])
-        if "Ctrl+G" in hint:
-            return ["LCtrl+G", *labels(str(line)), "Enter"]
-        return ["Home"] + ["Down"] * (line-1)
-    if "поиск" in hint or "найти фрагмент" in hint:
-        return ["F1"]
     switch = re.match(r"Alt\+(Shift\+)?Tab(?: ×(\d+))? — открыть", hint)
     if switch:
         return ["LAlt+" + ("LShift+" if switch[1] else "") + "Tab" * int(switch[2] or 1)]
     go = re.search(r"(Alt|Ctrl)\+([1-9]) — открыть", hint)
     if go:
         return ["L" + go[1] + "+" + go[2]]
+    if state["field"] == "address":
+        if hint.startswith("Esc —"):
+            return ["Esc"]
+        if hint.startswith("Ctrl+A —"):
+            return ["LCtrl+A"]
+        if hint.startswith("Ctrl+L — выделить адрес"):
+            return ["LCtrl+L"]
+        if hint.startswith("Ctrl+V"):
+            return ["LCtrl+V"]
+        if hint.startswith("Enter — проверить"):
+            return ["Enter"]
+        if "скопировать" in hint:
+            return ["LCtrl+C"]
+        return ["LCtrl+A", *labels(task.split()[-1]), "Enter"]
+    if "к строке " in hint or "Выберите строку" in hint:
+        line = int(re.search(r"строк[еу] (\d+)", hint)[1])
+        if "Ctrl+G" in hint:
+            return ["LCtrl+G", *labels(str(line)), "Enter"]
+        return ["Home"] + ["Down"] * (line-1)
+    if "поиск" in hint or "найти фрагмент" in hint or hint.startswith("Ctrl+F — найти «"):
+        return ["F1"]
     if hint.startswith("Shift+↓"):
         return ["LShift+Down"]
     if hint.startswith("Ctrl+L — выделить строку"):

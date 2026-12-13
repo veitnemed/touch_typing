@@ -335,6 +335,11 @@ namespace TouchTypingStudio
         private void DrawChromeHistoryContent(Data window,double width,double top,double bottom,Data[] entries,
             Action<Rect,string,string,string> hit)
         {
+            if (window.D("historyFocus").Exists)
+            {
+                DrawChromeHistoryControls(window, width, top, bottom, entries, hit);
+                return;
+            }
             Rectangle(0,top,width,bottom-top,ChromeHistoryBg);
             bool roomy = width>=725 && bottom-top>=140;
             double rail = roomy ? Math.Min(254,width*.24) : 0;
@@ -421,10 +426,154 @@ namespace TouchTypingStudio
             }
         }
 
+        private static string ChromeHistoryCount(int count)
+        {
+            int lastTwo = count % 100, last = count % 10;
+            string noun = lastTwo >= 11 && lastTwo <= 14 ? "записей" :
+                last == 1 ? "запись" : last >= 2 && last <= 4 ? "записи" : "записей";
+            return "Найдено: " + count + " " + noun;
+        }
+
+        private void ChromeHistoryFocus(Rect box, bool active, double radius)
+        {
+            if (!active || box.Width <= 2 || box.Height <= 2) return;
+            context.DrawRoundedRectangle(null, new Pen(SceneInk(ChromeFocus), 2), box, radius, radius);
+        }
+
+        private void DrawChromeHistoryControls(Data window, double width, double top, double bottom, Data[] entries,
+            Action<Rect,string,string,string> hit)
+        {
+            Rectangle(0, top, width, bottom-top, ChromeHistoryBg);
+            bool active = window.B("active", true), interactive = active && BrowserHistoryCommand != null;
+            string focus = active ? window.S("historyFocus") : "";
+            string query = window.S("historySearch");
+            int selected = window.I("item", -1);
+            var checkedPaths = new HashSet<string>(window.Items("historyChecked").Select(item => item.Value()));
+            bool roomy = width >= 600;
+            double rail = roomy ? Math.Min(254, Math.Max(150, width * .23)) : 0;
+            double left = rail + Math.Max(14, (width - rail - 960) / 2);
+            double pane = Math.Min(960, width - left - 14);
+            if (pane < 100 || bottom - top < 90) return;
+            double searchY = top + (roomy ? 8 : 32), searchH = 38, searchW = Math.Min(698, pane - 2);
+            if (roomy)
+            {
+                DrawChromeMark("chrome", 18, top+13, 25, "#FFFFFF", ChromeHistoryBg);
+                Text("История", 58, top+12, 21, ChromeText, rail-63);
+                Rounded(0, top+64, rail, 40, "#89B3F8", 22);
+                Rectangle(0, top+64, rail/2, 40, "#89B3F8");
+                DrawChromeMark("history", 22, top+75, 17, "#161C22", "#89B3F8");
+                Text("История Chrome", 51, top+75, 13, "#17212A", rail-58);
+                if (focus == "side")
+                    context.DrawRoundedRectangle(null, new Pen(SceneInk("#17212A"), 2), new Rect(3, top+65, rail-7, 37), 18, 18);
+                if (interactive) hit(new Rect(0, top+64, rail, 40), "side", "История Chrome", "");
+            }
+            else
+            {
+                Text("История Chrome", 16, top+6, 16, ChromeText, width-32);
+                ChromeHistoryFocus(new Rect(8, top+2, Math.Min(170, width-16), 27), focus == "side", 5);
+                if (interactive) hit(new Rect(8, top+2, Math.Min(170, width-16), 27), "side", "История Chrome", "");
+            }
+            Rounded(left+3, searchY, searchW, searchH, "#303134", searchH/2);
+            ChromeHistoryFocus(new Rect(left+4, searchY+1, searchW-2, searchH-2), focus == "search", searchH/2);
+            DrawChromeMark("search", left+17, searchY+11, 16, ChromeHistoryMuted, "#303134");
+            double textY = searchY + 10, textWidth = Math.Max(10, searchW - (query.Length > 0 ? 80 : 48));
+            if (query.Length == 0) Text("Поиск в истории", left+40, textY, 13, ChromeHistoryMuted, textWidth);
+            if (query.Length > 0 || focus == "search")
+                Field(query, window, left+40, textY, textWidth, 13, ChromeText, 0, focus == "search",
+                    scrollKey:"history-search:"+window.S("id"), face:regular, selectionFill:ChromeSelection);
+            if (interactive) hit(new Rect(left+3, searchY, searchW, searchH), "search", "Поиск в истории", "");
+            if (query.Length > 0)
+            {
+                double cx = left+searchW-26;
+                DrawChromeMark("close", cx+7, searchY+11, 16, ChromeHistoryMuted, "#303134");
+                ChromeHistoryFocus(new Rect(cx+2, searchY+4, 30, 30), focus == "clear", 15);
+                if (interactive) hit(new Rect(cx, searchY+3, 34, 32), "clear", "Очистить поиск", "");
+            }
+            double sectionY = searchY + searchH + 10;
+            string dateLabel = "По дате";
+            Text(dateLabel, left+18, sectionY+7, 14, ChromeFocus, 80);
+            ChromeHistoryFocus(new Rect(left+9, sectionY+2, 91, 29), focus == "date", 4);
+            if (interactive) hit(new Rect(left+9, sectionY+2, 91, 29), "date", dateLabel, "");
+            double lineY = sectionY + 35;
+            Rectangle(left+4, lineY, pane-4, 1, "#3C3D41");
+            Rounded(left+9, lineY-2, 91, 3, ChromeFocus, 1.5);
+            double panelY = lineY+16;
+            if (bottom-panelY < 48) return;
+            const int header = 52, pitch = 44;
+            int visible = Math.Min(entries.Length, Math.Max(0, (int)Math.Floor((bottom-panelY-header-7)/pitch)));
+            int first = visible > 0 && selected >= 0 ? Math.Max(0, Math.Min(entries.Length-visible, selected-visible+1)) : 0;
+            double panelHeight = Math.Min(bottom-panelY-3, header+visible*pitch+8);
+            Rounded(left-1, panelY-1, pane+2, panelHeight+2, "#212225", 10);
+            Rounded(left, panelY, pane, panelHeight, ChromeHistoryCard, 10);
+            string heading = entries.Length == 0 ? (query.Length == 0 ? "История пока пуста" : "Ничего не найдено") :
+                query.Length == 0 ? "Посещения в этом занятии" : ChromeHistoryCount(entries.Length);
+            Text(heading, left+24, panelY+19, 15, ChromeText, pane-48);
+            for (int index = first; index < first+visible; index++)
+            {
+                double row = panelY+header+(index-first)*pitch;
+                string path = entries[index].S("path"), title = entries[index].S("title");
+                bool chosen = selected == index, marked = checkedPaths.Contains(path);
+                double checkX = left+22, linkX = left+58, menuX = left+pane-39;
+                Rounded(checkX, row+14, 16, 16, marked ? ChromeFocus : ChromeHistoryMuted, 2);
+                if (!marked) Rounded(checkX+1.5, row+15.5, 13, 13, ChromeHistoryCard, 1);
+                else Text("✓", checkX+2, row+12, 14, "#202124", 14);
+                ChromeHistoryFocus(new Rect(checkX-4, row+10, 24, 24), chosen && focus == "check", 4);
+                DrawChromeSiteMark(path, linkX, row+14, 16, ChromeHistoryMuted, ChromeHistoryCard);
+                double textX = linkX+25, available = Math.Max(1, menuX-textX-8);
+                double titleWidth = Math.Min(MeasureSceneText(title, 13)+8, available);
+                Text(title, textX, row+13, 13, ChromeText, titleWidth);
+                string host = BrowserHost(path);
+                if (host.Length > 0 && available-titleWidth > 65)
+                    Text(host, textX+titleWidth, row+14, 12, ChromeHistoryMuted, available-titleWidth);
+                ChromeHistoryFocus(new Rect(linkX-3, row+7, Math.Max(10, menuX-linkX-5), 30), chosen && focus == "link", 4);
+                DrawChromeMark("more", menuX+7, row+14, 16, ChromeHistoryMuted, ChromeHistoryCard);
+                ChromeHistoryFocus(new Rect(menuX+1, row+7, 29, 30), chosen && focus == "menu", 15);
+                if (interactive && path.Length > 0)
+                {
+                    hit(new Rect(checkX-5, row+7, 27, 30), "check", "Отметить: "+title, path);
+                    hit(new Rect(linkX-3, row+5, Math.Max(10, menuX-linkX-5), 34), "entry", "Открыть: "+title, path);
+                    hit(new Rect(menuX, row+5, 34, 34), "menu", "Другие действия: "+title, path);
+                }
+            }
+            if (visible > 0 && entries.Length > visible)
+            {
+                double track = Math.Max(6, panelHeight-header-10);
+                double thumb = Math.Max(19, track*visible/entries.Length);
+                double offset = (track-thumb)*first/(entries.Length-visible);
+                Rounded(left+pane-5, panelY+header, 3, track, "#3B3C40", 1.5);
+                Rounded(left+pane-5, panelY+header+offset, 3, thumb, "#9AA0A6", 1.5);
+            }
+            if (window.B("historyOptions") && selected >= first && selected < first+visible)
+            {
+                double row = panelY+header+(selected-first)*pitch;
+                string path = entries[selected].S("path");
+                double menuW = Math.Min(255, pane-16), menuY = Math.Min(row+37, bottom-42);
+                double menuLeft = Math.Max(left+8, left+pane-menuW-8);
+                Rounded(menuLeft, menuY, menuW, 38, "#47484B", 5);
+                Text("Другие записи с этого сайта", menuLeft+12, menuY+10, 13, ChromeText, menuW-24);
+                ChromeHistoryFocus(new Rect(menuLeft+2, menuY+2, menuW-4, 34), true, 4);
+                if (interactive) hit(new Rect(menuLeft, menuY, menuW, 38), "more", "Другие записи с этого сайта", path);
+            }
+        }
+
         private string ChromeHistoryAccessible(Data window)
         {
             var entries = window.Items("entries").ToArray();
             int selected = window.I("item",-1);
+            if (window.D("historyFocus").Exists)
+            {
+                string focus = window.B("active", true) ? window.S("historyFocus") : "";
+                string name = focus == "search" ? "поиск" : focus == "clear" ? "очистить поиск" :
+                    focus == "side" ? "История Chrome" : focus == "date" ? "По дате" :
+                    focus == "check" ? "флажок" : focus == "link" ? "ссылка" : focus == "menu" ? "меню записи" : "нет";
+                string title = selected >= 0 && selected < entries.Length ? entries[selected].S("title") : "";
+                string path = selected >= 0 && selected < entries.Length ? entries[selected].S("path") : "";
+                bool marked = window.Items("historyChecked").Any(item => item.Value() == path);
+                return "История Chrome. Поиск в истории: " + window.S("historySearch") + ". Записей: " + entries.Length +
+                    (title.Length > 0 ? ". Выбрано: " + title : "") + ". Фокус: " + name +
+                    (focus == "check" ? (marked ? ", отмечено" : ", не отмечено") : "") +
+                    (window.B("historyOptions") ? ". Другие записи с этого сайта" : "") + ".";
+            }
             return "История Chrome. Поиск в истории: " + window.S("historySearch","пусто") + ". Записей: " + entries.Length +
                 (selected >= 0 && selected < entries.Length ? ". Выбрано: " + entries[selected].S("title") + ". Enter — открыть." :
                     ". Введите запрос или нажмите Tab, чтобы выбрать запись.");

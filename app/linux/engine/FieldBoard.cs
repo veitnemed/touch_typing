@@ -31,7 +31,7 @@ internal sealed partial class FieldBoard : FieldSession
     private bool previewAlt;
     private int revision;
     private sealed record Clip(FieldPage Page, string[][] Rows, bool Cut, bool Link, string Text,
-        int Revision, bool Partial = false);
+        int Revision, bool Partial = false, bool FoundInPage = false);
     private Clip clip, pending;
     private (FieldPage Page, int Position, int Caret, int Anchor, int RowAnchor)? origin;
     private (FieldPage Page, int Position, string[] Row)? discarded;
@@ -58,8 +58,8 @@ internal sealed partial class FieldBoard : FieldSession
         };
         BindWindows();
         SeedHistory();
-        Remember(Page);
-        foreach (var g in plan.Goals.Where(g => g.Action == FieldOp.Restore)) closed.Push(g.Page);
+        foreach (var page in Visible.Reverse()) Remember(page);
+        foreach (var g in plan.Goals.Where(g => g.Action == FieldOp.Restore).Reverse()) closed.Push(g.Page);
     }
 
     private void Notice(string message)
@@ -79,6 +79,7 @@ internal sealed partial class FieldBoard : FieldSession
     private void Accept()
     {
         var g = Goal;
+        AcceptBrowserFind(g);
         AppendDraft(g);
         log.Add([g.Label, g.Output, "Готово"]);
         if (g.Action == FieldOp.Bookmark) bookmarks.Add(Page.Address);
@@ -101,11 +102,19 @@ internal sealed partial class FieldBoard : FieldSession
         if (next == Page) { FocusPage(next); return; }
         if (direct && !Finished && (next == Goal.Page || next == Desk && clip != null))
             Practice?.Used(Host(Page) == Host(next) ? LiveSkillMap.Tabs : LiveSkillMap.Windows);
+        SwitchContent(next, focusHost: true);
+    }
+
+    private void SwitchContent(FieldPage next, bool focusHost)
+    {
+        SaveBrowserAddress();
         EndInput();
+        if (IsSite) Host(Page).ChromeMenuSelection = -1;
         if (NotebookActive) notebook.Blur();
         recent.Remove(next);
         recent.Insert(0, next);
-        FocusPage(next);
+        if (focusHost) FocusPage(next);
+        RestoreBrowserAddress();
         Notice("");
     }
 
@@ -129,13 +138,14 @@ internal sealed partial class FieldBoard : FieldSession
     private bool CloseDocument(FieldPage page)
     {
         if (page == null || page.Hidden) return false;
-        if (temporary.ContainsKey(page)) { RemoveTemporary(page); return true; }
-        if (recent.Count(p => !temporary.ContainsKey(p)) <= 1)
+        bool transient = temporary.ContainsKey(page);
+        if (!transient && recent.Count(p => !temporary.ContainsKey(p)) <= 1)
         {
             Notice("Последнее окно занятия. Esc — пауза");
             return false;
         }
-        if (page.Browser && Goal.Action == FieldOp.Close && page == Goal.Page && page.Source == Goal.Page) return CloseBrowserTab(page);
+        if (Application(page) == "chrome") return CloseBrowserTab(page, transient);
+        if (transient) { RemoveTemporary(page); return true; }
         bool active = Page == page;
         dismissed.Push(page);
         page.Hidden = true;
@@ -186,16 +196,21 @@ internal sealed partial class FieldBoard : FieldSession
             if (k.Key == "Esc") preview = -1;
             return true;
         }
-        if (k.Control && k.Key is "PageDown" or "PageUp")
+        if (InDesktop && k.Ctrl && k.Alt && !k.Shift && k.Key is ("PageDown" or "PageUp"))
         {
             Cycle(k.Key == "PageUp");
             return true;
         }
-        if (!k.Shift && k.Ctrl != k.Alt && k.Key.Length == 1 && k.Key[0] is >= '1' and <= '9')
+        if (k.Control && k.Key is ("PageDown" or "PageUp"))
         {
-            var tabs = InDesktop && (Page.Browser && k.Ctrl || Page.Kind == "code" && k.Alt || Page.Files && !windows && k.Alt)
+            Cycle(k.Key == "PageUp", sameWindow: IsSite);
+            return true;
+        }
+        if (!k.Shift && k.Ctrl != k.Alt && (!IsSite || k.Ctrl || InDesktop) && k.Key.Length == 1 && k.Key[0] is >= '1' and <= '9')
+        {
+            var tabs = InDesktop && (IsSite && k.Ctrl || Page.Kind == "code" && k.Alt || Page.Files && !windows && k.Alt)
                 ? Hosted(Host(Page)) : Visible;
-            int index = k.Key == "9" && k.Ctrl && Page.Browser ? tabs.Length - 1 : k.Key[0] - '1';
+            int index = k.Key == "9" && k.Ctrl && IsSite ? tabs.Length - 1 : k.Key[0] - '1';
             if (index < tabs.Length) Activate(tabs[index], true);
             else Notice("Такой вкладки сейчас нет");
             return true;
@@ -228,10 +243,15 @@ internal sealed partial class FieldBoard : FieldSession
         if (HandleDesktop(k)) return false;
         if (preview < 0 && k.Ctrl && k.Shift && !k.Alt && k.Key == "T")
         {
-            if (IsSite && RestoreBrowserTab()) return true;
+            if (IsSite)
+            {
+                if (RestoreBrowserTab()) return true;
+                Notice("Нет закрытых страниц для восстановления");
+                return false;
+            }
             if (dismissed.Count > 0) return ReopenDocument();
         }
-        if (preview < 0 && k.Control && k.Key == "W") return CloseDocument(Page);
+        if (preview < 0 && k.Control && (k.Key == "W" || IsSite && k.Key == "F4")) return CloseDocument(Page);
         int previous = Solved, errors = Errors;
         var before = Page;
         int cursor = Page.Cursor;
@@ -284,24 +304,12 @@ internal sealed partial class FieldBoard : FieldSession
             BeginInput("address", FolderAddress(Page));
             return;
         }
-        if (field == "address" && k.Control && k.Key == "C" && Page.Source.Browser)
-        {
-            if (input.Text != Page.Address) { Notice("Сначала откройте нужную страницу"); return; }
-            if (Math.Abs(input.Anchor - input.Caret) != input.Text.Length)
-            {
-                Notice("Выделите весь адрес с помощью Ctrl+L");
-                return;
-            }
-            EndInput();
-            Copy(false, true);
-            return;
-        }
         if (UsesNotebook && field is "find" or "quick" && k.Control && k.Key is "C" or "X" or "V")
         {
             Edit(k);
             return;
         }
-        if (field == "find" && (k.Control && k.Key is "C" or "X" || k.Key is "Up" or "Down" || k.Key == "Tab"))
+        if (field == "find" && !IsSite && (k.Control && k.Key is ("C" or "X") || k.Key is "Up" or "Down" or "Tab"))
         {
             if (Page.Query.Length > 0 && Hits(Page.Query).Length == 0)
             {
@@ -339,10 +347,14 @@ internal sealed partial class FieldBoard : FieldSession
         if (delta != 0 && Page.Rows.Count != 0)
         {
             Page.Seek(Page.Cursor + delta, k.Shift && k.Key != "Tab");
+            if (!CurrentBrowserFind || Page.Count != 1) ClearBrowserFind();
             Notice("");
         }
         else if (k.Bare && k.Key == "Space" && Page.Current != null)
+        {
+            ClearBrowserFind();
             Page.Anchor = Page.Anchor < 0 ? Page.Cursor : -1;
+        }
         else if (k.Bare && k.Enter) Notice("F1 — показать действие для этого шага");
     }
 
@@ -369,7 +381,8 @@ internal sealed partial class FieldBoard : FieldSession
             partial = selected != str && selected != str + "\n";
             if (partial) str = selected;
         }
-        clip = new(Page.Source, rows, cut, link, str, revision, partial);
+        bool foundInPage = CurrentBrowserFind && rows is [var row] && row == browserFind.Row;
+        clip = new(Page.Source, rows, cut, link, str, revision, partial, foundInPage);
         if (Practice != null && Correct(clip))
         {
             if (link) Practice.Used(LiveSkillMap.Address);

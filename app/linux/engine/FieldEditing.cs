@@ -116,7 +116,7 @@ internal sealed partial class FieldBoard
     private (string Key, int Repeat) DirectWindowKey(int index)
     {
         int delta = (index - Active + Visible.Length) % Visible.Length;
-        return delta > Visible.Length / 2 ? ("Ctrl+PageUp", Visible.Length - delta) : ("Ctrl+PageDown", delta);
+        return delta > Visible.Length / 2 ? ("Ctrl+Alt+PageUp", Visible.Length - delta) : ("Ctrl+Alt+PageDown", delta);
     }
 
     private string windowFallback = "";
@@ -136,16 +136,22 @@ internal sealed partial class FieldBoard
             "Enter — подтвердить  ·  Esc — отменить";
         if (field == "find" && Page.Files) return "↓ — к результатам  ·  Esc — закрыть поиск";
         if (field == "results") return "↑ и ↓ — выбрать  ·  Tab — к поиску  ·  Esc — закрыть поиск";
-        if (field == "find") return "F3 — следующее совпадение  ·  Esc — закрыть поиск";
+        if (field == "find")
+        {
+            if (Page.Source.Browser && !Page.Detail && input.Text.Length == 0 && Page.Source == Goal.Page &&
+                Goal.Row is { Length: >= 3 })
+                return $"Введите «{BrowserFindText(Goal)}»  ·  Esc — закрыть поиск";
+            return "F3 — следующее совпадение  ·  Esc — закрыть поиск";
+        }
         if (field == "address" && Goal.Action == FieldOp.VerifyLink)
             return VerifyAddressHint();
-        if (field == "address" && Page.Detail && Goal.Action is FieldOp.Link or FieldOp.ReviseLink)
-            return "Ctrl+C — скопировать ссылку";
-        if (field == "tabs" && Goal.Action == FieldOp.FindTab ||
-            field == "history" && Goal.Action == FieldOp.InHistory)
+        bool copyingAddress = field == "address" && Page.Detail && Goal.Action is (FieldOp.Link or FieldOp.ReviseLink);
+        if (field == "tabs" && Goal.Action == FieldOp.FindTab)
             return "Введите " + Goal.Value + " и нажмите Enter";
+        if (OnHistory && field is ("" or "history") && Goal.Action == FieldOp.InHistory)
+            return VisitHint(Goal);
         if (field == "quick") return "Введите имя файла " + Goal.Page.Title;
-        if (field != "") return "Enter — подтвердить  ·  Esc — отменить";
+        if (field != "" && !copyingAddress) return "Enter — подтвердить  ·  Esc — отменить";
         var g = Goal;
         string SwitchTo(FieldPage tab)
         {
@@ -167,12 +173,18 @@ internal sealed partial class FieldBoard
                 int index = windowOrder.IndexOf(host);
                 var (key, repeat) = DirectWindowKey(Array.IndexOf(Visible, tab));
                 string N(int n) => n > 1 ? " ×" + n : "";
-                windowFallback = key + N(repeat) + " — открыть «" + tab.Title + "»";
+                windowFallback = key + N(repeat) + " — внутри тренажёра открыть «" + tab.Title + "»";
                 return (index > 1 && index == windowOrder.Count - 1 ? "Alt+Shift+Tab" : "Alt+Tab" + N(index)) +
                     " — открыть «" + ViewTitle(Front(host)) + "»";
             }
             int number = Array.IndexOf(Hosted(host), tab) + 1;
             return (tab.Browser || tab.Kind == "workday" ? "Ctrl+" : "Alt+") + number + " — открыть «" + ViewTitle(tab) + "»";
+        }
+        if (copyingAddress)
+        {
+            if (Correct(clip)) return SwitchTo(Desk);
+            if (input.Text != Page.Address) return "Esc — восстановить адрес";
+            return BrowserSelection == Page.Address ? "Ctrl+C — скопировать ссылку" : "Ctrl+L — выделить адрес";
         }
         if (dismissed.Contains(g.Page) && !At(g.Page) || dismissed.Contains(Desk) && !At(Desk))
             return "Ctrl+Shift+T — вернуть «" + dismissed.Peek().Title + "»";
@@ -224,6 +236,8 @@ internal sealed partial class FieldBoard
                 return Page.Editor ? $"Ctrl+G — перейти к строке {g.Index + 1}" :
                     Page.Files && grid ? $"Выберите файл {g.Index + 1} стрелками ← и →" :
                     $"Выберите строку {g.Index + 1} стрелками ↑ и ↓";
+            if (Page.Source.Browser && g.Row.Length >= 3)
+                return $"Ctrl+F — найти «{BrowserFindText(g)}»  ·  F3 — следующее совпадение";
             if (Page.Editor) return "Ctrl+F — найти фрагмент  ·  Ctrl+G — к строке";
             return grid && Page.Files ? "Ctrl+F — поиск  ·  ← и → — выбор файла" :
                 "Ctrl+F — поиск  ·  ↑ и ↓ — выбор строки";
