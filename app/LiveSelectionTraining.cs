@@ -26,7 +26,7 @@ namespace TouchTypingStudio
         private LabKeyboardCapture selectionCapture;
         private readonly HashSet<string> selectionModifiers = new HashSet<string>();
         private readonly Dictionary<string, string> selectionKeypadDown = new Dictionary<string, string>();
-        private Button selectionPauseButton;
+        private Button selectionPauseButton, selectionSaveRetry;
         private bool selectionTabConsumed, selectionPickerEscapeDown;
         private ScrollViewer selectionEditorScroll;
         private string selectionScrollFile = "", selectionLastRenderedFile = "";
@@ -95,11 +95,13 @@ namespace TouchTypingStudio
         private void StartSelection() { StartSelection("selection-tabs"); }
         private void StartSelection(string id, bool allowHeldModifiers = false, bool recall = false)
         {
+            if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
             StopSelectionDemo(false, false);
             if (!allowHeldModifiers && Keyboard.Modifiers != ModifierKeys.None) { SetNotice("Отпустите модификаторы, затем начните тренировку."); return; }
             if (!EnsureMenuEngine())
             {
                 if (PracticeFinished(selectionState)) { ShowSelectionPracticeError("Не удалось открыть тренировку. Попробуйте ещё раз."); return; }
+                if (selectionRunning) { SetNotice("Не удалось открыть тренировку. Текущий результат сохранён на экране."); return; }
                 if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return;
             }
             var fields = new List<object> { "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds };
@@ -109,6 +111,7 @@ namespace TouchTypingStudio
             if (!next.Exists)
             {
                 if (PracticeFinished(selectionState)) { ShowSelectionPracticeError("Не удалось открыть тренировку. Попробуйте ещё раз."); return; }
+                if (selectionRunning) { SetNotice("Не удалось открыть тренировку. Текущий результат сохранён на экране."); return; }
                 if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return;
             }
             selectionLessonId = id; selectionRunning = true; selectionState = next;
@@ -312,14 +315,99 @@ namespace TouchTypingStudio
             if (selectionCapture != null) selectionCapture.Resume();
             RenderSelection();
         }
+        private bool SelectionHasUnsavedResult()
+        {
+            if (!selectionState.Exists) return false;
+            if (!String.IsNullOrWhiteSpace(selectionState.D("practice").S("saveError"))) return true;
+            if (!selectionState.B("finished")) return false;
+            var report = selectionState.D("report");
+            return !String.IsNullOrWhiteSpace(selectionState.S("saveError")) || !selectionState.B("saved", true) ||
+                report.Exists && (!String.IsNullOrWhiteSpace(report.S("saveError")) || !report.B("saved", true));
+        }
+
+        private string SelectionSaveMessage()
+        {
+            string error = selectionState.D("practice").S("saveError");
+            if (String.IsNullOrWhiteSpace(error)) error = selectionState.S("saveError");
+            if (String.IsNullOrWhiteSpace(error)) error = selectionState.D("report").S("saveError");
+            return "Результат не сохранён. " + (String.IsNullOrWhiteSpace(error) ? "Повторите сохранение." : error);
+        }
+
+        private void SelectionSaveBlocked()
+        {
+            SetNotice("Результат не сохранён. Повторите сохранение или выберите «Выйти без сохранения».");
+            if (selectionSaveRetry != null && selectionSaveRetry.IsVisible)
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate {
+                    if (SelectionHasUnsavedResult() && selectionSaveRetry != null && selectionSaveRetry.IsVisible)
+                        selectionSaveRetry.Focus();
+                }));
+        }
+
+        private void RetrySelectionSave()
+        {
+            if (!SelectionHasUnsavedResult()) return;
+            if (PracticeFinished(selectionState) && !String.IsNullOrWhiteSpace(selectionState.D("practice").S("saveError")))
+                RetrySelectionPracticeSave();
+            else RetryFieldSave();
+        }
+
+        private void AppendSelectionSaveActions(Panel target)
+        {
+            var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            var retry = ActionButton("Повторить сохранение", RetrySelectionSave);
+            AutomationProperties.SetAutomationId(retry, "SelectionSaveRetry");
+            selectionSaveRetry = retry; actions.Children.Add(retry);
+            actions.Children.Add(SelectionDiscardButton()); target.Children.Add(actions);
+        }
+
+        private void FocusSelectionSaveRetry()
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate {
+                if (selectionRunning && SelectionHasUnsavedResult() && selectionSaveRetry != null && selectionSaveRetry.IsVisible)
+                    selectionSaveRetry.Focus();
+            }));
+        }
+
+        private Button SelectionDiscardButton()
+        {
+            var discard = ActionButton("Выйти без сохранения", DiscardUnsavedSelection);
+            AutomationProperties.SetAutomationId(discard, "SelectionDiscardUnsaved");
+            discard.Margin = new Thickness(8, 0, 0, 6);
+            return discard;
+        }
+
+        private void DiscardUnsavedSelection()
+        {
+            if (!SelectionHasUnsavedResult()) return;
+            if (!ShowStudioDialog("Выйти без сохранения?", "Результат этого занятия не будет записан.",
+                "Выйти без сохранения", true, "SelectionDiscard")) { SelectionSaveBlocked(); return; }
+            string session = selectionState.S("session");
+            if (String.IsNullOrWhiteSpace(session)) { SelectionSaveBlocked(); return; }
+            var reply = Request("selection-leave", "session", session, "discardUnsaved", true);
+            bool accepted;
+            if (!reply.Exists || !Boolean.TryParse(reply.Value(), out accepted) || !accepted)
+            { SelectionSaveBlocked(); return; }
+            CompleteSelectionLeave();
+        }
+
         private void LeaveSelection()
+        {
+            if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
+            if (selectionRunning)
+            {
+                var reply = Request("selection-leave");
+                if (!reply.Exists) { SetNotice("Не удалось выйти из тренировки. Попробуйте ещё раз."); return; }
+            }
+            CompleteSelectionLeave();
+        }
+
+        private void CompleteSelectionLeave()
         {
             StopSelectionPolling();
             StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;
-            if (selectionRunning) Request("selection-leave");
             bool wasExpress = IsExpressMission(selectionLessonId);
-            selectionRunning = false; selectionState = Data.Empty; SetExpressShell(false);
+            selectionRunning = false; selectionState = Data.Empty; selectionSaveRetry = null; SetExpressShell(false);
             if (wasExpress) center.Content = null;
             OpenSelectionCatalog();
             if (wasExpress && center.Content == null) ExpressEngineFailure();
@@ -328,6 +416,14 @@ namespace TouchTypingStudio
         // frame need not have keyboard focus yet, so route results at window level.
         private bool HandleMissionResultKey(Key input, ModifierKeys modifiers, bool repeat)
         {
+            if (SelectionHasUnsavedResult() && ((input == Key.Enter && modifiers == ModifierKeys.None) ||
+                (input == Key.S && modifiers == ModifierKeys.Control)))
+            {
+                var focused = Keyboard.FocusedElement as DependencyObject;
+                if (input == Key.Enter && focused != null && AutomationProperties.GetAutomationId(focused) == "SelectionDiscardUnsaved") return false;
+                if (!repeat) RetrySelectionSave();
+                return true;
+            }
             if (PracticeFinished(selectionState))
             {
                 if ((input != Key.Enter && input != Key.Space) || modifiers != ModifierKeys.None) return false;
@@ -381,10 +477,10 @@ namespace TouchTypingStudio
 
         private void RestartSelection()
         {
+            if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
             StopSelectionPolling();
             StopSelectionDemo(false, false);
-            if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;
-            selectionRunning = false; StartSelection(selectionLessonId);
+            StartSelection(selectionLessonId);
         }
         private void RenderSelectionCore()
         {
@@ -647,6 +743,8 @@ namespace TouchTypingStudio
         private void RenderSelectionResult()
         {
             var report = selectionState.D("report");
+            bool unsaved = SelectionHasUnsavedResult();
+            selectionSaveRetry = null;
             var projects = report.Items("projects").ToArray();
             var root = Stack(); root.MaxWidth = 860; root.Margin = new Thickness(30, 24, 30, 32);
             var resultCue = LiveMissionCue(selectionState, true); if (resultCue != null) root.Children.Add(resultCue);
@@ -700,21 +798,24 @@ namespace TouchTypingStudio
             if (nextLesson.Exists)
             {
                 string nextId = nextLesson.S("id");
-                var next = ActionButton("Следующий урок", delegate { if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null; selectionRunning = false; StartSelection(nextId); }, true);
+                var next = ActionButton("Следующий урок", delegate { if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; } StartSelection(nextId); }, true);
+                next.IsEnabled = !unsaved;
                 next.ToolTip = nextLesson.S("title"); next.Margin = new Thickness(0, 0, 8, 6);
                 AutomationProperties.SetAutomationId(next, "SelectionNextLesson"); actions.Children.Add(next);
             }
-            var again = ActionButton("Повторить · Enter", RestartSelection); again.Margin = new Thickness(0, 0, 8, 6);
+            var again = ActionButton("Повторить · Enter", RestartSelection); again.IsEnabled = !unsaved; again.Margin = new Thickness(0, 0, 8, 6);
             AutomationProperties.SetAutomationId(again, "SelectionRepeat"); actions.Children.Add(again);
-            var back = ActionButton("К тренировкам · Esc", LeaveSelection); back.Margin = new Thickness(0, 0, 0, 6); actions.Children.Add(back);
+            var back = ActionButton("К тренировкам · Esc", LeaveSelection); back.IsEnabled = !unsaved; back.Margin = new Thickness(0, 0, 0, 6); actions.Children.Add(back);
             root.Children.Add(actions);
-            if (!report.B("saved"))
+            if (unsaved)
             {
-                string error = report.S("saveError"); if (String.IsNullOrWhiteSpace(error)) error = "Не удалось сохранить результат.";
+                string error = SelectionSaveMessage();
                 var errorText = ReferenceLabel(error, 13, Error, false); errorText.TextWrapping = TextWrapping.Wrap;
                 errorText.Margin = new Thickness(0, 2, 0, 4); root.Children.Add(errorText);
-                var retry = ActionButton("Повторить сохранение", RetryFieldSave);
+                var retry = ActionButton("Повторить сохранение", RetrySelectionSave);
+                AutomationProperties.SetAutomationId(retry, "SelectionSaveRetry"); selectionSaveRetry = retry;
                 retry.HorizontalAlignment = HorizontalAlignment.Left; retry.Margin = new Thickness(0, 0, 0, 8); root.Children.Add(retry);
+                var discard = SelectionDiscardButton(); discard.HorizontalAlignment = HorizontalAlignment.Left; discard.Margin = new Thickness(0, 0, 0, 8); root.Children.Add(discard);
             }
             if (projects.Length > 0)
             {
@@ -832,7 +933,7 @@ namespace TouchTypingStudio
             var scroll = new ScrollViewer { Content = root, Background = Ui.Brush("#12131B"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionResultScroll");
             center.Content = scroll;
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && selectionState.B("finished")) again.Focus(); }));
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && selectionState.B("finished")) { if (unsaved && selectionSaveRetry != null) selectionSaveRetry.Focus(); else again.Focus(); } }));
         }
 
         private static string SelectionResultNumber(double value)

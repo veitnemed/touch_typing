@@ -269,6 +269,8 @@ namespace TouchTypingStudio
         private void RenderSelectionPracticeResult()
         {
             var practice = selectionState.D("practice");
+            bool unsaved = SelectionHasUnsavedResult();
+            selectionSaveRetry = null;
             var root = Stack(); root.MaxWidth = 680; root.Margin = new Thickness(30, 24, 30, 30);
             var label = ReferenceLabel("РЕЗУЛЬТАТ", 12, ReferenceAccent, true); root.Children.Add(label);
             var title = ReferenceLabel("Тренировка завершена", 28, ReferenceText, true);
@@ -286,12 +288,16 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(selectionPracticeError, "LivePracticeSaveError");
             AutomationProperties.SetLiveSetting(selectionPracticeError, AutomationLiveSetting.Polite); root.Children.Add(selectionPracticeError);
             string saveError = practice.S("saveError");
-            if (!String.IsNullOrWhiteSpace(saveError))
+            if (unsaved)
             {
+                if (String.IsNullOrWhiteSpace(saveError)) saveError = selectionState.S("saveError", selectionState.D("report").S("saveError"));
+                if (String.IsNullOrWhiteSpace(saveError)) saveError = "проверьте доступ к папке профиля и повторите сохранение.";
                 ShowSelectionPracticeError("Результат не сохранён: " + saveError);
-                var retry = ActionButton("Повторить сохранение", RetrySelectionPracticeSave);
+                var retry = ActionButton("Повторить сохранение", RetrySelectionSave);
                 retry.HorizontalAlignment = HorizontalAlignment.Left; retry.Margin = new Thickness(0, 6, 0, 0);
                 AutomationProperties.SetAutomationId(retry, "LivePracticeSaveRetry"); root.Children.Add(retry);
+                selectionSaveRetry = retry;
+                var discard = SelectionDiscardButton(); discard.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(discard);
             }
             var skills = practice.Items("skills").Where(item => !String.IsNullOrWhiteSpace(item.S("title")) &&
                 (item.I("solved") > 0 || item.I("errors") > 0)).ToArray();
@@ -327,18 +333,21 @@ namespace TouchTypingStudio
             if (practice.B("canExtend"))
             {
                 var more = ActionButton(practice.I("remaining") > 0 ? "Продолжить" : "Ещё 10 минут", ExtendSelectionPractice);
+                more.IsEnabled = !unsaved;
                 more.Margin = new Thickness(0, 0, 8, 6); AutomationProperties.SetAutomationId(more, "LivePracticeContinue"); actions.Children.Add(more);
             }
             var repeat = ActionButton("Повторить · Enter", RestartSelection, true);
+            repeat.IsEnabled = !unsaved;
             repeat.Margin = new Thickness(0, 0, 8, 6); AutomationProperties.SetAutomationId(repeat, "LivePracticeRepeat"); actions.Children.Add(repeat);
             var back = ActionButton("К тренировкам · Esc", LeaveSelection); back.Margin = new Thickness(0, 0, 8, 6);
+            back.IsEnabled = !unsaved;
             AutomationProperties.SetAutomationId(back, "LivePracticeBack"); actions.Children.Add(back); root.Children.Add(actions);
             if (skills.Length > 0) root.Children.Add(SelectionPracticeSkills(skills, focusedSkill));
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "LivePracticeResultScroll");
             ApplyLiveScrollStyle(scroll); center.Content = scroll;
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && PracticeFinished(selectionState) && ReferenceEquals(center.Content, scroll)) repeat.Focus(); }));
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (selectionRunning && PracticeFinished(selectionState) && ReferenceEquals(center.Content, scroll)) { if (unsaved && selectionSaveRetry != null) selectionSaveRetry.Focus(); else repeat.Focus(); } }));
         }
     }
 }

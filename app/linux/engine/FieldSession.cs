@@ -286,7 +286,10 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         string previous = shell.Input;
         int previousSolved = Solved;
         int observations = shell.ObservationCount;
+        bool retryAlreadyRevealed = shell.RevealedRetryExample;
+        string previousHint = key.Bare && key.Key == "F1" ? shell.Hint : null;
         shell.Key(key);
+        if (previousHint != null && shell.HintRevealed && shell.Hint != previousHint) Practice?.Assisted();
         if (key.Enter && key.Bare)
         {
             if (shell.Failed) Errors++;
@@ -296,7 +299,7 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
                 foreach (var component in LiveSkillMap.ShellOperations(previous, shell.IsWindows))
                     Practice.Used(component);
             }
-            else if (shell.RevealedRetryExample) Practice?.Assisted();
+            else if (!retryAlreadyRevealed && shell.RevealedRetryExample) Practice?.Assisted(PracticeAid.Example);
         }
         if (basics && previousSolved == Solved && string.IsNullOrWhiteSpace(previous) && string.IsNullOrWhiteSpace(shell.Input))
             return false;
@@ -340,16 +343,24 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         var rows = MenuRows();
         if ((uint)index >= (uint)rows.Length || !rows[index].Enabled) return false;
         menuIndex = -1;
-        if (pointer || rows[index].Action == "hint") Practice?.Assisted();
-        switch (rows[index].Action)
+        var key = rows[index].Action switch
         {
-            case "copy": return ShellKey(new("C", true, true, false));
-            case "paste": return ShellKey(new("V", true, true, false));
-            case "history": return ShellKey(new("R", true, false, false));
-            case "clear": return ShellKey(new("L", true, false, false));
-            case "hint": return ShellKey(new("F1", false, false, false));
-            default: WindowAction(rows[index].Action); return false;
+            "copy" => new EditorKey("C", true, true, false),
+            "paste" => new EditorKey("V", true, true, false),
+            "history" => new EditorKey("R", true, false, false),
+            "clear" => new EditorKey("L", true, false, false),
+            "hint" => new EditorKey("F1", false, false, false),
+            _ => default
+        };
+        if (key.Key == null)
+        {
+            WindowAction(rows[index].Action);
+            return false;
         }
+        var before = (shell.Input, shell.Clipboard, shell.SearchingHistory);
+        bool changed = ShellKey(key);
+        if (pointer && before != (shell.Input, shell.Clipboard, shell.SearchingHistory)) Practice?.Assisted(PracticeAid.Pointer);
+        return changed;
     }
 
     protected override FieldFrame Frame()

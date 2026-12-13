@@ -15,15 +15,31 @@ internal sealed partial class FieldBoard
     {
         typePrefix = "";
         var before = Page;
+        int PickerIndex() => field == "quick" ? quickIndex : field == "tabs" ? Host(Page).TabSearchIndex : -1;
         int previous = Solved, cursor = before.Cursor, errors = Errors, cell = SelectedCell;
         var clipboard = clip;
         bool detailed = before.Detail;
+        var inputBefore = (field, input.Text, input.Caret, input.Anchor, before.Anchor, PickerIndex());
+        var folderBefore = PointerFolderPosition();
+        var selectionBefore = before.Files ? before.Selected.ToArray() : null;
+        int tabCount = Visible.Length;
         // Opening a menu or an empty name field does not start the timer.
         if (!DispatchPoint(message)) return false;
-        Practice?.Assisted();
-        return Finished || errors == Errors &&
-            (previous != Solved || before != Page || cursor != Page.Cursor || clipboard != clip ||
-             detailed != Page.Detail || cell != SelectedCell);
+        bool workspaceChanged = previous != Solved || before != Page || cursor != Page.Cursor || clipboard != clip ||
+            detailed != Page.Detail || cell != SelectedCell;
+        if (workspaceChanged || errors != Errors || tabCount != Visible.Length || folderBefore != PointerFolderPosition() ||
+            inputBefore != (field, input.Text, input.Caret, input.Anchor, Page.Anchor, PickerIndex()) ||
+            selectionBefore != null && !selectionBefore.SequenceEqual(Page.Selected))
+            Practice?.Assisted(PracticeAid.Pointer);
+        return Finished || errors == Errors && workspaceChanged;
+    }
+
+    private (string Location, int Index, string Sort, bool Descending) PointerFolderPosition()
+    {
+        if (!Page.Files) return default;
+        var visit = Visit(Page);
+        var order = Visit(Page.Source);
+        return (visit.Location, visit.Index, order.Sort, order.Descending);
     }
 
     private bool DispatchPoint(JsonElement message)
@@ -66,6 +82,7 @@ internal sealed partial class FieldBoard
         {
             if (!notebook.Pointer(action, Number("cell"), Number("offset"), Number("anchor"), Read("cellId"), Shift))
                 return false;
+            Practice?.Assisted(PracticeAid.Pointer);
             EndInput();
             return true;
         }

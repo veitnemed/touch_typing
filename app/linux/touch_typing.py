@@ -633,6 +633,7 @@ class Studio(Gtk.Application):
         self.capture_note = ""
         self.allow_close = False
         self.close_dialog = None
+        self.live_save_dialog = None
         self.dictionary_chooser = None
         self.guide = None
         self.paused = False
@@ -1977,7 +1978,10 @@ class Studio(Gtk.Application):
             self.practice_input.reset()
         try:
             result = self.engine.call(operation, **self.engine_options(operation, payload))
-            if self.engine.storage_error:
+            visible_save_error = (isinstance(result, dict) and operation.startswith("selection-") and
+                                  (result.get("saveError") or (result.get("practice") or {}).get("saveError")
+                                   or (result.get("report") or {}).get("saveError")))
+            if self.engine.storage_error and not visible_save_error:
                 self.message(self.engine.storage_error)
             return result
         except EngineError as exc:
@@ -1997,8 +2001,59 @@ class Studio(Gtk.Application):
             return "shortcut-presets"
         return kind
 
+    def live_save_blocked(self):
+        view = self.selection
+        if not view or getattr(view, "_live_discarded", False):
+            return False
+        state = view.state or {}
+        return bool(state.get("saveError") or (state.get("practice") or {}).get("saveError")
+                    or (state.get("report") or {}).get("saveError"))
+
+    def confirm_live_discard(self, after):
+        """Never discard a failed Live write without a separate deliberate action."""
+        view = self.selection
+        if not self.live_save_blocked() or not view:
+            return
+        if self.live_save_dialog:
+            self.live_save_dialog.present()
+            return
+        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
+                                   message_type=Gtk.MessageType.WARNING,
+                                   text="Результат не сохранён")
+        dialog.add_css_class("studio-dialog")
+        if self.window.has_css_class("reference-light"):
+            dialog.add_css_class("light-dialog")
+        dialog.set_property("secondary-text", "Повторите сохранение или выйдите без сохранения результата.")
+        stay = dialog.add_button("Остаться", Gtk.ResponseType.CANCEL)
+        retry = dialog.add_button("Повторить сохранение", Gtk.ResponseType.APPLY)
+        dialog.add_button("Выйти без сохранения", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        def answer(widget, response):
+            widget.destroy()
+            self.live_save_dialog = None
+            if self.selection is not view:
+                return
+            if response == Gtk.ResponseType.APPLY:
+                view.send("selection-result")
+            elif response == Gtk.ResponseType.ACCEPT:
+                session = (view.state or {}).get("session")
+                if session and self.call("selection-leave", session=session, discardUnsaved=True) is True:
+                    view._live_discarded = True
+                    after()
+        dialog.connect("response", answer)
+        self.live_save_dialog = dialog
+        dialog.present()
+        stay.grab_focus()
+        return
+
     def navigate(self, page, manual=True, *, selection_id="selection-tabs", keep_typing_capture=False, circle=False, lab_profile=None,
                  command_editor=None, preset_edit="", editor_section="shortcut", preset_draft=None):
+        if self.live_save_blocked():
+            self.confirm_live_discard(lambda: self.navigate(
+                page, manual, selection_id=selection_id, keep_typing_capture=keep_typing_capture,
+                circle=circle, lab_profile=lab_profile, command_editor=command_editor,
+                preset_edit=preset_edit, editor_section=editor_section, preset_draft=preset_draft))
+            return
         if page in ("lab", "circle") and not self.legacy_live_enabled():
             page = "home"
         if page in ("selection-catalog", "selection-live"):
@@ -2026,7 +2081,8 @@ class Studio(Gtk.Application):
                 page = "home"
         selection = self.selection
         if selection:
-            selection.leave()
+            if not selection.leave():
+                return
             self.selection = None
         if self.workout == "typing" or self.typing_session.phase in ("starting", "closing"):
             self.stop(show_result=False, after=lambda: self.navigate(
@@ -2984,6 +3040,9 @@ class Studio(Gtk.Application):
         self.release_system_typing_capture()
         if self.allow_close:
             return False
+        if self.live_save_blocked():
+            self.confirm_live_discard(self.close_typing_window)
+            return True
         if self.typing_save_panel:
             _, _, retry, _ = self.typing_save_panel
             retry.grab_focus()

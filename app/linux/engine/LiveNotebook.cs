@@ -133,17 +133,18 @@ internal sealed partial class LiveNotebook
             return false;
         if (action == "edit" && cell >= 0)
         {
+            var before = (Selected, SelectionAnchor, Editing, Caret, Anchor);
             if (cell != Selected) Select(cell);
             Document.Editing = true;
             SelectionAnchor = Selected;
             if (offset >= 0) Place(offset, anchor >= 0 ? anchor : extend ? Anchor : offset);
             EndTextGesture();
-            return true;
+            return before != (Selected, SelectionAnchor, Editing, Caret, Anchor);
         }
         if (action == "select" && cell >= 0) return Select(cell, extend);
         if (!IsCommand(action)) return false;
-        if (cell >= 0 && (cell < First || cell > Last || action is "run" or "run-next")) Select(cell, extend);
-        return Invoke(action);
+        bool focused = cell >= 0 && (cell < First || cell > Last || action is "run" or "run-next") && Select(cell, extend);
+        return Invoke(action) || focused;
     }
 
     private static bool IsCommand(string action) => action is "edit" or "leave" or "run" or "run-next" or "run-insert" or
@@ -194,8 +195,8 @@ internal sealed partial class LiveNotebook
 
     private bool Select(int cell, bool extend = false)
     {
+        var before = (Selected, SelectionAnchor, Editing);
         if (extend && SelectionAnchor == AllCells) SelectionAnchor = Selected;
-        bool changed = Selected != cell || Editing || (!extend && SelectionAnchor != cell);
         if (Selected != cell)
         {
             RememberPosition();
@@ -206,7 +207,7 @@ internal sealed partial class LiveNotebook
         Document.DeleteArmed = false;
         if (!extend) SelectionAnchor = cell;
         EndTextGesture();
-        return changed;
+        return before != (Selected, SelectionAnchor, Editing);
     }
 
     private void RememberPosition()
@@ -284,9 +285,9 @@ internal sealed partial class LiveNotebook
         string[] ids = Enumerable.Range(first, last - first + 1).Select(Document.CellIdentity).ToArray();
         bool wasEditing = Editing;
         string kind = Document.LiveCell(selected).Kind;
-        Select(action == "run" ? first : selected);
-        if (advance && selected < Count - 1) Select(selected + 1);
-        else if (advance || insert) Add(false, kind, advance || wasEditing);
+        bool changed = Select(action == "run" ? first : selected);
+        if (advance && selected < Count - 1) changed |= Select(selected + 1);
+        else if (advance || insert) changed |= Add(false, kind, advance || wasEditing);
         running = true;
         try
         {
@@ -297,10 +298,11 @@ internal sealed partial class LiveNotebook
                 var cell = Document.LiveCell(index);
                 var evaluation = evaluate?.Invoke(cell) ?? Document.EvaluateLiveSource(cell.Source);
                 if (!Document.RecordLiveExecution(index, evaluation)) break;
+                changed = true;
                 evaluation.Recorded?.Invoke();
                 if (evaluation.Result.Failed || evaluation.Result.StopBatch) break;
             }
-            return true;
+            return changed;
         }
         finally { running = false; }
     }

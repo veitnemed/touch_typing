@@ -228,9 +228,15 @@ internal sealed partial class FieldBoard : FieldSession
     {
         Page.Scroll = null;
         if (!k.Printable.HasValue || field != "" || !Page.Files) typePrefix = "";
-        if (k.Key == "F1" && k.Bare && preview < 0)
+        if (k.Key == "F1")
         {
-            manualHint = !manualHint;
+            if (k.Bare && preview < 0)
+            {
+                string previousHint = Hint();
+                manualHint = !manualHint;
+                if (manualHint && Hint() is { Length: > 0 } revealed && revealed != previousHint)
+                    Practice?.Assisted();
+            }
             return false;
         }
         if (fileMenu != "") return MenuKey(k);

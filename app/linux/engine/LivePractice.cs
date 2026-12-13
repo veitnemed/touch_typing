@@ -26,10 +26,10 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
     internal int Completed { get; private set; }
     internal bool Done { get; private set; }
     internal bool Recall => recall || Completed > 0;
-    internal void Assisted()
+    internal void Assisted(PracticeAid source = PracticeAid.Hint)
     {
         usedHelp = true;
-        Skills.Help();
+        Skills.Help(source);
     }
 
     internal void Demonstrated(EditorSession session)
@@ -115,7 +115,8 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
         int seconds = (int)(Time(now) / 1000);
         return new
         {
-            duration, seconds, remaining = duration - seconds,
+            duration, seconds, remaining = duration - seconds, activeMilliseconds = Done ? Time(now) : 0L,
+            endReason = Done ? (elapsed >= Limit ? "time" : "user") : "",
             running = !Done && since.HasValue, completed = Completed, solved = all, errors = misses,
             accuracy = all == 0 ? 0 : 100d * all / (all + (double)misses), independent,
             @checked = Math.Max(0, Completed - (recall ? 0 : 1)), lastResult, done = Done,

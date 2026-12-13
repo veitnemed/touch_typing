@@ -24,6 +24,7 @@ namespace TouchTypingStudio
         }
         private void ExpressEngineFailure()
         {
+            if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
             StopSelectionPolling();
             StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose();
@@ -96,6 +97,7 @@ namespace TouchTypingStudio
             BuildExpressSwitcher(frame, files);
             center.Content = frame;
             frame.Focus();
+            if (SelectionHasUnsavedResult()) FocusSelectionSaveRetry();
         }
         private void BuildExpressMenu(Grid frame)
         {
@@ -190,8 +192,19 @@ namespace TouchTypingStudio
         {
             if (selectionState.B("finished"))
             {
-                var result = ExpressText("Enter — ещё раз  ·  Esc — в каталог", 12, "#d8dde3");
-                AutomationProperties.SetAutomationId(result, "SelectionHint");
+                var result = new StackPanel { Margin = new Thickness(12, 4, 12, 4) };
+                if (SelectionHasUnsavedResult())
+                {
+                    selectionSaveRetry = null;
+                    var message = ExpressText(SelectionSaveMessage(), 12, "#ef9696");
+                    message.TextWrapping = TextWrapping.Wrap; result.Children.Add(message);
+                    AppendSelectionSaveActions(result);
+                }
+                else
+                {
+                    var hint = ExpressText("Enter — ещё раз  ·  Esc — в каталог", 12, "#d8dde3");
+                    AutomationProperties.SetAutomationId(hint, "SelectionHint"); result.Children.Add(hint);
+                }
                 Grid.SetRow(result, 2); frame.Children.Add(result);
             }
         }

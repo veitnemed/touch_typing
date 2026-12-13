@@ -139,7 +139,7 @@ internal sealed partial class FieldBoard
 {
     internal override LiveTarget Target => new(LiveSkillMap.Board(Goal),
         $"{material}/{Goal.Page.Kind}/{Goal.Action}/{Goal.Count}",
-        manualHint || mistakes >= 2 || Practice?.Recall != true && !practiced.Contains(Goal.Action));
+        (manualHint || mistakes >= 2 || Practice?.Recall != true && !practiced.Contains(Goal.Action)) && Hint().Length > 0);
 }
 
 internal sealed partial class FieldConsole
@@ -158,7 +158,7 @@ internal sealed partial class FieldTerminal
 {
     internal LiveTarget SkillTarget(int index) =>
         new(Following ? LiveSkillMap.Stop : LiveSkillMap.Shell(Example, windows),
-            index.ToString(), course?.Guided(showHint, Recall) ?? showHint);
+            index.ToString(), course?.Guided(showHint, Recall) ?? HintRevealed);
     internal int ObservationCount => observations.Count;
     internal IEnumerable<LiveAbility> Skills() =>
         (course?.Examples ?? instructions.Select(item => item.Line)).SelectMany(line => LiveSkillMap.ShellOperations(line, windows));

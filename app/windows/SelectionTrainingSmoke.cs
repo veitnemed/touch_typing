@@ -537,18 +537,66 @@ internal static partial class LiveUiSmoke
             Invoke("LivePracticeFinish");
             Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionMatches("LivePracticeSaveError", node => node.Current.Name.Length > 0) && SelectionExists("LivePracticeSaveRetry"); },
                 "failed result save is visible and retryable", 15000);
+            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeSaveRetry"; }, "save retry is the initial focus after failure");
+            Check(!Find("LivePracticeRepeat").Current.IsEnabled && !Find("LivePracticeBack").Current.IsEnabled, "repeat and catalog cannot discard unsaved evidence");
+            CaptureReferenceFrame("live-practice-save-failure");
+            Key("Enter");
+            Until(delegate { return SelectionVisible("LivePracticeSaveError") && SelectionExists("LivePracticeSaveRetry"); }, "Enter retries and a repeated write failure remains visible");
+            Key("Esc");
+            Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionExists("LivePracticeSaveRetry"); }, "Escape preserves unsaved result");
+            Key("Tab"); Check(SelectionExists("LivePracticeResult"), "Tab cannot discard unsaved result");
+            FocusProbeWindow(); Wait(150); Focus();
+            Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionExists("LivePracticeSaveRetry"); }, "focus loss preserves unsaved result");
+            RequestClose(); Wait(250); app.Refresh();
+            Check(!app.HasExited && SelectionVisible("LivePracticeResult"), "window close preserves unsaved result");
+            Find("SelectionDiscardUnsaved").SetFocus(); Key("Enter");
+            AutomationElement dialog = null;
+            Until(delegate { dialog = FindOwnedDialog("Выйти без сохранения?", "SelectionDiscardCancel"); return dialog != null; }, "explicit discard requests confirmation");
+            CaptureAircheck(dialog, "live-practice-discard-confirm", false);
+            InvokeDialog(dialog, "SelectionDiscardCancel");
+            Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionExists("LivePracticeSaveRetry"); }, "cancelled discard preserves the result");
         }
         finally
         {
             if (blocked && Directory.Exists(profile)) Directory.Delete(profile);
             if (moved && File.Exists(backup)) File.Move(backup, profile);
         }
-        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeRepeat"; }, "result focus settles before save retry");
-        Find("LivePracticeSaveRetry").SetFocus();
-        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeSaveRetry"; }, "save retry has keyboard focus");
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "LivePracticeSaveRetry"; }, "save retry remains focused after preserving result");
         Key("Enter");
         Until(delegate { return SelectionVisible("LivePracticeResult") && !SelectionVisible("LivePracticeSaveError") && !SelectionExists("LivePracticeSaveRetry"); },
             "retry saves the same result after the path is available", 15000);
+    }
+
+    private static void FinishSingleTerminalWithSaveFailure(string command)
+    {
+        string root = Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT");
+        if (String.IsNullOrWhiteSpace(root) || !Path.IsPathRooted(root)) throw new InvalidOperationException("A disposable QA profile is required.");
+        string directory = Path.Combine(root, "TouchTypingStudio-QA"), profile = Path.Combine(directory, "progress.xml");
+        Directory.CreateDirectory(directory);
+        if (Directory.Exists(profile)) throw new InvalidOperationException("QA profile path is already a directory.");
+        string backup = Path.Combine(directory, "progress.smoke-" + Guid.NewGuid().ToString("N") + ".xml");
+        bool moved = false, blocked = false;
+        try
+        {
+            if (File.Exists(profile)) { File.Move(profile, backup); moved = true; }
+            Directory.CreateDirectory(profile); blocked = true;
+            EnterCharacters(command); ExpectTerminalLine(command); Key("Enter");
+            Until(delegate { return SelectionVisible("FieldResult") && SelectionVisible("SelectionSaveRetry") && SelectionVisible("SelectionDiscardUnsaved"); }, "single result keeps failed save retryable", 15000);
+            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "SelectionSaveRetry"; }, "single result focuses retry");
+            CaptureReferenceFrame("live-single-save-failure");
+            Key("Esc");
+            Until(delegate { return SelectionVisible("FieldResult") && SelectionVisible("SelectionSaveRetry"); }, "Escape preserves unsaved single result");
+            RequestClose(); Wait(250); app.Refresh();
+            Check(!app.HasExited && SelectionVisible("SelectionSaveRetry"), "closing window preserves unsaved single result");
+        }
+        finally
+        {
+            if (blocked && Directory.Exists(profile)) Directory.Delete(profile);
+            if (moved && File.Exists(backup)) File.Move(backup, profile);
+        }
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "SelectionSaveRetry"; }, "single save retry remains focused");
+        Key("Enter");
+        Until(delegate { return SelectionVisible("FieldResult") && !SelectionExists("SelectionSaveRetry"); }, "single result saves after retry", 15000);
     }
 
     private static void ExerciseTerminal(string desktop, bool continuous)
@@ -588,7 +636,8 @@ internal static partial class LiveUiSmoke
         string reader = desktop == "windows" ? "type " : "cat ";
         TerminalCommand(reader + match.Value, 3);
         Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains("followup.txt")); }, "follow-up note requested");
-        TerminalCommand(reader + "followup.txt", 4);
+        if (continuous) TerminalCommand(reader + "followup.txt", 4);
+        else FinishSingleTerminalWithSaveFailure(reader + "followup.txt");
         if (continuous)
         {
             Until(delegate { return SelectionVisible("LivePracticeStatus") && SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 / ", StringComparison.Ordinal)) && !SelectionExists("FieldResult"); },
@@ -1088,6 +1137,70 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static void CheckPracticeRoundSaveFailure()
+    {
+        const string card = "SelectionStart-diagnostics";
+        Invoke("LiveTen"); RevealSelectionLesson(card); Invoke(card);
+        Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("LivePracticeStatus"); }, "practice round opens");
+        for (int step = 0; step < 19; step++)
+        {
+            Key(step % 2 == 0 ? "F8" : ","); int solved = step+1;
+            Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith(solved + " / 20", StringComparison.Ordinal)); }, "diagnostic step " + solved);
+        }
+        string root = Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT");
+        if (String.IsNullOrWhiteSpace(root) || !Path.IsPathRooted(root)) throw new InvalidOperationException("A disposable QA profile is required.");
+        string directory = Path.Combine(root, "TouchTypingStudio-QA"), profile = Path.Combine(directory, "progress.xml");
+        Directory.CreateDirectory(directory);
+        string backup = Path.Combine(directory, "progress.smoke-" + Guid.NewGuid().ToString("N") + ".xml");
+        bool moved = false, blocked = false;
+        try
+        {
+            if (File.Exists(profile)) { File.Move(profile, backup); moved = true; }
+            Directory.CreateDirectory(profile); blocked = true;
+            Key(",");
+            Until(delegate { return SelectionVisible("SelectionSaveRetry") && SelectionVisible("SelectionDiscardUnsaved"); }, "completed practice round keeps failed save", 15000);
+            Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "SelectionSaveRetry"; }, "completed round focuses retry");
+            CaptureReferenceFrame("live-round-save-failure");
+            Invoke("DashboardBrand");
+            Until(delegate { return SelectionVisible("SelectionSaveRetry"); }, "home navigation preserves failed round");
+            Key("Esc"); Until(delegate { return SelectionVisible("SelectionSaveRetry"); }, "Escape preserves failed round");
+        }
+        finally
+        {
+            if (blocked && Directory.Exists(profile)) Directory.Delete(profile);
+            if (moved && File.Exists(backup)) File.Move(backup, profile);
+        }
+        Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "SelectionSaveRetry"; }, "round retry remains focused");
+        Key("Enter");
+        Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("LivePracticeStatus") &&
+            SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 / 20", StringComparison.Ordinal)); }, "saving completed round resumes practice with new material", 15000);
+        Key("F8"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "continued practice has pending evidence");
+        Key("Esc"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "continued practice pauses");
+        backup = Path.Combine(directory, "progress.smoke-" + Guid.NewGuid().ToString("N") + ".xml"); moved = blocked = false;
+        byte[] before = File.Exists(profile) ? File.ReadAllBytes(profile) : null;
+        try
+        {
+            if (File.Exists(profile)) { File.Move(profile, backup); moved = true; }
+            Directory.CreateDirectory(profile); blocked = true;
+            Invoke("LivePracticeFinish");
+            Until(delegate { return SelectionVisible("LivePracticeSaveRetry") && SelectionVisible("SelectionDiscardUnsaved"); }, "second failed save remains available");
+            Find("SelectionDiscardUnsaved").SetFocus(); Key("Enter");
+            AutomationElement dialog = null;
+            Until(delegate { dialog = FindOwnedDialog("Выйти без сохранения?", "SelectionDiscardSave"); return dialog != null; }, "explicit discard can be confirmed");
+            Directory.Delete(profile); blocked = false;
+            if (moved) { File.Move(backup, profile); moved = false; }
+            InvokeDialog(dialog, "SelectionDiscardSave");
+            Until(delegate { return SelectionExists(card) && !SelectionExists("LivePracticeResult"); }, "confirmed discard returns to catalog");
+            Check(before == null ? !File.Exists(profile) : File.Exists(profile) && before.SequenceEqual(File.ReadAllBytes(profile)), "discard leaves the previously saved profile unchanged");
+        }
+        finally
+        {
+            if (blocked && Directory.Exists(profile)) Directory.Delete(profile);
+            if (moved && File.Exists(backup)) File.Move(backup, profile);
+        }
+        Invoke("LiveSingle");
+    }
+
     private static void CheckNotebookCompletion()
     {
         const string id = "SelectionStart-run-cells";
@@ -1208,6 +1321,8 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("web-match-visible=True")); }, "compact find fragment remains visible");
                 CaptureReferenceFrame("web-cinema-find-compact-125");
                 Key("Esc"); CloseFieldMission(webLesson);
+                Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "leave compact Chrome catalog");
+                Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "return to editor after compact Chrome");
             }
         }
     }
@@ -1282,7 +1397,7 @@ internal static partial class LiveUiSmoke
             CheckOtherFieldModes(); CheckChromeFrame(); CheckWebGuideFrame();
             Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "VS Code catalog");
             Invoke("LiveSingle");
-            CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();
+            CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckPracticeRoundSaveFailure(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();
             FocusProbeWindow(); Wait(100); SetProbeNumLock(originalNumLock.Value); SetSelectionProbeCapsLock(originalCapsLock.Value);
             originalNumLock = null; originalCapsLock = null; Focus();
             if (previousLayout != IntPtr.Zero) { SendMessage(trainer, 0x50, IntPtr.Zero, previousLayout); previousLayout = IntPtr.Zero; }

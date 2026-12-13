@@ -132,7 +132,7 @@ namespace TouchTypingStudio
 
         private void NavigateReference(string destination)
         {
-            if (selectionRunning) LeaveSelection();
+            if (selectionRunning) { LeaveSelection(); if (selectionRunning) return; }
             if (active) FinishSession();
             if (active) return;
             if (destination == HotkeysPage) OpenHotkeys();

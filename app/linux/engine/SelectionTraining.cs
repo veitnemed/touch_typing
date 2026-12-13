@@ -90,11 +90,16 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
             !stroke.Motion && !(key == "Backspace" && Project is FileSearchProject))) return;
         keypadNotice = Project is SelectionEditor && stroke.Control && key is "NumPad9" or "NumPad3";
         if (keypadNotice) return;
-        if (key == "F1" && stroke.Bare)
+        if (key == "F1")
         {
-            manualHint = !ShowHint;
+            if (stroke.Bare)
+            {
+                manualHint = !ShowHint;
+                if (manualHint == true && Hint().Length > 0) Practice?.Assisted();
+            }
             return;
         }
+        if (key == "F7") return;
         int before = Project.Solved;
         Track(Project.Active, Project.Press(stroke), now);
         if (before == Project.Solved) return;

@@ -67,12 +67,13 @@ def cycle_practice_focus(controls, root, backwards=False):
     current = next((index for index, control in enumerate(items)
                     if focused is control or focused and focused.is_ancestor(control)), None)
     target = items[((current + (-1 if backwards else 1)) % len(items)) if current is not None
+                   else items.index(controls["save"]) if controls.get("save") in items
                    else items.index(controls["repeat"]) if controls.get("repeat") in items else 0]
     root.set_focus_visible(True)
     target.grab_focus()
 
 
-def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, save_error="", session=""):
+def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session=""):
     """One compact result and keyboard-accessible actions for every Live host."""
     content = box(Gtk.Orientation.VERTICAL, 10, "live-practice-result")
     content.set_halign(Gtk.Align.CENTER)
@@ -142,6 +143,9 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
         controls["save"] = button("Повторить сохранение", save, "live-practice-secondary")
         controls["save"].set_halign(Gtk.Align.START)
         content.append(controls["save"])
+        controls["discard"] = button("Выйти без сохранения", discard, "live-practice-secondary")
+        controls["discard"].set_halign(Gtk.Align.START)
+        content.append(controls["discard"])
     actions = row(8, "live-practice-actions")
     if practice.get("canExtend") and session:
         label = "Продолжить" if practice.get("remaining", 0) > 0 else "Ещё 10 минут"
@@ -151,6 +155,11 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
     actions.append(controls["repeat"])
     controls["catalog"] = button("К тренировкам", catalog, "live-practice-secondary")
     actions.append(controls["catalog"])
+    if error:
+        for name in ("repeat", "catalog", "extend", "suggestion"):
+            if name in controls: controls[name].set_sensitive(False)
+        if controls.get("suggestion"): controls["suggestion"].set_visible(False)
+        actions.set_visible(False)
     content.append(actions)
     for control in controls.values():
         focus = Gtk.EventControllerFocus.new()
@@ -1465,12 +1474,15 @@ class SelectionLive(Gtk.Box):
         return state
 
     def leave(self):
+        if not getattr(self, "_live_discarded", False):
+            if self.host.call("selection-leave") is not True:
+                return False
         self.practice_poller.stop()
         clear_practice_notice(self)
         self.demo.stop(notify=False, restore=False)
         self.pressed.clear()
         self.ui_keys.clear()
-        self.host.call("selection-leave")
+        return True
 
     def focus(self, active):
         if not active:
@@ -1493,6 +1505,10 @@ class SelectionLive(Gtk.Box):
         self.editor.grab_focus()
 
     def restart(self):
+        if self.host.live_save_blocked():
+            self.host.confirm_live_discard(self.restart)
+            return
+        self._live_discarded = False
         self.demo.stop(notify=True, restore=False)
         state = self.start()
         if state:
@@ -1537,6 +1553,8 @@ class SelectionLive(Gtk.Box):
                 # button after switching back from another application.
                 if self.state.get("paused"):
                     self.resume()
+                elif self.host.live_save_blocked():
+                    self.send("selection-result")
                 else:
                     self.restart()
                 return True
@@ -1760,7 +1778,7 @@ class SelectionLive(Gtk.Box):
                 self.feedback.set_visible(False)
             self.header.set_visible(not paused and not finished)
         self.panel_scroll.set_visible(bool(paused or finished))
-        panel_signature = ("paused" if paused else "finished" if finished else "active", repr(state.get("report")), repr(state.get("practice")) if finished else bool(state.get("practice")), state.get("session") if finished else None)
+        panel_signature = ("paused" if paused else "finished" if finished else "active", repr(state.get("report")), str(state.get("saveError") or ""), repr(state.get("practice")) if finished else bool(state.get("practice")), state.get("session") if finished else None)
         if panel_signature != self.panel_signature:
             self.panel_signature = panel_signature
             clear(self.panel)
@@ -2061,10 +2079,12 @@ class SelectionLive(Gtk.Box):
         content, self.practice_result_controls = practice_result_widget(
             practice, repeat=self.restart, catalog=lambda: self.host.navigate("selection-catalog"),
             extend=self.extend_practice, recommend=self.recommend_practice,
-            save=lambda: self.send("selection-result"), save_error=(self.state or {}).get("saveError", ""),
+            save=lambda: self.send("selection-result"),
+            discard=lambda: self.host.confirm_live_discard(lambda: self.host.navigate("selection-catalog")),
+            save_error=(self.state or {}).get("saveError", ""),
             session=(self.state or {}).get("session", ""))
         self.panel.append(content)
-        self.practice_result_controls["repeat"].grab_focus()
+        self.practice_result_controls.get("save", self.practice_result_controls["repeat"]).grab_focus()
 
 
     def render_report(self, report, state):
@@ -2172,8 +2192,13 @@ class SelectionLive(Gtk.Box):
         statistics_content.append(details_list)
         statistics.set_child(statistics_content)
         self.panel.append(statistics)
-        if report.get("saveError"):
-            self.panel.append(text(report["saveError"], "selection-hint", wrap=True))
-            self.panel.append(button("Повторить сохранение", lambda: self.send("selection-result")))
+        error = state.get("saveError") or report.get("saveError")
+        if error:
+            self.panel.append(text(error, "selection-hint", wrap=True))
+            retry = button("Повторить сохранение", lambda: self.send("selection-result"))
+            self.panel.append(retry)
+            self.panel.append(button("Выйти без сохранения", lambda: self.host.confirm_live_discard(
+                lambda: self.host.navigate("selection-catalog"))))
+            retry.grab_focus()
         # Do not focus the bottom button: GTK would scroll past the results.
         GLib.idle_add(lambda: (self.panel_scroll.get_vadjustment().set_value(0), GLib.SOURCE_REMOVE)[1])

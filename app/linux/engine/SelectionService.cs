@@ -78,6 +78,19 @@ internal sealed partial class PracticeService
 
     private object SelectionCommand(JsonElement message, string command)
     {
+        // A failed full round and a failed early finish keep different
+        // pending data. Neither may be replaced by an old Enter or by a
+        // late navigation event from the previous result screen.
+        if (command is "selection-leave" or "selection-start" && selection != null &&
+            (selection.SaveError != null && !selection.Saved ||
+             selection.Practice is { Done: true, Skills.Pending: true }))
+        {
+            bool discard = command == "selection-leave" &&
+                message.TryGetProperty("discardUnsaved", out var consent) && consent.ValueKind == JsonValueKind.True &&
+                message.TryGetProperty("session", out var source) && source.ValueKind == JsonValueKind.String &&
+                string.Equals(source.GetString(), selection.session, StringComparison.Ordinal);
+            if (!discard) throw new InvalidOperationException("Результат не сохранён. Повторите сохранение или выберите выход без сохранения.");
+        }
         if (command == "selection-leave")
         {
             selection = null;
@@ -111,14 +124,17 @@ internal sealed partial class PracticeService
         }
         if (command == "selection-demo")
         {
-            if (selection.Finished || selection.Paused) return new { };
+            string requested = Text(message, "session");
+            if (selection.Finished || selection.Paused || requested.Length > 0 && requested != selection.session)
+                return new { };
+            bool opening = previewStart == null;
             previewStart ??= RawSelectionTime;
             try
             {
                 var intro = LivePreview.Play(previewSession, selection, Flag(message, "windowFallback"));
                 if (intro != null)
                 {
-                    practice?.Demonstrated(selection);
+                    if (opening) practice?.Demonstrated(selection);
                     return intro;
                 }
                 EndPreview();
@@ -154,14 +170,12 @@ internal sealed partial class PracticeService
                          (Text(message, "source") == "notebook" || Text(message, "type") == "notebook") && express.NotebookPointer(Text(message, "action"),
                              Number(message, "cell", -1), Number(message, "offset", -1), Number(message, "anchor", -1),
                              Text(message, "cellId"), now))
-                    practice?.Assisted();
+                    practice?.Assisted(PracticeAid.Pointer);
                 break;
             case "selection-key":
                 if (selection is FieldBoard workspace && message.TryGetProperty("gridColumns", out var cols) &&
                     cols.ValueKind == JsonValueKind.Number && cols.TryGetInt32(out int columns))
                     workspace.GridColumns = Math.Clamp(columns, 1, 128);
-                if (Text(message, "key") == "F1" && Flag(message, "pressed") && observing)
-                    practice?.Assisted();
                 selection.Key(Text(message, "key"), Flag(message, "pressed"), Flag(message, "repeat"), now,
                     message.TryGetProperty("character", out var character) ?
                         (character.ValueKind == JsonValueKind.String ? character.GetString() : "") : null);

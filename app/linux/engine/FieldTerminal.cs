@@ -82,6 +82,7 @@ internal sealed partial class FieldTerminal
     internal string Hint => course != null ? course.Hint(showHint) : CurrentGoal == null ? ""
         : !showHint ? (Recall ? "" : "F1 — подсказка · F7 — показ · Tab — дополнение")
         : GuideHint();
+    internal bool HintRevealed => showHint && Hint.Length > 0;
     internal string Feedback { get; private set; } = "";
     internal bool Failed { get; private set; }
     internal bool Following => shell.FollowingLog;

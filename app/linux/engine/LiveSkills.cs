@@ -6,32 +6,44 @@ using System.Text;
 
 namespace TouchTypingStudio;
 
+// One primary source per *confirmed* action lets the result explain the
+// difference between a perfect attempt and an unaided one. Opening a demo
+// is counted separately and doesn't mean the action was completed.
+internal enum PracticeAid { None, Example, Pointer, Hint, Demo }
+
 // Evidence is collected in memory while typing. The pending delta is merged
 // under the same lock as the lesson record, and survives a failed write.
 internal sealed class LiveSkills(string lesson, bool windows, StudioProfile profile)
 {
+    private const int DifficultyLimit = 4, DifficultyPerError = 2, DifficultyWithHelp = 2;
     private readonly string run = Guid.NewGuid().ToString("N");
     private readonly Dictionary<LiveAbility, Summary> rows = [];
     private readonly List<Trial> pending = [];
     private readonly HashSet<LiveAbility> involved = [];
     private int misses, highest;
-    private bool assisted;
+    private PracticeAid aid;
     private long started;
-    private readonly record struct Trial(LiveAbility Ability, string Context, int Errors, bool Help, int Milliseconds, bool Corrected = false);
+    private readonly record struct Trial(LiveAbility Ability, string Context = "", PracticeAid Aid = PracticeAid.None,
+        int Milliseconds = 0, bool Corrected = false, int Errors = 0)
+    {
+        internal bool Help => Aid != PracticeAid.None;
+    }
     private sealed class Summary(LiveAbility ability)
     {
         internal readonly LiveAbility Ability = ability;
         internal readonly List<int> Times = [];
         internal LiveSkillRecord Lifetime;
-        internal int Solved, Errors, Assisted, Independent, Demos, Transfer, Returning;
+        internal int Solved, Errors, Assisted, Independent, Demos, Transfer, Returning, Priority;
+        internal int Guided, WithHint, WithDemo, WithPointer, Corrected;
+        internal string LastDifficulty = "";
         internal double Accuracy => Solved == 0 ? 0 : 100d * Solved / (Solved + (double)Errors);
-        internal int Priority => Errors * 3 + Assisted * 2 + Demos - Math.Min(Independent, Errors + Assisted);
         internal string Stage
         {
             get
             {
                 if (Solved == 0) return Demos > 0 ? "Знакомство" : "Попробуйте ещё";
-                if (Independent == 0) return Assisted > 0 ? "С подсказкой" : "С исправлением";
+                if (Independent == 0) return WithHint > 0 ? "С подсказкой" : WithDemo > 0 ? "После показа" :
+                    Guided > 0 ? "По образцу" : WithPointer > 0 ? "С мышью" : "С исправлением";
                 if (Lifetime.Returns > 0 && Lifetime.Transfers >= 4 && Lifetime.Independent >= 8 &&
                     Lifetime.Streak >= 5 && Accuracy >= 90 && Stable(Lifetime.Times)) return "Стабильно";
                 if (Returning > 0) return "В новом занятии";
@@ -41,6 +53,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         internal object View() => new
         {
             Ability.Id, Ability.Title, Solved, Errors, Assisted, Independent, Transfer, Returning, Demos, Accuracy,
+            Guided, WithHint, WithDemo, WithPointer, Corrected,
             streak = Lifetime.Streak, medianSeconds = Median(Times) / 1000d, Stage
         };
     }
@@ -87,10 +100,13 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         return row;
     }
 
-    internal void Help() => assisted = true;
+    internal void Help(PracticeAid source)
+    {
+        if (source > aid) aid = source;
+    }
     internal void Demo(LiveTarget target)
     {
-        assisted = true;
+        Help(PracticeAid.Demo);
         Row(target.Ability).Demos++;
     }
 
@@ -101,8 +117,8 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
         int added = Math.Max(0, after.Errors - before.Errors);
         if (added > 0)
         {
-            misses += added;
-            Row(target.Ability).Errors += added;
+            misses = Add(misses, added);
+            Record(new(target.Ability, Errors: added));
         }
         if (after.Solved <= before.Solved && !submitted.HasValue) return;
         // Never pay twice for undo and redo of the same workspace state.
@@ -112,10 +128,11 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
             var context = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
                 lesson + "/" + target.Context)), 0, 8);
             int ms = (int)Math.Clamp(time - started, 0, int.MaxValue);
-            Record(new(primary, context, misses, assisted || target.Guided, ms));
+            var support = aid != PracticeAid.None ? aid : target.Guided ? PracticeAid.Example : PracticeAid.None;
+            Record(new(primary, context, support, ms, Corrected: misses > 0));
             foreach (var skill in involved)
                 if (skill != primary)
-                    Record(new(skill, context, 0, assisted || target.Guided, 0), corrected: misses > 0);
+                    Record(new(skill, context, support, Corrected: misses > 0));
         }
         highest = Math.Max(highest, after.Solved);
         ResetObjective(time);
@@ -124,7 +141,7 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
     private void ResetObjective(long time)
     {
         involved.Clear();
-        assisted = false;
+        aid = PracticeAid.None;
         misses = 0;
         started = time;
     }
@@ -136,19 +153,54 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
     }
 
     private static bool ValidTime(int ms) => ms is >= 60 and <= 120000;
-    private void Record(Trial trial, bool corrected = false)
+    private void Record(Trial trial)
     {
-        if (corrected) trial = trial with { Corrected = true };
         var row = Row(trial.Ability);
-        row.Solved++;
-        if (trial.Help) row.Assisted++;
-        if (!corrected && trial is { Help: false, Errors: 0 })
+        if (trial.Errors > 0)
         {
-            row.Independent++;
-            var prior = row.Lifetime;
-            if (Changed(prior, trial)) row.Transfer++;
-            if (Returned(prior)) row.Returning++;
-            if (ValidTime(trial.Milliseconds)) row.Times.Add(trial.Milliseconds);
+            row.Errors = Add(row.Errors, trial.Errors);
+            row.LastDifficulty = "error";
+            row.Priority = Math.Min(DifficultyLimit, row.Priority + Math.Min(trial.Errors, 2) * DifficultyPerError);
+        }
+        else
+        {
+            row.Solved++;
+            if (trial.Help)
+            {
+                row.Assisted++;
+                // An automatic first example is a reason to offer a fresh
+                // context, never a stronger signal than a mistake.
+                if (trial.Aid == PracticeAid.Example)
+                {
+                    row.Guided++;
+                    if (row.Priority == 0)
+                    {
+                        row.Priority = 1;
+                        row.LastDifficulty = "example";
+                    }
+                }
+                else
+                {
+                    if (trial.Aid == PracticeAid.Demo) row.WithDemo++;
+                    if (trial.Aid == PracticeAid.Hint) row.WithHint++;
+                    if (trial.Aid == PracticeAid.Pointer) row.WithPointer++;
+                    row.LastDifficulty = trial.Aid switch
+                    {
+                        PracticeAid.Demo => "demo", PracticeAid.Pointer => "pointer", _ => "hint"
+                    };
+                    row.Priority = Math.Min(DifficultyLimit, row.Priority + DifficultyWithHelp);
+                }
+            }
+            else if (trial.Corrected) row.Corrected++;
+            else
+            {
+                row.Independent++;
+                row.Priority = Math.Max(0, row.Priority - 1);
+                var prior = row.Lifetime;
+                if (Changed(prior, trial)) row.Transfer++;
+                if (Returned(prior)) row.Returning++;
+                if (ValidTime(trial.Milliseconds)) row.Times.Add(trial.Milliseconds);
+            }
         }
         Apply(row.Lifetime, trial);
         pending.Add(trial);
@@ -160,10 +212,17 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
 
     private void Apply(LiveSkillRecord r, Trial trial)
     {
+        // A rejected action belongs to the skill attempted at that moment,
+        // even if the learner ends here or then submits a different operation.
+        if (trial.Errors > 0)
+        {
+            r.Errors = Add(r.Errors, trial.Errors);
+            r.Streak = 0;
+            return;
+        }
         r.Solved = Add(r.Solved);
-        r.Errors = Add(r.Errors, trial.Errors);
         if (trial.Help) r.Assisted = Add(r.Assisted);
-        if (trial.Help || trial.Errors > 0 || trial.Corrected)
+        if (trial.Help || trial.Corrected)
         {
             r.Streak = 0;
             return;
@@ -201,10 +260,10 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
     internal object[] View() => Ranked.Select(row => row.View()).ToArray();
     internal object Suggestion()
     {
-        foreach (var row in Ranked.Where(r => r.Priority > 0 && r.Solved > 0))
+        foreach (var row in Ranked.Where(r => r.Priority > 0 && (r.Solved > 0 || r.Errors > 0)))
         {
             var next = FieldCatalog.Review(lesson, windows, row.Ability);
-            if (next != null) return new { next.Id, next.Title, skill = row.Ability.Title };
+            if (next != null) return new { next.Id, next.Title, skill = row.Ability.Title, ability = row.Ability.Id, reason = row.LastDifficulty };
         }
         return null;
     }

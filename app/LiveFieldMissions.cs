@@ -203,17 +203,23 @@ namespace TouchTypingStudio
                 var result = new StackPanel { Margin = new Thickness(18, 12, 18, 12) };
                 CoachLine(result, state.S("feedback", state.S("task")), 17, "#d9f1e4", true, "FieldResult");
                 CoachLine(result, state.I("errors") + " ошибок  ·  " + state.N("seconds").ToString("0.#") + " с" + (state.B("newRecord") ? "  ·  Новый рекорд" : ""), 12, "#b5c5d4", false, null);
-                if (!state.B("saved", true)) CoachLine(result, state.S("saveError", "Не удалось сохранить результат."), 12, "#ef9696", false, "FieldSaveError");
-                CoachLine(result, state.B("saved", true) ? "Enter — ещё раз  ·  Esc — в каталог" : "Enter / Ctrl+S — повторить сохранение  ·  Esc — в каталог", 12, "#b5c5d4", false, "SelectionHint");
+                bool unsaved = SelectionHasUnsavedResult();
+                selectionSaveRetry = null;
+                if (unsaved)
+                {
+                    string error = SelectionSaveMessage();
+                    CoachLine(result, error, 12, "#ef9696", false, "FieldSaveError");
+                    AppendSelectionSaveActions(result);
+                }
+                else CoachLine(result, "Enter — ещё раз  ·  Esc — в каталог", 12, "#b5c5d4", false, "SelectionHint");
                 Grid.SetRow(result, 1); frame.Children.Add(result);
             }
             center.Content = frame; frame.Focus();
+            if (SelectionHasUnsavedResult()) FocusSelectionSaveRetry();
         }
         private void RetryFieldSave()
         {
-            if (!selectionRunning || !selectionState.B("finished")) return;
-            bool saved = selectionState.D("report").Exists ? selectionState.D("report").B("saved", true) : selectionState.B("saved", true);
-            if (saved) return;
+            if (!selectionRunning || !selectionState.B("finished") || !SelectionHasUnsavedResult()) return;
             var previous = selectionState;
             var next = Request("selection-result");
             if (!next.Exists) return;

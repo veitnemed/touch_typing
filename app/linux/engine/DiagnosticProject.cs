@@ -70,6 +70,9 @@ internal sealed class DiagnosticProject : EditorProject
 
     internal override EditorAction Press(EditorKey key)
     {
+        // The exercise owns the marked caret. Navigation and modified F8 do
+        // not submit either a diagnostic jump or an edit.
+        if (key.Motion || key.Key == "F8" && !key.Bare) return default;
         if (Searching)
         {
             if (!(key.Bare && key.Key == "F8"))

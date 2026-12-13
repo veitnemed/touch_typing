@@ -102,7 +102,15 @@ internal sealed partial class NightExpressSession : EditorSession
             if (key == "Esc") preview = -1;
             return;
         }
-        if (k.Bare && key == "F1") { manualHint = !ShowHint; return; }
+        if (key == "F1")
+        {
+            if (k.Bare)
+            {
+                manualHint = !ShowHint;
+                if (manualHint == true && Hint().Length > 0) Practice?.Assisted();
+            }
+            return;
+        }
         if (k.Alt && !k.Ctrl && !k.Shift && key.Length == 1 && key[0] is >= '1' and <= '4')
             Activate(key[0] - '1');
         else if (k.Control && key is "PageDown" or "PageUp")

@@ -216,11 +216,14 @@ class ExpressView(Gtk.Box):
         self.update_practice_status(state)
         practice = state.get("practice") or {}
         done = bool(state.get("finished") and practice.get("done"))
-        self.practice_result_layer.set_visible(done)
-        signature = (repr(practice), str(state.get("saveError") or ""), state.get("session")) if done else None
+        single_error = bool(state.get("finished") and state.get("saveError") and not done)
+        self.practice_result_layer.set_visible(done or single_error)
+        signature = (("practice", repr(practice), str(state.get("saveError") or ""), state.get("session")) if done
+                     else ("single", str(state.get("saveError")), state.get("session")) if single_error else None)
         if signature != self.practice_result_signature:
             self.practice_result_signature = signature
             if done: self.show_practice_result(practice)
+            elif single_error: self.show_single_save_error(state)
         if hasattr(self, "night_demo_overlay"):
             instruction = state.get("task") or ""
             if isinstance(instruction, dict):
@@ -277,14 +280,30 @@ class ExpressView(Gtk.Box):
         content, self.practice_result_controls = practice_result_widget(
             practice, repeat=self.restart, catalog=self.go_catalog, extend=self.extend_practice,
             recommend=self.recommend_practice, save=lambda: self.send("selection-result"),
-            save_error=(self.state or {}).get("saveError", ""), session=(self.state or {}).get("session", ""))
+            discard=lambda: self.host.confirm_live_discard(self.go_catalog), save_error=(self.state or {}).get("saveError", ""), session=(self.state or {}).get("session", ""))
         self.practice_result_card.append(content)
         self.practice_result_buttons = [self.practice_result_controls["repeat"], self.practice_result_controls["catalog"]]
         GLib.idle_add(self.focus_result_selection)
 
+    def show_single_save_error(self, state):
+        from studio_widgets import add, box, button, clear, text
+        clear(self.practice_result_card)
+        content = box(Gtk.Orientation.VERTICAL, 10, "live-practice-result")
+        content.set_halign(Gtk.Align.CENTER)
+        content.append(text("Результат не сохранён", "live-practice-result-title", wrap=True))
+        content.append(text(str(state.get("saveError") or ""), "live-practice-result-error", wrap=True))
+        save = button("Повторить сохранение", lambda: self.send("selection-result"), "live-practice-secondary")
+        discard = button("Выйти без сохранения", lambda: self.host.confirm_live_discard(self.go_catalog), "live-practice-secondary")
+        save.set_halign(Gtk.Align.START); discard.set_halign(Gtk.Align.START)
+        add(content, save, discard)
+        self.practice_result_controls = {"save": save, "discard": discard}
+        self.practice_result_card.append(content)
+        GLib.idle_add(self.focus_result_selection)
+
     def focus_result_selection(self):
         if self.practice_result_layer.get_mapped() and self.practice_result_controls:
-            self.practice_result_controls["repeat"].grab_focus()
+            control = self.practice_result_controls.get("save") or self.practice_result_controls.get("repeat")
+            if control: control.grab_focus()
         return GLib.SOURCE_REMOVE
 
     def pause_actions(self):
@@ -447,6 +466,10 @@ class ExpressView(Gtk.Box):
         return GLib.SOURCE_REMOVE
 
     def restart(self):
+        if self.host.live_save_blocked():
+            self.host.confirm_live_discard(self.restart)
+            return
+        self._live_discarded = False
         if self.start() is None:
             self.host.set_lesson_header()
             self.host.navigate("home", manual=False)
@@ -466,12 +489,15 @@ class ExpressView(Gtk.Box):
             self.send("selection-pause")
 
     def leave(self):
+        if not getattr(self, "_live_discarded", False):
+            if self.host.call("selection-leave") is not True:
+                return False
         self.practice_poller.stop()
         clear_practice_notice(self)
         self.demo.stop(notify=False, restore=False)
         self.release_shortcuts()
         self.pressed.clear()
-        self.host.call("selection-leave")
+        return True
 
     def go_catalog(self):
         self.host.navigate("selection-catalog")
@@ -514,6 +540,23 @@ class ExpressView(Gtk.Box):
             self.hint_requested = not self.hint_requested
         self.pressed.add(key)
         if self.state.get("paused") or self.state.get("finished"):
+            if self.state.get("finished") and self.state.get("saveError") and not (self.state.get("practice") or {}).get("done"):
+                if key == "Tab" and not repeat:
+                    cycle_practice_focus(self.practice_result_controls, self.get_root(), bool(self.pressed & {"LShift", "RShift"}))
+                    return True
+                if key == "Esc":
+                    if not repeat: self.leave_on_release = True
+                    return True
+                if key == "S" and self.pressed & {"LCtrl", "RCtrl"} and not repeat:
+                    self.send("selection-result")
+                    return True
+                if key in ("Enter", "NumEnter", "Space"):
+                    if repeat: return True
+                    focused = self.get_root().get_focus() if self.get_root() else None
+                    if isinstance(focused, Gtk.Button): return False
+                    if key != "Space": self.send("selection-result")
+                    return True
+                return True
             if self.state.get("finished") and self.state.get("saveError") and key == "S" and self.pressed & {"LCtrl", "RCtrl"} and not repeat:
                 self.send("selection-result")
                 return True
@@ -531,7 +574,8 @@ class ExpressView(Gtk.Box):
                     if isinstance(focused, (Gtk.Button, Gtk.Expander)) or focused and focused.is_ancestor(self.practice_result_card):
                         return False
                     if key != "Space":
-                        self.restart()
+                        if self.host.live_save_blocked(): self.send("selection-result")
+                        else: self.restart()
                         return True
                 return False
             coach_finished = self.state.get("finished") and bool(self.state.get("coach"))

@@ -151,6 +151,7 @@ namespace TouchTypingStudio
             Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e)
             {
                 if (closeAccepted) return;
+                if (SelectionHasUnsavedResult()) { e.Cancel = true; SelectionSaveBlocked(); return; }
                 if (active)
                 {
                     if (labActive)
@@ -430,6 +431,7 @@ namespace TouchTypingStudio
 
         private void ShowPage(string next)
         {
+            if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
             if (active) return;
             if (!legacyLiveTraining && (next == CirclePage || next == LiveExamPage || next == ConfigurePage)) next = LivePage;
             practiceInput.Reset();
