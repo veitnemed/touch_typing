@@ -728,10 +728,21 @@ internal static partial class LiveUiSmoke
             SetNativeLessonLayout(thread, "00000409", 0x0409); ExpectTerminalLine("pw");
             CaptureReferenceFrame("terminal-" + desktop + (continuous ? "-practice" : "-single") + "-pause-f1");
             Key("F9"); Until(delegate { return SelectionVisible("SelectionResume"); }, "pause before demonstration");
-            SetNativeLessonLayout(thread, "00000419", 0x0419); Key("F7");
+            SetNativeLessonLayout(thread, "00000419", 0x0419);
+            Chord("LCtrl+F7");
+            Check(SelectionVisible("SelectionResume"), "Ctrl+F7 does not resume a paused lesson");
+            var f7 = Parse("F7").Single();
+            try
+            {
+                Send(new[] { f7.Down(), f7.Down() });
+                Check(SelectionVisible("SelectionResume"), "a held F7 leaves the pause in charge of the opening gesture");
+            }
+            finally { Send(new[] { f7.Up() }); }
             Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "F7 from pause opens demonstration with Russian layout");
-            SetNativeLessonLayout(thread, "00000409", 0x0409); Key("F7");
-            Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "F7 ends demonstration from pause");
+            SetNativeLessonLayout(thread, "00000409", 0x0409);
+            Check(SelectionVisible("SelectionDemoSkip"), "keyboard layout change preserves the current demonstration");
+            Key("F7");
+            Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionDemoShow"); }, "F7 ends demonstration from pause", 2000);
             Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "demonstration handover is dismissed");
             ExpectTerminalLine("pw"); Check(Name("SelectionProgress") == progress, "F7 from pause preserves draft and progress");
             CheckFieldSceneBounds("terminal pause shortcuts");

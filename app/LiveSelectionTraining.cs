@@ -95,6 +95,7 @@ namespace TouchTypingStudio
         private void StartSelection() { StartSelection("selection-tabs"); }
         private void StartSelection(string id, bool allowHeldModifiers = false, bool recall = false)
         {
+            selectionPauseDemoArmed = false;
             if (SelectionHasUnsavedResult()) { SelectionSaveBlocked(); return; }
             StopSelectionDemo(false, false);
             if (!allowHeldModifiers && Keyboard.Modifiers != ModifierKeys.None) { SetNotice("Отпустите модификаторы, затем начните тренировку."); return; }
@@ -141,13 +142,14 @@ namespace TouchTypingStudio
         {
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             string demoKey = scan == 0 ? PhysicalKey(KeyInterop.KeyFromVirtualKey(vk)) : ScanKey(scan, extended, vk);
-            if (selectionDemoActive && selectionDemoIgnoreOpeningEnter && !down && (demoKey == "Enter" || demoKey == "NumEnter"))
-            { selectionDemoIgnoreOpeningEnter = false; return; }
             if (demoKey == "F7" && !selectionState.B("finished"))
             {
                 if (down && !repeat) { if (selectionDemoActive) StopSelectionDemo(true, true); else StartSelectionDemo(); }
                 return;
             }
+            // A release alone, including synthetic releases during a change
+            // of input language, is not a request to dismiss a demonstration.
+            if (selectionDemoActive && !down && !selectionModifiers.Contains(demoKey)) return;
             if (down && selectionDemoActive && demoKey == "Esc")
             { StopSelectionDemo(false, false); PauseSelection(); return; }
             if (selectionDemoActive)
@@ -313,6 +315,7 @@ namespace TouchTypingStudio
 
         private void PauseSelection()
         {
+            selectionPauseDemoArmed = false;
             StopSelectionDemo(false, false);
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             if (selectionCapture != null) selectionCapture.Suspend(true);
@@ -325,6 +328,7 @@ namespace TouchTypingStudio
         }
         private void ResumeSelection()
         {
+            selectionPauseDemoArmed = false;
             var next = Request("selection-resume");
             if (!next.Exists) { if (IsExpressMission(selectionLessonId)) ExpressEngineFailure(); else LeaveSelection(); return; }
             selectionState = next;
@@ -438,6 +442,7 @@ namespace TouchTypingStudio
 
         private void CompleteSelectionLeave()
         {
+            selectionPauseDemoArmed = false;
             StopSelectionPolling();
             StopSelectionDemo(false, false);
             if (selectionCapture != null) selectionCapture.Dispose(); selectionCapture = null;

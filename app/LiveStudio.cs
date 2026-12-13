@@ -1786,13 +1786,17 @@ namespace TouchTypingStudio
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
             if (selectionRunning)
             {
-                if (selectionState.B("paused") && (input == Key.F1 || input == Key.F7) && Keyboard.Modifiers == ModifierKeys.None)
+                if (selectionPauseDemoArmed && input != Key.F7) selectionPauseDemoArmed = false;
+                if (selectionState.B("paused") && input == Key.F7)
                 {
-                    if (!e.IsRepeat)
-                    {
-                        if (input == Key.F1) ResumeSelectionWithHint();
-                        else { ResumeSelection(); StartSelectionDemo(); }
-                    }
+                    // The pause owns the whole opening gesture. Resuming the
+                    // lesson hook in the middle can consume the *next* F7.
+                    if (!e.IsRepeat) selectionPauseDemoArmed = Keyboard.Modifiers == ModifierKeys.None;
+                    e.Handled = true;
+                }
+                else if (selectionState.B("paused") && input == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+                {
+                    if (!e.IsRepeat) ResumeSelectionWithHint();
                     e.Handled = true;
                 }
                 else if (HandleMissionResultKey(input, Keyboard.Modifiers, e.IsRepeat)) e.Handled = true;
@@ -1964,8 +1968,16 @@ namespace TouchTypingStudio
 
         private void OnKeyUp(object sender, KeyEventArgs e)
         {
-            if (!active) return;
             Key input = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (selectionRunning && selectionState.B("paused") && input == Key.F7)
+            {
+                bool startDemo = selectionPauseDemoArmed && Keyboard.Modifiers == ModifierKeys.None;
+                selectionPauseDemoArmed = false;
+                e.Handled = true;
+                if (startDemo) { ResumeSelection(); StartSelectionDemo(); }
+                return;
+            }
+            if (!active) return;
             if (HandlePaintActivation(input, false, false, Keyboard.Modifiers == ModifierKeys.None))
             {
                 e.Handled = true;

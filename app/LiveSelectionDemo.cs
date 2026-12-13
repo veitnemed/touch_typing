@@ -13,7 +13,7 @@ namespace TouchTypingStudio
 {
     internal sealed partial class LiveStudio
     {
-        private bool selectionDemoActive, selectionDemoReady, selectionDemoIgnoreOpeningEnter;
+        private bool selectionDemoActive, selectionDemoReady, selectionPauseDemoArmed;
         private Data[] selectionDemoSteps = new Data[0];
         private int selectionDemoIndex;
         private string selectionDemoTitle = "", selectionDemoObjective = "", selectionDemoFirstAction = "", selectionDemoFirstKeys = "", selectionDemoSession = "";
@@ -34,7 +34,7 @@ namespace TouchTypingStudio
             return button;
         }
 
-        private void StartSelectionDemo(bool ignoreOpeningEnter = false)
+        private void StartSelectionDemo()
         {
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished")) return;
             if (selectionDemoActive) StopSelectionDemo(true, false);
@@ -55,7 +55,6 @@ namespace TouchTypingStudio
             selectionDemoSavedCaret = selectionLastRenderedCaret;
             selectionDemoSavedScroll = new Dictionary<string, Point>(selectionScrollPositions);
             selectionDemoFieldScene = null; expressDemoNotebookView = null;
-            selectionDemoIgnoreOpeningEnter = ignoreOpeningEnter;
             selectionDemoReady = false; selectionDemoActive = true;
             if (selectionDemoTimer == null)
             {
@@ -90,7 +89,6 @@ namespace TouchTypingStudio
             bool wasActive = selectionDemoActive;
             if (selectionDemoTimer != null) selectionDemoTimer.Stop();
             selectionDemoActive = false;
-            selectionDemoIgnoreOpeningEnter = false;
             if (wasActive)
             {
                 selectionLastRenderedFile = selectionDemoSavedFile;
