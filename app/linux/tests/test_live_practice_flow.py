@@ -124,6 +124,38 @@ class PracticeFlow(EditorCase):
                 self.begin(duration=invalid)
             self.assertEqual(single["session"], self.engine.call("selection-state")["session"])
 
+    def test_successful_retry_can_resume_even_when_current_round_has_no_record(self):
+        for desktop in ("ubuntu", "windows"):
+            with self.subTest(desktop=desktop):
+                s = self.begin("field-basics-01", desktop=desktop)
+                for key in ("P", "W", "D", "Enter"):
+                    self.tap(key)
+                self.path.parent.mkdir(exist_ok=True)
+                backup = self.path.with_suffix(".before")
+                if self.path.is_file():
+                    self.path.rename(backup)
+                self.path.mkdir()
+                try:
+                    interrupted = self.engine.call("selection-finish")
+                    self.assertTrue(interrupted["practice"]["saveError"])
+                    self.assertFalse(interrupted["practice"]["canExtend"])
+                finally:
+                    self.path.rmdir()
+                    if backup.exists():
+                        backup.rename(self.path)
+                saved = self.engine.call("selection-result")
+                self.assertEqual(s["session"], saved["session"])
+                self.assertTrue(saved["finished"] and saved["practice"]["done"])
+                self.assertFalse(saved["saved"])  # unfinished round has no personal record
+                self.assertFalse(saved["practice"]["saveError"])
+                self.assertTrue(saved["practice"]["canExtend"])
+                self.assertEqual(0, saved["practice"]["completed"])
+                self.assertEqual(1, saved["practice"]["solved"])
+                self.assertEqual(saved, self.engine.call("selection-result"))
+                resumed = self.engine.call("selection-extend", session=s["session"])
+                self.assertEqual((False, 1, saved["task"]), (resumed["finished"], resumed["solved"], resumed["task"]))
+                self.engine.call("selection-leave")
+
     def test_write_failure_stops_clock_and_retry_does_not_duplicate_a_round(self):
         state = self.begin()
         self.path.parent.mkdir(exist_ok=True)

@@ -321,8 +321,13 @@ namespace TouchTypingStudio
             if (!String.IsNullOrWhiteSpace(selectionState.D("practice").S("saveError"))) return true;
             if (!selectionState.B("finished")) return false;
             var report = selectionState.D("report");
-            return !String.IsNullOrWhiteSpace(selectionState.S("saveError")) || !selectionState.B("saved", true) ||
-                report.Exists && (!String.IsNullOrWhiteSpace(report.S("saveError")) || !report.B("saved", true));
+            if (!String.IsNullOrWhiteSpace(selectionState.S("saveError")) ||
+                (report.Exists && !String.IsNullOrWhiteSpace(report.S("saveError")))) return true;
+            // A timed session can stop inside a round. The round has no
+            // personal record (saved=false), even after all skill evidence
+            // was successfully written. Only a final round owes that record.
+            if (PracticeFinished(selectionState)) return false;
+            return !selectionState.B("saved", true) || (report.Exists && !report.B("saved", true));
         }
 
         private string SelectionSaveMessage()
