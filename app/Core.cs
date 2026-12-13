@@ -22,6 +22,23 @@ namespace TouchTypingStudio
         public SelectionRecord Best;
     }
 
+    // Shared by the desktop and packaged engine so an unrelated settings
+    // save preserves Live learning history. No typed text or clipboard data.
+    public sealed class LiveSkillRecord
+    {
+        [XmlAttribute] public string Key;
+        [XmlAttribute] public string LastRun;
+        [XmlAttribute] public string LastCase;
+        [XmlAttribute] public int Solved;
+        [XmlAttribute] public int Errors;
+        [XmlAttribute] public int Assisted;
+        [XmlAttribute] public int Independent;
+        [XmlAttribute] public int Transfers;
+        [XmlAttribute] public int Returns;
+        [XmlAttribute] public int Streak;
+        [XmlElement("Time")] public List<int> Times = new List<int>();
+    }
+
     public class StudioProfile
     {
         internal const int DefaultTypingErrorPauseSeconds = 3;
@@ -31,6 +48,8 @@ namespace TouchTypingStudio
         public SelectionRecord AssemblyBest;
         public List<EditorLessonRecord> EditorLessonBests = new List<EditorLessonRecord>();
         public bool ShouldSerializeEditorLessonBests() { return EditorLessonBests.Count > 0; }
+        public List<LiveSkillRecord> LiveSkills = new List<LiveSkillRecord>();
+        public bool ShouldSerializeLiveSkills() { return LiveSkills != null && LiveSkills.Count > 0; }
         public string LabDesktopEnvironment;
         public int CircleWindowsLevel, CircleChromeLevel, CircleCodeLevel;
         public int CircleWindowsCompleted, CircleChromeCompleted, CircleCodeCompleted;

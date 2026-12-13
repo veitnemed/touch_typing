@@ -10,6 +10,7 @@ internal sealed partial class NightExpressSession : EditorSession
     private const int Total = ExpressNotebook.Total;
     private static readonly EditorLesson Mission = new(Id, "Ночной экспресс",
         "Находите и переносите строки из таблиц в блокнот. Оформите две партии посылок на поезда, где хватает мест.", "Ctrl+F · Ctrl+L · Ctrl+Tab · Ctrl+Enter", Total);
+    internal static EditorLesson Card => Mission;
     internal static object Catalog(StudioProfile profile) => new
     {
         Mission.Id, Mission.Title, Mission.Description, Mission.Shortcuts, skill = LiveCue.EditorSkill(Id), icon = LiveBadges.For(Id), available = true, total = Total,
@@ -110,6 +111,7 @@ internal sealed partial class NightExpressSession : EditorSession
     {
         preview = -1;
         if (next == Active) return;
+        if (next == book.Source || next == 0 && clipboard.Length > 0) Practice?.Used(LiveSkillMap.Tabs);
         held.RemoveWhere(EditorKey.IsMotion);
         recent.Remove(next);
         recent.Insert(0, next);
@@ -123,6 +125,7 @@ internal sealed partial class NightExpressSession : EditorSession
         {
             Find.Blur();
             Document.SelectLine();
+            if (Active == book.Source && Document.Selected.Length > 0) Practice?.Used(LiveSkillMap.Select);
         }
         else if (key.Control && key.Key == "C")
         {
@@ -132,6 +135,12 @@ internal sealed partial class NightExpressSession : EditorSession
             {
                 feedback = "Скопируйте только строки для этого заказа";
                 return;
+            }
+            if (Active == book.Source && selected.Length > 0)
+            {
+                Practice?.Used(LiveSkillMap.Copy);
+                if (Find.Count > 0 && selected.Contains(Find.Query, StringComparison.OrdinalIgnoreCase))
+                    Practice?.Used(LiveSkillMap.Search);
             }
             clipboard = selected;
             source = Active;
@@ -167,6 +176,7 @@ internal sealed partial class NightExpressSession : EditorSession
                 errors++;
                 return;
             }
+            Practice?.Used(LiveSkillMap.Execute);
             runningSince ??= now;
             taskErrors = 0;
             manualHint = null;
@@ -234,7 +244,7 @@ internal sealed partial class NightExpressSession : EditorSession
         if (!Finished || Saved) return;
         var attempt = new SelectionRecord { Correct = Total, Errors = errors, Seconds = elapsed / 1000d };
         bool improved = false;
-        var updated = store.Update(current => improved = Mission.Submit(current, attempt));
+        var updated = WriteResult(store, current => improved = Mission.Submit(current, attempt));
         SaveError = store.Error;
         if (SaveError != null) return;
         profile = updated;

@@ -24,6 +24,18 @@ internal abstract class EditorSession
     internal abstract bool Finished { get; }
     internal LivePractice Practice { get; set; }
     internal abstract LiveSample Sample { get; }
+    internal abstract LiveTarget Target { get; }
+
+    protected StudioProfile WriteResult(ProfileStore store, Action<StudioProfile> record)
+    {
+        var updated = store.Update(current =>
+        {
+            record(current);
+            Practice?.Skills.Merge(current);
+        });
+        if (store.Error == null) Practice?.Skills.Commit();
+        return updated;
+    }
     internal abstract bool Paused { get; }
     internal abstract int PreviewIndex { get; }
     internal abstract void Demonstrate(LivePreview demo, int progress);
@@ -78,6 +90,13 @@ internal sealed partial class PracticeService
         if (command == "selection-start") return StartSelection(message);
         if (selection == null) throw new InvalidOperationException("Сначала откройте тренировку Live.");
         var practice = selection.Practice;
+        if (command == "selection-extend")
+        {
+            if (practice == null || !practice.Done || Text(message, "session") != selection.session)
+                throw new InvalidOperationException("Занятие уже сменилось.");
+            practice.Extend(selection, SelectionNow);
+            return selection.State(SelectionNow);
+        }
         if (practice != null && !selection.Finished &&
             (practice.Done || practice.Expired(SelectionNow) || command == "selection-finish"))
         {
@@ -85,8 +104,9 @@ internal sealed partial class PracticeService
             {
                 EndPreview();
                 selection.Pause(SelectionNow);
-                practice.Finish(SelectionNow);
+                practice.Finish(SelectionNow, store, ref profile);
             }
+            else if (command == "selection-result") practice.Finish(SelectionNow, store, ref profile);
             return command == "selection-demo" ? new { } : selection.State(SelectionNow);
         }
         if (command == "selection-demo")
@@ -98,7 +118,7 @@ internal sealed partial class PracticeService
                 var intro = LivePreview.Play(previewSession, selection, Flag(message, "windowFallback"));
                 if (intro != null)
                 {
-                    practice?.Assisted();
+                    practice?.Demonstrated(selection);
                     return intro;
                 }
                 EndPreview();
@@ -122,6 +142,9 @@ internal sealed partial class PracticeService
             command is "selection-pause" or "selection-resume")
             EndPreview();
         long now = SelectionNow;
+        bool observing = practice != null && !selection.Finished && !selection.Paused &&
+            (command == "selection-key" || command == "selection-pointer" && Text(message, "session") == selection.session);
+        if (observing) practice.BeginInput(selection);
         switch (command)
         {
             case "selection-pointer":
@@ -136,7 +159,7 @@ internal sealed partial class PracticeService
                 if (selection is FieldBoard workspace && message.TryGetProperty("gridColumns", out var cols) &&
                     cols.ValueKind == JsonValueKind.Number && cols.TryGetInt32(out int columns))
                     workspace.GridColumns = Math.Clamp(columns, 1, 128);
-                if (Text(message, "key") == "F1" && Flag(message, "pressed") && !selection.Paused)
+                if (Text(message, "key") == "F1" && Flag(message, "pressed") && observing)
                     practice?.Assisted();
                 selection.Key(Text(message, "key"), Flag(message, "pressed"), Flag(message, "repeat"), now,
                     message.TryGetProperty("character", out var character) ?
@@ -154,10 +177,11 @@ internal sealed partial class PracticeService
                 break;
             default: throw new ArgumentException("Неизвестная команда тренировки.");
         }
+        if (observing) practice.ObserveInput(selection, now);
         if (practice?.Expired(now) == true)
         {
             selection.Pause(now);
-            practice.Finish(now);
+            practice.Finish(now, store, ref profile);
         }
         else
         {

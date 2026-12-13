@@ -44,7 +44,7 @@ internal sealed partial class PracticeService
         previewStart = null;
         selectionClock = verifyInputs && Flag(message, "verifyClock") ? 0L : null;
         selection = previewSession();
-        if (duration != 0) selection.Practice = new LivePractice();
+        if (duration != 0) selection.Practice = new LivePractice(id, windows, profile, Flag(message, "recall"));
         return selection.State(SelectionNow);
     }
 
@@ -82,7 +82,7 @@ internal sealed partial class PracticeService
                 {
                     var replay = new Random(deal);
                     replay.Next(120, 930); // skip the ticket already fixed for this attempt
-                    return new FieldBoard(entry, windows, FieldCatalog.Create(entry.App, entry.Index, windows, replay, ticket, material));
+                    return new FieldBoard(entry, windows, FieldCatalog.Create(entry.App, entry.Index, windows, replay, ticket, material), material);
                 };
                 lastFieldTickets[id] = ticket;
             }

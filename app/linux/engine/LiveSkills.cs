@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace TouchTypingStudio;
+
+// Evidence is collected in memory while typing. The pending delta is merged
+// under the same lock as the lesson record, and survives a failed write.
+internal sealed class LiveSkills(string lesson, bool windows, StudioProfile profile)
+{
+    private readonly string run = Guid.NewGuid().ToString("N");
+    private readonly Dictionary<LiveAbility, Summary> rows = [];
+    private readonly List<Trial> pending = [];
+    private readonly HashSet<LiveAbility> involved = [];
+    private int misses, highest;
+    private bool assisted;
+    private long started;
+    private readonly record struct Trial(LiveAbility Ability, string Context, int Errors, bool Help, int Milliseconds, bool Corrected = false);
+    private sealed class Summary(LiveAbility ability)
+    {
+        internal readonly LiveAbility Ability = ability;
+        internal readonly List<int> Times = [];
+        internal LiveSkillRecord Lifetime;
+        internal int Solved, Errors, Assisted, Independent, Demos, Transfer, Returning;
+        internal double Accuracy => Solved == 0 ? 0 : 100d * Solved / (Solved + (double)Errors);
+        internal int Priority => Errors * 3 + Assisted * 2 + Demos - Math.Min(Independent, Errors + Assisted);
+        internal string Stage
+        {
+            get
+            {
+                if (Solved == 0) return Demos > 0 ? "Знакомство" : "Попробуйте ещё";
+                if (Independent == 0) return Assisted > 0 ? "С подсказкой" : "С исправлением";
+                if (Lifetime.Returns > 0 && Lifetime.Transfers >= 4 && Lifetime.Independent >= 8 &&
+                    Lifetime.Streak >= 5 && Accuracy >= 90 && Stable(Lifetime.Times)) return "Стабильно";
+                if (Returning > 0) return "В новом занятии";
+                return Transfer > 0 ? "На новом материале" : "Самостоятельно";
+            }
+        }
+        internal object View() => new
+        {
+            Ability.Id, Ability.Title, Solved, Errors, Assisted, Independent, Transfer, Returning, Demos, Accuracy,
+            streak = Lifetime.Streak, medianSeconds = Median(Times) / 1000d, Stage
+        };
+    }
+
+    // Only the most recent clean, timed trials enter stability. A single
+    // instant gesture or a repeat storm must not be enough to reach it.
+    private static double Median(List<int> times)
+    {
+        if (times.Count == 0) return 0;
+        var sorted = times.Order().ToArray();
+        return (sorted[(sorted.Length - 1) / 2] + (double)sorted[sorted.Length / 2]) / 2;
+    }
+
+    private static bool Stable(List<int> times)
+    {
+        if (times.Count < 5) return false;
+        double typical = Median(times);
+        return times.Count(t => t >= typical * .5 && t <= typical * 1.5) >= Math.Ceiling(times.Count * .75);
+    }
+
+    private string Key(LiveAbility skill) => (windows ? "windows/" : "ubuntu/") + skill.Id;
+    private static int Add(int count, int delta = 1) => (int)Math.Clamp((long)Math.Max(0, count) + delta, 0, int.MaxValue);
+
+    private Summary Row(LiveAbility ability)
+    {
+        if (rows.TryGetValue(ability, out var row)) return row;
+        string key = Key(ability);
+        var prior = profile.LiveSkills?.Find(r => r?.Key == key);
+        var lifetime = new LiveSkillRecord { Key = key };
+        if (prior != null)
+        {
+            lifetime.LastCase = prior.LastCase;
+            lifetime.LastRun = prior.LastRun;
+            lifetime.Solved = prior.Solved;
+            lifetime.Errors = prior.Errors;
+            lifetime.Independent = prior.Independent;
+            lifetime.Assisted = prior.Assisted;
+            lifetime.Transfers = prior.Transfers;
+            lifetime.Returns = prior.Returns;
+            lifetime.Streak = Math.Max(0, prior.Streak);
+            lifetime.Times = prior.Times?.Where(ValidTime).TakeLast(8).ToList() ?? [];
+        }
+        rows[ability] = row = new(ability) { Lifetime = lifetime };
+        return row;
+    }
+
+    internal void Help() => assisted = true;
+    internal void Demo(LiveTarget target)
+    {
+        assisted = true;
+        Row(target.Ability).Demos++;
+    }
+
+    internal void Used(LiveAbility ability) => involved.Add(ability);
+
+    internal void Observe(LiveTarget target, LiveSample before, LiveSample after, long time, LiveAbility? submitted)
+    {
+        int added = Math.Max(0, after.Errors - before.Errors);
+        if (added > 0)
+        {
+            misses += added;
+            Row(target.Ability).Errors += added;
+        }
+        if (after.Solved <= before.Solved && !submitted.HasValue) return;
+        // Never pay twice for undo and redo of the same workspace state.
+        if (after.Solved > highest || submitted.HasValue && after.Solved == before.Solved)
+        {
+            var primary = submitted ?? target.Ability;
+            var context = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                lesson + "/" + target.Context)), 0, 8);
+            int ms = (int)Math.Clamp(time - started, 0, int.MaxValue);
+            Record(new(primary, context, misses, assisted || target.Guided, ms));
+            foreach (var skill in involved)
+                if (skill != primary)
+                    Record(new(skill, context, 0, assisted || target.Guided, 0), corrected: misses > 0);
+        }
+        highest = Math.Max(highest, after.Solved);
+        ResetObjective(time);
+    }
+
+    private void ResetObjective(long time)
+    {
+        involved.Clear();
+        assisted = false;
+        misses = 0;
+        started = time;
+    }
+
+    internal void Round(long time)
+    {
+        highest = 0;
+        ResetObjective(time);
+    }
+
+    private static bool ValidTime(int ms) => ms is >= 60 and <= 120000;
+    private void Record(Trial trial, bool corrected = false)
+    {
+        if (corrected) trial = trial with { Corrected = true };
+        var row = Row(trial.Ability);
+        row.Solved++;
+        if (trial.Help) row.Assisted++;
+        if (!corrected && trial is { Help: false, Errors: 0 })
+        {
+            row.Independent++;
+            var prior = row.Lifetime;
+            if (Changed(prior, trial)) row.Transfer++;
+            if (Returned(prior)) row.Returning++;
+            if (ValidTime(trial.Milliseconds)) row.Times.Add(trial.Milliseconds);
+        }
+        Apply(row.Lifetime, trial);
+        pending.Add(trial);
+    }
+
+    private static bool Changed(LiveSkillRecord r, Trial trial) =>
+        !string.IsNullOrEmpty(r.LastCase) && r.LastCase != trial.Context;
+    private bool Returned(LiveSkillRecord r) => !string.IsNullOrEmpty(r.LastRun) && r.LastRun != run;
+
+    private void Apply(LiveSkillRecord r, Trial trial)
+    {
+        r.Solved = Add(r.Solved);
+        r.Errors = Add(r.Errors, trial.Errors);
+        if (trial.Help) r.Assisted = Add(r.Assisted);
+        if (trial.Help || trial.Errors > 0 || trial.Corrected)
+        {
+            r.Streak = 0;
+            return;
+        }
+        r.Independent = Add(r.Independent);
+        r.Streak = Add(r.Streak);
+        if (Changed(r, trial)) r.Transfers = Add(r.Transfers);
+        if (Returned(r)) r.Returns = Add(r.Returns);
+        r.LastCase = trial.Context;
+        r.LastRun = run;
+        if (!ValidTime(trial.Milliseconds)) return;
+        r.Times ??= [];
+        r.Times.RemoveAll(t => !ValidTime(t));
+        r.Times.Add(trial.Milliseconds);
+        if (r.Times.Count > 8) r.Times.RemoveRange(0, r.Times.Count - 8);
+    }
+
+    internal bool Pending => pending.Count > 0;
+    internal void Commit() => pending.Clear();
+
+    internal void Merge(StudioProfile current)
+    {
+        current.LiveSkills ??= [];
+        foreach (var trial in pending)
+        {
+            string key = Key(trial.Ability);
+            var record = current.LiveSkills.Find(r => r?.Key == key);
+            if (record == null) current.LiveSkills.Add(record = new() { Key = key });
+            Apply(record, trial);
+        }
+    }
+
+    private IEnumerable<Summary> Ranked => rows.Values.OrderByDescending(row => row.Priority)
+        .ThenBy(row => row.Accuracy).ThenByDescending(row => row.Solved);
+    internal object[] View() => Ranked.Select(row => row.View()).ToArray();
+    internal object Suggestion()
+    {
+        foreach (var row in Ranked.Where(r => r.Priority > 0 && r.Solved > 0))
+        {
+            var next = FieldCatalog.Review(lesson, windows, row.Ability);
+            if (next != null) return new { next.Id, next.Title, skill = row.Ability.Title };
+        }
+        return null;
+    }
+}

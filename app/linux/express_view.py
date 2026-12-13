@@ -6,7 +6,8 @@ from gi.repository import Gdk, GLib, Gtk
 
 from night_express import ExpressCanvas
 from selection_live import (LiveCue, LiveDemonstration, PracticePoller, practice_label,
-                            same_except_clock, format_accuracy, note_practice_episode, clear_practice_notice, instruction_with_focus)
+                            same_except_clock, format_accuracy, note_practice_episode, clear_practice_notice, instruction_with_focus,
+                            practice_result_widget, cycle_practice_focus)
 
 
 class ExpressView(Gtk.Box):
@@ -46,13 +47,16 @@ class ExpressView(Gtk.Box):
         self.canvas.connect("unmap", self.canvas_unmapped)
         self.demo_overlay = Gtk.Overlay(child=self.canvas)
         from studio_widgets import add, box, button, expand, row, text
-        self.practice_result_card = box(Gtk.Orientation.VERTICAL, 10, "live-practice-result")
+        self.practice_result_card = box(Gtk.Orientation.VERTICAL, 0)
         self.practice_result_card.set_halign(Gtk.Align.CENTER)
         self.practice_result_card.set_valign(Gtk.Align.CENTER)
-        self.practice_result_layer = add(box(Gtk.Orientation.VERTICAL, 0, "live-practice-result-layer"),
-                                         expand(box(), True), self.practice_result_card, expand(box(), True))
+        self.practice_result_card.set_vexpand(True)
+        self.practice_result_layer = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.practice_result_layer.add_css_class("live-practice-result-layer")
+        self.practice_result_layer.set_child(self.practice_result_card)
         self.practice_result_layer.set_visible(False)
         self.practice_result_layer.set_hexpand(True); self.practice_result_layer.set_vexpand(True)
+        self.practice_result_signature = None
         self.demo_overlay.add_overlay(self.practice_result_layer)
         self.demo_overlay.set_measure_overlay(self.practice_result_layer, False)
         self.practice_result_selection = 0
@@ -155,6 +159,7 @@ class ExpressView(Gtk.Box):
         payload = {"id": self.mission_id, "practiceSeconds": getattr(self.host, "live_practice_seconds", 600)}
         if hasattr(self.host, "lab_desktop_profile"):
             payload["desktopProfile"] = self.host.lab_desktop_profile()
+        if getattr(self.host, "live_recall_next", False): payload["recall"] = True
         self.state = None
         self.render(self.host.call("selection-start", **payload))
         return self.state
@@ -205,8 +210,10 @@ class ExpressView(Gtk.Box):
         practice = state.get("practice") or {}
         done = bool(state.get("finished") and practice.get("done"))
         self.practice_result_layer.set_visible(done)
-        if done and (not previous or not (previous.get("practice") or {}).get("done")):
-            self.show_practice_result(practice)
+        signature = (repr(practice), str(state.get("saveError") or ""), state.get("session")) if done else None
+        if signature != self.practice_result_signature:
+            self.practice_result_signature = signature
+            if done: self.show_practice_result(practice)
         if hasattr(self, "night_demo_overlay"):
             instruction = state.get("task") or ""
             if isinstance(instruction, dict):
@@ -242,35 +249,36 @@ class ExpressView(Gtk.Box):
         if hasattr(self.canvas, "update_practice_status"):
             self.canvas.update_practice_status(state)
 
+    def extend_practice(self):
+        session = (self.state or {}).get("session")
+        if not session: return
+        state = self.send("selection-extend", session=session)
+        if state and not state.get("finished") and self.canvas.get_mapped():
+            self.canvas.grab_focus()
+
+    def recommend_practice(self, ident):
+        self.host.live_practice_seconds = 600
+        self.host.live_recall_next = True
+        try:
+            self.host.navigate("selection-live", selection_id=ident)
+        finally:
+            self.host.live_recall_next = False
+
     def show_practice_result(self, practice):
-        from studio_widgets import add, button, clear, row, text
+        from studio_widgets import clear
         clear(self.practice_result_card)
-        self.practice_result_selection = 0
-        self.practice_result_card.append(text("ТРЕНИРОВКА ЗАВЕРШЕНА", "live-practice-result-kicker"))
-        self.practice_result_card.append(text("Итоги тренировки", "live-practice-result-title"))
-        seconds = max(0, int(practice.get("seconds", 0)))
-        summary = f"Шагов  {practice.get('solved', 0)}  ·  Точность  {format_accuracy(practice.get('accuracy', 0))}  ·  Время  {seconds // 60:02d}:{seconds % 60:02d}"
-        self.practice_result_card.append(text(summary, "live-practice-result-copy", wrap=True))
-        self.practice_result_card.append(text(f"Выполнено дел: {practice.get('completed', 0)}", "live-practice-result-copy"))
-        if practice.get("checked", 0):
-            self.practice_result_card.append(text(f"Самостоятельно на новом материале: {practice.get('independent', 0)} / {practice['checked']}", "live-practice-result-copy", wrap=True))
-        repeat = button("Повторить", self.restart, "field-live-modal-button")
-        catalog = button("К тренировкам", self.go_catalog, "field-live-modal-button")
-        self.practice_result_buttons = [repeat, catalog]
-        self.update_result_selection()
-        self.practice_result_card.append(add(row(8), repeat, catalog))
+        content, self.practice_result_controls = practice_result_widget(
+            practice, repeat=self.restart, catalog=self.go_catalog, extend=self.extend_practice,
+            recommend=self.recommend_practice, save=lambda: self.send("selection-result"),
+            save_error=(self.state or {}).get("saveError", ""), session=(self.state or {}).get("session", ""))
+        self.practice_result_card.append(content)
+        self.practice_result_buttons = [self.practice_result_controls["repeat"], self.practice_result_controls["catalog"]]
         GLib.idle_add(self.focus_result_selection)
 
     def focus_result_selection(self):
-        if self.practice_result_layer.get_mapped() and self.practice_result_buttons:
-            self.practice_result_buttons[self.practice_result_selection].grab_focus()
+        if self.practice_result_layer.get_mapped() and self.practice_result_controls:
+            self.practice_result_controls["repeat"].grab_focus()
         return GLib.SOURCE_REMOVE
-
-    def update_result_selection(self):
-        for index, control in enumerate(self.practice_result_buttons):
-            if index == self.practice_result_selection: control.add_css_class("selected")
-            else: control.remove_css_class("selected")
-        GLib.idle_add(self.focus_result_selection)
 
     def pause_actions(self):
         actions = [("Продолжить", self.resume)]
@@ -503,14 +511,22 @@ class ExpressView(Gtk.Box):
                 self.send("selection-result")
                 return True
             if self.state.get("finished") and (self.state.get("practice") or {}).get("done"):
-                if key in ("Tab", "Left", "Right", "Up", "Down") and not repeat:
-                    self.practice_result_selection = 1 - self.practice_result_selection
-                    self.update_result_selection()
-                elif key in ("Enter", "NumEnter", "Space") and not repeat:
-                    (self.restart, self.go_catalog)[self.practice_result_selection]()
-                elif key == "Esc" and not repeat:
-                    self.leave_on_release = True
-                return True
+                if key == "Tab" and not repeat:
+                    cycle_practice_focus(self.practice_result_controls, self.get_root(),
+                                         bool(self.pressed & {"LShift", "RShift"}))
+                    return True
+                if key == "Esc":
+                    if not repeat: self.leave_on_release = True
+                    return True
+                if key in ("Enter", "NumEnter", "Space"):
+                    if repeat: return True
+                    focused = self.get_root().get_focus() if self.get_root() else None
+                    if isinstance(focused, (Gtk.Button, Gtk.Expander)) or focused and focused.is_ancestor(self.practice_result_card):
+                        return False
+                    if key != "Space":
+                        self.restart()
+                        return True
+                return False
             coach_finished = self.state.get("finished") and bool(self.state.get("coach"))
             if coach_finished:
                 if key == "R" and self.pressed & {"LCtrl", "RCtrl"} and not repeat and not self.state.get("saveError"):

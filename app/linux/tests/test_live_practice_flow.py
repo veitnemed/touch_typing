@@ -55,7 +55,11 @@ class PracticeFlow(EditorCase):
                 self.assertEqual(final, self.engine.call("selection-finish"))
                 self.assertFalse(self.engine.call("selection-demo"))
                 self.assertEqual(0, final["practice"]["completed"])
-                self.assertFalse(self.path.exists(), "a partial result is not a record")
+                if self.path.is_file():
+                    profile = ElementTree.parse(self.path)
+                    self.assertIsNone(profile.find("AssemblyBest"))
+                    self.assertIsNone(profile.find("EditorLessonBests"))
+                    self.assertTrue(profile.findall("./LiveSkills/LiveSkillRecord"))
 
     def test_each_drill_changes_documents_without_between_project_enter(self):
         for lesson in ("definitions", "comments", "diagnostics", "run-cells", "quick-open"):

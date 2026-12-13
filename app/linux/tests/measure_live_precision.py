@@ -19,6 +19,10 @@ from test_night_express import NightExpressTests
 from test_terminal_basics import BasicsTests
 
 
+class TimeUp(Exception):
+    """Stop at a time boundary, including in the middle of a multi-key operation."""
+
+
 class Replay(NightExpressTests):
     gesture = boards.FieldAssignments.gesture
     enter = BasicsTests.enter
@@ -73,14 +77,25 @@ class Replay(NightExpressTests):
             state = self.gesture(chord)
         return state
 
-    def sample(self, lesson, desktop, seed, minimum):
+    def sample(self, lesson, desktop, seed, minimum, paced):
         data = {"id": lesson, "desktop": desktop, "seed": seed, "clock": "virtual", "steps": 0}
         begin = time.monotonic()
         q = {"keys": 0, "hints": 0}
         send = self.engine.call
 
+        def pulse(milliseconds):
+            state = send("selection-test-clock", milliseconds=milliseconds)
+            if state["practice"]["done"]:
+                raise TimeUp(state)
+            return state
+
         def observe(command, **values):
+            if paced and command == "selection-test-clock":
+                return pulse(values["milliseconds"])
             if command == "selection-key" and values["pressed"]:
+                if paced:
+                    # An explicit repeatable workload, not an estimate of human performance.
+                    pulse(300)
                 if values["key"] == "F1":
                     q["hints"] += 1
                 else:
@@ -95,7 +110,10 @@ class Replay(NightExpressTests):
             materials, cues, prompts, outcomes = set(), set(), set(), set()
             sessions, current = [], None
             signature = None
-            for _ in range(max(500, minimum * 32)):
+            final = None
+            if paced:
+                data["model"] = "300 ms per key press + 2200 ms per prompt"
+            for _ in range(max(2400 if paced else 500, minimum * 32)):
                 if current != s["session"]:
                     if signature is not None:
                         # Some desks open with the same empty form or prompt. Include
@@ -112,24 +130,41 @@ class Replay(NightExpressTests):
                 if p["lastResult"]:
                     outcomes.add(p["lastResult"])
                 data["steps"] = p["solved"]
-                if p["solved"] >= minimum and p["completed"] >= 3 and not s["solved"]:
+                if not paced and p["solved"] >= minimum and p["completed"] >= 3 and not s["solved"]:
                     break
                 cues.add(s["cue"]["label"])
                 prompts.add(s["task"])
-                self.advance(150)
                 sample = [s.get(name) for name in ("task", "rows", "history", "scriptTitle", "tabs")]
                 sample.append([file.get("text") for file in s.get("files", [])])
                 signature.update(json.dumps(sample, sort_keys=True, ensure_ascii=False).encode())
-                s = self.attempt(s, lesson, desktop)
+                try:
+                    self.advance(2200 if paced else 150)
+                    s = self.attempt(s, lesson, desktop)
+                except TimeUp as end:
+                    final = end.args[0]
+                    p = final["practice"]
+                    data["steps"] = p["solved"]
+                    break
             else:
                 raise RuntimeError("No hand-off")
-            assert len(materials) >= 2, "Less than two distinct sets of tasks and visible data in the completed rounds"
+            assert len(materials) >= 2 or paced and p["completed"] < 2, "Less than two distinct sets of tasks and visible data in the completed rounds"
             data.update(rounds=p["completed"], inputs=q["keys"], hints=q["hints"],
                         contexts=len(materials), prompts=len(prompts), skill=s["cue"]["skill"],
                         phases=sorted(cues), outcomes=len(outcomes), independent=p["independent"],
                         activeVirtualSec=p["seconds"])
-            self.assertTrue(p["running"])
-            final = self.advance(600000)
+            if final is None:
+                self.assertTrue(p["running"])
+                final = self.advance(600000)
+            self.assertFalse(final["practice"]["saveError"])
+            self.assertEqual(0, final["practice"]["errors"])
+            skills = final["practice"]["skills"]
+            self.assertTrue(skills)
+            data["skills"] = {r["id"]: {key: r[key] for key in
+                              ("title", "solved", "independent", "assisted", "transfer", "returning")}
+                              for r in skills}
+            for row in skills:
+                self.assertLessEqual(row["transfer"], row["independent"])
+                self.assertEqual(row["solved"], row["independent"] + row["assisted"])
             self.assertTrue(final["finished"])
             self.assertEqual((600, p["solved"], p["completed"]),
                              tuple(final["practice"][key] for key in ("seconds", "solved", "completed")))
@@ -149,6 +184,7 @@ def main():
     parser.add_argument("--pattern", default=".*")
     parser.add_argument("--seeds", default="417,1176")
     parser.add_argument("--minimum", type=int, default=30)
+    parser.add_argument("--paced", action="store_true", help="Run to 600 s on the specified simulated input schedule")
     args = parser.parse_args()
     runner = Replay()
     runner.setUp()
@@ -164,7 +200,7 @@ def main():
                     if not re.fullmatch(args.pattern, lesson):
                         continue
                     for seed in map(int, args.seeds.split(",")):
-                        item = runner.sample(lesson, desktop, seed, args.minimum)
+                        item = runner.sample(lesson, desktop, seed, args.minimum, args.paced)
                         print(json.dumps(item, ensure_ascii=False), file=out, flush=True)
                         total += 1
                         if "error" in item:

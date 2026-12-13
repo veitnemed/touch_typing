@@ -9,6 +9,7 @@ namespace TouchTypingStudio;
 internal sealed partial class FieldBoard : FieldSession
 {
     private readonly FieldPlan plan;
+    private readonly int material;
     private readonly string app;
     private readonly List<FieldPage> recent;
     private readonly Stack<FieldPage> closed = [];
@@ -37,10 +38,11 @@ internal sealed partial class FieldBoard : FieldSession
     protected override int Solved => completed;
     protected override string Outcome => plan.Result;
 
-    internal FieldBoard(FieldEntry entry, bool windows, FieldPlan plan) : base(entry, windows)
+    internal FieldBoard(FieldEntry entry, bool windows, FieldPlan plan, int material = 0) : base(entry, windows)
     {
         app = entry.App;
         this.windows = windows;
+        this.material = material;
         this.plan = plan;
         if (!plan.IsComplete || plan.Goals.Count != Total || Total < 1)
             throw new InvalidOperationException("Не удалось собрать задание.");
@@ -91,11 +93,13 @@ internal sealed partial class FieldBoard : FieldSession
         if (Finished) Notice(plan.Result);
     }
 
-    private void Activate(FieldPage next)
+    private void Activate(FieldPage next, bool direct = false)
     {
         preview = -1;
         if (next == null || next.Hidden) return;
         if (next == Page) { FocusPage(next); return; }
+        if (direct && !Finished && (next == Goal.Page || next == Desk && clip != null))
+            Practice?.Used(Host(Page) == Host(next) ? LiveSkillMap.Tabs : LiveSkillMap.Windows);
         EndInput();
         recent.Remove(next);
         recent.Insert(0, next);
@@ -107,7 +111,7 @@ internal sealed partial class FieldBoard : FieldSession
     {
         if (preview < 0 || (previewAlt ? Alt : Ctrl)) return false;
         int choice = preview;
-        Activate(recent[choice]);
+        Activate(recent[choice], true);
         return choice != 0;
     }
 
@@ -190,7 +194,7 @@ internal sealed partial class FieldBoard : FieldSession
             var tabs = InDesktop && (Page.Browser && k.Ctrl || Page.Kind == "code" && k.Alt || Page.Files && !windows && k.Alt)
                 ? Hosted(Host(Page)) : Visible;
             int index = k.Key == "9" && k.Ctrl && Page.Browser ? tabs.Length - 1 : k.Key[0] - '1';
-            if (index < tabs.Length) Activate(tabs[index]);
+            if (index < tabs.Length) Activate(tabs[index], true);
             else Notice("Такой вкладки сейчас нет");
             return true;
         }
@@ -200,7 +204,7 @@ internal sealed partial class FieldBoard : FieldSession
     private void Cycle(bool backwards, bool sameWindow = false)
     {
         var tabs = sameWindow ? Hosted(Host(Page)) : Visible;
-        Activate(tabs[(Array.IndexOf(tabs, Page) + tabs.Length + (backwards ? -1 : 1)) % tabs.Length]);
+        Activate(tabs[(Array.IndexOf(tabs, Page) + tabs.Length + (backwards ? -1 : 1)) % tabs.Length], true);
     }
 
     protected override bool Input(EditorKey k)
@@ -355,6 +359,16 @@ internal sealed partial class FieldBoard : FieldSession
             if (partial) str = selected;
         }
         clip = new(Page.Source, rows, cut, link, str, revision, partial);
+        if (Practice != null && Correct(clip))
+        {
+            if (link) Practice.Used(LiveSkillMap.Address);
+            else if (Page.Files && rows.Length > 1) Practice.Used(LiveSkillMap.Group);
+            else if (!Page.Files)
+            {
+                Practice.Used(LiveSkillMap.Copy);
+                if (Page.Anchor >= 0) Practice.Used(LiveSkillMap.Select);
+            }
+        }
         if (partial) { Notice("Скопирован фрагмент · " + str.Length + " зн."); return; }
         string summary = rows.Length == 1 ? rows[0][0].Trim() :
             Page.Files ? $"файлов в группе — {rows.Length}" : $"строк в блоке — {rows.Length}";

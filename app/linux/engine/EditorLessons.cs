@@ -30,6 +30,8 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
             Headline: "Нужные файлы открыты", Outcome: "В результатах можно сверить имена файлов и найденные в них строки.")
     ];
 
+    internal static IEnumerable<EditorLesson> Training => All;
+
     internal static EditorLesson Find(string id) => string.IsNullOrEmpty(id) ? All[0] :
         Array.Find(All, lesson => lesson.Id == id) ?? throw new InvalidOperationException("Эта тренировка пока закрыта.");
 

@@ -32,6 +32,7 @@ namespace TouchTypingStudio
         private int selectionLastRenderedCaret = -1;
         private bool terminalPracticeTab;
         private readonly Dictionary<string, Point> selectionScrollPositions = new Dictionary<string, Point>();
+        private readonly HashSet<string> selectionAvailableIds = new HashSet<string>(StringComparer.Ordinal);
 
         private void OpenSelectionCatalog()
         {
@@ -73,6 +74,14 @@ namespace TouchTypingStudio
                 if (lessons.Length == 0 && catalog.D("selection").B("available")) lessons = new[] { catalog.D("selection") };
                 assignments = assignments.Concat(lessons.Where(lesson => !assignments.Any(item => item.S("id") == lesson.S("id")))).ToArray();
             }
+            selectionAvailableIds.Clear();
+            foreach (var item in assignments.Where(item => item.B("available")))
+                if (!String.IsNullOrWhiteSpace(item.S("id"))) selectionAvailableIds.Add(item.S("id"));
+            // Both terminal tabs belong to the same module, so recommendations can
+            // cross the beginner/practice boundary without offering another app.
+            if (labApp == "terminal" && selectedClass != null)
+                foreach (var item in selectedClass.Items("assignments").Concat(selectedClass.Items("terminalLessons")).Where(item => item.B("available")))
+                    if (!String.IsNullOrWhiteSpace(item.S("id"))) selectionAvailableIds.Add(item.S("id"));
             Button assignmentCard = assignments.Length > 0 ? BuildFieldAssignmentCards(root, assignments, labApp == "terminal" && !terminalPracticeTab) : null;
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionCatalogScroll");
@@ -83,22 +92,32 @@ namespace TouchTypingStudio
         }
 
         private void StartSelection() { StartSelection("selection-tabs"); }
-        private void StartSelection(string id, bool allowHeldModifiers = false)
+        private void StartSelection(string id, bool allowHeldModifiers = false, bool recall = false)
         {
             StopSelectionDemo(false, false);
             if (!allowHeldModifiers && Keyboard.Modifiers != ModifierKeys.None) { SetNotice("Отпустите модификаторы, затем начните тренировку."); return; }
-            if (!EnsureMenuEngine()) { if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return; }
-            selectionLessonId = id;
-            var next = id == "night-express" && verifyMode ?
-                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile, "verifyClock", true, "seed", 417, "practiceSeconds", livePracticeSeconds) :
-                Request("selection-start", "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds);
-            if (!next.Exists) { if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return; }
-            selectionRunning = true; selectionState = next;
-            if (IsExpressMission(id)) { selectionPauseButton = null; SetExpressShell(true); }
+            if (!EnsureMenuEngine())
+            {
+                if (PracticeFinished(selectionState)) { ShowSelectionPracticeError("Не удалось открыть тренировку. Попробуйте ещё раз."); return; }
+                if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return;
+            }
+            var fields = new List<object> { "id", id, "desktopProfile", labDesktopProfile, "practiceSeconds", livePracticeSeconds };
+            if (id == "night-express" && verifyMode) { fields.Add("verifyClock"); fields.Add(true); fields.Add("seed"); fields.Add(417); }
+            if (recall) { fields.Add("recall"); fields.Add(true); }
+            var next = Request("selection-start", fields.ToArray());
+            if (!next.Exists)
+            {
+                if (PracticeFinished(selectionState)) { ShowSelectionPracticeError("Не удалось открыть тренировку. Попробуйте ещё раз."); return; }
+                if (IsExpressMission(id) && expressHeader != null) ExpressEngineFailure(); return;
+            }
+            selectionLessonId = id; selectionRunning = true; selectionState = next;
+            if (IsExpressMission(id)) { selectionPauseButton = null; if (expressHeader == null) SetExpressShell(true); }
+            else if (expressHeader != null) SetExpressShell(false);
             selectionModifiers.Clear(); selectionTabConsumed = selectionPickerEscapeDown = false;
             selectionKeypadDown.Clear();
             if (fieldScene != null) fieldScene.ResetViewport();
             selectionScrollPositions.Clear(); selectionEditorScroll = null; selectionScrollFile = ""; selectionLastRenderedFile = ""; selectionLastRenderedCaret = -1;
+            expressNotebookScroll = 0; expressNotebookCell = -1; expressNotebookSignature = "";
             try
             {
                 if (selectionCapture != null) selectionCapture.Dispose();
@@ -297,12 +316,33 @@ namespace TouchTypingStudio
             if (PracticeFinished(selectionState))
             {
                 if (input != Key.Enter || modifiers != ModifierKeys.None) return false;
-                if (!repeat)
+                var focused = Keyboard.FocusedElement as DependencyObject;
+                DependencyObject ancestor = focused;
+                while (ancestor != null)
                 {
-                    var focused = Keyboard.FocusedElement as DependencyObject;
-                    if (focused != null && AutomationProperties.GetAutomationId(focused) == "LivePracticeBack") LeaveSelection();
-                    else RestartSelection();
+                    var details = ancestor as Expander;
+                    if (details != null && AutomationProperties.GetAutomationId(details) == "LivePracticeSkills")
+                    {
+                        if (!repeat) details.IsExpanded = !details.IsExpanded;
+                        return true;
+                    }
+                    if (!(ancestor is Visual)) break;
+                    ancestor = VisualTreeHelper.GetParent(ancestor);
                 }
+                string id = focused == null ? "" : AutomationProperties.GetAutomationId(focused);
+                Action action = null;
+                switch (id)
+                {
+                    case "LivePracticeContinue": action = ExtendSelectionPractice; break;
+                    case "LivePracticeRepeat": action = RestartSelection; break;
+                    case "LivePracticeBack": action = LeaveSelection; break;
+                    case "LivePracticeSuggestion": action = StartSelectionSuggestion; break;
+                    case "LivePracticeSaveRetry": action = RetrySelectionPracticeSave; break;
+                    default:
+                        if (focused is ButtonBase || focused is Expander) return false;
+                        action = RestartSelection; break;
+                }
+                if (!repeat) action();
                 return true;
             }
             if (!selectionState.B("finished") || !IsExpressMission(selectionLessonId)) return false;

@@ -57,7 +57,7 @@ internal sealed partial class TerminalCourse
     internal object Coach(bool show, bool forceRecall)
     {
         bool recall = !Finished && (Current.Recall || forceRecall);
-        bool example = !Finished && (!recall || show || retry);
+        bool example = Guided(show, forceRecall);
         return new
         {
             number = index + 1, shell = shell.IsPowerShell ? "PowerShell" : "Bash",

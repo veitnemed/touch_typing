@@ -6,21 +6,49 @@ namespace TouchTypingStudio;
 // the time spent reading a new brief. SelectionNow already excludes any F7 preview.
 internal readonly record struct LiveSample(int Solved, int Errors, bool Started, bool Running, string Outcome);
 
-internal sealed class LivePractice
+internal sealed class LivePractice(string lesson, bool windows, StudioProfile profile, bool recall)
 {
     internal const int Minutes = 10;
     private const int Duration = Minutes * 60;
-    private const long Limit = Duration * 1000L;
+    private int duration = Duration;
+    private long Limit => duration * 1000L;
     private long elapsed;
     private long? since;
     private int solved, errors, independent;
     private bool usedHelp;
     private string lastResult = "";
+    private LiveTarget target;
+    private LiveAbility? submitted;
+    private LiveSample before;
+    private string saveError;
+    internal LiveSkills Skills { get; } = new(lesson, windows, profile);
 
     internal int Completed { get; private set; }
     internal bool Done { get; private set; }
-    internal bool Recall => Completed > 0;
-    internal void Assisted() => usedHelp = true;
+    internal bool Recall => recall || Completed > 0;
+    internal void Assisted()
+    {
+        usedHelp = true;
+        Skills.Help();
+    }
+
+    internal void Demonstrated(EditorSession session)
+    {
+        usedHelp = true;
+        Skills.Demo(session.Target);
+    }
+
+    internal void BeginInput(EditorSession session)
+    {
+        submitted = null;
+        before = session.Sample;
+        target = session.Target;
+    }
+
+    internal void Submitted(LiveAbility skill) => submitted = skill;
+    internal void Used(LiveAbility skill) => Skills.Used(skill);
+    internal void ObserveInput(EditorSession session, long now) =>
+        Skills.Observe(target, before, session.Sample, Time(now), submitted);
 
     private long Time(long now) => Math.Min(Limit, elapsed + (since.HasValue ? Math.Max(0, now - since.Value) : 0));
 
@@ -34,15 +62,33 @@ internal sealed class LivePractice
     {
         if (Done) return;
         if (session.Paused || session.Finished && !session.Saved) Freeze(now);
-        else if (Recall || session.Sample.Running) since ??= now;
+        else if (Completed > 0 || session.Sample.Running) since ??= now;
     }
 
     internal bool Expired(long now) => Time(now) >= Limit;
 
-    internal void Finish(long now)
+    internal void Finish(long now, ProfileStore store, ref StudioProfile current)
     {
         Freeze(now);
         Done = true;
+        if (!Skills.Pending) return;
+        var updated = store.Update(Skills.Merge);
+        saveError = store.Error;
+        if (saveError != null) return;
+        current = updated;
+        Skills.Commit();
+    }
+
+    private bool CanExtend => Done && saveError == null && (elapsed < Limit || duration <= int.MaxValue - Duration);
+
+    internal void Extend(EditorSession session, long now)
+    {
+        if (!CanExtend) throw new InvalidOperationException("Сначала сохраните результат занятия.");
+        if (elapsed >= Limit) duration += Duration;
+        Done = false;
+        session.Resume(now);
+        if (elapsed > 0) since = now;
+        Sync(session, now);
     }
 
     // Only completed rounds count as transfer. The first is a guided baseline,
@@ -58,6 +104,7 @@ internal sealed class LivePractice
         lastResult = sample.Outcome;
         usedHelp = false;
         since ??= now;
+        Skills.Round(Time(now));
     }
 
     internal object View(EditorSession session, long now)
@@ -68,10 +115,12 @@ internal sealed class LivePractice
         int seconds = (int)(Time(now) / 1000);
         return new
         {
-            duration = Duration, seconds, remaining = Duration - seconds,
+            duration, seconds, remaining = duration - seconds,
             running = !Done && since.HasValue, completed = Completed, solved = all, errors = misses,
             accuracy = all == 0 ? 0 : 100d * all / (all + (double)misses), independent,
-            @checked = Math.Max(0, Completed - 1), lastResult, done = Done
+            @checked = Math.Max(0, Completed - (recall ? 0 : 1)), lastResult, done = Done,
+            canExtend = CanExtend, saveError = saveError == null ? "" : "проверьте доступ к папке профиля и повторите сохранение.",
+            skills = Done ? Skills.View() : [], suggestion = Done && saveError == null ? Skills.Suggestion() : null
         };
     }
 }

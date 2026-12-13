@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace TouchTypingStudio;
+
+// The skill is an operation on a validated result, never a keyboard gesture
+// on its own. Only these stable identifiers may enter the user's profile.
+internal readonly record struct LiveAbility(string Id, string Title);
+internal readonly record struct LiveTarget(LiveAbility Ability, string Context, bool Guided = false);
+
+internal static class LiveSkillMap
+{
+    internal static readonly LiveAbility Select = new("select", "Выделение текста");
+    internal static readonly LiveAbility Tabs = new("switch", "Переход между вкладками");
+    internal static readonly LiveAbility Windows = new("window", "Переключение окон");
+    internal static readonly LiveAbility Text = new("transfer", "Перенос фрагмента");
+    internal static readonly LiveAbility Execute = new("run", "Запуск ячейки");
+    internal static readonly LiveAbility Copy = new("copy", "Копирование текста");
+    internal static readonly LiveAbility Search = new("search", "Поиск в документе");
+    internal static readonly LiveAbility Group = new("group", "Выделение группы файлов");
+    internal static readonly LiveAbility Path = new("location", "Ориентирование в папках");
+    internal static readonly LiveAbility Stop = new("stop", "Остановка вывода");
+    internal static readonly LiveAbility Address = new("url", "Копирование адреса");
+
+    internal static LiveAbility Board(FieldGoal g) => g.Action switch
+    {
+        FieldOp.Copy when g.Page.Files => new("file-copy", "Копирование файлов"),
+        FieldOp.Copy => Text,
+        FieldOp.Move => new("file-cut", "Перемещение файлов"),
+        FieldOp.Link => Address,
+        FieldOp.Bookmark => new("bookmark", "Добавление закладки"),
+        FieldOp.Restore => new("restore", "Возврат закрытой вкладки"),
+        FieldOp.Address => new("address", "Переход по адресу"),
+        FieldOp.Close => new("close", "Закрытие вкладки"),
+        FieldOp.Folder => new("folder", "Создание папки"),
+        FieldOp.OpenFolder => new("open", "Переход в папку"),
+        FieldOp.Rename => new("rename", "Переименование"),
+        FieldOp.Discard => new("discard", "Перенос в корзину"),
+        FieldOp.Undo => new("undo", "Отмена действия"),
+        FieldOp.Comment or FieldOp.Uncomment => new("comment", "Переключение комментария"),
+        FieldOp.DeleteLine => new("delete-line", "Удаление строки"),
+        FieldOp.Definition => new("definition", "Переход к определению"),
+        FieldOp.Back => new("back", "Возврат к вызову"),
+        FieldOp.Save => new("save", "Сохранение файла"),
+        FieldOp.Send => new("send", "Отправка письма"),
+        FieldOp.Run when g.Page.Browser => new("submit", "Отправка формы"),
+        FieldOp.Run => Execute,
+        FieldOp.LineUp or FieldOp.LineDown => new("move-line", "Перемещение строки"),
+        FieldOp.FindIssue => new("issue", "Переход к ошибке"),
+        FieldOp.InsertMark => new("fix", "Исправление опечатки"),
+        FieldOp.ReviseLink => new("edit-link", "Замена ссылки"),
+        FieldOp.VerifyLink => new("follow", "Проверка ссылки"),
+        FieldOp.FindTab => new("tab-search", "Поиск открытой вкладки"),
+        FieldOp.InHistory => new("history", "Поиск в истории"),
+        _ => throw new ArgumentOutOfRangeException(nameof(g))
+    };
+
+    internal static LiveAbility Editor(string lesson, int solved) => (lesson, solved % 2 == 0) switch
+    {
+        (EditorLesson.Assembly, _) => Text,
+        (EditorLesson.Cells, true) => Tabs,
+        (EditorLesson.Cells, false) => Execute,
+        (EditorLesson.Definitions, true) => new("definition", "Переход к определению"),
+        (EditorLesson.Definitions, false) => new("back", "Возврат к вызову"),
+        (EditorLesson.Diagnostics, true) => new("issue", "Переход к ошибке"),
+        (EditorLesson.Diagnostics, false) => new("fix", "Исправление опечатки"),
+        (EditorLesson.Comments, true) => Select,
+        (EditorLesson.Comments, false) => new("comment", "Переключение комментария"),
+        (EditorLesson.Search, true) => new("quick", "Быстрый поиск файла"),
+        (EditorLesson.Search, false) => new("open-match", "Открытие из результатов"),
+        _ => throw new ArgumentOutOfRangeException(nameof(lesson))
+    };
+
+    internal static IEnumerable<LiveAbility> ShellOperations(string line, bool windows)
+    {
+        yield return Shell(line, windows);
+        if (!line.Contains('|') && !line.Contains('>')) yield break;
+        // Only a successful line from the local interpreter reaches this
+        // point. Quoted '|' and '>' inside a value are data, not operations.
+        char quote = '\0';
+        int start = 0;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (!windows && c == '\\' && quote != '\'') { i++; continue; }
+            if (quote != '\0') { if (quote == c) quote = '\0'; continue; }
+            if (c is '\'' or '"') { quote = c; continue; }
+            if (c is not ('|' or '>')) continue;
+            if (i > start) yield return Shell(line[start..i], windows);
+            if (c == '>') yield break;
+            yield return new("pipeline", "Обработка через конвейер");
+            start = i + 1;
+        }
+        if (start > 0) yield return Shell(line[start..], windows);
+    }
+
+    internal static LiveAbility Shell(string line, bool windows)
+    {
+        var words = line.Trim().Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+        string verb = words.Length == 0 ? "" : VirtualTerminal.FieldVerb(words[0], windows);
+        if (words.Contains(">>") || verb == "add-content") return new("append", "Добавление в файл");
+        if (words.Contains(">") || verb is "set-content" or "out-file") return new("redirect", "Запись вывода в файл");
+        if (words.Contains("|")) return new("pipeline", "Обработка через конвейер");
+        return verb switch
+        {
+            "pwd" or "get-location" or "ls" or "dir" or "get-childitem" or "cd" or "set-location" => Path,
+            "sort" or "sort-object" => new("sort", "Сортировка строк"),
+            "uniq" => new("unique", "Устранение повторов"),
+            "wc" or "measure-object" => new("measure", "Подсчёт строк"),
+            "select-object" => new("part", "Выбор части вывода"),
+            "mkdir" or "new-item" => new("mkdir", "Создание каталога"),
+            "cp" or "copy-item" => new("cp", "Копирование по пути"),
+            "mv" or "move-item" or "rename-item" => new("mv", "Перенос по пути"),
+            "grep" or "select-string" => new("grep", "Поиск строк по тексту"),
+            "tail" or "get-content" when words.Contains("-Tail", StringComparer.OrdinalIgnoreCase) || verb == "tail" =>
+                new("tail", "Чтение конца журнала"),
+            "cat" or "get-content" or "head" => new("read", "Чтение файла"),
+            "find" => new("find", "Поиск по дереву папок"),
+            "rm" or "remove-item" => new("rm", "Удаление по имени"),
+            _ => new("command", "Работа с командной строкой")
+        };
+    }
+}
+
+internal sealed partial class SelectionTraining
+{
+    internal override LiveTarget Target =>
+        new(LiveSkillMap.Editor(lesson.Id, Project.Solved), Project.Title, ShowHint);
+}
+
+internal sealed partial class NightExpressSession
+{
+    internal override LiveTarget Target =>
+        new(Solved == 0 ? LiveSkillMap.Execute : LiveSkillMap.Text, $"source-{book.Source}", ShowHint);
+}
+
+internal sealed partial class FieldBoard
+{
+    internal override LiveTarget Target => new(LiveSkillMap.Board(Goal),
+        $"{material}/{Goal.Page.Kind}/{Goal.Action}/{Goal.Count}",
+        manualHint || mistakes >= 2 || Practice?.Recall != true && !practiced.Contains(Goal.Action));
+}
+
+internal sealed partial class FieldConsole
+{
+    private readonly int material = variant;
+    internal override LiveTarget Target => shell.SkillTarget(material);
+}
+
+internal sealed partial class TerminalCourse
+{
+    internal bool Guided(bool show, bool recall) => !Finished && ((!Current.Recall && !recall) || show || retry);
+    internal IEnumerable<string> Examples => lesson.Steps.Select(step => step.Sample);
+}
+
+internal sealed partial class FieldTerminal
+{
+    internal LiveTarget SkillTarget(int index) =>
+        new(Following ? LiveSkillMap.Stop : LiveSkillMap.Shell(Example, windows),
+            index.ToString(), course?.Guided(showHint, Recall) ?? showHint);
+    internal int ObservationCount => observations.Count;
+    internal IEnumerable<LiveAbility> Skills() =>
+        (course?.Examples ?? instructions.Select(item => item.Line)).SelectMany(line => LiveSkillMap.ShellOperations(line, windows));
+}

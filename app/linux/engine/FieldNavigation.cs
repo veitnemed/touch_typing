@@ -23,6 +23,7 @@ internal sealed partial class FieldBoard
     private void SelectQuick(FieldPage next)
     {
         EndInput();
+        if (next != Page && next == Goal?.Page) Practice?.Used(LiveSkillMap.Editor(EditorLesson.Search, 0));
         OpenDocument(next);
         Notice("");
     }
@@ -119,6 +120,7 @@ internal sealed partial class FieldBoard
         if (index < 0) index = delta < 0 ? offsets.Count - 1 : 0;
         int from = offsets[index];
         Page.SelectText(from, from + search.Length);
+        if (Goal?.Page == Page.Source && Goal.Index == Page.Cursor) Practice?.Used(LiveSkillMap.Search);
         Notice($"Совпадение {index + 1} из {offsets.Count}");
         return true;
     }
@@ -151,6 +153,8 @@ internal sealed partial class FieldBoard
         Page.Detail = false;
         if (insideDirectory) Visit(Page).Index = rows[next];
         else Page.Seek(rows[next]);
+        if (!insideDirectory && Goal?.Page == Page.Source && rows[next] == Goal.Index)
+            Practice?.Used(LiveSkillMap.Search);
         Notice($"Совпадение {next + 1} из {rows.Length}");
     }
 

@@ -36,6 +36,132 @@ def format_accuracy(value):
     return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
 
 
+def reveal_practice_control(control):
+    """Keep keyboard focus visible even after the skills section grows."""
+    root = control.get_root()
+    if not isinstance(root, Gtk.Window) or not control.get_mapped() or root.get_focus() is not control:
+        return GLib.SOURCE_REMOVE
+    scroller = control.get_ancestor(Gtk.ScrolledWindow)
+    if scroller is None:
+        return GLib.SOURCE_REMOVE
+    ok, bounds = control.compute_bounds(scroller)
+    if ok:
+        adjustment = scroller.get_vadjustment()
+        top, bottom = bounds.get_y(), bounds.get_y() + bounds.get_height()
+        height = scroller.get_height()
+        value = adjustment.get_value()
+        if top < 0: value += top - 8
+        elif bottom > height: value += bottom - height + 8
+        adjustment.set_value(max(adjustment.get_lower(), min(value, adjustment.get_upper() - adjustment.get_page_size())))
+    return GLib.SOURCE_REMOVE
+
+
+def cycle_practice_focus(controls, root, backwards=False):
+    """Keep keyboard navigation in the visible result, including its expander."""
+    if not isinstance(root, Gtk.Window):
+        return
+    items = [control for control in controls.values() if control.get_mapped() and control.get_sensitive()]
+    if not items:
+        return
+    focused = root.get_focus()
+    current = next((index for index, control in enumerate(items)
+                    if focused is control or focused and focused.is_ancestor(control)), None)
+    target = items[((current + (-1 if backwards else 1)) % len(items)) if current is not None
+                   else items.index(controls["repeat"]) if controls.get("repeat") in items else 0]
+    root.set_focus_visible(True)
+    target.grab_focus()
+
+
+def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, save_error="", session=""):
+    """One compact result and keyboard-accessible actions for every Live host."""
+    content = box(Gtk.Orientation.VERTICAL, 10, "live-practice-result")
+    content.set_halign(Gtk.Align.CENTER)
+    content.set_valign(Gtk.Align.START)
+    content.set_size_request(440, -1)
+    content.append(text("Итоги тренировки", "live-practice-result-title"))
+    seconds = max(0, int(practice.get("seconds", 0) or 0))
+    summary = (f"Шагов {practice.get('solved', 0)}  ·  Точность {format_accuracy(practice.get('accuracy', 0))}"
+               f"  ·  Время {seconds // 60:02d}:{seconds % 60:02d}")
+    content.append(text(summary, "live-practice-result-copy", wrap=True))
+    skills = [item for item in (practice.get("skills") or [])
+              if isinstance(item, dict) and (item.get("solved", 0) or item.get("errors", 0))]
+    suggestion = practice.get("suggestion")
+    suggestion = suggestion if isinstance(suggestion, dict) and suggestion.get("id") and suggestion.get("title") else None
+    if suggestion:
+        skill_name = str(suggestion.get("skill") or "Навык")
+        skill = next((item for item in skills if item.get("title") == skill_name), None)
+    else:
+        skill = skills[0] if skills else None
+        skill_name = str((skill or {}).get("title") or "")
+    if not practice.get("solved", 0):
+        content.append(text("Пока нет выполненных шагов", "live-practice-result-copy", wrap=True))
+    elif skill_name:
+        clean = (practice.get("solved", 0) > 0 and not practice.get("errors", 0)
+                 and all(not item.get("assisted", 0) and not item.get("demos", 0) for item in skills))
+        verdict = "Стоит повторить" if suggestion else "Уверенно" if clean else "Практиковали"
+        content.append(text(verdict + "  ·  " + skill_name, "live-practice-result-skill", wrap=True))
+        if skill and skill.get("solved", 0):
+            content.append(text(f"Без подсказки с первой попытки — {skill.get('independent', 0)} из {skill['solved']}",
+                                "live-practice-result-copy", wrap=True))
+    controls = {}
+    if suggestion:
+        suggestion_title = "Попробовать „" + str(suggestion["title"]) + "“"
+        controls["suggestion"] = button("", lambda: recommend(str(suggestion["id"])), "live-practice-secondary")
+        suggestion_label = text(suggestion_title, wrap=True)
+        suggestion_label.set_width_chars(1); suggestion_label.set_max_width_chars(45)
+        controls["suggestion"].set_child(suggestion_label)
+        controls["suggestion"].set_halign(Gtk.Align.START)
+        content.append(controls["suggestion"])
+    if skills:
+        details = Gtk.Expander(label="По навыкам")
+        details.add_css_class("live-practice-details")
+        skill_list = box(Gtk.Orientation.VERTICAL, 12)
+        for item in skills:
+            block = box(Gtk.Orientation.VERTICAL, 3, "live-practice-skill-row")
+            heading = str(item.get("title") or "Навык")
+            if str(item.get("stage") or "").strip().casefold() == "стабильно": heading += "  ·  Стабильно"
+            block.append(text(heading, "live-practice-result-skill", wrap=True))
+            figures = []
+            if item is not skill and item.get("independent", 0):
+                figures.append(f"Без подсказки {item['independent']} из {item.get('solved', 0)}")
+            if item.get("errors"): figures.append(f"Ошибок {item['errors']}")
+            if item.get("assisted"): figures.append(f"С подсказкой {item['assisted']}")
+            if item.get("demos"): figures.append(f"Показов {item['demos']}")
+            if item.get("transfer"): figures.append(f"На новом материале {item['transfer']}")
+            if item.get("returning"): figures.append(f"В новой сессии {item['returning']}")
+            median = item.get("medianSeconds", 0) or 0
+            if median: figures.append(f"Обычно {str(round(float(median), 1)).replace('.', ',')} с")
+            if figures: block.append(text("  ·  ".join(figures), "live-practice-result-copy", wrap=True))
+            skill_list.append(block)
+        details.set_child(skill_list)
+        controls["details"] = details
+        content.append(details)
+    error = str(save_error or practice.get("saveError") or "")
+    if error:
+        content.append(text("Не удалось сохранить результат: " + error, "live-practice-result-error", wrap=True))
+        controls["save"] = button("Повторить сохранение", save, "live-practice-secondary")
+        controls["save"].set_halign(Gtk.Align.START)
+        content.append(controls["save"])
+    actions = row(8, "live-practice-actions")
+    if practice.get("canExtend") and session:
+        label = "Продолжить" if practice.get("remaining", 0) > 0 else "Ещё 10 минут"
+        controls["extend"] = button(label, extend, "live-practice-secondary")
+        actions.append(controls["extend"])
+    controls["repeat"] = button("Повторить", repeat, "live-practice-primary")
+    actions.append(controls["repeat"])
+    controls["catalog"] = button("К тренировкам", catalog, "live-practice-secondary")
+    actions.append(controls["catalog"])
+    content.append(actions)
+    for control in controls.values():
+        focus = Gtk.EventControllerFocus.new()
+        def entered(_controller, widget=control):
+            GLib.idle_add(reveal_practice_control, widget)
+            GLib.timeout_add(60, reveal_practice_control, widget)
+        focus.connect("enter", entered)
+        control.add_controller(focus)
+    return content, controls
+
+
 def mission_count(total):
     ending = "миссия" if total % 10 == 1 and total % 100 != 11 else (
         "миссии" if 2 <= total % 10 <= 4 and not 12 <= total % 100 <= 14 else "миссий")
@@ -1184,6 +1310,7 @@ class SelectionLive(Gtk.Box):
 
     def start(self):
         payload = {"practiceSeconds": getattr(self.host, "live_practice_seconds", 600)}
+        if getattr(self.host, "live_recall_next", False): payload["recall"] = True
         if self.desktop_profile is not None:
             payload.update(id=self.lesson_id, desktopProfile=self.desktop_profile)
         return self.host.call("selection-start", **payload)
@@ -1390,6 +1517,11 @@ class SelectionLive(Gtk.Box):
             repeat = key in self.pressed
             if key:
                 self.pressed.add(key)
+            if (self.state.get("finished") and (self.state.get("practice") or {}).get("done")
+                    and key == "Tab" and not repeat):
+                cycle_practice_focus(self.practice_result_controls, self.get_root(),
+                                     bool(self.pressed & {"LShift", "RShift"}))
+                return True
             if key in ("Enter", "NumEnter"):
                 # Holding the last key in a project must not activate a newly
                 # focused button. Respect tab navigation on both overlays.
@@ -1628,7 +1760,7 @@ class SelectionLive(Gtk.Box):
                 self.feedback.set_visible(False)
             self.header.set_visible(not paused and not finished)
         self.panel_scroll.set_visible(bool(paused or finished))
-        panel_signature = ("paused" if paused else "finished" if finished else "active", repr(state.get("report")), repr(state.get("practice")) if finished else bool(state.get("practice")))
+        panel_signature = ("paused" if paused else "finished" if finished else "active", repr(state.get("report")), repr(state.get("practice")) if finished else bool(state.get("practice")), state.get("session") if finished else None)
         if panel_signature != self.panel_signature:
             self.panel_signature = panel_signature
             clear(self.panel)
@@ -1637,6 +1769,7 @@ class SelectionLive(Gtk.Box):
             if paused:
                 self.panel.remove_css_class("workshop-results")
                 self.panel.set_halign(Gtk.Align.FILL)
+                self.panel.set_valign(Gtk.Align.START)
                 self.panel.set_size_request(-1, -1)
                 resume = button("Продолжить", self.resume, "reference-primary")
                 actions = add(row(8), resume)
@@ -1651,6 +1784,7 @@ class SelectionLive(Gtk.Box):
             elif finished:
                 self.panel.add_css_class("workshop-results")
                 self.panel.set_halign(Gtk.Align.CENTER)
+                self.panel.set_valign(Gtk.Align.CENTER if (state.get("practice") or {}).get("done") else Gtk.Align.START)
                 self.panel.set_size_request(min(900, max(0, self.get_width() - 40)), -1)
                 if (state.get("practice") or {}).get("done"):
                     self.render_practice_report(state["practice"])
@@ -1908,18 +2042,30 @@ class SelectionLive(Gtk.Box):
             details.set_child(content)
             self.report_preview.append(details)
 
+    def extend_practice(self):
+        session = (self.state or {}).get("session")
+        if not session: return
+        state = self.send("selection-extend", session=session)
+        if state and not state.get("finished"):
+            self.editor.grab_focus()
+
+    def recommend_practice(self, ident):
+        self.host.live_practice_seconds = 600
+        self.host.live_recall_next = True
+        try:
+            self.host.navigate("selection-live", selection_id=ident)
+        finally:
+            self.host.live_recall_next = False
+
     def render_practice_report(self, practice):
-        self.panel.append(text("ТРЕНИРОВКА ЗАВЕРШЕНА", "workshop-report-eyebrow"))
-        self.panel.append(text("Итоги тренировки", "workshop-report-headline"))
-        seconds = max(0, int(practice.get("seconds", 0)))
-        metrics = f"Шагов  {practice.get('solved', 0)}   ·   Точность  {format_accuracy(practice.get('accuracy', 0))}   ·   Время  {seconds // 60:02d}:{seconds % 60:02d}"
-        self.panel.append(text(metrics, "workshop-report-metric", wrap=True))
-        self.panel.append(text(f"Выполнено дел: {practice.get('completed', 0)}", "workshop-report-achievement"))
-        if practice.get("checked", 0):
-            self.panel.append(text(f"Самостоятельно на новом материале: {practice.get('independent', 0)} / {practice['checked']}", "workshop-report-outcome", wrap=True))
-        again = button("Повторить", self.restart, "reference-primary")
-        self.panel.append(add(row(8), again, button("К тренировкам", lambda: self.host.navigate("selection-catalog"), "workshop-repeat")))
-        again.grab_focus()
+        content, self.practice_result_controls = practice_result_widget(
+            practice, repeat=self.restart, catalog=lambda: self.host.navigate("selection-catalog"),
+            extend=self.extend_practice, recommend=self.recommend_practice,
+            save=lambda: self.send("selection-result"), save_error=(self.state or {}).get("saveError", ""),
+            session=(self.state or {}).get("session", ""))
+        self.panel.append(content)
+        self.practice_result_controls["repeat"].grab_focus()
+
 
     def render_report(self, report, state):
         projects = report.get("projects") or []

@@ -136,6 +136,15 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         }
         else
         {
+            if (Project is SelectionEditor)
+            {
+                if (previousFile != Project.Active) Practice?.Used(LiveSkillMap.Tabs);
+                if (action.Shortcut == "Ctrl + C")
+                {
+                    Practice?.Used(LiveSkillMap.Select);
+                    Practice?.Used(LiveSkillMap.Copy);
+                }
+            }
             startedProject = true;
             runningSince ??= now;
         }
@@ -163,7 +172,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         if (!Finished || Saved) return;
         var attempt = new SelectionRecord { Correct = Solved, Errors = errors, Seconds = elapsed / 1000d };
         bool improved = false;
-        var updated = store.Update(current => improved = lesson.Submit(current, attempt));
+        var updated = WriteResult(store, current => improved = lesson.Submit(current, attempt));
         SaveError = store.Error;
         if (SaveError != null) return;
         profile = updated;

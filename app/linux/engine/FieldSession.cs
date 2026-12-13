@@ -130,7 +130,7 @@ internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSes
         if (!Finished || Saved) return;
         var attempt = new SelectionRecord { Correct = Total, Errors = Errors, Seconds = elapsed / 1000d };
         bool improved = false;
-        var updated = store.Update(current => improved = score.Submit(current, attempt));
+        var updated = WriteResult(store, current => improved = score.Submit(current, attempt));
         SaveError = store.Error;
         if (SaveError != null) return;
         profile = updated;
@@ -284,10 +284,17 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         if (key.Key != "F1") historyOffset = 0;
         string previous = shell.Input;
         int previousSolved = Solved;
+        int observations = shell.ObservationCount;
         shell.Key(key);
         if (key.Enter && key.Bare)
         {
             if (shell.Failed) Errors++;
+            else if (Practice != null && (previousSolved < Solved || observations < shell.ObservationCount))
+            {
+                Practice.Submitted(LiveSkillMap.Shell(previous, shell.IsWindows));
+                foreach (var component in LiveSkillMap.ShellOperations(previous, shell.IsWindows))
+                    Practice.Used(component);
+            }
             else if (shell.RevealedRetryExample) Practice?.Assisted();
         }
         if (basics && previousSolved == Solved && string.IsNullOrWhiteSpace(previous) && string.IsNullOrWhiteSpace(shell.Input))
