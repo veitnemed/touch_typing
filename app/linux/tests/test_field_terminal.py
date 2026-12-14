@@ -53,7 +53,7 @@ class FieldTerminalTests(EditorCase):
         history = self.current["history"]
         invocation = max(i for i, row in enumerate(history) if row == prompt + line)
         return [row for row in history[invocation + 1:]
-                if not row.startswith(("✓ ", "↶ ", "Итог."))]
+                if not row.startswith(("Тренажёр: ", "✓ ", "↶ ", "Итог."))]
 
     def quote(self, text):
         return "'" + text.replace("'", "''") + "'" if self.windows else shlex.quote(text)
@@ -294,7 +294,7 @@ class FieldTerminalTests(EditorCase):
                     self.assertEqual(0, self.current["errors"])
                     self.assertEqual(self.current["task"], self.current["feedback"])
                     self.assertTrue(self.current["feedback"].strip())
-                    self.assertEqual(self.current["feedback"], self.current["history"][-1])
+                    self.assertEqual("Тренажёр: " + self.current["feedback"], self.current["history"][-1])
 
     def test_briefs_describe_the_artifact_at_each_end(self):
         for windows in (False, True):

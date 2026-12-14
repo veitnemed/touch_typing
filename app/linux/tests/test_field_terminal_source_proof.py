@@ -104,6 +104,12 @@ class FieldTerminalSourceProofTests(EditorCase):
                              'Get-Content night/call.txt | Set-Content night/landing.txt', 2)
                 self.run_for('cat night/desk.txt >> night/landing.txt',
                              'Get-Content night/desk.txt | Add-Content night/landing.txt', 3)
+                actual_document = [call_text, reply, hold]
+                history = self.current['history']
+                preview = history.index('Тренажёр: файл night/landing.txt')
+                self.assertEqual([f'Тренажёр: │ {row}' for row in actual_document],
+                                 history[preview + 1:preview + 4])
+                self.assertEqual(actual_document, self.read('night/landing.txt'))
 
                 self.run_for('cat night/landing.txt | echo 3 > night/count.txt',
                              'Get-Content night/landing.txt | Write-Output 3 | Set-Content night/count.txt', 3,

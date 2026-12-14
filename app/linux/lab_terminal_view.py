@@ -209,6 +209,12 @@ class TerminalSurface:
         end = len(output) - offset
         recent = output[max(0, end - visible):end]
         def draw_line(line, yy):
+            if field_window and line.startswith("Тренажёр: "):
+                if line.startswith("Тренажёр: │ "):
+                    line = line[len("Тренажёр: "):]
+                self.label(line, left, yy, font_size, "#f1c77c", width=width,
+                           mono=family is None, family=family or "Noto Sans")
+                return
             foreground = "#e7effb" if powershell else "#f2eaf0" if field_window else "#dccfdc"
             match = re.match(r"^([^\s@:]+@[^\s:]+:)([^$#]*)([$#] ?)", line) if field_window and not powershell else None
             if not match:

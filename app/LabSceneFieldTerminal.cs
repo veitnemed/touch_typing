@@ -91,6 +91,13 @@ namespace TouchTypingStudio
 
         private void DrawFieldTerminalLine(string line, double x, double y, double width, double size, bool powershell)
         {
+            const string trainer = "Тренажёр: ";
+            if (line.StartsWith(trainer, StringComparison.Ordinal))
+            {
+                if (line.StartsWith(trainer + "│ ", StringComparison.Ordinal)) line = line.Substring(trainer.Length);
+                Text(line, x, y, size, "#F1C77C", width, 1, true);
+                return;
+            }
             if (powershell) { Text(line, x, y, size, "#F1F4FA", width, 1, true); return; }
             int at = line.IndexOf('@'), colon = line.IndexOf(':'), prompt = line.IndexOf("$ ", StringComparison.Ordinal);
             if (at <= 0 || colon <= at || prompt <= colon || line.Substring(0, colon).IndexOf(' ') >= 0)

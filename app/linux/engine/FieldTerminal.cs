@@ -8,7 +8,7 @@ internal sealed partial class FieldTerminal
 {
     private sealed record Mission(string Title, string Description, Action<FieldTerminal, Random> Build);
     private sealed record Goal(int Phase, string Focus, string Task, string Result, Func<bool> Check, bool? Directory,
-        Func<bool> InvalidResult, string Correction);
+        Func<bool> InvalidResult, string Correction, string PreviewPath = null);
 
     private static readonly Mission[] Missions =
     [
@@ -296,7 +296,7 @@ internal sealed partial class FieldTerminal
                 if (before[i].Rejected || goals[i].InvalidResult?.Invoke() != true) continue;
                 ResultRejected = true;
                 Feedback = goals[i].Correction;
-                shell.FieldNote(Feedback);
+                TrainerNote(Feedback);
                 break;
             }
         }
@@ -329,20 +329,42 @@ internal sealed partial class FieldTerminal
             if (after)
             {
                 Feedback = goal.Result;
-                shell.FieldNote("✓ " + Feedback);
+                TrainerNote("✓ " + Feedback);
+                if (goal.PreviewPath is string path) ShowAssembledDocument(path);
                 showHint = false;
             }
-            else shell.FieldNote("↶ Условие снова открыто. " + goal.Task);
+            else TrainerNote("↶ Условие снова открыто. " + goal.Task);
         }
         if (Solved != goals.Count) return;
         Feedback = conclusion;
-        shell.FieldNote("", conclusion);
+        TrainerNote(conclusion);
+    }
+
+    private const string TrainerPrefix = "Тренажёр: ";
+
+    private void TrainerNote(string text) => shell.FieldNote(TrainerPrefix + text);
+
+    private void ShowAssembledDocument(string path)
+    {
+        // Read the committed workspace, never the expected answer or stdout.
+        // This is a snapshot at acceptance, not another shell command or goal.
+        string body = shell.ReadFile(shell.FieldWorkspacePath(path));
+        if (string.IsNullOrEmpty(body)) return;
+        string[] rows = body.Replace("\r\n", "\n").Split('\n');
+        if (rows[^1].Length == 0) rows = rows[..^1];
+        const int limit = 8;
+        var preview = new List<string> { TrainerPrefix + "файл " + path };
+        preview.AddRange(rows.Take(limit).Select(row => TrainerPrefix + "│ " + row));
+        if (rows.Length > limit) preview.Add($"{TrainerPrefix}… ещё строк: {rows.Length - limit}");
+        shell.FieldNote(preview.ToArray());
     }
 
     private void Brief()
     {
-        shell.FieldNote(brief.Split('\n'));
-        shell.FieldNote("F1 — подсказка    F7 — показ    briefing — перечитать", "");
-        shell.SetFieldBrief(brief.Split('\n'));
+        string[] lines = brief.Split('\n');
+        foreach (string line in lines) TrainerNote(line);
+        TrainerNote("F1 — подсказка    F7 — показ    briefing — перечитать");
+        shell.FieldNote("");
+        shell.SetFieldBrief(lines);
     }
 }

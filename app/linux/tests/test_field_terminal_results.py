@@ -24,6 +24,64 @@ class FieldTerminalResultTests(EditorCase):
                                         verifyClock=True, practiceSeconds=600 if practice else 0, recall=recall)
         return self.current
 
+    def test_assembly_shows_stored_document_without_replacing_shell_output(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                self.start_card(windows, 'terminal', 8, practice=True)
+                notes = dict(row.split() for row in self.read('desk/instructions.txt'))
+                folder = notes['DESTINATION']
+                output = f'{folder}/manifest.txt'
+                preview = f'Тренажёр: файл {output}'
+                receipt = f'{folder}/receipt.txt'
+                first, second = 'parts/header.txt', 'parts/cargo.txt'
+                rows = self.read(first) + self.read(second)
+                self.command(('New-Item -ItemType Directory -Path ' if windows else 'mkdir ') + folder)
+                self.command(('Get-Content ' if windows else 'cat ') + f'{folder}/missing.txt',
+                             succeeds=False)
+                self.extract(first, 'NO SUCH ROW', output)
+                self.assertNotIn(preview, self.current['history'])
+                self.command(f'Get-Content {first} | Set-Content {output}' if windows
+                             else f'cat {first} > {output}')
+                self.assertEqual(1, self.current['solved'])
+                self.assertNotIn(preview, self.current['history'])
+                # A valid assembly at a different destination is not the requested document.
+                cmd = (f'Get-Content {first},{second} | Set-Content ' if windows else f'cat {first} {second} > ')
+                self.assertEqual([], self.command(cmd + f'{folder}/other.txt'))
+                self.assertEqual(1, self.current['solved'])
+                self.assertNotIn(preview, self.current['history'])
+                self.assertEqual([], self.command(cmd + output))
+                history = self.current['history']
+                at = history.index(preview)
+                self.assertEqual([f'Тренажёр: │ {row}' for row in rows],
+                                 history[at + 1:at + 1 + len(rows)])
+                self.assertEqual(2, self.current['solved'])
+                self.assertEqual(rows, self.read(output))
+                self.assertEqual(1, self.current['history'].count(preview))
+                # Rewriting the right file with incomplete data invalidates the result.
+                self.command(f'Get-Content {first} | Set-Content {output}' if windows
+                             else f'cat {first} > {output}')
+                self.assertEqual(1, self.current['solved'])
+                self.assertEqual(1, self.current['history'].count(preview))
+                self.command(cmd + output)
+                self.assertEqual(2, self.current['history'].count(preview))
+                self.count_for_assembly(output, f'{folder}/count.txt')
+                self.move(notes['RECEIPT'], receipt)
+                self.extract('vault/stub.txt', 'STAMP ', f'{folder}/stamp.txt')
+                # Submitting the last command replaces the history with the next set.
+                finish = (f'Get-Content {output},{receipt} | Set-Content {folder}/handoff.txt' if windows
+                          else f'cat {output} {receipt} > {folder}/handoff.txt')
+                self.assertEqual(finish, self.type_line(finish)['input'])
+                self.key('Enter')
+                self.current = self.key('Enter', False)
+                self.assertEqual(1, self.current['practice']['completed'])
+                self.assertFalse(self.current['practice']['done'])
+                self.assertFalse(self.current['finished'])
+                self.assertTrue(self.path.exists())
+
+    def count_for_assembly(self, source, target):
+        self.command(f'Get-Content {source} | Measure-Object -Line | Select-Object -ExpandProperty Lines | Set-Content {target}'
+                     if self.windows else f'wc -l < {source} > {target}')
+
     def test_exact_kit_rejects_an_extra_seal_and_can_be_repaired(self):
         for windows in (False, True):
             with self.subTest(windows=windows):

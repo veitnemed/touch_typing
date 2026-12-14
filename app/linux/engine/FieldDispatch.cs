@@ -127,6 +127,7 @@ internal sealed partial class FieldTerminal
         int goal = GoalWithRead(destination, firstBody + secondBody, task, result,
             (first, firstBody.Count(character => character == '\n')),
             (second, secondBody.Count(character => character == '\n')));
+        goals[goal] = goals[goal] with { PreviewPath = destination };
         if (windows)
         {
             string read = compactPowerShell ? "gc" : "Get-Content";
