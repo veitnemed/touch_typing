@@ -53,8 +53,10 @@ def read_revisions(case, state):
     return state, former, new
 
 
-def reach_draft(case, profile, seed):
-    state = case.begin('workday-08', profile, seed=seed)
+def reach_draft(case, profile, seed, *, practice=False):
+    state = (case.engine.call('selection-start', id='field-workday-08', desktopProfile=profile,
+                              seed=seed, verifyClock=True, practiceSeconds=600, recall=True)
+             if practice else case.begin('workday-08', profile, seed=seed))
     for _ in range(90):
         if actions.change_meta(state):
             return state
@@ -211,6 +213,65 @@ class WorkdayChangeDraft(EditorCase):
         self.assertEqual(value, draft(correct)['lines'][1])
         accepted = self.keys('LCtrl+S')
         self.assertEqual((checkpoint + 1, 1), (accepted['solved'], accepted['errors']))
+
+    def draft_transfer(self, profile, seed, route):
+        state = reach_draft(self, profile, seed, practice=True)
+        lookup, title = actions.change_meta(state).groups()
+        state, row = find_record(self, state, title, lookup)
+        value = row.split('Действует: ', 1)[1].split('.', 1)[0]
+        if route == 'typed':
+            state = fill_change(self, state, value)
+        else:
+            if route == 'duplicate':
+                # Another visible record can have the same valid value. It
+                # is not evidence that the requested record was selected.
+                matching = next(text for text, in active_page(state)['rows']
+                                if text.startswith(lookup.split(' №')[0] + ' №')
+                                and not text.startswith(lookup + ':') and 'Действует: ' + value + '.' in text)
+                state, row = find_record(self, state, title, matching.split(':', 1)[0])
+            if route == 'noop':
+                state = fill_change(self, state, value)
+                state, row = find_record(self, state, title, lookup)
+            start = row.index('Действует: ') + len('Действует: ')
+            copied = self.keys('Home', *(['Right']*start), *(['LShift+Right']*len(value)), 'LCtrl+C')
+            self.assertEqual(value, copied['clipboard'])
+            state = choose_window(self, copied, mail_title(copied))
+            state = self.keys('LCtrl+A', 'LCtrl+V')
+            self.assertEqual(value, draft(state)['lines'][1])
+            if route == 'abandoned':
+                self.keys('LCtrl+A')
+                state = send_text(self, value)
+            elif route == 'restored':
+                self.keys('LCtrl+A')
+                send_text(self, 'wrong')
+                state = self.keys('LCtrl+Z')
+        self.assertEqual(value, draft(state)['lines'][1])
+        saved = self.keys('LCtrl+S')
+        self.assertEqual((state['solved'] + 1, 0), (saved['solved'], saved['errors']))
+        self.assertFalse(draft(saved)['sent'])
+        rows = self.engine.call('selection-finish')['practice']['skills']
+        return {r['id']: (r['solved'], r['independent']) for r in rows}
+
+    def test_exact_value_transfer_is_counted_only_when_used_to_correct_the_draft(self):
+        for profile in ('ubuntu', 'windows'):
+            for seed in (12, 13, 14):
+                with self.subTest(profile=profile, seed=seed):
+                    typed = self.draft_transfer(profile, seed, 'typed')
+                    pasted = self.draft_transfer(profile, seed, 'pasted')
+                    for skill in ('select', 'copy', 'transfer'):
+                        old = typed.get(skill, (0, 0))
+                        new = pasted.get(skill, (0, 0))
+                        self.assertEqual((1, 1), tuple(y-x for x, y in zip(old, new)), (skill, typed, pasted))
+                    self.assertEqual(typed['save'], pasted['save'])
+
+    def test_draft_retype_noop_or_unrelated_record_are_not_transfer_credit(self):
+        for profile in ('ubuntu', 'windows'):
+            for route in ('abandoned', 'duplicate', 'noop', 'restored'):
+                with self.subTest(profile=profile, route=route):
+                    rows = self.draft_transfer(profile, 13, route)
+                    for skill in ('select', 'copy', 'transfer'):
+                        self.assertEqual((1, 1) if route == 'restored' else (0, 0),
+                                         rows.get(skill, (0, 0)), (skill, rows))
 
     def test_limit_selection_clipboard_and_already_correct_preview(self):
         state = reach_draft(self, 'ubuntu', 14)
