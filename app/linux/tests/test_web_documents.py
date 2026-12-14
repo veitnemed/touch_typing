@@ -242,3 +242,142 @@ class PublicationNavigation(EditorCase):
         self.assertIn("transfer", skills)
         self.assertNotIn("copy", skills)
         self.assertIn("search", skills)
+
+
+class BrowserFindHints(EditorCase):
+    gesture = PublicationNavigation.gesture
+    keys = PublicationNavigation.keys
+    write = PublicationNavigation.write
+    state = PublicationNavigation.state
+
+    def cinema(self, desktop, seed=643, recall=True):
+        first = self.engine.call("selection-start", id="field-chrome-01", desktopProfile=desktop,
+                                 seed=seed, verifyClock=True, practiceSeconds=600, recall=recall)
+        name, hour = re.search(r"· «([^»]+)» после (\d+):00", first["task"]).groups()
+        listing = self.keys("LCtrl+2", "Home")
+        target, = [item for item in web(listing)["items"]
+                   if item["name"] == name and int(item["value"][:2]) > int(hour)]
+        return target
+
+    def change_query(self, query):
+        self.keys("LCtrl+F", "LCtrl+A")
+        return self.write(query) if query else self.tap("Backspace")
+
+    def send_address(self):
+        return self.keys("Esc", "Enter", "LCtrl+L", "LCtrl+C", "LCtrl+1", "LCtrl+V", "Enter")
+
+    def assert_saved_address(self, state, target):
+        destination = page(state)["dossier"]["items"][0]
+        self.assertEqual("saved", destination["state"])
+        self.assertTrue(destination["detail"].endswith("/" + target["id"]), destination)
+
+    def test_short_and_unmatched_queries_offer_a_replacement_without_rewriting_the_field(self):
+        for desktop in ("ubuntu", "windows"):
+            for query in ("", "6", "5", ":", "Тихий двор 20:45"):
+                with self.subTest(desktop=desktop, query=query):
+                    target = self.cinema(desktop)
+                    typed = self.change_query(query)
+                    if query:
+                        typed = self.tap("F3")
+                    found = web(typed)
+                    self.assertNotEqual(target["index"], typed["cursor"])
+                    self.assertEqual("", typed["hint"])
+                    hinted = self.tap("F1")
+                    self.assertEqual((query, typed["caret"], typed["inputAnchor"], 0, 0), tuple(
+                        hinted[k] for k in ("input", "caret", "inputAnchor", "solved", "errors")))
+                    self.assertEqual(found["match"], web(hinted)["match"])
+                    if query.endswith("20:45"):
+                        self.assertEqual(0, web(hinted)["count"])
+                    fragment, = re.findall(r"«([^»]+)»", hinted["hint"])
+                    self.assertIn(fragment, target["name"])
+                    if query:
+                        self.assertTrue(hinted["hint"].startswith("Ctrl+A —"), hinted["hint"])
+                    self.assertNotIn("F3", hinted["hint"])
+                    if query == "6":
+                        self.assertEqual((21, 2, "i1.code"), (found["count"], found["current"], found["match"]["node"]))
+                        following = self.tap("F3")
+                        self.assertEqual(("6", 3, 0), (following["input"], web(following)["current"], following["errors"]))
+                        self.assertEqual(hinted["hint"], following["hint"])
+                    armed = self.tap("LCtrl", "A")
+                    self.assertTrue(armed["hint"].startswith("Введите «"), armed["hint"])
+                    chosen = self.write(fragment)
+                    self.assertEqual(2, web(chosen)["count"])
+                    if chosen["cursor"] != target["index"]:
+                        self.assertTrue(chosen["hint"].startswith("F3 —"))
+                        chosen = self.tap("F3")
+                    self.assertEqual(target["index"], chosen["cursor"])
+                    self.assertTrue(chosen["hint"].startswith("Esc —"))
+                    result = self.send_address()
+                    self.assertEqual((1, 0), (result["solved"], result["errors"]))
+                    self.assert_saved_address(result, target)
+
+    def test_valid_alternatives_and_cycle_reach_the_same_record_without_error_or_extra_input(self):
+        for desktop in ("ubuntu", "windows"):
+            for form in ("partial", "name", "hour", "value", "code", "manual"):
+                with self.subTest(desktop=desktop, form=form):
+                    target = self.cinema(desktop)
+                    alternatives = {"partial": target["name"][1:4].upper(), "name": target["name"].upper(),
+                                    "hour": target["value"][:2], "value": target["value"],
+                                    "code": target["code"].lower()}
+                    if form != "manual":
+                        chosen = self.change_query(alternatives[form])
+                        original = web(chosen)
+                        self.assertGreater(original["count"], 0)
+                        last = self.tap("LShift", "F3")
+                        self.assertEqual(original["count"], web(last)["current"])
+                        self.assertEqual(original["match"], web(self.tap("F3"))["match"])
+                        chosen = self.tap("F1")
+                        for _ in range(original["count"]):
+                            if chosen["cursor"] == target["index"]:
+                                break
+                            self.assertTrue(chosen["hint"].startswith("F3 —"), chosen["hint"])
+                            chosen = self.tap("F3")
+                        self.assertEqual(target["index"], chosen["cursor"])
+                        self.assertEqual(alternatives[form], chosen["input"])
+                        self.assertTrue(chosen["hint"].startswith("Esc —"))
+                        outcome = self.send_address()
+                    else:
+                        self.keys(*(["Down"] * target["index"]))
+                        outcome = self.keys("Enter", "LCtrl+L", "LCtrl+C", "LCtrl+1", "LCtrl+V", "Enter")
+                    self.assertEqual((1, 0), (outcome["solved"], outcome["errors"]))
+                    self.assert_saved_address(outcome, target)
+                    performed = self.engine.call("selection-finish")["practice"]["skills"]
+                    self.assertEqual(form != "manual", any(row["id"] == "search" and row["solved"] for row in performed))
+
+    def test_wrong_address_is_rejected_and_f7_does_not_change_find_or_selection(self):
+        for desktop in ("ubuntu", "windows"):
+            with self.subTest(desktop=desktop):
+                target = self.cinema(desktop)
+                wanted_site = active(self.state())["url"]
+                self.keys("LCtrl+3")
+                self.change_query("совпадений нет здесь")
+                other = self.tap("F1")
+                self.assertEqual(0, web(other)["count"])
+                self.assertTrue(other["hint"].startswith("Esc —"))
+                self.assertNotIn(target["name"], other["hint"])
+                self.keys("F1", "Esc", "LCtrl+2", "Home")
+                first = self.change_query("6")
+                bad = self.keys("F3", "LShift+Left")
+                self.assertNotEqual(first["cursor"], bad["cursor"])
+                self.assertNotEqual(bad["caret"], bad["inputAnchor"])
+                demo = self.engine.call("selection-demo", session=bad["session"])
+                self.assertTrue(any(step["keys"] == "Ctrl + F" for step in demo["steps"]))
+                self.assertEqual((1, 0), tuple(demo["steps"][-1]["state"][key] for key in ("solved", "errors")))
+                live = self.engine.call("selection-demo-end", session=bad["session"])
+                for key in ("input", "caret", "inputAnchor", "cursor", "field", "clipboard", "rows", "solved", "errors"):
+                    self.assertEqual(bad[key], live[key], key)
+                self.assertEqual(web(bad), web(live))
+                rejected = self.send_address()
+                self.assertEqual((0, 1, True), (rejected["solved"], rejected["errors"], rejected["failed"]))
+                self.assertIn("Сверьте запись", rejected["feedback"])
+                detail = self.keys("LCtrl+2")
+                self.assertNotEqual(wanted_site, active(detail)["url"])
+                detail = self.change_query(target["name"] + " ?")
+                self.assertEqual(0, web(detail)["count"])
+                self.assertTrue(self.tap("F1")["hint"].startswith("Esc —"))
+                self.keys("Esc", "LAlt+Left")
+                found = self.change_query(target["value"])
+                self.assertEqual(target["index"], found["cursor"])
+                result = self.send_address()
+                self.assertEqual((1, 1), (result["solved"], result["errors"]))
+                self.assert_saved_address(result, target)

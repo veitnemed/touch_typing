@@ -2379,6 +2379,44 @@ internal static partial class LiveUiSmoke
         Check(chart.Current.HelpText.Contains(String.Join(", ", values.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)))), "chart announces the original values");
     }
 
+    // UIA IsOffscreen alone can be false for a child clipped by a ScrollViewer.
+    private static bool ChartInsideResultViewport(out string geometry)
+    {
+        var chart = Find("SelectionArtifactChart").Current.BoundingRectangle;
+        var viewport = Find("SelectionResultScroll").Current.BoundingRectangle;
+        CaptureRect client; var origin = new CapturePoint();
+        if (!GetClientRect(trainer, out client) || !ClientToScreen(trainer, ref origin))
+            throw new InvalidOperationException("Cannot measure result client");
+        var visible = System.Windows.Rect.Intersect(viewport,
+            new System.Windows.Rect(origin.X, origin.Y, client.Right, client.Bottom));
+        geometry = "chart=" + chart + "; viewport=" + viewport + "; client-intersection=" + visible;
+        return !chart.IsEmpty && !visible.IsEmpty && chart.Width > 0 && chart.Height > 0 &&
+            chart.Left >= visible.Left - 1 && chart.Right <= visible.Right + 1 &&
+            chart.Top >= visible.Top - 1 && chart.Bottom <= visible.Bottom + 1;
+    }
+
+    private static void RevealResultChart(ScrollPattern scroll)
+    {
+        string geometry;
+        for (int attempt = 0; attempt < 12 && !ChartInsideResultViewport(out geometry); attempt++)
+        {
+            var chart = Find("SelectionArtifactChart").Current.BoundingRectangle;
+            var viewport = Find("SelectionResultScroll").Current.BoundingRectangle;
+            Check(scroll.Current.VerticallyScrollable && scroll.Current.VerticalViewSize > 0 &&
+                scroll.Current.VerticalViewSize < 100, "result can scroll to its chart");
+            // Approximate the content height from UIA view size, then center the chart.
+            // Re-read geometry after each movement; layout can change on expansion.
+            double content = viewport.Height * 100.0 / scroll.Current.VerticalViewSize;
+            double range = content - viewport.Height;
+            double shift = (chart.Top + chart.Bottom - viewport.Top - viewport.Bottom) / 2.0;
+            double target = Math.Max(0, Math.Min(100, scroll.Current.VerticalScrollPercent + 100 * shift / range));
+            scroll.SetScrollPercent(ScrollPattern.NoScroll, target);
+            Wait(100);
+        }
+        Check(ChartInsideResultViewport(out geometry), "chart fully inside result viewport and window client: " + geometry);
+        Console.WriteLine("RESULT CHART " + geometry + "; scroll=" + scroll.Current.VerticalScrollPercent);
+    }
+
     private static void CheckNotebookCompletion()
     {
         const string id = "SelectionStart-run-cells";
@@ -2415,9 +2453,8 @@ internal static partial class LiveUiSmoke
             CheckNotebookChart("SelectionArtifactChart", 10);
             if (project == 0)
             {
-                for (int attempt = 0; attempt < 12 && !SelectionVisible("SelectionArtifactChart") && resultScroll.Current.VerticallyScrollable; attempt++)
-                    resultScroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.SmallIncrement);
-                Until(delegate { return SelectionVisible("SelectionArtifactChart"); }, "project chart visible for capture");
+                CaptureReferenceFrame("p36-result-before-chart-scroll");
+                RevealResultChart(resultScroll);
                 CaptureReferenceFrame("p29plot-project-result");
             }
         }
@@ -2628,7 +2665,14 @@ internal static partial class LiveUiSmoke
             RevealSelectionLesson("SelectionStart"); Invoke("SelectionStart");
             Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask") && SelectionVisible("SelectionTab-main.py") && SelectionVisible("SelectionTab-source.py"); }, "editor and tabs fit at " + percent);
             CheckEditorOrigin("scale " + percent);
-            Console.WriteLine("Workspace requested=" + percent + "% " + Find("SelectionEditor").Current.ItemStatus);
+            var scaleDisplay = System.Windows.Forms.Screen.FromHandle(trainer);
+            CaptureRect scaleClient = new CaptureRect(), scaleOuter = new CaptureRect();
+            Check(GetClientRect(trainer, out scaleClient) && GetWindowRect(trainer, out scaleOuter), "scale geometry available");
+            Console.WriteLine("Workspace requested=" + percent + "% applied " + Find("SelectionEditor").Current.ItemStatus +
+                "; client-px=" + scaleClient.Right + "x" + scaleClient.Bottom + "; outer-px=" +
+                (scaleOuter.Right - scaleOuter.Left) + "x" + (scaleOuter.Bottom - scaleOuter.Top) +
+                "; dpi=" + GetDpiForWindow(trainer) + "; display=" + scaleDisplay.Bounds + "; work-area=" + scaleDisplay.WorkingArea);
+
             Check(Find("SelectionEditor").Current.ItemStatus.StartsWith("scale=", StringComparison.Ordinal), "actual editor scale is exposed");
             CheckSelectionOverview(percent == 80);
             if (percent == 100 || percent == 125)

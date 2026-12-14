@@ -118,8 +118,16 @@ def guided(state):
         return ["LCtrl+F", "LCtrl+A", "Query:" + hint.split("«")[1].split("»")[0]]
     if state["field"] == "find" and hint.startswith("Esc —"):
         return ["Esc"]
-    if state["field"] == "find" and hint.startswith("Введите «"):
+    if state["field"] == "find" and hint.startswith(("Введите «", "Ctrl+A — выделите запрос")):
         return ["LCtrl+A", "Query:" + hint.split("«")[1].split("»")[0]]
+    if "Поможет сортировка" in task and hint.startswith(("Параметры вида", "Alt+V —")):
+        # Sorting is optional. This keyboard-only route compares visible data
+        # even when the OS profile offers the sort command in a pointer menu.
+        use_size = "по размеру" in task
+        pick = min if any(word in task for word in ("самый маленький", "самый ранний")) else max
+        index = pick(range(len(state["rows"])), key=lambda i: int(state["rows"][i][2].split()[0])
+                     if use_size else state["rows"][i][1])
+        return ["Home"] + ["Down"] * index
     if "к строке " in hint or "Выберите строку" in hint:
         line = int(re.search(r"строк[еу] (\d+)", hint)[1])
         if "Ctrl+G" in hint:

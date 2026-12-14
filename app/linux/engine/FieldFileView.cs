@@ -35,6 +35,33 @@ internal sealed partial class FieldBoard
         Notice("");
     }
 
+    private string SortMenu => windows ? "win-view" : "view";
+
+    private (string Action, string Label) SortOption(FieldFileOrder order) => (windows, order.Column, order.Descending) switch
+    {
+        (true, "size", _) => ("size-", "По размеру"),
+        (true, _, _) => ("modified-", "По дате изменения"),
+        (false, "size", _) => ("size-", "Размер"),
+        (false, _, true) => ("modified-", "Последнее изменение"),
+        _ => ("modified+", "Первое изменение")
+    };
+
+    private static string FileComparison(FieldFileOrder order) => order.Column == "size" ? "размеры файлов" : "даты изменения";
+
+    private bool FirstInFileOrder(FieldFileOrder order) => Visit(Page.Source).Descending == order.Descending;
+
+    private string FileOrderHint(FieldFileOrder order)
+    {
+        if (Visit(Page.Source).Sort != order.Column)
+        {
+            string label = SortOption(order).Label;
+            return windows ? $"Alt+V — откройте «Вид» и выберите «{label}»" :
+                $"Параметры вида — выберите «{label}»  ·  Или сравните файлы стрелками ↑ и ↓";
+        }
+        bool first = FirstInFileOrder(order);
+        return $"{(first ? "Home — к началу" : "End — к концу")} списка  ·  Сравните {FileComparison(order)}";
+    }
+
     private bool SortFiles(string key, bool descending)
     {
         if (Visit(Page).Location != null) return false;

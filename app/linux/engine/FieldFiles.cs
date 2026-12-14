@@ -161,11 +161,12 @@ internal static partial class FieldCatalog
         }
 
         void Deliver(FieldOp action, FieldPage page, string[] row, int count = 1,
-            string description = null, string problem = "")
+            string description = null, string problem = "", FieldFileOrder fileOrder = null)
         {
             string verb = action == Move ? "Переместите" : "Скопируйте";
             plan.Step(action, page, $"{verb} из «{page.Title}» в {target} {description ?? row[0]}.",
-                page.Title, count == 1 ? row[0] : $"{count} файла · {row[0]}", row, count, problem: problem);
+                page.Title, count == 1 ? row[0] : $"{count} файла · {row[0]}", row, count, problem: problem,
+                fileOrder: fileOrder);
         }
 
         void DeliverGroup(FieldOp action, int count) =>
@@ -291,7 +292,7 @@ internal static partial class FieldCatalog
                 string size = smallest ? "маленький" : "большой";
                 Deliver(material == 0 ? Copy : Move, source, bySize,
                     description: $"самый {size} файл. Поможет сортировка по размеру",
-                    problem: $"Сравните размеры файлов: нужен самый {size}");
+                    problem: $"Сравните размеры файлов: нужен самый {size}", fileOrder: new("size", !smallest));
                 plan.Stage("Подпись и список");
                 string suffix = smallest ? "small" : "full";
                 GiveName(bySize, $"{FileStem(item.Primary)}-{suffix}-{ticket}.{FileExtension(item.Primary)}");
@@ -310,7 +311,7 @@ internal static partial class FieldCatalog
                 string date = oldest ? "ранний" : "свежий";
                 Deliver(Copy, source, oldest ? dates.Earlier : dates.Later,
                     description: $"самый {date} файл. Поможет сортировка по дате",
-                    problem: $"Сравните даты изменения: нужен самый {date} файл");
+                    problem: $"Сравните даты изменения: нужен самый {date} файл", fileOrder: new("modified", !oldest));
                 if (material != 2)
                 {
                     plan.Stage("Описания рядом");

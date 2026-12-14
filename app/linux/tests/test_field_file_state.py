@@ -260,3 +260,120 @@ class FieldFileStateTests(FieldDesktopCase):
                     self.assertEqual(target, int(correct['rows'][0][2].split()[0]))
             for group in positions.values():
                 self.assertGreater(len(group), 2)
+
+
+class FileOrderHints(FieldDesktopCase):
+    start = FieldFileStateTests.start
+    search = FieldFileStateTests.search
+    until = FieldFileStateTests.until
+
+    def source(self, desktop, number, seed, *, recall=True):
+        start = self.start(desktop, number, seed, practice=recall, recall=recall)
+        task = self.until(start, lambda state: "Поможет сортировка" in state["task"])
+        title, = re.findall(r"из «([^»]+)»", task["task"])
+        source, = [i for i, tab in enumerate(task["tabs"]) if tab["title"] == title]
+        state = self.keys(f"LAlt+{source+1}")
+        column = "size" if number == 8 else "modified"
+        edge = min if any(word in task["task"] for word in ("самый маленький", "самый ранний")) else max
+        criterion = (lambda row: int(row[2].split()[0])) if number == 8 else (lambda row: row[1])
+        target = edge(state["rows"], key=criterion)
+        return state, source, column, edge, criterion, target
+
+    def open_sort_menu(self, desktop, state):
+        if desktop == "windows":
+            return self.keys("LAlt+V")
+        return self.click(state, "explorer", "manager-menu", path="view", windowId=self.active(state)["id"])
+
+    def submit(self, state):
+        copy = "LCtrl+X" if state["task"].startswith("Переместите") else "LCtrl+C"
+        return self.keys(copy, "LAlt+1", "LCtrl+V")
+
+    def comparable(self, state):
+        fields = ("rows", "cursor", "anchor", "input", "inputAnchor", "caret", "field", "clipboard", "solved", "errors")
+        page = self.active(state)["fieldPage"]
+        return {key: state[key] for key in fields} | {key: page[key] for key in ("sort", "descending", "selected")}
+
+    def test_file_f1_uses_available_sort_and_the_right_end_in_both_directions(self):
+        for desktop in ("ubuntu", "windows"):
+            for number, seed in ((8, 13), (8, 14), (9, 0), (9, 13)):
+                with self.subTest(desktop=desktop, lesson=number, seed=seed):
+                    state, _, column, edge, criterion, target = self.source(desktop, number, seed)
+                    wrong = "End" if state["rows"][0] == target else "Home"
+                    state = self.keys(wrong, "F1")
+                    self.assertNotEqual(target, state["rows"][state["cursor"]])
+                    self.assertTrue(state["hint"].startswith("Alt+V" if desktop == "windows" else "Параметры вида"))
+                    if desktop == "ubuntu":
+                        self.assertIn("стрелками ↑ и ↓", state["hint"])
+                    expected_option = re.search(r"выберите «([^»]+)»", state["hint"])[1]
+                    menu = self.open_sort_menu(desktop, state)
+                    self.assertIn(expected_option, menu["hint"])
+                    menu_page = self.active(menu)["fieldPage"]["fileMenu"]
+                    options = menu_page["rows"]
+                    choice, = [i for i, row in enumerate(options) if row["label"] == expected_option and row["enabled"]]
+                    index = menu_page["index"]
+                    sorted_once = self.keys(*(["Down"] * (choice - index)), "Enter")
+                    self.assertEqual(column, self.active(sorted_once)["fieldPage"]["sort"])
+                    for state in (sorted_once, self.click(sorted_once, "explorer", "manager-sort", path=column,
+                                                           windowId=self.active(sorted_once)["id"])):
+                        page = self.active(state)["fieldPage"]
+                        reverse = page["descending"]
+                        correct_edge = "Home" if reverse == (edge is max) else "End"
+                        self.assertEqual(sorted(state["rows"], key=criterion, reverse=reverse), state["rows"])
+                        self.assertTrue(state["hint"].startswith(correct_edge + " —"), state["hint"])
+                        self.assertEqual(target, state["rows"][0 if correct_edge == "Home" else -1])
+                    chosen = self.keys(correct_edge)
+                    self.assertEqual(target, chosen["rows"][chosen["cursor"]])
+                    result = self.submit(chosen)
+                    self.assertEqual((chosen["solved"] + 1, 0), (result["solved"], result["errors"]))
+                    self.assertIn(target, result["rows"])
+
+    def test_f7_sorts_a_shadow_and_preserves_a_sorted_live_view_and_next_step(self):
+        for desktop in ("ubuntu", "windows"):
+            for number, seed in ((8, 13), (8, 14), (9, 0), (9, 13)):
+                with self.subTest(desktop=desktop, lesson=number, seed=seed):
+                    state, _, column, _, criterion, target = self.source(desktop, number, seed)
+                    for changed in (False, True, True):
+                        if changed:
+                            state = self.click(state, "explorer", "manager-sort", path=column, windowId=self.active(state)["id"])
+                        before = self.comparable(state)
+                        demo = self.engine.call("selection-demo", session=state["session"])
+                        frames = demo["steps"]
+                        sort_views = [step["state"] for step in frames
+                                      if "sort" in self.active(step["state"])["fieldPage"]
+                                      and self.active(step["state"])["fieldPage"]["sort"] == column]
+                        self.assertTrue(sort_views)
+                        self.assertEqual((state["solved"] + 1, 0), tuple(frames[-1]["state"][key] for key in ("solved", "errors")))
+                        self.assertIn(target, frames[-1]["state"]["rows"])
+                        for step in sort_views:
+                            reverse = self.active(step)["fieldPage"]["descending"]
+                            self.assertEqual(sorted(step["rows"], key=criterion, reverse=reverse), step["rows"])
+                        state = self.engine.call("selection-demo-end", session=state["session"])
+                        self.assertEqual(before, self.comparable(state))
+                    index = state["rows"].index(target)
+                    chosen = self.keys("Home", *(["Down"] * index))
+                    result = self.submit(chosen)
+                    self.assertEqual(chosen["solved"] + 1, result["solved"])
+                    self.assertNotIn("Поможет сортировка", result["task"])
+
+    def test_wrong_file_is_rejected_but_manual_choice_and_file_search_remain_possible(self):
+        for desktop in ("ubuntu", "windows"):
+            for number, seed in ((8, 13), (9, 0)):
+                with self.subTest(desktop=desktop, lesson=number):
+                    state, source, column, _, _, target = self.source(desktop, number, seed)
+                    wrong = "End" if state["rows"][0] == target else "Home"
+                    non_target = self.keys(wrong)
+                    old_source = non_target["rows"]
+                    failed = self.submit(non_target)
+                    self.assertEqual((state["solved"], 1, True), (failed["solved"], failed["errors"], failed["failed"]))
+                    self.assertIn("Сравните " + ("размеры" if column == "size" else "даты"), failed["feedback"])
+                    returned = self.keys(f"LAlt+{source + 1}")
+                    self.assertEqual(old_source, returned["rows"])
+                    self.search(desktop, target[0], leave=False)
+                    found = self.keys("F1")
+                    self.assertTrue(found["hint"].startswith("Esc —"))
+                    chosen = self.keys("Esc")
+                    self.assertEqual(target, chosen["rows"][chosen["cursor"]])
+                    self.assertEqual("name", self.active(chosen)["fieldPage"]["sort"])
+                    result = self.submit(chosen)
+                    self.assertEqual((state["solved"] + 1, 1), (result["solved"], result["errors"]))
+                    self.assertIn(target, result["rows"])

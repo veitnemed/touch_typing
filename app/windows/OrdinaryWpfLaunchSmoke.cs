@@ -850,6 +850,15 @@ internal static partial class LiveUiSmoke
             "TKL preserves the F-row and removes the number pad");
         Check(Visible("HeaderVersion") && IsWithinLiveClient("TypingProgressKey-Left"),
             "header and navigation keys remain visible at the fitted 125-percent setting");
+        // This observer has no application-reported Factor in this view. Report
+        // geometry and the requested setting; do not label a fitted estimate actual.
+        CaptureRect scaleClient = new CaptureRect(), scaleOuter = new CaptureRect();
+        Check(GetClientRect(trainer, out scaleClient) && GetWindowRect(trainer, out scaleOuter), "ordinary scale geometry available");
+        var display = System.Windows.Forms.Screen.FromHandle(trainer);
+        Console.WriteLine("ORDINARY SCALE requested=" + zoomChoice() + "; applied=not exposed in this view" +
+            "; client-px=" + scaleClient.Right + "x" + scaleClient.Bottom + "; outer-px=" +
+            (scaleOuter.Right - scaleOuter.Left) + "x" + (scaleOuter.Bottom - scaleOuter.Top) +
+            "; dpi=" + GetDpiForWindow(trainer) + "; display=" + display.Bounds + "; work-area=" + display.WorkingArea);
         CaptureReferenceFrame("ordinary-wpf-tkl-125");
 
         Invoke("ReferenceNav-settings");

@@ -326,6 +326,11 @@ internal sealed partial class FieldBoard
         }
         else
         {
+            if (goal.FileOrder is { } order)
+            {
+                if (ShowFileOrder(demo, order)) return;
+                row = goal.Index;
+            }
             if (Page.Cursor != row || Page.Count != 1)
             {
                 if (Page.Cursor != 0 || Page.Count != 1)
@@ -335,5 +340,30 @@ internal sealed partial class FieldBoard
             if (goal.Count > 1)
                 demo.Tap("Shift+Down", "Удерживайте Shift, чтобы добавить соседние файлы.", goal.Count - 1);
         }
+    }
+
+    private bool ShowFileOrder(LivePreview demo, FieldFileOrder order)
+    {
+        if (!Page.Files || Visit(Page).Location != null) return false;
+        if (Visit(Page.Source).Sort != order.Column)
+        {
+            if (windows) demo.Tap("Alt+V", "Откройте команды вида.");
+            else if (OpenMenu(SortMenu)) demo.Frame("", "Откройте «Параметры вида» рядом с переключателем списка и сетки.");
+            var (action, label) = SortOption(order);
+            int choice = Array.FindIndex(Commands(), row => row.Action == action);
+            if (choice < 0) return false;
+            if (windows)
+            {
+                if (choice > menuIndex) demo.Tap("Down", $"Выберите «{label}».", choice - menuIndex);
+                demo.Tap("Enter", "Примените сортировку.");
+            }
+            else if (ChooseOption(choice)) demo.Frame("", $"Выберите «{label}». Порядок файлов изменится.");
+        }
+        if (Visit(Page.Source).Sort != order.Column) return false;
+        bool first = FirstInFileOrder(order);
+        string compare = $"Сравните {FileComparison(order)}. Нужный файл {(first ? "в начале" : "в конце")} списка.";
+        if (AtTarget()) demo.Frame("", compare);
+        else demo.Tap(first ? "Home" : "End", compare);
+        return AtTarget();
     }
 }

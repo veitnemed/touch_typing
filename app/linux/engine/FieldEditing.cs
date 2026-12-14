@@ -128,12 +128,16 @@ internal sealed partial class FieldBoard
         if (Practice?.Recall == true && !manualHint && mistakes < 2) return "";
         if (fileMenu == "properties") return "Esc — закрыть свойства";
         if (ContextOpen) return "↑ и ↓ — выбрать  ·  Enter — выполнить  ·  Esc — закрыть меню";
+        if (fileMenu == SortMenu && Goal.FileOrder is { } menuOrder && At(Goal.Page))
+            return $"↑ и ↓ — выберите «{SortOption(menuOrder).Label}»  ·  Enter — применить";
         if (fileMenu != "") return windows ? "← → — вкладки  ·  ↑ ↓ — команды  ·  Esc — закрыть" :
             "↑ и ↓ — выбрать  ·  Enter — открыть  ·  Esc — закрыть меню";
         if (Page.Files && Visit(Page).Location != null && field.Length == 0) return "Esc — вернуться к заданию";
         if (preview >= 0) return previewAlt ? "Отпустите Alt, чтобы перейти" : "Отпустите Ctrl, чтобы перейти";
         if (field == "confirm") return cancelSelected ? "Enter — отменить  ·  Tab — другая кнопка" :
             "Enter — подтвердить  ·  Esc — отменить";
+        if (Page.Files && field is ("find" or "results") && Goal.FileOrder is { } fileOrder && At(Goal.Page))
+            return $"Esc — закройте поиск и сравните {FileComparison(fileOrder)}";
         if (field == "find" && Page.Files) return "↓ — к результатам  ·  Esc — закрыть поиск";
         if (field == "results") return "↑ и ↓ — выбрать  ·  Tab — к поиску  ·  Esc — закрыть поиск";
         if (field == "find")
@@ -145,14 +149,7 @@ internal sealed partial class FieldBoard
                     return $"Введите «{Goal.EditorSearch}»";
                 return Page.Cursor == Goal.Index ? "Esc — закрыть поиск" : "F3 — следующее совпадение";
             }
-            if (!Page.Detail && Page.Source == Goal.Page && Goal.Row is { Length: >= 3 } &&
-                DocumentFor(Page) is { } website)
-            {
-                if (CurrentBrowserFind) return "Esc — закрыть поиск";
-                if (input.Text.Length == 0 || !website.Find(input.Text).Any(m => m.Row == Goal.Index))
-                    return $"Введите «{BrowserFindText(Goal)}»";
-                return $"F3 — следующее совпадение  ·  Ищите «{Goal.Row[2]}»";
-            }
+            if (DocumentFor(Page) is { } website) return BrowserFindHint(website);
             return "F3 — следующее совпадение  ·  Esc — закрыть поиск";
         }
         if (field == "address" && Goal.Action == FieldOp.VerifyLink)
@@ -254,6 +251,7 @@ internal sealed partial class FieldBoard
         }
         if (g.Row != null && !AtTarget())
         {
+            if (g.FileOrder is { } order) return FileOrderHint(order);
             if (TracksEditorSearch)
                 return Page.First == g.Index && Page.Count < g.Count
                     ? $"Ctrl+L — выделить {g.Count} строки по очереди"
