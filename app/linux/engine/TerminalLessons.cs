@@ -202,7 +202,9 @@ internal sealed partial class TerminalCourse
                         pathTip, "Стойка выдачи найдена. Теперь проверьте время.", minuteFile, Example: ExampleKind.CompletePath),
                     new("Прочитайте check time.txt из той же папки", $"{read} \"{timePath}\"",
                         "Снова укажите полный относительный путь к файлу, имя которого содержит пробел.",
-                        pathTip, $"Лист сверят в {time}.", "check time.txt", Recall: true, Example: ExampleKind.CompletePath),
+                        windows ? "После Documents\\ нажмите Ctrl+Пробел. Выберите файл стрелками. Первый Enter примет имя, второй прочитает файл." : pathTip,
+                        $"Лист сверят в {time}.", "check time.txt", Recall: true,
+                        Example: windows ? ExampleKind.ChoosePath : ExampleKind.CompletePath),
                     new("Откройте Documents, чтобы продолжить работу рядом с записками", "cd Documents",
                         "Два чтения не меняли рабочую папку. Для перехода нужна команда cd.",
                         CdTip("Documents"), "Теперь вы находитесь рядом с рабочими записками.", "Documents", Recall: true)

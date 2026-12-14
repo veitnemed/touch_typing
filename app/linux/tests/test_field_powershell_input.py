@@ -164,3 +164,89 @@ class PowerShellInput(EditorCase):
         self.type_line("Get-")
         self.assertEqual("", self.press("LCtrl", "C")["input"])
         self.assertEqual("", self.press("LCtrl", "Z")["input"])
+
+    terminal_window = terminals.FieldTerminalTests.terminal_window
+
+    def test_ctrl_space_previews_are_reversible_and_never_execute(self):
+        before = self.begin(9, True)
+        self.type_line("Get-Co dispatch.log")
+        self.press("Home")
+        for _ in range(6):
+            self.press("Right")
+        self.press("LCtrl", "Space")
+        for keys, expected in ((("Right",), "Get-Content"), (("Up",), "Get-Command"),
+                               (("LShift", "Tab"), "Get-Content"), (("Tab",), "Get-Command"),
+                               (("N",), "Get-Content"), (("Backspace",), "Get-Command")):
+            state = self.press(*keys)
+            self.assertEqual(expected + " dispatch.log", state["input"])
+            self.assertEqual((7 if keys == ("N",) else 6, len(expected)),
+                             (state["caret"], state["inputAnchor"]))
+            self.assertIsNotNone(self.terminal_window()["terminalCompletion"])
+        restored = self.press("Esc")
+        self.assertEqual(("Get-Co dispatch.log", 6), (restored["input"], restored["caret"]))
+        self.press("LCtrl", "Space")
+        self.press("Right")
+        committed = self.press("Enter")
+        self.assertIsNone(self.terminal_window()["terminalCompletion"])
+        self.assertEqual(("Get-Content dispatch.log", 11), (committed["input"], committed["caret"]))
+        for key in ("errors", "solved", "history"):
+            self.assertEqual(before[key], committed[key])
+        self.assertEqual(restored["input"], self.press("LCtrl", "Z")["input"])
+        self.assertEqual(committed["input"], self.press("LCtrl", "Y")["input"])
+
+    def test_menu_selection_handles_copy_remove_filter_and_cancel(self):
+        for keys, text, caret in (
+                (("LCtrl", "C"), "Get-Content", 6),
+                (("Delete",), "Get-Co", 6),
+                (("LCtrl", "G"), "Get-Co", 6),
+                (("LCtrl", "Space"), "Get-Content", 11),
+                (("Space",), "Get-Content ", 12),
+                (("X",), "Get-Cox", 7)):
+            with self.subTest(keys=keys):
+                self.begin(2, True)
+                self.type_line("Get-Co")
+                self.press("LCtrl", "Space")
+                self.press("Left")
+                state = self.press(*keys)
+                self.assertEqual((text, caret), (state["input"], state["caret"]))
+                self.assertIsNone(self.terminal_window()["terminalCompletion"])
+                if keys == ("LCtrl", "C"):
+                    self.assertEqual("ntent", state["clipboard"])
+                self.assertEqual(0, state["errors"])
+
+    def test_menu_paths_do_not_lose_quotes_relative_prefix_or_the_caret(self):
+        self.begin(2, True)
+        for filename in ("notes with space.txt", "notes-alpha.txt", "notes-beta.txt"):
+            self.write("data", filename)
+        for quote in ("", '"'):
+            draft = 'Get-Content ' + quote + 'notes'
+            self.type_line(draft)
+            first = self.press("LCtrl", "Space")
+            self.assertEqual(len(draft) + (2 if quote else 3), first["caret"])
+            self.assertIn("notes with space.txt", first["input"])
+            self.type_line("-b")
+            self.assertEqual([r".\notes-beta.txt"], self.terminal_window()["terminalCompletion"]["options"])
+            self.assertEqual(draft, self.press("Esc")["input"])
+            self.press("LCtrl", "Space")
+            self.type_line("-b")
+            selected = self.press("Enter")
+            self.assertEqual("Get-Content " + quote + r".\notes-beta.txt" + quote, selected["input"])
+            self.assertEqual(len(selected["input"]), selected["caret"])
+            self.assertEqual("data", self.press("Enter")["history"][-1])
+
+    def test_unmatched_and_oversized_suggestions_leave_the_original_line_intact(self):
+        self.begin(2, True)
+        for draft in ("Get-Unknown", "Get-Co " + "x" * 1017):
+            self.type_line(draft)
+            self.press("Home")
+            for _ in range(6):
+                self.press("Right")
+            for keys in (("LCtrl", "Space"), ("Tab",)):
+                state = self.press(*keys)
+                self.assertEqual((draft, 6), (state["input"], state["caret"]))
+                self.assertIsNone(self.terminal_window()["terminalCompletion"])
+            self.press("Esc")
+        self.type_line("Get-Con")
+        self.assertEqual("Get-Content", self.press("LCtrl", "Space")["input"])
+        self.assertIsNone(self.terminal_window()["terminalCompletion"])
+        self.assertEqual("Get-Con", self.press("LCtrl", "Z")["input"])

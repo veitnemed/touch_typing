@@ -768,6 +768,72 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static void CheckPowerShellCompletionMenu()
+    {
+        string progress = Name("SelectionProgress");
+        EnterCharacters("Get-Co"); ExpectTerminalLine("Get-Co");
+        Key("Tab"); ExpectTerminalLine("Get-Command");
+        Check(!Find("FieldScene").Current.ItemStatus.Contains("Варианты дополнения:"), "Tab completes without opening the menu");
+        Key("Tab"); ExpectTerminalLine("Get-Content");
+        Check(!Find("FieldScene").Current.ItemStatus.Contains("Варианты дополнения:") && Name("SelectionProgress") == progress,
+            "another Tab cycles without opening the menu or executing");
+        Key("Esc"); ExpectTerminalLine("");
+        EnterCharacters("Get-Co"); ExpectTerminalLine("Get-Co");
+        Chord("LCtrl+Space");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("Варианты дополнения:") &&
+            node.Current.ItemStatus.Contains("Get-Command") && node.Current.ItemStatus.Contains("Get-Content") &&
+            node.Current.ItemStatus.Contains("Выбрано: Get-Command")); }, "PowerShell opens completion choices");
+        CaptureReferenceFrame("terminal-powershell-completion-first-125");
+        Key("Right");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("Выбрано: Get-Content")); }, "PowerShell selects the second completion");
+        CaptureReferenceFrame("terminal-powershell-completion-second-125");
+        Key("Enter"); ExpectTerminalLine("Get-Content");
+        Check(!Find("FieldScene").Current.ItemStatus.Contains("Варианты дополнения:") && Name("SelectionProgress") == progress,
+            "Enter accepts completion without running the command");
+        Key("Esc"); ExpectTerminalLine("");
+        EnterCharacters("Get-Co"); ExpectTerminalLine("Get-Co");
+        Chord("LCtrl+Space");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("Выбрано: Get-Command")); }, "PowerShell completion opens again");
+        Key("Right");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("Выбрано: Get-Content")); }, "PowerShell completion selects before cancel");
+        Key("Esc"); ExpectTerminalLine("Get-Co");
+        Check(!Find("FieldScene").Current.ItemStatus.Contains("Варианты дополнения:") && Name("SelectionProgress") == progress,
+            "Escape closes completion and restores the original draft");
+        Key("Esc"); ExpectTerminalLine("");
+
+        // The simulated lesson filesystem accepts these two valid off-task files;
+        // their long common prefix forces the popup to keep the filenames distinct.
+        string prefix = "evidence-" + new string('a', 90);
+        foreach (string suffix in new[] { "alpha.txt", "bravo.txt" })
+        {
+            string command = "New-Item " + prefix + "-" + suffix;
+            EnterCharacters(command); ExpectTerminalLine(command); Key("Enter"); ExpectTerminalLine("");
+            Check(Name("SelectionProgress") == progress, "creating a completion fixture does not change the task score");
+        }
+        string pathDraft = "Get-Content " + prefix;
+        EnterCharacters(pathDraft); ExpectTerminalLine(pathDraft); Chord("LCtrl+Space");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains(prefix + "-alpha.txt") &&
+            node.Current.ItemStatus.Contains(prefix + "-bravo.txt") && node.Current.ItemStatus.Contains("Выбрано:")); }, "long completion paths remain fully accessible");
+        CaptureReferenceFrame("terminal-powershell-completion-long-125");
+        Key("Right");
+        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("Выбрано: .\\" + prefix + "-bravo.txt")); }, "long path selection remains accessible");
+        Key("Esc"); ExpectTerminalLine(pathDraft); Key("Esc"); ExpectTerminalLine("");
+    }
+
+    private static void SetTerminalRegressionScale(bool large)
+    {
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home before terminal scale");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "terminal scale setting");
+        Find("StudioInterfaceScale").SetFocus(); Key(large ? "End" : "Home");
+        if (large)
+        {
+            var scale = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+            Check(scale.Current.GetSelection().Any(item => item.Current.Name == "125%"), "terminal requested scale 125%");
+        }
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home after terminal scale");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "Live home after terminal scale");
+    }
+
     private static void CheckTerminalHelpRegression(string desktop)
     {
         Invoke("LabDesktopProfile-" + desktop);
@@ -778,6 +844,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionExists(id); }, "terminal practice catalog"); Invoke("LiveSingle");
         RevealSelectionLesson(id); Invoke(id);
         Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "terminal practice 09 opens");
+        if (desktop == "windows") CheckPowerShellCompletionMenu();
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("origin.txt")); }, "first hint names source");
         string command = desktop == "windows" ? "Get-Content origin.txt" : "cat origin.txt";
         EnterCharacters(command); ExpectTerminalLine(command); Key("Enter");
@@ -2401,7 +2468,10 @@ internal static partial class LiveUiSmoke
             ExerciseTerminal("ubuntu", false);
             CheckAdditionalTerminalPauseModes();
             ResizeOwnedEditorClient(960, 600, true);
-            CheckTerminalHelpRegression("windows"); CheckTerminalHelpRegression("ubuntu");
+            SetTerminalRegressionScale(true);
+            CheckTerminalHelpRegression("windows");
+            SetTerminalRegressionScale(false);
+            CheckTerminalHelpRegression("ubuntu");
             TypingProofClient.Fit(app, trainer);
             Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "Windows profile restored");
             CheckOtherFieldModes(); CheckWorkdayMailLayouts(); CheckEditorProblemMarkers(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();

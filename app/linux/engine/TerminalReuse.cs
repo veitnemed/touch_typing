@@ -17,6 +17,7 @@ internal sealed class TerminalReuse
 
     internal Source Apply(FieldTerminal shell, EditorKey key)
     {
+        bool choosing = shell.Choosing;
         bool searching = shell.SearchingHistory;
         bool match = searching && shell.Matching;
         bool recalled = shell.Recalled;
@@ -24,7 +25,7 @@ internal sealed class TerminalReuse
         int start = Math.Min(shell.Caret, shell.Anchor);
         shell.Key(key);
 
-        if (shell.SearchingHistory) return Source.Typed;
+        if (choosing || shell.SearchingHistory) return Source.Typed;
         bool keepMatch = key.Key is "Left" or "Right" or "Enter" or "NumEnter" ||
             shell.IsWindows && key.Key == "Esc";
         if (searching && (!match || !keepMatch))

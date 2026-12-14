@@ -296,9 +296,10 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         int observations = shell.ObservationCount;
         bool retryAlreadyRevealed = shell.RevealedRetryExample;
         string previousHint = key.Bare && key.Key == "F1" ? shell.Hint : null;
+        bool submit = !shell.Choosing && key.Enter && key.Bare;
         var used = shell.ApplyKey(key);
         if (previousHint != null && shell.HintRevealed && shell.Hint != previousHint) Practice?.Assisted();
-        if (key.Enter && key.Bare)
+        if (submit)
         {
             if (shell.Failed || shell.ResultRejected) Errors++;
             else if (Practice != null && (previousSolved < Solved || observations < shell.ObservationCount))
@@ -315,7 +316,7 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         }
         if (basics && previousSolved == Solved && string.IsNullOrWhiteSpace(previous) && string.IsNullOrWhiteSpace(shell.Input))
             return false;
-        return previousSolved != Solved || previous != shell.Input || key.Enter && key.Bare && !shell.Failed && previous.Length > 0;
+        return previousSolved != Solved || previous != shell.Input || submit && !shell.Failed && previous.Length > 0;
     }
 
     private static string ZoomShortcut(EditorKey key) => !key.Ctrl || key.Alt ? "" : key.Key switch

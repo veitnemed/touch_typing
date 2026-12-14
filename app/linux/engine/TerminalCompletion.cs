@@ -5,7 +5,7 @@ using System.Text;
 
 namespace TouchTypingStudio;
 
-internal sealed record ShellCompletion(string Before, string After, string[] Options, int Index, string Applied, int Caret);
+internal sealed record ShellCompletion(string Before, string After, string[] Options, int Index, string Applied, int Caret, bool CycleOnly = false);
 
 internal sealed partial class LabScene
 {

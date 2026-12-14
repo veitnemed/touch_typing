@@ -131,7 +131,7 @@ internal sealed partial class LabScene
             {
                 int next = (current.Index + current.Options.Length + (backwards ? -1 : 1)) %
                     current.Options.Length;
-                Complete(current, current.Options[next], next);
+                FieldSelectChoice(current, next, limit);
             }
             return;
         }
@@ -141,11 +141,12 @@ internal sealed partial class LabScene
         // the prefix before point and leaves the suffix in the input.
         if (windows && caret < end) prefix = ShellTokenAt(line, end, windows).Prefix;
         string[] matches = Terminal.CompleteFieldWord(prefix, command, verb).ToArray();
-        var source = new ShellCompletion(line[..start], line[(windows ? end : caret)..], matches, -1, line, caret);
+        var source = new ShellCompletion(line[..start], line[(windows ? end : caret)..], matches, -1, line, caret, CycleOnly: windows);
         if (matches.Length > 0 && (windows || matches.Length == 1))
         {
             int index = backwards ? matches.Length - 1 : 0;
-            Complete(source, matches[index], index);
+            if (windows) FieldSelectChoice(source, index, limit);
+            else Complete(source, matches[index], index);
             return;
         }
         if (matches.Length > 1)
@@ -171,7 +172,7 @@ internal sealed partial class LabScene
             bool unique = completion.Options.Length == 1;
             int tokenStart = completion.Before.Length;
             var quote = tokenStart < caret && line[tokenStart] is '\'' or '"' ? line[tokenStart] : '\0';
-            bool quoted = !windows && quote != '\0' && !option.Contains(quote) &&
+            bool quoted = quote != '\0' && !option.Contains(quote) &&
                 !line.AsSpan(tokenStart + 1, caret - tokenStart - 1).Contains(quote);
             if (quoted)
             {
@@ -184,7 +185,7 @@ internal sealed partial class LabScene
                 Version++;
             }
             else ApplyCompletion(window, completion, option, index, quote);
-            if (!windows && !directory && unique && caret == line.Length)
+            if (!directory && unique && caret == line.Length)
             {
                 TerminalInput += " ";
                 window.Cursor = TerminalInput.Length;
@@ -196,17 +197,34 @@ internal sealed partial class LabScene
                 window.Completion = null;
                 return;
             }
-            if (windows && (option.EndsWith('\\') || option.EndsWith('/')) &&
-                window.Cursor > 0 && TerminalInput[window.Cursor - 1] is '\'' or '"')
-            {
-                // Continue typing inside the quoted directory path.
-                window.Cursor--;
-                if (window.Completion is { } applied)
-                    window.Completion = applied with { Caret = window.Cursor };
-            }
         }
     }
 
+    // One edit policy for Tab cycling and the Ctrl+Space preview. A candidate
+    // can grow when quoted. Keep the prior selection if it won't fit.
+    internal ShellCompletion FieldSelectChoice(ShellCompletion list, int index, int limit)
+    {
+        var window = Active;
+        var (line, caret, anchor, previous) = (TerminalInput, window.Cursor, window.Anchor, window.Completion);
+        int start = list.Before.Length;
+        var quote = start < line.Length && line[start] is '\'' or '"' ? line[start] : '\0';
+        string option = list.Options[index];
+        ApplyCompletion(window, list, option, index, quote);
+        if (TerminalInput.Length > limit)
+        {
+            TerminalInput = line;
+            window.Select(anchor, caret);
+            window.Completion = previous;
+            return null;
+        }
+        // Keep typing inside the closing quote of a directory.
+        if ((option.EndsWith('\\') || option.EndsWith('/')) &&
+            window.Cursor > 0 && TerminalInput[window.Cursor - 1] is '\'' or '"')
+            window.Cursor--;
+        var applied = list with { Applied = TerminalInput, Index = index, Caret = window.Cursor };
+        window.Completion = list.Options.Length > 1 ? applied : null;
+        return applied;
+    }
 }
 
 internal sealed partial class VirtualTerminal

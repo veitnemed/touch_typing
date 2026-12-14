@@ -6,6 +6,24 @@ namespace TouchTypingStudio;
 
 internal sealed partial class FieldTerminal
 {
+    internal bool PathChoice(string line, out string start, out int steps)
+    {
+        start = "";
+        steps = 0;
+        if (!IsWindows) return false;
+        int split = line.IndexOf(' ');
+        if (split < 1) return false;
+        string verb = line[..split];
+        string path = line[(split + 1)..].Trim('"');
+        int separator = path.LastIndexOf('\\');
+        if (separator <= 0) return false;
+        string folder = path[..(separator + 1)];
+        var options = shell.CompleteFieldWord(folder, false, verb).ToArray();
+        start = verb + " " + folder;
+        steps = Array.FindIndex(options, p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
+        return options.Length > 1 && steps is >= 0 and <= 3;
+    }
+
     private sealed record Instruction(int GoalIndex, string Line, string Purpose, Func<bool> Ready, bool Observation);
     private readonly List<Instruction> instructions = [];
     private readonly HashSet<int> observations = [];
@@ -173,7 +191,16 @@ internal sealed partial class FieldConsole
 
     private bool ReuseExample(LivePreview demo, string line)
     {
-        if (shell.ExampleKind == TerminalCourse.ExampleKind.CompletePath)
+        if (shell.ExampleKind == TerminalCourse.ExampleKind.ChoosePath &&
+            shell.PathChoice(line, out string start, out int steps))
+        {
+            demo.Start(shell.Task, "Если помните папку, имя можно выбрать из списка.");
+            demo.Text(start, "Начните с папки.");
+            demo.Tap("Ctrl+Space", steps == 0 ? "Первым уже стоит нужный файл." : "PowerShell показывает файлы этой папки.");
+            if (steps > 0) demo.Tap("Right", "Выберите файл со временем проверки.", steps);
+            demo.Tap("Enter", "Имя подставлено. Команда ждёт запуска.");
+        }
+        else if (shell.ExampleKind is TerminalCourse.ExampleKind.CompletePath or TerminalCourse.ExampleKind.ChoosePath)
         {
             // Complete against the live document names, so the learner sees
             // how the local shell escapes the space in the selected file.

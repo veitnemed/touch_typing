@@ -578,14 +578,23 @@ class FieldTerminalTests(EditorCase):
                 self.assertEqual((first["id"], first["activeTerminalId"]),
                                  (window["id"], window["activeTerminalId"]))
                 completion = window["terminalCompletion"]
-                self.assertGreater(len(completion["options"]), 1)
                 if windows:
-                    self.assertEqual(completion["options"][0], self.current["input"])
+                    self.assertIsNone(completion)
+                    first_choice = self.current["input"]
+                    self.assertTrue(first_choice.startswith("Get-"))
                     self.press("LShift", "Tab")
-                    last = self.terminal_window()["terminalCompletion"]
-                    self.assertEqual(len(last["options"]) - 1, last["index"])
-                    self.assertEqual(last["options"][-1], self.current["input"])
+                    self.assertIsNone(self.terminal_window()["terminalCompletion"])
+                    last_choice = self.current["input"]
+                    self.assertNotEqual(first_choice, last_choice)
+                    self.press("Esc")
+                    self.type_line("Get-")
+                    self.press("LCtrl", "Space")
+                    menu = self.terminal_window()["terminalCompletion"]
+                    self.assertEqual((first_choice, last_choice), (menu["options"][0], menu["options"][-1]))
+                    self.press("Esc")
+                    self.assertEqual("Get-", self.current["input"])
                 else:
+                    self.assertGreater(len(completion["options"]), 1)
                     self.assertEqual(-1, completion["index"])
                     self.assertEqual("c", self.current["input"])
                 completed = self.current["input"]

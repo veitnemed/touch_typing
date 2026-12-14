@@ -9,7 +9,7 @@ internal sealed partial class TerminalCourse
 {
     internal const int Variants = 6;
     private const int Count = 10;
-    internal enum ExampleKind { Command, CompletePath, ReviseCount }
+    internal enum ExampleKind { Command, CompletePath, ChoosePath, ReviseCount }
     private sealed record Step(string Task, string Sample, string Why, string Help, string Result, string Focus,
         bool Recall = false, ExampleKind Example = ExampleKind.Command);
     internal ExampleKind Example => Current?.Example ?? ExampleKind.Command;

@@ -222,6 +222,54 @@ class ShellReuse(EditorCase):
         self.assertIn("shell-complete", use)
         self.assertNotIn("shell-history", use)
 
+    def test_powershell_menu_needs_an_accepted_command_for_skill_credit(self):
+        for action in ("cancel", "undo", "keep", "remove"):
+            with self.subTest(action=action):
+                self.begin("windows")
+                self.send(*labels("Get-Co"), "LCtrl+Space", "Right")
+                self.assertEqual("Get-Content", self.state["input"])
+                history = self.state["history"]
+                if action == "cancel":
+                    self.send("Esc")
+                elif action == "remove":
+                    self.send("Delete")
+                else:
+                    self.send("Enter")
+                    if action == "undo":
+                        self.send("LCtrl+Z")
+                self.assertEqual(history, self.state["history"])
+                self.assertEqual(0, self.state["solved"])
+                target = self.line(3)
+                current = self.state["input"]
+                self.assertEqual("Get-Content" if action == "keep" else "Get-Co", current)
+                self.send(*labels(target[len(current):]), "Enter")
+                self.assertEqual(1, self.state["solved"])
+                self.assertEqual(action == "keep", "shell-complete" in self.skills())
+
+    def test_show_choosing_the_second_path_on_current_files_without_running_the_live_draft(self):
+        routes = set()
+        for seed in (0, 1):
+            self.strokes = 0
+            self.state = self.engine.call("selection-start", id="field-basics-03", seed=seed,
+                                          desktopProfile="windows", verifyClock=True, practiceSeconds=600)
+            for _ in range(2):
+                self.send(*labels(self.state["coach"]["command"]), "Enter")
+            self.assertIn("Ctrl+Пробел", self.send("F1")["hint"])
+            saved = self.send("F1", *labels("type Documents\\"), "LCtrl+Space", "Right")
+            frames = self.engine.call("selection-demo")["steps"]
+            preview = next(f["state"] for f in frames if f["keys"] == "Ctrl + Space")
+            self.assertEqual(2, preview["solved"])
+            self.assertEqual(2, len([f for f in frames if f["keys"] == "Enter"]))
+            accepted = next(f["state"] for f in frames if f["keys"] == "Enter")
+            self.assertIn("check time.txt", accepted["input"])
+            self.assertEqual(2, accepted["solved"])
+            self.assertEqual(3, frames[-1]["state"]["solved"])
+            routes.add(any(f["keys"] == "→" for f in frames))
+            restored = self.engine.call("selection-demo-end", session=saved["session"])
+            for name in ("input", "inputAnchor", "caret", "history", "solved", "errors"):
+                self.assertEqual(saved[name], restored[name])
+            self.assertEqual("type Documents\\", self.send("Esc")["input"])
+        self.assertEqual({False, True}, routes)
 
 if __name__ == "__main__":
     unittest.main()

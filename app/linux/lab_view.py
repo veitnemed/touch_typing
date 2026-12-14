@@ -105,6 +105,12 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             self.scene = scene
             self.queue_draw()
             active = next((w for w in scene.get("windows", []) if w.get("active")), {})
+            # Gtk's generic custom widget is omitted from AT-SPI. Give the
+            # focused terminal its native role so its live completion label is
+            # actually discoverable by a screen reader.
+            role = Gtk.AccessibleRole.TERMINAL if active.get("app") == "terminal" else Gtk.AccessibleRole.GENERIC
+            if self.get_accessible_role() != role:
+                self.set_accessible_role(role)
             choices = (" " + "; ".join(e.get("title", "") for e in active.get("entries", ()))
                        if active.get("focus") in ("code-problems", "code-quick-fix") else "")
             detail = (self.explorer_description(active) if active.get("explorerActions") and
@@ -124,7 +130,7 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 detail = "Терминалы: " + ", ".join(t["title"] + (" (активен)" if t["active"] else "") for t in active["terminalTabs"])
             if completion := active.get("terminalCompletion"):
                 items, selected = completion["options"], completion["index"]
-                detail += " Варианты дополнения: " + ", ".join(items[:3]) + "." if items else " Нет вариантов дополнения."
+                detail += " Варианты дополнения: " + ", ".join(items[:3]) + f". Всего: {len(items)}." if items else " Нет вариантов дополнения."
                 if 0 <= selected < len(items):
                     detail += f" Выбрано: {items[selected]}."
             if dialog := active.get("editorClose"):

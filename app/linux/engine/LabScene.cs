@@ -49,7 +49,7 @@ internal sealed class LabWindow(string app, int number, int workspace)
     internal string SearchDraft = "", SearchFrom = "";
     internal string ShellInput = "";
     internal ShellCompletion Completion;
-    private object TerminalCandidates => Completion is ShellCompletion completion && completion.Applied == ShellInput &&
+    private object TerminalCandidates => Completion is { CycleOnly: false } completion && completion.Applied == ShellInput &&
         completion.Caret == Cursor && (App == "terminal" && Focus == "body" || Focus == "terminal")
         ? new { completion.Options, completion.Index } : null;
     internal string OtherTab, ImagePreview, PickerMode = "";

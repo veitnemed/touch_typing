@@ -2,7 +2,9 @@
 
 import re
 
-from gi.repository import Pango
+from gi.repository import Graphene, Pango
+
+from lab_render import ink
 
 
 class TerminalSurface:
@@ -140,6 +142,8 @@ class TerminalSurface:
         return True
 
     def terminal(self, window, x, y, w, h, embedded=False, field_window=False):
+        self._terminal_completion_cells = []
+        self._terminal_completion_baseline = None
         terminal = self.scene.get("terminal", {})
         powershell = terminal.get("shell") == "powershell"
         background = "#181818" if embedded else "#012456" if powershell else "#300a24" if field_window else "#291726"
@@ -165,9 +169,21 @@ class TerminalSurface:
         family = "Ubuntu Sans Mono,Ubuntu Mono,monospace" if field_window and not powershell else "Consolas,monospace" if field_window else None
         row_height, left = (font_size + 7 if field_window else 20), x + (8 if field_window else 16)
         capacity = max(0, int((h - 16 if field_window else h - 30) / row_height) - (1 if field_window else 0))
-        shelf = min(3, max(1, len(options)), max(0, capacity - 1)) if completion is not None else 0
-        visible = capacity - shelf
         width = max(1, int(w - (20 if field_window else 36)))
+        # PSReadLine lays alternatives out in columns, not a second list of
+        # command output. Keep a complete selected cell within the viewport.
+        ps_menu = bool(field_window and powershell and completion is not None and options)
+        menu_columns, menu_cell_width = 1, width
+        if ps_menu:
+            longest = max(self.text_layout(str(option), font_size, family=family).get_pixel_size()[0]
+                          for option in options)
+            menu_cell_width = min(width, max(72, longest + 18))
+            menu_columns = max(1, min(len(options), int(width // menu_cell_width)))
+            wanted_rows = (len(options) + menu_columns - 1) // menu_columns
+            shelf = min(3, wanted_rows, max(0, capacity - 1))
+        else:
+            shelf = min(3, max(1, len(options)), max(0, capacity - 1)) if completion is not None else 0
+        visible = capacity - shelf
         raw_output = tuple(terminal.get("output", []))
         history_offset = self.scene.get("historyOffset", 0)
         history_mode = isinstance(history_offset, int) and history_offset > 0 and bool(raw_output)
@@ -239,7 +255,35 @@ class TerminalSurface:
             self.fill(background, left, baseline, min(width, prompt_width), font_size * 1.5)
             draw_line(prefix, baseline)
         if not shelf:
+            self._terminal_completion_cells = []
             return
+        if ps_menu:
+            self._terminal_completion_baseline = baseline
+            selected = max(0, min(len(options) - 1, selected if isinstance(selected, int) else 0))
+            slots = max(1, shelf * menu_columns)
+            total_rows = (len(options) + menu_columns - 1) // menu_columns
+            first_row = max(0, min(total_rows - shelf, selected // menu_columns - shelf + 1))
+            first = first_row * menu_columns
+            self._terminal_completion_cells = []
+            for local, option in enumerate(options[first:first + slots]):
+                index = first + local
+                row, column = divmod(local, menu_columns)
+                xx, yy = left + column * menu_cell_width, baseline + (row + 1) * row_height
+                cell_width = min(menu_cell_width, width - column * menu_cell_width)
+                if cell_width <= 0:
+                    continue
+                if index == selected:
+                    self.fill("#f0f3f6", xx, yy, cell_width, row_height)
+                layout = self.text_layout(str(option), font_size, family=family)
+                layout.set_width(max(1, int((cell_width - 8) * Pango.SCALE)))
+                layout.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                point = Graphene.Point(); point.init(xx + 4, yy + 1)
+                self.snapshot.save(); self.snapshot.translate(point)
+                self.snapshot.append_layout(layout, ink(self.foreground("#121820" if index == selected else "#edf2fa")))
+                self.snapshot.restore()
+                self._terminal_completion_cells.append((index, xx, yy, cell_width, row_height, str(option)))
+            return
+        self._terminal_completion_cells = []
         first = max(0, selected - shelf + 1)
         options = options or ["Нет вариантов дополнения"]
         panel_width = min(width, 380)

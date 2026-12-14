@@ -370,7 +370,7 @@ class BasicsTests(EditorCase):
         frames = self.engine.call("selection-demo")["steps"]
         self.assertEqual("", frames[0]["state"]["input"])
         shown = next(s["state"]["input"] for s in frames if s["keys"] == "Enter")
-        if live["lessonId"] == "field-basics-03" and any(s["keys"] == "Tab" for s in frames):
+        if live["lessonId"] == "field-basics-03" and any(s["keys"] in ("Tab", "Ctrl + Space") for s in frames):
             # The same path is escaped by Readline or quoted by PSReadLine.
             verb, path = command.split(" ", 1)
             self.assertTrue(path.startswith('"') and path.endswith('"'))

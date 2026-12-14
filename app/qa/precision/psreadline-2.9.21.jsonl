@@ -1,0 +1,77 @@
+{"case": "menu18-immediate", "keys": ["text:Get-Co", "Ctrl+Space", "Enter"], "native": ["Get-Command", 11], "before": ["", 0], "after": ["Get-Command", 11]}
+{"case": "menu18-right", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "menu18-left", "keys": ["text:Get-Co", "Ctrl+Space", "Left", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "menu18-down", "keys": ["text:Get-Co", "Ctrl+Space", "Down", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "menu18-up", "keys": ["text:Get-Co", "Ctrl+Space", "Up", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "menu18-tab", "keys": ["text:Get-Co", "Ctrl+Space", "Tab", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "menu18-back", "keys": ["text:Get-Co", "Ctrl+Space", "Shift+Tab", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "menu18-cancel", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Esc"], "native": ["Get-Co", 6], "before": ["", 0], "after": ["Get-Co", 6]}
+{"case": "menu18-backspace", "keys": ["text:Get-Co", "Ctrl+Space", "Backspace"], "native": ["Get-Command", 6], "before": ["Get-C", 5], "after": ["Get-Command", 6]}
+{"case": "menu18-type", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "menu18-unknown", "keys": ["text:Get-Co", "Ctrl+Space", "text:x"], "native": ["Get-Cox", 7], "before": ["Get-Cox", 7], "after": ["Get-Cox", 7]}
+{"case": "menu18-blank", "keys": ["text:Get-Co", "Ctrl+Space", "text: "], "native": ["Get-Command ", 12], "before": ["Get-Co ", 7], "after": ["Get-Command ", 12]}
+{"case": "menu18-next-space", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "text: "], "native": ["Get-Content ", 12], "before": ["Get-Co ", 7], "after": ["Get-Content ", 12]}
+{"case": "menu18-next-ctrlz", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Enter", "Ctrl+Z"], "native": ["Get-Co", 6], "before": ["", 0], "after": ["Get-Co", 6]}
+{"case": "menu18-tab-ctrlz", "keys": ["text:Get-Co", "Ctrl+Space", "Tab", "Enter", "Ctrl+Z"], "native": ["Get-Co", 6], "before": ["", 0], "after": ["Get-Co", 6]}
+{"case": "menu18-ctrlC", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C"], "native": ["Get-Command", 6], "before": ["", 0], "after": ["Get-Command", 6]}
+{"case": "menu18-ctrl-space", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+Space", "Enter"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "menu18-single", "keys": ["text:Get-Con", "Ctrl+Space"], "native": ["Get-Content", 11], "before": ["Get-Con", 7], "after": ["Get-Content", 11]}
+{"case": "refm21-pre", "keys": ["text:Get-Co", "Ctrl+Space"], "native": ["Get-Command", 6], "before": ["Get-Co", 6], "after": ["Get-Command", 6]}
+{"case": "refm21-right-pre", "keys": ["text:Get-Co", "Ctrl+Space", "Right"], "native": ["Get-Content", 6], "before": ["Get-Co", 6], "after": ["Get-Content", 6]}
+{"case": "refm21-write", "keys": ["text:Get-Co", "Ctrl+Space", "text:n"], "native": ["Get-Content", 7], "before": ["Get-Con", 7], "after": ["Get-Content", 7]}
+{"case": "refm21-withdraw", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Backspace", "Esc"], "native": ["Get-Co", 6], "before": ["", 0], "after": ["Get-Co", 6]}
+{"case": "refm21-empty2", "keys": ["text:Get-Co", "Ctrl+Space", "Backspace", "Enter"], "native": ["Get-Command", 11], "before": ["", 0], "after": ["Get-Command", 11]}
+{"case": "refm21-ctrlC2", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C", "Enter"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "refm21-typed-unknown", "keys": ["text:Get-Co", "Ctrl+Space", "text:nx"], "native": ["Get-Conx", 8], "before": ["Get-Conx", 8], "after": ["Get-Conx", 8]}
+{"case": "refm21-typed-undo", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Esc"], "native": ["Get-Co", 6], "before": ["", 0], "after": ["Get-Co", 6]}
+{"case": "refm21-typed-undo-enter", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Esc", "Enter"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "refm21-next-z", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Ctrl+Z"], "native": ["Get-Co", 6], "before": ["Get-C", 5], "after": ["Get-Co", 6]}
+{"case": "refm21-cursor", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+Space"], "native": ["Get-Command", 11], "before": ["Get-Co", 6], "after": ["Get-Command", 11]}
+{"case": "refm21-cycle-2", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Right", "Enter"], "native": ["Get-Command", 11], "before": ["", 0], "after": ["Get-Command", 11]}
+{"case": "refm21-space2", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "text: ", "Ctrl+Z"], "native": ["Get-Content", 11], "before": ["Get-Co", 6], "after": ["Get-Content", 11]}
+{"case": "refm21-arrow-at-start", "keys": ["text:Get-Co", "Ctrl+Space", "Left", "Backspace", "Esc"], "native": ["Get-Co", 6], "before": ["", 0], "after": ["Get-Co", 6]}
+{"case": "extra21-right-c", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Ctrl+C"], "native": ["Get-Content", 6], "before": ["", 0], "after": ["Get-Content", 6]}
+{"case": "extra21-c2", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C", "Ctrl+C"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "extra21-c-type", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C", "text:g"], "native": ["Get-Cogmmand", 7], "before": ["g", 1], "after": ["Get-Cogmmand", 7]}
+{"case": "extra21-c-right", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C", "Right", "Enter"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "extra21-c-esc", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C", "Esc"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "extra21-right-c-ctrlz", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Ctrl+C", "Ctrl+Z"], "native": ["Get-Co", 6], "before": ["", 0], "after": ["Get-Co", 6]}
+{"case": "extra21-leftc", "keys": ["text:Get-Co", "Ctrl+Space", "Left", "Ctrl+C", "text:xyz"], "native": ["Get-Coxyzntent", 9], "before": ["xyz", 3], "after": ["Get-Coxyzntent", 9]}
+{"case": "extra21-selected", "keys": ["text:Get-Co", "Ctrl+Space", "Shift+Home", "Ctrl+Space", "Esc"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "extra21-escaped", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+G"], "native": ["Get-Co", 6], "before": ["Get-Co", 6], "after": ["Get-Co", 6]}
+{"case": "extra21-erase", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Backspace", "Backspace"], "native": ["Get-Command", 6], "before": ["Get-C", 5], "after": ["Get-Command", 6]}
+{"case": "extra21-Gettab", "keys": ["text:Get-Co", "Ctrl+Space", "Tab", "Backspace", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "extra21-rightdel", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Delete"], "native": ["Get-Co", 6], "before": ["Get-Co", 6], "after": ["Get-Co", 6]}
+{"case": "extra21-cancel2", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C", "text:g", "Enter"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "extra21-c", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+C"], "native": ["Get-Command", 6], "before": ["", 0], "after": ["Get-Command", 6]}
+{"case": "extra21b-del", "keys": ["text:Get-Co", "Ctrl+Space", "Delete"], "native": ["Get-Co", 6], "before": ["Get-Co", 6], "after": ["Get-Co", 6]}
+{"case": "extra21b-del-undo", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Delete", "Ctrl+Z"], "native": ["Get-Content", 11], "before": ["Get-C", 5], "after": ["Get-Content", 11]}
+{"case": "extra21b-word", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+Right"], "native": ["[;", 2], "before": ["Get-Co", 6], "after": ["Get-Command", 11], "exclude": "PTY split Ctrl+Right into printable bytes"}
+{"case": "extra21b-end", "keys": ["text:Get-Co", "Ctrl+Space", "End"], "native": ["Get-Command", 11], "before": ["Get-Co", 6], "after": ["Get-Command", 11]}
+{"case": "extra21b-home", "keys": ["text:Get-Co", "Ctrl+Space", "Home"], "native": ["Get-Command", 0], "before": ["Get-Co", 0], "after": ["Get-Command", 0]}
+{"case": "extra21b-ctrlhome", "keys": ["text:Get-Co", "Ctrl+Space", "Ctrl+A"], "native": ["Get-Command", 11], "before": ["Get-Co", 6], "after": ["Get-Command", 11]}
+{"case": "extra21b-shift", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "Shift+Right"], "native": ["Get-Content", 7], "before": ["Get-Co", 6], "after": ["Get-Content", 7]}
+{"case": "extra21b-q", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "text:/"], "native": ["Get-Co/", 7], "before": ["Get-Co/", 7], "after": ["Get-Co/", 7]}
+{"case": "extra21b-blankdash", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "text:-"], "native": ["Get-Co-", 7], "before": ["Get-Co-", 7], "after": ["Get-Co-", 7]}
+{"case": "extra21b-dot", "keys": ["text:Get-Co", "Ctrl+Space", "Right", "text:."], "native": ["Get-Co.", 7], "before": ["Get-Co.", 7], "after": ["Get-Co.", 7]}
+{"case": "extra21b-d", "keys": ["text:Get-Co", "Ctrl+Space", "text:d"], "native": ["Get-Cod", 7], "before": ["Get-Cod", 7], "after": ["Get-Cod", 7]}
+{"case": "extra21b-space", "keys": ["text:Get-Co", "Ctrl+Space", "text: "], "native": ["Get-Command ", 12], "before": ["Get-Co ", 7], "after": ["Get-Command ", 12]}
+{"case": "extra21b-end-enter", "keys": ["text:Get-Co", "Ctrl+Space", "End", "Enter"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "extra21b-n-enter", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Enter"], "native": ["Get-Content", 11], "before": ["", 0], "after": ["Get-Content", 11]}
+{"case": "extra21b-n-cancel", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Ctrl+C"], "native": ["Get-Content", 7], "before": ["", 0], "after": ["Get-Content", 7]}
+{"case": "extra21b-zn", "keys": ["text:Get-Co", "Ctrl+Space", "text:n", "Ctrl+Z"], "native": ["Get-Co", 6], "before": ["Get-Co", 6], "after": ["Get-Co", 6]}
+{"case": "pathtest21-plain", "keys": ["text:Get-Content notes", "Ctrl+Space"], "native": ["Get-Content './notes with space.txt'", 20], "before": ["Get-Content notes", 17], "after": ["Get-Content '.\\notes with space.txt'", 20]}
+{"case": "pathtest21-focus", "keys": ["text:Get-Content notes", "Ctrl+Space", "Right"], "native": ["Get-Content ./notes-alpha.txt", 19], "before": ["Get-Content notes", 17], "after": ["Get-Content .\\notes-alpha.txt", 19]}
+{"case": "pathtest21-filt", "keys": ["text:Get-Content notes", "Ctrl+Space", "text:-b"], "native": ["Get-Content ./notes-beta.txt", 21], "before": ["Get-Content notes-b", 19], "after": ["Get-Content .\\notes-beta.txt", 21]}
+{"case": "pathtest21-double", "keys": ["text:Get-Content notes", "Ctrl+Space", "text: "], "native": ["Get-Content './notes with space.txt' ", 37], "before": ["Get-Content notes ", 18], "after": ["Get-Content '.\\notes with space.txt' ", 37]}
+{"case": "pathtest21-quote", "keys": ["text:Get-Content \"notes", "Ctrl+Space", "Enter"], "native": ["Get-Content \"./notes with space.txt\"", 36], "before": ["", 0], "after": ["Get-Content \".\\notes with space.txt\"", 36]}
+{"case": "pathtest21-quote-filter", "keys": ["text:Get-Content \"notes", "Ctrl+Space", "text:-b", "Enter"], "native": ["Get-Content \"./notes-beta.txt\"", 30], "before": ["", 0], "after": ["Get-Content \".\\notes-beta.txt\"", 30]}
+{"case": "pathtest21-quote-esc", "keys": ["text:Get-Content \"notes", "Ctrl+Space", "text:-b", "Esc"], "native": ["Get-Content \"notes", 18], "before": ["", 0], "after": ["Get-Content \"notes", 18]}
+{"case": "pathtest21-empty", "keys": ["text:Get-Content notes", "Ctrl+Space", "Ctrl+C"], "native": ["Get-Content './notes with space.txt'", 20], "before": ["", 0], "after": ["Get-Content '.\\notes with space.txt'", 20]}
+{"case": "pathtest21-relative", "keys": ["text:Get-Content ./notes", "Ctrl+Space", "text:-a", "Enter"], "native": ["Get-Content ./notes-alpha.txt", 29], "before": ["", 0], "after": ["Get-Content ./notes-alpha.txt", 29]}
+{"case": "pathtest21-already", "keys": ["text:Get-Content notes-a", "Ctrl+Space", "Enter"], "native": ["", 0], "before": ["", 0], "after": ["", 0]}
+{"case": "pathtest21-wrong", "keys": ["text:Get-Content notes", "Ctrl+Space", "text:f"], "native": ["Get-Content './notesf", 21], "before": ["Get-Content notesf", 18], "after": ["Get-Content '.\\notesf", 21]}
+{"case": "pathtest21-wrong-key", "keys": ["text:Get-Content notes", "Ctrl+Space", "text:-bk"], "native": ["Get-Content ./notes-bk", 22], "before": ["Get-Content notes-bk", 20], "after": ["Get-Content .\\notes-bk", 22]}
+{"case": "pathtest21-tab", "keys": ["text:Get-Content notes", "Ctrl+Space", "Tab", "Enter"], "native": ["Get-Content ./notes-alpha.txt", 29], "before": ["", 0], "after": ["Get-Content .\\notes-alpha.txt", 29]}
+{"case": "pathtest21-partial", "keys": ["text:Get-Content notes", "Ctrl+Space", "text:-", "Backspace"], "native": ["Get-Content './notes with space.txt'", 20], "before": ["Get-Content notes", 17], "after": ["Get-Content '.\\notes with space.txt'", 20]}
+{"case": "pathtest21-blank", "keys": ["text:Get-Content ", "Ctrl+Space", "Right", "Enter"], "native": ["Get-Content './notes with space.txt'", 36], "before": ["", 0], "after": ["Get-Content .\\legs\\", 19], "exclude": "Different working directories, unspecified path"}

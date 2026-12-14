@@ -126,9 +126,10 @@ internal sealed partial class FieldTerminal
         var window = scene.Active;
         bool prefixHistory = windows && key.Key == "F8" && !key.Ctrl && !key.Alt;
         if (windows && !prefixHistory) scene.EndFieldPrefixHistory();
+        if (key.Bare && key.Key == "F1") { showHint = !showHint; return; }
+        if (Choosing && MenuKey(key)) return;
         bool hadCompletion = window.Completion != null;
         if (key.Key != "Tab") window.Completion = null;
-        if (key.Bare && key.Key == "F1") { showHint = !showHint; return; }
         if (Following)
         {
             if (key.Control && key.Key == "C") StopWatching();
@@ -142,6 +143,11 @@ internal sealed partial class FieldTerminal
             return;
         }
 
+        if (windows && key.Control && key.Key == "Space")
+        {
+            BeginCompletionMenu();
+            return;
+        }
         if (prefixHistory)
         {
             RecallLine(() => scene.FieldPrefixHistory(key.Shift));

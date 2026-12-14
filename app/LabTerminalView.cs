@@ -74,6 +74,25 @@ namespace TouchTypingStudio
             return result;
         }
 
+        private string FitTerminalCompletion(string value, double size, double width)
+        {
+            if (String.IsNullOrEmpty(value) || SceneText(value, size, "#F4F7FF", true).WidthIncludingTrailingWhitespace <= width) return value;
+            // Keep both the directory and the distinguishing filename for long paths.
+            var starts = StringInfo.ParseCombiningCharacters(value);
+            int low = 0, high = starts.Length;
+            while (low < high)
+            {
+                int count = (low + high + 1) / 2, prefix = (count + 1) / 2, suffix = count / 2;
+                string candidate = (prefix == 0 ? "" : value.Substring(0, prefix < starts.Length ? starts[prefix] : value.Length)) + "…" +
+                    (suffix == 0 ? "" : value.Substring(starts[starts.Length - suffix]));
+                if (SceneText(candidate, size, "#F4F7FF", true).WidthIncludingTrailingWhitespace <= width) low = count;
+                else high = count - 1;
+            }
+            int left = (low + 1) / 2, right = low / 2;
+            return (left == 0 ? "" : value.Substring(0, left < starts.Length ? starts[left] : value.Length)) + "…" +
+                (right == 0 ? "" : value.Substring(starts[starts.Length - right]));
+        }
+
         private void DrawTerminalBody(Data window, double x, double y, double width, double height, bool embedded, double hitOffset = 0)
         {
             if (width < 60 || height < 28) return;
@@ -102,7 +121,13 @@ namespace TouchTypingStudio
             double fontSize = fieldTerminal ? 15 + zoom * 2 : 13, rowHeight = fieldTerminal ? fontSize * 1.55 : 20;
             double left = x + 16, contentWidth = width - 36;
             int capacity = Math.Max(0, (int)((height - 30) / rowHeight));
-            int shelf = completion.Exists ? Math.Min(3, Math.Min(Math.Max(1, options.Length), Math.Max(0, capacity - 1))) : 0;
+            bool powershell = terminal.S("shell") == "powershell";
+            bool psMenu = powershell && fieldTerminal;
+            double widest = psMenu ? options.Select(option => SceneText(option, fontSize, "#C8D3DE", true).WidthIncludingTrailingWhitespace).DefaultIfEmpty(0).Max() : 0;
+            double columnWidth = psMenu ? Math.Min(contentWidth, Math.Max(180, widest + 20)) : contentWidth;
+            int columns = psMenu ? Math.Max(1, (int)(contentWidth / Math.Max(1, columnWidth))) : 1;
+            int optionRows = Math.Max(1, (options.Length + columns - 1) / columns);
+            int shelf = completion.Exists ? Math.Min(3, Math.Min(optionRows, Math.Max(0, capacity - 1))) : 0;
             int visible = capacity - shelf;
             var rawOutput = terminal.Items("output").Select(item => item.Value()).ToArray();
             if (fieldTerminal) { string stamp = rawOutput.Length + ":" + (rawOutput.Length == 0 ? "" : rawOutput[rawOutput.Length - 1]); if (stamp != fieldTerminalOutputStamp) { fieldTerminalOutputStamp = stamp; fieldTerminalWheelOverride = false; } }
@@ -131,7 +156,6 @@ namespace TouchTypingStudio
             }
 
             int end = output.Count - view.Offset, first = Math.Max(0, end - visible);
-            bool powershell = terminal.S("shell") == "powershell";
             for (int index = first; index < end; index++)
             {
                 double lineY = y + 8 + (index - first) * rowHeight;
@@ -163,8 +187,22 @@ namespace TouchTypingStudio
             if (fieldTerminal) DrawFieldTerminalInput(window, left, baseline, contentWidth, fontSize, powershell);
             else TerminalField(window, left, baseline, contentWidth);
             if (shelf == 0) return;
-            first = Math.Max(0, selected - shelf + 1);
             if (options.Length == 0) options = new[] { "Нет вариантов дополнения" };
+            if (psMenu)
+            {
+                int selectedRow = Math.Max(0, selected) / columns;
+                int firstRow = Math.Max(0, selectedRow - shelf + 1);
+                for (int index = firstRow * columns; index < Math.Min(options.Length, (firstRow + shelf) * columns); index++)
+                {
+                    int slot = index - firstRow * columns, row = slot / columns, column = slot % columns;
+                    double top = baseline + (row + 1) * rowHeight, cell = left + column * columnWidth;
+                    if (index == selected) Rectangle(cell - 2, top, Math.Max(1, columnWidth - 3), rowHeight, "#E2E9F3");
+                    string label = FitTerminalCompletion(options[index], fontSize, Math.Max(1, columnWidth - 12));
+                    Text(label, cell + 1, top + 1, fontSize, index == selected ? "#17263A" : "#DCE7F5", Math.Max(1, columnWidth - 12), 1, true);
+                }
+                return;
+            }
+            first = Math.Max(0, selected - shelf + 1);
             double panelWidth = Math.Min(contentWidth, 380);
             for (int index = first; index < Math.Min(options.Length, first + shelf); index++)
             {
