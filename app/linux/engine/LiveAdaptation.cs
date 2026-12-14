@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-internal readonly record struct LiveOpportunity(string Ability, string Condition, int Position)
+internal readonly record struct LiveOpportunity(string Ability, string Condition, int Position, LiveAbility? Operation = null)
 {
     internal static LiveOpportunity At(FieldPlan plan, int position)
     {
@@ -36,7 +36,8 @@ internal sealed class LiveAdaptation
 {
     private const int Strength = 2;
     private const int MaxPriority = 4;
-    private const int AllMaterials = (1 << FieldCatalog.MaterialCount) - 1;
+    private readonly int materialCount;
+    private readonly int allMaterials;
     private readonly string prefix;
     private readonly Dictionary<string, Focus> focus = new(StringComparer.Ordinal);
     private readonly List<Observation> pending = [];
@@ -47,8 +48,13 @@ internal sealed class LiveAdaptation
     private sealed record Focus(int Priority, int Material, string Condition, int ReadyAt);
     private readonly record struct Observation(LiveOpportunity Opportunity, int Material, bool Difficulty);
 
-    internal LiveAdaptation(string lesson, bool windows, StudioProfile profile)
+    internal LiveAdaptation(string lesson, bool windows, StudioProfile profile, int materials = FieldCatalog.MaterialCount)
     {
+        // Keep material bits below the sign bit. Two materials guarantee
+        // a different first item on the next pass.
+        if (materials is < 2 or > 30) throw new ArgumentOutOfRangeException(nameof(materials));
+        materialCount = materials;
+        allMaterials = (1 << materials) - 1;
         prefix = (windows ? "windows/" : "ubuntu/") + lesson + "/";
         foreach (var row in profile.LiveAdaptive ?? [])
         {
@@ -59,36 +65,41 @@ internal sealed class LiveAdaptation
         }
     }
 
-    private static bool Valid(LiveAdaptiveFocus row) =>
+    private bool Valid(LiveAdaptiveFocus row) =>
         row.Priority is >= 1 and <= MaxPriority &&
-        row.Material is >= 0 and < FieldCatalog.MaterialCount && !string.IsNullOrWhiteSpace(row.Condition);
+        row.Material >= 0 && row.Material < materialCount && !string.IsNullOrWhiteSpace(row.Condition);
 
     internal bool Pending => pending.Count > 0;
     internal void Commit() => pending.Clear();
 
-    internal int Advance(int ordinary, Func<int, FieldPlan> plan)
+    internal int Advance(int ordinary, Func<int, FieldPlan> plan) =>
+        AdvanceUsing(ordinary, material =>
+        {
+            var next = plan(material);
+            return Enumerable.Range(0, next.Goals.Count).Select(i => LiveOpportunity.At(next, i)).ToArray();
+        });
+
+    internal int AdvanceUsing(int ordinary, Func<int, LiveOpportunity[]> candidatesFor)
     {
         var ready = focus.Where(pair => pair.Value.ReadyAt <= settled)
             .OrderByDescending(pair => pair.Value.Priority).ThenBy(pair => pair.Key, StringComparer.Ordinal).ToArray();
         // One optional revisit *after* covering the deck. It does not count
         // towards the next deck, which starts on another material.
-        bool full = used == AllMaterials;
+        bool full = used == allMaterials;
         if (full) used = 0;
-        int available = AllMaterials & ~used & ~(1 << material);
+        int available = allMaterials & ~used & ~(1 << material);
         int baseline = ordinary;
-        while ((available & (1 << baseline)) == 0) baseline = (baseline + 1) % FieldCatalog.MaterialCount;
+        while ((available & (1 << baseline)) == 0) baseline = (baseline + 1) % materialCount;
         if ((available & (available - 1)) == 0 || ready.Length == 0) return Enter(baseline);
 
         bool revisit = full && ready[0].Value.Priority > Strength &&
             (ready.Length == 1 || ready[0].Value.Priority > ready[1].Value.Priority);
         var candidates = new Dictionary<int, LiveOpportunity[]>();
-        for (int offset = 0; offset < FieldCatalog.MaterialCount; offset++)
+        for (int offset = 0; offset < materialCount; offset++)
         {
-            int candidate = (baseline + offset) % FieldCatalog.MaterialCount;
+            int candidate = (baseline + offset) % materialCount;
             if (!revisit && (available & (1 << candidate)) == 0) continue;
-            var candidatePlan = plan(candidate);
-            candidates.Add(candidate, Enumerable.Range(0, candidatePlan.Goals.Count)
-                .Select(index => LiveOpportunity.At(candidatePlan, index)).ToArray());
+            candidates.Add(candidate, candidatesFor(candidate));
         }
         if (revisit)
         {

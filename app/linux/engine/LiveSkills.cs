@@ -149,7 +149,12 @@ internal sealed class LiveSkills(string lesson, bool windows, StudioProfile prof
             int ms = (int)Math.Clamp(time - started, 0, int.MaxValue);
             var support = aid != PracticeAid.None ? aid : target.Guided ? PracticeAid.Example : PracticeAid.None;
             Record(new(primary, context, support, ms, Corrected: misses > 0));
-            adaptation?.Confirmed(opportunity, support, misses > 0);
+            // An alternative command can achieve the goal without using
+            // the proposed operation. Only actual practice reduces priority.
+            string expected = opportunity?.Operation?.Id;
+            bool practiced = !submitted.HasValue || expected == null ||
+                primary.Id == expected || involved.Any(used => used.Id == expected);
+            adaptation?.Confirmed(practiced ? opportunity : null, support, misses > 0);
             foreach (var skill in involved)
                 if (skill != primary)
                     Record(new(skill, context, support, Corrected: misses > 0));

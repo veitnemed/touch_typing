@@ -21,6 +21,32 @@ class FieldPowerShellStreamTests(EditorCase):
         self.write('other', 'flow.log', append=True)
         self.write('HIT beta', 'flow.log', append=True)
 
+
+    def test_zero_objects_do_not_execute_file_actions(self):
+        self.write("original", "keep.txt")
+        for command in ("Get-Content keep.txt", "Get-ChildItem -Name", "Test-Path keep.txt",
+                        "New-Item -ItemType Directory -Path folder", "New-Item fresh.txt -Value text",
+                        "Copy-Item keep.txt moved.txt", "Move-Item keep.txt moved.txt",
+                        "Rename-Item -Path keep.txt -NewName moved.txt",
+                        "Remove-Item -LiteralPath keep.txt", "Set-Location .."):
+            with self.subTest(command=command):
+                self.assertEqual([], self.command("Get-Content empty.txt | " + command))
+        self.assertEqual([], self.command("gc empty.txt | Select-String HIT -Path flow.log | rm keep.txt"))
+        self.assertEqual(["0"], self.command("gc empty.txt | measure | select -Expand Count"))
+        for path in ("folder", "fresh.txt", "moved.txt"):
+            self.assertEqual(["False"], self.command("Test-Path " + path))
+        self.assertEqual(["original"], self.read("keep.txt"))
+
+    def test_conflicting_input_and_explicit_paths_have_no_file_effects(self):
+        self.write("original", "keep.txt")
+        for command in ("Remove-Item keep.txt", "Move-Item keep.txt other.txt",
+                        "Copy-Item -Path keep.txt -Destination other.txt",
+                        "New-Item -Path other.txt -Value constant", "Set-Location .."):
+            with self.subTest(command=command):
+                self.command("Write-Output data | " + command, succeeds=False)
+        self.assertEqual(["original"], self.read("keep.txt"))
+        self.assertEqual(["False"], self.command("Test-Path other.txt"))
+
     def test_literal_forms_and_binding(self):
         for command, output in (
                 ("Write-Output 'alpha beta'", ['alpha beta']),

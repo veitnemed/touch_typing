@@ -7,7 +7,8 @@ namespace TouchTypingStudio;
 // The skill is an operation on a validated result, never a keyboard gesture
 // on its own. Only these stable identifiers may enter the user's profile.
 internal readonly record struct LiveAbility(string Id, string Title);
-internal readonly record struct LiveTarget(LiveAbility Ability, string Context, bool Guided = false);
+internal readonly record struct LiveTarget(LiveAbility Ability, string Context, bool Guided = false,
+    LiveOpportunity? Opportunity = null);
 
 internal static class LiveSkillMap
 {
@@ -74,13 +75,20 @@ internal static class LiveSkillMap
         _ => throw new ArgumentOutOfRangeException(nameof(lesson))
     };
 
-    internal static IEnumerable<LiveAbility> ShellOperations(string line, bool windows)
+    internal static IEnumerable<LiveAbility> ShellOperations(string line, bool windows, int skipped = 0)
     {
+        int stage = 0;
         foreach (var piece in ShellParts(line, windows))
         {
-            if (piece == "|") { yield return new("pipeline", "Обработка через конвейер"); continue; }
+            if (piece == "|")
+            {
+                if ((skipped & (1 << ++stage)) == 0)
+                    yield return new("pipeline", "Обработка через конвейер");
+                continue;
+            }
             if (piece == ">") { yield return new("redirect", "Запись вывода в файл"); continue; }
             if (piece == ">>") { yield return new("append", "Добавление в файл"); continue; }
+            if ((skipped & (1 << stage)) != 0) continue;
             var action = Stage(piece, windows);
             yield return action;
             if (action.Id == "sort" && RemovesDuplicates(piece, windows))
@@ -180,20 +188,32 @@ internal sealed partial class FieldBoard
 internal sealed partial class FieldConsole
 {
     private readonly int material = variant;
-    internal override LiveTarget Target => shell.SkillTarget(material);
+    internal override LiveTarget Target => shell.SkillTarget(material, Practice?.Adaptation != null);
 }
 
 internal sealed partial class TerminalCourse
 {
     internal bool Guided(bool show, bool recall) => !Finished && ((!Current.Recall && !recall) || show || retry);
     internal IEnumerable<string> Examples => lesson.Steps.Select(SampleFor);
+    internal string SearchPath(int index) =>
+        lesson.Steps[index].Search is { } goal ? shell.LessonSearchPath(goal) : null;
 }
 
 internal sealed partial class FieldTerminal
 {
-    internal LiveTarget SkillTarget(int index) =>
-        new(Following ? LiveSkillMap.Stop : LiveSkillMap.Shell(Example, windows),
-            index.ToString(), course?.Guided(showHint, Recall) ?? HintRevealed);
+    internal LiveTarget SkillTarget(int index, bool adaptive, string submission = null)
+    {
+        bool guided = course?.Guided(showHint, Recall) ?? HintRevealed;
+        if (Following) return new(LiveSkillMap.Stop, index.ToString(), guided);
+        if (!adaptive) return new(LiveSkillMap.Shell(Example, windows), index.ToString(), guided);
+        var instruction = course == null && !Away ? CurrentInstruction : null;
+        if (submission != null && instruction != null) instruction = SubmittedInstruction(instruction, submission);
+        int position = course?.Solved ?? (instruction == null ? -1 : instructions.IndexOf(instruction));
+        var opportunity = position >= 0 && position < Opportunities.Length ? Opportunities[position] : (LiveOpportunity?)null;
+        string example = course?.Sample ?? instruction?.Line ?? Example;
+        return new(opportunity?.Operation ?? LiveSkillMap.Shell(example, windows), opportunity?.Condition ?? index.ToString(),
+            guided, opportunity);
+    }
     internal int ObservationCount => observations.Count;
     internal IEnumerable<LiveAbility> Skills() =>
         (course?.Examples ?? instructions.Select(item => item.Line)).SelectMany(line => LiveSkillMap.ShellOperations(line, windows));

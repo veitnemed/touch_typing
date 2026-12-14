@@ -41,8 +41,9 @@ internal sealed partial class PracticeService
         else if (entry == null && id != NightExpressSession.Id) EditorLesson.Find(id);
         RememberLiveAdaptation();
         profile = store.Read();
-        var adaptation = duration != 0 && entry != null && entry.App != "terminal"
-            ? new LiveAdaptation(id, windows, profile) : null;
+        var adaptation = duration != 0 && entry != null
+            ? new LiveAdaptation(id, windows, profile, entry.Basics ? TerminalCourse.Variants : FieldCatalog.MaterialCount)
+            : null;
         practiceId = id;
         practiceWindows = windows;
         liveDeck = seed.HasValue ? new EditorDeck(new Random(seed.Value)) : editorDeck;
@@ -88,7 +89,15 @@ internal sealed partial class PracticeService
                     }
                 }
                 else variant = Material(id, seed, next);
+                if (adaptation != null)
+                {
+                    if (next)
+                        variant = adaptation.AdvanceUsing(variant, candidate =>
+                            new FieldTerminal(entry, windows, new Random(deal), candidate).Opportunities);
+                    else adaptation.Enter(variant);
+                }
                 if (entry.Basics) lastFieldTickets[entry.ScoreKey(windows).Id] = variant;
+                else lastMaterials[id] = variant;
                 previewSession = () => new FieldConsole(entry, windows, new Random(deal), variant);
             }
             else

@@ -446,7 +446,11 @@ internal sealed partial class VirtualTerminal
         if (!windows) return Execute(command);
         FieldRemember(command);
         if (line.Length == 0) return FieldResult(true, []);
-        try { return FieldResult(true, RunFieldWindows(line)); }
+        try
+        {
+            string[] output = RunFieldWindows(line, out int skipped);
+            return FieldResult(true, output) with { SkippedStages = skipped };
+        }
         catch (ArgumentException error) { return FieldResult(false, [error.Message]); }
         catch (RegexMatchTimeoutException)
         {
@@ -635,8 +639,9 @@ internal sealed partial class VirtualTerminal
             .Select(name => folder + name + (directories.Contains(Combine(directory, name)) ? separator : ""));
     }
 
-    private string[] RunFieldWindows(string line)
+    private string[] RunFieldWindows(string line, out int skipped)
     {
+        skipped = 0;
         var commands = new List<string>();
         int start = 0;
         char quote = '\0';
@@ -673,8 +678,11 @@ internal sealed partial class VirtualTerminal
         {
             var words = PowerShellWords(commands[i], allowLists: true);
             if (words.Count == 0 || words[0].Quoted) throw Error("PowerShell", "ожидалось имя команды");
+            bool empty = i > 0 && input.Length == 0;
             input = RunFieldWindowsStage(words, input, receivesPipeline: i > 0,
                 standAlone: commands.Count == 1 && redirect == null);
+            // An aggregate can emit a count even for an empty stream.
+            if (empty && input.Length == 0) skipped |= 1 << i;
         }
         if (redirect == null)
         {
@@ -738,6 +746,15 @@ internal sealed partial class VirtualTerminal
     {
         string verb = FieldVerb(words[0].Value, true);
         var args = new FieldArguments(verb, words);
+        if (receivesPipeline && verb is "set-location" or "get-childitem" or "get-content" or
+            "copy-item" or "move-item" or "rename-item" or "remove-item" or "new-item" or "test-path")
+        {
+            // In these supported explicit-path forms ProcessRecord runs
+            // once per incoming object. An empty stream is not a blank line.
+            if (input.Length == 0) return [];
+            if (verb != "get-content" && (verb != "new-item" || args.Has("-Value")))
+                throw Error(verb, "путь уже задан. Уберите входной конвейер");
+        }
         string source, destination;
         string[] output;
         switch (verb)

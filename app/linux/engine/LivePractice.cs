@@ -46,7 +46,19 @@ internal sealed class LivePractice(string lesson, bool windows, StudioProfile pr
         submitted = null;
         before = session.Sample;
         target = session.Target;
-        opportunity = adaptation != null && session is FieldBoard board ? board.Opportunity : null;
+        opportunity = adaptation == null ? null :
+            session is FieldBoard board ? board.Opportunity : target.Opportunity;
+    }
+
+    internal void TerminalAttempt(LiveTarget action)
+    {
+        target = action;
+        opportunity = action.Opportunity;
+    }
+
+    internal void CheckTerminalGoal(FieldTerminal shell)
+    {
+        if (opportunity is { } item && !shell.ConfirmedInstruction(item.Position)) opportunity = null;
     }
 
     internal void Submitted(LiveAbility skill) => submitted = skill;

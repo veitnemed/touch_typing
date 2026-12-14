@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 
 namespace TouchTypingStudio;
@@ -298,6 +299,8 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
         bool retryAlreadyRevealed = shell.RevealedRetryExample;
         string previousHint = key.Bare && key.Key == "F1" ? shell.Hint : null;
         bool submit = !shell.Choosing && key.Enter && key.Bare;
+        if (submit && !basics && Practice?.Adaptation != null)
+            Practice.TerminalAttempt(shell.SkillTarget(material, adaptive: true, submission: previous));
         var used = shell.ApplyKey(key);
         if (previousHint != null && shell.HintRevealed && shell.Hint != previousHint) Practice?.Assisted();
         if (submit)
@@ -305,12 +308,17 @@ internal sealed partial class FieldConsole(FieldEntry entry, bool windows, Rando
             if (shell.Failed || shell.ResultRejected) Errors++;
             else if (Practice != null && (previousSolved < Solved || observations < shell.ObservationCount))
             {
-                Practice.Submitted(LiveSkillMap.Shell(previous, shell.IsWindows));
+                var components = LiveSkillMap.ShellOperations(previous, shell.IsWindows, shell.SkippedStages).ToArray();
+                var primary = LiveSkillMap.Shell(previous, shell.IsWindows);
+                if (shell.SkippedStages != 0 && components.Length > 0 && !components.Contains(primary))
+                    primary = components[^1];
+                Practice.Submitted(primary);
+                if (!basics) Practice.CheckTerminalGoal(shell);
                 if ((used & TerminalReuse.Source.History) != 0)
                     Practice.Used(new("shell-history", "Повтор команды из истории"));
                 if ((used & TerminalReuse.Source.Completion) != 0)
                     Practice.Used(new("shell-complete", "Дополнение команды или пути"));
-                foreach (var component in LiveSkillMap.ShellOperations(previous, shell.IsWindows))
+                foreach (var component in components)
                     Practice.Used(component);
             }
             else if (!retryAlreadyRevealed && shell.RevealedRetryExample) Practice?.Assisted(PracticeAid.Example);

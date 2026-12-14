@@ -89,7 +89,7 @@ internal sealed partial class VirtualTerminal
         {
             CopyLessonWorkspaceFrom(attempt);
             if (!advanced) tip = "Рабочая папка изменилась. Продолжите поиск из нового приглашения.";
-            return FieldResult(true, result.Output);
+            return FieldResult(true, result.Output) with { SkippedStages = result.SkippedStages };
         }
 
         bool changed = !SameWorkspace(attempt);
@@ -97,7 +97,7 @@ internal sealed partial class VirtualTerminal
             word is "pwd" or "get-location" or "ls" or "get-childitem" or "cat" or "get-content" or "tree" or "test-path")
         {
             tip = "Можно осмотреться. Чтобы продолжить, выполните действие из задания.";
-            return FieldResult(true, result.Output);
+            return FieldResult(true, result.Output) with { SkippedStages = result.SkippedStages };
         }
 
         tip = search != null && result.Success && !changed ?

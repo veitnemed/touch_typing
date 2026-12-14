@@ -261,13 +261,17 @@ internal sealed partial class FieldTerminal
             scene.Text(key.Key, c.ToString());
     }
 
+    internal int SkippedStages { get; private set; }
+
     private void Submit()
     {
         ClearLineEdits();
         if (course != null)
         {
             int previous = Solved;
-            Failed = !scene.SubmitFieldTerminal(course.Submit).Success;
+            var submitted = scene.SubmitFieldTerminal(course.Submit);
+            Failed = !submitted.Success;
+            SkippedStages = submitted.SkippedStages;
             shell.TrimFieldTranscript();
             Feedback = course.Feedback;
             if (previous != Solved) showHint = false;
@@ -279,6 +283,7 @@ internal sealed partial class FieldTerminal
         bool invalidBefore = objective?.InvalidResult?.Invoke() == true;
         string entered = Input;
         var result = scene.SubmitFieldTerminal(command => shell.TryMissionCommand(command, preserved));
+        SkippedStages = result.SkippedStages;
         if (result.Success) TrackInstruction(entered, result);
         shell.TrimFieldTranscript();
         Failed = !result.Success;

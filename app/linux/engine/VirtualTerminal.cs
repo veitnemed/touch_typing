@@ -6,7 +6,12 @@ using System.Text.RegularExpressions;
 
 namespace TouchTypingStudio;
 
-internal sealed record TerminalCommandResult(bool Success, string[] Output);
+internal sealed record TerminalCommandResult(bool Success, string[] Output)
+{
+    // One bit for each omitted process stage in a Windows pipeline (up to 16).
+    // No command, output or path is needed for the practice ledger.
+    internal int SkippedStages { get; init; }
+}
 
 /// <summary>An entirely in-memory Linux workspace used by terminal lessons.</summary>
 internal sealed partial class VirtualTerminal

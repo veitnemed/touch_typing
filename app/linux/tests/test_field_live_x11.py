@@ -101,7 +101,8 @@ class FieldWindow(EditorWindow):
             assert view.state["input"] == text[:start+len(segment)], (view.state["input"], text)
 
     def text_line(self, view, text):
-        yield from self.enter_without_submit(view, text)
+        # Also used unbound by the archive and practice fixtures on EditorWindow.
+        yield from FieldWindow.enter_without_submit(self, view, text)
         yield from self.chord("Enter")
         assert not view.state["failed"], (text, view.state["feedback"])
 

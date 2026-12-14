@@ -15,12 +15,17 @@ internal sealed partial class VirtualTerminal
 
     private string LessonSource(string path) => IsPowerShell ? FieldPath("~/" + path) : Resolve("~/" + path);
 
-    internal string LessonSearchExample(LessonSearch goal)
+    internal string LessonSearchPath(LessonSearch goal)
     {
         string source = LessonSource(goal.Source);
         string path = Within(Cwd, Home) ? RelativeLessonPath(source) : source;
         if (IsPowerShell) path = path == source ? FieldWindowsPath(source) : path.Replace('/', '\\');
-        string file = Quote(path), term = Quote(goal.Term);
+        return path;
+    }
+
+    internal string LessonSearchExample(LessonSearch goal)
+    {
+        string file = Quote(LessonSearchPath(goal)), term = Quote(goal.Term);
         if (IsPowerShell)
         {
             string literal = goal.Syntax == LessonSearchSyntax.Literal ? " -SimpleMatch" : "";
