@@ -145,6 +145,16 @@ namespace TouchTypingStudio
             pause.LostKeyboardFocus += delegate { SetSelectionNotebookHostActive(true); };
             AutomationProperties.SetAutomationId(pause, "SelectionPause");
             DockPanel.SetDock(pause, Dock.Right); line.Children.Add(pause);
+            if (selectionDemoActive || selectionDemoReady)
+            {
+                var demonstration = ActionButton(selectionDemoActive ? "Пропустить · F7" : "Показать · F7", delegate {
+                    if (selectionDemoActive) StopSelectionDemo(true, true); else StartSelectionDemo();
+                });
+                demonstration.MinHeight = 29; demonstration.Margin = new Thickness(4, 0, 8, 0);
+                demonstration.VerticalAlignment = VerticalAlignment.Center;
+                AutomationProperties.SetAutomationId(demonstration, selectionDemoActive ? "SelectionDemoSkip" : "SelectionDemoShow");
+                DockPanel.SetDock(demonstration, Dock.Right); line.Children.Add(demonstration);
+            }
             if (practice.Exists && !practice.B("done"))
             {
                 selectionPracticeStatus = ExpressText(SelectionHeaderCaption(practice), 14, "#c6d9e7");
@@ -157,11 +167,34 @@ namespace TouchTypingStudio
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.S("hint");
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.D("cue").S("focus");
             if (String.IsNullOrWhiteSpace(instruction)) instruction = selectionState.S("lessonTitle", "Продолжайте тренировку");
-            var task = ExpressText(instruction, 17, "#f0f5f8", true);
-            task.TextWrapping = TextWrapping.Wrap; task.Margin = new Thickness(0, 0, 16, 0);
-            AutomationProperties.SetAutomationId(task, "SelectionTask"); line.Children.Add(task);
+            if (selectionDemoActive && selectionDemoIndex < selectionDemoSteps.Length)
+            {
+                var step = selectionDemoSteps[selectionDemoIndex];
+                var demoLine = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 8, 0) };
+                string keys = step.S("keys");
+                if (!String.IsNullOrWhiteSpace(keys))
+                {
+                    var keyText = ExpressText(keys, 12, "#d2edff", true);
+                    keyText.TextWrapping = TextWrapping.Wrap;
+                    AutomationProperties.SetAutomationId(keyText, "SelectionDemoKeys"); AutomationProperties.SetName(keyText, keys);
+                    var badge = new Border { Child = keyText, Background = Ui.Brush("#36546b"), BorderBrush = Ui.Brush("#7299b2"),
+                        BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 3, 7, 3),
+                        Margin = new Thickness(0, 0, 9, 0), MaxWidth = 210, VerticalAlignment = VerticalAlignment.Center };
+                    DockPanel.SetDock(badge, Dock.Left); demoLine.Children.Add(badge);
+                }
+                var action = ExpressText(step.S("action"), 15, "#f0f5f8", true);
+                action.TextWrapping = TextWrapping.Wrap; action.VerticalAlignment = VerticalAlignment.Center;
+                AutomationProperties.SetAutomationId(action, "SelectionDemoAction"); AutomationProperties.SetName(action, step.S("action"));
+                demoLine.Children.Add(action); line.Children.Add(demoLine);
+            }
+            else
+            {
+                var task = ExpressText(instruction, 17, "#f0f5f8", true);
+                task.TextWrapping = TextWrapping.Wrap; task.Margin = new Thickness(0, 0, 16, 0);
+                AutomationProperties.SetAutomationId(task, "SelectionTask"); line.Children.Add(task);
+            }
             band.Children.Add(line);
-            string hintText = selectionState.S("hint");
+            string hintText = selectionDemoActive ? "" : selectionState.S("hint");
             if (hintText.StartsWith("F1 — подсказка", StringComparison.Ordinal) || hintText == instruction) hintText = "";
             string feedback = selectionState.S("feedback");
             bool terminal = selectionState.S("app") == "terminal";
@@ -170,9 +203,9 @@ namespace TouchTypingStudio
                 selectionState.D("scene").D("terminal").Items("output").Any(item => item.Value().Contains(feedback));
             // The one-line slot serves two roles. Closing F1 restores the
             // original correction and must not expose it as an open hint.
-            bool showCorrection = !terminal && String.IsNullOrWhiteSpace(hintText) && error;
+            bool showCorrection = !selectionDemoActive && !terminal && String.IsNullOrWhiteSpace(hintText) && error;
             if (showCorrection) hintText = feedback;
-            if (terminal && error && !feedbackInTerminal && !String.IsNullOrWhiteSpace(feedback) && feedback != hintText)
+            if (!selectionDemoActive && terminal && error && !feedbackInTerminal && !String.IsNullOrWhiteSpace(feedback) && feedback != hintText)
             {
                 var message = ExpressText(feedback, 14, "#f3d09a"); message.TextWrapping = TextWrapping.Wrap; message.LineHeight = 20;
                 message.Margin = new Thickness(18, 0, 18, 5); AutomationProperties.SetAutomationId(message, "SelectionFeedback"); band.Children.Add(message);

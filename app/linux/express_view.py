@@ -201,12 +201,16 @@ class ExpressView(Gtk.Box):
             return None
         state = self.host.call(operation, **payload)
         if state:
-            self.render(state)
+            # F1 also toggles a client-side visibility flag. The engine may
+            # return an otherwise identical snapshot, which still needs paint.
+            refresh_hint = (self.mission_id.startswith("field-") and operation == "selection-key"
+                            and payload.get("key") == "F1" and payload.get("pressed"))
+            self.render(state, force=refresh_hint)
         elif getattr(getattr(self.host, "engine", None), "disconnected", False):
             self.host.navigate("selection-catalog", manual=False)
         return state
 
-    def render(self, state):
+    def render(self, state, *, force=False):
         if state is None:
             return
         previous = self.state
@@ -263,6 +267,7 @@ class ExpressView(Gtk.Box):
             self.acquire_shortcuts()
         if (
             previous is not None
+            and not force
             and same_except_clock(previous, state)
         ):
             return

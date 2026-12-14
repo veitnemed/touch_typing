@@ -2,11 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace TouchTypingStudio
@@ -17,23 +13,11 @@ namespace TouchTypingStudio
         private Data[] selectionDemoSteps = new Data[0];
         private Data selectionSceneStory = Data.Empty;
         private int selectionDemoIndex;
-        private string selectionDemoTitle = "", selectionDemoObjective = "", selectionDemoFirstAction = "", selectionDemoFirstKeys = "", selectionDemoSession = "";
+        private string selectionDemoSession = "";
         private DispatcherTimer selectionDemoTimer;
         private int selectionDemoSavedCaret;
         private string selectionDemoSavedFile = "";
         private Dictionary<string, Point> selectionDemoSavedScroll;
-
-        private Button SelectionDemoButton()
-        {
-            var button = ActionButton("Показать · F7", delegate { StartSelectionDemo(); });
-            button.MinHeight = 24; button.Padding = new Thickness(7, 2, 7, 2);
-            button.VerticalAlignment = VerticalAlignment.Top;
-            button.FontSize = 11; button.Margin = new Thickness(0, 3, 0, 0);
-            if (selectionDemoActive || selectionDemoReady) button.Visibility = Visibility.Hidden;
-            AutomationProperties.SetAutomationId(button, "SelectionDemoShow");
-            AutomationProperties.SetHelpText(button, "Посмотреть показ текущего задания, F7");
-            return button;
-        }
 
         private void StartSelectionDemo()
         {
@@ -43,14 +27,6 @@ namespace TouchTypingStudio
             var steps = demo.Items("steps").Where(step => step.D("state").Exists).ToArray();
             if (steps.Length == 0) return;
             selectionDemoSteps = steps; selectionDemoIndex = 0;
-            selectionDemoTitle = demo.S("title"); selectionDemoObjective = demo.S("objective"); selectionDemoFirstAction = steps[0].S("action");
-            var firstKey = steps.FirstOrDefault(step => step.S("keys").Length > 0);
-            selectionDemoFirstKeys = firstKey == null ? "" : firstKey.S("keys");
-            if (selectionState.S("app") == "terminal")
-            {
-                var beforeEnter = steps.FirstOrDefault(step => step.S("keys") == "Enter" && step.D("state").S("input").Length > 0);
-                if (beforeEnter != null) selectionDemoFirstKeys = beforeEnter.D("state").S("input");
-            }
             selectionDemoSession = selectionState.S("session");
             selectionDemoSavedFile = selectionLastRenderedFile;
             selectionDemoSavedCaret = selectionLastRenderedCaret;
@@ -141,60 +117,8 @@ namespace TouchTypingStudio
             finally { selectionState = original; }
             var frame = center.Content as Grid;
             if (frame == null || selectionState.B("paused") || selectionState.B("finished")) return;
-            if (selectionDemoActive || selectionDemoReady) DrawSelectionDemoOverlay(frame);
             AddSelectionPracticeHeader(frame);
         }
 
-        private void DrawSelectionDemoOverlay(Grid frame)
-        {
-            int rows = Math.Max(1, frame.RowDefinitions.Count);
-            bool field = selectionLessonId.StartsWith("field-");
-            var panel = new Grid { Background = Ui.Brush("#1C2733"), MinHeight = 65,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0), ClipToBounds = true };
-            panel.ColumnDefinitions.Add(new ColumnDefinition());
-            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var labels = new StackPanel { Margin = new Thickness(16, 5, 8, 5), VerticalAlignment = VerticalAlignment.Center };
-            string keys = selectionDemoActive ? selectionDemoSteps[selectionDemoIndex].S("keys") : selectionDemoFirstKeys;
-            string action = selectionDemoActive ? selectionDemoSteps[selectionDemoIndex].S("action") : selectionDemoFirstAction;
-            var instructionRow = new Grid { Margin = new Thickness(0, 3, 0, 0) };
-            instructionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            instructionRow.ColumnDefinitions.Add(new ColumnDefinition());
-            if (keys.Length > 0)
-            {
-                var keyText = ExpressText(keys, 12, "#d2edff", true);
-                keyText.TextWrapping = TextWrapping.Wrap;
-                AutomationProperties.SetAutomationId(keyText, "SelectionDemoKeys"); AutomationProperties.SetName(keyText, keys);
-                var key = new Border { Child = keyText, Background = Ui.Brush("#36546b"), BorderBrush = Ui.Brush("#7299b2"),
-                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 3, 7, 3),
-                    Margin = new Thickness(0, 0, 9, 0), MaxWidth = 210, VerticalAlignment = VerticalAlignment.Center,
-                    RenderTransform = new ScaleTransform(.94, .94), RenderTransformOrigin = new Point(.5, .5) };
-                key.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(.35, 1, TimeSpan.FromMilliseconds(190)));
-                ((ScaleTransform)key.RenderTransform).BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(.94, 1, TimeSpan.FromMilliseconds(190)));
-                ((ScaleTransform)key.RenderTransform).BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(.94, 1, TimeSpan.FromMilliseconds(190)));
-                instructionRow.Children.Add(key);
-            }
-            var instruction = new TextBlock { Text = action, TextWrapping = TextWrapping.Wrap, FontSize = 13,
-                Foreground = Ui.Brush("#f0f5f8"), MaxHeight = field ? 38 : 44, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetAutomationId(instruction, "SelectionDemoAction"); Grid.SetColumn(instruction, 1); instructionRow.Children.Add(instruction);
-            labels.Children.Add(instructionRow);
-            panel.Children.Add(labels);
-            var button = ActionButton(selectionDemoActive ? "Пропустить · F7" : "Показать · F7", delegate {
-                if (selectionDemoActive) StopSelectionDemo(true, true); else StartSelectionDemo();
-            });
-            button.MinHeight = 29; button.VerticalAlignment = VerticalAlignment.Center; button.Margin = new Thickness(4, 4, 16, 4);
-            AutomationProperties.SetAutomationId(button, selectionDemoActive ? "SelectionDemoSkip" : "SelectionDemoShow");
-            Grid.SetColumn(button, 1); panel.Children.Add(button);
-            Data displayedProblems = selectionDemoActive && selectionDemoIndex < selectionDemoSteps.Length
-                ? selectionDemoSteps[selectionDemoIndex].D("state").D("problems") : selectionState.D("problems");
-            if ((displayedProblems.Exists && displayedProblems.B("open")) || !field)
-            {
-                // The demonstration must not cover source code, output or problem rows.
-                frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                panel.VerticalAlignment = VerticalAlignment.Stretch; Grid.SetRow(panel, rows);
-            }
-            else Grid.SetRowSpan(panel, rows);
-            frame.Children.Add(panel);
-        }
     }
 }

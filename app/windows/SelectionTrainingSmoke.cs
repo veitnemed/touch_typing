@@ -563,11 +563,26 @@ internal static partial class LiveUiSmoke
         Console.WriteLine("METRIC field scene " + step + " y=" + sceneBounds.Top + " height=" + sceneBounds.Height + " available=" + available);
     }
 
+    private static void CheckDemoHeaderLayout(string workspaceId)
+    {
+        Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionDemoAction") && SelectionVisible(workspaceId); }, "demonstration instruction and workspace visible");
+        Check(!String.IsNullOrWhiteSpace(Name("SelectionDemoAction")), "demonstration action is announced");
+        Check(!SelectionVisible("SelectionTask") && !SelectionVisible("SelectionHint") && !SelectionVisible("SelectionFeedback"), "only demonstration instruction is displayed");
+        var instruction = Find("SelectionDemoAction").Current.BoundingRectangle;
+        var skip = Find("SelectionDemoSkip").Current.BoundingRectangle;
+        var progress = Find("SelectionProgress").Current.BoundingRectangle;
+        var workspace = Find(workspaceId).Current.BoundingRectangle;
+        Check(instruction.Bottom <= progress.Bottom + 2 && skip.Bottom <= progress.Bottom + 2 &&
+            progress.Bottom <= workspace.Top + 3 && instruction.Right <= skip.Left + 2,
+            "demonstration header is separate from controls and workspace");
+    }
+
     private static void CheckRequestedDemo()
     {
         string progress = Name("SelectionProgress");
         Key("F7");
         Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "F7 starts a demonstration");
+        CheckDemoHeaderLayout(SelectionVisible("FieldScene") ? "FieldScene" : "SelectionEditor");
         Key("F7");
         Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionMatches("SelectionProgress", node => node.Current.Name == progress); },
             "F7 skips without changing progress");
@@ -858,10 +873,16 @@ internal static partial class LiveUiSmoke
         ExpectTerminalLine(partial); CaptureReferenceFrame("terminal-" + desktop + "-small-pause-f1");
         Key("F9"); Until(delegate { return SelectionVisible("SelectionResume"); }, "small terminal pauses before F7");
         Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "small terminal starts F7 from pause");
+        CheckDemoHeaderLayout("FieldScene"); CaptureReferenceFrame("p32-terminal-" + desktop + "-demo");
         Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "small terminal skips demonstration");
-        Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "small terminal leaves demonstration handover");
         ExpectTerminalLine(partial);
-        EnterCharacters(fix.Substring(partial.Length)); ExpectTerminalLine(fix); Key("Enter");
+        Check(SelectionMatches("SelectionHint", node => node.Current.Name == hint), "F7 returns the prior hint after the terminal error");
+        CaptureReferenceFrame("p32-terminal-" + desktop + "-return");
+        Check(fix.Length > partial.Length, "terminal draft has a next character");
+        EnterCharacters(fix.Substring(partial.Length, 1));
+        Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "typing immediately leaves demonstration handover");
+        ExpectTerminalLine(fix.Substring(0, partial.Length + 1));
+        EnterCharacters(fix.Substring(partial.Length + 1)); ExpectTerminalLine(fix); Key("Enter");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) && !SelectionVisible("SelectionHint"); }, "correct command repairs task and closes old hint");
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Length > 0 && node.Current.Name != hint); }, "F1 after step change shows the new hint");
         CaptureReferenceFrame("terminal-" + desktop + "-recovered");
@@ -1158,10 +1179,13 @@ internal static partial class LiveUiSmoke
             Check(issueClock.Success && storyStatus.Contains("/"), "shift sheet shows story time and HUD shows progress");
             string storyTime = issueClock.Value.Substring(0, 5);
             Check(!storyStatus.StartsWith(storyTime, StringComparison.Ordinal), "HUD does not duplicate the shift sheet time");
+            string savedStoryScene = Find("FieldScene").Current.HelpText, savedStoryTask = Name("SelectionTask"), savedStoryProgress = Name("SelectionProgress");
             Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "serial time during F7");
+            CheckDemoHeaderLayout("FieldScene");
             Check(!Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal), "F7 does not duplicate the shift sheet time");
             CaptureReferenceFrame("serial-clock-demo-" + serialProfile + "-" + percent);
-            Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionVisible("FieldScene"); }, "serial demonstration closes");
+            Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionMatches("FieldScene", node => node.Current.HelpText == savedStoryScene) &&
+                SelectionMatches("SelectionTask", node => node.Current.Name == savedStoryTask) && Name("SelectionProgress") == savedStoryProgress; }, "serial demonstration restores scene, task and progress");
             Check(!Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal), "shift sheet time remains unduplicated after F7");
             CaptureReferenceFrame("serial-clock-work-" + serialProfile + "-" + percent);
             Chord("LCtrl+F");
@@ -1203,8 +1227,13 @@ internal static partial class LiveUiSmoke
                 CaptureReferenceFrame("serial-return-story-125");
                 Key("Enter"); Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "chapter can be entered again");
                 CheckSerialFirstMaterial();
-                Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "reentered chapter can pause");
-                Invoke("SelectionLeave"); Until(delegate { return SelectionVisible("SerialStart") && SelectionMatches("SerialChapter-1", node => node.Current.Name.Contains("1 из 6")); }, "saved material remains in the story");
+                Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "reentered chapter can finish after a material");
+                Find("LivePracticeFinish").SetFocus(); Key("Enter");
+                Until(delegate { return SelectionVisible("LivePracticeOutcomeStatus") && SelectionVisible("LivePracticeBack"); }, "real first-material result opens");
+                Check(!Name("LivePracticeOutcomeStatus").Contains("Глава пройдена"), "one material does not complete the chapter");
+                CaptureReferenceFrame("p33-serial-01-material-result-125");
+                Find("LivePracticeBack").SetFocus(); Key("Enter");
+                Until(delegate { return SelectionVisible("SerialStart") && SelectionMatches("SerialChapter-1", node => node.Current.Name.Contains("1 из 6")); }, "saved material remains in the story");
                 Check(!Find("SerialChapter-2").Current.IsEnabled, "next chapter remains locked after one material");
                 CaptureReferenceFrame("serial-one-material-return-125");
             }
@@ -2061,8 +2090,9 @@ internal static partial class LiveUiSmoke
         var panelRect = Find("SelectionProblems").Current.BoundingRectangle;
         var demoRect = Find("SelectionDemoSkip").Current.BoundingRectangle;
         var demoRow = Find("SelectionProblemRow-1").Current.BoundingRectangle;
-        Check(panelRect.Bottom <= demoRect.Top + 2 && demoRow.Top >= panelRect.Top && demoRow.Bottom <= panelRect.Bottom,
+        Check(demoRect.Bottom <= panelRect.Top + 2 && demoRow.Top >= panelRect.Top && demoRow.Bottom <= panelRect.Bottom,
             "F7 leaves the selected problem visible and does not cover the panel");
+        CheckDemoHeaderLayout("SelectionEditor");
         CaptureReferenceFrame("problems-demo-" + percent);
         Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "Problems demonstration skips");
         Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "Problems demonstration handover dismisses");
@@ -2533,7 +2563,8 @@ internal static partial class LiveUiSmoke
                 string before = Find("SelectionEditor").Current.HelpText, progress = Name("SelectionProgress");
                 Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionEditor"); }, "scaled editor demonstration starts");
                 var demo = Find("SelectionDemoSkip").Current.BoundingRectangle; var code = Find("SelectionEditor").Current.BoundingRectangle;
-                Check(code.Bottom <= demo.Top + 2, "demonstration does not cover editor at " + percent);
+                Check(demo.Bottom <= code.Top + 2, "demonstration does not cover editor at " + percent);
+                CheckDemoHeaderLayout("SelectionEditor");
                 CaptureReferenceFrame("p27-selection-demo-" + percent);
                 Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionMatches("SelectionEditor", node => node.Current.HelpText == before) && Name("SelectionProgress") == progress; }, "demonstration returns to editor at " + percent);
                 Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "scaled demonstration handover closes");
@@ -2587,7 +2618,8 @@ internal static partial class LiveUiSmoke
                 string progress = Name("SelectionProgress"), notebook = Find("SelectionEditor").Current.HelpText;
                 Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionEditor"); }, "express demonstration starts at " + percent);
                 var demo = Find("SelectionDemoSkip").Current.BoundingRectangle; var current = Find("SelectionEditor").Current.BoundingRectangle;
-                Check(current.Bottom <= demo.Top + 2, "express demonstration does not cover the notebook");
+                Check(demo.Bottom <= current.Top + 2, "express demonstration does not cover the notebook");
+                CheckDemoHeaderLayout("SelectionEditor");
                 CaptureReferenceFrame("p27-express-demo-" + percent);
                 Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && Name("SelectionProgress") == progress && SelectionMatches("SelectionEditor", node => node.Current.HelpText == notebook); }, "express demonstration restores notebook state");
                 Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "express demonstration handover closes");
@@ -2829,8 +2861,17 @@ internal static partial class LiveUiSmoke
                     Check(Name("LivePracticeStatus").Contains("Повтор главы"), "repeat label survives demonstration");
                     Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && Name("SelectionProgress") == progress; }, "repeat demonstration returns to the same progress");
                 }
+                if (chapter == 3 && percent == 125)
+                {
+                    string beforeCommand = Name("SelectionProgress");
+                    for (int attempt = 0; attempt < 8 && Name("SelectionProgress") == beforeCommand; attempt++)
+                        AdvanceSerialTerminalByHint();
+                    Check(Name("SelectionProgress") != beforeCommand, "real terminal action advances the repeated chapter");
+                    CaptureReferenceFrame("p33-serial-03-real-action-125");
+                }
                 FinishSerialFixtureAndReturn();
                 Check(Name("LivePracticeOutcomeStatus") == "Повтор главы остановлен" && SelectionVisible("LivePracticeContinue"), "repeat result does not repeat the chapter achievement");
+                if (chapter == 3 && percent == 125) CaptureReferenceFrame("p33-serial-03-real-result-125");
                 Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "LivePracticeContinue"; }, "repeat result focuses continuation");
                 CaptureReferenceFrame("serial-replay-" + chapter + "-result-" + percent);
                 Invoke("LivePracticeBack"); Until(delegate { return SelectionVisible("SerialChapter-" + chapter) && Name("SerialChapter-" + chapter).Contains("6 из 6"); }, "repeat returns to its completed chapter");
@@ -2841,6 +2882,7 @@ internal static partial class LiveUiSmoke
 
     internal static int CheckSelectionTraining(string executable, string destination)
     {
+        var storyAuditElapsed = Stopwatch.StartNew();
         int result = 1; bool? originalCapsLock = null;
         uint inputThread = 0; IntPtr previousLayout = IntPtr.Zero;
         try
@@ -2891,6 +2933,7 @@ internal static partial class LiveUiSmoke
         }
         finally
         {
+            Console.WriteLine("P33 selection elapsed seconds=" + storyAuditElapsed.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
             if (focusProbe != IntPtr.Zero)
             {
                 try

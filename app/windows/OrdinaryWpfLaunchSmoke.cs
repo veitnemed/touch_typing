@@ -35,6 +35,8 @@ internal static partial class LiveUiSmoke
               "Tab from the local card reaches its original");
     }
 
+    private static bool storyAuditDashboardCaptured, storyAuditProgressCaptured, storyAuditSettingsCaptured;
+
     private static void AttachOrdinaryWpf(string executable, bool hasTrainingHistory)
     {
         var start = new ProcessStartInfo(executable) {
@@ -53,6 +55,7 @@ internal static partial class LiveUiSmoke
         if (Visible("Dashboard-live"))
         {
             Check(Visible("DashboardBrand"), "dashboard has a separate home button");
+            if (!storyAuditDashboardCaptured) { CaptureReferenceFrame("p33-dashboard"); storyAuditDashboardCaptured = true; }
             Find("Dashboard-live").SetFocus(); Key("Enter");
             Until(delegate { return Visible("HomeClass-code"); }, "keyboard opens Live from the dashboard");
             Find("DashboardBrand").SetFocus(); Key("Enter");
@@ -713,6 +716,7 @@ internal static partial class LiveUiSmoke
         Invoke("ReferenceNav-progress");
         Invoke("TypingProgress-" + layout);
         Until(delegate { return Visible("TypingProgressKey-A"); }, "the key map opens from the left menu");
+        if (!storyAuditProgressCaptured) { CaptureReferenceFrame("p33-typing-progress"); storyAuditProgressCaptured = true; }
         var records = new Dictionary<string, int[]>();
         foreach (AutomationElement b in window.FindAll(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
@@ -884,9 +888,12 @@ internal static partial class LiveUiSmoke
                 Check(updates.Current.Name == "Обновления" && updates.Current.ItemStatus.Length > 0 &&
                     FindNavigationItem("ReferenceNav-components") == null, "refresh has an accessible status and dictionaries are in Settings");
                 Invoke("ReferenceNav-settings");
+                if (applicationVersion >= new Version(2, 9, 29))
+                    Until(delegate { return Visible("StudioInterfaceScale"); }, "current settings page is ready for evidence");
                 if (Visible("HeaderVersion")) CheckClassicKeyboardPresentation(productVersion);
                 if (Visible("StudioInterfaceScale"))
                 {
+                    if (!storyAuditSettingsCaptured) { CaptureReferenceFrame("p33-settings"); storyAuditSettingsCaptured = true; }
                     var zoom = Find("StudioInterfaceScale");
                     double headerHeight = Find("ReferenceNavigation").Current.BoundingRectangle.Height;
                     zoom.SetFocus();
@@ -2018,12 +2025,16 @@ internal static partial class LiveUiSmoke
         Select("ShortcutSelectionMode", 1);
         Invoke("ShortcutStart");
         Until(delegate { return Name("ShortcutInstruction") == "Открыть палитру команд"; }, "group training starts within the filtered list");
+        CaptureReferenceFrame("p33-hotkeys-practice");
         Chord("LCtrl+LShift+P");
         Until(delegate { return Name("ShortcutCount").StartsWith("1/") && Name("ShortcutInstruction") == "Открыть палитру команд"; },
             "the next item also comes from the filtered group");
         Key("F10");
         Until(delegate { return Visible("ShortcutChoose"); }, "filtered group finished");
-        Invoke("ShortcutChoose");
+        CaptureReferenceFrame("p33-hotkeys-result");
+        Find("ShortcutChoose").SetFocus(); Key("Enter");
+        Until(delegate { return Exists("ShortcutParameters") && Visible("ShortcutGroup"); }, "keyboard returns from shortcut result");
+        CaptureReferenceFrame("p33-hotkeys-return");
         ((ExpandCollapsePattern)Find("ShortcutParameters").GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
         var mode = (SelectionPattern)Find("ShortcutSelectionMode").GetCurrentPattern(SelectionPattern.Pattern);
         Check(mode.Current.GetSelection()[0].Current.Name == "Вся группа", "explicit training settings survive reentry");
@@ -2638,6 +2649,7 @@ internal static partial class LiveUiSmoke
     internal static int RunOrdinaryWpfLaunch(string executable, string output)
     {
         bool restoreReducedMotion = false;
+        var storyAuditElapsed = Stopwatch.StartNew();
         try
         {
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
@@ -2802,6 +2814,7 @@ internal static partial class LiveUiSmoke
         }
         finally
         {
+            Console.WriteLine("P33 ordinary elapsed seconds=" + storyAuditElapsed.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
             try
             {
                 if (app != null && !app.HasExited) { app.Kill(); app.WaitForExit(4000); }
