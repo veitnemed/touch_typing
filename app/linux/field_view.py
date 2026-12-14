@@ -144,7 +144,7 @@ class FieldCanvas(Gtk.Box):
                 window["anchor"] = anchor if isinstance(anchor, int) and anchor >= 0 else caret
             windows.append(window)
         if "windows" in scene:
-            scene = dict(scene, windows=windows, fieldMission=True)
+            scene = dict(scene, windows=windows, fieldMission=True, _fieldFinished=bool(state.get("finished")))
             # Demo snapshots may omit story metadata on older engines. The
             # original session supplies context without altering either model.
             live_story = (self.owner.state or {}).get("story") or {}
@@ -193,7 +193,7 @@ class FieldCanvas(Gtk.Box):
         terminal = state.get("app") == "terminal"
         error = ""
         if coach and finished:
-            self.redraw_coach(state, coach, task, feedback, hint, finished)
+            self.redraw_coach(state, coach, task, feedback)
         if finished:
             self.task.set_label(("Готово · " + str(feedback)) if feedback and not state.get("saveError") else (feedback or "Задание выполнено"))
             self.feedback.set_label(self.result_summary(state))
@@ -212,7 +212,11 @@ class FieldCanvas(Gtk.Box):
                 output = (scene.get("terminal") or {}).get("output") or []
                 if any(str(line).strip() == str(error).strip() for line in output):
                     error = ""  # Already printed in the terminal itself.
-            messages = [part for part in (error, hint if show_hint else "", permission) if part]
+            entry_cue = ""
+            if (terminal and isinstance(coach, dict) and coach.get("guided") and not coach.get("recall")
+                    and not show_hint and not state.get("failed") and not state.get("taskErrors") and not permission):
+                entry_cue = str(coach.get("entryCue") or "")
+            messages = [part for part in (error, hint if show_hint else "", permission, entry_cue) if part]
             if len(messages) == 2 and messages[0].split() == messages[1].split():
                 messages.pop()
             # Keep guidance and feedback on the same flowing line, so a new
@@ -308,44 +312,30 @@ class FieldCanvas(Gtk.Box):
             facts.append("Новый рекорд")
         return "  ·  ".join(facts)
 
-    def redraw_coach(self, state, coach, task, feedback, hint, finished):
-        number = coach.get("number")
-        shell = coach.get("shell") or ("PowerShell" if state.get("windows") else "Bash")
+    def redraw_coach(self, state, coach, task, feedback):
+        """Render the completed lesson; active steps use the shared HUD."""
         self.update_practice_status(state)
-        self.coach_task.set_label(task or ("Урок завершён" if finished else "Задание"))
-        self.coach_actions.set_visible(finished)
+        self.coach_task.set_label(task or "Урок завершён")
+        self.coach_actions.set_visible(True)
         self.coach_example.set_visible(True)
         self.coach_feedback.set_visible(True)
-        self.coach_help.set_visible(not finished)
-        self.coach_enter.set_visible(not finished)
-        if finished:
-            self.coach_explanation.set_label(coach.get("summary") or feedback or "Урок завершён.")
-            self.coach_example_label.set_label("Памятка")
-            self.coach_command.set_label(coach.get("keys") or "Повторите изученные команды в практике.")
-            self.coach_enter.set_label("")
-            error = state.get("saveError") or ""
-            self.coach_feedback.set_label(error or self.result_summary(state))
-            next_id = coach.get("nextId") or ""
-            self.coach_next.set_label("Сохранить · Enter / Ctrl+S" if error else
-                                      "Следующий урок · Enter" if next_id else "К урокам · Enter / Esc")
-            self.coach_repeat.set_label("Повторить · Ctrl+R")
-            self.coach_catalog.set_label("К урокам · Esc")
-            self.coach_catalog.set_visible(bool(next_id) or bool(error))
-            self.coach_repeat.set_sensitive(not bool(error))
-            self.coach_help.set_label("")
-        else:
-            self.coach_catalog.set_visible(True)
-            self.coach_explanation.set_label(coach.get("explanation") or " ")
-            command = coach.get("command") or ""
-            self.coach_example_label.set_label("Пример" if command else "Самостоятельно")
-            self.coach_command.set_label(command or ("Вспомните нужную команду." if coach.get("recall")
-                                                      else "Выполните задание самостоятельно."))
-            self.coach_enter.set_label("Enter ↵" if command else "")
-            self.coach_feedback.set_label(feedback or " ")
-            help_text = coach.get("help") or hint or ""
-            self.coach_help.set_label((help_text + "  ·  " if help_text else "") +
-                                      "F1 — помощь  ·  Backspace — исправить")
-        if state.get("failed") or state.get("saveError"):
+        self.coach_help.set_visible(False)
+        self.coach_enter.set_visible(False)
+        self.coach_explanation.set_label(coach.get("summary") or feedback or "Урок завершён.")
+        self.coach_example_label.set_label("Памятка")
+        self.coach_command.set_label(coach.get("keys") or "Повторите изученные команды в практике.")
+        self.coach_enter.set_label("")
+        error = state.get("saveError") or ""
+        self.coach_feedback.set_label(error or self.result_summary(state))
+        next_id = coach.get("nextId") or ""
+        self.coach_next.set_label("Сохранить · Enter / Ctrl+S" if error else
+                                  "Следующий урок · Enter" if next_id else "К урокам · Enter / Esc")
+        self.coach_repeat.set_label("Повторить · Ctrl+R")
+        self.coach_catalog.set_label("К урокам · Esc")
+        self.coach_catalog.set_visible(bool(next_id) or bool(error))
+        self.coach_repeat.set_sensitive(not bool(error))
+        self.coach_help.set_label("")
+        if state.get("failed") or error:
             self.coach_feedback.add_css_class("field-live-error")
         else:
             self.coach_feedback.remove_css_class("field-live-error")

@@ -24,6 +24,20 @@ class BasicsWindow(FieldWindow):
         assert start["lessonId"] == f"field-basics-{number:02}"
         assert start["coach"]["number"] == number and start["coach"]["shell"] == name
         assert not view.demo_active
+        if number == 1:
+            cue = start["coach"].get("entryCue") or ""
+            assert cue and "pwd" in cue and "F1" in cue and "F7" in cue, start["coach"]
+            assert view.canvas.feedback.get_label() == cue
+            self.inside(view.canvas.feedback)
+            layout = view.canvas.feedback.get_layout()
+            assert layout.get_pixel_size()[1] <= view.canvas.feedback.get_height()
+            yield from self.proof(f"{name}-entry-cue", scale)
+            yield from self.chord("F1")
+            assert view.canvas.feedback.get_label() == view.state["hint"]
+            assert cue not in view.canvas.feedback.get_label()
+            yield from self.proof(f"{name}-entry-f1", scale)
+            yield from self.chord("F1")
+            assert view.canvas.feedback.get_label() == cue
         yield from self.chord("F7")
         yield from self.demo_frame(view, 0)
         if number == 1:
@@ -42,6 +56,7 @@ class BasicsWindow(FieldWindow):
             yield from self.sequence("W", "X", "Enter")
             assert view.state["failed"] and view.state["errors"] == 1 and not view.state["solved"]
             assert view.state["coach"]["command"] == "pwd"
+            assert cue not in view.canvas.feedback.get_label()
             yield from self.proof(f"{name}-error", scale)
             yield from self.sequence("Up", "Backspace", "D", "Enter")
             assert view.state["solved"] == 1 and not view.state["input"]
@@ -52,6 +67,9 @@ class BasicsWindow(FieldWindow):
             assert view.state["paused"] and not view.demo_active and not view.demo.timer
             yield from self.chord("Enter")
             assert not view.state["paused"] and view.state["solved"] == 1
+            next_cue = view.state["coach"].get("entryCue") or ""
+            assert next_cue and view.canvas.feedback.get_label() == next_cue
+            yield from self.proof(f"{name}-second-cue", scale)
         else:
             yield from self.chord("F7")
             assert not view.demo_active
@@ -60,8 +78,15 @@ class BasicsWindow(FieldWindow):
         for solved in range(view.state["solved"], start["total"]):
             assert view.state["solved"] == solved
             coach = view.state["coach"]
+            if (coach.get("guided") and not coach.get("recall") and coach.get("entryCue")
+                    and not view.state.get("hint") and not view.state.get("failed")
+                    and not view.state.get("taskErrors")):
+                assert canvas.feedback.get_label() == coach["entryCue"]
+                self.inside(canvas.feedback)
             if not coach["command"]:
                 assert coach["recall"]
+                assert not coach.get("entryCue")
+                assert not view.canvas.feedback.get_label() or bool(view.state.get("hint"))
                 yield from self.chord("F1")
                 coach = view.state["coach"]
                 assert coach["help"] and coach["command"]
@@ -72,6 +97,7 @@ class BasicsWindow(FieldWindow):
             yield from self.text_line(view, coach["command"])
             assert view.state["solved"] == solved + 1, (name, number, solved, coach, view.state["feedback"])
         assert view.state["saved"] and view.state["finished"]
+        assert view.canvas.desktop.scene.get("_fieldFinished") is True
         yield from self.check_completed_walkthrough(view, canvas.coach_demo_button)
         assert canvas.coach_catalog.get_mapped() == bool(view.state["coach"]["nextId"])
         for action, key in ((canvas.coach_next, "Enter"), (canvas.coach_repeat, "Ctrl+R"),

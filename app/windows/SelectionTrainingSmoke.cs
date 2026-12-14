@@ -567,7 +567,8 @@ internal static partial class LiveUiSmoke
     {
         Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionDemoAction") && SelectionVisible(workspaceId); }, "demonstration instruction and workspace visible");
         Check(!String.IsNullOrWhiteSpace(Name("SelectionDemoAction")), "demonstration action is announced");
-        Check(!SelectionVisible("SelectionTask") && !SelectionVisible("SelectionHint") && !SelectionVisible("SelectionFeedback"), "only demonstration instruction is displayed");
+        Check(!SelectionVisible("SelectionTask") && !SelectionVisible("SelectionHint") && !SelectionVisible("SelectionFeedback") &&
+            !SelectionVisible("SelectionEntryCue"), "only demonstration instruction is displayed");
         var instruction = Find("SelectionDemoAction").Current.BoundingRectangle;
         var skip = Find("SelectionDemoSkip").Current.BoundingRectangle;
         var progress = Find("SelectionProgress").Current.BoundingRectangle;
@@ -889,6 +890,15 @@ internal static partial class LiveUiSmoke
         CloseFieldMission(id); Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "terminal practice returns home");
     }
 
+    private static void CheckTerminalEntryCueBounds()
+    {
+        var cue = Find("SelectionEntryCue").Current.BoundingRectangle;
+        var scene = Find("FieldScene").Current.BoundingRectangle;
+        var outer = window.Current.BoundingRectangle;
+        Check(!cue.IsEmpty && cue.Width > 0 && cue.Height > 0 && cue.Left >= outer.Left && cue.Right <= outer.Right &&
+            cue.Top >= outer.Top && cue.Bottom <= scene.Top + 2, "entry cue fits above the terminal workspace");
+    }
+
     private static void ExerciseTerminal(string desktop, bool continuous)
     {
         Invoke("LabDesktopProfile-" + desktop);
@@ -902,8 +912,14 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask"); }, "terminal workspace");
         CheckActiveFrame(4);
         if (continuous) Check(SelectionVisible("LivePracticeStatus") && Name("LivePracticeStatus").Contains("10:00"), "clock waits for first action");
+        Until(delegate { return SelectionMatches("SelectionEntryCue", node => node.Current.Name.Contains("pwd") &&
+            node.Current.Name.Contains("Enter") && node.Current.Name.Contains("F1") && node.Current.Name.Contains("F7")); }, "first guided terminal step explains input, Enter and available help");
+        Check(!SelectionVisible("SelectionHint"), "entry cue is not reported as opened F1 help");
+        CheckTerminalEntryCueBounds();
+        CaptureReferenceFrame("p38-terminal-" + desktop + (continuous ? "-practice-start" : "-single-start"));
         CheckRequestedDemo();
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => !String.IsNullOrWhiteSpace(node.Current.Name)); }, "F1 opens terminal help");
+        Check(!SelectionVisible("SelectionEntryCue"), "explicit F1 help replaces the entry cue");
         CheckTerminalPauseShortcuts(desktop, continuous);
         if (continuous)
         {
@@ -920,6 +936,9 @@ internal static partial class LiveUiSmoke
             Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 4", StringComparison.Ordinal)); }, "resumed partial command is accepted");
         }
         else { Key("Backspace"); Key("Backspace"); ExpectTerminalLine(""); Key("F1"); TerminalCommand("pwd", 1); }
+        Until(delegate { return SelectionMatches("SelectionEntryCue", node => node.Current.Name.Contains(desktop == "windows" ? "dir" : "ls")); }, "guided cue follows the next terminal step");
+        CheckTerminalEntryCueBounds();
+        CaptureReferenceFrame("p38-terminal-" + desktop + (continuous ? "-practice-after-enter" : "-single-after-enter"));
         TerminalCommand(desktop == "windows" ? "dir" : "ls", 2);
         Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains(".txt")); }, "note named in task");
         var match = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"[A-Za-z0-9_-]+\.txt");

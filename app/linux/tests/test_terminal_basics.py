@@ -69,9 +69,15 @@ class BasicsTests(EditorCase):
                     self.assertTrue(4 <= s["total"] <= 7)
                     recall = 0
                     for _ in range(s["total"]):
-                        if self.state["coach"]["recall"]:
+                        coach = self.state["coach"]
+                        if coach["recall"]:
                             recall += 1
-                            self.assertFalse(self.state["coach"]["command"])
+                            self.assertFalse(coach["command"] or coach["entryCue"])
+                        else:
+                            self.assertTrue(coach["command"])
+                            self.assertIn(coach["command"], coach["entryCue"])
+                            self.assertIn("Enter", coach["entryCue"])
+                            self.assertEqual(self.state["solved"] == 0, "F7" in coach["entryCue"])
                         self.solve_step()
                     self.assertGreaterEqual(recall, 1)
                     self.assertTrue(self.state["finished"] and self.state["saved"])
@@ -83,12 +89,37 @@ class BasicsTests(EditorCase):
                     else:
                         self.assertEqual(card["shortcuts"], done["keys"])
                     self.assertTrue(done["summary"])
-                    self.assertFalse(done["command"] or done["recall"] or done["guided"])
+                    self.assertFalse(done["command"] or done["entryCue"] or done["recall"] or done["guided"])
                     self.assertEqual("" if number == 10 else f"field-basics-{number+1:02d}", done["nextId"])
                     self.assertEqual(self.state, self.tap("Enter"))
                     self.assertEqual({}, self.engine.call("selection-demo"))
             self.assertTrue(all(c["best"] for c in self.cards(desktop)["terminalLessons"]))
             self.assertFalse(any(c["best"] for c in self.cards(desktop)["assignments"]))
+
+    def test_first_command_guide_does_not_type_or_submit_and_yields_to_help(self):
+        for desktop in DESKTOPS:
+            with self.subTest(desktop=desktop):
+                initial = self.begin(1, desktop)
+                cue = initial["coach"]["entryCue"]
+                for key in ("pwd", "Enter", "F1", "F7"):
+                    self.assertIn(key, cue)
+                self.assertEqual(("", 0, True), (initial["input"], initial["solved"], initial["waitingForInput"]))
+                self.assertEqual("", initial["hint"])
+                first = self.enter("p")
+                help_state = self.tap("F1")
+                self.assertEqual("", help_state["coach"]["entryCue"])
+                self.assertIn("pwd", help_state["hint"])
+                self.assertIn("Enter", help_state["hint"])
+                self.assertEqual(first["input"], help_state["input"])
+                resumed = self.tap("F1")
+                self.assertEqual(cue, resumed["coach"]["entryCue"])
+                self.assertEqual("", resumed["hint"])
+                self.assertEqual(0, resumed["solved"])
+                self.assertEqual("pwd", self.enter("wd")["input"])
+                done = self.tap("Enter")
+                self.assertEqual(1, done["solved"])
+                self.assertIn("dir" if desktop == "windows" else "ls", done["coach"]["entryCue"])
+                self.assertNotIn("pwd", done["coach"]["entryCue"])
 
     def test_timed_repeat_hides_examples_and_tracks_help(self):
         for desktop in DESKTOPS:
@@ -109,9 +140,11 @@ class BasicsTests(EditorCase):
                     if completed > 1:
                         self.assertTrue(self.state["coach"]["recall"])
                         self.assertEqual("", self.state["coach"]["command"])
+                        self.assertEqual("", self.state["coach"]["entryCue"])
                     if help_requested:
                         self.send(help_command)
                         self.assertEqual("pwd", self.state["coach"]["command"])
+                        self.assertEqual("", self.state["coach"]["entryCue"])
                         self.assertEqual(0, self.state["errors"])
                     self.send("pwd")
                     self.send(list_files)

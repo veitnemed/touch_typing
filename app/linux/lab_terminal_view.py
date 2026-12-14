@@ -153,7 +153,8 @@ class TerminalSurface:
         value = self.scene.get("terminalInput", "")
         key = (window.get("id"), window.get("activeTerminalId"))
         active = window.get("active") and self.notebook_interaction_clear()
-        focused = active and (not embedded or window.get("focus") in ("terminal", "reverse-search"))
+        focused = (active and not (field_window and self.scene.get("_fieldFinished"))
+                   and (not embedded or window.get("focus") in ("terminal", "reverse-search")))
         stamp = (terminal.get("lastCommand"), terminal.get("cwd"), value)
         if field_window:
             stamp += (self.scene.get("historyOffset", 0), (self.scene.get("terminalWindow") or {}).get("zoom", 0))

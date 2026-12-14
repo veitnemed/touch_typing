@@ -59,14 +59,28 @@ internal sealed partial class TerminalCourse
 
     internal string Hint(bool show) => show && !Finished ? Current.Help : "";
 
+    private string EntryCue(string command)
+    {
+        if (command.Length == 0) return "";
+        string action = Example switch
+        {
+            ExampleKind.CompletePath or ExampleKind.ChoosePath => $"Дополните путь клавишей Tab  ·  {command}  ·  Enter",
+            _ when index == 0 && Solved == 0 => $"Наберите {command} и нажмите Enter",
+            _ => $"{command}  ·  Enter"
+        };
+        return Solved == 0 ? action + "  ·  F1 — помощь  ·  F7 — показ" : action;
+    }
+
     internal object Coach(bool show, bool forceRecall)
     {
         bool recall = !Finished && (Current.Recall || forceRecall);
         bool example = Guided(show, forceRecall);
+        string command = example ? Sample : "";
         return new
         {
             number = index + 1, shell = shell.IsPowerShell ? "PowerShell" : "Bash",
-            explanation = Current?.Why ?? "", command = example ? Sample : "",
+            explanation = Current?.Why ?? "", command,
+            entryCue = show || recall ? "" : EntryCue(command),
             help = Hint(show), recall, guided = example,
             nextId = index + 1 == Count ? "" : Id(index + 1),
             summary = Finished ? lesson.Summary : "", keys = Finished ? lesson.Keys : ""
