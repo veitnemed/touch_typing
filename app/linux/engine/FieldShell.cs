@@ -136,10 +136,10 @@ internal sealed partial class LabScene
             return;
         }
 
-        var (start, end, command, verb, prefix) = ShellTokenAt(line, caret, windows);
+        var (start, end, command, verb, prefix) = ShellTokenAt(line, caret, windows, allowLists: windows);
         // PowerShell matches the whole token at point. Bash completes only
         // the prefix before point and leaves the suffix in the input.
-        if (windows && caret < end) prefix = ShellTokenAt(line, end, windows).Prefix;
+        if (windows && caret < end) prefix = ShellTokenAt(line, end, windows, allowLists: true).Prefix;
         string[] matches = Terminal.CompleteFieldWord(prefix, command, verb).ToArray();
         var source = new ShellCompletion(line[..start], line[(windows ? end : caret)..], matches, -1, line, caret, CycleOnly: windows);
         if (matches.Length > 0 && (windows || matches.Length == 1))

@@ -1,0 +1,4 @@
+{"profile": "Bash", "seed": 417, "manifest_folder": "DEPOT-619", "typed_actions": 62, "tab_actions": 55, "identical_rows": 4, "independent_completion": 1, "stale_destination_rejected": false, "hints": 0}
+{"profile": "Bash", "seed": 1176, "manifest_folder": "DEPOT-188", "typed_actions": 62, "tab_actions": 55, "identical_rows": 4, "independent_completion": 1, "stale_destination_rejected": true, "hints": 0}
+{"profile": "PowerShell", "seed": 417, "manifest_folder": "DEPOT-619", "typed_actions": 73, "tab_actions": 67, "identical_rows": 4, "independent_completion": 1, "stale_destination_rejected": false, "hints": 0}
+{"profile": "PowerShell", "seed": 1176, "manifest_folder": "DEPOT-188", "typed_actions": 73, "tab_actions": 67, "identical_rows": 4, "independent_completion": 1, "stale_destination_rejected": true, "hints": 0}

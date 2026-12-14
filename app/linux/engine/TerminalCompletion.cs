@@ -81,7 +81,7 @@ internal sealed partial class LabScene
         Version++;
     }
 
-    private static (int Start, int End, bool Command, string Verb, string Prefix) ShellTokenAt(string line, int caret, bool powershell)
+    private static (int Start, int End, bool Command, string Verb, string Prefix) ShellTokenAt(string line, int caret, bool powershell, bool allowLists = false)
     {
         char quote = '\0';
         int start = 0;
@@ -94,7 +94,8 @@ internal sealed partial class LabScene
         {
             if (i == caret) prefix = decoded.ToString();
             char ch = i < line.Length ? line[i] : '\0';
-            bool separator = quote == '\0' && (char.IsWhiteSpace(ch) || ch == '|' || (!powershell && ch is '<' or '>'));
+            bool separator = quote == '\0' && (char.IsWhiteSpace(ch) || ch == '|' ||
+                (allowLists && ch == ',') || (!powershell && ch is '<' or '>'));
             if (i == line.Length || separator)
             {
                 if (i >= caret) return (start, i, command, verb, prefix);

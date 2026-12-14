@@ -184,6 +184,63 @@ class FieldTerminalSourceProofTests(EditorCase):
         self.assertEqual(["WEST"], self.read("west.txt"))
         self.assertEqual(0, self.current["solved"])
 
+    def test_path_completion_in_assembly_changes_only_the_current_list_item(self):
+        for seed in (417, 1176):
+            with self.subTest(seed=seed):
+                self.windows = True
+                self.current = self.engine.call("selection-start", id="field-terminal-08",
+                    desktopProfile="windows", seed=seed, verifyClock=True, practiceSeconds=600)
+                instructions = dict(row.split() for row in self.read("desk/instructions.txt"))
+                depot = instructions["DESTINATION"]
+                self.command(f"mkdir {depot}")
+                header = self.read("parts/header.txt")
+                cargo = self.read("parts/cargo.txt")
+                prefix = "gc parts/header.txt,parts/"
+                self.type_line(prefix + "ca")
+                completed = self.press("Tab")
+                self.assertEqual(prefix + "cargo.txt", completed["input"])
+                self.assertEqual(1, completed["solved"])
+                self.type_line(f" | Set-Content {depot}/manifest.txt")
+                self.assertEqual(2, self.press("Enter")["solved"])
+                self.assertEqual(header + cargo, self.read(f"{depot}/manifest.txt"))
+                skills = {row["id"]: row for row in self.engine.call("selection-finish")["practice"]["skills"]}
+                self.assertEqual((1, 1),
+                                 (skills["shell-complete"]["solved"], skills["shell-complete"]["independent"]))
+                self.assertNotIn("shell-history", skills)
+
+    def test_completion_keeps_quoted_commas_and_later_pipeline_stages(self):
+        self.begin(1, True)
+        self.write("HEADER", "hall A.txt")
+        self.write("DETAIL", "hall,B.txt")
+        self.write("DECOY", "hall,Backup.txt")
+        first = "Get-Content -LiteralPath 'hall A.txt',"
+        token, suffix = "'hall,B'", " | Set-Content result.txt"
+        draft = first + token + suffix
+        self.type_line(draft)
+        for _ in suffix + "'":
+            self.press("Left")
+        self.press("LCtrl", "Space")
+        self.press("Right")
+        self.assertEqual(first + r"'.\hall,Backup.txt'" + suffix, self.current["input"])
+        self.press("Esc")
+        self.assertEqual(draft, self.current["input"])
+        self.press("LCtrl", "Space")
+        history = self.current["history"]
+        self.press("Enter")
+        self.assertEqual(history, self.current["history"])
+        self.assertEqual(first + r"'.\hall,B.txt'" + suffix, self.current["input"])
+        self.assertEqual(len(first + r"'.\hall,B.txt'"), self.current["caret"])
+        self.press("Enter")
+        self.assertEqual(["HEADER", "DETAIL"], self.read("result.txt"))
+        self.assertEqual(0, self.current["solved"])
+
+        self.begin(1, False)
+        self.write("DETAIL", "hall,B.txt")
+        self.type_line("cat hall,B")
+        self.assertEqual(r"cat hall\,B.txt ", self.press("Tab")["input"])
+        self.press("Enter")
+        self.assertEqual("DETAIL", self.current["history"][-1])
+
     def test_confirmation_request_names_the_inbox_and_excludes_other_replies(self):
         for windows in (True, False):
             with self.subTest(windows=windows):
