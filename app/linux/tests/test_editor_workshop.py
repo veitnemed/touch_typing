@@ -1,6 +1,9 @@
 """Black-box checks shared with the native keyboard walkthrough."""
 import ast
 import re
+import json
+
+from diagnostic_gestures import diagnostic_gestures
 import sys
 from types import ModuleType
 from unittest.mock import Mock, patch
@@ -39,7 +42,7 @@ def gestures(state, desktop):
         else:
             yield "RCtrl+/"
     elif lesson == "diagnostics":
-        yield "," if "запятую" in task else "F8"
+        yield from diagnostic_gestures(state)
     elif lesson == "quick-open":
         if state["picker"] is None:
             yield "LCtrl+P"
@@ -129,7 +132,10 @@ class WorkshopTests(EditorCase):
             values = [ast.literal_eval(node.value) for node in ast.parse(code).body]
             self.assertEqual(output, " · ".join(values))
         elif lesson == "diagnostics":
-            self.assertEqual(output, script_output(code))
+            payload = {file['name']: json.loads(file['text']) for file in files}
+            self.assertEqual(payload, json.loads(code))
+            self.assertEqual(0, state['problems']['errors'])
+            self.assertTrue(output)
         else:
             temporary, work = code.split("# Рабочий блок\n")
             self.assertFalse(ast.parse(temporary).body)
@@ -150,6 +156,7 @@ class WorkshopTests(EditorCase):
         for index, lesson in enumerate(LESSONS[1:], 1):
             with self.subTest(id=lesson):
                 titles = set()
+                best_seconds = float("inf")
                 for desktop in ("ubuntu", "windows"):
                     start = self.begin(lesson, desktop)
                     self.assertEqual((start["nextLesson"] or {}).get("id"), (LESSONS + (None,))[index + 1])
@@ -168,10 +175,14 @@ class WorkshopTests(EditorCase):
                     self.assertAlmostEqual(sum(r["averageSeconds"] * r["tasks"] for r in report["byShortcut"]),
                                            report["seconds"])
                     self.assertTrue(report["saved"])
-                    self.assertEqual(desktop == "ubuntu", report["newRecord"])
+                    # The next deal can need fewer navigation keys even at
+                    # the same input cadence. Compare with the prior time.
+                    self.assertEqual(report["seconds"] < best_seconds, report["newRecord"])
+                    best_seconds = min(report["seconds"], best_seconds)
+                    self.assertEqual(best_seconds, report["best"]["seconds"])
                     titles.update(p["title"] for p in report["projects"])
                 self.assertEqual(10, len(titles))
-                self.assertIsNotNone(self.engine.call("lab-catalog")["selection"]["lessons"][index]["best"])
+                self.assertEqual(best_seconds, self.engine.call("lab-catalog")["selection"]["lessons"][index]["best"]["seconds"])
         self.assertEqual(5, len(endings))
         self.assertEqual(50, len(scripts))
         self.assertFalse(any("вместо" in title.lower() for title in scripts))
@@ -186,10 +197,13 @@ class WorkshopTests(EditorCase):
             with self.subTest(id=lesson):
                 state = self.begin(lesson)
                 self.advance(50000)
-                self.assertFalse(self.key("F9")["hint"])
-                self.assertEqual(1, self.key("F9", repeat=True)["errors"])
-                self.key("F9", False)
-                wrong = self.tap("RCtrl", "F9")
+                # This editor ignores unrelated function keys. A misplaced
+                # printable mark is a real attempted edit in diagnostics.
+                mistake = "," if lesson == "diagnostics" else "F9"
+                self.assertFalse(self.key(mistake)["hint"])
+                self.assertEqual(1, self.key(mistake, repeat=True)["errors"])
+                self.key(mistake, False)
+                wrong = self.tap(",") if lesson == "diagnostics" else self.tap("RCtrl", "F9")
                 self.assertTrue(wrong["wrong"] and wrong["hint"] and wrong["waitingForInput"])
                 self.assertEqual(state["artifact"], wrong["artifact"])
                 self.assertEqual((2, 0, 0, state["files"]),
@@ -444,8 +458,11 @@ class WorkshopTests(EditorCase):
                                        (",", "", False), (",", ",,", False)]:
                 state = self.native_key(key, text, shifted)
                 self.assertEqual(marked["files"], state["files"])
-                self.assertTrue(state["wrong"])
+                if len(text) == 1:
+                    self.assertTrue(state["wrong"])
             self.assertEqual(2, self.native_key("/", ",", True)["solved"])
+            self.tap("F8")
+            self.tap("LCtrl", "Home")
             self.tap("F8")
             self.assertTrue(self.native_key(",", ",")["completedProject"])
 
@@ -485,20 +502,24 @@ class WorkshopTests(EditorCase):
                 self.assertEqual((1, query), (state["solved"], state["picker"]["query"]))
                 self.tap("LCtrl", "Backspace")
 
-    def test_diagnostics_commas_only_repair_the_marked_separators(self):
+    def test_diagnostics_only_change_the_intended_text_in_each_file(self):
         start = self.begin("diagnostics")
         self.assertEqual(start["files"], self.tap(",")["files"])
         for index in range(2):
             new = self.tap("F8")
-            doc = new["files"][0]
+            if index:
+                self.tap("LCtrl", "Home")
+                new = self.tap("F8")
+            doc = new["files"][new["active"]]
             text, pos = doc["text"], doc["caret"]
-            with self.assertRaises(SyntaxError):
-                ast.parse(text)
+            with self.assertRaises(json.JSONDecodeError):
+                json.loads(text)
             self.assertIn(f'Строка {text.count(chr(10), 0, pos) + 1}', new["milestone"])
-            self.assertEqual(new["files"], self.tap("F8")["files"])
             self.assertTrue(self.tap("LShift", "/")["wrong"])
             fixed = self.native_key("/", ",", True) if not index else self.tap(",")
-            self.assertEqual(text[:pos] + "," + text[pos:], (fixed["completedProject"] or fixed)["files"][0]["text"])
+            changed = (fixed["completedProject"] or fixed)["files"][new["active"]]["text"]
+            self.assertEqual(text[:pos] + "," + text[pos:], changed)
+            self.assertIsInstance(json.loads(changed), dict)
         self.assertTrue(fixed["completedProject"])
 
     def test_records_are_merged_across_processes_and_retry_is_idempotent(self):
@@ -515,7 +536,7 @@ class WorkshopTests(EditorCase):
         self.engine = other
         self.complete_lesson("definitions")
         items = ElementTree.parse(self.path).findall("./EditorLessonBests/EditorLessonRecord")
-        self.assertEqual({"definitions", "diagnostics"}, {entry.findtext("Lesson") for entry in items})
+        self.assertEqual({"definitions", "diagnostics-problems"}, {entry.findtext("Lesson") for entry in items})
         self.assertEqual(2, len(items))
 
     def test_tab_order_uses_all_positions_and_varies_without_repeated_jumps(self):
@@ -540,8 +561,11 @@ class WorkshopTests(EditorCase):
 
     def test_new_project_does_not_time_reading_even_after_a_pause(self):
         state = self.begin("diagnostics")
-        for key in ("F8", ",", "F8", ","):
+        for index, key in enumerate(("F8", ",", "F8", ",")):
             self.advance(1000)
+            if index == 3:
+                self.tap("LCtrl", "Home")
+                self.tap("F8")
             state = self.tap(key)
         self.assertEqual(3, state["seconds"])
         self.assertEqual(1, state["completedProjects"])
@@ -550,7 +574,7 @@ class WorkshopTests(EditorCase):
         self.engine.call("selection-pause")
         self.engine.call("selection-resume")
         self.assertEqual(3, self.advance(45000)["seconds"])
-        self.assertFalse(self.tap("F8")["waitingForInput"])
+        self.assertFalse(self.tap("LCtrl", "LShift", "M")["waitingForInput"])
         self.assertEqual(4, self.advance(1000)["seconds"])
 
     def test_search_is_not_a_fixed_number_of_down_keys_and_ctrl_esc_closes(self):

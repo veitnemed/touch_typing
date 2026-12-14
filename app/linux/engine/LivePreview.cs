@@ -73,6 +73,8 @@ internal sealed class LivePreview(EditorSession copy, bool windowFallback)
             ? JsonSerializer.SerializeToElement(board.WorkspaceFrame(0, true), Program.Json)
             : copy is NightExpressSession express
                 ? JsonSerializer.SerializeToElement(express.NotebookFrame(0, true), Program.Json)
+            : copy is SelectionTraining editor && editor.DiagnosticPreviewFrame() is { } diagnostic
+                ? JsonSerializer.SerializeToElement(diagnostic, Program.Json)
             : copy.Finished && frames.Count > 0 ? frames[^1].State
             : JsonSerializer.SerializeToElement(copy.State(0), Program.Json);
         frames.Add(new(keys, action, state, ms));

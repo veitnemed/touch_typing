@@ -24,8 +24,8 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
             Headline: "Значения сверены", Outcome: "Оба значения в каждом проекте проверены по исходному модулю."),
         new(Comments, "Комментарии в коде", "Включайте и отключайте строки, сохраняя текст. Переключите временное поведение на рабочее.", "Ctrl+L · Ctrl+/",
             Headline: "Рабочие блоки включены", Outcome: "Временные строки остались в файлах как комментарии. При запуске отработают рабочие блоки."),
-        new(Diagnostics, "Переход к ошибке", "Переходите по сообщениям редактора прямо к месту правки. Восстановите разделители в рабочих данных.", "F8 · запятая",
-            Headline: "Ошибки исправлены", Outcome: "Проверенные файлы содержат обе записи и снова запускаются."),
+        new(Diagnostics, "Переход к ошибке", "Найдите запись в панели «Проблемы» или перейдите к ней из редактора. Исправьте знаки в рабочих настройках.", "Ctrl+Shift+M · F8 · Shift+F8",
+            Headline: "Ошибки исправлены", Outcome: "Проверьте значения из обоих исправленных файлов."),
         new(Search, "Поиск файла по имени", "Открывайте нужный файл среди похожих имён. Найдите оба рабочих источника проекта.", "Ctrl+P · Enter",
             Headline: "Нужные файлы открыты", Outcome: "В результатах можно сверить имена файлов и найденные в них строки.")
     ];
@@ -49,12 +49,15 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
         return next < All.Length ? new { All[next].Id, All[next].Title } : null;
     }
 
-    // Keep the 2.8.13 field for compatibility. A record from a different
-    // lesson, including the retired editor drill, cannot beat this one.
+    // The Problems workflow takes a different route through twenty steps.
+    // Keep the earlier marker drill's benchmark readable by older clients.
+    private string RecordKey => Id == Diagnostics ? "diagnostics-problems" : Id;
+
+    // Keep the 2.8.13 assembly field for compatibility.
     internal SelectionRecord Best(StudioProfile profile)
     {
         if (Id == Assembly) return profile?.AssemblyBest;
-        return profile?.EditorLessonBests?.Where(r => r?.Lesson == Id && SelectionTraining.Valid(r.Best, Steps))
+        return profile?.EditorLessonBests?.Where(r => r?.Lesson == RecordKey && SelectionTraining.Valid(r.Best, Steps))
             .Select(r => r.Best).OrderBy(r => r.Errors).ThenBy(r => r.Seconds).FirstOrDefault();
     }
 
@@ -69,9 +72,9 @@ internal sealed record EditorLesson(string Id, string Title, string Description,
             profile.EditorLessonBests ??= [];
             // A longer edition of a mission has a separate benchmark. An
             // older build can still find the score for its original length.
-            profile.EditorLessonBests.RemoveAll(r => r == null || r.Lesson == Id &&
+            profile.EditorLessonBests.RemoveAll(r => r == null || r.Lesson == RecordKey &&
                 (r.Best == null || r.Best.Correct == Steps));
-            profile.EditorLessonBests.Add(new() { Lesson = Id, Best = attempt });
+            profile.EditorLessonBests.Add(new() { Lesson = RecordKey, Best = attempt });
         }
         return true;
     }
@@ -159,7 +162,7 @@ internal sealed class EditorDeck(Random random)
                 EditorLesson.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
                 EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows),
                 EditorLesson.Comments => new CommentProject(CommentProject.Bank[index], i),
-                EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index]),
+                EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index], i, random),
                 EditorLesson.Search => new FileSearchProject(FileSearchProject.Bank[index], random),
                 _ => throw new InvalidOperationException("Урок недоступен.")
             };

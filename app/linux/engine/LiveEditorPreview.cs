@@ -6,12 +6,22 @@ internal sealed partial class SelectionTraining
 {
     internal void MatchDiagnosticPreview(SelectionTraining live)
     {
-        if (live.Project is DiagnosticProject original && deck[live.index] is DiagnosticProject preview)
-            preview.MatchPreviewStart(original);
+        if (live.Project is not DiagnosticProject) return;
+        diagnosticPreview = true;
+        index = live.index;
+        startedProject = live.startedProject;
+        projects.AddRange(live.projects);
+        for (int i = 0; i <= index; i++)
+            ((DiagnosticProject)projectsDeck[i]).CopyWorkspace((DiagnosticProject)live.projectsDeck[i]);
     }
 
     internal override void Demonstrate(LivePreview demo, int progress)
     {
+        if (Project is DiagnosticProject diagnostic)
+        {
+            diagnostic.Demonstrate(demo);
+            return;
+        }
         // Recreate completed steps on the duplicate deck. Do not copy the
         // learner's typed input, mistakes, partial selections or timer.
         while (!Finished && PreviewIndex < progress)
@@ -29,7 +39,6 @@ internal sealed partial class SelectionTraining
             DefinitionProject when Project.Active == 1 => "Здесь функция формирует результат. Вернитесь к месту вызова.",
             DefinitionProject => "Найдите в исходном модуле значение, которое получает этот вызов.",
             CommentProject => "Знак # в начале строки отключает её, сохраняя текст в файле.",
-            DiagnosticProject => "F8 переходит к следующей проблеме, Shift+F8 — к предыдущей. Сверьте подсвеченное место.",
             FileSearchProject search => $"Посмотрите на имя нужного файла — {search.Target}.",
             _ => Project.Task
         };
@@ -74,11 +83,6 @@ internal sealed partial class SelectionTraining
                 }
                 else demo.Tap("Ctrl+/", first ? "В начале каждой строки появится #. Временный блок выключен."
                     : "Уберите знак # с рабочих строк, чтобы они снова выполнялись.");
-                break;
-            case DiagnosticProject:
-                if (start) demo.Tap("F8", "Откройте следующую проблему от текущего положения курсора.");
-                else demo.Text(",", first ? "Вставьте запятую. F8 найдёт оставшийся пропуск."
-                    : "Вставьте запятую и проверьте готовый файл.");
                 break;
             case FileSearchProject search:
                 if (start) demo.Tap("Ctrl+P", "Откройте быстрый поиск по именам файлов.");

@@ -1,6 +1,7 @@
 """Check the key action and real editor result through the ordinary Live controller."""
 
 import ast
+import json
 import re
 
 import test_field_assignments as boards
@@ -214,31 +215,24 @@ class FieldEditorNavigationEvidence(EditorCase):
         self.assertGreater(len(indices), 1)
         self.assertEqual(len(edits), 3)
 
-    def test_workshop_both_directions_repair_same_file_and_preview_actual_order(self):
-        def jump(seed, direction):
-            initial = self.begin("diagnostics", seed=seed)
-            destination = self.keys(direction)
-            self.assertEqual(1, destination["solved"])
-            return initial, destination
-
-        seed = next(
-            value for value in range(12) if self.begin("diagnostics", seed=value)["files"][0]["caret"] > 0
-        )
-        resumed = self.begin("diagnostics", seed=seed)
-        self.assertIn("между двумя ошибками", resumed["artifact"]["detail"])
-        self.assertEqual("В файле две ошибки", self.keys("LCtrl+Home")["artifact"]["detail"])
-        initial, forward = jump(seed, "F8")
-        initial, backwards = jump(seed, "LShift+F8")
-        self.assertLess(backwards["files"][0]["caret"], initial["files"][0]["caret"])
-        self.assertLess(initial["files"][0]["caret"], forward["files"][0]["caret"])
-        backward_fixed = self.tap(",")
-        current = backward_fixed["files"][0]
+    def test_workshop_both_directions_cross_files_and_show_the_current_problem(self):
+        initial = self.begin("diagnostics", seed=13)
+        backward = self.keys("LShift+F8")
+        self.assertNotEqual(backward["active"], initial["active"])
+        self.assertEqual(0, backward["solved"])
+        returned = self.keys("LShift+F8")
+        self.assertEqual((1, initial["active"]), (returned["solved"], returned["active"]))
+        self.assertEqual(returned["files"][returned["active"]]["focusEnd"],
+                         returned["files"][returned["active"]]["caret"])
+        backward_fixed = self.keys("LCtrl+Home", "F8", ",")
+        self.assertEqual(2, backward_fixed["solved"])
         preview = self.engine.call("selection-demo", session=backward_fixed["session"])
-        self.assertEqual(current, preview["steps"][0]["state"]["files"][0])
+        self.assertEqual(backward_fixed["files"], preview["steps"][0]["state"]["files"])
+        self.assertEqual(backward_fixed["problems"], preview["steps"][0]["state"]["problems"])
         self.assertNotEqual(backward_fixed["session"], preview["steps"][0]["state"]["session"])
         self.engine.call("selection-demo-end", session=backward_fixed["session"])
-        completed_backwards = self.keys("F8", ",")["completedProject"]
-        jump(seed, "F8")
-        completed_forwards = self.keys(",", "F8", ",")["completedProject"]
-        self.assertEqual(completed_backwards["code"], completed_forwards["code"])
-        ast.parse(completed_forwards["code"])
+        backward_receipt = self.keys("F8", "LCtrl+Home", "F8", ",")["completedProject"]
+        self.begin("diagnostics", seed=13)
+        forward_receipt = self.keys("F8", ",", "F8", "LCtrl+Home", "F8", ",")["completedProject"]
+        self.assertEqual(backward_receipt["code"], forward_receipt["code"])
+        self.assertEqual(2, len(json.loads(forward_receipt["code"])))

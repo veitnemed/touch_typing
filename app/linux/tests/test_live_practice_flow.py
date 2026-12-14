@@ -12,12 +12,19 @@ class PracticeFlow(EditorCase):
         return self.engine.call("selection-start", id=lesson, desktopProfile=desktop,
                                 practiceSeconds=duration, seed=seed, verifyClock=True)
 
-    def complete_round(self, state, *, desktop="ubuntu", delay=100):
+    def complete_round(self, state, *, desktop="ubuntu", delay=100, per_task=False):
         name = state["session"]
         for answer in range(state["solved"], 20):
             self.assertEqual(name, state["session"])
-            for chord in gestures(state, desktop):
-                self.advance(delay)
+            route = list(gestures(state, desktop))
+            for i, chord in enumerate(route):
+                # Stability compares whole trials. A panel route needs more
+                # keystrokes than a direct jump to the same diagnostic.
+                if per_task:
+                    part, extra = divmod(delay, len(route))
+                    self.advance(part + (i < extra))
+                else:
+                    self.advance(delay)
                 state = self.tap(*chord.split("+"))
             self.assertEqual((answer + 1) % 20, state["solved"])
             self.assertFalse(state["finished"] or state["stageComplete"])
@@ -109,8 +116,10 @@ class PracticeFlow(EditorCase):
         state = self.complete_round(first)
         self.assertEqual(1, state["practice"]["completed"])
         self.assertFalse(state["practice"]["done"])
-        self.assertEqual(1, self.advance(598000)["practice"]["remaining"])
-        self.assertTrue(self.advance(100)["practice"]["done"])
+        remaining = state["practice"]["remaining"]
+        self.assertLess(remaining, 600)
+        self.assertEqual(1, self.advance((remaining - 1) * 1000)["practice"]["remaining"])
+        self.assertTrue(self.advance(1000)["practice"]["done"])
         self.assertTrue(self.engine.call("selection-leave"))
         with self.assertRaises(EngineError):
             self.engine.call("selection-state")
@@ -160,9 +169,10 @@ class PracticeFlow(EditorCase):
         state = self.begin()
         self.path.parent.mkdir(exist_ok=True)
         self.path.mkdir()
-        for key in ["F8", ","] * 10:
-            self.advance(100)
-            state = self.tap(key)
+        for _ in range(20):
+            for chord in gestures(state, "ubuntu"):
+                self.advance(100)
+                state = self.tap(*chord.split("+"))
         self.assertTrue(state["finished"])
         self.assertTrue(state["report"]["saveError"])
         self.assertFalse(state["practice"]["done"])
@@ -177,7 +187,7 @@ class PracticeFlow(EditorCase):
             self.engine.call("selection-result")
         saved = ElementTree.parse(self.path).findall("./EditorLessonBests/EditorLessonRecord")
         self.assertEqual(1, len(saved))
-        self.assertEqual("diagnostics", saved[0].findtext("Lesson"))
+        self.assertEqual("diagnostics-problems", saved[0].findtext("Lesson"))
 
     def test_pause_before_any_work_never_creates_false_record(self):
         self.begin("field-chrome-01")

@@ -75,12 +75,19 @@ class Workshop(EditorWindow):
             assert not view.state["hint"] and view.state["solved"] == step
             project = view.state["scriptTitle"]
             for key in gestures(view.state, desktop):
-                if key == "," and desktop == "windows":
-                    key = "LShift+/"  # the 125% walkthrough uses the real Russian XKB layout
+                # This walkthrough really uses Russian XKB. A right bracket
+                # is unavailable there. Switch the real group for that edit.
+                switch = key == "]" and desktop == "windows"
+                if switch:
+                    yield from self.os_layout("EN")
+                elif desktop == "windows":
+                    key = {",": "LShift+/", "LShift+;": "LShift+6"}.get(key, key)
                 if lesson == "run-cells" and step == 1 and key == "RCtrl+Enter":
                     yield from self.chord("Tab")
                     assert view.pause_button.has_focus()
                 yield from self.chord(key)
+                if switch:
+                    yield from self.os_layout("RU")
             assert view.state["solved"] == step + 1, (lesson, step, view.state["task"], view.state["feedback"])
             assert sum(s.has_css_class("done") for s in view.segments) == step + 1
             if (step + 1) % 4 == 0 and step < 19:

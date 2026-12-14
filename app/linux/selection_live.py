@@ -1178,6 +1178,9 @@ class SelectionLive(Gtk.Box):
         else:
             self.buffer.create_tag("exercise-focus", background="#51452d", foreground="#fff1cb")
         self.buffer.create_tag("exercise-selection", background="#264f78", foreground="#ffffff")
+        self.buffer.create_tag("problem-context", background="#1c2936").set_priority(0)
+        problem_red = Gdk.RGBA(); problem_red.parse("#f85149")
+        self.buffer.create_tag("problem-marker", underline=Pango.Underline.ERROR, underline_rgba=problem_red)
         self.lines = text("", "selection-lines")
         self.lines.set_xalign(1)
         self.lines.set_valign(Gtk.Align.START)
@@ -1271,6 +1274,24 @@ class SelectionLive(Gtk.Box):
         self.side_panel.set_visible(False)
         self.editor_row = add(row(0), expand(editor_overlay), self.side_panel, self.chart_panel)
         self.workspace.append(self.editor_row)
+        # Problems are a view of the engine's tree, never a parallel model.
+        self.problems_panel = box(Gtk.Orientation.VERTICAL, 0, "selection-problems")
+        self.problems_panel.set_can_target(False)
+        self.problems_panel.set_vexpand(False)
+        self.problems_panel.set_visible(False)
+        self.problems_heading = text("ПРОБЛЕМЫ", "selection-problems-heading")
+        self.problems_count = text("", "selection-problems-count")
+        self.problems_bar = add(row(8, "selection-problems-bar"), self.problems_heading, self.problems_count)
+        self.problems_rows = box(Gtk.Orientation.VERTICAL, 0, "selection-problems-rows")
+        self.problems_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                                  vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+        self.problems_scroll.set_child(self.problems_rows)
+        self.problems_scroll.set_vexpand(True)
+        add(self.problems_panel, self.problems_bar, self.problems_scroll)
+        self.workspace.append(self.problems_panel)
+        self.problems_signature = None
+        self.problems_theme = None
+        self.problems_selected = None
         if self.lesson_id == "run-cells":
             self.terminal.set_valign(Gtk.Align.END)
             self.terminal.set_halign(Gtk.Align.FILL)
@@ -1347,6 +1368,8 @@ class SelectionLive(Gtk.Box):
         self.layout_timer = None
         width, height = self.get_width(), self.get_height()
         self.panel.set_spacing(6 if height < 650 else 10)
+        # Preserve a usable editor while leaving enough room for several rows.
+        self.problems_panel.set_size_request(-1, max(132, min(210, int(height * .30))))
         size = (width >= 1050, width >= 1000 and height >= 650)
         if self.lesson_id == "run-cells":
             compact = height < 650
@@ -1392,7 +1415,8 @@ class SelectionLive(Gtk.Box):
             self.script_title.set_visible(self.show_script_title(state))
             return
         wide = self.get_width() >= 1120 and self.get_height() >= 560
-        show_artifact = bool(artifact) and self.lesson_id != "run-cells" and active
+        problems_workspace = isinstance(state.get("problems"), dict)
+        show_artifact = bool(artifact) and self.lesson_id != "run-cells" and active and not problems_workspace
         side_artifact = show_artifact and wide
         target = self.side_panel if side_artifact else self.workspace
         parent = self.terminal.get_parent()
@@ -1404,7 +1428,7 @@ class SelectionLive(Gtk.Box):
             else:
                 self.workspace.insert_child_after(self.terminal, self.editor_row)
         self.side_panel.set_visible(bool(self.preview.get_visible() or side_artifact))
-        self.terminal.set_visible(active and (side_artifact or complete))
+        self.terminal.set_visible(active and (side_artifact or complete) and not problems_workspace)
         if show_artifact:
             solo = side_artifact and self.lesson_id != "selection-tabs"
             orientation = Gtk.Orientation.VERTICAL if solo else Gtk.Orientation.HORIZONTAL
@@ -1822,6 +1846,7 @@ class SelectionLive(Gtk.Box):
                     self.render_report(state.get("report") or {}, state)
         if paused or finished:
             return
+        self.render_problems(state)
         picker = state.get("picker")
         clear(self.picker)
         self.picker.set_visible(picker is not None)
@@ -1914,7 +1939,9 @@ class SelectionLive(Gtk.Box):
         anchor = max(0, min(end, file.get("anchor", caret)))
         focus_start = file.get("focusStart", -1)
         focus_end = file.get("focusEnd", -1)
-        editor_signature = (active, source, caret, anchor, focus_start, focus_end, complete)
+        problems = state.get("problems") or {}
+        panel_selection = (problems.get("focus"), problems.get("selected"))
+        editor_signature = (active, source, caret, anchor, focus_start, focus_end, complete, panel_selection)
         if editor_signature == self.editor_signature:
             return
         previous = self.editor_signature
@@ -1927,6 +1954,8 @@ class SelectionLive(Gtk.Box):
         else:
             self.buffer.remove_tag_by_name("exercise-selection", self.buffer.get_start_iter(), self.buffer.get_end_iter())
             self.buffer.remove_tag_by_name("exercise-focus", self.buffer.get_start_iter(), self.buffer.get_end_iter())
+            self.buffer.remove_tag_by_name("problem-marker", self.buffer.get_start_iter(), self.buffer.get_end_iter())
+            self.buffer.remove_tag_by_name("problem-context", self.buffer.get_start_iter(), self.buffer.get_end_iter())
         if isinstance(focus_start, int) and isinstance(focus_end, int) and 0 <= focus_start < focus_end <= end:
             self.buffer.apply_tag_by_name("exercise-focus", self.buffer.get_iter_at_offset(focus_start),
                                           self.buffer.get_iter_at_offset(focus_end))
@@ -1938,15 +1967,131 @@ class SelectionLive(Gtk.Box):
                                           self.buffer.get_iter_at_offset(max(anchor, caret)))
         line = source.count("\n", 0, caret) + 1
         col = caret - source.rfind("\n", 0, caret)
+        panel_row = self.mark_problem_context(problems, source, active)
+        if panel_row:
+            line, col = panel_row.get("line", line), panel_row.get("column", col)
         self.lines.set_markup("\n".join(f'<span foreground="#e6e6e6">{i}</span>' if i == line else str(i)
                                         for i in range(1, source.count("\n") + 2)))
         target = "Готово" if complete else "Редактор"
         name = file.get("name", "")
-        language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "Python"
+        language = "Markdown" if name.endswith(".md") else "Jupyter" if name.endswith(".ipynb") else "JSON" if name.endswith(".json") else "Python"
         self.status.set_label(f"  {target}  ·  {language}    UTF-8                         Ln {line}, Col {col}  ")
         GLib.idle_add(self.scroll_to_caret)
         if not getattr(self, "_rendering_demo", False) and self.host.window.is_active() and not self.pause_button.has_focus():
             self.editor.grab_focus()
+
+    def mark_problem_context(self, problems, source, active):
+        """Underline known insertion positions and show the selected line, not a fake caret."""
+        lines = source.splitlines(keepends=True)
+        starts = []
+        offset = 0
+        for value in lines:
+            starts.append(offset)
+            offset += len(value)
+        selected = None
+        for item in problems.get("rows") or []:
+            if not isinstance(item, dict) or item.get("kind") != "problem" or item.get("fileIndex") != active:
+                continue
+            number, column = item.get("line"), item.get("column")
+            if not isinstance(number, int) or not isinstance(column, int) or not 1 <= number <= len(lines):
+                continue
+            content = lines[number - 1].rstrip("\r\n")
+            start = starts[number - 1]
+            # Protocol columns are UTF-16 units; GTK offsets are Unicode characters.
+            units, position = 0, 0
+            for character in content:
+                if units >= column - 1:
+                    break
+                units += len(character.encode("utf-16-le")) // 2
+                position += 1
+            if content:
+                mark = min(position, len(content) - 1)
+                self.buffer.apply_tag_by_name("problem-marker", self.buffer.get_iter_at_offset(start + mark),
+                                              self.buffer.get_iter_at_offset(start + mark + 1))
+            if problems.get("focus") == "problems" and problems.get("selected") == item.get("id"):
+                selected = item
+                if content:
+                    self.buffer.apply_tag_by_name("problem-context", self.buffer.get_iter_at_offset(start),
+                                                  self.buffer.get_iter_at_offset(start + len(content)))
+        return selected
+
+    def render_problems(self, state):
+        problems = state.get("problems")
+        valid = isinstance(problems, dict)
+        if self.problems_theme != valid:
+            self.problems_theme = valid
+            colors = ({"keyword": "#ff7b72", "string": "#a5d6ff", "comment": "#8b949e", "number": "#79c0ff"}
+                      if valid else {"keyword": "#c586c0", "string": "#ce9178", "comment": "#6a9955", "number": "#b5cea8"})
+            for name, color in colors.items():
+                self.buffer.get_tag_table().lookup(name).set_property("foreground", color)
+        if valid:
+            self.add_css_class("problems-mode")
+        else:
+            self.remove_css_class("problems-mode")
+        opened = valid and bool(problems.get("open"))
+        self.problems_panel.set_visible(opened)
+        panel_focus = opened and problems.get("focus") == "problems"
+        self.editor.set_cursor_visible(not panel_focus)
+        if not opened:
+            self.problems_signature = None
+            return
+        rows = problems.get("rows") or []
+        selected = problems.get("selected")
+        errors = max(0, int(problems.get("errors") or 0))
+        self.problems_count.set_label(str(errors))
+        signature = (repr(rows), selected, panel_focus, errors)
+        if signature == self.problems_signature:
+            return
+        self.problems_signature = signature
+        clear(self.problems_rows)
+        self.problems_selected = None
+        if not rows:
+            self.problems_rows.append(text("Проблем не найдено", "selection-problems-empty"))
+        for entry in rows:
+            if not isinstance(entry, dict):
+                continue
+            ident = entry.get("id")
+            selected_row = ident is not None and ident == selected
+            if entry.get("kind") == "file":
+                arrow = "▾" if entry.get("expanded") else "▸"
+                name = text(str(entry.get("file") or ""), "selection-problems-file-name")
+                name.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                name.set_width_chars(1)
+                item = add(row(5, "selection-problems-row", "selection-problems-file"),
+                           text(arrow, "selection-problems-chevron"), expand(name))
+            else:
+                message = text(str(entry.get("message") or ""), "selection-problems-message")
+                message.set_ellipsize(Pango.EllipsizeMode.END)
+                message.set_max_width_chars(55)
+                loc = "стр. {}, стлб. {}".format(entry.get("line", ""), entry.get("column", ""))
+                item = add(row(8, "selection-problems-row", "selection-problems-error"),
+                           text("×", "selection-problems-severity"), message,
+                           text(loc, "selection-problems-location"), expand(box(Gtk.Orientation.HORIZONTAL, 0)))
+            item.set_can_target(False)
+            if selected_row:
+                item.add_css_class("selected")
+                if panel_focus:
+                    item.add_css_class("keyboard-focus")
+                self.problems_selected = item
+            self.problems_rows.append(item)
+        if self.problems_selected and panel_focus:
+            GLib.idle_add(self.scroll_to_problem)
+
+    def scroll_to_problem(self):
+        item = self.problems_selected
+        if not item or not self.problems_panel.get_visible() or not item.get_parent():
+            return GLib.SOURCE_REMOVE
+        ok, bounds = item.compute_bounds(self.problems_rows)
+        if ok:
+            adjustment = self.problems_scroll.get_vadjustment()
+            value, page = adjustment.get_value(), adjustment.get_page_size()
+            if page > 0:
+                if bounds.get_y() < value:
+                    value = bounds.get_y()
+                elif bounds.get_y() + bounds.get_height() > value + page:
+                    value = bounds.get_y() + bounds.get_height() - page
+                adjustment.set_value(max(adjustment.get_lower(), min(value, adjustment.get_upper() - page)))
+        return GLib.SOURCE_REMOVE
 
     def end_flash(self):
         self.segment_groups.remove_css_class("selection-flash")

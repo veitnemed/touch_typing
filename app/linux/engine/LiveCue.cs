@@ -33,9 +33,10 @@ internal sealed partial class SelectionTraining
             CellProject cell => cell.Files[cell.Target].Name,
             DefinitionProject => "card.py",
             FileSearchProject search => search.Target,
+            DiagnosticProject diagnostic => diagnostic.TargetName,
             _ => Project.Files[Project.Active].Name
         };
-        return LiveCue.For(lesson.Id, index + 1, deck.Length, Project.Title, focus, LiveCue.EditorSkill(lesson.Id));
+        return LiveCue.For(lesson.Id, index + 1, projectsDeck.Length, Project.Title, focus, LiveCue.EditorSkill(lesson.Id));
     }
 }
 

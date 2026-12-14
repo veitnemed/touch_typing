@@ -80,6 +80,12 @@ internal abstract class EditorProject(string title, string objective)
     internal virtual EditorAction ReleaseControl() => default;
     internal virtual void CancelSwitch() { }
 
+    protected void CopyConfirmedSteps(EditorProject source)
+    {
+        Solved = source.Solved;
+        Milestone = source.Milestone;
+    }
+
     protected void ClearFeedback()
     {
         Feedback = "";

@@ -1807,6 +1807,207 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static void CheckProblemsFullDemoAfterError(int percent, string task, string progress)
+    {
+        var target = System.Text.RegularExpressions.Regex.Match(task, @"[A-Za-z0-9_-]+\.json", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Check(target.Success, "diagnostic task names the file for the full demonstration");
+        string originalEditor = Name("SelectionEditor"), originalOffsets = Find("SelectionEditor").Current.HelpText;
+        string originalPanel = Find("SelectionProblems").Current.ItemStatus;
+        Check(originalPanel.Contains("focus=editor") && Name("SelectionProblems") == "Проблемы: 2", "full demonstration starts at the actual wrong-file error");
+        string originalFeedback = SelectionVisible("SelectionFeedback") ? Name("SelectionFeedback") : null;
+        Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "full Problems demonstration starts after an error");
+        string targetRow = "";
+        Until(delegate {
+            if (!SelectionVisible("SelectionDemoSkip") || !SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=problems") && node.Current.Name == "Проблемы: 2")) return false;
+            int count = SelectionOffset(Find("SelectionProblems").Current.ItemStatus, "rows");
+            for (int i = 0; i < count; i++)
+            {
+                string id = "SelectionProblemRow-" + i;
+                if (SelectionMatches(id, node => node.Current.Name.Contains(target.Value) && node.Current.Name.Contains("строка") && node.Current.ItemStatus.Contains("фокус в панели")))
+                { targetRow = id; return true; }
+            }
+            return false;
+        }, "full demonstration selects the diagnostic for the target file");
+        Check(SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith(target.Value + ";", StringComparison.Ordinal) && node.Current.HelpText.Contains(";focus=problems")) &&
+            SelectionMatches("SelectionCodeSurface", node => node.Current.ItemStatus == "Фокус в панели проблем"), "demonstration previews the requested file while the tree retains focus");
+        var tree = Find("SelectionProblems").Current.BoundingRectangle;
+        var selected = Find(targetRow).Current.BoundingRectangle;
+        Check(selected.Top >= tree.Top && selected.Bottom <= tree.Bottom, "demonstrated diagnostic is visible in the panel");
+        CaptureReferenceFrame("problems-full-demo-selection-" + percent);
+        Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=editor") && node.Current.Name == "Проблемы: 2") &&
+            SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith(target.Value + ";", StringComparison.Ordinal) && node.Current.HelpText.Contains(";focus=editor") &&
+                SelectionOffset(node.Current.HelpText, "anchor") != SelectionOffset(node.Current.HelpText, "caret")); }, "full demonstration opens the diagnostic in the editor");
+        string range = Find("SelectionEditor").Current.HelpText;
+        int insertion = Math.Min(SelectionOffset(range, "anchor"), SelectionOffset(range, "caret"));
+        CaptureReferenceFrame("problems-full-demo-editor-" + percent);
+        Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionMatches("SelectionProblems", node => node.Current.Name == "Проблемы: 1") &&
+            SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith(target.Value + ";", StringComparison.Ordinal) && SelectionOffset(node.Current.HelpText, "focusStart") < 0 &&
+                SelectionOffset(node.Current.HelpText, "caret") == insertion + 1); }, "full demonstration repairs the diagnostic and updates the tree");
+        CaptureReferenceFrame("problems-full-demo-result-" + percent);
+        Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionMatches("SelectionProblems", node => node.Current.ItemStatus == originalPanel) &&
+            SelectionMatches("SelectionEditor", node => node.Current.Name == originalEditor && node.Current.HelpText == originalOffsets) &&
+            Name("SelectionTask") == task && Name("SelectionProgress") == progress &&
+            (originalFeedback == null || SelectionMatches("SelectionFeedback", node => node.Current.Name == originalFeedback)); }, "finished demonstration restores the exact wrong-file state");
+        CaptureReferenceFrame("problems-full-demo-return-" + percent);
+    }
+
+    private static void CheckProblemsPanelAtScale(int percent)
+    {
+        const string card = "SelectionStart-diagnostics";
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home before Problems scale");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "Problems scale setting");
+        Find("StudioInterfaceScale").SetFocus(); Key("End");
+        for (int step = percent; step < 125; step += 5) Key("Up");
+        var scale = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+        Check(scale.Current.GetSelection().Any(item => item.Current.Name == percent + "%"), "Problems requested scale " + percent);
+        ResizeOwnedEditorClient(960, 600, true);
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "scaled home for Problems");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "scaled Live for Problems");
+        string profile = percent == 100 ? "windows" : "ubuntu";
+        Invoke("LabDesktopProfile-" + profile);
+        Until(delegate { return Name("LabDesktopProfile-" + profile).Contains("выбрано"); }, "Problems desktop profile " + profile);
+        Invoke("HomeClass-code"); Until(delegate { return SelectionExists(card); }, "Problems lesson catalog");
+        Invoke("LiveSingle"); RevealSelectionLesson(card); Invoke(card);
+        Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask"); }, "Problems lesson opens");
+        Check(!SelectionVisible("SelectionProblems"), "Problems panel starts closed");
+        string task = Name("SelectionTask"), progress = Name("SelectionProgress");
+        string editorBefore = Find("SelectionEditor").Current.Name, offsetsBefore = Find("SelectionEditor").Current.HelpText;
+        Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "Problems demonstration starts");
+        Until(delegate { return SelectionVisible("SelectionProblems") && SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=problems")) &&
+            SelectionMatches("SelectionProblemRow-1", node => node.Current.ItemStatus.Contains("фокус в панели")); }, "demonstration selects the actual diagnostic in Problems");
+        var panelRect = Find("SelectionProblems").Current.BoundingRectangle;
+        var demoRect = Find("SelectionDemoSkip").Current.BoundingRectangle;
+        var demoRow = Find("SelectionProblemRow-1").Current.BoundingRectangle;
+        Check(panelRect.Bottom <= demoRect.Top + 2 && demoRow.Top >= panelRect.Top && demoRow.Bottom <= panelRect.Bottom,
+            "F7 leaves the selected problem visible and does not cover the panel");
+        CaptureReferenceFrame("problems-demo-" + percent);
+        Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "Problems demonstration skips");
+        Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "Problems demonstration handover dismisses");
+        Until(delegate { return SelectionVisible("SelectionEditor") && !SelectionVisible("SelectionProblems") && Name("SelectionTask") == task &&
+            Name("SelectionProgress") == progress && Name("SelectionEditor") == editorBefore && Find("SelectionEditor").Current.HelpText == offsetsBefore; }, "F7 restores the exact original Problems lesson");
+        Chord("LCtrl+LShift+M");
+        Until(delegate { return SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=problems") && node.Current.Name == "Проблемы: 2"); }, "Problems shortcut opens the focused tree with its actual count");
+        int lastRow = SelectionOffset(Find("SelectionProblems").Current.ItemStatus, "rows") - 1;
+        Check(lastRow > 0, "Problems has a second diagnostic to distinguish");
+        Key("End"); Until(delegate { return SelectionMatches("SelectionProblemRow-" + lastRow, node => node.Current.ItemStatus.Contains("фокус в панели")); }, "End selects the other diagnostic");
+        Key("Enter"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 /", StringComparison.Ordinal) && node.Current.Name.Contains("Ошибки: 1")) &&
+            SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=editor")); }, "wrong diagnostic is visible without earning progress");
+        CaptureReferenceFrame("problems-wrong-choice-" + percent);
+        Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Проблемы")); }, "F1 explains the diagnostic choice after the error");
+        CaptureReferenceFrame("problems-wrong-choice-hint-" + percent);
+        Key("F1"); Until(delegate { return !SelectionVisible("SelectionHint"); }, "error hint closes");
+        if (percent == 125) CheckProblemsFullDemoAfterError(percent, Name("SelectionTask"), Name("SelectionProgress"));
+        Chord("LCtrl+LShift+M"); Until(delegate { return SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=problems")); }, "Problems regains focus after the wrong choice");
+        progress = Name("SelectionProgress");
+        Key("Home"); Until(delegate { return SelectionMatches("SelectionProblemRow-0", node => node.Current.ItemStatus.Contains("фокус в панели")); }, "Home selects the first file group");
+        var file = System.Text.RegularExpressions.Regex.Match(task, @"[A-Za-z0-9_-]+\.json", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Check(file.Success, "task names the target JSON file");
+        int rowCount = SelectionOffset(Find("SelectionProblems").Current.ItemStatus, "rows");
+        string targetId = "";
+        for (int i = 1; i < rowCount; i++)
+        {
+            int index = i; Key("Down");
+            Until(delegate { return SelectionMatches("SelectionProblemRow-" + index, node => node.Current.ItemStatus.Contains("фокус в панели")); }, "Problems selection moves to row " + index);
+            string name = Name("SelectionProblemRow-" + index);
+            if (name.Contains(file.Value) && name.Contains("строка")) { targetId = "SelectionProblemRow-" + index; break; }
+        }
+        Check(targetId.Length > 0, "selected diagnostic names the task file and coordinates");
+        Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == targetId; }, "selected diagnostic has accessible keyboard focus");
+        Check(SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith(file.Value + ";", StringComparison.Ordinal) && node.Current.HelpText.Contains(";focus=problems")) &&
+            SelectionMatches("SelectionCodeSurface", node => node.Current.ItemStatus == "Фокус в панели проблем"), "preview opens the correct file without a live editor caret");
+        string previewOffsets = Find("SelectionEditor").Current.HelpText;
+        Check(SelectionOffset(previewOffsets, "focusStart") >= 0 && SelectionOffset(previewOffsets, "focusEnd") > SelectionOffset(previewOffsets, "focusStart"),
+            "diagnostic preview has a real visible source range");
+        panelRect = Find("SelectionProblems").Current.BoundingRectangle;
+        var editorRect = Find("SelectionEditor").Current.BoundingRectangle;
+        var selectedRect = Find(targetId).Current.BoundingRectangle;
+        Check(editorRect.Bottom <= panelRect.Top + 2 && selectedRect.Top >= panelRect.Top && selectedRect.Bottom <= panelRect.Bottom && editorRect.Height > 80,
+            "editor and selected problem remain visible without overlap");
+        Console.WriteLine("PROBLEMS requested=" + percent + "% " + Find("SelectionProblems").Current.ItemStatus + " editor=" + editorRect.Height + " panel=" + panelRect.Height);
+        CaptureReferenceFrame("problems-focused-" + percent);
+        string selectedStatus = Find("SelectionProblems").Current.ItemStatus, editorWhileFocused = Find("SelectionEditor").Current.HelpText;
+        Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionProblems"); }, "F7 starts from the selected problem");
+        Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "selected-problem demonstration skips");
+        Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow") &&
+            SelectionMatches("SelectionProblems", node => node.Current.ItemStatus == selectedStatus) &&
+            SelectionMatches("SelectionEditor", node => node.Current.HelpText == editorWhileFocused); }, "F7 restores the same selected problem and editor context");
+        Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == targetId; }, "selected problem regains focus after F7");
+        CaptureReferenceFrame("problems-after-demo-" + percent);
+        Key("X");
+        Check(Name("SelectionProgress") == progress && Find("SelectionProblems").Current.ItemStatus == selectedStatus && Find("SelectionEditor").Current.HelpText == editorWhileFocused,
+            "typing in the focused Problems tree does not edit the document");
+        Key("Enter"); Until(delegate { return SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=editor")) &&
+            SelectionMatches("SelectionCodeSurface", node => node.Current.ItemStatus == "Фокус в редакторе"); }, "Enter returns focus and caret to the diagnostic");
+        Check(SelectionMatches(targetId, node => node.Current.ItemStatus == "Выбрано"), "the selected problem remains passively marked");
+        CaptureReferenceFrame("problems-editor-focus-" + percent);
+        Key("Left"); Chord("LShift+/");
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 2")) &&
+            SelectionMatches("SelectionProblems", node => node.Current.Name == "Проблемы: 2"); }, "wrong sign leaves both diagnostics in the tree");
+        CaptureReferenceFrame("problems-wrong-sign-" + percent);
+        Key(","); Until(delegate { return SelectionMatches("SelectionProblems", node => node.Current.Name == "Проблемы: 1") &&
+            SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)); }, "correct sign removes the repaired diagnostic");
+        Check(SelectionOffset("focusStart") < 0, "repaired diagnostic no longer marks the old source range");
+        CaptureReferenceFrame("problems-corrected-" + percent);
+        Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "Problems lesson pauses");
+        Invoke("SelectionLeave"); Until(delegate { return SelectionExists(card); }, "Problems lesson returns to catalog");
+    }
+
+    private static void CheckProblemsPanelLayouts()
+    {
+        CheckProblemsPanelAtScale(100); CheckProblemsPanelAtScale(125);
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "home after Problems layouts");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "restore scale after Problems");
+        Find("StudioInterfaceScale").SetFocus(); Key("Home");
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "restored home after Problems");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "restored Live after Problems");
+        TypingProofClient.Fit(app, trainer);
+        Invoke("LabDesktopProfile-windows"); Until(delegate { return Name("LabDesktopProfile-windows").Contains("выбрано"); }, "restore Windows profile after Problems");
+        Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "editor catalog after Problems");
+        Invoke("LiveSingle");
+    }
+
+    private static Action PrepareDiagnosticStep()
+    {
+        string task = Name("SelectionTask");
+        var file = System.Text.RegularExpressions.Regex.Match(task, @"«([^«»]+\.json)»", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        Check(file.Success, "diagnostic task names its actual JSON file");
+        string sign = task.StartsWith("Вставьте запятую", StringComparison.Ordinal) ? "," :
+            task.StartsWith("Вставьте двоеточие", StringComparison.Ordinal) ? ":" :
+            task.StartsWith("Замените ) на ]", StringComparison.Ordinal) ? "]" : null;
+        if (sign != null)
+        {
+            Check(SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith(file.Groups[1].Value + ";", StringComparison.Ordinal) && node.Current.HelpText.Contains(";focus=editor")), "diagnostic edit is in the requested file");
+            if (task.StartsWith("Вставьте", StringComparison.Ordinal) && SelectionOffset("anchor") != SelectionOffset("caret")) Key("Left");
+            return delegate { EnterCharacters(sign); };
+        }
+        if (!SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=problems")))
+        {
+            Chord("LCtrl+LShift+M");
+            Until(delegate { return SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=problems")); }, "diagnostic tree receives focus");
+        }
+        Key("Home"); Until(delegate { return SelectionMatches("SelectionProblemRow-0", node => node.Current.ItemStatus.Contains("фокус в панели")); }, "diagnostic tree starts at the first file");
+        int count = SelectionOffset(Find("SelectionProblems").Current.ItemStatus, "rows");
+        for (int i = 0; i < count; i++)
+        {
+            int index = i; string id = "SelectionProblemRow-" + index;
+            Until(delegate { return SelectionMatches(id, node => node.Current.ItemStatus.Contains("фокус в панели")); }, "diagnostic tree row " + index);
+            string name = Name(id);
+            if (name.StartsWith(file.Groups[1].Value + ", ", StringComparison.Ordinal))
+            {
+                if (name.Contains("свёрнуто"))
+                {
+                    Key("Right"); Until(delegate { return SelectionMatches(id, node => node.Current.Name.Contains("раскрыто")); }, "requested file expands");
+                    Key("Down"); int child = index + 1; id = "SelectionProblemRow-" + child;
+                    Until(delegate { return SelectionMatches(id, node => node.Current.ItemStatus.Contains("фокус в панели") && node.Current.Name.Contains("строка")); }, "requested diagnostic is selected");
+                    return delegate { Key("Enter"); };
+                }
+                if (name.Contains("строка")) return delegate { Key("Enter"); };
+            }
+            if (i + 1 < count) Key("Down");
+        }
+        throw new InvalidOperationException("No visible diagnostic for the requested file: " + file.Groups[1].Value);
+    }
+
     private static void CheckPracticeRoundSaveFailure()
     {
         const string card = "SelectionStart-diagnostics";
@@ -1814,9 +2015,10 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("LivePracticeStatus"); }, "practice round opens");
         for (int step = 0; step < 19; step++)
         {
-            Key(step % 2 == 0 ? "F8" : ","); int solved = step+1;
+            Action operation = PrepareDiagnosticStep(); operation(); int solved = step+1;
             Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith(solved + " / 20", StringComparison.Ordinal)); }, "diagnostic step " + solved);
         }
+        Action finalDiagnostic = PrepareDiagnosticStep();
         string root = Environment.GetEnvironmentVariable("TOUCH_TYPING_QA_DATA_ROOT");
         if (String.IsNullOrWhiteSpace(root) || !Path.IsPathRooted(root)) throw new InvalidOperationException("A disposable QA profile is required.");
         string directory = Path.Combine(root, "TouchTypingStudio-QA"), profile = Path.Combine(directory, "progress.xml");
@@ -1827,7 +2029,7 @@ internal static partial class LiveUiSmoke
         {
             if (File.Exists(profile)) { File.Move(profile, backup); moved = true; }
             Directory.CreateDirectory(profile); blocked = true;
-            Key(",");
+            finalDiagnostic();
             Until(delegate { return SelectionVisible("SelectionSaveRetry") && SelectionVisible("SelectionDiscardUnsaved"); }, "completed practice round keeps failed save", 15000);
             Until(delegate { var focus = AutomationElement.FocusedElement; return focus != null && focus.Current.AutomationId == "SelectionSaveRetry"; }, "completed round focuses retry");
             CaptureReferenceFrame("live-round-save-failure");
@@ -1844,7 +2046,8 @@ internal static partial class LiveUiSmoke
         Key("Enter");
         Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("LivePracticeStatus") &&
             SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 / 20", StringComparison.Ordinal)); }, "saving completed round resumes practice with new material", 15000);
-        Key("F8"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "continued practice has pending evidence");
+        Action nextDiagnostic = PrepareDiagnosticStep(); nextDiagnostic();
+        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "continued practice has pending evidence");
         Key("Esc"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "continued practice pauses");
         backup = Path.Combine(directory, "progress.smoke-" + Guid.NewGuid().ToString("N") + ".xml"); moved = blocked = false;
         byte[] before = File.Exists(profile) ? File.ReadAllBytes(profile) : null;
@@ -2125,7 +2328,7 @@ internal static partial class LiveUiSmoke
             CheckOtherFieldModes(); CheckWorkdayMailLayouts(); CheckEditorProblemMarkers(); CheckFileViewLayouts(); CheckChromeFrame(); CheckWebGuideFrame();
             Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart"); }, "VS Code catalog");
             Invoke("LiveSingle");
-            CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckPracticeRoundSaveFailure(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();
+            CheckNightExpress(); CheckNotebookFrame(); CheckSelectionRoute(); CheckAdditionalEditorModes(); CheckProblemsPanelLayouts(); CheckPracticeRoundSaveFailure(); CheckNotebookCompletion(); CheckProfileAndNavigation(); CheckScaleLayouts();
             FocusProbeWindow(); Wait(100); SetProbeNumLock(originalNumLock.Value); SetSelectionProbeCapsLock(originalCapsLock.Value);
             originalNumLock = null; originalCapsLock = null; Focus();
             if (previousLayout != IntPtr.Zero) { SendMessage(trainer, 0x50, IntPtr.Zero, previousLayout); previousLayout = IntPtr.Zero; }

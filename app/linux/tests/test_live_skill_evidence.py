@@ -105,8 +105,10 @@ class SkillEvidence(EditorCase):
         self.assertEqual((1, 1, 0, 0), tuple(corrected[k] for k in ("solved", "errors", "assisted", "independent")))
         self.extend(start)
         for steps in range(2):
-            self.tap(",")
-            self.tap("F8")
+            state = self.engine.call("selection-state")
+            for _ in range(2):
+                for chord in flow.gestures(state, "ubuntu"):
+                    state = self.tap(*chord.split("+"))
             report = self.finish()
             self.assertEqual(1, report["errors"])
             self.assertEqual(steps == 0, report["suggestion"] is not None)
@@ -248,6 +250,8 @@ class SkillEvidence(EditorCase):
                 self.assertIsNone(outcome["suggestion"])
                 self.assertIsNone(self.extend(s)["practice"]["takeaway"])
                 self.tap("F1")
+                self.tap("LCtrl", "Home")
+                self.tap("F8")
                 self.tap(",")
                 review = self.finish()
                 self.assertEqual(("fix", "hint"), (review["takeaway"]["ability"], review["takeaway"]["reason"]))
@@ -266,8 +270,10 @@ class SkillEvidence(EditorCase):
                     self.engine.call("selection-demo-end", session=s["session"])
                 else:
                     self.tap("F1" if divider == "hint" else ",")
-                for key in ("F8", ",", "F8", ",", "F8"):
-                    self.tap(key)
+                state = self.engine.call("selection-state")
+                for _ in range(5):
+                    for chord in flow.gestures(state, "ubuntu"):
+                        state = self.tap(*chord.split("+"))
                 report = self.finish()
                 issue = next(r for r in report["skills"] if r["id"] == "issue")
                 self.assertEqual((3, 4), (issue["independent"], issue["solved"]))
@@ -416,8 +422,11 @@ class SkillEvidence(EditorCase):
         state = self.begin()
         self.engine.call("selection-demo")
         self.engine.call("selection-demo-end", session=state["session"])
-        for key in ("F8", ",", ",", "F8", ","):
+        for index, key in enumerate(("F8", ",", ",", "F8", ",")):
             self.advance(400)
+            if index == 4:
+                self.tap("LCtrl", "Home")
+                self.tap("F8")
             self.tap(key)
         skills = self.skills()
         self.assertEqual((2, 1, 1, 1, 0), tuple(skills["issue"][k] for k in
@@ -429,8 +438,8 @@ class SkillEvidence(EditorCase):
     def test_real_repeats_need_fresh_material_and_a_new_run_for_stability(self):
         for run in (0, 1):
             start = self.begin(seed=13 + run)
-            second = self.complete_round(start, delay=800)
-            self.complete_round(second, delay=800)
+            second = self.complete_round(start, delay=800, per_task=True)
+            self.complete_round(second, delay=800, per_task=True)
             skills = self.skills()
             for row in skills.values():
                 self.assertEqual(20, row["independent"])
@@ -492,8 +501,10 @@ class SkillEvidence(EditorCase):
         self.path.mkdir()
         for duration in (600, 0):
             previous = self.begin(duration=duration)
-            for key in ["F8", ","] * 10:
-                completed = self.tap(key)
+            completed = previous
+            for _ in range(20):
+                for chord in flow.gestures(completed, "ubuntu"):
+                    completed = self.tap(*chord.split("+"))
             self.assertTrue(completed["finished"])
             self.assertTrue(completed["report"]["saveError"])
             for i in range(2):

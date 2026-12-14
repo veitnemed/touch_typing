@@ -300,6 +300,7 @@ namespace TouchTypingStudio
         private static bool SelectionVisualEqual(Data left, Data right)
         {
             if (!left.D("cue").Same(right.D("cue")) || !left.D("completedProject").Same(right.D("completedProject")) ||
+                !left.D("problems").Same(right.D("problems")) ||
                 !SelectionFieldsEqual(left, right, SelectionStateFields) ||
                 !SelectionItemsEqual(left.Items("files"), right.Items("files"), SelectionFileFields)) return false;
             var leftArtwork = left.D("artifact"); var rightArtwork = right.D("artifact");
@@ -550,13 +551,28 @@ namespace TouchTypingStudio
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition());
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var editor = new Grid { Background = Ui.Brush("#1E1E1E") };
+            var problems = selectionState.D("problems");
+            bool problemsOpen = problems.Exists && problems.B("open");
+            bool editorFocused = !problemsOpen || problems.S("focus") != "problems";
+            bool githubProblems = problems.Exists;
+            var editor = new Grid { Background = Ui.Brush(githubProblems ? "#0D1117" : "#1E1E1E") };
             editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); editor.RowDefinitions.Add(new RowDefinition()); editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Background = Ui.Brush("#252526") };
+            if (problemsOpen)
+            {
+                var panelRow = new RowDefinition { Height = new GridLength(145) };
+                editor.RowDefinitions.Insert(2, panelRow);
+                var problemPanel = SelectionProblemsPanel(problems); Grid.SetRow(problemPanel, 2); editor.Children.Add(problemPanel);
+                Action fitPanel = delegate {
+                    double available = Math.Max(0, editor.ActualHeight - 38);
+                    if (available > 0) panelRow.Height = new GridLength(Math.Min(230, available * .36));
+                };
+                editor.Loaded += delegate { fitPanel(); }; editor.SizeChanged += delegate { fitPanel(); };
+            }
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Background = Ui.Brush(githubProblems ? "#161B22" : "#252526") };
             var files = selectionState.Items("files").ToArray(); int activeFile = selectionState.I("active");
             for (int i = 0; i < files.Length; i++)
             {
-                var tab = new Border { Background = Ui.Brush(i == activeFile ? "#211f27" : "#1b1b20"), Padding = new Thickness(17, 10, 17, 10), BorderBrush = Ui.Brush(i == activeFile ? "#c9acf1" : "#50485a"), BorderThickness = new Thickness(0, i == activeFile ? 2 : 0, 1, 0) };
+                var tab = new Border { Background = Ui.Brush(githubProblems ? (i == activeFile ? "#0D1117" : "#161B22") : (i == activeFile ? "#211f27" : "#1b1b20")), Padding = new Thickness(17, 10, 17, 10), BorderBrush = Ui.Brush(githubProblems ? (i == activeFile ? "#58A6FF" : "#30363D") : (i == activeFile ? "#c9acf1" : "#50485a")), BorderThickness = new Thickness(0, i == activeFile ? 2 : 0, 1, 0) };
                 var tabLabel = ReferenceLabel((selectionLessonId == "run-cells" ? (i + 1) + "  ·  " : "◈  ") + files[i].S("name"), 13, Ui.Brush(i == activeFile ? "#EAEAEA" : "#A4A4A4"), false);
                 AutomationProperties.SetAutomationId(tabLabel, "SelectionTab-" + files[i].S("name"));
                 tab.Child = tabLabel; tabs.Children.Add(tab);
@@ -631,7 +647,7 @@ namespace TouchTypingStudio
             }
             if (activeFile >= 0 && activeFile < files.Length)
             {
-                var file = files[activeFile]; var surface = new SelectionCodeSurface(file.S("text"), file.I("anchor"), file.I("caret"), file.I("focusStart", -1), file.I("focusEnd", -1), false, selectionLessonId == "selection-tabs", selectionLessonId == "selection-tabs" && file.S("name") == "source.py");
+                var file = files[activeFile]; var surface = new SelectionCodeSurface(file.S("text"), file.I("anchor"), file.I("caret"), file.I("focusStart", -1), file.I("focusEnd", -1), false, selectionLessonId == "selection-tabs", selectionLessonId == "selection-tabs" && file.S("name") == "source.py", editorFocused, file.S("name"), githubProblems);
                 var scroll = new ScrollViewer { Content = surface, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top, Focusable = false };
                 surface.HorizontalAlignment = HorizontalAlignment.Left; surface.VerticalAlignment = VerticalAlignment.Top;
                 AutomationProperties.SetAutomationId(scroll, "SelectionEditor");
@@ -640,7 +656,7 @@ namespace TouchTypingStudio
                 int validFocus = Math.Max(0, Math.Min(fileText.Length, focusOffset));
                 int focusLine = fileText.Substring(0, validFocus).Count(c => c == '\n');
                 int previousBreak = validFocus == 0 ? -1 : fileText.LastIndexOf('\n', validFocus - 1);
-                AutomationProperties.SetHelpText(scroll, "caret=" + file.I("caret") + ";anchor=" + file.I("anchor") + ";focusStart=" + focusOffset + ";focusEnd=" + file.I("focusEnd", -1) + ";focusLine=" + focusLine + ";focusColumn=" + (validFocus - previousBreak - 1));
+                AutomationProperties.SetHelpText(scroll, "caret=" + file.I("caret") + ";anchor=" + file.I("anchor") + ";focusStart=" + focusOffset + ";focusEnd=" + file.I("focusEnd", -1) + ";focusLine=" + focusLine + ";focusColumn=" + (validFocus - previousBreak - 1) + ";focus=" + (editorFocused ? "editor" : "problems"));
                 codeViews.Children.Add(scroll);
                 string fileName = file.S("name");
                 Point saved; if (!selectionScrollPositions.TryGetValue(fileName, out saved)) saved = new Point(0, 0);
@@ -657,7 +673,7 @@ namespace TouchTypingStudio
                     if (!ReferenceEquals(selectionEditorScroll, scroll)) return;
                     selectionLastRenderedFile = fileName; selectionLastRenderedCaret = file.I("caret");
                     double vertical = saved.Y, horizontal = saved.X;
-                    if (revealCaret)
+                    if (revealCaret || problemsOpen)
                     {
                         if (surface.CaretY < vertical) vertical = surface.CaretY;
                         else if (surface.CaretY + 23 > vertical + scroll.ViewportHeight) vertical = surface.CaretY + 23 - scroll.ViewportHeight;
@@ -681,7 +697,7 @@ namespace TouchTypingStudio
             detail.Text = selectionState.I("streak") > 0 ? "Серия: " + selectionState.I("streak") : "";
             detail.TextTrimming = TextTrimming.CharacterEllipsis;
             detail.Margin = new Thickness(12, 3, 8, 3); AutomationProperties.SetAutomationId(detail, "SelectionDetails"); AutomationProperties.SetName(detail, accessibleDetail); status.Children.Add(detail);
-            status.Visibility = Visibility.Collapsed; Grid.SetRow(status, 2); editor.Children.Add(status);
+            status.Visibility = Visibility.Collapsed; Grid.SetRow(status, problemsOpen ? 3 : 2); editor.Children.Add(status);
             Grid.SetRow(editor, 2); main.Children.Add(editor);
             var bottom = Stack(); bottom.MinHeight = 110; bottom.Margin = new Thickness(0, 8, 0, 0);
             string clip = rawClip.Replace("\r", "").Replace("\n", " ↵ ");
@@ -1146,15 +1162,16 @@ namespace TouchTypingStudio
 
     internal sealed class SelectionCodeSurface : FrameworkElement
     {
-        private readonly string text; private readonly int anchor, caret, focusStart, focusEnd; private readonly bool preview, assembly, assemblySource; private readonly string[] lines;
+        private readonly string text; private readonly int anchor, caret, focusStart, focusEnd; private readonly bool preview, assembly, assemblySource, editorFocused, githubProblems; private readonly string[] lines;
         private const double LineHeight = 23, FontSizeValue = 15, Gutter = 58;
         private static readonly Typeface Face = new Typeface(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         private static readonly Regex Token = new Regex(@"#.*|(?:'[^']*'|\""[^\""]*\"")|\b(?:def|class|return|from|import|if|else|for|in|with|as|None|True|False|self|and|or|not|raise|try|except)\b|\b\d+\b", RegexOptions.Compiled);
         internal double CaretY { get; private set; }
         internal double CaretX { get; private set; }
         internal double FocusY { get; private set; }
-        internal SelectionCodeSurface(string content, int start, int end, int targetStart, int targetEnd, bool isPreview = false, bool isAssembly = false, bool isAssemblySource = false)
+        internal SelectionCodeSurface(string content, int start, int end, int targetStart, int targetEnd, bool isPreview = false, bool isAssembly = false, bool isAssemblySource = false, bool hasEditorFocus = true, string fileName = "", bool githubTheme = false)
         {
+            editorFocused = hasEditorFocus; githubProblems = githubTheme;
             text = content ?? ""; preview = isPreview; assembly = isAssembly; assemblySource = isAssemblySource; focusStart = targetStart; focusEnd = targetEnd; anchor = Math.Max(0, Math.Min(text.Length, start)); caret = Math.Max(0, Math.Min(text.Length, end)); lines = text.Split('\n');
             Width = Math.Max(500, Gutter + lines.Max(x => x.Length) * 11 + 40); Height = Math.Max(200, 20 + lines.Length * LineHeight);
             CaretY = 10 + text.Substring(0, caret).Count(c => c == '\n') * LineHeight;
@@ -1163,7 +1180,8 @@ namespace TouchTypingStudio
             CaretX = Gutter + (caret - lineStart - 1) * DrawText("M", Brushes.White, 1).WidthIncludingTrailingWhitespace;
             if (!preview) {
                 AutomationProperties.SetAutomationId(this, "SelectionCodeSurface");
-                AutomationProperties.SetName(this, "Редактор Python, каретка " + caret + ", выделение от " + anchor + " до " + caret);
+                AutomationProperties.SetName(this, "Редактор " + (fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "JSON" : "Python") + ", каретка " + caret + ", выделение от " + anchor + " до " + caret);
+                AutomationProperties.SetItemStatus(this, editorFocused ? "Фокус в редакторе" : "Фокус в панели проблем");
             }
         }
         protected override AutomationPeer OnCreateAutomationPeer() { return preview ? null : new SelectionSurfacePeer(this); }
@@ -1179,14 +1197,16 @@ namespace TouchTypingStudio
         {
             base.OnRender(dc); double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             double charWidth = DrawText("M", Brushes.White, dpi).WidthIncludingTrailingWhitespace;
-            dc.DrawRectangle(Ui.Brush(preview ? "#202329" : "#1E1E1E"), null, new Rect(0, 0, ActualWidth, ActualHeight));
+            dc.DrawRectangle(Ui.Brush(preview ? "#202329" : githubProblems ? "#0D1117" : "#1E1E1E"), null, new Rect(0, 0, ActualWidth, ActualHeight));
             int offset = 0, low = Math.Min(anchor, caret), high = Math.Max(anchor, caret);
             for (int row = 0; row < lines.Length; row++)
             {
                 string line = lines[row]; double y = 10 + row * LineHeight;
-                dc.DrawText(DrawText((row + 1).ToString().PadLeft(3), Ui.Brush("#858585"), dpi), new Point(10, y));
+                if (!preview && githubProblems && caret >= offset && caret <= offset + line.Length)
+                    dc.DrawRectangle(Ui.Brush("#161B22"), null, new Rect(0, y, ActualWidth, LineHeight));
+                dc.DrawText(DrawText((row + 1).ToString().PadLeft(3), Ui.Brush(githubProblems ? "#6E7681" : "#858585"), dpi), new Point(10, y));
                 int fa = Math.Max(focusStart, offset), fb = Math.Min(focusEnd, offset + line.Length);
-                if (focusStart >= 0 && fb > fa)
+                if (focusStart >= 0 && fb > fa && !githubProblems)
                 {
                     var target = new Rect(Gutter + (fa - offset) * charWidth, y, (fb - fa) * charWidth, LineHeight);
                     if (assemblySource)
@@ -1197,16 +1217,27 @@ namespace TouchTypingStudio
                     else dc.DrawRectangle(Ui.Brush("#554D31"), new Pen(Ui.Brush("#C9A95D"), 1), target);
                 }
                 int a = Math.Max(low, offset), b = Math.Min(high, offset + line.Length);
-                if (!preview && b > a) dc.DrawRectangle(Ui.Brush("#264F78"), null, new Rect(Gutter + (a - offset) * charWidth, y, (b - a) * charWidth, LineHeight));
-                if (!preview && high > offset + line.Length && low <= offset + line.Length && row + 1 < lines.Length) dc.DrawRectangle(Ui.Brush("#264F78"), null, new Rect(Gutter + line.Length * charWidth, y, charWidth * .6, LineHeight));
+                if (!preview && b > a) dc.DrawRectangle(Ui.Brush(editorFocused ? "#264F78" : "#343D46"), null, new Rect(Gutter + (a - offset) * charWidth, y, (b - a) * charWidth, LineHeight));
+                if (!preview && high > offset + line.Length && low <= offset + line.Length && row + 1 < lines.Length) dc.DrawRectangle(Ui.Brush(editorFocused ? "#264F78" : "#343D46"), null, new Rect(Gutter + line.Length * charWidth, y, charWidth * .6, LineHeight));
                 string displayLine = assembly ? line.Replace("░░░░░", "[···]") : line;
-                dc.DrawText(DrawText(displayLine, Ui.Brush(preview ? "#9299A1" : "#D4D4D4"), dpi), new Point(Gutter, y));
+                dc.DrawText(DrawText(displayLine, Ui.Brush(preview ? "#9299A1" : githubProblems ? "#C9D1D9" : "#D4D4D4"), dpi), new Point(Gutter, y));
                 foreach (Match m in preview ? new Match[0] : Token.Matches(displayLine).Cast<Match>())
                 {
-                    string v = m.Value; Brush color = Ui.Brush(v.StartsWith("#") ? "#6A9955" : v.StartsWith("\"") || v.StartsWith("'") ? "#CE9178" : char.IsDigit(v[0]) ? "#B5CEA8" : "#C586C0");
+                    string v = m.Value; Brush color = Ui.Brush(v.StartsWith("#") ? (githubProblems ? "#8B949E" : "#6A9955") : v.StartsWith("\"") || v.StartsWith("'") ? (githubProblems ? "#A5D6FF" : "#CE9178") : char.IsDigit(v[0]) ? (githubProblems ? "#79C0FF" : "#B5CEA8") : (githubProblems ? "#FF7B72" : "#C586C0"));
                     dc.DrawText(DrawText(v, color, dpi), new Point(Gutter + m.Index * charWidth, y));
                 }
-                if (!preview && caret >= offset && (caret <= offset + line.Length)) dc.DrawRectangle(Ui.Brush("#AEAFAD"), null, new Rect(Gutter + (caret - offset) * charWidth, y, 1.5, LineHeight));
+                if (!preview && githubProblems && focusStart >= 0 && fb > fa)
+                {
+                    double begin = Gutter + (fa - offset) * charWidth, end = Gutter + (fb - offset) * charWidth;
+                    var marker = new Pen(Ui.Brush("#F85149"), 1.1);
+                    for (double at = begin; at < end; at += 4)
+                    {
+                        double middle = Math.Min(end, at + 2), next = Math.Min(end, at + 4);
+                        dc.DrawLine(marker, new Point(at, y + LineHeight - 3), new Point(middle, y + LineHeight - 5));
+                        if (next > middle) dc.DrawLine(marker, new Point(middle, y + LineHeight - 5), new Point(next, y + LineHeight - 3));
+                    }
+                }
+                if (!preview && editorFocused && caret >= offset && (caret <= offset + line.Length)) dc.DrawRectangle(Ui.Brush("#AEAFAD"), null, new Rect(Gutter + (caret - offset) * charWidth, y, 1.5, LineHeight));
                 offset += line.Length + 1;
             }
         }

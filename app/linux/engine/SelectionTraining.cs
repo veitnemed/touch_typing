@@ -22,13 +22,14 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     private readonly Dictionary<string, int> practiceTips = new();
     private readonly HashSet<string> held = new();
     private readonly object nextLesson = lesson.Next();
+    private readonly EditorProject[] projectsDeck = deck;
     private int index;
-    private EditorProject Project => deck[index];
+    private EditorProject Project => projectsDeck[index];
     private int Solved => index * EditorProject.Parts + Project.Solved;
     private long elapsed, lastAction, projectStart;
     private int projectErrors;
     private long? runningSince;
-    private bool paused, newRecord, keypadNotice, startedProject;
+    private bool paused, newRecord, keypadNotice, startedProject, diagnosticPreview;
     private bool? manualHint;
     private int taskErrors, errors, streak, bestStreak;
     private SelectionRecord best = Valid(previous) ? previous : null;
@@ -100,8 +101,21 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
             return;
         }
         if (key == "F7") return;
-        int before = Project.Solved;
-        Track(Project.Active, Project.Press(stroke), now);
+        int before = Project.Solved, previousFile = Project.Active;
+        var diagnostic = Project as DiagnosticProject;
+        int activity = diagnostic?.Activity ?? 0;
+        bool problemsFocused = diagnostic?.ProblemsFocused == true;
+        var action = Project.Press(stroke);
+        if (diagnostic != null)
+        {
+            if (diagnostic.ProblemsFocused != problemsFocused) held.RemoveWhere(EditorKey.IsMotion);
+            if (diagnostic.Activity != activity)
+            {
+                startedProject = true;
+                runningSince ??= now;
+            }
+        }
+        Track(previousFile, action, now);
         if (before == Project.Solved) return;
         if (taskErrors == 0) bestStreak = Math.Max(bestStreak, ++streak);
         taskErrors = 0;
@@ -113,7 +127,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
                 Project.FileName, Project.Code, Project.Chart, Project.Artifact));
             projectStart = elapsed;
             projectErrors = 0;
-            if (!Finished)
+            if (!Finished && !diagnosticPreview)
             {
                 // Commit the old artifact first. A key held through the last
                 // paste or run must never act on the next document.
@@ -128,7 +142,8 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     {
         // A held arrow belongs to its original editor. Repeats must not
         // collapse a selection or move the caret in the newly active file.
-        if (previousFile != Project.Active) held.RemoveWhere(EditorKey.IsMotion);
+        if (previousFile != Project.Active && Project is not DiagnosticProject { ProblemsFocused: true })
+            held.RemoveWhere(EditorKey.IsMotion);
         if (action.Shortcut == null) return;
         if (action.Failed)
         {
@@ -208,7 +223,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
 
     private string Hint()
     {
-        if (Finished) return "";
+        if (Project.Complete) return "";
         if (keypadNotice) return "Выключите Num Lock и повторите нажатие";
         return ShowHint ? Project.Guidance() : "";
     }
@@ -219,27 +234,33 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     {
         if (index == 0 || Project.Solved != 0 || startedProject) return null;
         var last = projects[^1];
-        var prior = deck[index - 1];
+        var prior = projectsDeck[index - 1];
         return new
         {
             last.Title, last.Output, last.Seconds, last.Errors, last.Artifact, last.FileName,
-            last.Code, last.Chart, prior.Active, files = prior.Files.Select(file => file.View)
+            last.Code, last.Chart, prior.Active, files = prior.Files.Select(file => file.View),
+            problems = (prior as DiagnosticProject)?.Problems
         };
     }
 
-    internal override object State(long now) => new
+    internal override object State(long now) => View(now, preview: false);
+    internal object DiagnosticPreviewFrame() => diagnosticPreview ? View(0, preview: true) : null;
+
+    private object View(long now, bool preview) => new
     {
         session, practice = Practice?.View(this, now), title = lesson.Title, lessonId = lesson.Id, lessonTitle = lesson.Title, cue = Cue(),
         progressLabel = Project is SelectionEditor ? "вставок" : "шагов",
         Project.Active, files = Project.Files.Select(file => file.View), task = Project.Complete ? "Проект готов" : Project.Task,
-        scriptTitle = Project.Title, scriptNumber = index + 1, scriptCount = deck.Length,
+        scriptTitle = Project.Title, scriptNumber = index + 1, scriptCount = projectsDeck.Length,
         part = Math.Min(Project.Solved + 1, EditorProject.Parts), parts = EditorProject.Parts,
         Project.Clipboard, Project.ClipboardReady, Project.Feedback, stageComplete = Project.Complete,
         output = Project.Complete ? Project.Output : "", streak, bestStreak, nextLesson,
         completedProjects = projects.Count, completedProject = Receipt(),
         Project.Objective, Project.Milestone, Project.Chart, Project.Artifact, Project.Picker, Project.Switcher,
+        problems = (Project as DiagnosticProject)?.Problems,
         hint = Hint(), taskErrors, errors, solved = Solved, total = EditorProject.Total,
-        seconds = Time(now) / 1000d, paused = paused && Practice?.Done != true, finished = Finished || Practice?.Done == true, waitingForInput = !startedProject, Project.Wrong,
-        report = Finished ? Report() : null
+        seconds = Time(now) / 1000d, paused = paused && Practice?.Done != true,
+        finished = !preview && (Finished || Practice?.Done == true), waitingForInput = !startedProject, Project.Wrong,
+        report = !preview && Finished ? Report() : null
     };
 }

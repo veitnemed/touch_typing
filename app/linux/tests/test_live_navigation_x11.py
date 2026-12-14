@@ -1,12 +1,14 @@
 """Verify native GTK editor shortcuts in the verified, isolated application."""
 
 import ast
+import json
 import os
 import re
 import subprocess
 
 from test_field_live_x11 import FieldWindow
 from test_preview2_native import QA
+from diagnostic_gestures import correction
 from test_selection_live_x11 import EditorWindow
 
 
@@ -157,16 +159,49 @@ class NavigationAuditWindow(FieldWindow):
         yield from self.open("diagnostics")
         view = self.selection
         yield from self.until(lambda: view.editor.get_mapped() and view.editor.has_focus())
+        # Backward navigation wraps via the other file before the target.
+        yield from QA.chord(self, "LShift+F8")
+        assert view.state["solved"] == 0
+        assert view.state["errors"] == 0
         yield from QA.chord(self, "LShift+F8")
         yield from self.until(lambda: view.state["solved"] == 1)
+        doc = view.state["files"][view.state["active"]]
+        assert doc["caret"] == doc["focusEnd"] == doc["anchor"]
+        yield from QA.chord(self, "LCtrl+Home")
+        yield from QA.chord(self, "F8")
         yield from QA.chord(self, ",")
         yield from self.until(lambda: view.state["solved"] == 2)
         yield from self.overlay(view, "workshop-diagnostics-f7-after-backwards", scale, exact=True)
-        for index in range(2, 20):
-            yield from QA.chord(self, ("F8", ",")[index % 2])
-            yield from self.until(lambda: view.state["solved"] == index + 1)
+        for _ in range(100):
+            if view.state.get("finished"):
+                break
+            before = view.state["solved"]
+            task = view.state["task"]
+            filename = re.search(r"«([^«»]+\.json)»", task).group(1)
+            sign = correction(task)
+            if sign:
+                doc = view.state["files"][view.state["active"]]
+                if task.startswith("Вставьте") and doc["caret"] != doc["anchor"]:
+                    yield from QA.chord(self, "Left")
+                yield from QA.chord(self, sign)
+            else:
+                panel = view.state["problems"]
+                if panel["focus"] != "problems":
+                    yield from QA.chord(self, "LCtrl+LShift+M")
+                yield from QA.chord(self, "Home")
+                panel = view.state["problems"]
+                index = next(i for i, row in enumerate(panel["rows"])
+                             if row["kind"] == "file" and row["file"] == filename)
+                expanded = panel["rows"][index]["expanded"]
+                for _ in range(index):
+                    yield from QA.chord(self, "Down")
+                if not expanded:
+                    yield from QA.chord(self, "Right")
+                yield from QA.chord(self, "Down")
+                yield from QA.chord(self, "Enter")
+            yield from self.until(lambda: view.state["solved"] > before or view.state.get("finished"))
         assert view.state["finished"] and view.state["errors"] == 0
-        assert all(ast.parse(item["code"]) for item in view.state["report"]["projects"])
+        assert all(json.loads(item["code"]) is not None for item in view.state["report"]["projects"])
         yield from self.proof("workshop-diagnostics-finished", scale)
 
     def exercise(self):

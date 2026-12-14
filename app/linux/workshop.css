@@ -358,3 +358,27 @@ button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { ou
 .broadcast-entry-detail { color: #4a385e; font-size: 11px; }
 
 .broadcast-progress { color: #e4d7f5; font-size: 12px; }
+
+/* GitHub Dark workbench and an unobtrusive VS Code Problems tree. */
+.selection-live.problems-mode .selection-workspace { background: #0d1117; border-color: #30363d; }
+.selection-live.problems-mode .selection-tabs { background: #161b22; }
+.selection-live.problems-mode .selection-tab { background: #161b22; color: #8b949e; border-color: #30363d; }
+.selection-live.problems-mode .selection-tab.active { background: #0d1117; color: #e6edf3; border-top-color: #58a6ff; }
+.selection-live.problems-mode .selection-path { background: #0d1117; color: #8b949e; }
+.selection-live.problems-mode .selection-code, .selection-live.problems-mode .selection-code text { background: #0d1117; color: #e6edf3; caret-color: #ffffff; }
+.selection-live.problems-mode .selection-lines { background: #0d1117; color: #7d8590; }
+.selection-live.problems-mode .selection-status { background: #161b22; color: #c9d1d9; }
+.selection-problems { background: #0d1117; border-top: 1px solid #30363d; }
+.selection-problems-bar { background: #0d1117; border-bottom: 1px solid #30363d; padding: 0 12px; min-height: 31px; }
+.selection-problems-heading { color: #e6edf3; font-size: 11px; font-weight: 700; border-bottom: 1px solid #58a6ff; padding: 7px 0 6px; }
+.selection-problems-count { background: #30363d; border-radius: 8px; color: #e6edf3; font-size: 10px; padding: 1px 5px; }
+.selection-problems-row { min-height: 24px; padding: 0 12px; border: 1px solid transparent; color: #c9d1d9; }
+.selection-problems-row.selected { background: #30363d; }
+.selection-problems-row.selected.keyboard-focus { background: #1d334c; border-color: #58a6ff; }
+.selection-problems-file-name, .selection-problems-message { font-size: 13px; color: #c9d1d9; }
+.selection-problems-file-name { font-weight: 600; }
+.selection-problems-error { padding-left: 32px; }
+.selection-problems-chevron { color: #8b949e; font-size: 13px; }
+.selection-problems-severity { color: #f85149; font-size: 17px; font-weight: 700; }
+.selection-problems-location { color: #8b949e; font-size: 12px; }
+.selection-problems-empty { color: #8b949e; font-size: 13px; padding: 12px 18px; }

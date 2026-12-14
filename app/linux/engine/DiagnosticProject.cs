@@ -1,120 +1,358 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace TouchTypingStudio;
 
-// Project diagnostics retain their own offsets. Either can be fixed first,
-// so inserting a separator only shifts the marks that follow it.
-internal sealed class DiagnosticProject : EditorProject
+internal sealed partial class DiagnosticProject : EditorProject
 {
-    internal sealed record Repair(string Title, string File, string Objective, string Code,
-                                  string First, string Progress, string Second, string Result, bool ResumeBetweenProblems = false);
+    private sealed record ProblemRow(string Id, string Kind, string File, int FileIndex, int Line,
+                                     int Column, string Message, string Severity, bool Expanded);
 
-    internal static readonly Repair[] Bank =
-    [
-        new("Опись расходников", "stock", "Восстановите разделители между названиями и количеством.",
-            "def line(label, count):\n    return f'{label} · {count} шт.'\n\n" +
-            "paper = line('Бумага'░ 25)\nlabels = line('Этикетки'░ 90)\n\nprint(paper, labels, sep=' / ')\n",
-            "Бумага · ошибка в строке", "Бумага · 25 шт.", "Этикетки · ошибка в строке", "Бумага · 25 шт. / Этикетки · 90 шт."),
-        new("Два расхода", "expenses", "Исправьте список сумм, чтобы отчёт снова считался.",
-            "checks = [240░ 360,\n          220░ 180]\n\nprint(f'Расходы: {sum(checks)} ₽')\n",
-            "Первые два чека · нужен разделитель", "Первая пара расходов исправлена", "Последние два чека · нужен разделитель", "Расходы: 1000 ₽"),
-        new("Параметры архива", "backup", "Восстановите разделители в настройках копирования.",
-            "options = {\n    'hour': 2░\n    'retention': 14░\n    'compress': True,\n}\n" +
-            "\nprint(f\"Копия в {options['hour']:02d}:00 · {options['retention']} дней хранения\")\n",
-            "Время копии · пропущен разделитель", "Время копии исправлено", "Срок хранения · пропущен разделитель", "Копия в 02:00 · 14 дней хранения", ResumeBetweenProblems: true),
-        new("Окно приёма", "schedule", "Отделите начало дежурства от конца в обоих графиках.",
-            "weekday = (9░ 18)\nweekend = (10░ 14)\n\nprint(f'Будни: {weekday[0]}–{weekday[1]} · Сб: {weekend[0]}–{weekend[1]}')\n",
-            "Будни · часы слиплись", "График будней исправлен", "Суббота · часы слиплись", "Будни: 9–18 · Сб: 10–14"),
-        new("Шапка CSV", "header", "Исправьте разделители колонок в двух строках выгрузки.",
-            "field = 'заказ'\norder = 'A104'\nheader = ['дата'░ field, 'количество']\nrow = ['12.05', order░ '3']\n" +
-            "\nprint(','.join(header))\nprint(','.join(row))\n",
-            "Шапка · два поля слились", "Поля шапки разделены", "Строка заказа · два поля слились", "дата,заказ,количество\n12.05,A104,3", ResumeBetweenProblems: true),
-        new("Доставка за смену", "freight", "Исправьте параметры вызовов для двух маршрутов.",
-            "def planned(city, *, stops):\n    return f'{city}: {stops} ост.'\n\n" +
-            "south = planned('Тула'░ stops=6)\nnorth = planned('Углич'░ stops=3)\nprint(south, north, sep=' · ')\n",
-            "Тула · вызов с ошибкой", "Тула: 6 ост.", "Углич · вызов с ошибкой", "Тула: 6 ост. · Углич: 3 ост."),
-        new("Замеры температуры", "sensor", "Разделите показания по дням, чтобы получить два набора замеров.",
-            "today = [18, 19, 20]\nyesterday = [21, 20░ 22]\nreadings = (today░ yesterday)\n\n" +
-            "print(f'Сегодня: {max(readings[0])} °C · вчера: {max(readings[1])} °C')\n",
-            "Вчера · ошибка между замерами", "Вчерашние замеры разделены", "Дни · ошибка между наборами", "Сегодня: 20 °C · вчера: 22 °C", ResumeBetweenProblems: true),
-        new("Цены и скидки", "pricing", "Отделите цену от скидки в обеих позициях.",
-            "items = {'папки': (120░ 30), 'ручки': (50░ 5)}\n\n" +
-            "print(' / '.join(f'{name}: {cost - discount} ₽' for name, (cost, discount) in items.items()))\n",
-            "Папки · значения не разделены", "папки: 90 ₽", "Ручки · значения не разделены", "папки: 90 ₽ / ручки: 45 ₽"),
-        new("Метки в календаре", "calendar", "Разделите дату, время и название для импорта в календарь.",
-            "day = '12.05'\nstart = '14:30'\nentry = (day░ start░ 'Встреча с поставщиком')\n\nprint(' · '.join(entry))\n",
-            "Дата и время слились", "Дата отделена от времени", "Время и название слились", "12.05 · 14:30 · Встреча с поставщиком", ResumeBetweenProblems: true),
-        new("Версия сборки", "version", "Исправьте компоненты номера версии в настройках.",
-            "version = (3░ 8░ 2)\n\nprint('Сборка ' + '.'.join(map(str, version)))\n",
-            "Версия · не хватает первого разделителя", "Основной номер отделён", "Версия · не хватает второго разделителя", "Сборка 3.8.2")
-    ];
-
-    private readonly Repair repair;
-    private readonly int[] gaps;
-    private readonly bool[] fixedGap = new bool[2];
-    private int marked;
-    private bool Searching => Solved % 2 == 0;
-
-    internal DiagnosticProject(Repair item) : base(item.Title, item.Objective)
+    // The JSON provider marks the following token for a missing separator.
+    // The whole token is selected on Enter. F8 leaves a collapsed caret.
+    private sealed class Diagnostic
     {
-        repair = item;
-        gaps = [item.Code.IndexOf('░'), item.Code.LastIndexOf('░') - 1];
-        Files = [new(item.File + ".py", item.Code.Replace("░", "", StringComparison.Ordinal))];
-        if (item.ResumeBetweenProblems) Current.Place(gaps[0] + 1);
+        internal readonly RepairFile File;
+        internal readonly int Slot, Offset, End;
+        internal readonly char Sign;
+        internal readonly string Broken;
+
+        internal Diagnostic(RepairFile file)
+        {
+            File = file;
+            Slot = file.Template.IndexOf('░');
+            Sign = file.Template[Slot + 1];
+            Broken = file.Template[..Slot] + file.Damage + file.Template[(Slot + 2)..];
+            Offset = Slot;
+            if (file.Damage.Length != 0)
+            {
+                End = Slot + file.Damage.Length;
+                return;
+            }
+
+            while (Offset < Broken.Length && Broken[Offset] == ' ') Offset++;
+            // All our repair cases have a valid next JSON value or property
+            // name. Read exactly one token, including escapes and quotes.
+            var bytes = System.Text.Encoding.UTF8.GetBytes(Broken[Offset..]);
+            var reader = new Utf8JsonReader(bytes);
+            if (!reader.Read()) throw new InvalidOperationException(file.Name);
+            End = Offset + System.Text.Encoding.UTF8.GetCharCount(bytes, 0, (int)reader.BytesConsumed);
+        }
     }
 
-    internal override string Task => Searching ? "Перейдите к следующей ошибке" :
-        "Вставьте запятую в отмеченное место";
-    internal override string Guidance() => Searching ? "F8 — к следующей проблеме · Shift+F8 — к предыдущей" :
-        "Запятая на месте курсора. EN — справа от M, RU — Shift + клавиша с точкой.";
-    internal override ProjectArtifact Artifact => Preview("receipt", "ПРОВЕРКА ФАЙЛА",
-        Current.Caret > gaps[0] && Current.Caret < gaps[1] ? "Курсор между двумя ошибками" : "В файле две ошибки",
-        Problem, Progress, Problem);
-    internal override string Output => repair.Result;
-    private string Problem => marked == 0 ? repair.First : repair.Second;
-    private string Progress => fixedGap[0] ? repair.Progress : "Пропуск дальше по тексту исправлен";
+    private readonly Diagnostic[] diagnostics;
+    private readonly bool[] expanded = [true, true];
+    private readonly int first;
+    private readonly int series;
+    private readonly bool requirePanelFirst;
+    private readonly bool requirePanelSecond;
+    private bool open;
+    private string selected;
+    internal bool ProblemsFocused { get; private set; }
+    internal int Activity { get; private set; }
+    private int TargetFile => Solved < 2 ? first : 1 - first;
+    private Diagnostic TargetIssue => diagnostics[TargetFile];
+    private bool Seeking => Solved % 2 == 0;
+    private bool NeedsPanel => Solved == 0 ? requirePanelFirst : requirePanelSecond;
+    internal string TargetName => TargetIssue.File.Name;
+    private bool Pending(int file) => Files[file].Text == diagnostics[file].Broken;
+    internal override bool AllowRepeat => true;
 
-    internal void MatchPreviewStart(DiagnosticProject live)
+    internal DiagnosticProject(Repair deal, int index, Random random) : base(deal.Title, deal.Objective)
     {
-        if (live.Solved == 0) Current.Place(live.Current.Caret);
+        series = index;
+        var pair = new[] { deal.First, deal.Second };
+        if (index != 0 && random.Next(2) == 1) Array.Reverse(pair);
+        if (index == 0) pair = pair.Select(StarterComma).ToArray();
+        diagnostics = pair.Select(item => new Diagnostic(item)).ToArray();
+        Files = diagnostics.Select(issue => new AssemblyDocument(issue.File.Name, issue.Broken)).ToArray();
+        first = index == 0 ? 0 : random.Next(2);
+        requirePanelFirst = index is 1 or 3 || index == 4 && first == 1;
+        requirePanelSecond = index == 2 || index == 4 && !requirePanelFirst;
+        Active = index == 0 ? 0 : (index is 1 or 3 ? 1 - first : first);
+        if (index is 2 or 4) Current.Place(Current.Text.Length);
+        if (index is 2 or 3)
+        {
+            open = true;
+            selected = FileId(1 - first);
+        }
+        if (index == 3)
+        {
+            expanded[first] = false;
+            ProblemsFocused = true;
+        }
+    }
+
+    private static RepairFile StarterComma(RepairFile file)
+    {
+        // Keep the actual data in the opening pair. A complete row break
+        // separates two top-level fields, never two entries inside an array.
+        string template = file.Template.Replace("░", "", StringComparison.Ordinal);
+        int boundary = template.IndexOf(",\n  \"", StringComparison.Ordinal);
+        return Comma(file.Name, file.Label, template.Insert(boundary, "░"), file.SummaryKey);
+    }
+
+    private static string FileId(int file) => $"file-{file}";
+    private static string ProblemId(int file) => $"problem-{file}";
+
+    private ProblemRow[] Rows()
+    {
+        var rows = new List<ProblemRow>();
+        for (int file = 0; file < Files.Length; file++)
+        {
+            if (!Pending(file)) continue;
+            var doc = Files[file];
+            var issue = diagnostics[file];
+            rows.Add(new(FileId(file), "file", doc.Name, file, 0, 0, "", "", expanded[file]));
+            if (expanded[file])
+            {
+                int line = doc.Text.AsSpan(0, issue.Offset).Count('\n') + 1;
+                int column = issue.Offset - doc.Text[..issue.Offset].LastIndexOf('\n');
+                rows.Add(new(ProblemId(file), "problem", doc.Name, file, line, column, issue.File.Message, "error", false));
+            }
+        }
+        return rows.ToArray();
+    }
+
+    internal object Problems => new
+    {
+        open, focus = ProblemsFocused ? "problems" : "editor", selected,
+        errors = Enumerable.Range(0, Files.Length).Count(Pending), rows = Rows()
+    };
+
+    internal override string Task => Seeking
+        ? NeedsPanel ? $"В панели «Проблемы» откройте ошибку в «{TargetName}»."
+            : $"Перейдите к ошибке в «{TargetName}»."
+        : RepairTask(TargetIssue);
+
+    private static string RepairTask(Diagnostic issue)
+    {
+        if (issue.File.Damage.Length > 0) return $"Замените {issue.File.Damage} на {issue.Sign} в «{issue.File.Name}».";
+        string before = issue.Broken[issue.Offset..issue.End].Trim('"');
+        string sign = issue.Sign == ',' ? "запятую" : "двоеточие";
+        return $"Вставьте {sign} перед «{before}» в «{issue.File.Name}».";
+    }
+
+    internal override string Guidance()
+    {
+        if (Complete) return "";
+        if (ProblemsFocused || Seeking && NeedsPanel)
+        {
+            if (!ProblemsFocused) return "Ctrl+Shift+M откроет панель «Проблемы».";
+            if (!expanded[TargetFile]) return "Выберите нужный файл стрелками и раскройте его клавишей →.";
+            return "Выберите строку со значком ошибки ↑ ↓ и нажмите Enter.";
+        }
+        if (Seeking && open && Active != TargetFile)
+            return "Ctrl+Shift+M вернёт в панель «Проблемы». Выберите ошибку и нажмите Enter.";
+        if (Seeking) return series == 0
+            ? "F8 перейдёт к следующей ошибке. По имени файла ищите в панели «Проблемы»."
+            : "F8 перейдёт к следующей ошибке, Shift+F8 — к предыдущей.";
+        if (Active != TargetFile) return "Вернитесь к нужному файлу через панель «Проблемы».";
+        if (TargetIssue.File.Damage.Length != 0)
+        {
+            if (AtRepair(TargetIssue)) return "Введите ] в английской раскладке. Она заменит выделенную скобку.";
+            if (Current.Anchor == Current.Caret && Current.Caret == TargetIssue.Offset)
+                return "Shift+→ выделит скобку справа. Замените её на ].";
+            if (Current.Anchor == Current.Caret && Current.Caret == TargetIssue.End)
+                return "Shift+← выделит скобку слева. Замените её на ].";
+            return "В панели «Проблемы» откройте ошибку. Скобка будет выделена.";
+        }
+        if (!AtRepair(TargetIssue) && (Current.Anchor == Current.Caret || Math.Min(Current.Anchor, Current.Caret) != TargetIssue.Offset))
+            return $"Нужен знак «{TargetIssue.Sign}» перед отметкой. Ctrl+Home, затем F8 вернут к её началу.";
+        if (Current.Anchor != Current.Caret) return $"Стрелка ← поставит курсор перед выделением. Введите «{TargetIssue.Sign}».";
+        return TargetIssue.Sign switch
+        {
+            ',' => "Вставьте запятую. EN — справа от M, RU — Shift + клавиша с точкой.",
+            ':' => "Вставьте двоеточие. EN — Shift + клавиша справа от L, RU — Shift + 6.",
+            _ => $"Вставьте «{TargetIssue.Sign}» в отмеченном месте."
+        };
+    }
+
+    internal override ProjectArtifact Artifact => Preview("receipt", "ПРОВЕРКА НАСТРОЕК",
+        "Два файла ждут проверки", $"Найдена ошибка · {diagnostics[first].File.Name}",
+        $"Исправлено · {diagnostics[first].File.Name}", $"Найдена ошибка · {diagnostics[1 - first].File.Name}");
+
+    internal override string Output => Complete ? string.Join(" · ", diagnostics.Select((issue, file) =>
+    {
+        using var json = JsonDocument.Parse(Files[file].Text);
+        var value = json.RootElement.GetProperty(issue.File.SummaryKey);
+        string text = value.ValueKind == JsonValueKind.Array ? string.Join(", ", value.EnumerateArray()) : value.ToString();
+        return $"{issue.File.Label}: {text}";
+    })) : "";
+
+    internal override string FileName => string.Join(" + ", Files.Select(file => file.Name));
+    internal override string Code
+    {
+        get
+        {
+            var bundle = new JsonObject();
+            foreach (var file in Files) bundle.Add(file.Name, JsonNode.Parse(file.Text));
+            return bundle.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        }
+    }
+
+    private void Reveal(int file, bool selectRange)
+    {
+        var issue = diagnostics[file];
+        bool crossFile = Active != file;
+        Active = file;
+        // A cross-file F8 lands after the range in the JSON editor. A fresh
+        // in-file navigation lands at its start, without selecting text.
+        bool keepEnd = !selectRange && !crossFile && Current.Caret == issue.End &&
+            Current.Anchor == Current.Caret && Current.FocusStart == issue.Offset;
+        Current.Place(!selectRange && (crossFile || keepEnd) ? issue.End : issue.Offset);
+        if (selectRange) Current.Place(issue.End, true);
+        Current.Mark(issue.Offset, issue.End);
+    }
+
+    private void FocusProblems()
+    {
+        if (ProblemsFocused)
+        {
+            open = false;
+            ProblemsFocused = false;
+        }
         else
         {
-            int first = live.fixedGap[0] ? 0 : live.fixedGap[1] ? 1 : live.marked;
-            Current.Place(first == 0 ? 0 : gaps[0]);
+            open = true;
+            ProblemsFocused = true;
+            selected ??= Rows().FirstOrDefault()?.Id;
         }
+        Activity++;
+        ClearFeedback();
+    }
+
+    private void ChangeSelection(ProblemRow row)
+    {
+        if (selected == row.Id) return;
+        selected = row.Id;
+        if (row.Kind == "problem") Reveal(row.FileIndex, selectRange: true);
+        Activity++;
+        ClearFeedback();
+    }
+
+    private EditorAction OpenProblem(int file, bool panel, bool backwards = false)
+    {
+        var before = (Active, Current.Caret, Current.Anchor, Current.FocusStart);
+        Reveal(file, selectRange: panel);
+        ProblemsFocused = false;
+        bool moved = before != (Active, Current.Caret, Current.Anchor, Current.FocusStart);
+        if (panel || moved) Activity++;
+        ClearFeedback();
+        string shortcut = panel ? "Enter" : backwards ? "Shift + F8" : "F8";
+        if (!Seeking || !panel && !moved) return default;
+        if (file != TargetFile)
+            return panel ? Miss(shortcut, "Строка в панели «Проблемы»", "Открыт другой файл. Вернитесь в панель «Проблемы».") : default;
+        if (NeedsPanel && !panel)
+        {
+            Feedback = "Место найдено. Для этого задания откройте запись из панели «Проблемы».";
+            return default;
+        }
+        int line = Current.Text.AsSpan(0, diagnostics[file].Offset).Count('\n') + 1;
+        return Credit(shortcut, panel ? "Строка в панели «Проблемы»" : "Переход к ошибке", $"Строка {line} · {Current.Name}");
+    }
+
+    private EditorAction PanelKey(EditorKey key)
+    {
+        if (!key.Bare) return default;
+        var rows = Rows();
+        int position = Array.FindIndex(rows, row => row.Id == selected);
+        if (position < 0) return default;
+        var row = rows[position];
+        if (key.Key is "Up" or "Down" or "Home" or "End")
+        {
+            int next = key.Key switch
+            {
+                "Home" => 0, "End" => rows.Length - 1,
+                "Up" => Math.Max(position - 1, 0), _ => Math.Min(position + 1, rows.Length - 1)
+            };
+            ChangeSelection(rows[next]);
+        }
+        else if (row.Kind == "file" && (key.Enter || key.Key is "Left" or "Right"))
+        {
+            bool unfold = key.Enter ? !row.Expanded : key.Key == "Right";
+            if (row.Expanded != unfold)
+            {
+                expanded[row.FileIndex] = unfold;
+                Activity++;
+                ClearFeedback();
+            }
+            else if (unfold) ChangeSelection(rows[position + 1]);
+        }
+        else if (row.Kind == "problem" && key.Key == "Left")
+            ChangeSelection(rows[position - 1]);
+        else if (row.Kind == "problem" && key.Enter)
+            return OpenProblem(row.FileIndex, panel: true);
+        return default;
+    }
+
+    private EditorAction WalkMarkers(bool backwards)
+    {
+        int[] files = Enumerable.Range(0, Files.Length).Where(Pending)
+            .OrderBy(file => Files[file].Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        int Compare(int file)
+        {
+            if (file != Active) return StringComparer.OrdinalIgnoreCase.Compare(Files[file].Name, Current.Name);
+            var issue = diagnostics[file];
+            if (Current.FocusStart == issue.Offset && Current.Caret >= issue.Offset && Current.Caret <= issue.End)
+                return 0;
+            return issue.Offset.CompareTo(Current.Caret);
+        }
+        int next = backwards ? files.LastOrDefault(file => Compare(file) < 0, files[^1]) :
+            files.FirstOrDefault(file => Compare(file) > 0, files[0]);
+        return OpenProblem(next, panel: false, backwards);
+    }
+
+    private bool AtRepair(Diagnostic issue)
+    {
+        if (Active != TargetFile) return false;
+        int start = Math.Min(Current.Anchor, Current.Caret);
+        int end = Math.Max(Current.Anchor, Current.Caret);
+        return issue.File.Damage.Length == 0
+            ? start == end && start >= issue.Slot && start <= issue.Offset
+            : start == issue.Offset && end == issue.End;
     }
 
     internal override EditorAction Press(EditorKey key)
     {
-        if (key.Motion)
+        if (key.Key == "M" && key.Ctrl && key.Shift && !key.Alt)
         {
-            if (Searching && !key.Alt) Current.Move(key.Key, key.Ctrl, key.Shift);
+            FocusProblems();
             return default;
         }
-        if (key.Key == "F8" && (key.Ctrl || key.Alt || !Searching)) return default;
-        if (Searching)
+        if (ProblemsFocused) return PanelKey(key);
+        if (key.Key == "F8" && !key.Ctrl && !key.Alt) return WalkMarkers(key.Shift);
+        if (key.Motion)
         {
-            if (key.Key != "F8")
-                return Miss("F8", "К ошибке", "Используйте переход к следующей или предыдущей проблеме.");
-            // F8 and Shift+F8 wrap if the caret has no problem ahead or behind.
-            if (fixedGap[0]) marked = 1;
-            else if (fixedGap[1]) marked = 0;
-            else if (key.Shift) marked = Current.Caret > gaps[0] && Current.Caret <= gaps[1] ? 0 : 1;
-            else marked = Current.Caret >= gaps[0] && Current.Caret < gaps[1] ? 1 : 0;
-            int point = gaps[marked];
-            int line = Current.Text.AsSpan(0, point).Count('\n') + 1;
-            Current.Place(point);
-            Current.Mark(point, point + 1);
-            return Credit(key.Shift ? "Shift + F8" : "F8", "К ошибке", $"Строка {line} · {Problem}");
+            if (!key.Alt && !(key.Ctrl && key.Key is "Up" or "Down"))
+            {
+                var before = (Current.Caret, Current.Anchor);
+                Current.Move(key.Key, key.Ctrl, key.Shift);
+                if (before != (Current.Caret, Current.Anchor)) { Activity++; ClearFeedback(); }
+            }
+            return default;
         }
-        if (key.Printable != ',')
-            return Miss(",", "Вставить запятую", "Курсор уже у ошибки. Вставьте запятую в отмеченное место.");
-        int caret = Current.Caret;
-        Current.Mark(caret, caret);
-        Current.Insert(",");
+        if (key.Printable is not char typed) return default;
+        if (Seeking) return Miss("Диагностика", "Переход к ошибке", "Сначала перейдите к ошибке.");
+        var issue = TargetIssue;
+        if (!AtRepair(issue)) return Miss(issue.Sign.ToString(), "Исправление знака",
+            Active != TargetFile ? "Открыт другой файл." :
+            issue.File.Damage.Length > 0 ? "Сначала выделите скобку." : "Поставьте курсор перед отмеченным фрагментом.");
+        if (typed != issue.Sign)
+            return Miss(issue.Sign.ToString(), "Исправление знака",
+                issue.Sign == ']' && typed is 'ъ' or 'Ъ' ? "Сейчас введена буква «ъ». Для ] переключитесь на EN." :
+                issue.Sign == ':' && typed is 'ж' or 'Ж' ? "В русской раскладке двоеточие набирается через Shift+6." :
+                issue.Sign == ',' && typed is 'б' or 'Б' ? "В русской раскладке запятая набирается через Shift и точку." :
+                $"Здесь нужен знак «{issue.Sign}».");
+        Current.Mark(Math.Min(Current.Anchor, Current.Caret), Math.Max(Current.Anchor, Current.Caret));
+        Current.Insert(issue.Sign.ToString());
         Current.Mark(-1, -1);
-        fixedGap[marked] = true;
-        if (gaps[1 - marked] > caret) gaps[1 - marked]++;
-        return Credit(",", "Вставить запятую", Solved == 3 ? Output : Progress);
+        using var valid = JsonDocument.Parse(Current.Text);
+        var visible = Rows();
+        if (selected != null && !visible.Any(row => row.Id == selected)) selected = visible.FirstOrDefault()?.Id;
+        return Credit(issue.Sign.ToString(), "Исправление знака", $"Исправлено · {Current.Name}");
     }
 }

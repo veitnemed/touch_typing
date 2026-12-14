@@ -44,7 +44,7 @@ class Outcomes(FieldWindow):
             yield from self.chord('F8')
             self.call('selection-test-clock', milliseconds=1500)
         if scenario == 'cleanmulti':
-            for key in (',','F8',',','F8'):
+            for key in (',', 'F8', 'LCtrl+Home', 'F8', ','):
                 yield from self.chord(key)
                 self.call('selection-test-clock', milliseconds=1500)
         if scenario == 'time':

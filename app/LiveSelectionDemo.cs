@@ -172,7 +172,15 @@ namespace TouchTypingStudio
             button.MinHeight = 29; button.VerticalAlignment = VerticalAlignment.Center; button.Margin = new Thickness(4, 4, 16, 4);
             AutomationProperties.SetAutomationId(button, selectionDemoActive ? "SelectionDemoSkip" : "SelectionDemoShow");
             Grid.SetColumn(button, 1); panel.Children.Add(button);
-            Grid.SetRowSpan(panel, rows);
+            Data displayedProblems = selectionDemoActive && selectionDemoIndex < selectionDemoSteps.Length
+                ? selectionDemoSteps[selectionDemoIndex].D("state").D("problems") : selectionState.D("problems");
+            if (displayedProblems.Exists && displayedProblems.B("open"))
+            {
+                // The demonstration must not cover the selected problem row.
+                frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                panel.VerticalAlignment = VerticalAlignment.Stretch; Grid.SetRow(panel, rows);
+            }
+            else Grid.SetRowSpan(panel, rows);
             frame.Children.Add(panel);
         }
     }
