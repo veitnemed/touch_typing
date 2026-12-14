@@ -226,13 +226,13 @@ class LiveAdaptationTests(EditorCase):
 
     def test_desktop_profiles_keep_separate_signals_for_the_same_lesson(self):
         lesson = 'field-chrome-01'
-        prefix = 'В «Вечерний сеанс» нужна строка из вкладки «Площадки»'
         for desktop in ('ubuntu', 'windows'):
             with self.subTest(desktop=desktop):
                 state = self.begin(desktop, 12, lesson)
                 for task, keys in self.route(desktop, 12, lesson):
                     self.assertEqual(task, state['task'])
-                    if task.startswith(prefix):
+                    if state['cue']['focus'] == 'Площадки':
+                        self.assertIn('строка', state['task'])
                         self.assertTrue(self.keys('F1')['hint'])
                         break
                     state = self.keys(*keys)
