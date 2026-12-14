@@ -1141,6 +1141,78 @@ internal static partial class LiveUiSmoke
         CaptureReferenceFrame("serial-first-material-125");
     }
 
+    private static void CheckSerialFolder(int count, bool finished, int percent)
+    {
+        string chapter = Name("SerialChapter-1");
+        Check(SelectionVisible("SerialFolderOpen") && Find("SerialFolderOpen").Current.HelpText.Contains(count.ToString()), "folder entry reflects collected sources");
+        Find("SerialFolderOpen").SetFocus(); Key("Enter");
+        Until(delegate { return SelectionVisible("SerialFolderList") && SelectionVisible("SerialFolderArticleTitle"); }, "folder opens through keyboard");
+        Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == (finished ? "SerialFolderCorrection" : "SerialFolderItem-0"); }, "selected first page receives keyboard focus");
+        Check(SelectionExists("SerialFolderCorrection") == finished, "correction appears only for completed story");
+        for (int i = 0; i < count; i++) Check(SelectionExists("SerialFolderItem-" + i), "collected material appears " + i);
+        Check(!SelectionExists("SerialFolderItem-" + count), "uncollected material does not appear");
+        if (finished)
+        {
+            Check(Name("SerialFolderArticleTitle") == "Утреннее опровержение" && SelectionMatches("SerialFolderCorrectionText", node => node.Current.Name.Contains("\n\n")), "correction opens first and retains both paragraphs");
+            CaptureReferenceFrame("p33-folder-correction-" + percent);
+            Find("SerialFolderCorrection").SetFocus(); Key("Down");
+            Until(delegate { return SelectionMatches("SerialFolderItem-0", node => node.Current.HasKeyboardFocus) && SelectionVisible("SerialFolderReport") && SelectionVisible("SerialFolderVoice"); }, "keyboard opens first collected source");
+        }
+        else
+        {
+            Until(delegate { return SelectionVisible("SerialFolderReport") && SelectionVisible("SerialFolderVoice"); }, "first material compares broadcast and call");
+            if (count == 1) Check(!SelectionExists("SerialFolderDocument") && !SelectionExists("SerialFolderProof") && !SelectionExists("SerialFolderNotes"), "not-yet-collected evidence is absent");
+            else Check(SelectionExists("SerialFolderDocument") && SelectionExists("SerialFolderProof") && SelectionMatches("SerialFolderNotes", node => node.Current.Name.Contains("Убрали из выпуска") && !node.Current.Name.Contains("Передано")), "partial chapter shows only collected evidence");
+        }
+        string first = Name("SerialFolderArticleTitle");
+        Console.WriteLine("P33 folder requested=" + percent + "% " + Find("SerialFolderReader").Current.HelpText);
+        Check(!String.IsNullOrWhiteSpace(first) && !String.IsNullOrWhiteSpace(Name("SerialFolderReport")) && !String.IsNullOrWhiteSpace(Name("SerialFolderVoice")), "the actual source is readable to UIA");
+        if (finished)
+        {
+            Check(SelectionExists("SerialFolderDocument") && SelectionExists("SerialFolderProof") && SelectionExists("SerialFolderNotes"), "completed record contains its real supporting evidence");
+            Check(Name("SerialFolderNotes").Contains("Убрали из выпуска") && Name("SerialFolderNotes").Contains("voice-") && Name("SerialFolderNotes").Contains("Передано"), "only collected status is shown");
+        }
+        CaptureReferenceFrame("p33-folder-source-" + count + "-" + percent);
+        var area = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+        if (finished && area.Width >= 1672 && area.Height >= 941)
+        {
+            ResizeOwnedEditorClient(1672, 941, true);
+            Until(delegate { return SelectionVisible("SerialFolderList") && SelectionVisible("SerialFolderArticleTitle"); }, "folder remains readable in large window");
+            Console.WriteLine("P33 folder large requested=" + percent + "% " + Find("SerialFolderReader").Current.HelpText);
+            CaptureReferenceFrame("p33-folder-source-large-" + percent);
+            ResizeOwnedEditorClient(960, 600, true);
+        }
+        Key("Tab");
+        Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SerialFolderReader"; }, "Tab reaches the reading pane");
+        object scrollPattern;
+        if (Find("SerialFolderReader").TryGetCurrentPattern(ScrollPattern.Pattern, out scrollPattern))
+        {
+            var reader = (ScrollPattern)scrollPattern;
+            if (reader.Current.VerticallyScrollable)
+            {
+                double before = reader.Current.VerticalScrollPercent; Key("PageDown");
+                Until(delegate { return reader.Current.VerticalScrollPercent > before; }, "PageDown scrolls long source text");
+            }
+        }
+        if (count > 1)
+        {
+            Find("SerialFolderItem-0").SetFocus(); Key("Down");
+            Until(delegate { return SelectionMatches("SerialFolderItem-1", node => node.Current.HasKeyboardFocus) && Name("SerialFolderArticleTitle") != first; }, "arrow selects another real source");
+            CaptureReferenceFrame("p33-folder-next-source-" + percent);
+            Key("Up"); Until(delegate { return SelectionMatches("SerialFolderItem-0", node => node.Current.HasKeyboardFocus) && Name("SerialFolderArticleTitle") == first; }, "arrow returns to first source");
+            if (!finished)
+            {
+                Key("End");
+                Until(delegate { return SelectionMatches("SerialFolderItem-" + (count - 1), node => node.Current.HasKeyboardFocus) && SelectionExists("SerialFolderDocument") && !SelectionExists("SerialFolderNotes"); }, "later partial record does not reveal the next chapter");
+                CaptureReferenceFrame("p33-folder-partial-source-" + percent);
+            }
+        }
+        Key("Esc");
+        Until(delegate { var f = AutomationElement.FocusedElement; return SelectionVisible("SerialPage") && f != null && f.Current.AutomationId == "SerialFolderOpen"; }, "Escape returns focus to the folder link");
+        Check(Name("SerialChapter-1") == chapter && SelectionVisible("SerialStart"), "reading leaves chapter progress and primary action intact");
+        CaptureReferenceFrame("p33-folder-return-" + percent);
+    }
+
     private static void CheckSerialLayouts()
     {
         foreach (int percent in new[] { 100, 125 })
@@ -1159,6 +1231,7 @@ internal static partial class LiveUiSmoke
             Until(delegate { return Name("LabDesktopProfile-" + serialProfile).Contains("выбрано"); }, "serial desktop profile " + serialProfile);
             Invoke("LiveSerial"); Until(delegate { return SelectionVisible("SerialTitle") && SelectionVisible("SerialStart"); }, "serial page opens");
             Check(Name("SerialTitle") == "Второе включение", "serial title is exposed");
+            Check(!SelectionExists("SerialFolderOpen"), "empty story has no folder link");
             Check(!Find("SerialChapter-2").Current.IsEnabled && Name("SerialChapter-2").Contains("закрыта"), "future chapter is locked without its title");
             Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "SerialStart"; }, "serial primary action receives focus");
             Console.WriteLine("SERIAL requested=" + percent + "% " + Find("SerialPage").Current.HelpText);
@@ -1236,6 +1309,7 @@ internal static partial class LiveUiSmoke
                 Until(delegate { return SelectionVisible("SerialStart") && SelectionMatches("SerialChapter-1", node => node.Current.Name.Contains("1 из 6")); }, "saved material remains in the story");
                 Check(!Find("SerialChapter-2").Current.IsEnabled, "next chapter remains locked after one material");
                 CaptureReferenceFrame("serial-one-material-return-125");
+                CheckSerialFolder(1, false, percent);
             }
             Key("Esc"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "serial page returns to Live");
             Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "LiveSerial"; }, "serial entry regains focus on return");
@@ -2812,7 +2886,7 @@ internal static partial class LiveUiSmoke
     private static void CheckSerialFirstCompletion(string executable)
     {
         StartSerialFixture(executable, CreateSerialProfile(false));
-        SerialFixtureScale(100); StartSerialFixtureChapter(3);
+        SerialFixtureScale(100); CheckSerialFolder(6, false, 100); StartSerialFixtureChapter(3);
         Check(Name("LivePracticeStatus").Contains("5/6") && !Name("LivePracticeStatus").Contains("Повтор главы"), "first run begins with five of six materials");
         CaptureReferenceFrame("serial-first-five-100");
         Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "first run can pause"); Invoke("SelectionLeave");
@@ -2849,6 +2923,7 @@ internal static partial class LiveUiSmoke
         foreach (int percent in new[] { 100, 125 })
         {
             SerialFixtureScale(percent);
+            CheckSerialFolder(6, true, percent);
             for (int chapter = 1; chapter <= 5; chapter++)
             {
                 StartSerialFixtureChapter(chapter);

@@ -1814,9 +1814,9 @@ namespace TouchTypingStudio
             }
             if (!active)
             {
-                if ((page == SelectionPage || page == SerialPage) && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                if ((page == SelectionPage || page == SerialPage || page == SerialFolderPage) && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
                 {
-                    if (!e.IsRepeat) { if (page == SerialPage) BackFromSerial(); else ReturnToLiveCatalog(); }
+                    if (!e.IsRepeat) { if (page == SerialFolderPage) BackFromSerialFolder(); else if (page == SerialPage) BackFromSerial(); else ReturnToLiveCatalog(); }
                     e.Handled = true;
                     return;
                 }

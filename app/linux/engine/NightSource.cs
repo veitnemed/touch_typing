@@ -77,12 +77,13 @@ internal sealed record NightSource(string Slug, string Name, string Room, string
     ];
 
     internal static NightSource For(int slot) => All[slot];
+    internal string Quote => Statement.EndsWith('.') ? $"«{Statement[..^1]}»." : $"«{Statement}»";
     internal string Line(int chapter) => chapter switch
     {
         1 => Reply,
         2 => $"«{Object}». Курьер принёс и копию, и оригинал.",
         3 => $"Первый звонок в {Call}. В сводке его нет.",
-        4 => $"«{Statement}»",
+        4 => Quote,
         _ => "Второй пульт ждёт подписанные материалы."
     };
 

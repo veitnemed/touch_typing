@@ -159,6 +159,7 @@ class NightShift(EditorCase):
         failed = self.tap("Enter")
         self.assertTrue(failed["finished"] and failed["saveError"])
         self.assertEqual(0, failed["story"]["collected"])
+        self.assertEqual({"items": [], "correction": ""}, self.serial()["folder"])
         self.assertEqual(0, self.serial()["chapters"][0]["collected"])
         with self.assertRaises(EngineError):
             self.start_chapter(1)
@@ -166,6 +167,10 @@ class NightShift(EditorCase):
         retry = self.engine.call("selection-result")
         self.assertTrue(retry["saved"])
         self.assertEqual(1, retry["story"]["collected"])
+        folder = self.serial()["folder"]
+        self.assertEqual(1, len(folder["items"]))
+        self.assertFalse(folder["correction"])
+        self.assertEqual(folder, self.serial(engine=self.open())["folder"])
         self.assertEqual(retry, self.engine.call("selection-result"))
         self.assertEqual(1, len(ET.parse(self.path).findall(".//BroadcastFile")))
 
@@ -261,6 +266,23 @@ class NightShift(EditorCase):
                         self.assertEqual(i+1, s["story"]["collected"])
                         self.assertEqual(i==5, s["story"]["complete"])
                         self.assertTrue(s["story"]["receipt"])
+                        folder = self.serial(desktop)["folder"]
+                        self.assertEqual(len(ticket), len(folder["items"]))
+                        self.assertEqual(n == 5 and i == 5, bool(folder["correction"]))
+                        for k, item in enumerate(folder["items"]):
+                            level = n if k <= i else n - 1
+                            self.assertEqual("WP-" + ticket[k], item["tag"])
+                            self.assertNotRegex(item["voice"], r"Перезвонить|Квартира|@")
+                            self.assertTrue(item["voice"].startswith("«"))
+                            self.assertNotIn(".»", item["voice"])
+                            self.assertEqual(level >= 2, bool(item["document"]))
+                            self.assertEqual(level >= 2, bool(item["proof"]))
+                            if level >= 2:
+                                self.assertIn(f"signed-{ticket[k]}.pdf", item["document"])
+                            self.assertEqual(f"20:{53+k}" if level >= 3 else "", item["held"])
+                            self.assertEqual(f"voice-{ticket[k]}.txt" if level >= 4 else "", item["caption"])
+                            self.assertEqual(level >= 5, item["sent"])
+                        entry = folder["items"][i]
                         if n == 4:
                             editor = next(w for w in s["scene"]["windows"] if w["active"])
                             script = next(t for t in editor["tabs"] if t["title"].endswith(".py"))
@@ -278,6 +300,8 @@ class NightShift(EditorCase):
                             documents = {t["title"]: t["savedBody"] for t in workspace["tabs"]}
                             self.assertEqual(captions[i], documents["voice-"+ticket[i]+".txt"])
                             self.assertIn(reports[i], documents["news-2100.md"])
+                            self.assertIn(entry["report"], documents["news-2100.md"])
+                            self.assertIn(entry["voice"], captions[i])
                             transcript = documents["wp-"+ticket[i]+".txt"].splitlines()
                             self.assertEqual(["CALL", "RECEIVED", "HOLD"], [row.split()[2] for row in transcript])
                             self.assertEqual(["WP-"+ticket[i]] * 3, [row.split()[1] for row in transcript])
@@ -285,6 +309,7 @@ class NightShift(EditorCase):
                             self.assertEqual(clock, sorted(clock))
                             self.assertLess(clock[-1], "21:00")
                             self.assertEqual("20:51", clock[1])
+                            self.assertEqual([entry["call"], "20:51", entry["held"]], clock)
                             self.assertEqual("scan-"+ticket[i]+"-02.jpg", transcript[1].split()[-1])
                             self.assertEqual(f"20:{53+i}", clock[2])
                             self.assertNotIn("signed-", transcript[1], "the copy was renamed after intake")
@@ -293,6 +318,11 @@ class NightShift(EditorCase):
                 self.assertEqual(n == 5, after["finished"])
                 self.assertEqual(f"field-night-{min(5, n + 1):02}", after["current"])
             self.assertEqual(sorted(set(times)), times)
+            before = self.path.read_bytes()
+            self.assertEqual(folder, self.serial("windows" if desktop == "ubuntu" else "ubuntu", self.open())["folder"])
+            self.assertIn("20:51", folder["correction"])
+            self.assertNotIn("1987", folder["correction"])
+            self.assertEqual(before, self.path.read_bytes())
             self.assertTrue(times[-1] < "22:58")
             self.assertIn("22:58", self.serial()["summary"])
             self.assertEqual(len(set(ticket)), 6)

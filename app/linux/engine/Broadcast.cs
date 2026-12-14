@@ -82,6 +82,32 @@ internal static class Broadcast
         return chapter;
     }
 
+    // The catalog is reconstructed from the committed, contiguous case
+    // files. Never expose a later finding from an open or unsaved handoff.
+    private static object Folder(List<BroadcastFile> files, bool finished)
+    {
+        const string correction = "Вчера в девятичасовом выпуске мы сообщили, что из дома на Уэст-Пайк выехал последний жилец. Это неверно. Люди остались в своих квартирах. Ключи они отдали на время замены замков.\n\nВторую страницу ведомости мы получили в 20:51, за девять минут до эфира. Мы не дали жильцам слова. Приносим им извинения.";
+        return new
+        {
+            correction = finished ? correction : "",
+            items = files.Where(file => file.Chapter >= 1).Select(file =>
+            {
+                var record = new NightRecord(file.Slot, file.Ticket);
+                var source = record.Source;
+                return new
+                {
+                    title = source.Name, tag = record.Tag, call = source.Call, voice = record.Quote,
+                    report = source.Report,
+                    document = file.Chapter >= 2 ? $"{source.Object} · {record.SignedFile}" : "",
+                    proof = file.Chapter >= 2 ? source.Proof : "",
+                    held = file.Chapter >= 3 ? record.WithdrawalTime : "",
+                    caption = file.Chapter >= 4 ? record.CaptionFile : "",
+                    sent = file.Chapter >= 5
+                };
+            }).ToArray()
+        };
+    }
+
     internal static object Catalog(StudioProfile profile, bool windows)
     {
         var files = Read(profile);
@@ -94,7 +120,7 @@ internal static class Broadcast
             lead = finished ? "«Теперь нас слышно»" : "«Если дом пустой, кто вам звонит из 614-й?»",
             summary = completed == 0 ? "В девять вечера канал «Север» объявил, что с Уэст-Пайк уехал последний жилец. Через шесть минут снова позвонили с шестого этажа."
                 : Chapters[completed - 1].Next,
-            current = Chapters[current].Id, finished,
+            current = Chapters[current].Id, finished, folder = Folder(files, finished),
             chapters = Chapters.Select(c =>
             {
                 int count = Collected(files, c.Index);

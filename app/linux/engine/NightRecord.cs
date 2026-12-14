@@ -14,7 +14,7 @@ internal readonly record struct NightRecord(int Slot, int Number)
     internal string ExtractFile => $"wp-{Number}.txt";
     internal string CaptionFile => $"voice-{Number}.txt";
     internal string Heading => $"Уэст-Пайк · {Source.Name}";
-    internal string Quote => $"«{Source.Statement}»";
+    internal string Quote => Source.Quote;
     internal string Incoming => $"{Source.Call}  {Tag}  CALL  {Source.Slug}  {Source.Subject}";
     // The intake book names the scan of the second page. The signed PDF
     // receives its local name only later, at the night desk.

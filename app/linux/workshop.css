@@ -418,3 +418,24 @@ button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { ou
 .selection-terminal-output { color: #e6edf3; }
 .workshop-chart-panel { background: #0d1117; border-left: 1px solid #30363d; }
 .workshop-chart { background: #161b22; border-color: #30363d; }
+
+/* A quiet reading surface for the story's collected evidence. */
+button.broadcast-folder-entry { background: transparent; color: #decaf8; border: 0; box-shadow: none; padding: 6px 12px; }
+button.broadcast-folder-entry:focus-visible { outline: 2px solid #c8b3e8; outline-offset: -2px; }
+.shift-folder { padding: 14px 24px 24px; }
+.shift-folder-nav { padding-bottom: 20px; }
+.shift-folder-name { color: #eee8f5; font-size: 19px; font-weight: 700; }
+.shift-folder-columns { border-top: 1px solid alpha(#cebddd,.22); }
+.shift-folder-list { padding: 18px 14px 12px 0; border-right: 1px solid alpha(#cebddd,.18); }
+button.shift-folder-item { background: transparent; color: #c7bfd0; border: 0; border-left: 3px solid transparent; border-radius: 0; box-shadow: none; padding: 10px 12px; }
+button.shift-folder-item:hover { background: alpha(#d0b4ea,.08); }
+button.shift-folder-item.shift-folder-current { border-left-color: #c6a9e9; color: #fff; background: alpha(#d0b4ea,.09); }
+button.shift-folder-item:focus-visible { outline: 2px solid #ceb5ed; outline-offset: -2px; }
+.shift-folder-content { padding: 22px 28px 32px; }
+.shift-folder-kicker { color: #baabd0; font-size: 13px; font-weight: 700; }
+.shift-folder-title { color: #f5f0fa; font-size: 26px; font-weight: 700; margin-bottom: 16px; }
+.shift-folder-section { margin: 0 0 20px; }
+.shift-folder-label { color: #c5b5d7; font-size: 13px; font-weight: 700; }
+.shift-folder-paragraph { color: #ece9ef; font-size: 16px; line-height: 1.4; margin-bottom: 8px; }
+.shift-folder-voice .shift-folder-paragraph { color: #f2e5ce; }
+.shift-folder-meta { color: #b6adbf; font-size: 13px; margin-bottom: 5px; }

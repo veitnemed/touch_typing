@@ -27,6 +27,7 @@ namespace TouchTypingStudio
         private bool SerialChapterNewlyCompleted { get { return selectionSerialRoute && !SerialReplay && selectionState.D("story").B("complete"); } }
         private int serialPreviousDuration;
         private Button serialEntryButton;
+        private bool serialFolderReturnFocus;
 
         private void BackFromSerial()
         {
@@ -42,9 +43,24 @@ namespace TouchTypingStudio
             if (!serial.Exists) { SetNotice("История пока недоступна. Попробуйте открыть её позже."); return; }
             page = SerialPage; beginControl = null;
             var main = new StackPanel { MaxWidth = 1120, Margin = new Thickness(24, 16, 24, 36) };
+            var folder = serial.D("folder");
+            var folderItems = folder.Items("items").Where(item => !String.IsNullOrWhiteSpace(item.S("title")) || !String.IsNullOrWhiteSpace(item.S("tag"))).ToArray();
+            Button folderButton = null;
+            var navigation = new WrapPanel();
             var back = ActionButton("‹  К списку Live", BackFromSerial);
-            back.HorizontalAlignment = HorizontalAlignment.Left;
-            AutomationProperties.SetAutomationId(back, "SerialBack"); main.Children.Add(back);
+            back.HorizontalAlignment = HorizontalAlignment.Left; back.Margin = new Thickness(0, 0, 12, 0);
+            AutomationProperties.SetAutomationId(back, "SerialBack"); navigation.Children.Add(back);
+            if (folderItems.Length > 0)
+            {
+                folderButton = ReferenceButton(delegate { OpenSerialFolder(folder); }, 3);
+                folderButton.Background = Brushes.Transparent; folderButton.BorderThickness = new Thickness(0);
+                folderButton.Padding = new Thickness(6, 6, 6, 6); folderButton.Content = ReferenceLabel("Папка смены →", 13, ReferenceAccent, true);
+                AutomationProperties.SetAutomationId(folderButton, "SerialFolderOpen");
+                AutomationProperties.SetName(folderButton, "Папка смены");
+                AutomationProperties.SetHelpText(folderButton, "Собранные материалы: " + folderItems.Length);
+                navigation.Children.Add(folderButton);
+            }
+            main.Children.Add(navigation);
             var hero = new Grid { Height = 248, Margin = new Thickness(0, 12, 0, 0), Background = Ui.Brush("#101D2D"), ClipToBounds = true };
             var photo = SerialPhoto();
             if (photo != null) hero.Background = new ImageBrush(photo) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center };
@@ -68,6 +84,7 @@ namespace TouchTypingStudio
             var currentChapter = chapters.FirstOrDefault(c => c.S("id") == current && c.B("available"));
             if (currentChapter == null) currentChapter = chapters.FirstOrDefault(c => c.B("available"));
             Button primary = null;
+            var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 0) };
             if (currentChapter != null)
             {
                 string id = currentChapter.S("id"); bool alreadyComplete = currentChapter.B("complete");
@@ -76,8 +93,9 @@ namespace TouchTypingStudio
                 SerialPrimary(primary);
                 primary.HorizontalAlignment = HorizontalAlignment.Left; primary.Margin = new Thickness(0, 16, 0, 16);
                 AutomationProperties.SetAutomationId(primary, "SerialStart");
-                AutomationProperties.SetHelpText(primary, currentChapter.S("title") + " · 10 минут"); main.Children.Add(primary);
+                AutomationProperties.SetHelpText(primary, currentChapter.S("title") + " · 10 минут"); actions.Children.Add(primary);
             }
+            if (actions.Children.Count > 0) main.Children.Add(actions);
             var list = new StackPanel(); AutomationProperties.SetAutomationId(list, "SerialChapters"); main.Children.Add(list);
             var chapterRows = new System.Collections.Generic.List<Button>();
             foreach (var chapter in chapters)
@@ -122,7 +140,14 @@ namespace TouchTypingStudio
                 updateScale();
             }; updateScale();
             ApplyLiveScrollStyle(scroll); center.Content = scroll; UpdateHeader();
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (!selectionRunning && ReferenceEquals(center.Content, scroll)) { if (primary != null) primary.Focus(); else back.Focus(); } }));
+            bool returnToFolder = serialFolderReturnFocus; serialFolderReturnFocus = false;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate {
+                if (!selectionRunning && ReferenceEquals(center.Content, scroll))
+                {
+                    if (returnToFolder && folderButton != null) folderButton.Focus();
+                    else if (primary != null) primary.Focus(); else back.Focus();
+                }
+            }));
         }
 
         private static void SerialPrimary(Button button)

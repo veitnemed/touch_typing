@@ -3982,7 +3982,9 @@ class Studio(Gtk.Application):
         if key == "Esc" and bare and self.mode in ("shortcut-preset-editor", "settings", "updates", "components", "selection-catalog", "broadcast"):
             destination = {"components": "settings", "shortcut-preset-editor": "shortcut-presets",
                            "selection-catalog": "home", "broadcast": "home"}
-            if self.mode == "broadcast": self.leave_broadcast()
+            if self.mode == "broadcast":
+                if self.broadcast_page.stack.get_visible_child_name() == "folder": self.broadcast_page.close_folder()
+                else: self.leave_broadcast()
             else: self.navigate(destination.get(self.mode, self.utility_return))
             return True
         if self.result_kind and key == "Esc":
