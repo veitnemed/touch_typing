@@ -16,7 +16,15 @@ namespace TouchTypingStudio
     {
         private const string SerialPage = "Второе включение";
         private bool selectionSerialRoute, selectionSerialStartedComplete;
-        private bool SerialChapterNewlyCompleted { get { return selectionSerialRoute && !selectionSerialStartedComplete && selectionState.D("story").B("complete"); } }
+        private bool SerialReplay
+        {
+            get
+            {
+                var story = selectionState.D("story");
+                return selectionSerialRoute && (story.D("replay").Exists ? story.B("replay") : selectionSerialStartedComplete);
+            }
+        }
+        private bool SerialChapterNewlyCompleted { get { return selectionSerialRoute && !SerialReplay && selectionState.D("story").B("complete"); } }
         private int serialPreviousDuration;
         private Button serialEntryButton;
 

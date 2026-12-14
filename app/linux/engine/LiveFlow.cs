@@ -64,7 +64,8 @@ internal sealed partial class PracticeService
             int deal = seed ?? Random.Shared.Next();
             int variant = Material(id, seed, next);
             int previous = lastFieldTickets.GetValueOrDefault(id, -1);
-            var story = Broadcast.Draw(id, profile, deal, variant, previous);
+            var story = Broadcast.Draw(id, profile, deal, variant, previous,
+                next ? (selection as FieldSession)?.ChapterReplay : null);
             lastFieldTickets[id] = story.Slot * FieldCatalog.MaterialCount + story.Route;
             previewSession = () => story.Workspace(windows);
         }

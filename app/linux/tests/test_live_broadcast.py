@@ -84,6 +84,7 @@ class NightShift(EditorCase):
             self.assertEqual(i+1, s["practice"]["completed"])
             self.assertEqual(i+1, s["story"]["collected"])
             self.assertEqual(i==5, s["story"]["complete"])
+            self.assertFalse(s["story"]["replay"])
             self.assertEqual(i==5, self.serial()["chapters"][1]["available"])
             self.assertEqual(s["story"]["receipt"], self.serial()["chapters"][0]["receipt"])
             self.assertTrue(s["story"]["receipt"])
@@ -92,6 +93,7 @@ class NightShift(EditorCase):
         end = self.engine.call("selection-finish")
         self.assertTrue(end["practice"]["done"])
         self.assertTrue(end["story"]["complete"])
+        self.assertFalse(end["story"]["replay"])
         resumed = self.engine.call("selection-extend", session=end["session"])
         for key in ("session", "story", "active", "task", "solved", "cursor"):
             self.assertEqual(original[key], resumed[key])
@@ -103,6 +105,35 @@ class NightShift(EditorCase):
         self.assertEqual(6, len(ET.parse(self.path).findall(".//BroadcastFile")))
         self.complete(self.start_chapter(1))
         self.assertEqual(self.serial("windows", reopened), self.serial("windows"))
+
+    def test_first_completion_stays_visible_until_a_new_entry_including_preview(self):
+        for slot in range(5):
+            self.complete(self.start_chapter(1, seed=201+slot))
+        first = self.start_chapter(1, seed=31, desktop="windows", duration=600)
+        self.assertFalse(first["story"]["replay"])
+        self.assertEqual(5, first["story"]["collected"])
+        sixth = self.complete(first, show=True)
+        for i in range(2):
+            self.assertTrue(sixth["story"]["complete"])
+            self.assertFalse(sixth["story"]["replay"])
+            for frame in self.exercise(sixth):
+                self.assertFalse(frame["state"]["story"]["replay"])
+            sixth = self.complete(sixth)
+        saved = self.advance(600000)
+        self.assertTrue(saved["practice"]["done"])
+        self.assertEqual("time", saved["practice"]["endReason"])
+        self.assertFalse(saved["story"]["replay"])
+        self.assertTrue(self.engine.call("selection-leave"))
+        replay = self.start_chapter(1, seed=32, duration=600)
+        self.assertTrue(replay["story"]["replay"])
+        self.assertTrue(all(f["state"]["story"]["replay"] for f in self.exercise(replay)))
+        self.complete(replay)
+        end = self.engine.call("selection-finish")
+        self.assertEqual("user", end["practice"]["endReason"])
+        self.assertTrue(end["story"]["replay"])
+        self.assertTrue(end["story"]["complete"])
+        self.assertTrue(self.engine.call("selection-leave"))
+        self.assertFalse(self.start_chapter(2, seed=32, duration=600)["story"]["replay"])
 
     def test_repeat_visits_change_the_work_not_only_the_order_of_the_tabs(self):
         state = self.start_chapter(1, duration=600)

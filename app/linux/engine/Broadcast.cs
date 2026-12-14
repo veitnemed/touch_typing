@@ -109,7 +109,7 @@ internal static class Broadcast
         };
     }
 
-    internal static BroadcastDeal Draw(string id, StudioProfile profile, int seed, int variant, int previous)
+    internal static BroadcastDeal Draw(string id, StudioProfile profile, int seed, int variant, int previous, bool? replay)
     {
         var chapter = Require(id, profile);
         var files = Read(profile);
@@ -122,13 +122,15 @@ internal static class Broadcast
         // (six records, three setups). Break that tie at each half-turn.
         int route = count < Required ? slot % types
             : previous < 0 ? variant : (previous % types + (slot % types == 0 ? 2 : 1)) % types;
-        return new(chapter, slot, first, seed, route, count);
+        // Reaching the sixth item doesn't turn the rest of the same practice into a replay.
+        return new(chapter, slot, first, seed, route, count, replay ?? count == Required);
     }
 }
 
-internal sealed class BroadcastDeal(BroadcastChapter chapter, int slot, int first, int seed, int route, int collected)
+internal sealed class BroadcastDeal(BroadcastChapter chapter, int slot, int first, int seed, int route, int collected, bool replay)
 {
     internal BroadcastChapter Chapter => chapter;
+    internal bool Replay => replay;
     internal int Slot => slot;
     internal int Ticket => Number(slot);
     internal int Number(int index) => Broadcast.TicketAt(first, index);
@@ -158,7 +160,7 @@ internal sealed class BroadcastDeal(BroadcastChapter chapter, int slot, int firs
     internal object View() => new
     {
         chapter.Id, chapter.Title, chapter.Index, date = Broadcast.Date, time = Time, collected = count, required = Broadcast.Required,
-        complete = count == Broadcast.Required, line = Source.Line(chapter.Index),
+        complete = count == Broadcast.Required, Replay, line = Source.Line(chapter.Index),
         receipt = count == Broadcast.Required ? chapter.Result : count > 0 ? NightSource.For(count - 1).Receipt(chapter.Index) : "",
         nextId = count == Broadcast.Required && chapter.Index < Broadcast.Chapters.Length ? Broadcast.Chapters[chapter.Index].Id : ""
     };

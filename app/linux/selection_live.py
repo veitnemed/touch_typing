@@ -75,7 +75,7 @@ def cycle_practice_focus(controls, root, backwards=False):
     target.grab_focus()
 
 
-def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session="", lesson_title="", story=False, story_complete=False):
+def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save, discard, save_error="", session="", lesson_title="", story=False, story_complete=False, story_progress="", story_replay=False):
     """A result shared by every timed Live host, using only observed evidence."""
     content = box(Gtk.Orientation.VERTICAL, 12, "live-practice-result")
     content.set_halign(Gtk.Align.CENTER)
@@ -85,7 +85,9 @@ def practice_result_widget(practice, *, repeat, catalog, extend, recommend, save
     solved = max(0, int(practice.get("solved", 0) or 0))
     errors = max(0, int(practice.get("errors", 0) or 0))
     end_reason = practice.get("endReason")
-    ending = {"time": "Время тренировки закончилось", "user": "Тренировка остановлена"}.get(end_reason)
+    ending = (("Глава пройдена" + (" · " + story_progress if story_progress else "")) if story_complete else
+              {"time": "Повтор завершён", "user": "Повтор главы остановлен"}.get(end_reason) if story_replay else
+              {"time": "Время тренировки закончилось", "user": "Тренировка остановлена"}.get(end_reason))
     if ending: content.append(text(ending, "live-practice-result-copy", wrap=True))
     elapsed = max(0, int(practice.get("activeMilliseconds", 0) or 0))
     if not elapsed and "activeMilliseconds" not in practice:

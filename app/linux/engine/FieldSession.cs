@@ -16,6 +16,7 @@ internal sealed record FieldFrame(string Task, string Feedback, string Hint, boo
 // frontends and across the terminal and multi-window workspaces.
 internal abstract class FieldSession(FieldEntry entry, bool windows) : EditorSession
 {
+    internal bool? ChapterReplay => entry.Story?.Replay;
     private readonly HashSet<string> held = [];
     private readonly EditorLesson score = entry.ScoreKey(windows);
     private bool paused, started, newRecord, pauseAfterInteraction;

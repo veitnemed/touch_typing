@@ -2455,6 +2455,141 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static string CreateSerialProfile(bool allComplete)
+    {
+        string root = Path.Combine(evidenceDirectory, "serial-profile-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(root, "TouchTypingStudio-QA"); Directory.CreateDirectory(directory);
+        var records = new System.Text.StringBuilder();
+        for (int i = 0; i < 6; i++)
+        {
+            int ticket = 120 + i * 135 + (i * 37) % 135;
+            int chapter = allComplete ? 5 : i < 5 ? 3 : 2;
+            records.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
+                "<BroadcastFile Slot=\"{0}\" Ticket=\"{1}\" Chapter=\"{2}\" />", i, ticket, chapter);
+        }
+        File.WriteAllText(Path.Combine(directory, "progress.xml"), "<StudioProfile><NightFiles>" + records + "</NightFiles></StudioProfile>", System.Text.Encoding.UTF8);
+        return root;
+    }
+
+    private static void StartSerialFixture(string executable, string root)
+    {
+        var start = new ProcessStartInfo(executable, "--qa --qa-home") { WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false };
+        start.EnvironmentVariables["TOUCH_TYPING_QA_DATA_ROOT"] = root;
+        app = Process.Start(start);
+        Until(delegate { app.Refresh(); trainer = app.MainWindowHandle; return trainer != IntPtr.Zero; }, "serial fixture window", 45000);
+        window = AutomationElement.FromHandle(trainer); Focus();
+        uint owner; uint thread = GetWindowThreadProcessId(trainer, out owner);
+        Check(owner == app.Id && thread != 0, "serial fixture belongs to the test process");
+        SetNativeLessonLayout(thread, "00000409", 0x0409);
+        Until(delegate { return SelectionVisible("Dashboard-live") || SelectionVisible("HomeClass-code"); }, "serial fixture dashboard");
+    }
+
+    private static void SerialFixtureScale(int percent)
+    {
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "serial fixture home");
+        Invoke("ReferenceNav-settings"); Until(delegate { return SelectionExists("StudioInterfaceScale"); }, "serial fixture scale setting");
+        Find("StudioInterfaceScale").SetFocus(); Key("End");
+        for (int step = percent; step < 125; step += 5) Key("Up");
+        var choice = (SelectionPattern)Find("StudioInterfaceScale").GetCurrentPattern(SelectionPattern.Pattern);
+        Check(choice.Current.GetSelection().Any(item => item.Current.Name == percent + "%"), "serial fixture requested scale " + percent);
+        ResizeOwnedEditorClient(960, 600, true);
+        Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "serial fixture scaled home");
+        Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("LiveSerial"); }, "serial fixture Live home");
+        Invoke("LiveSerial"); Until(delegate { return SelectionVisible("SerialPage") && SelectionVisible("SerialChapter-3"); }, "serial fixture story");
+        Console.WriteLine("SERIAL fixture requested=" + percent + "% " + Find("SerialPage").Current.HelpText);
+    }
+
+    private static void StartSerialFixtureChapter(int chapter)
+    {
+        string id = "SerialChapter-" + chapter;
+        Until(delegate { return SelectionVisible(id) && Find(id).Current.IsEnabled; }, "completed or available story chapter " + chapter);
+        Invoke(id);
+        Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask") && SelectionVisible("LivePracticeStatus") && SelectionVisible("SelectionProgress"); }, "serial fixture chapter opens " + chapter);
+    }
+
+    private static void FinishSerialFixtureAndReturn()
+    {
+        Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "serial fixture can finish");
+        Invoke("LivePracticeFinish"); Until(delegate { return SelectionVisible("LivePracticeOutcomeStatus") && SelectionVisible("LivePracticeBack"); }, "serial fixture result");
+    }
+
+    private static void AdvanceSerialTerminalByHint()
+    {
+        string previous = Name("SelectionProgress"), previousScene = Find("FieldScene").Current.HelpText;
+        if (!SelectionVisible("SelectionHint")) Key("F1");
+        Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("↵")); }, "terminal offers its actual next command");
+        string hint = Name("SelectionHint"); int enter = hint.IndexOf('↵');
+        Check(enter > 0, "terminal hint contains an executable command");
+        string command = hint.Substring(0, enter).Trim();
+        EnterCharacters(command); ExpectTerminalLine(command); Key("Enter");
+        Until(delegate { return SelectionVisible("LivePracticeStatus") && SelectionMatches("FieldScene", node =>
+            node.Current.HelpText.EndsWith(". ", StringComparison.Ordinal) && node.Current.HelpText != previousScene) &&
+            (Name("LivePracticeStatus").Contains("Глава пройдена") || Name("SelectionProgress") != previous || !SelectionVisible("SelectionHint")); }, "terminal completes the hinted command", 15000);
+        Check(Name("SelectionProgress").Contains("Ошибки: 0"), "hinted command adds no errors");
+    }
+
+    private static void CheckSerialFirstCompletion(string executable)
+    {
+        StartSerialFixture(executable, CreateSerialProfile(false));
+        SerialFixtureScale(100); StartSerialFixtureChapter(3);
+        Check(Name("LivePracticeStatus").Contains("5/6") && !Name("LivePracticeStatus").Contains("Повтор главы"), "first run begins with five of six materials");
+        CaptureReferenceFrame("serial-first-five-100");
+        Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "first run can pause"); Invoke("SelectionLeave");
+        Until(delegate { return SelectionVisible("SerialChapter-3"); }, "first run returns to story");
+        SerialFixtureScale(125); StartSerialFixtureChapter(3);
+        Check(Name("LivePracticeStatus").Contains("5/6"), "first run still has five materials");
+        for (int step = 0; step < 12 && !Name("LivePracticeStatus").Contains("Глава пройдена"); step++)
+            AdvanceSerialTerminalByHint();
+        Check(Name("LivePracticeStatus").Contains("Глава пройдена") && Name("LivePracticeStatus").Contains("6/6"), "first sixth material completes the chapter");
+        CaptureReferenceFrame("serial-first-complete-work-125");
+        FinishSerialFixtureAndReturn();
+        Check(Name("LivePracticeOutcomeStatus") == "Глава пройдена · 6/6", "first completion is named on the result");
+        Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "LivePracticeBack"; }, "first completion focuses the story");
+        CaptureReferenceFrame("serial-first-complete-result-125");
+        Invoke("LivePracticeBack"); Until(delegate { return SelectionVisible("SerialChapter-3") && Name("SerialChapter-3").Contains("6 из 6") && Find("SerialChapter-4").Current.IsEnabled; }, "completed chapter and next chapter appear on the map");
+        CaptureReferenceFrame("serial-first-complete-map-125");
+        StartSerialFixtureChapter(3);
+        Check(Name("LivePracticeStatus").Contains("Повтор главы") && !Name("LivePracticeStatus").Contains("Глава пройдена") && !Name("LivePracticeStatus").Contains("6/6"), "reopened completed chapter starts a repeat");
+        CaptureReferenceFrame("serial-first-repeat-work-125");
+        string repeatProgress = Name("SelectionProgress");
+        for (int step = 0; step < 4 && Name("SelectionProgress") == repeatProgress; step++) AdvanceSerialTerminalByHint();
+        Check(Name("SelectionProgress") != repeatProgress && Name("LivePracticeStatus").Contains("Повтор главы") && !Name("LivePracticeStatus").Contains("Глава пройдена"), "repeat follows progress in the current material");
+        CaptureReferenceFrame("serial-first-repeat-progress-125");
+        FinishSerialFixtureAndReturn();
+        Check(Name("LivePracticeOutcomeStatus") == "Повтор главы остановлен" && SelectionVisible("LivePracticeContinue"), "early repeat has a neutral result and can continue");
+        CaptureReferenceFrame("serial-first-repeat-result-125");
+        Invoke("LivePracticeBack"); Until(delegate { return SelectionVisible("SerialChapter-3"); }, "repeat returns to story");
+        RequestClose(); Check(app.WaitForExit(10000), "first-completion fixture closes");
+    }
+
+    private static void CheckSerialReplayAllChapters(string executable)
+    {
+        StartSerialFixture(executable, CreateSerialProfile(true));
+        foreach (int percent in new[] { 100, 125 })
+        {
+            SerialFixtureScale(percent);
+            for (int chapter = 1; chapter <= 5; chapter++)
+            {
+                StartSerialFixtureChapter(chapter);
+                string status = Name("LivePracticeStatus"), progress = Name("SelectionProgress");
+                Check(status.Contains("Повтор главы") && !status.Contains("Глава пройдена") && !status.Contains("6/6") && progress.StartsWith("0 /", StringComparison.Ordinal), "repeat chapter " + chapter + " shows the new task progress");
+                CaptureReferenceFrame("serial-replay-" + chapter + "-work-" + percent);
+                if (chapter == 1)
+                {
+                    Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "repeat demonstration opens");
+                    Check(Name("LivePracticeStatus").Contains("Повтор главы"), "repeat label survives demonstration");
+                    Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && Name("SelectionProgress") == progress; }, "repeat demonstration returns to the same progress");
+                }
+                FinishSerialFixtureAndReturn();
+                Check(Name("LivePracticeOutcomeStatus") == "Повтор главы остановлен" && SelectionVisible("LivePracticeContinue"), "repeat result does not repeat the chapter achievement");
+                Until(delegate { var f = AutomationElement.FocusedElement; return f != null && f.Current.AutomationId == "LivePracticeContinue"; }, "repeat result focuses continuation");
+                CaptureReferenceFrame("serial-replay-" + chapter + "-result-" + percent);
+                Invoke("LivePracticeBack"); Until(delegate { return SelectionVisible("SerialChapter-" + chapter) && Name("SerialChapter-" + chapter).Contains("6 из 6"); }, "repeat returns to its completed chapter");
+            }
+        }
+        RequestClose(); Check(app.WaitForExit(10000), "replay fixture closes");
+    }
+
     internal static int CheckSelectionTraining(string executable, string destination)
     {
         int result = 1; bool? originalCapsLock = null;
@@ -2495,6 +2630,8 @@ internal static partial class LiveUiSmoke
             originalNumLock = null; originalCapsLock = null; Focus();
             if (previousLayout != IntPtr.Zero) { SendMessage(trainer, 0x50, IntPtr.Zero, previousLayout); previousLayout = IntPtr.Zero; }
             CheckOwnedWindowClose(executable);
+            CheckSerialFirstCompletion(executable);
+            CheckSerialReplayAllChapters(executable);
             Console.WriteLine("PASS: native Windows Live tasks, F1/F7, continuous practice, Chrome, notebook and 20 fragments"); result = 0;
         }
         catch (Exception error)

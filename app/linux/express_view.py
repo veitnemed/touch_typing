@@ -171,7 +171,8 @@ class ExpressView(Gtk.Box):
         self.state = None
         self.story_was_complete = False
         self.render(self.host.call("selection-start", **payload))
-        self.story_was_complete = bool(((self.state or {}).get("story") or {}).get("complete"))
+        story = ((self.state or {}).get("story") or {})
+        self.story_was_complete = bool(story.get("replay", story.get("complete")))
         return self.state
 
     def advance_coach(self):
@@ -292,12 +293,16 @@ class ExpressView(Gtk.Box):
     def show_practice_result(self, practice):
         from studio_widgets import clear
         clear(self.practice_result_card)
+        story = (self.state or {}).get("story") or {}
+        count, required = story.get("collected"), story.get("required")
+        progress = f"{count}/{required}" if isinstance(count, int) and isinstance(required, int) and required > 0 else ""
         content, self.practice_result_controls = practice_result_widget(
             practice, repeat=self.restart, catalog=self.go_catalog, extend=self.extend_practice,
             recommend=self.recommend_practice, save=lambda: self.send("selection-result"),
             discard=lambda: self.host.confirm_live_discard(self.go_catalog), save_error=(self.state or {}).get("saveError", ""),
             session=(self.state or {}).get("session", ""), lesson_title=(self.state or {}).get("lessonTitle") or (self.state or {}).get("title") or "",
-            story=bool((self.state or {}).get("story")), story_complete=bool(((self.state or {}).get("story") or {}).get("complete") and not self.story_was_complete))
+            story=bool(story), story_complete=bool(story.get("complete") and not self.story_was_complete),
+            story_progress=progress, story_replay=bool(story.get("replay", self.story_was_complete)))
         self.practice_result_card.append(content)
         self.practice_result_buttons = [self.practice_result_controls["repeat"], self.practice_result_controls["catalog"]]
         GLib.idle_add(self.focus_result_selection)

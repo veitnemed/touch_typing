@@ -268,7 +268,8 @@ class FieldCanvas(Gtk.Box):
                 status = "Осталось " + status
             count = max(0, int(story.get("collected") or 0))
             total_story = max(0, int(story.get("required") or 0))
-            chapter = ("Глава пройдена" + (f" · {count}/{total_story}" if total_story else "")
+            chapter = ("Повтор главы" if story.get("replay") else
+                       "Глава пройдена" + (f" · {count}/{total_story}" if total_story else "")
                        if story.get("complete") else (f"{count}/{total_story} материалов" if total_story else ""))
             # Full-screen Chrome/code and a maximized terminal have no OS bar.
             # In those views the HUD carries the story time exactly once.

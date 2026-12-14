@@ -123,7 +123,9 @@ namespace TouchTypingStudio
             {
                 var shownScene = selectionDemoActive ? selectionDemoFieldScene : fieldScene;
                 bool clockInScene = shownScene != null && (shownScene.FieldClockVisible || shownScene.FieldDocumentShowsStoryTime(story.S("time")));
-                string progress = (story.B("complete") ? "Глава пройдена · " : "") + story.I("collected") + "/" + story.I("required");
+                string progress = SerialReplay
+                    ? "Повтор главы"
+                    : (story.B("complete") ? "Глава пройдена · " : "") + story.I("collected") + "/" + story.I("required");
                 caption = (!clockInScene && story.S("time").Length > 0 ? story.S("time") + "  ·  " : "") + progress + "  ·  " + caption;
             }
             return caption;
@@ -394,9 +396,12 @@ namespace TouchTypingStudio
             if (String.IsNullOrWhiteSpace(lesson)) lesson = "Тренировка";
             var title = ReferenceLabel(lesson, 26, ReferenceText, true);
             title.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(title, "LivePracticeResult"); root.Children.Add(title);
-            string status = practice.S("endReason") == "time" ? "Время тренировки вышло" :
+            string status = SerialChapterNewlyCompleted ? "Глава пройдена · " + selectionState.D("story").I("collected") + "/" + selectionState.D("story").I("required") :
+                SerialReplay ? (practice.S("endReason") == "time" ? "Повтор завершён" : practice.S("endReason") == "user" ? "Повтор главы остановлен" : "Итоги повтора главы") :
+                practice.S("endReason") == "time" ? "Время тренировки вышло" :
                 practice.S("endReason") == "user" ? "Тренировка остановлена" : "Итоги тренировки";
             var statusText = ReferenceLabel(status, 14, ReferenceMuted, false);
+            AutomationProperties.SetAutomationId(statusText, "LivePracticeOutcomeStatus");
             statusText.Margin = new Thickness(0, 5, 0, 0); root.Children.Add(statusText);
             int solved = Math.Max(0, practice.I("solved")), errors = Math.Max(0, practice.I("errors"));
             double milliseconds = practice.D("activeMilliseconds").Exists ? Math.Max(0, practice.N("activeMilliseconds")) : Math.Max(0, practice.N("seconds")*1000);
