@@ -37,6 +37,8 @@ internal sealed class LivePreview(EditorSession copy, bool windowFallback)
             console.CopyWorkspaceFrom(original);
         if (shadow is SelectionTraining editor && live is SelectionTraining originalEditor)
             editor.MatchWorkspacePreview(originalEditor);
+        if (shadow is FieldBoard board && live is FieldBoard originalBoard)
+            board.MatchDraftPreview(originalBoard);
         var demo = new LivePreview(shadow, windowFallback);
         shadow.Demonstrate(demo, live.PreviewIndex);
         if (demo.frames.Count == 0) return null;

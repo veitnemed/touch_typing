@@ -223,6 +223,14 @@ internal sealed partial class FieldBoard
         if (g.Action == FieldOp.VerifyLink)
             return CopiedFromDraft ? (IsSite ? "Ctrl+T — открыть новую вкладку" : SwitchTo(Desk)) :
                 At(Desk) ? UrlSelected ? "Ctrl+C — скопировать ссылку из письма" : SelectUrlHint : SwitchTo(Desk);
+        if (EditingChangeDraft)
+        {
+            if (ChangeDraftProblem() != "") return manualHint
+                ? $"Ctrl+A — выделить строку письма. Сверьте «{plan.DraftChange.Lookup}» в {plan.DraftChange.Source.Title}."
+                : "Исправьте строку и нажмите Ctrl+S.";
+            return g.Action == FieldOp.Save ? "Ctrl+S — сохранить черновик" : manualHint
+                ? "Ctrl+Enter — отправить  ·  Home — исправить строку" : "Ctrl+Enter — отправить";
+        }
         if (g.Action == FieldOp.ReviseLink && At(Desk) && Correct(clip) && !UrlSelected) return SelectUrlHint;
         if (Correct(clip) && At(Desk) && Desk.Editor && !AtAppendPoint)
             return "Ctrl+End — перейти в конец документа";

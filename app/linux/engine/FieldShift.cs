@@ -63,7 +63,7 @@ internal static partial class FieldCatalog
         new("Сохранить рабочий шаблон", "В папке лежит шаблон с пробной строкой. Включите утверждённую строку, сохраните файл и подготовьте письмо с источником и приложением.",
             "Письмо с шаблоном", "Утверждённые шаблоны", "templates", "pdf", "В письме сохранённый шаблон, ссылка и приложение",
             "Правка перед отправкой", "Рабочий шаблон", "Вложения и получатель", "Кому", "Что проверить"),
-        new("Описать изменение плана", "План успели обновить после выдачи черновика. Отправьте действующую ссылку и таблицу, укажите, что поменялось и кого это касается.",
+        new("Описать изменение плана", "План обновили после подготовки черновика. Сверьте рабочую запись, поправьте пояснение, приложите ссылку и таблицу и укажите, кого предупредить.",
             "Письмо об изменениях", "Журнал изменений", "changes", "csv", "Команда получила новую версию с коротким объяснением",
             "Сверка обновления", "Что изменилось", "Таблица и уточнение", "Изменение", "Кому сообщить"),
         new("Передать макет в печать", "Найдите утверждённую версию макета для печати. Сверьте тираж, сохраните закладку и укажите срок передачи.",
@@ -134,11 +134,41 @@ internal static partial class FieldCatalog
         ]
     ];
 
+    private sealed record ShiftChange(string Caption, string Previous, string Current, string[] ShortForms,
+        string EditAction, bool StartsBlank = false)
+    {
+        internal string Record(bool currentFirst) => currentFirst ? $"Действует: {Current}. Прежнее: {Previous}." :
+            $"Прежнее: {Previous}. Действует: {Current}.";
+    }
+
+    private static ShiftChange ChangeNotice(int material, int ticket)
+    {
+        int variant = ticket % 3;
+        if (material == 0)
+        {
+            string room = new[] { "B2", "B4", "C1" }[variant];
+            return new("Зал сбора", "Зал A1", $"Зал {room}", [room, $"Сбор в зале {room}"], "Укажите новый зал");
+        }
+        if (material == 1)
+        {
+            var route = new[] { ("Северный вход", "Через северный вход"), ("Вход со двора", "Через вход со двора"),
+                ("Южный вход", "Через южный вход") }[variant];
+            return new("Вход для группы", "Главный вход", route.Item1, [route.Item2], "Впишите новый вход", StartsBlank: true);
+        }
+        var time = new[] { ("14:00", "15:00"), ("10:30", "11:15"), ("16:15", "17:15") }[variant];
+        return new("Доставить к указанному времени", $"К {time.Item1}", $"К {time.Item2}",
+            [time.Item2, $"Доставить к {time.Item2}"], "Исправьте время доставки");
+    }
+
     private static FieldPlan Shift(int index, bool circle, bool windows, Random rng, int ticket, int material = 0)
     {
         if (circle) return Circuit(index, windows, rng, ticket, material);
         var s = Shifts[index];
         var m = ShiftMaterials[index][material];
+        var change = index == 7 ? ChangeNotice(material, ticket) : null;
+        if (change != null)
+            m = m with { Criterion = "Действующая запись", Alternate = "Устаревшая запись",
+                Detail = change.Record(material == 1) };
         var mail = new FieldPage(s.Home, "Исходящие / " + s.Home, "workday", $"{m.Edition} · №{ticket}",
             "Вложение", "Содержание", "Состояние") { Recipient = s.Domain + "@office.test" };
         var plan = new FieldPlan(s.Title, s.Brief, "Alt+Tab · Ctrl+C · Ctrl+Enter", mail,
@@ -178,6 +208,9 @@ internal static partial class FieldCatalog
         var note = new DeskDetail(s.Check, m.Check);
         string[] write = AddNote(detail);
         string[] check = AddNote(note);
+        if (change != null)
+            plan.DraftChange = new(change.Caption, change.StartsBlank ? "" : change.Previous,
+                change.Current, change.ShortForms, script, $"{detail.Label} №{ticket}");
         var apps = new[] { browser, files, script };
         rng.Shuffle(apps);
         plan.Pages.AddRange(apps);
@@ -191,7 +224,8 @@ internal static partial class FieldCatalog
             for (int n = 0; n < 6; n++)
             {
                 int id = ticket + n - position;
-                string status = id == ticket ? note.Value : OtherRequest(index, note == detail ? 0 : 1, n, ticket);
+                string status = id == ticket ? note.Value : change != null && note == detail
+                    ? ChangeNotice(material, id).Record(material == 1) : OtherRequest(index, note == detail ? 0 : 1, n, ticket);
                 string[] row = script.Add($"{(editable ? "# " : "")}{note.Label} №{id}: {status}");
                 if (id == ticket) target = row;
             }
@@ -232,6 +266,13 @@ internal static partial class FieldCatalog
         void ScriptStep(DeskDetail note, string[] row) =>
             plan.Step(Copy, script, $"В {script.Title} найдите «{note.Label} №{ticket}» и перенесите эту строку в письмо.",
                 note.Label, note.Value, row);
+
+        void UpdateDraft()
+        {
+            plan.Step(Save, mail, $"Сверьте «{plan.DraftChange.Lookup}» в {script.Title}. " +
+                $"{change.EditAction} и сохраните черновик.",
+                "Уточнение письма", "Черновик сохранён");
+        }
 
         void PrepareScript()
         {
@@ -303,12 +344,17 @@ internal static partial class FieldCatalog
                 Order(FileStep, () => ScriptStep(note, check));
                 break;
             case 7:
-                if (material == 2) { SiteStep(Link); ScriptStep(detail, write); }
-                else Order(() => ScriptStep(detail, write), FileStep);
-                plan.Stage(material == 2 ? "Таблица и уточнение" : s.Second);
-                if (material == 2) FileStep();
-                else SiteStep(Link);
-                ScriptStep(note, check);
+                if (material == 0) { FileStep(); SiteStep(Link); }
+                else if (material == 1) { SiteStep(Link); UpdateDraft(); }
+                else { SiteStep(Link); ScriptStep(note, check); }
+                plan.Stage(material == 1 ? "Таблица и адресаты" : "Уточнение черновика");
+                if (material == 1) { FileStep(); ScriptStep(note, check); }
+                else
+                {
+                    if (material == 0) ScriptStep(note, check);
+                    else FileStep();
+                    UpdateDraft();
+                }
                 break;
             case 8:
                 if (material == 2) { SiteStep(Bookmark); ScriptStep(detail, write); }

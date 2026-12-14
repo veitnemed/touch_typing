@@ -37,16 +37,18 @@ internal sealed partial class FieldBoard
             if (pending.Page.Files) files = files.Concat(pending.Rows.Select(row => row[0]));
             else lines = lines.Append(pending.Text);
         }
+        bool editingChange = field.Length == 0 && ChangeCaretVisible;
         return new
         {
-            editLine = EditingDraft && field == "" ? UrlLine : -1,
-            start = mailUrl?.Anchor ?? 0, end = mailUrl?.Caret ?? 0,
+            editLine = editingChange ? ChangeLine : EditingDraft && field.Length == 0 ? UrlLine : -1,
+            start = editingChange ? changeDraft.Anchor : mailUrl?.Anchor ?? 0,
+            end = editingChange ? changeDraft.Caret : mailUrl?.Caret ?? 0,
             to = plan.Envelope?.To ?? Desk.Title, address = Desk.Recipient, subject = Desk.Heading,
             role = plan.Envelope?.Role ?? "", context = plan.Envelope?.Context ?? "",
             pendingLine = pending != null && !pending.Page.Files ? messageLines.Sum(s => s.Split('\n').Length) : -1,
             pendingFile = pending?.Page.Files == true ? attachments.Count : -1,
             lines = lines.SelectMany(s => s.Split('\n')).ToArray(), attachments = files.ToArray(),
-            pending = pending != null, ready = Goal?.Action == FieldOp.Send, sent = Finished
+            pending = pending != null, ready = Goal?.Action == FieldOp.Send && ChangeDraftProblem() == "", sent = Finished
         };
     }
 

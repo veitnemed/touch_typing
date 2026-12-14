@@ -51,6 +51,7 @@ internal sealed partial class FieldBoard : FieldSession
             for (int i = 0; i < plan.Pages.Count; i++)
                 if (plan.Pages[i].Files) plan.Pages[i].FileWindow = "explorer-" + i;
         PrepareDraft();
+        PrepareChangeDraft();
         PrepareNotebook();
         recent = [.. Visible];
         desktop = new LabScene(windows ? "windows" : "ubuntu", "EN", true)
@@ -116,6 +117,7 @@ internal sealed partial class FieldBoard : FieldSession
 
     private void SwitchContent(FieldPage next, bool focusHost)
     {
+        changeTyping = false;
         if (IssueOpen) Page.Document.Mark(-1, -1);
         SaveBrowserAddress();
         SaveFileAddress();
@@ -286,6 +288,7 @@ internal sealed partial class FieldBoard : FieldSession
                 Notice(notebook.Document.Problem);
             return handled && errors == Errors;
         }
+        if (field.Length == 0 && ChangeDraftKey(k) is bool changed) return changed;
         Operate(k);
         return errors == Errors && (previous != Solved || before != Page || cursor != Page.Cursor ||
             Page.Editor && caret != Page.Document.Caret ||

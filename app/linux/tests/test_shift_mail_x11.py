@@ -60,7 +60,7 @@ class MailAudit(FieldWindow):
         scale = int(os.getenv('MAIL_SCALE', '100'))
         self.ui_scale.set_percent(scale)
         self.desktop_theme(scale >= 125)
-        ids = os.getenv('MAIL_IDS', 'workday-05').split(',')
+        ids = os.getenv('MAIL_IDS', 'workday-05,workday-08').split(',')
         for profile in os.getenv('MAIL_PROFILES', 'ubuntu,windows').split(','):
             self.focus_window()
             self.navigate('home')

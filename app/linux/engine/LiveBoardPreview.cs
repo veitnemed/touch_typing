@@ -8,6 +8,27 @@ namespace TouchTypingStudio;
 // actual window order, shuffled rows and file identities, not preset positions.
 internal sealed partial class FieldBoard
 {
+    private sealed record DraftFrame(ChangeEdit Edit, bool Editing, int Active);
+    private DraftFrame draftFrame;
+
+    internal void MatchDraftPreview(FieldBoard live)
+    {
+        if (plan.DraftChange == null || live.changeDraft is not { } field) return;
+        draftFrame = new(new(field.Text, field.Anchor, field.Caret), live.changeReviewEditing, live.Active);
+    }
+
+    private void RestoreDraftPreview()
+    {
+        if (draftFrame is not { } frame || changeDraft == null) return;
+        // Restore only the editable fragment after the ordered handoff has
+        // rebuilt the attachments. Never expose the live clipboard or undo list.
+        changeDraft = new(ChangeLineLimit, frame.Edit.Text);
+        changeDraft.Select(frame.Edit.Anchor, frame.Edit.Caret);
+        messageLines[ChangeLine] = changeDraft.Text;
+        changeReviewEditing = frame.Editing;
+        if (frame.Active >= 0 && frame.Active < Visible.Length) Activate(Visible[frame.Active]);
+    }
+
     internal override void Demonstrate(LivePreview demo, int progress)
     {
         while (!Finished && Solved < progress)
@@ -17,6 +38,7 @@ internal sealed partial class FieldBoard
             if (before == Solved) break;
         }
         if (Finished) return;
+        if (Goal.Action is FieldOp.Save or FieldOp.Send) RestoreDraftPreview();
         var goal = Goal;
         demo.Start(plan.Description, goal.Task);
         ShowGoal(demo, goal);
@@ -61,6 +83,26 @@ internal sealed partial class FieldBoard
             return;
         }
 
+        if (plan.DraftChange is { } change && g.Page == Desk && g.Action is FieldOp.Save or FieldOp.Send)
+        {
+            bool correct = ChangeDraftProblem().Length == 0;
+            if (!correct)
+            {
+                ShowTab(demo, change.Source);
+                demo.Tap("Ctrl+F", "Найдите запись по номеру поручения.");
+                demo.Text(change.Lookup, "Ищите номер из письма.");
+                demo.Tap("Esc", "Сверьте действующее и прежнее значения.");
+            }
+            ShowTab(demo, Desk);
+            if (!correct)
+            {
+                if (changeDraft.Text.Length > 0) demo.Tap("Ctrl+A", "Выделится только строка, которую нужно исправить.");
+                demo.Text(change.Value, "Впишите действующее значение. Остальной текст письма сохранится.");
+            }
+            if (g.Action == FieldOp.Save || !correct) demo.Tap("Ctrl+S", "Сохраните исправленный черновик.");
+            if (g.Action == FieldOp.Send) demo.Tap("Ctrl+Enter", "Отправьте письмо с проверенным уточнением.");
+            return;
+        }
         if (g.Action == FieldOp.VerifyLink)
         {
             ShowTab(demo, Desk);

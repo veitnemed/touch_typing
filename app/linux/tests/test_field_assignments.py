@@ -27,9 +27,51 @@ def labels(text):
             yield char.upper()
 
 
+def change_meta(state):
+    return re.match(r"Сверьте «([^»]+)» в ([^ ]+)\. (?:Укажите новый зал|Впишите новый вход|Исправьте время доставки)", state["task"])
+
+
+def change_window_keys(state, title):
+    target = next(i for i, tab in enumerate(state["tabs"]) if tab["title"] == title)
+    count = len(state["tabs"])
+    distance = (target - state["active"]) % count
+    if distance > count // 2:
+        return ["LCtrl+LAlt+PageUp"] * (count - distance)
+    return ["LCtrl+LAlt+PageDown"] * distance
+
+
+def guided_change(state, lookup, source):
+    active = next(window["fieldPage"] for window in state["scene"]["windows"] if window["active"])
+    document = next(window["fieldPage"] for window in state["scene"]["windows"]
+                    if (window.get("fieldPage") or {}).get("title") == source)
+    matching = [(i, row[0]) for i, row in enumerate(document["rows"]) if row[0].startswith(lookup + ":")]
+    (position, row), = matching
+    if document["cursor"] != position:
+        if active["title"] != source:
+            return change_window_keys(state, source)
+        if state["field"] == "find":
+            return ["F3"]
+        return ["LCtrl+F", "LCtrl+A", "Query:" + lookup.rsplit("№", 1)[-1]]
+    if active["title"] == source and state["field"] == "find":
+        return ["Esc"]
+    mail = next(tab["title"] for tab in state["tabs"] if tab["kind"] == "workday")
+    if active["title"] != mail:
+        return change_window_keys(state, mail)
+    body = active["mail"]
+    current = body["lines"][body["editLine"]]
+    if current and abs(body["start"] - body["end"]) != len(current):
+        return ["LCtrl+A"]
+    value = row.split("Действует: ", 1)[1].split(".", 1)[0]
+    return ["Query:" + value, "LCtrl+S"]
+
+
 def guided(state):
     """Plan one short run of keys from what is visible in the viewport."""
     hint, task = state["hint"], state["task"]
+    if (change := change_meta(state)) is not None:
+        if hint.startswith("Ctrl+S — сохранить черновик"):
+            return ["LCtrl+S"]
+        return guided_change(state, *change.groups())
     if not hint:
         return ["F1"]
     if state["field"] in ("tabs", "history") and hint.startswith("Введите "):

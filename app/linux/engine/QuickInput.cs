@@ -2,15 +2,18 @@ using System;
 
 namespace TouchTypingStudio;
 
-// Single-line input for the editor’s Find field. Offsets index BMP characters in its
+// Single-line input for workspace text fields. Offsets index BMP characters in its
 // UTF-16 text, as they do in the GTK and WPF editor payloads.
-internal sealed class QuickInput(int limit)
+internal sealed class QuickInput(int limit, string text = "")
 {
-    internal string Text { get; private set; } = "";
+    internal string Text { get; private set; } = text;
     internal int Anchor { get; private set; }
     internal int Caret { get; private set; }
     private int Start => Math.Min(Anchor, Caret);
     private int End => Math.Max(Anchor, Caret);
+    internal string Selected => Text[Start..End];
+
+    internal void Insert(string value) => Replace(Start, End, value);
 
     internal void Select(int anchor, int caret)
     {

@@ -159,6 +159,7 @@ internal sealed class FieldPlan(string title, string description, string keys, F
     internal readonly List<FieldGoal> Goals = [];
     internal FieldPage Desk => Pages[0];
     internal string StaleUrl = "";
+    internal FieldDraftChange DraftChange;
     internal FieldEnvelope Envelope;
     internal WebDossier Dossier;
     internal readonly Dictionary<FieldPage, (FieldPage Folder, string[] Row)> SavedTemplates = [];

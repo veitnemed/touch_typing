@@ -22,7 +22,7 @@ ENGINE_SUITES = (
     "test_field_assignments", "test_live_broadcast", "test_field_chrome_protocol", "test_web_documents", "test_web_dossier", "test_field_desktop", "test_field_file_state", "test_field_folders", "test_field_terminal", "test_field_terminal_source_proof", "test_terminal_search_course", "test_field_powershell_input", "test_field_powershell_streams",
     "test_terminal_basics", "test_field_terminal_results", "test_shell_reuse", "test_field_previews", "test_live_visual_fields", "test_editor_workshop", "test_cell_notebook_workflow", "test_editor_context_routes", "test_diagnostic_panel",
     "test_x11_physical_keyboard", "test_live_practice_flow", "test_live_adaptation", "test_terminal_adaptation", "test_live_skill_evidence", "test_live_source_search", "test_precision_navigation", "test_field_editor_navigation_evidence", "test_live_notebook_protocol",
-    "test_signal_badges", "test_signal_files", "test_signal_shifts", "test_field_correspondence", "test_signal_archive",
+    "test_signal_badges", "test_signal_files", "test_signal_shifts", "test_field_correspondence", "test_workday_change_draft", "test_signal_archive",
 )
 GTK_SUITES = (
     "test_app_update_gtk", "test_true_type_x11", "test_typing_records_gtk", "test_typing_cycles_native",
