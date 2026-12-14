@@ -116,6 +116,7 @@ internal sealed partial class FieldBoard : FieldSession
 
     private void SwitchContent(FieldPage next, bool focusHost)
     {
+        if (IssueOpen) Page.Document.Mark(-1, -1);
         SaveBrowserAddress();
         SaveFileAddress();
         EndInput();
@@ -299,7 +300,13 @@ internal sealed partial class FieldBoard : FieldSession
             CodeKey(k);
             return;
         }
-        if (k.Key == "Esc") { EndInput(); Notice(""); return; }
+        if (k.Key == "Esc")
+        {
+            if (field.Length == 0 && IssueOpen) Page.Document.Mark(-1, -1);
+            EndInput();
+            Notice("");
+            return;
+        }
         if (k.Key == "F" && k.Control || k.Control && k.Key == "E" && Page.Files)
         {
             BeginInput("find", Page.Query);

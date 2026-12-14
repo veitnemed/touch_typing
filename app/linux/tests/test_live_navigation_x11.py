@@ -69,7 +69,45 @@ class NavigationAuditWindow(FieldWindow):
         yield from self.chord("F8")
         first = current_window(view.state)
         assert (view.state["solved"], view.state["errors"]) == (1, 0) and first["url"] != initial["url"]
+        issue = (first.get("fieldPage") or {}).get("activeIssue")
+        assert issue and issue["position"] == first["bodyCursor"] and issue["number"] == 1 and issue["total"] == 4, issue
+        assert issue["file"] == current_document(view.state)["title"] and issue["message"]
+        for _ in range(8): yield
+        geometry = view.canvas.desktop._code_issue_visible
+        assert geometry and geometry["position"] == issue["position"], (issue, geometry)
+        assert geometry["y"] > geometry["caret_y"] and geometry["y"] + geometry["height"] <= geometry["bottom"] + 1, geometry
+        assert view.canvas.pause_button.get_label() == "Пауза"
         yield from self.proof("field-07-goto-from-brief", scale)
+        saved_state = (first["url"], first["bodyCursor"], first["body"], issue.copy())
+        yield from self.overlay(view, "field-07-f7-with-issue", scale)
+        again = current_window(view.state)
+        assert (again["url"], again["bodyCursor"], again["body"], again["fieldPage"]["activeIssue"]) == saved_state
+        yield from self.chord("Esc")
+        closed = current_window(view.state)
+        assert not view.state["paused"] and not (closed.get("fieldPage") or {}).get("activeIssue")
+        assert closed["bodyCursor"] == first["bodyCursor"] and closed["body"] == first["body"]
+        assert "Esc" in view.canvas.pause_button.get_label()
+        for _ in range(5): yield
+        assert view.canvas.desktop._code_issue_visible is None
+        yield from self.proof("field-07-closed-message", scale)
+        session, solved = view.state["session"], view.state["solved"]
+        yield from self.chord("F8")
+        reopened = current_window(view.state)
+        assert (reopened.get("fieldPage") or {}).get("activeIssue")
+        assert view.state["session"] == session and view.state["solved"] == solved
+        yield from self.proof("field-07-reopened-message", scale)
+        current_caret = reopened["bodyCursor"]
+        yield from self.chord("Left")
+        moved = current_window(view.state)
+        assert not (moved.get("fieldPage") or {}).get("activeIssue") and moved["bodyCursor"] != current_caret
+        assert not view.state["paused"] and "Esc" in view.canvas.pause_button.get_label()
+        # Repeat from a fresh lesson so the rest of the original navigation
+        # regression traverses the same entire diagnostic queue.
+        view.restart()
+        yield from self.until(lambda:view.state and not view.state.get("finished") and view.state["solved"] == 0)
+        yield from self.chord("F8")
+        first = current_window(view.state)
+        assert (first.get("fieldPage") or {}).get("activeIssue")
         yield from self.sequence("F8", "F8")
         other = current_window(view.state)
         assert other["url"] != first["url"] and (view.state["solved"], view.state["errors"]) == (1, 0)
@@ -96,6 +134,8 @@ class NavigationAuditWindow(FieldWindow):
             after["body"] == before["body"][:pos] + ":" + before["body"][pos:] and view.state["solved"] == 2
         )
         assert view.state['scene']['diagnosticProblemCount'] == initial_count - 1
+        assert not (after.get("fieldPage") or {}).get("activeIssue")
+        assert "Esc" in view.canvas.pause_button.get_label()
         yield from self.proof("field-07-corrected-diagnostic", scale)
         print('DIAGNOSTICS AFTER', view.state['scene']['diagnosticProblemCount'], flush=True)
         yield from self.chord("LCtrl+Z")

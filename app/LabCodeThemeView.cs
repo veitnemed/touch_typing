@@ -335,20 +335,29 @@ namespace TouchTypingStudio
             const int rowPitch = 20;
             string[] lines = code.Split('\n');
             int caretLine = code.Substring(0, caret).Count(c => c == '\n');
-            int first = focused ? Math.Max(0, caretLine - visible + 1) : 0;
+            var page = document.D("fieldPage"); var issue = page.D("activeIssue");
+            int issuePosition = issue.I("position", -1);
+            bool issueOpen = document.B("active") && focused && issue.Exists && issuePosition >= 0 && issuePosition <= code.Length && issuePosition == caret;
+            int issueLine = issueOpen ? code.Substring(0, issuePosition).Count(c => c == '\n') : -1;
+            const double issueHeight = 44;
+            int reserveRows = issueOpen ? 4 : 1;
+            int first = focused ? Math.Max(0, caretLine - visible + reserveRows) : 0;
             double gutter = Math.Max(49, 21 + lines.Length.ToString(CultureInfo.InvariantCulture).Length * 8);
             int offset = 0;
             var syntax = document.Items("syntax").ToArray();
-            var diagnostics = document.D("fieldPage").Items("diagnostics").Select(item => item.Integer(-1))
+            var diagnostics = page.Items("diagnostics").Select(item => item.Integer(-1))
                 .Where(position => position >= 0 && position <= code.Length).Distinct().ToArray();
             int visibleDiagnostics = 0;
-            for (int i = 0; i < Math.Min(lines.Length, first + visible); i++)
+            bool issueVisible = false, caretVisible = false;
+            double viewBottom = y + Math.Max(0, visible) * rowPitch;
+            for (int i = 0; i < lines.Length; i++)
             {
                 if (i >= first)
                 {
-                    double row = y + (i - first) * rowPitch;
+                    double row = y + (i - first) * rowPitch + (issueOpen && i > issueLine ? issueHeight : 0);
+                    if (row + rowPitch > viewBottom + .1) break;
                     bool current = focused && i == caretLine;
-                    if (current) Rectangle(x, row - 1, width, rowPitch, CodeActiveLine);
+                    if (current) { Rectangle(x, row - 1, width, rowPitch, CodeActiveLine); caretVisible = true; }
                     CodeRightText((i + 1).ToString(CultureInfo.InvariantCulture), x + 5, row, gutter - 19, 13,
                         current ? CodeForeground : CodeGutter);
                     bool hasLineBreak = i + 1 < lines.Length;
@@ -356,16 +365,29 @@ namespace TouchTypingStudio
                         ? lines[i].Substring(0, lines[i].Length - 1) : lines[i];
                     visibleDiagnostics += DrawStyledCodeLine(line, document, syntax, x + gutter, row, width - gutter - 10,
                         offset, caret, anchor, focused, hasLineBreak, diagnostics: diagnostics);
+                    if (issueOpen && i == issueLine && row + rowPitch + issueHeight <= viewBottom + .1)
+                    {
+                        double top = row + rowPitch;
+                        Rectangle(x, top, width, issueHeight, "#0D1117");
+                        Rectangle(x, top, width, 20, "#3A2226");
+                        Rectangle(x, top, width, 1, "#F85149"); Rectangle(x, top + issueHeight - 1, width, 1, "#F85149");
+                        string heading = "×  " + issue.S("file") + "  ·  " + issue.I("number") + " из " + issue.I("total");
+                        Text(heading, x + 12, top + 3, 11, "#F0CAC6", Math.Max(1, width - 24));
+                        Text(issue.S("message"), x + 12, top + 23, 12, CodeForeground, Math.Max(1, width - 24));
+                        issueVisible = true;
+                    }
                 }
                 offset += lines[i].Length + 1;
             }
-            if (document.B("active") && document.D("fieldPage").D("diagnostics").Exists)
+            if (document.B("active") && page.D("diagnostics").Exists)
             {
                 string current = System.Windows.Automation.AutomationProperties.GetItemStatus(this) ?? "";
                 int marker = current.IndexOf(";diagnostics=", StringComparison.Ordinal);
                 if (marker >= 0) current = current.Substring(0, marker);
-                System.Windows.Automation.AutomationProperties.SetItemStatus(this, current + ";diagnostics=" + diagnostics.Length +
-                    ";diagnostics-visible=" + visibleDiagnostics + ";problems=" + scene.I("diagnosticProblemCount"));
+                current += ";diagnostics=" + diagnostics.Length + ";diagnostics-visible=" + visibleDiagnostics + ";problems=" + scene.I("diagnosticProblemCount");
+                current += ";issue-open=" + issueOpen + ";issue-visible=" + issueVisible + ";issue-caret-visible=" + caretVisible;
+                if (issueOpen) current += ";issue-position=" + issuePosition + ";issue-number=" + issue.I("number") + ";issue-total=" + issue.I("total");
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, current);
             }
         }
 

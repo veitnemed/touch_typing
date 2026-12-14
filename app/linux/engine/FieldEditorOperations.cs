@@ -47,6 +47,17 @@ internal sealed partial class FieldBoard
     private bool AtMark => Goal.Diagnostic is { } gap && AtTarget() && Page.Document.Anchor == Page.Document.Caret &&
         Page.Document.Caret == Page.Offset(Goal.Index) + gap.Column;
 
+    private bool IssueOpen => Page.Editor && Page.Document.FocusStart >= 0;
+
+    private object CurrentIssue(FieldGoal[] issues)
+    {
+        if (!IssueOpen) return null;
+        int index = Array.FindIndex(issues, issue => CompareIssue(issue) == 0);
+        if (index < 0) return null;
+        return new { position = Page.Document.FocusStart, number = index + 1, total = issues.Length,
+            message = issues[index].Diagnostic.Problem, file = Page.Title };
+    }
+
     private FieldGoal[] PendingIssues() => plan.Goals.Skip(completed).Where(goal => goal.Action == FieldOp.InsertMark)
         .OrderBy(goal => plan.Pages.IndexOf(goal.Page)).ThenBy(goal => goal.Index).ToArray();
 
@@ -58,6 +69,13 @@ internal sealed partial class FieldBoard
 
     private int IssueIndex(FieldGoal[] issues, bool backwards)
     {
+        // A newly opened diagnostic jumps to the gap under the caret first.
+        // Another press in the same visit advances even for a zero-width gap.
+        if (!IssueOpen)
+        {
+            int here = Array.FindIndex(issues, issue => CompareIssue(issue) == 0);
+            if (here >= 0) return here;
+        }
         int next = backwards ? Array.FindLastIndex(issues, issue => CompareIssue(issue) < 0) :
             Array.FindIndex(issues, issue => CompareIssue(issue) > 0);
         return next >= 0 ? next : backwards ? issues.Length - 1 : 0;
@@ -83,7 +101,7 @@ internal sealed partial class FieldBoard
         Page.Seek(issue.Index);
         int start = Page.Document.Caret + issue.Diagnostic.Column;
         Page.Document.Place(start);
-        Page.Document.Mark(start, Math.Min(start + 1, Page.Document.Text.Length));
+        Page.Document.Mark(start, start);
         if (Goal.Action == FieldOp.FindIssue && Goal.Row == issue.Row && Goal.Page == issue.Page) Accept();
         else Notice(issue.Diagnostic.Problem);
     }

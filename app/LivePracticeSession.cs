@@ -138,7 +138,8 @@ namespace TouchTypingStudio
             frame.RowDefinitions.Insert(0, new RowDefinition { Height = GridLength.Auto });
             var band = new StackPanel { Background = Ui.Brush("#202a37") };
             var line = new DockPanel { Margin = new Thickness(18, 10, 18, 8), LastChildFill = true };
-            var pause = ActionButton(selectionState.S("app") == "terminal" ? "Пауза · F9" : "Пауза · Esc", PauseSelection); selectionPauseButton = pause;
+            string pauseLabel = selectionState.S("app") == "terminal" ? "Пауза · F9" : ActiveFieldIssue(selectionState).Exists ? "Пауза" : "Пауза · Esc";
+            var pause = ActionButton(pauseLabel, PauseSelection); selectionPauseButton = pause;
             pause.GotKeyboardFocus += delegate { SetSelectionNotebookHostActive(false); };
             pause.LostKeyboardFocus += delegate { SetSelectionNotebookHostActive(true); };
             AutomationProperties.SetAutomationId(pause, "SelectionPause");

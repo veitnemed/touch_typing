@@ -113,6 +113,8 @@ namespace TouchTypingStudio
                 int cursorOffset = Math.Max(0, Math.Min(text.Length, active.I("bodyCursor")));
                 int begin = Math.Min(anchorOffset, cursorOffset), length = Math.Abs(anchorOffset - cursorOffset);
                 summary += ". Каретка: " + cursorOffset + "; начало выделения: " + anchorOffset;
+                var issue = page.D("activeIssue");
+                if (issue.Exists) summary += ". Ошибка " + issue.I("number") + " из " + issue.I("total") + ": " + issue.S("file") + ". " + issue.S("message");
                 if (length > 0) summary += ". Выделенный текст: " + text.Substring(begin, Math.Min(length, 160)).Replace("\r", "").Replace("\n", " ↵ ");
             }
             var confirmation = page.D("confirmation");

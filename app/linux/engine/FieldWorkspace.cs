@@ -17,9 +17,9 @@ internal sealed record FieldDiagnostic(int Column, char Mark, string Problem)
 {
     internal string Fix => Mark switch
     {
-        ',' => "Вставьте запятую (,) в отмеченное место.",
-        ':' => "Вставьте двоеточие (:) в отмеченное место.",
-        _ => "Вставьте закрывающую скобку «)» в отмеченное место."
+        ',' => "Вставьте запятую (,)",
+        ':' => "Вставьте двоеточие (:)",
+        _ => "Вставьте закрывающую скобку «)»"
     };
     internal string Hint => Mark switch
     {
@@ -115,6 +115,7 @@ internal sealed class FieldPage(string title, string path, string kind, string h
             for (int i = 0; i < 10; i++) doc.Move(key.Key == "PageDown" ? "Down" : "Up", false, key.Shift);
         }
         else return false;
+        doc.Mark(-1, -1);
         UpdateSelection(doc);
         return true;
     }
@@ -124,6 +125,7 @@ internal sealed class FieldPage(string title, string path, string kind, string h
         var doc = Document;
         doc.Place(anchor);
         doc.Place(caret, true);
+        doc.Mark(-1, -1);
         UpdateSelection(doc);
     }
 

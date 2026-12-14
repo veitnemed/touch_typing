@@ -15,7 +15,7 @@ internal sealed partial class LabScene
 
 internal sealed partial class FieldBoard
 {
-    protected override bool ConsumesEscape => NotebookActive && notebook.ConsumesEscape || fileMenu != "" || this.field.Length != 0 || preview >= 0 ||
+    protected override bool ConsumesEscape => IssueOpen || NotebookActive && notebook.ConsumesEscape || fileMenu != "" || this.field.Length != 0 || preview >= 0 ||
         desktop.Overview || desktop.DesktopOverlay.Length > 0 || desktop.ChromeMenuActive || historyOptions || (Page.Files && (Visit(Page).Location != null || Page.Mounted != null && !temporary.ContainsKey(Page)));
 
     private void SelectApplication(string name, bool cycle = false)

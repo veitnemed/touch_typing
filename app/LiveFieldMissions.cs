@@ -12,6 +12,14 @@ namespace TouchTypingStudio
     {
         private static bool IsExpressMission(string id) { return id == "night-express" || id.StartsWith("field-"); }
 
+        private static Data ActiveFieldIssue(Data state)
+        {
+            if (state.S("lessonId") != "field-code-07") return Data.Empty;
+            var active = state.D("scene").Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "code");
+            return active == null ? Data.Empty : active.D("fieldPage").D("activeIssue");
+        }
+
+
         private static bool FieldVisualEqual(Data a, Data b)
         {
             if (!SelectionFieldsEqual(a, b, new[] { "lessonId", "lessonTitle", "app", "windows", "paused", "finished", "saved", "saveError", "newRecord", "errors", "solved", "total", "task", "hint", "feedback", "failed", "active", "heading", "cursor", "anchor", "field", "input", "caret", "inputAnchor", "historyOffset", "detail", "bookmarked", "consumesEscape", "prompt", "preview" })) return false;
@@ -178,7 +186,8 @@ namespace TouchTypingStudio
             if (fieldScene == null || !fieldScene.IsVisible || selectionDemoActive || selectionDemoReady ||
                 state.B("finished") || state.B("paused") || !state.S("lessonId").StartsWith("field-code-") ||
                 !SelectionFieldsEqual(previous, state, new[] { "lessonId", "paused", "finished", "solved", "errors", "task", "hint", "feedback", "failed", "preview" }) ||
-                !previous.D("coach").Same(state.D("coach")) || !previous.D("cue").Same(state.D("cue"))) return false;
+                !previous.D("coach").Same(state.D("coach")) || !previous.D("cue").Same(state.D("cue")) ||
+                ActiveFieldIssue(previous).Exists != ActiveFieldIssue(state).Exists) return false;
             var scene = state.D("scene");
             if (!scene.Exists) return false;
             fieldScene.Update(scene, scene.S("presentationApp", labApp), state.D("story"));

@@ -433,6 +433,7 @@ class CodeEditorSurface:
         lines_visible = max(1, int((bottom - body_top) / line_h))
         if window.get("active"):
             self._code_diagnostics_visible = []
+            self._code_issue_visible = None
         def document(path, body, left, active, syntax, notebook):
             if notebook:
                 self.notebook_page(window, notebook, path, left, y + tab_h, pane,
@@ -440,8 +441,17 @@ class CodeEditorSurface:
                 return
             self.label("  ›  ".join(path.split("/")), left + 12, y + tab_h + 5, 11, CODE_MUTED, width=pane - 22)
             cursor = window.get("bodyCursor", 0) if active else 0
-            line_num = body.encode("utf-16-le")[:cursor * 2].decode("utf-16-le", "ignore").count("\n")
-            first = max(0, line_num - lines_visible + 1)
+            encoded_body = body.encode("utf-16-le")
+            line_num = encoded_body[:cursor * 2].decode("utf-16-le", "ignore").count("\n")
+            issue = (window.get("fieldPage") or {}).get("activeIssue") if active and window.get("active") else None
+            pos = issue.get("position") if isinstance(issue, dict) else None
+            issue_line = (encoded_body[:pos * 2].decode("utf-16-le", "ignore").count("\n")
+                          if isinstance(pos, int) and 0 <= pos <= self.units(body) else -1)
+            issue_height = 48 if issue_line >= 0 else 0
+            # Reserve space within the viewport while keeping the insertion
+            # caret above the embedded message and later code below it.
+            visible_count = max(1, int((bottom - body_top - issue_height) / line_h))
+            first = max(0, line_num - visible_count + 1)
             offset = 0
             field = dict(window, cursor=cursor, anchor=window.get("bodyAnchor", cursor) if active else cursor)
             lines = body.split("\n")
@@ -451,10 +461,10 @@ class CodeEditorSurface:
                 if line_break and raw.endswith("\r"):
                     line_break = 2
                     line = raw[:-1]
-                if i >= first + lines_visible:
+                ly = y + body_top + (i - first) * line_h + (issue_height if issue_line >= first and i > issue_line else 0)
+                if ly + line_h > y + bottom:
                     break
                 if i >= first:
-                    ly = y + body_top + (i - first) * line_h
                     if i == line_num and active:
                         self.fill(CODE_ROW, left, ly - 2, pane, line_h)
                     self.label(str(i + 1).rjust(2), left + 9, ly, 11,
@@ -490,6 +500,26 @@ class CodeEditorSurface:
                                     self.fill(color, px + 2, ly + line_h - 3, 3, 1.5)
                                 self._code_diagnostics_visible.append((pos, i, px, ly, line_h))
                         self.snapshot.pop()
+                    if i == issue_line and issue_height:
+                        panel_y = ly + line_h
+                        red = "#b42318" if self.light_theme else "#f48771"
+                        header = "#fce8e7" if self.light_theme else "#382225"
+                        ink = "#651b16" if self.light_theme else "#f6d5d0"
+                        self.fill(red, left, panel_y, pane, 1)
+                        self.fill(header, left, panel_y + 1, pane, 21)
+                        self.fill(CODE_BG, left, panel_y + 22, pane, issue_height - 23)
+                        self.fill(red, left, panel_y + issue_height - 1, pane, 1)
+                        title = str(issue.get("file") or path.rsplit("/", 1)[-1])
+                        number, total = issue.get("number"), issue.get("total")
+                        if isinstance(number, int) and isinstance(total, int) and total > 0:
+                            title += f"  ·  {number} из {total}"
+                        self.label("×", left + 10, panel_y + 2, 13, red, bold=True)
+                        self.label(title, left + 27, panel_y + 4, 11, ink, width=max(0, pane - 38))
+                        self.label(str(issue.get("message") or ""), left + 12, panel_y + 26, 12,
+                                   CODE_FG, width=max(0, pane - 24))
+                        self._code_issue_visible = {"position": pos, "line": i, "caret_y": ly,
+                                                    "x": left, "y": panel_y, "width": pane,
+                                                    "height": issue_height, "bottom": y + bottom}
                 offset += self.units(line) + line_break
         document(window.get("projectRelative") or name, window.get("body", ""), current, True, window.get("syntax", ()), window.get("notebook"))
         if split:

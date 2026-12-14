@@ -232,8 +232,9 @@ internal sealed partial class FieldBoard
         if (g.Action == FieldOp.InsertMark && AtMark) return g.Diagnostic.Hint;
         if (g.Diagnostic != null && Page.Editor)
         {
-            var (chord, _) = IssueRoute(g);
-            return $"{chord} — к пропуску в {g.Page.Title}, строка {g.Index + 1}";
+            var (chord, presses) = IssueRoute(g);
+            string repeat = presses == 2 ? "дважды, " : "";
+            return $"{chord} — {repeat}до {g.Page.Title}:{g.Index + 1}";
         }
         if (g.Page.Hidden && g.Page.Editor) return "Ctrl+P — открыть " + g.Page.Title;
         if (!At(g.Page))
@@ -325,7 +326,8 @@ internal sealed partial class FieldBoard
     protected override FieldFrame Frame()
     {
         var (columns, rows, cursor, anchor) = Content(Page);
-        string task = Finished ? plan.Title + "  ·  Готово" : Goal.Task;
+        string task = Finished ? plan.Title + "  ·  Готово" :
+            Goal.Action == FieldOp.InsertMark && !AtMark ? $"Вернитесь к пропуску в {Goal.Output}." : Goal.Task;
         string heading = Page.Detail && Page.Current != null
             ? ViewTitle(Page) + " · " + (Page.Current.ElementAtOrDefault(1) ?? Page.Current[0]) : Page.Source.Heading;
         var choices = preview < 0 ? null : SwitchChoices();

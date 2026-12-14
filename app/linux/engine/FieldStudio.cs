@@ -25,6 +25,84 @@ internal static partial class FieldCatalog
         new("team", "заявка", "Midway", "пропусков", "Встреча редакции", "pass", "crew", "meeting", "passes.md", "team")
     ];
 
+    // Each change belongs to the line that contains it. The editor sees only
+    // the source with the missing character, never a placeholder to overwrite.
+    private static void PrepareProofs(FieldPlan plan, DeskJob job, Random rng, int ticket, int material,
+        string sign, string room, string time, Func<string, string[], FieldPage> file)
+    {
+        void Repair(FieldPage page, string[] row)
+        {
+            int at = row[0].IndexOf('░');
+            char mark = row[0][at + 1];
+            row[0] = row[0].Remove(at, 2);
+            string problem = mark switch
+            {
+                ',' => "Между значениями нет разделителя",
+                ':' when row[0].StartsWith("def ") => "После параметров функции нужно двоеточие",
+                ':' when row[0].StartsWith("for ") => "Перед началом цикла нужно двоеточие",
+                ':' => "После имени поля нужно двоеточие",
+                ')' => "Вызов print не закрыт",
+                _ => throw new InvalidOperationException("Неизвестный знак в задании редактора.")
+            };
+            var issue = new FieldDiagnostic(at, mark, problem);
+            string location = $"{page.Title}:{page.Rows.IndexOf(row) + 1}";
+            plan.Step(FindIssue, page, $"Перейдите к ошибке в {location}", "Пропуск", location,
+                row, diagnostic: issue);
+            plan.Step(InsertMark, page, issue.Fix, "Исправлено", location, row, diagnostic: issue);
+        }
+
+        // Two independent scripts share the event and the delivery time.
+        // Reading names in file order keeps F8's path consistent across tabs.
+        int edition = ticket % 3;
+        foreach (string name in new[] { job.Code, job.Contact }.Order(StringComparer.Ordinal))
+        {
+            int amount = rng.Next(10, 98);
+            bool roster = name == job.Contact;
+            string[] lines = (roster, edition) switch
+            {
+                (true, 0) => [
+                    $"# Кто отвечает за выдачу к {time}",
+                    $"desk = ('{room}'░, '{sign}')",
+                    "room, contact = desk", "",
+                    "print(room, contact, sep=' · '░)"],
+                (true, 1) => [
+                    "# Памятка для встречи",
+                    "meeting = {", $"    'room'░: '{room}',",
+                    $"    'time': '{time}',", $"    'host': '{sign}',", "}", "",
+                    "print(meeting['host'], meeting['room']░, meeting['time'])"],
+                (true, _) => [
+                    "# Передать список на стойку", "arrivals = [",
+                    $"    ('{sign}'░, '{room}'),", "    ('Старший смены', 'Вахта'),", "]", "",
+                    "for name, desk in arrivals░:", "    print(desk, name)"],
+                (false, 0) => [
+                    "# Выдача по площадкам",
+                    $"copies = {{'{job.Venue}': {amount}, 'Запас': 4}}", "",
+                    "for venue, count in copies.items()░:", "    print(venue, count)",
+                    "print('Всего', sum(copies.values())░)"],
+                (false, 1) => [
+                    "# Лист выдачи",
+                    $"order = ('{job.Venue}'░, {amount})", "venue, count = order", "",
+                    $"print(venue, count, 'к {time}'░)"],
+                _ when material == 1 => [
+                    "def label(place, quantity)░:", $"    return f'{{place}} · {job.Item}: {{quantity}}'", "",
+                    $"print(label('{job.Venue}'░, {amount}))"],
+                _ => [
+                    "# Напечатать список", $"venue = '{job.Venue}'",
+                    $"order = (venue░, {amount})", "",
+                    "print(*order, sep=' · '░)"]
+            };
+            var page = file(name + ".py", lines);
+            var pair = page.Rows.Where(row => row[0].Contains('░')).ToArray();
+            if (pair.Length != 2) throw new InvalidOperationException("Проверьте оба пропуска в " + page.Title);
+            plan.Stage(page.Title);
+            // Sometimes the urgent error is further down the file. The
+            // backward route stays available even if it is not the shortest.
+            if (roster ? edition == 1 || material == 2 : edition == 0) Array.Reverse(pair);
+            foreach (var row in pair) Repair(page, row);
+            plan.Step(Save, page, $"Сохраните изменения в {page.Title}.", "Сохранено", page.Title);
+        }
+    }
+
     private static FieldPlan Studio(int index, Random rng, int ticket, int material)
     {
         var job = EditorJobs[material];
@@ -88,17 +166,6 @@ internal static partial class FieldCatalog
             string way = up ? "вверх" : "вниз";
             plan.Step(up ? LineUp : LineDown, doc, $"В {doc.Title} сдвиньте «{row}» на строку {way}.",
                 "Порядок", row, At(doc, row));
-        }
-        void Repair(FieldPage doc, string marked, char mark, string problem)
-        {
-            var row = At(doc, marked.Trim());
-            int column = row[0].IndexOf('░');
-            row[0] = row[0].Remove(column, 1);
-            var diagnostic = new FieldDiagnostic(column, mark, problem);
-            string location = $"{doc.Title}:{doc.Rows.IndexOf(row) + 1}";
-            plan.Step(FindIssue, doc, $"По списку ошибок перейдите к {location} · {problem}.", "Пропуск", location,
-                row, diagnostic: diagnostic);
-            plan.Step(InsertMark, doc, diagnostic.Fix, "Исправлено", location, row, diagnostic: diagnostic);
         }
 
         switch (index)
@@ -209,41 +276,7 @@ internal static partial class FieldCatalog
                     "Исправьте четыре отмеченных пропуска в двух файлах и сохраните результат.",
                     "F8 · Shift+F8 · Ctrl+S", "Пропуски исправлены. Оба файла сохранены.",
                     Brief("F8 и Shift+F8 переходят между проблемами всех файлов. Сверяйте имя и номер строки."));
-                string[] files = [job.Code, job.Contact];
-                for (int i = 0; i < files.Length; i++)
-                {
-                    int n = rng.Next(10, 98);
-                    string first = $"    ('{sign}'░ {n}),", second = $"    ('{place}'░ {n + 1}),";
-                    char firstMark = ',', secondMark = ',';
-                    string firstProblem = "Название и количество", secondProblem = "Место и количество";
-                    FieldPage doc;
-                    if (material == 1 && i == 0)
-                    {
-                        first = "def label(name, count)░";
-                        second = $"print(label('{place}'░ {n}))";
-                        firstMark = ':';
-                        firstProblem = "После строки def нужно двоеточие";
-                        secondProblem = "Между названием и количеством нужна запятая";
-                        doc = File(files[i] + ".py", first, "    return f'{name}: {count}'", "", second);
-                    }
-                    else if (material == 2 || material == 1)
-                    {
-                        second = $"print('{place}', copies░";
-                        secondMark = ')';
-                        secondProblem = "Вызов print нужно закрыть скобкой";
-                        doc = File(files[i] + ".py", "copies = [", first, "]", "", second);
-                    }
-                    else
-                    {
-                        doc = File(files[i] + ".py", "copies = [", $"    ('Lakeview', {count}),", first,
-                            $"    ('West', {n + 2}),", second, "]", "print(copies)");
-                    }
-                    plan.Stage(doc.Title);
-                    if (material == 2) Repair(doc, second, secondMark, secondProblem);
-                    Repair(doc, first, firstMark, firstProblem);
-                    if (material != 2) Repair(doc, second, secondMark, secondProblem);
-                    Keep(doc);
-                }
+                PrepareProofs(plan, job, rng, ticket, material, sign, room, time, File);
                 break;
             }
             case 6:

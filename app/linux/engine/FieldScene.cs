@@ -146,6 +146,7 @@ internal sealed partial class FieldBoard
         }
         var tabs = !p.Files || windows || pages.Length == 1 ? [] :
             pages.Select(q => new { title = FolderCaption(q), index = Array.IndexOf(Visible, q), active = q == p }).ToArray();
+        var issues = p.Editor ? PendingIssues() : [];
         object page = new
         {
             heading = p == Page ? frame.Heading : p.Source.Heading, title = ViewTitle(p), columns, rows, cursor, anchor,
@@ -158,8 +159,9 @@ internal sealed partial class FieldBoard
             properties = p.Files && active ? DetailsSnapshot() : null,
             breadcrumbs = p.Files ? Breadcrumbs(p) : [],
             sort = p.Files ? Visit(p.Source).Sort : "", descending = p.Files && Visit(p.Source).Descending, zoom = p.Files ? zoom : 0,
-            diagnostics = p.Editor ? PendingIssues().Where(g => g.Page == p)
-                .Select(g => g.Page.Offset(g.Index) + g.Diagnostic.Column).ToArray() : [],
+            diagnostics = issues.Length == 0 ? [] : issues.Where(g => g.Page == p)
+                .Select(g => g.Page.Offset(g.Index) + g.Diagnostic.Column).ToArray(),
+            activeIssue = p == Page && active && editing == "" && issues.Length > 0 ? CurrentIssue(issues) : null,
             selected = p.Files ? SelectedItems(p, editing, cursor) : [],
             starred = p.Files ? starred.ToArray() : [],
             web = DocumentFor(p)?.Snapshot(p, editing == "find", active && editing == ""),

@@ -156,13 +156,76 @@ class FieldEditorNavigationEvidence(EditorCase):
                 self.assertEqual([a, b], current_window(undone)["fieldPage"]["diagnostics"])
                 self.assertEqual([], current_window(self.begin("field-code-09", desktop))["fieldPage"]["diagnostics"])
 
+    def test_issue_at_the_caret_reopens_before_advancing_after_undo_or_motion(self):
+        for desktop in ("ubuntu", "windows"):
+            with self.subTest(desktop=desktop):
+                self.begin("field-code-07", desktop)
+                start = self.keys("F8")
+                a, b = current_window(start)["fieldPage"]["diagnostics"]
+                self.assertTrue(start["consumesEscape"])
+                self.assertEqual(a, current_window(start)["bodyCursor"])
+                self.assertEqual(a, current_window(start)["bodyAnchor"])
+                first = current_window(start)["fieldPage"]["activeIssue"]
+                self.assertEqual((a, 1, 4), (first["position"], first["number"], first["total"]))
+                self.assertIn("двоеточие", first["message"])
+                self.assertEqual(current_window(start)["fieldPage"]["title"], first["file"])
+                self.assertIsNone(current_window(self.keys("LCtrl+P"))["fieldPage"]["activeIssue"])
+                self.assertEqual(first, current_window(self.keys("Esc"))["fieldPage"]["activeIssue"])
+                change = self.keys("LShift+;", "LCtrl+Z")
+                self.assertFalse(change["consumesEscape"])
+                self.assertIsNone(current_window(change)["fieldPage"]["activeIssue"])
+                self.assertEqual(1, change["solved"])
+                self.assertEqual(a, current_window(self.keys("F8"))["bodyCursor"])
+                later = self.keys("F8")
+                self.assertEqual(b, current_window(later)["bodyCursor"])
+                self.assertEqual(2, current_window(later)["fieldPage"]["activeIssue"]["number"])
+                self.assertIn("Вернитесь", later["task"])
+                self.assertIn(start["feedback"], later["task"])
+                self.assertEqual(b, current_window(self.keys("Left", "Right", "F8"))["bodyCursor"])
+                self.assertEqual(a, current_window(self.keys("LShift+F8"))["bodyCursor"])
+                self.assertFalse(self.keys("Esc")["consumesEscape"])
+                again = self.keys("LShift+F8")
+                self.assertEqual(a, current_window(again)["bodyCursor"])
+                self.assertEqual(1, again["solved"])
+                self.assertEqual(2, self.keys("LShift+;")["solved"])
+                following = current_window(self.keys("F8"))["fieldPage"]["activeIssue"]
+                self.assertEqual((1, 3), (following["number"], following["total"]))
+
+    def test_empty_gap_requires_right_document_caret_and_printed_character(self):
+        self.begin("field-code-07", seed=13)
+        first = self.keys("F8")
+        page = current_window(first)
+        self.assertIn("двоеточие", first["task"])
+        self.assertNotEqual(page["url"], current_window(self.keys("F8", "F8"))["url"])
+        self.assertEqual(1, self.keys("LShift+;")["solved"])
+        back = self.keys("LShift+F8", "LShift+F8")
+        self.assertEqual(page["bodyCursor"], current_window(back)["bodyCursor"])
+        selected = self.keys("LShift+Left", "LShift+;")
+        self.assertEqual(1, selected["solved"])
+        self.assertEqual(page["body"], current_window(selected)["body"])
+        restored = self.keys("Right", "F8")
+        self.assertEqual(page["bodyCursor"], current_window(restored)["bodyCursor"])
+        self.key("LShift")
+        for char, key, expected in (("", ";", 1), ("Ж", ";", 1), (":", "6", 2)):
+            self.engine.call("selection-key", key=key, character=char, pressed=True, repeat=False)
+            self.assertEqual(expected, self.key(key, False)["solved"])
+        self.key("LShift", False)
+        gap = current_window(self.keys("F8"))["bodyCursor"]
+        self.key("LShift")
+        self.engine.call("selection-key", key=".", character=",", pressed=True, repeat=False)
+        self.key(".", False)
+        repaired = self.key("LShift", False)
+        self.assertEqual(4, repaired["solved"])
+        self.assertEqual(",", current_window(repaired)["body"][gap])
+        self.assertEqual(gap + 1, current_window(repaired)["bodyCursor"])
+
     def test_field_variants_have_different_edits_and_replay_working_f7(self):
         for desktop in ("ubuntu", "windows"):
-            material_signs = set()
-            for seed in (12, 13, 14):
+            changes, orders = set(), set()
+            for seed in (1, 2, 3, 5, 6, 7, 11, 12, 13, 14):
                 with self.subTest(desktop=desktop, seed=seed):
                     state = self.begin("field-code-07", desktop, seed)
-                    keys_used = set()
+                    keys_used = []
                     for _ in range(40):
                         if state["finished"]:
                             break
@@ -177,7 +240,7 @@ class FieldEditorNavigationEvidence(EditorCase):
                             )
                         keys = boards.guided(state)
                         self.assertFalse(state["errors"], (state["task"], keys, state["feedback"]))
-                        keys_used.update(key for key in keys if key in (",", "LShift+;", "LShift+0"))
+                        keys_used.extend(key for key in keys if key != "F1")
                         state = self.keys(*keys)
                     self.assertTrue(state["finished"], state["task"])
                     self.assertEqual((10, 0), (state["solved"], state["errors"]))
@@ -185,11 +248,15 @@ class FieldEditorNavigationEvidence(EditorCase):
                         if tab["title"].endswith(".py"):
                             self.assertEqual(tab["body"], tab["savedBody"])
                             ast.parse(tab["savedBody"])
-                    material_signs.add(frozenset(keys_used))
-            self.assertEqual(
-                {frozenset({","}), frozenset({",", "LShift+;", "LShift+0"}), frozenset({",", "LShift+0"})},
-                material_signs,
-            )
+                    signs = tuple(k for k in keys_used if k in (",", "LShift+;", "LShift+0"))
+                    self.assertEqual(4, len(signs))
+                    self.assertGreaterEqual(len(set(signs)), 2)
+                    self.assertEqual(2, keys_used.count("LCtrl+S"))
+                    changes.add(signs)
+                    orders.add(tuple(k for k in keys_used if k.endswith("F8")))
+            self.assertGreaterEqual(len(changes), 4)
+            self.assertGreaterEqual(len(orders), 3)
+            self.assertTrue(any("LShift+F8" in row for row in orders))
 
     def test_field_variants_change_file_positions_and_which_lines_need_enabling(self):
         indices = set()
