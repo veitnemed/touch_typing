@@ -23,7 +23,7 @@ internal static partial class FieldCatalog
         string Stamp(NightSource source, int i) => domain switch
         {
             "north" => "21:00 · выпуск",
-            "proof" => "20:51 · принято",
+            "proof" => $"{NightRecord.CourierIntakeTime} · принято",
             "voice" => story.RecordAt(i).ReadyTime + " · к эфиру",
             _ => source.Call + " · сегодня"
         };

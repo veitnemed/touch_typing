@@ -233,6 +233,42 @@ class NightShift(EditorCase):
             self.assertIsNotNone(ticket)
             self.assertIn("scan-"+ticket+"-02.jpg", [r[0] for r in observed["Курьер"]])
 
+    def test_receipt_page_distinguishes_the_courier_scan_from_the_signed_pdf(self):
+        for desktop in ("ubuntu", "windows"):
+            for seed in (417, 1176):
+                with self.subTest(desktop=desktop, seed=seed):
+                    state = self.start_chapter(1, seed=seed, desktop=desktop)
+
+                    def page(s):
+                        return next(w for w in s["scene"]["windows"] if w["active"])
+
+                    index = next(i for i, t in enumerate(page(state)["tabs"], 1)
+                                 if t["title"] == "Приёмная")
+                    listing = self.gesture(f"LCtrl+{index}")
+                    pair = [item for item in page(listing)["fieldPage"]["web"]["items"]
+                            if item["name"] == "Шестой этаж"]
+                    self.assertEqual(2, len(pair))
+                    document = next(i for i in pair if i["value"].endswith("принято"))
+                    draft = next(i for i in pair if i["value"].endswith("черновик"))
+
+                    def open_document(row):
+                        self.gesture("Home")
+                        for _ in range(row["index"]):
+                            self.gesture("Down")
+                        selected = self.gesture("Enter")
+                        self.assertEqual((listing["solved"], 0), (selected["solved"], selected["errors"]))
+                        details = page(selected)["fieldPage"]
+                        self.assertTrue(details["detail"])
+                        [item] = details["web"]["items"]
+                        self.assertEqual(row["code"], item["code"])
+                        return item["text"]
+
+                    text = open_document(document)
+                    self.assertIn(f"скан второго листа в {document['value'][:5]}", text)
+                    self.assertIn("подписанный PDF в 20:04", text)
+                    self.gesture("LAlt+Left")
+                    self.assertNotIn("скан второго листа", open_document(draft))
+
     def test_return_call_is_visible_as_a_distinct_record_with_the_first_call_still_required(self):
         for desktop in ("ubuntu", "windows"):
             s = self.start_chapter(1, seed=911, desktop=desktop)

@@ -33,7 +33,7 @@ internal static partial class FieldCatalog
             var stock = new Random(record.Number);
             for (int page = 1; page <= record.ScanCount; page++)
             {
-                var scan = NightDocument(scans, record.Scan(page), "20:51", stock.Next(526, 971));
+                var scan = NightDocument(scans, record.Scan(page), NightRecord.CourierIntakeTime, stock.Next(526, 971));
                 if (i == story.Slot && page == 1) cover = scan;
             }
             bool signedSecond = stock.Next(2) == 0;

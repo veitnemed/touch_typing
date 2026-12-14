@@ -39,7 +39,7 @@ internal static partial class FieldCatalog
             if (story.Route != 0) page.Hidden = true;
         }
         var daily = Script("decisions.md", folder, "# Решения выпуска", "",
-            "20:51 Курьер принёс второй лист", $"{entry.WithdrawalTime} WP-{ticket} снято", "21:00 Только текст ведущего",
+            $"{NightRecord.CourierIntakeTime} Курьер принёс второй лист", $"{entry.WithdrawalTime} WP-{ticket} снято", "21:00 Только текст ведущего",
             "", "22:10 Жильцы согласны на публикацию без имён");
         daily.Hidden = true;
         plan.Pages.Add(daily);

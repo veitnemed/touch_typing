@@ -4,6 +4,8 @@ namespace TouchTypingStudio;
 // Only the stable reference is needed after a restart. No typed text is stored.
 internal readonly record struct NightRecord(int Slot, int Number)
 {
+    internal const string CourierIntakeTime = "20:51";
+
     internal NightSource Source => NightSource.For(Slot);
     internal string Tag => $"WP-{Number}";
     internal string WithdrawalTime => $"20:{53+Slot:00}";
@@ -29,6 +31,6 @@ internal readonly record struct NightRecord(int Slot, int Number)
     internal string Incoming => $"{Source.Call}  {Tag}  CALL  {Source.Slug}  {Source.Subject}";
     // The intake book names the scan of the second page. The signed PDF
     // receives its local name only later, at the night desk.
-    internal string Received => $"20:51  {Tag}  RECEIVED  {Scan(2)}";
+    internal string Received => $"{CourierIntakeTime}  {Tag}  RECEIVED  {Scan(2)}";
     internal string Removed => $"{WithdrawalTime}  {Tag}  HOLD  remove from 21:00";
 }

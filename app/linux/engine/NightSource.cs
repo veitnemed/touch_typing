@@ -118,7 +118,8 @@ internal sealed record NightSource(string Slug, string Name, string Room, string
             "north" when old => (item.EarlyEdition, item.EarlyNote),
             "north" => (item.Report, item.AirNote),
             "proof" when old => (item.Object, item.Draft),
-            "proof" => (item.Object, item.Proof + $" На вахте копию с подписью отметили в {item.Call}."),
+            "proof" => (item.Object, item.Proof +
+                $" Приёмная отметила скан второго листа в {NightRecord.CourierIntakeTime}. Вахта отдельно отметила подписанный PDF в {item.Call}."),
             "voice" => ("Согласие на публикацию", $"В 22:10 разрешили прочитать в эфире без имени и номера квартиры. {item.Quote}"),
             _ when old => (item.EarlierTitle, item.EarlierCall),
             _ => (item.Statement, item.Reply)
