@@ -13,6 +13,7 @@ namespace TouchTypingStudio
     internal sealed partial class LabSceneView : FrameworkElement
     {
         private Data scene = Data.Empty;
+        private Data storyClock = Data.Empty;
         private string classApp = "ubuntu";
         private DrawingContext context;
         private readonly Dictionary<string, double> fieldScroll = new Dictionary<string, double>();
@@ -90,9 +91,10 @@ namespace TouchTypingStudio
                 active.I("item", -1).ToString(CultureInfo.InvariantCulture) });
         }
 
-        internal void Update(Data next, string app = "ubuntu")
+        internal void Update(Data next, string app = "ubuntu", Data story = null)
         {
             scene = next;
+            storyClock = story ?? Data.Empty;
             classApp = app;
             bool examMode = scene.B("examMode");
             System.Windows.Automation.AutomationProperties.SetName(this,
@@ -237,7 +239,53 @@ namespace TouchTypingStudio
             else if (witnessBrowser)
                 System.Windows.Automation.AutomationProperties.SetItemType(this, BrowserPracticeWitness(scene));
             if (scene.D("presentationApp").Exists) UpdateFieldAccessibility();
+            if (storyClock.Exists && FieldClockVisible)
+                System.Windows.Automation.AutomationProperties.SetName(this,
+                    System.Windows.Automation.AutomationProperties.GetName(this) + ". Время истории: " + StoryClockText(false));
             InvalidateVisual();
+        }
+
+        // This mirrors the scene renderer: immersive app views do not paint an OS bar.
+        internal bool FieldClockVisible
+        {
+            get
+            {
+                if (standaloneNotebook.Exists) return false;
+                bool immersive = (classApp == "chrome" || classApp == "code" || classApp == "terminal") && NotebookInteractionClear() &&
+                    scene.Items("windows").Any(item => item.B("active") && item.S("app") == classApp && item.S("state") != "minimized");
+                if (classApp == "terminal" && scene.D("terminalWindow").Exists && !scene.D("terminalWindow").B("maximized", true) && NotebookInteractionClear()) return true;
+                bool windowsImmersive = immersive && (scene.D("presentationApp").Exists || classApp == "terminal" || classApp == "chrome" || classApp == "code" && scene.Items("windows").Any(
+                    item => item.B("active") && item.S("app") == "code" && item.D("notebook").Exists));
+                if (scene.S("desktopStyle") == "win10" && !windowsImmersive) return scene.D("presentationApp").Exists;
+                return !immersive && scene.D("presentationApp").Exists;
+            }
+        }
+
+        // The active shift sheet already prints this exact clock in its issue.
+        internal bool FieldDocumentShowsStoryTime(string time)
+        {
+            if (String.IsNullOrWhiteSpace(time)) return false;
+            var active = scene.Items("windows").FirstOrDefault(w => w.B("active") && w.S("app") == "chrome" && w.S("state") != "minimized");
+            if (active == null) return false;
+            var page = active.D("fieldPage"); var dossier = page.D("dossier");
+            if (page.D("web").Exists || page.S("role") != "review" || page.S("kind") != "chrome" || !dossier.Exists) return false;
+            // Find, the browser menu and bookmark confirmation occupy the right
+            // side of the page, where the issue clock is painted.
+            if (active.S("focus") == "find" || active.D("chromeMenu").Items("rows").Any() || page.D("confirmation").Exists) return false;
+            DossierPosition position;
+            if (dossierPositions.TryGetValue(FieldWebKey(active), out position) && position.Identity == dossier.S("brand") + "|" + dossier.S("issue") + "|" + dossier.S("title") && position.Offset > (position.Height < 390 ? 10 : 16))
+                return false;
+            return System.Text.RegularExpressions.Regex.IsMatch(dossier.S("issue"),
+                @"(?<!\d)" + System.Text.RegularExpressions.Regex.Escape(time) + @"(?!\d)");
+        }
+
+        private string StoryClockText(bool dateOnly)
+        {
+            DateTime date;
+            string raw = storyClock.S("date");
+            string formatted = DateTime.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+                ? date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "";
+            return dateOnly ? formatted : String.Join("  ", new[] { storyClock.S("time"), formatted }.Where(x => !String.IsNullOrWhiteSpace(x)));
         }
 
         private static string CodePickerDescription(Data editor)

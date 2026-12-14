@@ -120,7 +120,12 @@ namespace TouchTypingStudio
             string caption = SelectionPracticeCaption(practice);
             var story = selectionState.D("story");
             if (story.Exists && story.I("required") > 0)
-                caption = (story.B("complete") ? "Глава пройдена" : story.S("time")) + "  ·  " + story.I("collected") + "/" + story.I("required") + "  ·  " + caption;
+            {
+                var shownScene = selectionDemoActive ? selectionDemoFieldScene : fieldScene;
+                bool clockInScene = shownScene != null && (shownScene.FieldClockVisible || shownScene.FieldDocumentShowsStoryTime(story.S("time")));
+                string progress = (story.B("complete") ? "Глава пройдена · " : "") + story.I("collected") + "/" + story.I("required");
+                caption = (!clockInScene && story.S("time").Length > 0 ? story.S("time") + "  ·  " : "") + progress + "  ·  " + caption;
+            }
             return caption;
         }
         private void AddSelectionPracticeHeader(Grid frame)

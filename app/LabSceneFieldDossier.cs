@@ -16,6 +16,8 @@ namespace TouchTypingStudio
         private string activeDossierKey = "";
         private Rect dossierBounds = Rect.Empty;
         private double dossierPage;
+        private bool? dossierHeaderVisible;
+        internal event Action DossierViewportChanged;
 
         private bool ScrollFieldDossier(Point point, int delta)
         {
@@ -114,6 +116,12 @@ namespace TouchTypingStudio
                 }
             }
             position.Offset = Math.Max(0, Math.Min(position.Maximum, position.Offset));
+            bool headerVisible = position.Offset <= y;
+            if (dossierHeaderVisible != headerVisible)
+            {
+                dossierHeaderVisible = headerVisible;
+                if (DossierViewportChanged != null) DossierViewportChanged();
+            }
             activeDossierKey = key; dossierBounds = window.B("active") ? NotebookToSurface(new Rect(0, top, width, height)) : Rect.Empty; dossierPage = height;
             double origin = top - position.Offset;
             if (night) Rectangle(0, origin, width, headerHeight + (compact ? 18 : 26), "#253347");

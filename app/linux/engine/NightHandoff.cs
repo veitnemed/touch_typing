@@ -44,14 +44,14 @@ internal static partial class FieldCatalog
         plan.Pages.AddRange([cards, files, extract, previous, approved]);
         rng.Shuffle(CollectionsMarshal.AsSpan(plan.Pages)[1..]);
 
-        void Caption() => plan.Step(Copy, files, $"Приложите к письму «Пульт» файл {publicCopy[0]} из «К выпуску».",
-            "Текст", publicCopy[0], publicCopy, problem: "Нужна открытая подпись без контактов.");
-        void LinkCard() => plan.Step(Link, cards, $"Из «Второй пульт» вставьте в письмо ссылку на «{source.Name}».",
+        void Caption() => plan.Step(Copy, files, $"Прикрепите к письму файл {publicCopy[0]} из папки «К выпуску».",
+            "Текст", publicCopy[0], publicCopy, problem: "Нужен текст для эфира без имён и контактов.");
+        void LinkCard() => plan.Step(Link, cards, $"Со вкладки «Второй пульт» перенесите в письмо ссылку на «{source.Name}».",
             "Цитата", source.Name, quote);
         void Note(int at, string label)
         {
             var line = extract.Rows[at];
-            plan.Step(Copy, extract, $"Из {sourceName} перенесите в письмо строку {label}.", "Время", line[0], line,
+            plan.Step(Copy, extract, $"Перенесите в письмо строку {label} из {sourceName}.", "Время", line[0], line,
                 problem: $"Сверьте отметку {label} в {sourceName}.");
         }
         plan.Stage("Лист у пульта");

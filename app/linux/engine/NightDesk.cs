@@ -60,11 +60,11 @@ internal static partial class FieldCatalog
             string text = op switch
             {
                 Bookmark => $"«{page.Title}» · добавьте в закладки страницу «{row[1]}» за {row[2][..5]}.",
-                Copy => $"Из вкладки «{page.Title}» перенесите в лист смены запись {target}.",
-                _ => $"Из вкладки «{page.Title}» перенесите в лист смены ссылку на {target}."
+                Copy => $"Со вкладки «{page.Title}» перенесите в лист смены запись {target}.",
+                _ => $"Со вкладки «{page.Title}» перенесите в лист смены ссылку на {target}."
             };
             plan.Step(op, page, text, page.Title, string.Join(" · ", row),
-                row, problem: $"Проверьте время в «{page.Title}» · {target}");
+                row, problem: $"На вкладке «{page.Title}» нужна запись {target}.");
         }
         plan.Stage("Обращение");
         if (story.Route == 1)
@@ -81,7 +81,7 @@ internal static partial class FieldCatalog
         Need(calls, story.Route == 1 ? Link : Copy, call);
         plan.Stage("Что прозвучало в эфире");
         if (story.Route == 0)
-            plan.Step(FindTab, news, "Найдите «Выпуски» через поиск по вкладкам по адресу north.test.", "Вкладка", news.Title, value: "north.test");
+            plan.Step(FindTab, news, "Через поиск по вкладкам откройте «Выпуски» на north.test.", "Вкладка", news.Title, value: "north.test");
         if (story.Route != 2) Need(news, story.Route == 1 ? Copy : Link, storyRow);
         Need(proof, story.Route == 2 ? Bookmark : Link, docket);
         plan.Step(Run, desk, "Вернитесь в «Лист смены» и подшейте обращение.", "Подшито", plan.Result);

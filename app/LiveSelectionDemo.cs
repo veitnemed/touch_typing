@@ -15,6 +15,7 @@ namespace TouchTypingStudio
     {
         private bool selectionDemoActive, selectionDemoReady, selectionPauseDemoArmed;
         private Data[] selectionDemoSteps = new Data[0];
+        private Data selectionSceneStory = Data.Empty;
         private int selectionDemoIndex;
         private string selectionDemoTitle = "", selectionDemoObjective = "", selectionDemoFirstAction = "", selectionDemoFirstKeys = "", selectionDemoSession = "";
         private DispatcherTimer selectionDemoTimer;
@@ -119,6 +120,7 @@ namespace TouchTypingStudio
             if (!selectionRunning) return;
             selectionPracticeStatus = null;
             Data original = selectionState;
+            selectionSceneStory = original.D("story");
             try
             {
                 if (selectionDemoActive && selectionDemoIndex < selectionDemoSteps.Length)

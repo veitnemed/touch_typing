@@ -131,6 +131,11 @@ namespace TouchTypingStudio
         {
             var view = new LabSceneView { Focusable = true, MinHeight = 118 };
             AutomationProperties.SetAutomationId(view, "FieldScene");
+            view.DossierViewportChanged += delegate {
+                Dispatcher.BeginInvoke(new Action(delegate {
+                    if (selectionRunning && ReferenceEquals(selectionDemoActive ? selectionDemoFieldScene : fieldScene, view)) UpdateSelectionPracticeStatus();
+                }));
+            };
             view.NotebookPointer += delegate(string action, int cell, int offset, int anchor, string cellId)
             { FieldPointer("notebook", action, "cell", cell, "offset", offset, "anchor", anchor, "cellId", cellId ?? ""); };
             view.ChromeSurfaceCommand += delegate(string action, string owner, int slot) { FieldPointer("chrome", action, "owner", owner, "slot", slot); };
@@ -163,7 +168,7 @@ namespace TouchTypingStudio
 
             var scene = state.D("scene");
             if (!scene.Exists || !scene.D("terminalWindow").Exists) return false;
-            fieldScene.Update(scene, scene.S("presentationApp", labApp));
+            fieldScene.Update(scene, scene.S("presentationApp", labApp), state.D("story"));
             return true;
         }
 
@@ -176,7 +181,7 @@ namespace TouchTypingStudio
                 !previous.D("coach").Same(state.D("coach")) || !previous.D("cue").Same(state.D("cue"))) return false;
             var scene = state.D("scene");
             if (!scene.Exists) return false;
-            fieldScene.Update(scene, scene.S("presentationApp", labApp));
+            fieldScene.Update(scene, scene.S("presentationApp", labApp), state.D("story"));
             return true;
         }
 
@@ -196,7 +201,7 @@ namespace TouchTypingStudio
             // The same FrameworkElement is reparented on every redraw. The previous
             // header shifted its attached row, so restore the scene row before reuse.
             Grid.SetRow(sceneView, 0);
-            sceneView.Update(scene, presentation); frame.Children.Add(sceneView);
+            sceneView.Update(scene, presentation, selectionSceneStory); frame.Children.Add(sceneView);
             if (state.D("coach").Exists) { RenderTerminalCoach(frame, state); return; }
             if (state.B("finished"))
             {

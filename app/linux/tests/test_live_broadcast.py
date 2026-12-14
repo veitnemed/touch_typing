@@ -35,6 +35,9 @@ class NightShift(EditorCase):
                 frames = self.exercise(s)
                 if s["app"] != "terminal":
                     self.assertEqual(step+1, frames[-1]["state"]["solved"])
+                for frame in frames:
+                    self.assertEqual(s["story"]["time"], frame["state"]["story"]["time"])
+                    self.assertEqual(s["story"]["date"], frame["state"]["story"]["date"])
                 self.assertEqual(s["story"], frames[0]["state"]["story"])
             self.advance(5)
             if s["app"] == "terminal":
@@ -51,6 +54,9 @@ class NightShift(EditorCase):
         for desktop in ("ubuntu", "windows"):
             catalog = self.engine.call("lab-catalog", desktopProfile=desktop)
             self.assertEqual(catalog["serial"], self.serial(desktop))
+            self.assertEqual("Чикаго, 18 октября 1984", catalog["serial"]["dateline"])
+            self.assertEqual(["21:06","21:24","21:48","22:12","22:46"],
+                             [chapter["time"] for chapter in catalog["serial"]["chapters"]])
             decks = catalog["serial"]["chapters"]
             self.assertEqual([True, False, False, False, False], [row["available"] for row in decks])
             self.assertEqual(["chrome", desktop, "terminal", "code", "workday"], [row["app"] for row in decks])
@@ -157,6 +163,40 @@ class NightShift(EditorCase):
                              '</NightFiles></StudioProfile>')
         self.assertEqual([1, 0, 0, 0, 0], [c["collected"] for c in self.serial(engine=self.open())["chapters"]])
 
+    def test_the_same_intake_book_survives_replay_across_desktops_and_new_routes(self):
+        for slot in range(6):
+            self.complete(self.start_chapter(1, seed=201+slot))
+        observed = {}
+        for step in range(9):  # all originals plus a new edition after the first six
+            desktop = "windows" if step % 2 else "ubuntu"
+            if step == 4:
+                self.engine = self.open()
+            s = self.start_chapter(2, 514+step, desktop)
+            pages = set()
+            for _ in range(45):
+                if s["finished"]:
+                    break
+                for chord in boards.guided(s):
+                    s = self.gesture(chord)
+                    if not s["rows"]:
+                        continue
+                    title = s["tabs"][s["active"]]["title"]
+                    if title not in ("Вахта", "Курьер"):
+                        continue
+                    contents = sorted(tuple(row) for row in s["rows"])
+                    pages.add(title)
+                    self.assertEqual(observed.setdefault(title, contents), contents)
+                    for name, date, _ in contents:
+                        self.assertEqual("1984-10-18", date.split()[0])
+                        self.assertLess(date.split()[1], s["story"]["time"])
+            self.assertTrue(s["finished"] and s["saved"])
+            self.assertEqual({"Вахта","Курьер"}, pages)
+        self.assertEqual(12, len(observed["Вахта"]))
+        for case in ET.parse(self.path).findall(".//BroadcastFile"):
+            ticket = case.findtext("Ticket") or case.get("Ticket")
+            self.assertIsNotNone(ticket)
+            self.assertIn("scan-"+ticket+"-02.jpg", [r[0] for r in observed["Курьер"]])
+
     def test_from_the_first_call_to_the_air_on_both_profiles(self):
         for desktop in ("ubuntu", "windows"):
             if desktop == "windows":
@@ -172,6 +212,9 @@ class NightShift(EditorCase):
                         self.assertEqual(i, story["collected"])
                         self.assertEqual(n, story["index"])
                         self.assertFalse(story["complete"])
+                        self.assertEqual("1984-10-18", story["date"])
+                        clock = (21*60+6,21*60+24,21*60+48,22*60+12,22*60+46)[n-1] + 2*i
+                        self.assertEqual(f"{clock//60:02}:{clock%60:02}", story["time"])
                         times.append(story["time"])
                         seen.add(s["task"])
                         if n == 1:
@@ -210,7 +253,10 @@ class NightShift(EditorCase):
                             clock = [line[:5] for line in transcript]
                             self.assertEqual(clock, sorted(clock))
                             self.assertLess(clock[-1], "21:00")
-                            self.assertIn("signed-"+ticket[i]+".pdf", transcript[1])
+                            self.assertEqual("20:51", clock[1])
+                            self.assertEqual("scan-"+ticket[i]+"-02.jpg", transcript[1].split()[-1])
+                            self.assertEqual(f"20:{53+i}", clock[2])
+                            self.assertNotIn("signed-", transcript[1], "the copy was renamed after intake")
                 self.assertGreaterEqual(len(seen), 3)
                 after = self.serial(desktop, self.open())
                 self.assertEqual(n == 5, after["finished"])

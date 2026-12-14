@@ -155,8 +155,8 @@ namespace TouchTypingStudio
             Text("◖))", 1010, top + 13, 11, "#F4F4F4", 28);
             Text("▱", 1040, top + 12, 14, "#F4F4F4", 18);
             Text(scene.S("layout", "EN"), 1061, top + 13, 11, "#F4F4F4", 32);
-            string clock = DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
-            string date = DateTime.Now.ToString("d", CultureInfo.CurrentCulture);
+            string clock = storyClock.Exists ? storyClock.S("time") : DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
+            string date = storyClock.Exists ? StoryClockText(true) : DateTime.Now.ToString("d", CultureInfo.CurrentCulture);
             double clockX = 1139 - MeasureSceneText(clock, 11), dateX = 1139 - MeasureSceneText(date, 10);
             Text(clock, Math.Max(1092, clockX), top + 5, 11, "#F4F4F4", 56);
             Text(date, Math.Max(1080, dateX), top + 23, 10, "#F4F4F4", 68);

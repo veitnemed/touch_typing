@@ -11,7 +11,11 @@ namespace TouchTypingStudio
             Rectangle(0, 0, WidthUnits, 28, "#17171A");
             Text("Деятельность", 15, 6, 11, "#F4F4F4", 105);
             AddNotebookHit(new Rect(0, 0, 116, 28), ExplorerPrefix + "gnome-overview", "Обзор приложений и окон");
-            string clock = DateTime.Now.ToString("d MMM  HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+            DateTime storyDate;
+            string clock = storyClock.Exists
+                ? (DateTime.TryParseExact(storyClock.S("date"), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out storyDate) ? storyDate.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture) + "  " : "") + storyClock.S("time")
+                : DateTime.Now.ToString("d MMM  HH:mm", System.Globalization.CultureInfo.CurrentCulture);
             Text(clock, (WidthUnits - MeasureSceneText(clock, 11)) / 2, 6, 11, "#F4F4F4", 180);
             Text(scene.S("layout", "EN").ToLowerInvariant() + "    ◉    ◖)    ▰", 1080, 6, 11, "#E5E5E8", 116);
         }

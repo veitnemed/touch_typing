@@ -8,7 +8,7 @@ internal static partial class FieldCatalog
     // Signatures and times come from the intake book. The two sides stay
     // adjacent on name sort. Re-sorting never changes the receipt identities.
     private static string[] NightDocument(FieldPage folder, string path, string time, int size) =>
-        folder.Add(path, "1984-10-18 " + time, $"{size} КБ");
+        folder.Add(path, Broadcast.Date + " " + time, $"{size} КБ");
 
     private static FieldPlan NightCopies(BroadcastDeal story, bool windows, Random rng)
     {
@@ -24,19 +24,23 @@ internal static partial class FieldCatalog
         if (rng.Next(2) == 1) plan.Pages.AddRange([ledger, scans]);
         else plan.Pages.AddRange([scans, ledger]);
         string[] cover = null, signed = null;
-        int pages = story.Route == 2 ? 3 : 2;
+        int pages = story.Document.ScanCount;
         for (int i = 0; i < NightSource.All.Length; i++)
         {
-            var n = story.Number(i);
-            var document = NightSource.For(i);
-            var first = NightDocument(scans, $"scan-{n}-01.jpg", "20:51", rng.Next(612, 971));
-            NightDocument(scans, $"scan-{n}-02.jpg", "20:51", rng.Next(560, 767));
-            if (i == story.Slot ? pages == 3 : i % 3 == 2)
-                NightDocument(scans, $"scan-{n}-03.jpg", "20:51", rng.Next(526, 841));
-            bool newer = rng.Next(2) == 0;
-            NightDocument(ledger, $"{document.Slug}-{n}-{(newer ? "a" : "b")}.pdf", "16:04", rng.Next(121, 218));
-            var final = NightDocument(ledger, $"{document.Slug}-{n}-{(newer ? "b" : "a")}.pdf", document.Call, rng.Next(132, 248));
-            if (i == story.Slot) { cover = first; signed = final; }
+            var record = story.RecordAt(i);
+            // Ticket identity survives shuffling, a different desktop and a
+            // restart. Route variation must not rewrite a signed source.
+            var stock = new Random(record.Number);
+            for (int page = 1; page <= record.ScanCount; page++)
+            {
+                var scan = NightDocument(scans, record.Scan(page), "20:51", stock.Next(526, 971));
+                if (i == story.Slot && page == 1) cover = scan;
+            }
+            bool newer = stock.Next(2) == 0;
+            string file = $"{record.Source.Slug}-{record.Number}-";
+            NightDocument(ledger, file + (newer ? "a.pdf" : "b.pdf"), "16:04", stock.Next(121, 218));
+            var final = NightDocument(ledger, file + (newer ? "b.pdf" : "a.pdf"), record.Source.Call, stock.Next(132, 248));
+            if (i == story.Slot) signed = final;
         }
         SortArchive(scans);
         SortArchive(ledger);
@@ -62,7 +66,7 @@ internal static partial class FieldCatalog
                 plan.Step(Address, ledger, $"Откройте папку «Вахта» в {where} по адресу {ledger.Path}",
                     "Вахта", ledger.Title, value: ledger.Path);
             }
-            plan.Step(Copy, ledger, $"«Вахта» · скопируйте в {destination} более поздний PDF с номером {number}.",
+            plan.Step(Copy, ledger, $"В папке «Вахта» найдите более поздний PDF №{number}. Скопируйте его в {destination}.",
                 "Подпись", signed[0], signed, problem: $"Нужен №{number} с отметкой {story.Source.Call}.");
             string name = story.Document.SignedFile;
             plan.Step(Rename, desk, $"В {destination} переименуйте {signed[0]} в {name}.",
@@ -71,7 +75,7 @@ internal static partial class FieldCatalog
         void Photocopies()
         {
             plan.Stage("Приложения курьера");
-            plan.Step(Copy, scans, $"Из папки «Курьер» скопируйте в {destination} все {pages} скана №{number} одним выделением.",
+            plan.Step(Copy, scans, $"В папке «Курьер» выделите {pages} скана №{number} и скопируйте вместе в {destination}.",
                 "Сканы", cover[0], cover, pages, problem: $"Начните с {cover[0]}.");
         }
         if (story.Route == 2) { Docket(); Photocopies(); }

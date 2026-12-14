@@ -470,6 +470,21 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
         root = self.get_root()
         self.light_theme = root is not None and root.has_css_class("reference-light")
 
+    def system_shell_visible(self):
+        """Mirror the desktop/immersive branches used by do_snapshot."""
+        scene, app = self.scene, self.presentation_app
+        windows = scene.get("windows", ())
+        active = lambda name: any(w.get("active") and w.get("app") == name and w.get("state") != "minimized" for w in windows)
+        overlays = any(scene.get(key) for key in ("overview", "switcher", "desktopOverlay", "showDesktop"))
+        if app == "terminal" and not overlays and active("terminal"):
+            return bool(scene.get("fieldMission") and not (scene.get("terminalWindow") or {}).get("maximized", True))
+        if scene.get("desktopStyle") == "win10" and (app not in ("chrome", "code") or scene.get("desktopOverlay")
+                or scene.get("switcher") or scene.get("showDesktop") or not active(app)):
+            return True
+        if app in ("chrome", "code") and not any(scene.get(k) for k in ("overview", "showDesktop", "switcher")) and active(app):
+            return False
+        return True
+
     def do_snapshot(self, snapshot):
         self.sync_theme()
         self.start_notebook_frame()
@@ -527,9 +542,16 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             self.fill("#eeeeef", 12, 9, 17, 7, 4)
             self.fill("#88858a", 32, 10, 5, 5, 3)
             self._nb_hit((2, 0, 43, 25), "explorer:gnome-overview", "Обзор приложений и окон")
-            now = datetime.now().astimezone()
-            month = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[now.month - 1]
-            clock = self.scene.get("clock") or f"{month} {now.day} {now.strftime('%H:%M')}"
+            campaign = self.campaign_clock()
+            if campaign is None:
+                now = datetime.now().astimezone()
+                month = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[now.month - 1]
+                clock = self.scene.get("clock") or f"{month} {now.day} {now.strftime('%H:%M')}"
+            else:
+                clock, day = campaign
+                if day:
+                    month = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[day.month - 1]
+                    clock = f"{month} {day.day} {clock}".strip()
             clock_w = self.text_width(clock, 11)
             self.label(clock, (width - clock_w) / 2, 4, 11, "#eeeeef", bold=True)
             if width >= 340:

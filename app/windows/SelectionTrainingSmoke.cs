@@ -1020,17 +1020,26 @@ internal static partial class LiveUiSmoke
     {
         CheckDossier("night", "место для вставки", true, "dossier-night-ready-125");
         string initial = Find("FieldScene").Current.HelpText;
+        var issueClock = System.Text.RegularExpressions.Regex.Match(initial, @"\b\d{2}:\d{2}\s*·\s*WP-");
+        Check(issueClock.Success, "active shift sheet exposes its own story time");
+        string storyTime = issueClock.Value.Substring(0, 5);
+        Check(!Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal), "HUD does not repeat the visible sheet time");
         int separator = initial.IndexOf(" — ", StringComparison.Ordinal);
         Check(separator > 0, "serial destination tab has a real title");
         string destination = initial.Substring(0, separator);
         var names = SerialTaskNames(); Check(names.Length >= 2, "first task identifies the source tab");
-        SelectSerialTab(names[0]); SelectSerialRecord(); Key("Enter"); Key("Tab"); Key("Tab");
+        SelectSerialTab(names[0]);
+        Until(delegate { return Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal); }, "story time returns when leaving the shift sheet");
+        CaptureReferenceFrame("serial-clock-source-125");
+        SelectSerialRecord(); Key("Enter"); Key("Tab"); Key("Tab");
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ссылка в фокусе: Скопировать запись")); }, "copy command has keyboard focus");
         Key("Enter");
         string copiedSource = Find("FieldScene").Current.HelpText;
         CheckRequestedDemo();
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText == copiedSource); }, "F7 returns to the same source tab after copying");
-        SelectSerialTab(destination); Chord("LCtrl+V");
+        SelectSerialTab(destination);
+        Until(delegate { return !Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal); }, "HUD suppresses the time again on the shift sheet");
+        Chord("LCtrl+V");
         CheckDossier("night", "подготовлено", true, "dossier-night-pending-125");
         Check(SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(names[1]) && node.Current.HelpText.Contains("Действие: ")), "pending night document exposes the actual record and action");
         Key("Enter");
@@ -1071,6 +1080,9 @@ internal static partial class LiveUiSmoke
             ResizeOwnedEditorClient(960, 600, true);
             Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "scaled home for serial");
             Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("LiveSerial"); }, "serial entry is present");
+            string serialProfile = percent == 100 ? "ubuntu" : "windows";
+            Invoke("LabDesktopProfile-" + serialProfile);
+            Until(delegate { return Name("LabDesktopProfile-" + serialProfile).Contains("выбрано"); }, "serial desktop profile " + serialProfile);
             Invoke("LiveSerial"); Until(delegate { return SelectionVisible("SerialTitle") && SelectionVisible("SerialStart"); }, "serial page opens");
             Check(Name("SerialTitle") == "Второе включение", "serial title is exposed");
             Check(!Find("SerialChapter-2").Current.IsEnabled && Name("SerialChapter-2").Contains("закрыта"), "future chapter is locked without its title");
@@ -1086,10 +1098,36 @@ internal static partial class LiveUiSmoke
                 ResizeOwnedEditorClient(960, 600, true);
             }
             else Console.WriteLine("SKIP large serial view: work area " + area.Width + "x" + area.Height);
-            if (percent == 125)
+            Find("SerialStart").SetFocus(); Key("Enter");
+            Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask") && SelectionVisible("LivePracticeStatus"); }, "serial first chapter starts by keyboard");
+            string storyStatus = Name("LivePracticeStatus");
+            var issueClock = System.Text.RegularExpressions.Regex.Match(Find("FieldScene").Current.HelpText, @"\b\d{2}:\d{2}\s*·\s*WP-");
+            Check(issueClock.Success && storyStatus.Contains("/"), "shift sheet shows story time and HUD shows progress");
+            string storyTime = issueClock.Value.Substring(0, 5);
+            Check(!storyStatus.StartsWith(storyTime, StringComparison.Ordinal), "HUD does not duplicate the shift sheet time");
+            Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "serial time during F7");
+            Check(!Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal), "F7 does not duplicate the shift sheet time");
+            CaptureReferenceFrame("serial-clock-demo-" + serialProfile + "-" + percent);
+            Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionVisible("FieldScene"); }, "serial demonstration closes");
+            Check(!Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal), "shift sheet time remains unduplicated after F7");
+            CaptureReferenceFrame("serial-clock-work-" + serialProfile + "-" + percent);
+            Chord("LCtrl+F");
+            Until(delegate { return Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal); }, "story time returns while find covers the sheet issue");
+            CaptureReferenceFrame("serial-clock-find-" + serialProfile + "-" + percent);
+            Key("Esc");
+            Until(delegate { return !Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal); }, "closing find restores the sheet clock");
+            Chord("LAlt+F");
+            Until(delegate { return Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal); }, "story time returns under browser menu");
+            CaptureReferenceFrame("serial-clock-menu-" + serialProfile + "-" + percent);
+            Key("Esc");
+            Until(delegate { return !Name("LivePracticeStatus").StartsWith(storyTime, StringComparison.Ordinal); }, "closing browser menu restores the sheet clock");
+            if (percent == 100)
             {
-                Find("SerialStart").SetFocus(); Key("Enter");
-                Until(delegate { return SelectionVisible("FieldScene") && SelectionVisible("SelectionTask") && SelectionVisible("LivePracticeStatus"); }, "serial first chapter starts by keyboard");
+                Invoke("SelectionPause"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "serial clock check can pause");
+                Invoke("SelectionLeave"); Until(delegate { return SelectionVisible("SerialStart"); }, "serial clock check returns to story");
+            }
+            else
+            {
                 Check(Name("LivePracticeStatus").Contains("/"), "chapter progress is visible beside time");
                 string task = Name("SelectionTask"), progress = Name("SelectionProgress"), scene = Find("FieldScene").Current.HelpText;
                 CaptureReferenceFrame("serial-first-task-125");
@@ -1155,25 +1193,66 @@ internal static partial class LiveUiSmoke
     {
         Chord("LCtrl+LShift+T");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)); }, "restore guide tab");
-        SelectMailGuideTarget(); Key("Enter"); Chord("LCtrl+D"); Key("Enter");
-        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)); }, "bookmark the requested guide");
-        var number = System.Text.RegularExpressions.Regex.Match(Name("SelectionTask"), @"номером (\d+)");
-        Check(number.Success, "attachment task names a ticket");
-        Chord("LAlt+LShift+Tab"); Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(number.Groups[1].Value); Key("Esc");
-        Chord("LShift+Down"); Chord("LCtrl+C"); Chord("LAlt+LShift+Tab"); Chord("LCtrl+V");
-        Until(delegate { return MailShown() && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ожидают добавления:")); }, "two files await addition to the actual mail");
-        CaptureReferenceFrame("mail-workday-05-pending-files-125"); Key("Enter");
-        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("3 /", StringComparison.Ordinal)); }, "attachments accepted");
-        Chord("LAlt+LShift+Tab"); Chord("LAlt+Left"); SelectMailGuideTarget(); Key("Enter");
-        Chord("LCtrl+L"); Chord("LCtrl+C"); Chord("LAlt+Tab");
-        Until(delegate { return MailShown() && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Редактируется строка 1")); }, "return to editable old URL");
-        CaptureReferenceFrame("mail-workday-05-before-selection-125");
-        Chord("LShift+End");
-        Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("mail-caret-visible=True") && node.Current.ItemStatus.Contains("mail-selection-visible=True")); }, "URL selection and caret are visible");
-        CaptureReferenceFrame("mail-workday-05-selected-url-125");
-        Chord("LCtrl+V");
-        Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("4 /", StringComparison.Ordinal)); }, "correct URL replaces the selection");
-        CaptureReferenceFrame("mail-workday-05-replaced-url-125");
+        bool bookmarked = false, verified = false, attached = false, revised = false;
+        // The three versions of this letter ask for the draft, a bookmark and two files in different orders.
+        for (int step = 1; step <= 4; step++)
+        {
+            string task = Name("SelectionTask");
+            string next = (step + 1).ToString() + " /";
+            string outcome;
+            if (task.StartsWith("В «Вложениях»", StringComparison.Ordinal))
+            {
+                var number = System.Text.RegularExpressions.Regex.Match(task, @"номером (\d+)");
+                Check(!attached && number.Success, "attachment task names a ticket");
+                Chord("LAlt+LShift+Tab"); Chord("LCtrl+F"); Chord("LCtrl+A"); EnterCharacters(number.Groups[1].Value); Key("Esc");
+                Chord("LShift+Down"); Chord("LCtrl+C");
+                if (verified) { Chord("LAlt+Tab"); Chord("LCtrl+1"); }
+                else Chord("LAlt+LShift+Tab");
+                Chord("LCtrl+V");
+                Until(delegate { return MailShown() && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Ожидают добавления:")); }, "two files await addition to the actual mail");
+                CaptureReferenceFrame("mail-workday-05-pending-files-125"); Key("Enter");
+                attached = true;
+                outcome = "attachments accepted";
+            }
+            else if (task.StartsWith("Проверьте ссылку", StringComparison.Ordinal))
+            {
+                Check(revised && !verified, "check the actual address from the edited letter");
+                Chord("LShift+Home"); Chord("LCtrl+C"); Chord("LCtrl+T"); Chord("LCtrl+V"); Key("Enter");
+                verified = true;
+                outcome = "open the copied address in a new tab";
+            }
+            else
+            {
+                bool edit = task.StartsWith("Замените прежнюю ссылку", StringComparison.Ordinal);
+                Check(edit ? !revised : !bookmarked && task.StartsWith("Добавьте в закладки", StringComparison.Ordinal),
+                    "recognise current guide task");
+                if (attached) Chord("LAlt+LShift+Tab");
+                if (verified) { Key("Tab"); Key("Enter"); }
+                else if (bookmarked) Chord("LAlt+Left");
+                SelectMailGuideTarget(); Key("Enter");
+                if (edit)
+                {
+                    Chord("LCtrl+L"); Chord("LCtrl+C"); Chord("LAlt+Tab");
+                    Until(delegate { return MailShown() && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Редактируется строка 1")); }, "return to editable old URL");
+                    CaptureReferenceFrame("mail-workday-05-before-selection-125");
+                    Chord("LShift+End");
+                    Until(delegate { return SelectionMatches("FieldScene", node => node.Current.ItemStatus.Contains("mail-caret-visible=True") && node.Current.ItemStatus.Contains("mail-selection-visible=True")); }, "URL selection and caret are visible");
+                    CaptureReferenceFrame("mail-workday-05-selected-url-125");
+                    Chord("LCtrl+V");
+                    revised = true;
+                    outcome = "correct URL replaces the selection";
+                }
+                else
+                {
+                    Chord("LCtrl+D"); Key("Enter");
+                    bookmarked = true;
+                    outcome = "bookmark the requested guide";
+                }
+            }
+            Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith(next, StringComparison.Ordinal)); }, outcome);
+            if (task.StartsWith("Замените прежнюю ссылку", StringComparison.Ordinal)) CaptureReferenceFrame("mail-workday-05-replaced-url-125");
+        }
+        Check(revised && verified && attached && bookmarked, "letter, revised address, files and bookmark are all checked");
     }
 
     private static void CheckWorkdayMailLayouts()

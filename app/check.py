@@ -32,7 +32,7 @@ GTK_SUITES = (
     "test_code_practice_native", "test_typing_review_native", "test_typing_responsive_x11",
     "test_live_input_responsive_x11", "test_terminal_practical_native_x11", "test_terminal_powershell_native_x11",
     "test_exams_native", "test_desktop_289_x11", "test_exam_recovery_x11",
-    "test_typing_save_retry_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_workshop_x11", "test_workshop_layout_x11",
+    "test_typing_save_retry_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11", "test_workshop_x11", "test_workshop_layout_x11",
     "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
     "test_signal_gtk_cue", "test_signal_gtk_notebook", "test_dashboard_x11", "test_exam_events_x11",
     "test_practice_catalog_x11", "test_menu_engine_recovery_x11", "test_mode_options_native", "test_typing_theme_x11",
@@ -128,7 +128,7 @@ def check_ui(bundle, output, windows_group="all"):
             run_env["TOUCH_TYPING_QA_LEGACY_LIVE"] = "1" if archived else "0"
             if archived:
                 run_env["NABIRASHKA_DEV_PROFILE"] = str(data)
-            large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11",
+            large = ("test_desktop_289_x11", "test_exam_recovery_x11", "test_selection_live_x11", "test_night_express_x11", "test_broadcast_x11", "test_campaign_time_x11", "test_web_dossier_x11", "test_field_live_x11", "test_field_controls_x11", "test_field_selection_x11", "test_shell_input_x11", "test_live_navigation_x11", "test_live_problems_x11", "test_shift_mail_x11", "test_field_basics_x11", "test_field_previews_x11",
                      "test_workshop_x11", "test_workshop_layout_x11", "test_signal_gtk_workday_x11", "test_signal_gtk_practice_x11", "test_practice_recall_x11", "test_aircheck_gtk_x11", "test_live_notebook_gtk_x11", "test_live_history_gtk_x11", "test_live_sites_gtk_x11", "test_live_save_guard_x11", "test_live_outcomes_x11",
                      "test_dashboard_x11", "test_exam_events_x11", "test_workout_effects_x11", "test_true_type_x11")
             size = "1920x1080x24" if suite in large else "1280x720x24"

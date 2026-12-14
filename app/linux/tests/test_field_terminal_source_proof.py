@@ -45,7 +45,7 @@ class FieldTerminalSourceProofTests(EditorCase):
                 ticket = tag[3:]
                 call_text = f'20:04  {tag}  CALL  landing  KEYS'
                 call = self.quote(call_text)
-                reply = f'20:51  {tag}  RECEIVED  signed-{ticket}.pdf'
+                reply = f'20:51  {tag}  RECEIVED  scan-{ticket}-02.jpg'
                 hold = f'20:53  {tag}  HOLD  remove from 21:00'
 
                 self.run_for('echo 3 > night/count.txt', 'Set-Content night/count.txt 3', 0)

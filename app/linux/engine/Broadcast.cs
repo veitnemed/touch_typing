@@ -17,6 +17,8 @@ internal sealed record BroadcastChapter(int Index, string Title, int Minute, str
 internal static class Broadcast
 {
     internal const int Required = 6;
+    private static readonly DateOnly Evening = new(1984, 10, 18);
+    internal static string Date => Evening.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     private const int Range = 135;
     // The intake book is numbered once, including rows that are not in focus.
     internal static int TicketAt(int first, int slot) => 120 + slot * Range + (first - 120 + slot * 37) % Range;
@@ -88,7 +90,7 @@ internal static class Broadcast
         int current = Math.Min(Chapters.Length - 1, completed);
         return new
         {
-            title = "Второе включение", dateline = "Чикаго, 18 октября 1984",
+            title = "Второе включение", dateline = Evening.ToString("'Чикаго,' d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")),
             lead = finished ? "«Теперь нас слышно»" : "«Если дом пустой, кто вам звонит из 614-й?»",
             summary = completed == 0 ? "В девять вечера канал «Север» объявил, что с Уэст-Пайк уехал последний жилец. Через шесть минут снова позвонили с шестого этажа."
                 : Chapters[completed - 1].Next,
@@ -155,7 +157,7 @@ internal sealed class BroadcastDeal(BroadcastChapter chapter, int slot, int firs
 
     internal object View() => new
     {
-        chapter.Id, chapter.Title, chapter.Index, time = Time, collected = count, required = Broadcast.Required,
+        chapter.Id, chapter.Title, chapter.Index, date = Broadcast.Date, time = Time, collected = count, required = Broadcast.Required,
         complete = count == Broadcast.Required, line = Source.Line(chapter.Index),
         receipt = count == Broadcast.Required ? chapter.Result : count > 0 ? NightSource.For(count - 1).Receipt(chapter.Index) : "",
         nextId = count == Broadcast.Required && chapter.Index < Broadcast.Chapters.Length ? Broadcast.Chapters[chapter.Index].Id : ""

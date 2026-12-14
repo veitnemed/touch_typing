@@ -96,7 +96,7 @@ internal static partial class FieldCatalog
         {
             string choice = $"«{row[1]}»{rule ?? ", " + row[2]}";
             string action = op == Bookmark ? $"Добавьте закладку на вкладке «{page.Title}»" :
-                $"В «{desk.Title}» нужна {(op == Link ? "ссылка" : "строка")} из вкладки «{page.Title}»";
+                $"В «{desk.Title}» нужна {(op == Link ? "ссылка" : "строка")} со вкладки «{page.Title}»";
             plan.Step(op, page, $"{action} · {choice}",
                 page.Title, row[0] + " · " + row[1] + " · " + row[2], row,
                 problem: $"Сверьте запись в «{page.Title}» · {choice}");

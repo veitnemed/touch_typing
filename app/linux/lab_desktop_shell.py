@@ -1,6 +1,6 @@
 """Render desktop-specific wallpaper, shell and window overview."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from gi.repository import Graphene
 
@@ -59,6 +59,18 @@ class DesktopShellSurface:
         else:
             self.app_icon(app, x, y, size)
 
+    def campaign_clock(self):
+        """Return the story clock without ever consulting the host clock."""
+        if not self.scene.get("_campaignClock"):
+            return None
+        clock = str(self.scene.get("_campaignTime") or "").strip()
+        raw_date = str(self.scene.get("_campaignDate") or "").strip()
+        try:
+            day = date.fromisoformat(raw_date) if raw_date else None
+        except ValueError:
+            day = None
+        return clock, day
+
     def win10_taskbar(self, width, top, height, windows, workspace, overlay):
         self.fill("#101a29", 0, top, width, height)
         mid = top + height / 2
@@ -92,16 +104,22 @@ class DesktopShellSurface:
             if opened or not self.scene.get("fieldMission"):
                 self._nb_hit((x,top,33,height),"explorer:desktop-taskbar",self.win10_caption(app),path=app)
         if self.scene.get("fieldMission"):
-            now = datetime.now().astimezone()
             self.chrome_mark("down", width - 166, mid - 6, 12, "#e2eaf3", "#101a29")
             self.label(self.scene.get("layout", "EN"), width - 148, mid - 7, 10, "#e2eaf3", width=23)
             # Speaker and notification centre, drawn without unavailable glyphs.
             self.fill("#e2eaf3", width - 121, mid - 4, 5, 8)
             self.fill("#e2eaf3", width - 116, mid - 6, 3, 12)
             self.chrome_mark("forward", width - 112, mid - 5, 9, "#e2eaf3", "#101a29")
-            clock, date = now.strftime("%H:%M"), now.strftime("%d.%m.%Y")
-            self.label(clock, width - 95, mid - 15, 10, "#e2eaf3", width=60)
-            self.label(date, width - 95, mid + 1, 10, "#e2eaf3", width=67)
+            campaign = self.campaign_clock()
+            if campaign is None:
+                now = datetime.now().astimezone()
+                clock, day = now.strftime("%H:%M"), now.strftime("%d.%m.%Y")
+            else:
+                clock, date_value = campaign
+                day = date_value.strftime("%d.%m.%Y") if date_value else ""
+            self.label(clock, width - 95, mid - 15 if day else mid - 7, 10, "#e2eaf3", width=60)
+            if day:
+                self.label(day, width - 95, mid + 1, 10, "#e2eaf3", width=67)
             self.fill("#e2eaf3", width - 25, mid - 7, 13, 11)
             self.fill("#101a29", width - 24, mid - 6, 11, 9)
             self.fill("#e2eaf3", width - 22, mid + 4, 3, 3)

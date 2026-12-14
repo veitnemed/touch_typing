@@ -145,6 +145,14 @@ class FieldCanvas(Gtk.Box):
             windows.append(window)
         if "windows" in scene:
             scene = dict(scene, windows=windows, fieldMission=True)
+            # Demo snapshots may omit story metadata on older engines. The
+            # original session supplies context without altering either model.
+            live_story = (self.owner.state or {}).get("story") or {}
+            story = state.get("story") or live_story
+            if story:
+                scene["_campaignClock"] = True
+                scene["_campaignTime"] = story.get("time") or live_story.get("time") or ""
+                scene["_campaignDate"] = story.get("date") or live_story.get("date") or ""
             if isinstance(state.get("preview"), int) and state["preview"] >= 0:
                 scene["fieldTabPreview"] = True
                 if (not scene.get("switcher") and state.get("switcher") and
@@ -231,6 +239,20 @@ class FieldCanvas(Gtk.Box):
         self.controls.set_visible(False)
         self.show_overlay(state, scene, paused, finished)
 
+    def story_time_in_document(self, clock):
+        """The night shift document already prints its issue time."""
+        if not clock:
+            return False
+        scene = self.desktop.scene
+        active = next((w for w in scene.get("windows", ()) if w.get("active")), {})
+        page = active.get("fieldPage") or {}
+        dossier = page.get("dossier") or {}
+        # Right-hand Chrome overlays cover the document's issue line.
+        return (active.get("app") == "chrome" and not active.get("chromeMenu")
+                and active.get("focus") not in ("find", "downloads", "history", "bookmarks")
+                and page.get("role") == "review" and isinstance(dossier, dict)
+                and clock in str(dossier.get("issue") or ""))
+
     def update_practice_status(self, state):
         solved, total = state.get("solved", 0), state.get("total", 0)
         solved = solved if isinstance(solved, int) else 0
@@ -242,12 +264,17 @@ class FieldCanvas(Gtk.Box):
         else: self.status.remove_css_class("broadcast-progress")
         status = practice_label(practice) if practice and not state.get("finished") else ""
         if story and not state.get("finished"):
+            if status and practice.get("duration"):
+                status = "Осталось " + status
             count = max(0, int(story.get("collected") or 0))
             total_story = max(0, int(story.get("required") or 0))
-            if story.get("complete"):
-                prefix = "Глава пройдена" + (f" · {count}/{total_story}" if total_story else "")
-            else:
-                prefix = " · ".join(part for part in (str(story.get("time") or ""), f"{count}/{total_story} материалов" if total_story else "") if part)
+            chapter = ("Глава пройдена" + (f" · {count}/{total_story}" if total_story else "")
+                       if story.get("complete") else (f"{count}/{total_story} материалов" if total_story else ""))
+            # Full-screen Chrome/code and a maximized terminal have no OS bar.
+            # In those views the HUD carries the story time exactly once.
+            story_time = str(story.get("time") or "")
+            clock = "" if self.desktop.system_shell_visible() or self.story_time_in_document(story_time) else story_time
+            prefix = " · ".join(part for part in (clock, chapter) if part)
             status = "\n".join(part for part in (prefix, status) if part)
         self.status.set_label(status)
         self.status.set_visible(bool(status))
