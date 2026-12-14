@@ -10,7 +10,7 @@ internal sealed partial class VirtualTerminal
 
     private sealed record FieldSourceVersion(string Path, string Body);
     [Flags]
-    private enum RowOperation { None = 0, Sort = 1, Deduplicate = 2 }
+    private enum RowOperation { None = 0, Sort = 1, Deduplicate = 2, Search = 4 }
     private sealed record FieldSourceLine(FieldSourceVersion File, int Index, RowOperation Operations = RowOperation.None);
     private sealed record FieldRowProof(FieldSourceLine[] Lines, FieldSourceVersion[] Counts = null);
 

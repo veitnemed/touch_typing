@@ -52,7 +52,6 @@ internal sealed partial class TerminalCourse
         string copyPath = Path("Documents/desk-copy.txt"), sourcePath = Path("Downloads/" + item);
         string testimony = Pick("desk", "handover", "arrival", "notice", "delivery", "front") + ".txt";
         string statement = $"Записку для коллег оставили на стойке в {time}. Она касается следующей выдачи.";
-        string archive = Pick("BIN04", "BIN11", "BIN18", "BIN29", "BIN42", "BIN57");
         string package = Path("Documents/" + directory);
 
         Lesson Handoff()
@@ -275,26 +274,7 @@ internal sealed partial class TerminalCourse
                         "Относительный путь начинается в текущей папке. Через две точки можно обратиться к соседней.",
                         pathTip, statement, testimony, Recall: true)
                 ], "Переименование", "Перенос записки", 2),
-            6 => new("Искать слово и фразу", "Узнайте, где поставить свободную коробку, и найдите в журнале время приёма.",
-                windows ? "Select-String -Path файл -Pattern текст  ·  ↑ — изменить команду"
-                    : "grep текст файл  ·  ↑ — изменить команду",
-                $"Ячейка {archive} свободна, приём начинается в {time}.",
-                new() { ["shelves.txt"] = $"BIN01 OCCUPIED\n{archive} AVAILABLE\nBIN99 RESERVED\nBIN81 OCCUPIED\n",
-                    ["handover.log"] = $"07:00 CLOSED\n{time} CHECK IN\n18:15 CHECK OUT\n" },
-                [
-                    new("Прочитайте список ячеек shelves.txt", $"{read} shelves.txt",
-                        "В каждой строке есть номер ячейки и её состояние.",
-                        readTip, "Слово AVAILABLE отмечает свободное место.", "shelves.txt"),
-                    new("Найдите строку с AVAILABLE", Search("AVAILABLE", "shelves.txt"),
-                        $"{searchName} оставляет строки, в которых встречается указанный текст.",
-                        searchTip, $"Свободна ячейка {archive}.", "shelves.txt"),
-                    new("Найдите все занятые ячейки по слову OCCUPIED", Search("OCCUPIED", "shelves.txt"),
-                        "У одного слова может быть несколько совпадений. Все подходящие строки видны в ответе.",
-                        historyTip, "Заняты две ячейки, их оставляем как есть.", "shelves.txt", Recall: true),
-                    new("Найдите время начала приёма по фразе CHECK IN в handover.log",
-                        Search("\"CHECK IN\"", "handover.log"), "Поиск умеет работать с фразой. Передайте её как один аргумент.",
-                        searchTip + " Возьмите фразу в кавычки.", $"Приём начинается в {time}.", "handover.log", Recall: true)
-                ], "Поиск по слову", "Поиск по фразе", 2),
+            6 => SearchLesson(windows, variant, time, number),
             7 => Handoff(),
             8 => ShiftLog(),
             9 => new("Выдать комплект файлов", "Подготовьте документы для выдачи на стойке. Оставьте загрузку на месте и проверьте номер стойки в рабочей копии.",

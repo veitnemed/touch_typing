@@ -275,8 +275,8 @@ internal sealed partial class VirtualTerminal
         return copy;
     }
 
-    private bool SameWorkspace(VirtualTerminal other) =>
-        Cwd == other.Cwd && repository == other.repository && branch == other.branch && packagesUpdated == other.packagesUpdated &&
+    private bool SameWorkspace(VirtualTerminal other, bool compareLocation = true) =>
+        (!compareLocation || Cwd == other.Cwd) && repository == other.repository && branch == other.branch && packagesUpdated == other.packagesUpdated &&
         reboots == other.reboots && shutdowns == other.shutdowns && followedLogPath == other.followedLogPath &&
         LogInterrupted == other.LogInterrupted && directories.SetEquals(other.directories) && packages.SetEquals(other.packages) &&
         Same(files, other.files) && Same(modes, other.modes) && Same(owners, other.owners) && Same(committed, other.committed) && Same(index, other.index) &&
@@ -378,6 +378,7 @@ internal sealed partial class VirtualTerminal
             lessonUnitTests.ContainsKey(selector) && !(LegacyCheckoutStdout && selector == "test_checkout");
         string output;
         fieldReadProof?.BeginBashStage(inputPath, input);
+        if (lessonSearchTerm != null) lessonSearchScreen = null;
         try { output = Run(arguments.ToArray(), input); }
         catch (ArgumentException failure) when (unittest)
         {
@@ -400,6 +401,7 @@ internal sealed partial class VirtualTerminal
                 !unittest ? fieldReadProof.BashOutput : null);
         }
         if (fieldReadProof != null && (redirect != null || unittest)) fieldReadProof.BashOutput = null;
+        if (redirect != null) lessonSearchScreen = null;
         return pipe;
     }
 
@@ -729,6 +731,7 @@ internal sealed partial class VirtualTerminal
 
     private string Grep(string[] args, string input)
     {
+        if (lessonSearchTerm != null) lessonSearchInvoked = true;
         bool field = fieldTransfers != null;
         bool? withName = null;
         var flags = new HashSet<char>();
@@ -760,6 +763,14 @@ internal sealed partial class VirtualTerminal
         }
         var matches = new List<string>();
         List<FieldRowProof> evidence = fieldReadProof == null ? null : [];
+        List<FieldRowProof> screen = lessonSearchTerm == null || flags.Contains('c') ? null : [];
+        bool inverted = flags.Contains('v');
+        var comparison = flags.Contains('i') ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        bool Matches(string line)
+        {
+            try { return regex?.IsMatch(line) ?? line.Contains(pattern, comparison); }
+            catch (RegexMatchTimeoutException) { throw Error("grep", "слишком сложное выражение"); }
+        }
         foreach (var part in inputs)
         {
             var rows = sources.Length == 0 ? fieldReadProof?.BashInput :
@@ -769,14 +780,13 @@ internal sealed partial class VirtualTerminal
             int count = 0;
             for (int n = 0; n < lines.Length; n++)
             {
-                bool match;
-                try { match = regex == null ? lines[n].Contains(pattern, flags.Contains('i') ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) : regex.IsMatch(lines[n]); }
-                catch (RegexMatchTimeoutException) { throw Error("grep", "слишком сложное выражение"); }
-                if (match == flags.Contains('v')) continue;
+                if (Matches(lines[n]) == inverted) continue;
                 count++;
                 if (flags.Contains('c')) continue;
                 matches.Add(prefix + (flags.Contains('n') ? (n + 1) + ":" : "") + lines[n]);
-                evidence?.Add(!showName && !flags.Contains('n') ? FieldReadProof.At(rows, n) : null);
+                var origin = LessonMatchedRow(FieldReadProof.At(rows, n), lines[n], Matches, inverted);
+                screen?.Add(origin);
+                evidence?.Add(!showName && !flags.Contains('n') ? origin : null);
             }
             if (flags.Contains('c'))
             {
@@ -786,6 +796,7 @@ internal sealed partial class VirtualTerminal
             }
         }
         if (fieldReadProof != null) fieldReadProof.BashOutput = evidence.ToArray();
+        lessonSearchScreen = screen?.ToArray();
         return JoinLines(matches);
     }
 

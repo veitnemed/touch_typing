@@ -670,7 +670,10 @@ internal sealed partial class VirtualTerminal
             input = RunFieldWindowsStage(words, input, commands.Count == 1 && redirect == null);
         }
         if (redirect == null)
+        {
+            if (lessonSearchTerm != null) lessonSearchScreen = FieldStreamProof(input);
             return input.SelectMany(item => item.Measures == null ? [item.Display] : item.Display.Split('\n')).ToArray();
+        }
         FieldWrite(redirect, input, append);
         return [];
     }
@@ -896,6 +899,7 @@ internal sealed partial class VirtualTerminal
 
     private FieldLine[] FieldSelectString(string verb, FieldArguments args, FieldLine[] input)
     {
+        if (lessonSearchTerm != null) lessonSearchInvoked = true;
         string pattern = args.Required("-Pattern");
         string source = args.Path();
         args.Check();
@@ -916,8 +920,13 @@ internal sealed partial class VirtualTerminal
         IEnumerable<FieldLine> numbered = source == null
             ? input.Select((item, index) => new FieldLine(item.Text, null, index + 1, Proof: item.Proof))
             : FieldPaths(source, args.Has("-LiteralPath")).SelectMany(path => FieldFileLines(path, numbered: true));
-        return numbered.Where(item => (exact ? item.Text.Contains(pattern, comparison)
-            : matcher.IsMatch(item.Text)) != args.Has("-NotMatch")).ToArray();
+        bool Matches(string line) => exact ? line.Contains(pattern, comparison) : matcher.IsMatch(line);
+        bool inverted = args.Has("-NotMatch");
+        var found = numbered.Where(item => Matches(item.Text) != inverted);
+        if (lessonSearchTerm != null)
+            found = found.Select(item => item.Proof is [var origin] ? item with
+                { Proof = [LessonMatchedRow(origin, item.Text, Matches, inverted)] } : item);
+        return found.ToArray();
     }
 
     private static FieldLine[] FieldSelectObject(string verb, FieldArguments args, FieldLine[] input)

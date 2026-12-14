@@ -2292,7 +2292,13 @@ internal static partial class LiveUiSmoke
         }
         Check(SelectionExists("SelectionProject-4") && SelectionExists("SelectionNextLesson"), "notebook series records five projects and next lesson");
         Find("SelectionNextLesson").SetFocus(); Key("Enter");
-        Until(delegate { return SelectionVisible("SelectionEditor") && SelectionMatches("SelectionTask", node => node.Current.Name.Contains("определени")); }, "next lesson opens");
+        // The definitions lesson starts at the caller. F12 only makes sense
+        // after navigating to the requested symbol in this source file.
+        Until(delegate { return SelectionVisible("SelectionEditor") &&
+            SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 / 20", StringComparison.Ordinal)) &&
+            SelectionMatches("SelectionTask", node => node.Current.Name.StartsWith("Поставьте курсор на вызов ", StringComparison.Ordinal) &&
+                node.Current.Name.Contains("() в ") && node.Current.Name.EndsWith(".py", StringComparison.Ordinal)); }, "next lesson opens at a call site");
+        CaptureReferenceFrame("notebook-next-lesson");
         Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "pause next lesson"); Invoke("SelectionLeave");
         Until(delegate { return SelectionExists("SelectionStart-definitions"); }, "editor catalog restored after series");
     }

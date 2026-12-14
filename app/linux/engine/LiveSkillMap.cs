@@ -186,7 +186,7 @@ internal sealed partial class FieldConsole
 internal sealed partial class TerminalCourse
 {
     internal bool Guided(bool show, bool recall) => !Finished && ((!Current.Recall && !recall) || show || retry);
-    internal IEnumerable<string> Examples => lesson.Steps.Select(step => step.Sample);
+    internal IEnumerable<string> Examples => lesson.Steps.Select(SampleFor);
 }
 
 internal sealed partial class FieldTerminal

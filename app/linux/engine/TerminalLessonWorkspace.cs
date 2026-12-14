@@ -6,12 +6,19 @@ namespace TouchTypingStudio;
 
 internal sealed partial class VirtualTerminal
 {
-    internal void BeginLesson(Dictionary<string, string> starterFiles)
+    internal void BeginLesson(Dictionary<string, string> starterFiles, string startFolder = null)
     {
         directories.Remove(FieldRoot);
         Cwd = Home;
         foreach (var name in new[] { "Documents", "Downloads", "Pictures" }) CreateFolder(name);
-        foreach (var file in starterFiles) StoreFile(file.Key, file.Value);
+        foreach (var file in starterFiles)
+        {
+            string path = Resolve(file.Key);
+            string folder = Parent(path);
+            if (!directories.Contains(folder)) CreateFolder(folder);
+            StoreFile(path, file.Value);
+        }
+        if (startFolder != null) Cwd = LessonSource(startFolder);
         FieldNote("Учебные файлы · Ваши папки на компьютере не изменятся.", "");
     }
 
@@ -43,7 +50,7 @@ internal sealed partial class VirtualTerminal
     // both the operation and its effect match the goal. This also covers a
     // partial copy/move and a mistaken > instead of >>. Keep the history, so
     // the learner can edit and retry the unsuccessful line with Up.
-    internal TerminalCommandResult TryLessonCommand(string command, string sample, out bool advanced, out string tip)
+    internal TerminalCommandResult TryLessonCommand(string command, string sample, LessonSearch search, out bool advanced, out string tip)
     {
         string entered = Verb(command), word = FieldVerb(entered, IsPowerShell);
         string goal = FieldVerb(Verb(sample), IsPowerShell);
@@ -53,8 +60,20 @@ internal sealed partial class VirtualTerminal
             command.Trim().Length == entered.Length) return ExecuteField(command);
 
         var attempt = Clone();
+        if (search != null) attempt.TrackLessonSearch(search);
         var result = attempt.ExecuteField(command);
-        if (result.Success && CompatibleVerbs(word, goal))
+        if (result.Success && search != null)
+        {
+            var found = attempt.LessonSearchRows(search, result.Output.Length);
+            if (found.Length > 0 && attempt.LessonFilesMatch(this))
+            {
+                var reference = Clone();
+                reference.TrackLessonSearch(search);
+                var expected = reference.ExecuteField(sample);
+                advanced = expected.Success && found.SequenceEqual(reference.LessonSearchRows(search, expected.Output.Length));
+            }
+        }
+        else if (result.Success && CompatibleVerbs(word, goal))
         {
             var reference = Clone();
             var expected = reference.ExecuteField(sample);
@@ -63,21 +82,27 @@ internal sealed partial class VirtualTerminal
         }
         // Echo the command at the prompt where it was typed, before cd changes it.
         FieldRemember(command);
-        if (advanced)
+        bool moved = search != null && result.Success && word is ("cd" or "set-location") &&
+            command.AsSpan().IndexOfAny('|', '<', '>') < 0 && Within(attempt.Cwd, Home) &&
+            attempt.LessonFilesMatch(this, compareLocation: false);
+        if (advanced || moved)
         {
             CopyLessonWorkspaceFrom(attempt);
+            if (!advanced) tip = "Рабочая папка изменилась. Продолжите поиск из нового приглашения.";
             return FieldResult(true, result.Output);
         }
 
         bool changed = !SameWorkspace(attempt);
-        if (!changed && result.Success && word != goal &&
+        if (!changed && result.Success && word != goal && !attempt.lessonSearchInvoked &&
             word is "pwd" or "get-location" or "ls" or "get-childitem" or "cat" or "get-content" or "tree" or "test-path")
         {
             tip = "Можно осмотреться. Чтобы продолжить, выполните действие из задания.";
             return FieldResult(true, result.Output);
         }
 
-        tip = LessonCorrection(command.Trim(), sample, word, goal, result.Success, changed);
+        tip = search != null && result.Success && !changed ?
+            "Проверьте, что поиск по указанному тексту вернул строки именно из нужного файла. Стрелка ↑ вернёт команду." :
+            LessonCorrection(command.Trim(), sample, word, goal, result.Success, changed);
         string[] output = changed ? ["Изменения отменены. Учебная папка осталась прежней."] : result.Output;
         return FieldResult(false, output);
     }
@@ -87,13 +112,13 @@ internal sealed partial class VirtualTerminal
         goal == "rename-item" && actual == "move-item" ||
         goal is "add-content" or "set-content" && actual == "write-output";
 
-    private bool LessonFilesMatch(VirtualTerminal reference)
+    private bool LessonFilesMatch(VirtualTerminal reference, bool compareLocation = true)
     {
-        if (!IsPowerShell) return SameWorkspace(reference);
+        if (!IsPowerShell) return SameWorkspace(reference, compareLocation);
         // PowerShell accepts different filename casing, including on creation.
         // Never fold case in the contents of a file.
         var ignoreCase = StringComparer.OrdinalIgnoreCase;
-        return ignoreCase.Equals(Cwd, reference.Cwd) &&
+        return (!compareLocation || ignoreCase.Equals(Cwd, reference.Cwd)) &&
             directories.Count == reference.directories.Count &&
             new HashSet<string>(directories, ignoreCase).SetEquals(reference.directories) &&
             files.Count == reference.files.Count &&

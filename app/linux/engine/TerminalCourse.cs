@@ -11,10 +11,11 @@ internal sealed partial class TerminalCourse
     private const int Count = 10;
     internal enum ExampleKind { Command, CompletePath, ChoosePath, ReviseCount }
     private sealed record Step(string Task, string Sample, string Why, string Help, string Result, string Focus,
-        bool Recall = false, ExampleKind Example = ExampleKind.Command);
+        bool Recall = false, ExampleKind Example = ExampleKind.Command, LessonSearch Search = null);
     internal ExampleKind Example => Current?.Example ?? ExampleKind.Command;
     private sealed record Lesson(string Title, string Description, string Keys, string Summary,
-        Dictionary<string, string> Files, Step[] Steps, string ModelPhase, string PracticePhase, int PracticeAt);
+        Dictionary<string, string> Files, Step[] Steps, string ModelPhase, string PracticePhase, int PracticeAt,
+        string StartFolder = null);
 
     private readonly Lesson lesson;
     private readonly VirtualTerminal shell;
@@ -29,7 +30,8 @@ internal sealed partial class TerminalCourse
     internal string PhaseLabel => Phase == 1 ? lesson.ModelPhase : lesson.PracticePhase;
     internal string Focus => Current?.Focus ?? "";
     private Step Current => Finished ? null : lesson.Steps[Solved];
-    internal string Sample => Current?.Sample ?? "";
+    internal string Sample => Current == null ? "" : SampleFor(Current);
+    private string SampleFor(Step step) => step.Search == null ? step.Sample : shell.LessonSearchExample(step.Search);
     internal string Explanation => Current?.Why ?? "";
     internal string Task => Current?.Task ?? (index + 1 == Count ? "Комплект для выдачи готов" : "Урок завершён");
     internal string Feedback { get; private set; } = "";
@@ -50,7 +52,7 @@ internal sealed partial class TerminalCourse
         this.index = index;
         this.shell = shell;
         lesson = Plan(index, shell.IsPowerShell, variant);
-        shell.BeginLesson(lesson.Files);
+        shell.BeginLesson(lesson.Files, lesson.StartFolder);
     }
 
     internal void ResumeAt(int checkpoint) => Solved = Math.Clamp(checkpoint, 0, lesson.Steps.Length);
@@ -64,7 +66,7 @@ internal sealed partial class TerminalCourse
         return new
         {
             number = index + 1, shell = shell.IsPowerShell ? "PowerShell" : "Bash",
-            explanation = Current?.Why ?? "", command = example ? Current.Sample : "",
+            explanation = Current?.Why ?? "", command = example ? Sample : "",
             help = Hint(show), recall, guided = example,
             nextId = index + 1 == Count ? "" : Id(index + 1),
             summary = Finished ? lesson.Summary : "", keys = Finished ? lesson.Keys : ""
@@ -82,9 +84,9 @@ internal sealed partial class TerminalCourse
         {
             retry = true;
             Feedback = "Подсказка открыта. Наберите команду под заданием.";
-            return shell.LessonHelp(command, step.Task, step.Sample, step.Help);
+            return shell.LessonHelp(command, step.Task, Sample, step.Help);
         }
-        var result = shell.TryLessonCommand(command, step.Sample, out bool advanced, out string tip);
+        var result = shell.TryLessonCommand(command, Sample, step.Search, out bool advanced, out string tip);
         if (advanced)
         {
             Solved++;
