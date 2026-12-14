@@ -4,15 +4,19 @@ namespace TouchTypingStudio;
 
 internal sealed partial class SelectionTraining
 {
-    internal void MatchDiagnosticPreview(SelectionTraining live)
+    internal void MatchWorkspacePreview(SelectionTraining live)
     {
-        if (live.Project is not DiagnosticProject) return;
-        diagnosticPreview = true;
+        if (live.Project is not (DiagnosticProject or EditorNavigationProject)) return;
+        workspacePreview = true;
         index = live.index;
         startedProject = live.startedProject;
         projects.AddRange(live.projects);
         for (int i = 0; i <= index; i++)
-            ((DiagnosticProject)projectsDeck[i]).CopyWorkspace((DiagnosticProject)live.projectsDeck[i]);
+        {
+            var source = live.projectsDeck[i];
+            if (projectsDeck[i] is DiagnosticProject diagnostic) diagnostic.CopyWorkspace((DiagnosticProject)source);
+            else if (projectsDeck[i] is EditorNavigationProject editor) editor.CopyWorkspace((EditorNavigationProject)source);
+        }
     }
 
     internal override void Demonstrate(LivePreview demo, int progress)
@@ -20,6 +24,11 @@ internal sealed partial class SelectionTraining
         if (Project is DiagnosticProject diagnostic)
         {
             diagnostic.Demonstrate(demo);
+            return;
+        }
+        if (Project is EditorNavigationProject source)
+        {
+            source.Demonstrate(demo);
             return;
         }
         // Recreate completed steps on the duplicate deck. Do not copy the
@@ -36,9 +45,6 @@ internal sealed partial class SelectionTraining
             SelectionEditor when Project.Active == 1 => "Пропуск заполнен. Следующий фрагмент ждёт в source.py.",
             SelectionEditor => "В source.py отмечен нужный фрагмент. В main.py его ждёт пустое место.",
             CellProject => "Файлы .ipynb — это блокноты. Считайте вкладки вверху слева направо.",
-            DefinitionProject when Project.Active == 1 => "Здесь функция формирует результат. Вернитесь к месту вызова.",
-            DefinitionProject => "Найдите в исходном модуле значение, которое получает этот вызов.",
-            CommentProject => "Знак # в начале строки отключает её, сохраняя текст в файле.",
             FileSearchProject search => $"Посмотрите на имя нужного файла — {search.Target}.",
             _ => Project.Task
         };
@@ -65,24 +71,6 @@ internal sealed partial class SelectionTraining
                 else
                     demo.Tap("Ctrl+Enter", first ? "Выполните ячейку. На графике появятся первые пять точек."
                         : "Выполните вторую ячейку, чтобы добавить оставшиеся точки.");
-                break;
-            case DefinitionProject definition:
-                if (start)
-                {
-                    if (!first) demo.Tap("Down", "Поставьте курсор на имя следующей функции.");
-                    demo.Tap("F12", "Откройте определение функции. Строка return задаёт результат вызова.");
-                }
-                else demo.Tap(definition.Windows ? "Alt+Left" : "Ctrl+Alt+-", "Вернитесь в card.py к месту вызова.");
-                break;
-            case CommentProject:
-                if (start)
-                {
-                    var file = Project.Files[Project.Active];
-                    int count = file.Text.AsSpan(file.FocusStart, file.FocusEnd - file.FocusStart).Count('\n') + 1;
-                    demo.Tap("Ctrl+L", "Выделите отмеченный блок. Каждое нажатие добавляет строку.", count);
-                }
-                else demo.Tap("Ctrl+/", first ? "В начале каждой строки появится #. Временный блок выключен."
-                    : "Уберите знак # с рабочих строк, чтобы они снова выполнялись.");
                 break;
             case FileSearchProject search:
                 if (start) demo.Tap("Ctrl+P", "Откройте быстрый поиск по именам файлов.");

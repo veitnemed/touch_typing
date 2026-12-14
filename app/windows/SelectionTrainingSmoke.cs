@@ -1819,6 +1819,17 @@ internal static partial class LiveUiSmoke
             Chord("RCtrl+Tab");
             Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("source.py;", StringComparison.Ordinal)); }, "source selected");
         }
+        var target = MoveEditorToMarkedSource();
+        int start = SelectionOffset(target, "focusStart"), end = SelectionOffset(target, "focusEnd");
+        var right = Parse("Right")[0];
+        var shift = Parse("LShift")[0];
+        Send(new[] { shift.Down() }.Concat(Enumerable.Range(start, end - start).SelectMany(i => new[] { right.Down(), right.Up() })).Concat(new[] { shift.Up() }).ToArray());
+        Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "anchor") == start && SelectionOffset(node.Current.HelpText, "caret") == end); },
+            "physical keys select the highlighted fragment", 15000);
+    }
+
+    private static string MoveEditorToMarkedSource()
+    {
         string target = Find("SelectionEditor").Current.HelpText;
         int start = SelectionOffset(target, "focusStart"), end = SelectionOffset(target, "focusEnd");
         int line = SelectionOffset(target, "focusLine"), column = SelectionOffset(target, "focusColumn");
@@ -1830,10 +1841,7 @@ internal static partial class LiveUiSmoke
             .Concat(Enumerable.Range(0, column).SelectMany(i => new[] { right.Down(), right.Up() })).ToArray();
         if (movement.Length != 0) Send(movement);
         Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "caret") == start); }, "caret reaches the fragment start");
-        var shift = Parse("LShift")[0];
-        Send(new[] { shift.Down() }.Concat(Enumerable.Range(start, end - start).SelectMany(i => new[] { right.Down(), right.Up() })).Concat(new[] { shift.Up() }).ToArray());
-        Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "anchor") == start && SelectionOffset(node.Current.HelpText, "caret") == end); },
-            "physical keys select the highlighted fragment", 15000);
+        return target;
     }
 
     private static void CheckInputContinuity()
@@ -1920,6 +1928,7 @@ internal static partial class LiveUiSmoke
             Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, id + " skips demonstration");
             if (id == "comments")
             {
+                MoveEditorToMarkedSource();
                 Chord("LCtrl+L");
                 Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "anchor") != SelectionOffset(node.Current.HelpText, "caret")); }, "comments lesson selects a source line");
             }
@@ -1944,9 +1953,11 @@ internal static partial class LiveUiSmoke
             }
             if (id == "definitions")
             {
+                string caller = MoveEditorToMarkedSource();
                 Key("F12"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "definition opens");
                 Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Alt + ←")); }, "Windows return hint"); Key("F1");
                 Chord("LAlt+Left"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 / 20", StringComparison.Ordinal)); }, "Windows returns to call");
+                Check(SelectionOffset("caret") == SelectionOffset(caller, "focusStart"), "Windows returns to the exact caller position");
             }
             Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, id + " pauses again");
             Invoke("SelectionLeave"); Until(delegate { return SelectionExists(card); }, id + " returns to catalog");
@@ -2252,9 +2263,11 @@ internal static partial class LiveUiSmoke
         Invoke("HomeClass-code"); Until(delegate { return SelectionExists("SelectionStart-definitions"); }, "Ubuntu editor catalog");
         RevealSelectionLesson("SelectionStart-definitions"); Invoke("SelectionStart-definitions");
         Until(delegate { return SelectionVisible("SelectionEditor"); }, "Ubuntu definitions open");
+        string ubuntuCaller = MoveEditorToMarkedSource();
         Key("F12"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "Ubuntu definition opens");
         Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Ctrl + Alt + −")); }, "Ubuntu return hint"); Key("F1");
         Chord("LCtrl+LAlt+-"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 / 20", StringComparison.Ordinal)); }, "Ubuntu returns to call");
+        Check(SelectionOffset("caret") == SelectionOffset(ubuntuCaller, "focusStart"), "Ubuntu returns to the exact caller position");
         foreach (bool paused in new[] { false, true })
         {
             if (paused)

@@ -29,7 +29,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     private long elapsed, lastAction, projectStart;
     private int projectErrors;
     private long? runningSince;
-    private bool paused, newRecord, keypadNotice, startedProject, diagnosticPreview;
+    private bool paused, newRecord, keypadNotice, startedProject, workspacePreview;
     private bool? manualHint;
     private int taskErrors, errors, streak, bestStreak;
     private SelectionRecord best = Valid(previous) ? previous : null;
@@ -127,7 +127,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
                 Project.FileName, Project.Code, Project.Chart, Project.Artifact));
             projectStart = elapsed;
             projectErrors = 0;
-            if (!Finished && !diagnosticPreview)
+            if (!Finished && !workspacePreview)
             {
                 // Commit the old artifact first. A key held through the last
                 // paste or run must never act on the next document.
@@ -244,7 +244,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
     }
 
     internal override object State(long now) => View(now, preview: false);
-    internal object DiagnosticPreviewFrame() => diagnosticPreview ? View(0, preview: true) : null;
+    internal object WorkspacePreviewFrame() => workspacePreview ? View(0, preview: true) : null;
 
     private object View(long now, bool preview) => new
     {

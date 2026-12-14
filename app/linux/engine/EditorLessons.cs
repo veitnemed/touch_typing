@@ -160,8 +160,8 @@ internal sealed class EditorDeck(Random random)
             result[i] = id switch
             {
                 EditorLesson.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
-                EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows),
-                EditorLesson.Comments => new CommentProject(CommentProject.Bank[index], i),
+                EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows, i, random.Next(2) != 0),
+                EditorLesson.Comments => new CommentProject(CommentProject.Bank[index], i, random.Next(2) != 0),
                 EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index], i, random),
                 EditorLesson.Search => new FileSearchProject(FileSearchProject.Bank[index], random),
                 _ => throw new InvalidOperationException("Урок недоступен.")

@@ -1,0 +1,13 @@
+profile,lesson,seed,route,beforeSteps,afterSteps,beforeErrors,afterErrors,beforeKeys,afterKeys,beforeSequence,afterSequence
+ubuntu,definitions,417,guide,20,20,0,0,25,100,c54840492ff720d0,a6bc4f0baa8268b5
+ubuntu,definitions,1176,guide,20,20,0,0,25,99,c54840492ff720d0,215f718f62eccfa5
+ubuntu,definitions,1176,unchanged-keys,20,6,0,7,25,100,c54840492ff720d0,a6bc4f0baa8268b5
+ubuntu,comments,417,guide,20,20,0,0,30,69,2447c464e10084ef,a5f20b4096a78828
+ubuntu,comments,1176,guide,20,20,0,0,30,69,2447c464e10084ef,80a3f4fd6506b4e4
+ubuntu,comments,1176,unchanged-keys,20,10,0,5,30,69,2447c464e10084ef,a5f20b4096a78828
+windows,definitions,417,guide,20,20,0,0,25,100,8b31b1be71fcf17d,907e636226cb6fd1
+windows,definitions,1176,guide,20,20,0,0,25,99,8b31b1be71fcf17d,dd4bda0cdc6ffb76
+windows,definitions,1176,unchanged-keys,20,6,0,7,25,100,8b31b1be71fcf17d,907e636226cb6fd1
+windows,comments,417,guide,20,20,0,0,30,69,2447c464e10084ef,a5f20b4096a78828
+windows,comments,1176,guide,20,20,0,0,30,69,2447c464e10084ef,80a3f4fd6506b4e4
+windows,comments,1176,unchanged-keys,20,10,0,5,30,69,2447c464e10084ef,a5f20b4096a78828

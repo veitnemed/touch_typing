@@ -36,7 +36,7 @@ internal sealed class LivePreview(EditorSession copy, bool windowFallback)
         if (shadow is FieldConsole console && live is FieldConsole original)
             console.CopyWorkspaceFrom(original);
         if (shadow is SelectionTraining editor && live is SelectionTraining originalEditor)
-            editor.MatchDiagnosticPreview(originalEditor);
+            editor.MatchWorkspacePreview(originalEditor);
         var demo = new LivePreview(shadow, windowFallback);
         shadow.Demonstrate(demo, live.PreviewIndex);
         if (demo.frames.Count == 0) return null;
@@ -73,8 +73,8 @@ internal sealed class LivePreview(EditorSession copy, bool windowFallback)
             ? JsonSerializer.SerializeToElement(board.WorkspaceFrame(0, true), Program.Json)
             : copy is NightExpressSession express
                 ? JsonSerializer.SerializeToElement(express.NotebookFrame(0, true), Program.Json)
-            : copy is SelectionTraining editor && editor.DiagnosticPreviewFrame() is { } diagnostic
-                ? JsonSerializer.SerializeToElement(diagnostic, Program.Json)
+            : copy is SelectionTraining editor && editor.WorkspacePreviewFrame() is { } workspace
+                ? JsonSerializer.SerializeToElement(workspace, Program.Json)
             : copy.Finished && frames.Count > 0 ? frames[^1].State
             : JsonSerializer.SerializeToElement(copy.State(0), Program.Json);
         frames.Add(new(keys, action, state, ms));

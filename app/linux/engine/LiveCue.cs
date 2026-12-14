@@ -31,7 +31,7 @@ internal sealed partial class SelectionTraining
         {
             SelectionEditor => Project.ClipboardReady ? "main.py" : "source.py",
             CellProject cell => cell.Files[cell.Target].Name,
-            DefinitionProject => "card.py",
+            EditorNavigationProject source => source.TargetFile,
             FileSearchProject search => search.Target,
             DiagnosticProject diagnostic => diagnostic.TargetName,
             _ => Project.Files[Project.Active].Name

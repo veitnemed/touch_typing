@@ -2,6 +2,9 @@
 import ast
 import re
 import json
+from pathlib import Path
+import subprocess
+import tempfile
 
 from diagnostic_gestures import diagnostic_gestures
 import sys
@@ -16,10 +19,57 @@ from test_selection_live import EditorCase, script_output
 LESSONS = ("selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open")
 
 
+def marked_document(state):
+    return next((index, file) for index, file in enumerate(state['files']) if file['focusStart'] >= 0)
+
+
+def navigate_mark(state, symbol=False):
+    """Follow the visible tab and line marker with ordinary editor gestures."""
+    target, document = marked_document(state)
+    files = state['files']
+    right = (target - state['active']) % len(files)
+    if right:
+        left = len(files) - right
+        yield from ['LCtrl+PageDown' if right <= left else 'LCtrl+PageUp'] * min(right, left)
+    text, caret = document['text'], document['caret']
+    start, end = document['focusStart'], document['focusEnd']
+    row = text.count('\n', 0, start)
+    current_row = text.count('\n', 0, caret)
+    last_row = text.count('\n')
+    start_key, origin = min(((None, current_row), ('LCtrl+Home', 0), ('LCtrl+End', last_row)),
+                            key=lambda choice: abs(row - choice[1]) + int(choice[0] is not None))
+    if start_key:
+        yield start_key
+    delta = row - origin
+    yield from ['Down' if delta > 0 else 'Up'] * abs(delta)
+    already_on_line = start_key is None and not delta
+    if not symbol:
+        if already_on_line and document['anchor'] != caret:
+            yield 'Home'
+        return
+    if already_on_line and start <= caret <= end:
+        return
+    yield 'Home'
+    row_start = text.rfind('\n', 0, start) + 1
+    column = row_start
+    while column < start:
+        # Ctrl+Right skips whitespace and one run of punctuation or one word.
+        edge = column
+        while text[edge].isspace():
+            edge += 1
+        word = text[edge].isalnum() or text[edge] == '_'
+        while edge < len(text) and not text[edge].isspace() and (text[edge].isalnum() or text[edge] == '_') == word:
+            edge += 1
+        if edge > end:
+            yield from ['Right'] * (start - column)
+            break
+        yield 'LCtrl+Right'
+        column = edge
+
+
 def gestures(state, desktop):
     """Choose the action solely from the visible project, files and task."""
     task = state["task"]
-    doc = state["files"][state["active"]]
     lesson = state["lessonId"]
     if lesson == "run-cells":
         if task.startswith("Выполните"):
@@ -28,17 +78,17 @@ def gestures(state, desktop):
             number, = [idx for idx, f in enumerate(state["files"], 1) if f["name"] in task]
             yield f"LAlt+{number}"
     elif lesson == "definitions":
-        if state["active"] == 0:
-            if not doc["focusStart"] <= doc["caret"] <= doc["focusEnd"]:
-                yield "Down"
-            yield "F12"
-        else:
+        if task.startswith("Вернитесь"):
             yield "LAlt+Left" if desktop == "windows" else "LCtrl+LAlt+-"
+        else:
+            yield from navigate_mark(state, symbol=True)
+            yield "F12"
     elif lesson == "comments":
         if task.startswith("Выделите"):
-            target = doc["text"][doc["focusStart"]:doc["focusEnd"]]
-            for _ in target.splitlines():
-                yield "LCtrl+L"
+            yield from navigate_mark(state)
+            _, target = marked_document(state)
+            block = target["text"][target["focusStart"]:target["focusEnd"]]
+            yield from ["LCtrl+L"] * len(block.splitlines())
         else:
             yield "RCtrl+/"
     elif lesson == "diagnostics":
@@ -119,13 +169,15 @@ class WorkshopTests(EditorCase):
             for label in labels:
                 self.assertTrue(any(label in file["text"] for file in files))
             matplotlib.pyplot.show.assert_called_once()
-        elif lesson == "definitions":
-            card, source = files
-            self.assertEqual(f'{source["name"]} + {card["name"]}', project["fileName"])
-            module = ModuleType(source["name"].removesuffix(".py"))
-            exec(source["text"], module.__dict__)
-            with patch.dict(sys.modules, {module.__name__: module}):
-                self.assertEqual(output, script_output(card["text"]))
+        elif lesson in ("definitions", "comments"):
+            with tempfile.TemporaryDirectory() as directory:
+                project_dir = Path(directory)
+                for file in files:
+                    ast.parse(file["text"])
+                    (project_dir / file["name"]).write_text(file["text"], encoding="utf-8")
+                result = subprocess.run([sys.executable, "-B", "-S", project["fileName"]], cwd=directory,
+                                        capture_output=True, text=True, timeout=5, check=True)
+            self.assertEqual(output, result.stdout.strip())
         elif lesson == "quick-open":
             manifest, *sources = files
             self.assertEqual([f["name"] for f in sources], re.findall(r"^\d+\. (.+)$", manifest["text"], re.M))
@@ -136,11 +188,6 @@ class WorkshopTests(EditorCase):
             self.assertEqual(payload, json.loads(code))
             self.assertEqual(0, state['problems']['errors'])
             self.assertTrue(output)
-        else:
-            temporary, work = code.split("# Рабочий блок\n")
-            self.assertFalse(ast.parse(temporary).body)
-            self.assertTrue(ast.parse(work).body)
-            self.assertEqual(output, script_output(code))
 
     def test_entire_workshop_uses_separate_records_and_ten_examples_per_skill(self):
         titles = ["Перенос фрагментов", "Запуск ячеек", "Переход к определению",
@@ -197,19 +244,25 @@ class WorkshopTests(EditorCase):
             with self.subTest(id=lesson):
                 state = self.begin(lesson)
                 self.advance(50000)
-                # This editor ignores unrelated function keys. A misplaced
-                # printable mark is a real attempted edit in diagnostics.
-                mistake = "," if lesson == "diagnostics" else "F9"
-                self.assertFalse(self.key(mistake)["hint"])
-                self.assertEqual(1, self.key(mistake, repeat=True)["errors"])
-                self.key(mistake, False)
-                wrong = self.tap(",") if lesson == "diagnostics" else self.tap("RCtrl", "F9")
+                mistakes = {"diagnostics": (",",), "definitions": ("F12",), "comments": ("LCtrl", "/")}
+                first = mistakes.get(lesson, ("F9",))
+                second = mistakes.get(lesson, ("RCtrl", "F9"))
+                if lesson in ("definitions", "comments"):
+                    self.assertEqual(state, self.tap("F9"))
+                for key in first:
+                    wrong = self.key(key)
+                self.assertFalse(wrong["hint"])
+                self.assertEqual(1, self.key(key, repeat=True)["errors"])
+                for key in reversed(first):
+                    self.key(key, False)
+                wrong = self.tap(*second)
                 self.assertTrue(wrong["wrong"] and wrong["hint"] and wrong["waitingForInput"])
                 self.assertEqual(state["artifact"], wrong["artifact"])
                 self.assertEqual((2, 0, 0, state["files"]),
                                  (wrong["taskErrors"], wrong["solved"], wrong["seconds"], wrong["files"]))
                 self.assertFalse(self.tap("F1")["hint"])
-                chord = next(gestures(wrong, "ubuntu"))
+                *navigation, chord = gestures(wrong, "ubuntu")
+                self.tap_route(navigation)
                 for key in chord.split("+"):
                     started = self.key(key)
                 self.assertEqual(1, started["solved"])
@@ -230,21 +283,36 @@ class WorkshopTests(EditorCase):
                     self.engine.call("selection-state")
         self.assertFalse(self.path.exists())
 
+    def tap_route(self, chords):
+        state = self.engine.call("selection-state")
+        for chord in chords:
+            state = self.tap(*chord.split("+"))
+        return state
+
+    def line(self, line):
+        return self.tap_route(["LCtrl+Home", *(["Down"] * line)])
+
     def test_only_a_complete_temporary_or_work_block_counts_as_selected(self):
         for direction in ("forward", "backward"):
             with self.subTest(direction=direction):
                 state = self.begin("comments")
-                doc = state["files"][0]
+                _, doc = marked_document(state)
+                self.line(doc["text"].count("\n", 0, doc["focusStart"]))
                 self.assertEqual(0, self.tap("LShift", "Right")["solved"])
                 early = self.tap("LCtrl", "/")
                 self.assertEqual((0, 1, doc["text"]), (early["solved"], early["errors"], early["files"][0]["text"]))
                 if direction == "forward":
+                    self.tap("Home")
                     exact = self.tap("RShift", "End")
                 else:
                     self.tap("End")
                     exact = self.tap("RShift", "Home")
                 self.assertEqual(1, exact["solved"])
-                self.assertEqual(2, self.tap("RCtrl", "/")["solved"])
+                edited = self.tap("RCtrl", "/")
+                self.assertEqual(2, edited["solved"])
+                doc = edited["files"][0]
+                self.assertEqual(direction == "backward", doc["caret"] < doc["anchor"])
+                self.assertEqual('# ', doc['text'][min(doc['caret'],doc['anchor']):][:2])
 
     def test_system_toggles_and_a_held_arrow_never_score_a_project(self):
         for lesson in LESSONS[1:]:
@@ -265,25 +333,27 @@ class WorkshopTests(EditorCase):
                 self.assertEqual((4, 0), (fresh["solved"], fresh["errors"]))
 
     def test_comment_hint_follows_the_moving_end_in_both_directions(self):
-        self.begin("comments")
-        self.tap("LShift", "Down")
-        self.tap("LShift", "Down")
-        self.assertIn("Shift + ↑", self.tap("F1")["hint"])
-        self.tap("LShift", "Up")
-        self.tap("LCtrl", "/")
-        self.tap("LCtrl", "L")
-        self.assertTrue(self.tap("LCtrl", "/")["completedProject"])
-        self.tap("LCtrl", "L")
-        self.tap("LCtrl", "/")
-        self.tap("LCtrl", "End")
-        for _ in range(3):
-            self.tap("LShift", "Up")
-        self.assertIn("Shift + ↓", self.tap("F1")["hint"])
-        self.assertEqual(7, self.tap("LShift", "Down")["solved"])
-        self.assertTrue(self.tap("LCtrl", "/")["completedProject"])
+        for direction in ("forward", "backward"):
+            state = self.begin("comments")
+            _, doc = marked_document(state)
+            row = doc["text"].count("\n", 0, doc["focusStart"])
+            self.line(row if direction == "forward" else row + 1)
+            stroke = "Down" if direction == "forward" else "Up"
+            restore = "Up" if direction == "forward" else "Down"
+            self.assertEqual(1, self.tap("LShift", stroke)["solved"])
+            self.tap("LShift", stroke)
+            self.assertIn("Shift + ↑" if direction == "forward" else "Shift + ↓", self.tap("F1")["hint"])
+            self.assertEqual(1, self.tap("LShift", restore)["solved"])
+            changed = self.tap("LCtrl", "/")
+            self.assertEqual(2, changed["solved"])
+            for _ in range(2):
+                changed = self.tap_route(gestures(changed, "ubuntu"))
+            self.assertTrue(changed["completedProject"])
 
     def test_comments_correct_selection_after_overshoot_does_not_count_twice(self):
-        self.begin("comments")
+        state = self.begin("comments")
+        self.tap_route(navigate_mark(state))
+        self.tap("Home")
         self.assertEqual(1, self.tap("LShift", "Down")["solved"])
         overshoot = self.tap("LShift", "Down")
         self.assertFalse(overshoot["milestone"])
@@ -291,15 +361,17 @@ class WorkshopTests(EditorCase):
         wrong = self.tap("LCtrl", "/")
         self.assertEqual((1, 1), (wrong["solved"], wrong["errors"]))
         self.assertEqual(1, self.tap("LShift", "Up")["solved"])
-        self.assertEqual(2, self.tap("RCtrl", "NumDivide")["solved"])
-        self.tap("LCtrl", "L")
-        state = self.tap("LCtrl", "/")
+        state = self.tap("RCtrl", "NumDivide")
+        self.assertEqual(2, state["solved"])
+        for _ in range(2):
+            state = self.tap_route(gestures(state, "ubuntu"))
         self.assertTrue(state["completedProject"]["output"])
         self.assertEqual(1, state["completedProject"]["errors"])
 
     def test_definition_history_depends_on_desktop_not_host_os(self):
         for desktop in ("ubuntu", "windows"):
             old = self.begin("definitions", desktop)
+            self.tap_route(navigate_mark(old, symbol=True))
             state = self.tap("F12")
             self.assertEqual(1, state["active"])
             self.assertIn(state["files"][1]["name"][:-3], old["files"][0]["text"])
@@ -312,27 +384,31 @@ class WorkshopTests(EditorCase):
         for desktop, back in (("ubuntu", ("LCtrl", "LAlt", "-")), ("windows", ("LAlt", "Left"))):
             with self.subTest(desktop=desktop):
                 start = self.begin("definitions", desktop)
-                initial = start["files"][0]
-                origin = initial["caret"]
-                self.assertEqual(origin, initial["focusStart"])
+                ready = self.tap_route(navigate_mark(start, symbol=True))
+                origin = ready["files"][0]["caret"]
                 self.assertEqual(1, self.tap("F12")["active"])
                 self.tap("End")  # inspecting the definition does not edit history
                 restored = self.tap(*back)
                 doc = restored["files"][0]
                 self.assertEqual((0, 2, origin, origin), (restored["active"], restored["solved"],
                                                           doc["caret"], doc["anchor"]))
-                self.assertGreater(doc["focusStart"], origin)
+                self.assertNotEqual(doc["focusStart"], origin)
                 self.assertIn("курсор", restored["task"])
                 wrong = self.tap("F12")
                 self.assertTrue(wrong["wrong"])
-                self.assertEqual((0, 2), (wrong["active"], wrong["solved"]))
+                self.assertEqual((1, 2), (wrong["active"], wrong["solved"]))
                 self.assertEqual(doc, wrong["files"][0])
-                self.assertIn("↓", self.tap("F12")["hint"])
-                ready = self.tap("Down")
-                self.assertEqual(doc["focusStart"], ready["files"][0]["caret"])
+                self.assertEqual(doc, self.tap(*back)["files"][0])
+                self.tap("LCtrl", "Home")
+                blank = self.tap("F12")
+                self.assertEqual((2, 2), (blank["solved"], blank["errors"]))
+                self.assertIn("строке", blank["hint"])
+                ready = self.tap_route(navigate_mark(blank, symbol=True))
                 self.assertIn("определению", ready["task"])
                 self.assertEqual(2, ready["solved"])
-                location = self.tap("Right")["files"][0]["caret"]
+                current = ready["files"][0]
+                direction = "Left" if current["caret"] == current["focusEnd"] else "Right"
+                location = self.tap(direction)["files"][0]["caret"]
                 self.assertEqual(3, self.tap("F12")["solved"])
                 complete = self.tap(*back)
                 self.assertTrue(complete["completedProject"])

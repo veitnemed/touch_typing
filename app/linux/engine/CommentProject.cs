@@ -5,7 +5,7 @@ namespace TouchTypingStudio;
 
 // A line comment applies to every touched line, except a trailing empty
 // selection at column zero. The learner may reach the range in either direction.
-internal sealed class CommentProject : EditorProject
+internal sealed class CommentProject : EditorNavigationProject
 {
     internal sealed record Statement(string Caption, string Input, string Expression)
     {
@@ -57,86 +57,149 @@ internal sealed class CommentProject : EditorProject
             new("Отделы", "['склад', 'сервис', 'склад']", "', '.join(dict.fromkeys({value}))"), "склад, сервис")
     ];
 
+    private sealed record Block(int File, string Caption, string Active, string Disabled);
     private readonly Revision revision;
-    private readonly string draft, final;
+    private readonly Block[] blocks;
     private bool Enabling => Solved >= 2;
-    private string Block => Enabling ? final : draft;
-    private int Lines => Block.Count(c => c == '\n') + 1;
+    private Block Target => blocks[Enabling ? 1 : 0];
+    private int Lines => Target.Active.Count(c => c == '\n') + 1;
+    private bool Selecting => Solved % 2 == 0;
     private bool Ready
     {
         get
         {
-            int start = Math.Min(Current.Caret, Current.Anchor);
-            int end = Math.Max(Current.Caret, Current.Anchor);
-            // Ctrl+L and Shift+Down include the newline. Shift+End stops just before it.
-            // Touching part of the target would toggle the comment in a real editor,
-            // but this exercise also requires selecting the indicated lines in full.
-            return start == Current.FocusStart &&
-                   (end == Current.FocusEnd || end == Current.FocusEnd + 1 && Current.Text[Current.FocusEnd] == '\n');
+            if (Active != Target.File) return false;
+            int start = Math.Min(Current.Caret, Current.Anchor), end = Math.Max(Current.Caret, Current.Anchor);
+            return start == Current.FocusStart && (end == Current.FocusEnd || end == Current.FocusEnd + 1 &&
+                Current.FocusEnd < Current.Text.Length && Current.Text[Current.FocusEnd] == '\n');
         }
     }
 
-    private const string TemporaryBlock = "Временный блок";
-    private const string WorkBlock = "Рабочий блок";
-    private static string Comment(string text) => "# " + text.Replace("\n", "\n# ");
+    private static string ApplyToLines(string text, Func<string, string> change) =>
+        string.Join('\n', text.Split('\n').Select(change));
 
-    internal CommentProject(Revision item, int index) : base(item.Title, item.Objective)
+    private static string Disable(string text) => ApplyToLines(text, line =>
+    {
+        int indent = line.Length - line.TrimStart(' ').Length;
+        return line[..indent] + "# " + line[indent..];
+    });
+
+    internal CommentProject(Revision item, int index, bool alternate) : base(item.Title, item.Objective)
     {
         revision = item;
-        draft = item.Temporary.Code(1 + index / 2);
-        final = Comment(item.Work.Code(1 + (index + 1) / 2));
-        Files = [new(item.File + ".py", $"# {TemporaryBlock}\n{draft}\n\n# {WorkBlock}\n{final}\n")];
-        Locate();
+        bool separate = index is 2 or 4;
+        bool indented = index is 1 or 2 or 4;
+        bool reversed = index == 1 || index == 3 && alternate;
+        string indent = indented ? "    " : "";
+        string draft = ApplyToLines(item.Temporary.Code(1 + index / 2), line => indent + line);
+        string final = ApplyToLines(item.Work.Code(1 + (index + 1) / 2), line => indent + line);
+        int draftFile = separate && !alternate ? 1 : 0;
+        int workFile = separate ? 1 - draftFile : 0;
+        blocks = [new(draftFile, item.Temporary.Caption, draft, Disable(draft)),
+            new(workFile, item.Work.Caption, final, Disable(final))];
+        string Section(Block block, bool enabled) => $"{indent}# {block.Caption}\n{(enabled ? block.Active : block.Disabled)}\n";
+        string Introduction(string purpose) => $"# {item.Title}\n# {purpose}\n\n";
+        const string body = "def render():\n    \"\"\"Вывести текущую настройку.\"\"\"\n";
+        if (separate)
+        {
+            string previousName = item.File + "_preview", currentName = item.File + "_active";
+            var previous = new AssemblyDocument(previousName + ".py", Introduction("Пробный профиль") + body + Section(blocks[0], true));
+            var current = new AssemblyDocument(currentName + ".py", Introduction("Профиль для рабочих данных") + body + Section(blocks[1], false));
+            var entry = new AssemblyDocument(item.File + ".py", Introduction(item.Objective) +
+                $"import {previousName} as preview\nimport {currentName} as active\n\npreview.render()\nactive.render()\n");
+            Files = draftFile == 0 ? [previous, current, entry] : [current, previous, entry];
+            Active = index == 2 ? 2 : draftFile;
+        }
+        else
+        {
+            string temporary = Section(blocks[0], true), work = Section(blocks[1], false);
+            string contents = Introduction(item.Objective) + (indented ? body : "") +
+                (reversed ? work + "\n" + temporary : temporary + "\n" + work) +
+                (indented ? "\n\nrender()\n" : "");
+            Files = [new(item.File + ".py", contents)];
+            if (index == 3 && alternate) Current.Place(Current.Text.Length);
+        }
+        MarkBlock();
     }
 
-    private void Locate()
+    private void MarkBlock()
     {
-        int start = Current.Text.IndexOf(Block, StringComparison.Ordinal);
-        Current.Place(start);
-        Current.Mark(start, start + Block.Length);
+        string text = Enabling ? Target.Disabled : Target.Active;
+        int start = Files[Target.File].Text.IndexOf(text, StringComparison.Ordinal);
+        if (start < 0) throw new InvalidOperationException("Не найден блок для правки.");
+        Mark(Target.File, start, start + text.Length);
     }
 
     internal override bool AllowRepeat => true;
+    internal override string TargetFile => Files[Target.File].Name;
     internal override ProjectArtifact Artifact => Preview("poster", "РАБОЧИЙ РЕЖИМ",
-        revision.Temporary.Caption, "Временный блок выделен", "Временный блок отключён", "Рабочий блок выделен");
+        revision.Temporary.Caption, "Пробный блок выделен", "Пробный блок отключён", "Рабочий блок выделен");
+    internal override string FileName => Files.Length == 1 ? base.FileName : Files[^1].Name;
+    internal override string Code => Files.Length == 1 ? base.Code : string.Join("\n", Files.Select(file => $"# {file.Name}\n{file.Text}"));
     internal override string Output => $"{revision.Work.Caption}: {revision.Result}";
-    internal override string Task => Ready ?
-        (Enabling ? "Раскомментируйте строки рабочего блока" : "Закомментируйте строки временного блока") :
-        $"Выделите {(Lines == 1 ? "строку" : $"{Lines} строки")} в блоке «{(Enabling ? WorkBlock : TemporaryBlock)}»";
+    internal override string Task => !Selecting && Ready ?
+        $"{(Enabling ? "Раскомментируйте" : "Закомментируйте")} «{Target.Caption}» в {TargetFile}" :
+        $"Выделите {(Lines == 1 ? "строку" : $"{Lines} строки")} блока «{Target.Caption}» в {TargetFile}";
+
     internal override string Guidance()
     {
-        if (Ready) return $"Ctrl + / — {(Enabling ? "убрать" : "добавить")} комментарий в каждой строке";
+        if (Active != Target.File) return $"Ctrl + Page Up / Page Down — к вкладке {TargetFile}";
+        if (!Selecting && Ready) return $"Ctrl + / — {(Enabling ? "убрать" : "добавить")} комментарий в каждой строке";
+        if (Selecting && Ready) return "Home — снять прежнее выделение. Затем выделите блок с первой отмеченной строки.";
         if (Current.Anchor == Current.FocusStart && Current.Caret > Current.FocusEnd + 1)
-            return "Shift + ↑ — уберите лишние строки снизу";
+            return "Shift + ↑ — убрать лишние строки снизу";
         if ((Current.Anchor == Current.FocusEnd || Current.Anchor == Current.FocusEnd + 1) &&
             Current.Caret < Current.FocusStart)
-            return "Shift + ↓ — уберите лишние строки сверху";
-        return Lines == 1 ? "На отмеченной строке нажмите Ctrl + L" :
-            $"С первой отмеченной строки нажмите Ctrl + L {Lines} раза";
+            return "Shift + ↓ — убрать лишние строки сверху";
+        int start = Row(Current, Current.FocusStart);
+        return $"Найдите «{Target.Caption}» на строке {start + 1}. Ctrl + L {(Lines == 1 ? "выделяет строку" : $"× {Lines} — выделить строки подряд")}.";
     }
 
     internal override EditorAction Press(EditorKey key)
     {
+        if (TabKey(key)) return SwitchTab(key);
         if (key.Motion || key.Control && key.Key == "L")
         {
             var move = Move(key);
             if (move.Shortcut == null) return default;
-            if (Solved % 2 == 0 && Ready)
-                return Credit(move.Shortcut, move.Title, $"Выделено строк · {Lines}");
-            if (Math.Max(Current.Anchor, Current.Caret) > Current.FocusEnd + 1 ||
-                Math.Min(Current.Anchor, Current.Caret) < Current.FocusStart)
+            if (Selecting && Ready) return Credit(move.Shortcut, move.Title, $"Выделено строк · {Lines}");
+            if (Active == Target.File && Current.Anchor != Current.Caret &&
+                (Math.Max(Current.Anchor, Current.Caret) > Current.FocusEnd + 1 ||
+                 Math.Min(Current.Anchor, Current.Caret) < Current.FocusStart))
                 Feedback = "Выделение вышло за границы. Оставьте только отмеченные строки.";
-            if (Solved % 2 != 0)
-                Milestone = Ready ? $"Выделено строк · {Lines}" : "";
+            if (!Selecting) Milestone = Ready ? $"Выделено строк · {Lines}" : "";
             return move;
         }
-        if (!Ready)
-            return Miss("Ctrl + L", "Выделить строку", "Сначала выделите весь отмеченный блок без соседних строк.");
-        if (!key.Control || key.Key is not ("/" or "NumDivide"))
-            return Miss("Ctrl + /", "Комментарий", "Выделение готово. Переключите комментарий для всего блока.");
-        Current.Insert(Enabling ? final[2..].Replace("\n# ", "\n") : Comment(draft));
-        var result = Credit("Ctrl + /", "Комментарий", Enabling ? Output : "Временный блок отключён");
-        if (!Complete) Locate();
+        if (!key.Control || key.Key is not ("/" or "NumDivide")) return default;
+        if (Selecting || !Ready)
+            return Miss("Ctrl + /", "Комментарий", "Сначала выделите весь отмеченный блок без соседних строк.");
+        bool reversed = Current.Anchor > Current.Caret;
+        int start = Current.FocusStart;
+        bool newline = Math.Max(Current.Caret, Current.Anchor) > Current.FocusEnd;
+        string replacement = Enabling ? Target.Active : Target.Disabled;
+        Current.Insert(replacement);
+        int end = start + replacement.Length + (newline ? 1 : 0);
+        Current.Place(reversed ? end : start);
+        Current.Place(reversed ? start : end, true);
+        var result = Credit("Ctrl + /", "Комментарий", Enabling ? Output : "Пробный блок отключён");
+        if (!Complete) MarkBlock();
         return result;
+    }
+
+    internal override void Demonstrate(LivePreview demo)
+    {
+        if (Complete) return;
+        demo.Start(Task, "Переключение комментария оставляет выделенные строки на месте.");
+        ShowFile(demo, Target.File);
+        if (Selecting || !Ready)
+        {
+            ShowLine(demo, Current.FocusStart);
+            // Home collapses even a backward or oversized selection. Ctrl+L
+            // can then expand from any column in the first marked line.
+            if (Current.Anchor != Current.Caret) demo.Tap("Home", "Снимите прежнее выделение.");
+            demo.Tap("Ctrl+L", "Выделите отмеченный блок. Каждое нажатие добавляет строку.", Lines);
+        }
+        if (!Selecting && Ready) demo.Tap("Ctrl+/", Enabling ? "Рабочие строки включены." : "Пробные строки отключены.");
+        if (demo.Count < 3) demo.Frame("", Complete ? "Рабочий код готов." : Task);
     }
 }

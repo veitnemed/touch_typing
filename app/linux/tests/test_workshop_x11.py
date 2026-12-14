@@ -85,6 +85,10 @@ class Workshop(EditorWindow):
                 if lesson == "run-cells" and step == 1 and key == "RCtrl+Enter":
                     yield from self.chord("Tab")
                     assert view.pause_button.has_focus()
+                if lesson == "definitions" and key == "F12":
+                    origin = view.state["active"]
+                    document = view.state["files"][origin]
+                    caller = (origin, document["caret"], document["anchor"])
                 yield from self.chord(key)
                 if switch:
                     yield from self.os_layout("RU")
@@ -102,10 +106,11 @@ class Workshop(EditorWindow):
                 if view.terminal.get_visible():
                     assert view.terminal_output.get_label() == card["detail"]
                     assert (view.artifact_art.step, view.artifact_art.kind) == (card["step"], card["kind"])
-                if lesson == "definitions" and step == 1:
-                    caller = view.state["files"][0]
-                    assert caller["caret"] == start["files"][0]["caret"]
-                    assert caller["caret"] < caller["focusStart"] and "курсор" in view.state["task"]
+                if lesson == "definitions" and step % 4 == 1:
+                    active = view.state["active"]
+                    returned = view.state["files"][active]
+                    assert (active, returned["caret"], returned["anchor"]) == caller, (caller, returned)
+                    assert any(file["focusStart"] >= 0 for file in view.state["files"])
                 if step == 1:
                     yield from self.proof(lesson + "-halfway")
             if lesson == "run-cells" and step == 1:
