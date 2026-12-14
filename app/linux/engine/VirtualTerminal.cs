@@ -343,7 +343,7 @@ internal sealed partial class VirtualTerminal
     {
         succeeded = true;
         if (tokens.Count == 0) throw Error("syntax", "ожидалась команда");
-        string redirect = null, operation = null;
+        string redirect = null, operation = null, inputPath = null;
         bool stderrDuplicated = false, stderrToFile = false;
         var arguments = new List<string>();
         for (int i = 0; i < tokens.Count; i++)
@@ -358,7 +358,11 @@ internal sealed partial class VirtualTerminal
                 }
                 if (i + 1 >= tokens.Count || tokens[i + 1].Operator)
                     throw Error("syntax", "после перенаправления нужно имя файла");
-                if (token.Value == "<") input = File(Resolve(tokens[++i].Value));
+                if (token.Value == "<")
+                {
+                    inputPath = Resolve(tokens[++i].Value);
+                    input = File(inputPath);
+                }
                 else
                 {
                     if (redirect != null) throw Error("syntax", "допускается одно выходное перенаправление");
@@ -373,6 +377,7 @@ internal sealed partial class VirtualTerminal
         bool unittest = arguments.ToArray() is ["python" or "python3", "-m", "unittest", var selector] &&
             lessonUnitTests.ContainsKey(selector) && !(LegacyCheckoutStdout && selector == "test_checkout");
         string output;
+        fieldReadProof?.BeginBashStage(inputPath, input);
         try { output = Run(arguments.ToArray(), input); }
         catch (ArgumentException failure) when (unittest)
         {
@@ -388,8 +393,13 @@ internal sealed partial class VirtualTerminal
         if (redirect != null)
         {
             string fileOutput = !unittest || stderrToFile ? output : "";
-            Write(redirect, operation == ">>" ? files.GetValueOrDefault(redirect, "") + fileOutput : fileOutput);
+            string prefix = operation == ">>" ? files.GetValueOrDefault(redirect, "") : "";
+            var prior = fieldReadProof?.Saved(redirect, prefix);
+            Write(redirect, prefix + fileOutput);
+            fieldReadProof?.Save(redirect, prefix + fileOutput, prefix, prior, fileOutput,
+                !unittest ? fieldReadProof.BashOutput : null);
         }
+        if (fieldReadProof != null && (redirect != null || unittest)) fieldReadProof.BashOutput = null;
         return pipe;
     }
 
@@ -575,6 +585,7 @@ internal sealed partial class VirtualTerminal
 
     private void ForgetFieldTransfer(string path)
     {
+        fieldReadProof?.ForgetTree(path);
         if (fieldTransfers == null) return;
         foreach (string target in fieldTransfers.Keys.Where(key => Within(key, path)).ToArray())
             fieldTransfers.Remove(target);
@@ -608,6 +619,7 @@ internal sealed partial class VirtualTerminal
                 Write(destination, File(source));
                 if (!existed) modes[destination] = Mode(source);
             }
+            fieldReadProof?.Transfer(source, destination, files[destination]);
             RememberFieldTransfer(source, destination, move);
             return "";
         }
@@ -628,6 +640,7 @@ internal sealed partial class VirtualTerminal
             string target = destination + file.Key[source.Length..];
             bool existed = files.ContainsKey(target);
             if (move) files[target] = file.Value; else Write(target, File(file.Key));
+            fieldReadProof?.Transfer(file.Key, target, file.Value);
             if (!existed || move) modes[target] = Mode(file.Key);
             if (move) owners[target] = owners.GetValueOrDefault(file.Key, "student:student");
         }
@@ -684,7 +697,16 @@ internal sealed partial class VirtualTerminal
     private string Cat(string[] args, string input)
     {
         if (args.Any(arg => arg.StartsWith('-'))) throw Error("cat", "ключи пока не поддерживаются");
-        return args.Length == 0 ? input : string.Concat(args.Select(arg => File(Resolve(arg))));
+        if (fieldReadProof == null) return args.Length == 0 ? input : string.Concat(args.Select(arg => File(Resolve(arg))));
+        if (args.Length == 0)
+        {
+            fieldReadProof.BashOutput = fieldReadProof.BashInput;
+            return input;
+        }
+        var parts = args.Select(Resolve).Select(path => (Path: path, Body: File(path))).ToArray();
+        string output = string.Concat(parts.Select(part => part.Body));
+        fieldReadProof.JoinBashFiles(parts, output);
+        return output;
     }
 
     private string Slice(string[] args, string input, bool tail)
@@ -697,6 +719,11 @@ internal sealed partial class VirtualTerminal
         }
         if (args.Any(arg => arg.StartsWith('-'))) throw Error(tail ? "tail" : "head", "поддерживается -n ЧИСЛО");
         string[] lines = Lines(Cat(args, input));
+        if (fieldReadProof?.BashOutput is { } proof)
+        {
+            var rows = proof.Take(lines.Length);
+            fieldReadProof.BashOutput = (tail ? rows.TakeLast(count) : rows.Take(count)).ToArray();
+        }
         return JoinLines(tail ? lines.TakeLast(count) : lines.Take(count));
     }
 
@@ -732,8 +759,11 @@ internal sealed partial class VirtualTerminal
             catch (ArgumentException) { throw Error("grep", "неверное регулярное выражение"); }
         }
         var matches = new List<string>();
+        List<FieldRowProof> evidence = fieldReadProof == null ? null : [];
         foreach (var part in inputs)
         {
+            var rows = sources.Length == 0 ? fieldReadProof?.BashInput :
+                fieldReadProof?.Read(Resolve(part.Name), part.Text);
             string[] lines = Lines(part.Text);
             string prefix = showName ? part.Name + ":" : "";
             int count = 0;
@@ -744,10 +774,18 @@ internal sealed partial class VirtualTerminal
                 catch (RegexMatchTimeoutException) { throw Error("grep", "слишком сложное выражение"); }
                 if (match == flags.Contains('v')) continue;
                 count++;
-                if (!flags.Contains('c')) matches.Add(prefix + (flags.Contains('n') ? (n + 1) + ":" : "") + lines[n]);
+                if (flags.Contains('c')) continue;
+                matches.Add(prefix + (flags.Contains('n') ? (n + 1) + ":" : "") + lines[n]);
+                evidence?.Add(!showName && !flags.Contains('n') ? FieldReadProof.At(rows, n) : null);
             }
-            if (flags.Contains('c')) matches.Add(prefix + count);
+            if (flags.Contains('c'))
+            {
+                matches.Add(prefix + count);
+                evidence?.Add(!showName && count == lines.Length && rows?.Length == count
+                    ? FieldReadProof.Counted(FieldReadProof.Measured(rows))?.FirstOrDefault() : null);
+            }
         }
+        if (fieldReadProof != null) fieldReadProof.BashOutput = evidence.ToArray();
         return JoinLines(matches);
     }
 
@@ -803,32 +841,57 @@ internal sealed partial class VirtualTerminal
         int lines = value.Count(c => c == '\n');
         int words = value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
         int bytes = Encoding.UTF8.GetByteCount(value);
+        if (fieldReadProof != null) fieldReadProof.BashOutput = option == "-l"
+            ? FieldReadProof.Counted(FieldReadProof.Measured(fieldReadProof.BashOutput)) : null;
         return (option switch { "-l" => lines.ToString(), "-w" => words.ToString(), "-c" => bytes.ToString(), _ => $"{lines} {words} {bytes}" }) + "\n";
     }
 
     private string Sort(string[] args, string input)
     {
-        bool reverse = args.FirstOrDefault() == "-r";
-        if (reverse) args = args[1..];
-        string[] lines = Lines(Cat(args, input));
+        bool reverse = false, unique = false;
+        int offset = 0;
+        while (offset < args.Length && args[offset].StartsWith('-'))
+        {
+            string flag = args[offset++];
+            if (flag == "--") break;
+            if (flag == "--unique") unique = true;
+            else if (flag == "--reverse") reverse = true;
+            else if (flag.Length > 1 && flag.Skip(1).All(c => c is 'r' or 'u'))
+            {
+                unique |= flag.Contains('u');
+                reverse |= flag.Contains('r');
+            }
+            else throw Error("sort", "доступны -u и -r");
+        }
+        string source = Cat(args[offset..], input);
+        string[] lines = Lines(source);
         Array.Sort(lines, StringComparer.Ordinal);
         if (reverse) Array.Reverse(lines);
-        return JoinLines(lines);
+        fieldReadProof?.SortBashRows(source, lines);
+        return unique ? UniqueRows(lines, false) : JoinLines(lines);
     }
 
     private string Unique(string[] args, string input)
     {
         bool count = args.FirstOrDefault() == "-c";
         if (count) args = args[1..];
-        string[] lines = Lines(Cat(args, input));
+        return UniqueRows(Lines(Cat(args, input)), count);
+    }
+
+    private string UniqueRows(string[] lines, bool count)
+    {
         var output = new List<string>();
+        var original = fieldReadProof?.BashOutput;
+        List<FieldRowProof> evidence = original != null && !count ? [] : null;
         for (int i = 0; i < lines.Length;)
         {
             int end = i + 1;
             while (end < lines.Length && lines[end] == lines[i]) end++;
             output.Add(count ? $"{end - i} {lines[i]}" : lines[i]);
+            evidence?.Add(FieldReadProof.Mark(FieldReadProof.At(original, i), RowOperation.Deduplicate));
             i = end;
         }
+        if (fieldReadProof != null) fieldReadProof.BashOutput = evidence?.ToArray();
         return JoinLines(output);
     }
 
@@ -1031,6 +1094,7 @@ internal sealed partial class VirtualTerminal
         Access(files.ContainsKey(path) ? path : Parent(path), files.ContainsKey(path) ? 2 : 3);
         if (!files.ContainsKey(path) && elevated) owners[path] = "root:root";
         fieldTransfers?.Remove(path);
+        fieldReadProof?.Forget(path);
         files[path] = content; Version++;
     }
 

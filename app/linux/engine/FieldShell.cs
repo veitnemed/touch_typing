@@ -262,7 +262,7 @@ internal sealed partial class VirtualTerminal
             ["md"] = "mkdir", ["ren"] = "Rename-Item", ["rni"] = "Rename-Item",
             ["echo"] = "Write-Output", ["clear"] = "Clear-Host", ["cls"] = "Clear-Host",
             ["history"] = "Get-History", ["h"] = "Get-History", ["sls"] = "Select-String",
-            ["sort"] = "Sort-Object", ["select"] = "Select-Object"
+            ["sort"] = "Sort-Object", ["select"] = "Select-Object", ["measure"] = "Measure-Object"
         };
 
     internal static string FieldVerb(string word, bool windows) => windows
@@ -301,6 +301,7 @@ internal sealed partial class VirtualTerminal
         private readonly Queue<string> positional = new();
         private readonly Dictionary<string, string> named = new(StringComparer.OrdinalIgnoreCase);
         private readonly string command;
+        private readonly List<string> pathList;
 
         internal FieldArguments(string command, List<PsWord> words)
         {
@@ -311,9 +312,17 @@ internal sealed partial class VirtualTerminal
                 var word = words[i];
                 if (word.Quoted || !word.Value.StartsWith('-'))
                 {
+                    if (word.Items != null)
+                    {
+                        if (command != "get-content" || positional.Count != 0 || pathList != null)
+                            throw Error(command, "список путей доступен в Get-Content");
+                        pathList = word.Items;
+                    }
                     positional.Enqueue(word.Value);
                     continue;
                 }
+                if (command == "select-object" && word.Value.Equals("-Expand", StringComparison.OrdinalIgnoreCase))
+                    word = word with { Value = "-ExpandProperty" };
                 if (!flags.Contains(word.Value, StringComparer.OrdinalIgnoreCase))
                     throw Error(command, "неподдерживаемый параметр " + word.Value);
                 string name = word.Value.ToLowerInvariant();
@@ -325,6 +334,12 @@ internal sealed partial class VirtualTerminal
                 {
                     if (++i == words.Count || !words[i].Quoted && words[i].Value.StartsWith('-'))
                         throw Error(command, "после " + name + " нужно значение");
+                    if (words[i].Items != null)
+                    {
+                        if (command != "get-content" || name is not ("-path" or "-literalpath") || pathList != null)
+                            throw Error(command, "список путей укажите в параметре -Path или -LiteralPath");
+                        pathList = words[i].Items;
+                    }
                     value = words[i].Value;
                 }
                 if (!named.TryAdd(name, value)) throw Error(command, "параметр повторён " + name);
@@ -354,6 +369,13 @@ internal sealed partial class VirtualTerminal
             throw Error(command, "после " + name + " нужно неотрицательное число");
         }
 
+        internal IEnumerable<string> Paths()
+        {
+            string path = Path() ?? throw Error(command, "укажите путь");
+            Check();
+            return pathList ?? [path];
+        }
+
         internal IEnumerable<string> Rest()
         {
             while (positional.TryDequeue(out string value)) yield return value;
@@ -365,8 +387,10 @@ internal sealed partial class VirtualTerminal
         }
     }
 
+    private sealed record FieldMeasurement(string Property, FieldSourceVersion[] Sources);
+
     private sealed record FieldLine(string Text, string Path = null, int Number = 0,
-        IReadOnlyDictionary<string, int> Measures = null)
+        IReadOnlyDictionary<string, int> Measures = null, FieldRowProof[] Proof = null, FieldMeasurement Measurement = null)
     {
         internal string Display => Path == null ? Text : $"{Path}:{Number}:{Text}";
     }
@@ -383,7 +407,8 @@ internal sealed partial class VirtualTerminal
                 windows
                     ? ["Файлы: dir, cd, type, copy, move, ren. Папки: mkdir.",
                        "Запись: New-Item, Set-Content, Add-Content, Remove-Item, >, >>.",
-                       "Поиск: Select-String, Sort-Object. Конвейер соединяется через |.",
+                       "gc = Get-Content, sls = Select-String, measure = Measure-Object.",
+                       "Пример чтения двух файлов: gc first.txt,second.txt | Sort-Object.",
                        "Get-Command Get-* — узнать команды. Get-History — введённые команды.",
                        "briefing — перечитать задание."]
                     : ["Файлы: ls, cd, cat, cp, mv, mkdir, rm, find.",
@@ -410,6 +435,7 @@ internal sealed partial class VirtualTerminal
         // A failed pipeline can leave intermediate writes behind. Work on a
         // copy so a typo cannot damage the case files or the last valid result.
         var attempt = Clone();
+        attempt.fieldReadProof = fieldReadProof?.Fork();
         attempt.fieldBrief = fieldBrief;
         var result = attempt.ExecuteField(command);
         if (!result.Success || PreservedFilesChanged(attempt, preserved))
@@ -427,6 +453,7 @@ internal sealed partial class VirtualTerminal
     {
         CopyLessonWorkspaceFrom(source);
         LoadBuffer(source.CaptureBuffer(), FieldRoot);
+        fieldReadProof = source.fieldReadProof?.Fork();
         if (IsPowerShell) return;
 
         packages.Clear();
@@ -620,18 +647,51 @@ internal sealed partial class VirtualTerminal
         var input = Array.Empty<FieldLine>();
         foreach (string stage in commands)
         {
-            var words = PowerShellWords(stage);
+            var words = PowerShellWords(stage, allowLists: true);
             if (words.Count == 0 || words[0].Quoted) throw Error("PowerShell", "ожидалось имя команды");
             input = RunFieldWindowsStage(words, input, commands.Count == 1 && redirect == null);
         }
         if (redirect == null)
             return input.SelectMany(item => item.Measures == null ? [item.Display] : item.Display.Split('\n')).ToArray();
-        FieldWrite(redirect, input.Select(item => item.Display), append);
+        FieldWrite(redirect, input, append);
         return [];
     }
 
-    private void FieldWrite(string path, IEnumerable<string> lines, bool append) =>
-        Write(path, (append ? files.GetValueOrDefault(path, "") : "") + JoinLines(lines));
+    private void FieldWrite(string path, FieldLine[] lines, bool append)
+    {
+        string prefix = append ? files.GetValueOrDefault(path, "") : "";
+        string output = JoinLines(lines.Select(line => line.Display));
+        var prior = fieldReadProof?.Saved(path, prefix);
+        Write(path, prefix + output);
+        if (fieldReadProof != null)
+            fieldReadProof.Save(path, prefix + output, prefix, prior, output, FieldStreamProof(lines, display: true));
+    }
+
+    private static FieldRowProof[] FieldStreamProof(FieldLine[] lines, bool display = false)
+    {
+        if (!lines.Any(line => line.Proof != null)) return null;
+        return lines.SelectMany(line =>
+        {
+            string body = display ? line.Display : line.Text;
+            int count = body.Count(c => c == '\n') + 1;
+            return line.Proof?.Length == count && body == line.Text ? line.Proof : new FieldRowProof[count];
+        }).ToArray();
+    }
+
+    private IEnumerable<FieldLine> FieldFileLines(string path, int? tail = null, int? first = null,
+        bool raw = false, bool numbered = false)
+    {
+        string body = File(path);
+        var proof = fieldReadProof?.Read(path, body);
+        if (raw)
+        {
+            string text = body.TrimEnd('\n');
+            return [new FieldLine(text, Proof: proof?.Take(text.Count(c => c == '\n') + 1).ToArray())];
+        }
+        var lines = Lines(body).Select((text, i) => new FieldLine(text, numbered ? Name(path) : null,
+            numbered ? i + 1 : 0, Proof: proof == null ? null : [FieldReadProof.At(proof, i)]));
+        return tail is int t ? lines.TakeLast(t) : first is int f ? lines.Take(f) : lines;
+    }
 
     private FieldLine[] RunFieldWindowsStage(List<PsWord> words, FieldLine[] input, bool standAlone)
     {
@@ -655,8 +715,7 @@ internal sealed partial class VirtualTerminal
                 output = FieldWindowsChildren(args);
                 break;
             case "get-content":
-                source = args.Path() ?? throw Error(verb, "укажите путь");
-                string[] filesToRead = FieldPaths(source, args.Has("-LiteralPath")).ToArray();
+                string[] filesToRead = args.Paths().SelectMany(path => FieldPaths(path, args.Has("-LiteralPath"))).ToArray();
                 if (filesToRead.Length == 0) throw Error(verb, "файл не найден");
                 int? tail = args.Count("-Tail"), first = args.Count("-TotalCount");
                 if (tail.HasValue && first.HasValue) throw Error(verb, "выберите -Tail или -TotalCount");
@@ -664,13 +723,10 @@ internal sealed partial class VirtualTerminal
                 {
                     if (!standAlone || filesToRead.Length != 1 || args.Has("-Raw") || first.HasValue)
                         throw Error(verb, "для просмотра укажите один журнал и -Wait");
-                    args.Check();
                     StartFollowingLog(filesToRead[0], "Get-Content");
                 }
-                output = filesToRead.SelectMany(path => args.Has("-Raw") ? [File(path).TrimEnd('\n')]
-                    : tail is int t ? Lines(File(path)).TakeLast(t)
-                    : first is int f ? Lines(File(path)).Take(f) : Lines(File(path))).ToArray();
-                break;
+                bool raw = args.Has("-Raw");
+                return filesToRead.SelectMany(path => FieldFileLines(path, tail, first, raw)).ToArray();
             case "copy-item":
             case "move-item":
                 source = FieldPath(args.Path() ?? throw Error(verb, "укажите источник"));
@@ -723,8 +779,7 @@ internal sealed partial class VirtualTerminal
                 args.Check();
                 if (value == null && input.Length == 0)
                     throw Error(verb, "укажите -Value или передайте строки по конвейеру");
-                FieldWrite(destination, value == null ? input.Select(item => item.Display) : [value],
-                    verb == "add-content");
+                FieldWrite(destination, value == null ? input : [new FieldLine(value)], verb == "add-content");
                 return [];
             case "test-path":
                 output = [Exists(FieldPath(args.Path() ?? throw Error(verb, "укажите путь")))
@@ -741,7 +796,10 @@ internal sealed partial class VirtualTerminal
                     : input.OrderBy(item => item.Text, comparer);
                 if (args.Has("-Unique")) sorted = sorted.DistinctBy(item => item.Text, comparer);
                 args.Check();
-                return sorted.ToArray();
+                if (fieldReadProof == null) return sorted.ToArray();
+                var operations = RowOperation.Sort | (args.Has("-Unique") ? RowOperation.Deduplicate : RowOperation.None);
+                return sorted.Select(item => item.Proof == null ? item : item with
+                    { Proof = item.Proof.Select(row => FieldReadProof.Mark(row, operations)).ToArray() }).ToArray();
             case "measure-object":
                 var lines = input.SelectMany(item => item.Text.Split('\n')).ToArray();
                 var measured = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -753,14 +811,22 @@ internal sealed partial class VirtualTerminal
                 if (measured.Count == 0)
                 {
                     measured["Count"] = input.Length;
-                    return [new FieldLine($"Count : {input.Length}", Measures: measured)];
+                    var count = fieldReadProof != null && lines.Length == input.Length
+                        ? new FieldMeasurement("Count", FieldReadProof.Measured(FieldStreamProof(input))) : null;
+                    return [new FieldLine($"Count : {input.Length}", Measures: measured, Measurement: count)];
                 }
+                var measurement = fieldReadProof != null && measured.ContainsKey("Lines")
+                    ? new FieldMeasurement("Lines", FieldReadProof.Measured(FieldStreamProof(input))) : null;
                 return [new FieldLine(string.Join("\n", measured.Select(pair => $"{pair.Key,-11}: {pair.Value}")),
-                    Measures: measured)];
+                    Measures: measured, Measurement: measurement)];
             case "write-output":
                 value = args.Value("-InputObject");
-                output = (value == null ? input.Select(item => item.Text)
-                    : new[] { value }.Concat(args.Rest())).ToArray();
+                if (value == null)
+                {
+                    args.Check();
+                    return input.Select(item => new FieldLine(item.Text, Proof: item.Proof)).ToArray();
+                }
+                output = new[] { value }.Concat(args.Rest()).ToArray();
                 break;
             case "get-command":
                 // Show only commands actually available on the virtual workstation.
@@ -830,9 +896,8 @@ internal sealed partial class VirtualTerminal
             catch (ArgumentException) { throw Error(verb, "неверное регулярное выражение"); }
         }
         IEnumerable<FieldLine> numbered = source == null
-            ? input.Select((item, index) => new FieldLine(item.Text, null, index + 1))
-            : FieldPaths(source, args.Has("-LiteralPath")).SelectMany(path =>
-                Lines(File(path)).Select((text, index) => new FieldLine(text, Name(path), index + 1)));
+            ? input.Select((item, index) => new FieldLine(item.Text, null, index + 1, Proof: item.Proof))
+            : FieldPaths(source, args.Has("-LiteralPath")).SelectMany(path => FieldFileLines(path, numbered: true));
         return numbered.Where(item => (exact ? item.Text.Contains(pattern, comparison)
             : matcher.IsMatch(item.Text)) != args.Has("-NotMatch")).ToArray();
     }
@@ -846,10 +911,12 @@ internal sealed partial class VirtualTerminal
         args.Check();
         if (property == null) return selected.ToArray();
         return selected.Select(item => item.Measures?.TryGetValue(property, out int measure) == true
-            ? new FieldLine(measure.ToString())
+            ? new FieldLine(measure.ToString(), Proof: item.Measurement is { } computed &&
+                string.Equals(computed.Property, property, StringComparison.OrdinalIgnoreCase)
+                ? FieldReadProof.Counted(computed.Sources) : null)
             : property.ToLowerInvariant() switch
         {
-            "line" => new FieldLine(item.Text),
+            "line" => new FieldLine(item.Text, Proof: item.Proof),
             "linenumber" => new FieldLine(item.Number.ToString()),
             "path" => new FieldLine(item.Path ?? ""),
             _ => throw Error(verb, "свойство не найдено: " + property)

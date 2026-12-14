@@ -37,6 +37,7 @@ internal sealed partial class FieldTerminal
     private readonly List<Goal> goals = [];
     private readonly List<string> phases = [];
     private readonly bool windows;
+    private readonly bool compactPowerShell;
     private readonly int material;
     private readonly TerminalCourse course;
     private string brief = "", conclusion = "";
@@ -53,6 +54,7 @@ internal sealed partial class FieldTerminal
             return;
         }
         material = variant;
+        compactPowerShell = windows && entry.Story != null;
         if (entry.Story != null) NightLine(entry.Story, random);
         else Missions[entry.Index].Build(this, random);
         scene = new LabScene(shell);

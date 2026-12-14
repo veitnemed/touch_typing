@@ -76,10 +76,30 @@ internal static class LiveSkillMap
 
     internal static IEnumerable<LiveAbility> ShellOperations(string line, bool windows)
     {
-        yield return Shell(line, windows);
-        if (!line.Contains('|') && !line.Contains('>')) yield break;
-        // Only a successful line from the local interpreter reaches this
-        // point. Quoted '|' and '>' inside a value are data, not operations.
+        foreach (var piece in ShellParts(line, windows))
+        {
+            if (piece == "|") { yield return new("pipeline", "Обработка через конвейер"); continue; }
+            if (piece == ">") { yield return new("redirect", "Запись вывода в файл"); continue; }
+            if (piece == ">>") { yield return new("append", "Добавление в файл"); continue; }
+            var action = Stage(piece, windows);
+            yield return action;
+            if (action.Id == "sort" && RemovesDuplicates(piece, windows))
+                yield return new("unique", "Устранение повторов");
+        }
+    }
+
+    private static bool RemovesDuplicates(string stage, bool windows)
+    {
+        var args = stage.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Skip(1);
+        if (windows) return args.Contains("-Unique", StringComparer.OrdinalIgnoreCase);
+        return args.TakeWhile(arg => arg.StartsWith('-') && arg != "--").Any(flag =>
+            flag == "--unique" || flag.Contains('u') && flag.Skip(1).All(c => c is 'r' or 'u'));
+    }
+
+    // Both samples and accepted commands can omit spaces around the pipe.
+    // Quoted '|' and '>' inside a filename or value are not operations.
+    private static IEnumerable<string> ShellParts(string line, bool windows)
+    {
         char quote = '\0';
         int start = 0;
         for (int i = 0; i < line.Length; i++)
@@ -89,21 +109,34 @@ internal static class LiveSkillMap
             if (quote != '\0') { if (quote == c) quote = '\0'; continue; }
             if (c is '\'' or '"') { quote = c; continue; }
             if (c is not ('|' or '>')) continue;
-            if (i > start) yield return Shell(line[start..i], windows);
-            if (c == '>') yield break;
-            yield return new("pipeline", "Обработка через конвейер");
+            if (i > start) yield return line[start..i].Trim();
+            if (c == '>')
+            {
+                yield return i + 1 < line.Length && line[i+1] == '>' ? ">>" : ">";
+                yield break;
+            }
+            yield return "|";
             start = i + 1;
         }
-        if (start > 0) yield return Shell(line[start..], windows);
+        if (start < line.Length) yield return line[start..].Trim();
     }
 
     internal static LiveAbility Shell(string line, bool windows)
     {
+        if (!line.Contains('|') && !line.Contains('>')) return Stage(line, windows);
+        var commands = ShellParts(line, windows).ToArray();
+        if (commands.LastOrDefault() == ">>") return new("append", "Добавление в файл");
+        if (commands.LastOrDefault() == ">") return new("redirect", "Запись вывода в файл");
+        if (commands.Contains("|")) return new("pipeline", "Обработка через конвейер");
+        return Stage(line, windows);
+    }
+
+    private static LiveAbility Stage(string line, bool windows)
+    {
         var words = line.Trim().Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
         string verb = words.Length == 0 ? "" : VirtualTerminal.FieldVerb(words[0], windows);
-        if (words.Contains(">>") || verb == "add-content") return new("append", "Добавление в файл");
-        if (words.Contains(">") || verb is "set-content" or "out-file") return new("redirect", "Запись вывода в файл");
-        if (words.Contains("|")) return new("pipeline", "Обработка через конвейер");
+        if (verb == "add-content") return new("append", "Добавление в файл");
+        if (verb is "set-content" or "out-file") return new("redirect", "Запись вывода в файл");
         return verb switch
         {
             "pwd" or "get-location" or "ls" or "dir" or "get-childitem" or "cd" or "set-location" => Path,

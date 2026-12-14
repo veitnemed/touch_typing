@@ -24,10 +24,16 @@ internal sealed partial class FieldTerminal
             "Ожидающие и отменённые записи пропущены.",
             ("desk/conditions.txt", "Для раздачи нужны только люди из строк ACTIVE."),
             ("registrations.log", "Один участник мог попасть в журнал дважды."));
-        int register = GoalAt("attendance/roster.txt",
+        const string active = "attendance/active.txt", roster = "attendance/roster.txt";
+        shell.TrackFieldSources(active);
+        string expected = Rows(signed);
+        bool UsedRegister() => shell.FieldWroteFrom(roster, [(active, -1)], uniqueSort: true);
+        int register = GoalAt(roster,
             "Отсортируйте attendance/active.txt по алфавиту и уберите повторы. Запишите итог в attendance/roster.txt.",
             "Каждый действующий участник записан один раз.",
-            () => Matches("attendance/roster.txt", Rows(signed)));
+            () => Matches(roster, expected) && UsedRegister(),
+            invalid: () => Matches(roster, expected) && !UsedRegister(),
+            correction: "Содержимое совпало. Отсортируйте строки из attendance/active.txt и удалите дубликаты командой.");
         Teach(register, "sort attendance/active.txt | uniq > attendance/roster.txt",
             "Get-Content attendance/active.txt | Sort-Object -Unique | Set-Content attendance/roster.txt",
             "Сортировка ставит одинаковые строки рядом. Уберите повторы перед записью.");
@@ -75,7 +81,7 @@ internal sealed partial class FieldTerminal
                 ("west/send.log", "Ищите отправленные заявки и их номера после request=."),
                 ("east/receive.log", "Только точный ACK подтверждает приём. Сверьте номер запроса.")),
             () => Extract("east/receive.log", $"ACK request={id}", "proof/ack.txt", Rows(accepted),
-                "Сохраните исходную строку ACK заявки из west/send.log в proof/ack.txt. Сверьте номера заявок.",
+                "Найдите в east/receive.log ответ ACK на заявку из west/send.log. Сохраните строку ответа в proof/ack.txt.",
                 "Стойка печати подтвердила приём.",
                 ("east/receive.log", "Только точный ACK подтверждает приём."),
                 ("west/send.log", "Сверьте номер подтверждённой заявки с журналом отправки.")));

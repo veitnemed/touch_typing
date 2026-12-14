@@ -70,20 +70,39 @@ internal sealed partial class FieldTerminal
             "Первый путь — что копировать. Второй — имя готового файла.");
     }
 
+    private int GoalWithRead(string destination, string body, string task, string result,
+        params (string Source, int Rows)[] sections)
+    {
+        shell.TrackFieldSources(sections.Select(section => section.Source).ToArray());
+        bool ReadFromSources() => shell.FieldWroteFrom(destination, sections);
+        return GoalAt(destination, task, result,
+            () => Matches(destination, body) && ReadFromSources(),
+            invalid: () => Matches(destination, body) && !ReadFromSources(),
+            correction: "Содержимое совпало. Получите строки из указанных файлов и сохраните вывод.");
+    }
+
     private void Extract(string source, string pattern, string destination, string body, string task, string result,
         params (string File, string Purpose)[] read)
     {
-        int goal = GoalAt(destination, task, result, () => Matches(destination, body));
+        int goal = GoalWithRead(destination, body, task, result, (source, -1));
         foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
-        Teach(goal, $"grep -F '{pattern}' {source} > {destination}",
-            $"Get-Content {source} | Select-String -SimpleMatch '{pattern}' | Select-Object -ExpandProperty Line | Set-Content {destination}",
-            "Запишите в файл исходные строки с точным совпадением.");
+        // Matching pipeline text keeps the original line. A file passed to
+        // Select-String by path would also include a name and a line number.
+        bool shortPattern = compactPowerShell && pattern.Length > 0 && char.IsLetterOrDigit(pattern[0]) &&
+            pattern.All(c => char.IsLetterOrDigit(c) || c == '-');
+        string filter = shortPattern
+            ? $"gc {source} | sls {pattern}"
+            : $"Get-Content {source} | Select-String -SimpleMatch '{pattern}'";
+        Teach(goal, $"grep -F '{pattern}' {source} > {destination}", $"{filter} | Set-Content {destination}",
+            shortPattern
+                ? "gc читает журнал, sls оставляет строки с номером дела."
+                : "Сохраните строки с точным совпадением.");
     }
 
     private void ExtractEdge(string source, int count, bool last, string destination, string body,
         string task, string result)
     {
-        int goal = GoalAt(destination, task, result, () => Matches(destination, body));
+        int goal = GoalWithRead(destination, body, task, result, (source, -1));
         Teach(goal, $"{(last ? "tail" : "head")} -n {count} {source} > {destination}",
             $"Get-Content {source} {(last ? "-Tail" : "-TotalCount")} {count} | Set-Content {destination}",
             last ? "Сохраните указанные строки с конца файла." : "Сохраните указанное число начальных строк.");
@@ -101,12 +120,15 @@ internal sealed partial class FieldTerminal
     private void Assemble(string first, string firstBody, string second, string secondBody, string destination,
         string task, string result)
     {
-        int goal = GoalAt(destination, task, result, () => Matches(destination, firstBody + secondBody));
+        int goal = GoalWithRead(destination, firstBody + secondBody, task, result,
+            (first, firstBody.Count(character => character == '\n')),
+            (second, secondBody.Count(character => character == '\n')));
         if (windows)
         {
-            Teach(goal, "", $"Get-Content {first} | Set-Content {destination}",
-                "Сначала запишите первый фрагмент, заменив содержимое файла.",
-                () => Matches(destination, firstBody));
+            string read = compactPowerShell ? "gc" : "Get-Content";
+            Teach(goal, "", $"{read} {first},{second} | Set-Content {destination}",
+                "Перечислите файлы через запятую в порядке чтения.",
+                () => Matches(destination, firstBody) && shell.FieldWroteFrom(destination, [(first, -1)]));
             Teach(goal, "", $"Get-Content {second} | Add-Content {destination}",
                 "Добавьте второй фрагмент в конец. Первая часть останется на месте.");
         }
@@ -134,11 +156,17 @@ internal sealed partial class FieldTerminal
 
     private void CountLines(string source, string destination, int count, string task, string result)
     {
-        int goal = GoalAt(destination, task, result,
-            () => shell.ReadFile(shell.FieldWorkspacePath(destination))?.Trim() == count.ToString());
+        shell.TrackFieldSources(source);
+        bool HasCount() => shell.ReadFile(shell.FieldWorkspacePath(destination))?.Trim() == count.ToString();
+        bool CountedSource() => shell.FieldWroteLineCount(destination, source);
+        int goal = GoalAt(destination, task, result, () => HasCount() && CountedSource(),
+            invalid: () => HasCount() && !CountedSource(),
+            correction: "Число совпало. Посчитайте строки указанного файла и сохраните результат команды.");
         Teach(goal, $"wc -l < {source} > {destination}",
-            $"Get-Content {source} | Measure-Object -Line | Select-Object -ExpandProperty Lines | Set-Content {destination}",
-            "Посчитайте строки файла и сохраните итог.");
+            compactPowerShell
+                ? $"gc {source} | measure -Line | select -Expand Lines | Set-Content {destination}"
+                : $"Get-Content {source} | Measure-Object -Line | Select-Object -ExpandProperty Lines | Set-Content {destination}",
+            compactPowerShell ? "measure считает строки, select оставляет само число." : "Посчитайте строки файла и сохраните итог.");
     }
 
     private void ReceivedInventory(Random r)
