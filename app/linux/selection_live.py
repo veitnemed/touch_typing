@@ -13,6 +13,7 @@ from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, text
 from practice_widgets import ReferenceCanvas
+from lab_render import CODE_SYNTAX
 
 
 def display_shortcut(value):
@@ -1119,7 +1120,7 @@ class SelectionLive(Gtk.Box):
         self.demo_button.set_visible(False)
         self.practice_status = text("", "live-practice-status")
         self.practice_status.set_visible(False)
-        self.header = add(row(12), expand(heading), self.practice_status, self.demo_button, self.pause_button)
+        self.header = None
         self.progress = text("", "selection-progress")
         self.segments = []
         self.segment_groups = row(9, "selection-segment-groups")
@@ -1132,8 +1133,13 @@ class SelectionLive(Gtk.Box):
             self.segment_groups.append(group)
         self.practice_meter = Gtk.ProgressBar()
         self.practice_meter.add_css_class("live-minimal-progress")
-        self.practice_meter.set_hexpand(True)
+        self.practice_meter.set_hexpand(False)
         self.progress_row = add(row(0), self.practice_meter)
+        self.progress_row.set_size_request(150, -1)
+        hud_controls = add(box(Gtk.Orientation.VERTICAL, 3), self.practice_status, self.progress_row, self.pause_button)
+        self.pause_button.remove_css_class("reference-quiet")
+        self.pause_button.add_css_class("live-minimal-pause")
+        self.header = add(row(12), expand(heading), self.demo_button, hud_controls)
         # One reserved two-line status area: goal/clipboard, feedback and F1
         # share the same allocation so errors and completed stages do not jump.
         self.meta = text("", "selection-meta", wrap=True)
@@ -1146,16 +1152,36 @@ class SelectionLive(Gtk.Box):
         self.feedback.set_ellipsize(Pango.EllipsizeMode.END)
         self.indicators = text("", "selection-indicators")
         self.meta_row = add(row(0), expand(self.feedback))
-        self.info_content = add(box(Gtk.Orientation.VERTICAL, 6), self.header, self.progress_row, self.meta_row)
+        self.info_content = add(box(Gtk.Orientation.VERTICAL, 2, "selection-live-hud"), self.header, self.meta_row)
         self.info_overlay = Gtk.Overlay(child=self.info_content)
         self.info_overlay.set_size_request(-1, 88)
-        self.append(self.info_overlay)
         self.hint = text("", "selection-hint", wrap=True)
         self.workspace = box(Gtk.Orientation.VERTICAL, 0, "selection-workspace")
+        menu = text("  ◇   File   Edit   Selection   View   Go   Run   Terminal   Help", "selection-vscode-menu")
+        self.window_title = text("VS Code", "selection-vscode-title")
+        controls = row(0, "selection-vscode-controls")
+        for label, callback, accessible in (("−", self.host.window.minimize, "Свернуть"),
+                ("□", lambda: self.host.window.unmaximize() if self.host.window.is_maximized() else self.host.window.maximize(), "Развернуть"),
+                ("×", self.host.window.close, "Закрыть")):
+            control = button(label, callback)
+            control.set_focusable(False)
+            bind_name(control, accessible)
+            controls.append(control)
+        titlebar = add(row(8, "selection-vscode-titlebar"), expand(menu), self.window_title, controls)
+        self.workspace.append(titlebar)
+        activity = add(box(Gtk.Orientation.VERTICAL, 16, "selection-vscode-activity"),
+                       text("▤", "selection-vscode-active"), text("⌕"), text("⑂"), text("▷"), text("▦"))
+        self.explorer_files = box(Gtk.Orientation.VERTICAL, 0, "selection-vscode-files")
+        explorer = add(box(Gtk.Orientation.VERTICAL, 0, "selection-vscode-explorer"),
+                       text("ПРОВОДНИК", "selection-vscode-explorer-heading"),
+                       text("⌄  ПРОЕКТ", "selection-vscode-project"), self.explorer_files)
+        self.editor_stack = box(Gtk.Orientation.VERTICAL, 0, "selection-vscode-editor-stack")
+        self.workbench_body = add(row(0, "selection-vscode-body"), activity, explorer, expand(self.editor_stack))
+        self.workspace.append(expand(self.workbench_body, True))
         self.tabs = row(0, "selection-tabs")
-        self.workspace.append(self.tabs)
+        self.editor_stack.append(self.tabs)
         self.path = text("  PYTHON PROJECT  ›  main.py", "selection-path")
-        self.workspace.append(self.path)
+        self.editor_stack.append(self.path)
         self.editor = Gtk.TextView()
         self.editor.set_editable(False)
         self.editor.set_can_target(False)
@@ -1168,17 +1194,12 @@ class SelectionLive(Gtk.Box):
         self.editor.set_bottom_margin(12)
         self.editor.add_css_class("selection-code")
         self.buffer = self.editor.get_buffer()
-        for name, color in (("keyword", "#c586c0"), ("string", "#ce9178"),
-                            ("comment", "#6a9955"), ("number", "#b5cea8")):
+        for name, color in ((name, CODE_SYNTAX[name]) for name in ("keyword", "string", "comment", "number")):
             self.buffer.create_tag(name, foreground=color)
         # Assembly targets are a subtle underline; the learner's selection stays blue.
-        if self.lesson_id == "selection-tabs":
-            amber = Gdk.RGBA()
-            amber.parse("#cba76c")
-            self.buffer.create_tag("exercise-focus", background="#292620", underline=Pango.Underline.SINGLE,
-                                   underline_rgba=amber)
-        else:
-            self.buffer.create_tag("exercise-focus", background="#51452d", foreground="#fff1cb")
+        amber = Gdk.RGBA()
+        amber.parse("#d2a66f")
+        self.buffer.create_tag("exercise-focus", underline=Pango.Underline.SINGLE, underline_rgba=amber)
         self.buffer.create_tag("exercise-selection", background="#264f78", foreground="#ffffff")
         self.buffer.create_tag("problem-context", background="#1c2936").set_priority(0)
         problem_red = Gdk.RGBA(); problem_red.parse("#f85149")
@@ -1275,7 +1296,7 @@ class SelectionLive(Gtk.Box):
         self.side_panel.append(self.preview)
         self.side_panel.set_visible(False)
         self.editor_row = add(row(0), expand(editor_overlay), self.side_panel, self.chart_panel)
-        self.workspace.append(self.editor_row)
+        self.editor_stack.append(self.editor_row)
         # Problems are a view of the engine's tree, never a parallel model.
         self.problems_panel = box(Gtk.Orientation.VERTICAL, 0, "selection-problems")
         self.problems_panel.set_can_target(False)
@@ -1290,7 +1311,7 @@ class SelectionLive(Gtk.Box):
         self.problems_scroll.set_child(self.problems_rows)
         self.problems_scroll.set_vexpand(True)
         add(self.problems_panel, self.problems_bar, self.problems_scroll)
-        self.workspace.append(self.problems_panel)
+        self.editor_stack.append(self.problems_panel)
         self.problems_signature = None
         self.problems_theme = None
         self.problems_selected = None
@@ -1299,11 +1320,12 @@ class SelectionLive(Gtk.Box):
             self.terminal.set_halign(Gtk.Align.FILL)
             editor_overlay.add_overlay(self.terminal)
         else:
-            self.workspace.append(self.terminal)
+            self.editor_stack.append(self.terminal)
         self.status = text("Python    UTF-8", "selection-status")
-        self.workspace.append(self.status)
+        self.editor_stack.append(self.status)
         self.workspace_overlay = Gtk.Overlay(child=self.workspace)
         self.append(expand(self.workspace_overlay, True))
+        self.append(self.info_overlay)
         self.panel = box(Gtk.Orientation.VERTICAL, 10, "selection-panel")
         self.panel.set_valign(Gtk.Align.START)
         self.panel_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -1375,6 +1397,7 @@ class SelectionLive(Gtk.Box):
         size = (width >= 1050, width >= 1000 and height >= 650)
         if self.lesson_id == "run-cells":
             compact = height < 650
+            self.chart_panel.set_size_request(270 if width < 1050 else 340, -1)
             self.chart_panel.set_spacing(4 if compact else 8)
             self.chart.set_size_request(200 if compact else 250, 80 if compact else 145)
             if compact:
@@ -1385,7 +1408,7 @@ class SelectionLive(Gtk.Box):
             self.panel.set_size_request(min(900, max(0, width - 40)), -1)
         if size != self.layout_size:
             self.layout_size = size
-            self.preview.set_visible(size[0] and self.lesson_id == "selection-tabs")
+            self.preview.set_visible(False)
             if size[1]:
                 self.add_css_class("selection-roomy")
             else:
@@ -1416,54 +1439,24 @@ class SelectionLive(Gtk.Box):
             self.terminal_output.set_label(str(state.get("output", "") or ""))
             self.script_title.set_visible(self.show_script_title(state))
             return
-        wide = self.get_width() >= 1120 and self.get_height() >= 560
-        problems_workspace = isinstance(state.get("problems"), dict)
-        show_artifact = bool(artifact) and self.lesson_id != "run-cells" and active and not problems_workspace
-        side_artifact = show_artifact and wide
-        target = self.side_panel if side_artifact else self.workspace
+        # Show actual changing output in a restrained editor footer, without
+        # a permanently empty/decorative side panel.
+        self.side_panel.set_visible(False)
         parent = self.terminal.get_parent()
-        if parent is not target:
-            if parent:
-                parent.remove(self.terminal)
-            if target is self.side_panel:
-                self.side_panel.prepend(self.terminal)
-            else:
-                self.workspace.insert_child_after(self.terminal, self.editor_row)
-        self.side_panel.set_visible(bool(self.preview.get_visible() or side_artifact))
-        self.terminal.set_visible(active and (side_artifact or complete) and not problems_workspace)
-        if show_artifact:
-            solo = side_artifact and self.lesson_id != "selection-tabs"
-            orientation = Gtk.Orientation.VERTICAL if solo else Gtk.Orientation.HORIZONTAL
-            if self.artifact_body.get_orientation() != orientation:
-                self.artifact_body.set_orientation(orientation)
-                self.artifact_art.set_size_request(190 if solo else 92, 110 if solo else 72)
-                self.artifact_art.set_halign(Gtk.Align.CENTER if solo else Gtk.Align.END)
-            if solo:
-                self.terminal.add_css_class("workshop-live-solo")
-            else:
-                self.terminal.remove_css_class("workshop-live-solo")
-            self.terminal.add_css_class("workshop-live-artifact")
-            if side_artifact:
-                self.terminal.remove_css_class("workshop-live-compact")
-            else:
-                self.terminal.add_css_class("workshop-live-compact")
-            self.terminal_title.set_label(str(artifact.get("caption", "РЕЗУЛЬТАТ")))
-            self.artifact_name.set_label(str(artifact.get("title", "")))
-            self.artifact_name.set_visible(bool(artifact.get("title")) and artifact.get("title") != state.get("scriptTitle"))
-            # The output remains byte-for-byte identical for legacy checks.
-            self.terminal_output.set_label(str(state.get("output", "") if complete else artifact.get("detail", "")))
+        if parent is not self.editor_stack:
+            if parent: parent.remove(self.terminal)
+            self.editor_stack.insert_child_after(self.terminal, self.editor_row)
+        if artifact:
             self.artifact_art.update(artifact)
-            self.artifact_art.set_visible(True)
-            self.script_title.set_visible(self.show_script_title(state))
-        else:
-            self.terminal.remove_css_class("workshop-live-artifact")
-            self.terminal.remove_css_class("workshop-live-compact")
-            self.terminal.remove_css_class("workshop-live-solo")
-            self.terminal_title.set_label("РЕЗУЛЬТАТ ПРОЕКТА")
-            self.artifact_name.set_visible(False)
-            self.artifact_art.set_visible(False)
-            self.terminal_output.set_label(str(state.get("output", "") or ""))
-            self.script_title.set_visible(self.show_script_title(state))
+        detail = str((artifact or {}).get("detail") or "")
+        output = str(state.get("output") or "") if complete else detail
+        show = active and bool(output) and (complete or int((artifact or {}).get("step") or 0) > 0) and not isinstance(state.get("problems"), dict)
+        self.terminal.set_visible(show)
+        self.terminal_title.set_label("РЕЗУЛЬТАТ")
+        self.artifact_name.set_visible(False)
+        self.artifact_art.set_visible(False)
+        self.terminal_output.set_label(output)
+        self.script_title.set_visible(self.show_script_title(state))
 
     def on_map(self, *_):
         root = self.get_root()
@@ -1679,7 +1672,8 @@ class SelectionLive(Gtk.Box):
 
     def update_practice_status(self, state):
         practice = state.get("practice")
-        self.practice_status.set_label(practice_label(practice))
+        caption = practice_label(practice)
+        self.practice_status.set_label(("Осталось " + caption) if practice and practice.get("duration") and caption else caption)
         self.practice_status.set_visible(bool(practice) and not state.get("finished"))
         if practice and practice.get("duration"):
             fraction = max(0, min(1, practice.get("remaining", 0) / practice["duration"]))
@@ -1864,6 +1858,7 @@ class SelectionLive(Gtk.Box):
                 self.picker.append(entry)
         samples = state.get("chart") or []
         self.chart.set_visible(bool(samples))
+        self.chart_panel.set_visible(self.lesson_id == "run-cells" and bool(samples))
         if samples:
             self.update_chart(self.chart, samples)
             self.chart_title.set_label("Результат запуска")
@@ -1880,7 +1875,7 @@ class SelectionLive(Gtk.Box):
             self.chart_title.set_label("Здесь появится график")
             self.chart_subtitle.set_label("Запустите первую ячейку, чтобы добавить данные")
             self.chart_legend.set_visible(False)
-        self.preview.set_visible(bool(self.layout_size and self.layout_size[0] and self.lesson_id == "selection-tabs"))
+        self.preview.set_visible(False)
         self.update_artifact_layout()
         files = state.get("files") or []
         active = state.get("active", 0)
@@ -1891,6 +1886,13 @@ class SelectionLive(Gtk.Box):
         if tab_signature != self.tab_signature:
             self.tab_signature = tab_signature
             clear(self.tabs)
+            clear(self.explorer_files)
+            for i, filename in enumerate(names):
+                file_label = text("  ◇  " + filename, "selection-vscode-file")
+                file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                if i == active: file_label.add_css_class("active")
+                self.explorer_files.append(file_label)
+            self.window_title.set_label("VS Code  ·  " + names[active])
             equal_tabs = len(names) >= 4
             self.tabs.set_homogeneous(equal_tabs)
             for index, name in enumerate(names):
@@ -2022,8 +2024,7 @@ class SelectionLive(Gtk.Box):
         valid = isinstance(problems, dict)
         if self.problems_theme != valid:
             self.problems_theme = valid
-            colors = ({"keyword": "#ff7b72", "string": "#a5d6ff", "comment": "#8b949e", "number": "#79c0ff"}
-                      if valid else {"keyword": "#c586c0", "string": "#ce9178", "comment": "#6a9955", "number": "#b5cea8"})
+            colors = {name: CODE_SYNTAX[name] for name in ("keyword", "string", "comment", "number")}
             for name, color in colors.items():
                 self.buffer.get_tag_table().lookup(name).set_property("foreground", color)
         if valid:

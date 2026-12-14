@@ -152,13 +152,14 @@ class EditorWindow(DesktopWindow):
 
         try:
             window.present()
-            yield from self.until(lambda: view.preview.get_mapped() and visible(view.editor, start))
+            yield from self.until(lambda: visible(view.editor, start))
             assert view.scroller.get_vadjustment().get_value() > 0
+            assert not view.preview.get_visible()
             view.render(dict(state, active=1))
-            yield from self.until(lambda: visible(view.preview_editor, start) and visible(view.editor, 0))
+            yield from self.until(lambda: visible(view.editor, 0))
             view.render(dict(state, files=[dict(state["files"][0], anchor=0, caret=0), state["files"][1]]))
             yield from self.until(lambda: visible(view.editor, 0))
-            # Wait for the preview's kinetic scroll to settle before destroying its frame clock.
+            # Let the editor scroll settle before destroying its frame clock.
             for _ in range(20):
                 yield
             assert visible(view.editor, 0)
@@ -204,7 +205,9 @@ class EditorWindow(DesktopWindow):
             target, selection = tags.lookup("exercise-focus"), tags.lookup("exercise-selection")
             assert target.get_property("underline-set") and not selection.get_property("underline-set")
             assert target.get_priority() < selection.get_priority()
-            self.inside(view.workspace)
+            ok, bounds = view.workspace.compute_bounds(self.window)
+            assert ok and bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= self.window.get_width() + 1
+            assert bounds.get_y() >= 0 and bounds.get_y() + bounds.get_height() <= self.window.get_height() + 1
             # Escape cancels the topmost key switcher. Releasing Ctrl
             # afterwards must neither switch files nor start the timer.
             yield from self.physical("LCtrl", True)
@@ -273,10 +276,12 @@ class EditorWindow(DesktopWindow):
                 before = view.state
                 card = before["artifact"]
                 assert card["step"] == solved % 4 and card["title"] == before["scriptTitle"]
-                if self.window.get_width() > 1500:
-                    assert view.terminal.get_visible() and view.artifact_art.get_mapped()
+                assert not view.artifact_art.get_mapped() and not view.side_panel.get_visible()
+                if card["step"] > 0 and card["detail"]:
+                    assert view.terminal.get_visible()
                     assert view.terminal_output.get_label() == card["detail"]
-                    assert view.artifact_art.step == card["step"] and view.artifact_art.kind == card["kind"]
+                else:
+                    assert not view.terminal.get_visible()
                 file = before["files"][0]
                 offset = file["focusStart"]
                 assert view.buffer.get_iter_at_offset(offset).has_tag(

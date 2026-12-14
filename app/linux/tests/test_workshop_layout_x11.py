@@ -19,7 +19,10 @@ class CompactWorkshop(EditorWindow):
     def check_layout(self, view, expected_y):
         for _ in range(5):
             yield
-        self.inside(view.workspace)
+        # Fractional GTK scaling can round a 125% edge by half a device pixel.
+        ok, bounds = view.workspace.compute_bounds(self.window)
+        assert ok and bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= self.window.get_width() + 1
+        assert bounds.get_y() >= 0 and bounds.get_y() + bounds.get_height() <= self.window.get_height() + 1
         assert abs(self.top(view) - expected_y) <= 1, (expected_y, self.top(view), view.state["task"])
         assert not view.script_title.get_mapped()
         assert view.task.get_mapped() and view.task.get_label()
@@ -27,7 +30,9 @@ class CompactWorkshop(EditorWindow):
         tabs = list(view.tabs)
         assert len(tabs) == 4 and len(view.state["files"]) == 4
         for index, tab in enumerate(tabs):
-            self.inside(tab)
+            ok, bounds = tab.compute_bounds(self.window)
+            assert ok and bounds.get_x() >= 0 and bounds.get_x() + bounds.get_width() <= self.window.get_width() + 1
+            assert bounds.get_y() >= 0 and bounds.get_y() + bounds.get_height() <= self.window.get_height() + 1
             assert tab.get_mapped() and not tab.get_layout().is_ellipsized(), tab.get_label()
             assert view.state["files"][index]["name"] in tab.get_label()
             assert tab.has_css_class("active") == (index == view.state["active"])

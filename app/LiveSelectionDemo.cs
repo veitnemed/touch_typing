@@ -115,10 +115,21 @@ namespace TouchTypingStudio
             if (selectionDemoTimer != null) selectionDemoTimer.Stop();
         }
 
+        private void SetSelectionEditorHeader(bool compact)
+        {
+            if (referenceHeader == null) return;
+            double caption = compact ? 38 : ReferenceCaptionHeight;
+            if (Math.Abs(referenceHeader.Height - (caption + 1)) < .1) return;
+            referenceHeader.Height = caption + 1;
+            var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+            if (chrome != null) chrome.CaptionHeight = caption;
+        }
+
         private void RenderSelection()
         {
             if (!selectionRunning) return;
             selectionPracticeStatus = null;
+            SetSelectionEditorHeader(!IsExpressMission(selectionLessonId) && !selectionState.B("paused") && !selectionState.B("finished") && !PracticeFinished(selectionState));
             Data original = selectionState;
             selectionSceneStory = original.D("story");
             try
@@ -176,9 +187,9 @@ namespace TouchTypingStudio
             Grid.SetColumn(button, 1); panel.Children.Add(button);
             Data displayedProblems = selectionDemoActive && selectionDemoIndex < selectionDemoSteps.Length
                 ? selectionDemoSteps[selectionDemoIndex].D("state").D("problems") : selectionState.D("problems");
-            if (displayedProblems.Exists && displayedProblems.B("open"))
+            if ((displayedProblems.Exists && displayedProblems.B("open")) || !field)
             {
-                // The demonstration must not cover the selected problem row.
+                // The demonstration must not cover source code, output or problem rows.
                 frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 panel.VerticalAlignment = VerticalAlignment.Stretch; Grid.SetRow(panel, rows);
             }

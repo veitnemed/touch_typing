@@ -131,7 +131,7 @@ namespace TouchTypingStudio
             }
             catch (Exception error)
             {
-                selectionRunning = false; Request("selection-leave"); SetExpressShell(false);
+                selectionRunning = false; Request("selection-leave"); SetSelectionEditorHeader(false); SetExpressShell(false);
                 SetNotice("Не удалось перехватить клавиатуру: " + error.Message); OpenSelectionCatalog(); return;
             }
             RenderSelection();
@@ -450,7 +450,7 @@ namespace TouchTypingStudio
             bool wasExpress = IsExpressMission(selectionLessonId);
             bool wasSerial = selectionSerialRoute; selectionSerialRoute = false;
             if (wasSerial) livePracticeSeconds = serialPreviousDuration;
-            selectionRunning = false; selectionState = Data.Empty; selectionSaveRetry = null; SetExpressShell(false);
+            selectionRunning = false; selectionState = Data.Empty; selectionSaveRetry = null; SetSelectionEditorHeader(false); SetExpressShell(false);
             if (wasExpress) center.Content = null;
             if (wasSerial) OpenSerial(); else OpenSelectionCatalog();
             if (wasExpress && center.Content == null) ExpressEngineFailure();
@@ -546,7 +546,7 @@ namespace TouchTypingStudio
             selectionEditorScroll = null;
             if (selectionState.B("finished")) { RenderSelectionResult(); return; }
             if (selectionState.B("paused")) { RenderSelectionPause(); return; }
-            var main = new Grid { Background = Ui.Brush("#1b1b20"), Margin = new Thickness(22, 16, 22, 18), Focusable = true };
+            var main = new Grid { Background = Ui.Brush("#0D1117"), Focusable = true };
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition());
@@ -555,102 +555,58 @@ namespace TouchTypingStudio
             bool problemsOpen = problems.Exists && problems.B("open");
             bool editorFocused = !problemsOpen || problems.S("focus") != "problems";
             bool githubProblems = problems.Exists;
-            var editor = new Grid { Background = Ui.Brush(githubProblems ? "#0D1117" : "#1E1E1E") };
+            var editor = new Grid { Background = Ui.Brush("#0D1117") };
+            var explorerColumn = new ColumnDefinition { Width = new GridLength(154) };
+            editor.ColumnDefinitions.Add(explorerColumn); editor.ColumnDefinitions.Add(new ColumnDefinition());
             editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); editor.RowDefinitions.Add(new RowDefinition()); editor.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             if (problemsOpen)
             {
                 var panelRow = new RowDefinition { Height = new GridLength(145) };
                 editor.RowDefinitions.Insert(2, panelRow);
-                var problemPanel = SelectionProblemsPanel(problems); Grid.SetRow(problemPanel, 2); editor.Children.Add(problemPanel);
+                var problemPanel = SelectionProblemsPanel(problems); Grid.SetRow(problemPanel, 2); Grid.SetColumnSpan(problemPanel, 2); editor.Children.Add(problemPanel);
                 Action fitPanel = delegate {
                     double available = Math.Max(0, editor.ActualHeight - 38);
                     if (available > 0) panelRow.Height = new GridLength(Math.Min(230, available * .36));
                 };
                 editor.Loaded += delegate { fitPanel(); }; editor.SizeChanged += delegate { fitPanel(); };
             }
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Background = Ui.Brush(githubProblems ? "#161B22" : "#252526") };
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Background = Ui.Brush("#161B22") };
             var files = selectionState.Items("files").ToArray(); int activeFile = selectionState.I("active");
             for (int i = 0; i < files.Length; i++)
             {
-                var tab = new Border { Background = Ui.Brush(githubProblems ? (i == activeFile ? "#0D1117" : "#161B22") : (i == activeFile ? "#211f27" : "#1b1b20")), Padding = new Thickness(17, 10, 17, 10), BorderBrush = Ui.Brush(githubProblems ? (i == activeFile ? "#58A6FF" : "#30363D") : (i == activeFile ? "#c9acf1" : "#50485a")), BorderThickness = new Thickness(0, i == activeFile ? 2 : 0, 1, 0) };
+                var tab = new Border { Background = Ui.Brush(i == activeFile ? "#0D1117" : "#161B22"), Padding = new Thickness(15, 8, 15, 8), BorderBrush = Ui.Brush(i == activeFile ? "#58A6FF" : "#30363D"), BorderThickness = new Thickness(0, i == activeFile ? 2 : 0, 1, 0) };
                 var tabLabel = ReferenceLabel((selectionLessonId == "run-cells" ? (i + 1) + "  ·  " : "◈  ") + files[i].S("name"), 13, Ui.Brush(i == activeFile ? "#EAEAEA" : "#A4A4A4"), false);
                 AutomationProperties.SetAutomationId(tabLabel, "SelectionTab-" + files[i].S("name"));
                 tab.Child = tabLabel; tabs.Children.Add(tab);
             }
-            editor.Children.Add(new ScrollViewer { Content = tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
+            var tabScroll = new ScrollViewer { Content = tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            Grid.SetColumnSpan(tabScroll, 2); editor.Children.Add(tabScroll);
+            var explorer = new StackPanel { Background = Ui.Brush("#161B22") };
+            AutomationProperties.SetAutomationId(explorer, "SelectionFileTree");
+            var explorerTitle = ReferenceLabel("ПРОВОДНИК", 11, Ui.Brush("#8B949E"), false); explorerTitle.Margin = new Thickness(12, 12, 8, 10); explorer.Children.Add(explorerTitle);
+            var explorerProject = ReferenceLabel("ПРОЕКТ", 11, Ui.Brush("#C9D1D9"), true); explorerProject.Margin = new Thickness(12, 0, 8, 5); explorer.Children.Add(explorerProject);
+            for (int i = 0; i < files.Length; i++)
+            {
+                var label = ReferenceLabel("  " + files[i].S("name"), 12, Ui.Brush(i == activeFile ? "#F0F6FC" : "#8B949E"), false);
+                label.TextTrimming = TextTrimming.CharacterEllipsis; label.ToolTip = files[i].S("name");
+                var row = new Border { Child = label, Background = Ui.Brush(i == activeFile ? "#30363D" : "#161B22"), Padding = new Thickness(6, 4, 5, 4) };
+                explorer.Children.Add(row);
+            }
+            Grid.SetRow(explorer, 1); editor.Children.Add(explorer);
+            Action fitExplorer = delegate { explorerColumn.Width = new GridLength(editor.ActualWidth >= 620 ? 154 : 0); };
+            editor.Loaded += delegate { fitExplorer(); }; editor.SizeChanged += delegate { fitExplorer(); };
             var codeViews = new SelectionWorkspaceGrid();
             AutomationProperties.SetAutomationId(codeViews, "SelectionWorkspace");
             codeViews.ColumnDefinitions.Add(new ColumnDefinition());
-            var previewColumn = new ColumnDefinition { Width = new GridLength(0) }; codeViews.ColumnDefinitions.Add(previewColumn);
-            var artworkColumn = new ColumnDefinition { Width = new GridLength(0) }; codeViews.ColumnDefinitions.Add(artworkColumn);
-            Grid.SetRow(codeViews, 1); editor.Children.Add(codeViews);
-            editor.SizeChanged += delegate { if (selectionLessonId == "run-cells") previewColumn.Width = new GridLength(Math.Max(180, Math.Min(280, editor.ActualWidth * .28))); };
-            if (selectionLessonId == "selection-tabs" && activeFile >= 0 && activeFile < files.Length && files.Length == 2)
-            {
-                var other = files[1 - activeFile];
-                var previewSurface = new SelectionCodeSurface(other.S("text"), other.I("anchor"), other.I("caret"), other.I("focusStart", -1), other.I("focusEnd", -1), true, true, other.S("name") == "source.py");
-                var previewScroll = new ScrollViewer { Content = previewSurface, Focusable = false, IsHitTestVisible = false, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top };
-                var preview = new DockPanel { Background = Ui.Brush("#202329"), Margin = new Thickness(1, 0, 0, 0), IsHitTestVisible = false, Focusable = false, Visibility = Visibility.Collapsed };
-                AutomationProperties.SetAutomationId(previewScroll, "SelectionPreviewViewport");
-                var caption = ReferenceLabel("Обзор · " + other.S("name"), 12, Ui.Brush("#AFB9C8"), true);
-                caption.Margin = new Thickness(12, 8, 8, 4); AutomationProperties.SetAutomationId(caption, "SelectionPreview");
-                DockPanel.SetDock(caption, Dock.Top); preview.Children.Add(caption); preview.Children.Add(previewScroll);
-                Action fitPreview = delegate
-                {
-                    double available = previewScroll.ActualWidth;
-                    if (available <= 1) return;
-                    double scale = Math.Min(.72, Math.Max(.01, (available - 4) / previewSurface.Width));
-                    var existing = previewSurface.LayoutTransform as ScaleTransform;
-                    if (existing == null || Math.Abs(existing.ScaleX - scale) > .001)
-                        previewSurface.LayoutTransform = new ScaleTransform(scale, scale);
-                    AutomationProperties.SetHelpText(caption, "contentWidth=" + (previewSurface.Width * scale).ToString("0.##", CultureInfo.InvariantCulture) + ";viewportWidth=" + available.ToString("0.##", CultureInfo.InvariantCulture));
-                    previewScroll.ScrollToVerticalOffset(Math.Max(0, previewSurface.FocusY * scale - 40));
-                };
-                previewScroll.Loaded += delegate { fitPreview(); };
-                previewScroll.SizeChanged += delegate { fitPreview(); };
-                Action updatePreview = delegate
-                {
-                    bool show = editor.ActualWidth >= 1060;
-                    previewColumn.Width = new GridLength(show ? 320 : 0);
-                    preview.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                    if (!show) AutomationProperties.SetHelpText(caption, "");
-                    else Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(fitPreview));
-                };
-                editor.Loaded += delegate { updatePreview(); };
-                editor.SizeChanged += delegate { updatePreview(); };
-                Grid.SetColumn(preview, 1); codeViews.Children.Add(preview);
-            }
-            var liveArtifact = selectionState.D("artifact");
-            Border liveArtworkFrame = null;
-            if (selectionLessonId != "run-cells" && liveArtifact.Exists)
-            {
-                var artworkContent = Stack();
-                var artworkCaption = ReferenceLabel(liveArtifact.S("caption"), 11, Ui.Brush("#c9acf1"), true);
-                artworkContent.Children.Add(artworkCaption);
-                var artworkTitle = ReferenceLabel(liveArtifact.S("title"), 18, ReferenceText, true);
-                artworkTitle.TextWrapping = TextWrapping.Wrap; artworkTitle.Margin = new Thickness(0, 8, 0, 4); artworkContent.Children.Add(artworkTitle);
-                var drawing = SelectionArtworkVisual(liveArtifact, "SelectionLiveArtwork", 116);
-                drawing.Margin = new Thickness(0, 8, 0, 8); artworkContent.Children.Add(drawing);
-                var artworkDetail = ReferenceLabel(liveArtifact.S("detail"), liveArtifact.I("step") >= 4 ? 17 : 14, Ui.Brush(liveArtifact.I("step") >= 4 ? "#e7c484" : "#d8cede"), liveArtifact.I("step") >= 4);
-                artworkDetail.TextWrapping = TextWrapping.Wrap; AutomationProperties.SetAutomationId(artworkDetail, "SelectionLiveArtifactDetail"); artworkContent.Children.Add(artworkDetail);
-                var artworkScroll = new ScrollViewer { Content = artworkContent, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-                liveArtworkFrame = new Border { Child = artworkScroll, Background = Ui.Brush("#211f27"), BorderBrush = Ui.Brush("#50485a"), BorderThickness = new Thickness(1, 0, 0, 0), Padding = new Thickness(15), Visibility = Visibility.Collapsed };
-                Grid.SetColumn(liveArtworkFrame, 2); codeViews.Children.Add(liveArtworkFrame);
-                Action updateArtwork = delegate
-                {
-                    bool show = false;
-                    artworkColumn.Width = new GridLength(show ? 270 : 0);
-                    liveArtworkFrame.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                };
-                editor.Loaded += delegate { updateArtwork(); };
-                editor.SizeChanged += delegate { updateArtwork(); };
-            }
+            Grid.SetColumn(codeViews, 1); Grid.SetRow(codeViews, 1); editor.Children.Add(codeViews);
             if (activeFile >= 0 && activeFile < files.Length)
             {
-                var file = files[activeFile]; var surface = new SelectionCodeSurface(file.S("text"), file.I("anchor"), file.I("caret"), file.I("focusStart", -1), file.I("focusEnd", -1), false, selectionLessonId == "selection-tabs", selectionLessonId == "selection-tabs" && file.S("name") == "source.py", editorFocused, file.S("name"), githubProblems);
+                var file = files[activeFile]; var surface = new SelectionCodeSurface(file.S("text"), file.I("anchor"), file.I("caret"), file.I("focusStart", -1), file.I("focusEnd", -1), false, selectionLessonId == "selection-tabs", selectionLessonId == "selection-tabs" && file.S("name") == "source.py", editorFocused, file.S("name"), true, githubProblems);
                 var scroll = new ScrollViewer { Content = surface, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top, Focusable = false };
                 surface.HorizontalAlignment = HorizontalAlignment.Left; surface.VerticalAlignment = VerticalAlignment.Top;
                 AutomationProperties.SetAutomationId(scroll, "SelectionEditor");
+                Action updateEditorScale = delegate { AutomationProperties.SetItemStatus(scroll, "scale=" + uiScale.Factor.ToString("0.###", CultureInfo.InvariantCulture)); };
+                scroll.Loaded += delegate { updateEditorScale(); }; scroll.SizeChanged += delegate { updateEditorScale(); }; updateEditorScale();
                 AutomationProperties.SetName(scroll, file.S("name") + "; выделение " + file.I("anchor") + "–" + file.I("caret"));
                 int focusOffset = file.I("focusStart", -1); string fileText = file.S("text");
                 int validFocus = Math.Max(0, Math.Min(fileText.Length, focusOffset));
@@ -686,29 +642,21 @@ namespace TouchTypingStudio
                     restoreApplied = true;
                 };
             }
-            var status = new DockPanel { Background = Ui.Brush("#29485C"), LastChildFill = true };
-            var position = ReferenceLabel("  " + selectionState.I("solved") + " / " + selectionState.I("total", 20) + "   ·   Ошибки: " + selectionState.I("errors"), 12, Brushes.White, false);
-            position.Margin = new Thickness(8, 3, 0, 3); status.Children.Add(position);
-            string rawClip = selectionState.S("clipboard");
-            bool clipboardReady = selectionState.B("clipboardReady");
-            string clipboardStatus = clipboardReady ? "Буфер готов" : rawClip.Length == 0 ? (selectionState.I("solved") > 0 ? "Буфер очищен" : "Буфер пуст") : "Буфер не подходит";
-            var detail = ReferenceLabel("Часть " + selectionState.I("part") + "/" + selectionState.I("parts", 4) + "   ·   Серия: " + selectionState.I("streak") + (selectionLessonId == "selection-tabs" ? "   ·   " + clipboardStatus : ""), 12, Ui.Brush(clipboardReady ? "#B8ECC8" : rawClip.Length == 0 ? "#E4E8EB" : "#F2D18C"), false);
-            string accessibleDetail = detail.Text;
-            detail.Text = selectionState.I("streak") > 0 ? "Серия: " + selectionState.I("streak") : "";
-            detail.TextTrimming = TextTrimming.CharacterEllipsis;
-            detail.Margin = new Thickness(12, 3, 8, 3); AutomationProperties.SetAutomationId(detail, "SelectionDetails"); AutomationProperties.SetName(detail, accessibleDetail); status.Children.Add(detail);
-            status.Visibility = Visibility.Collapsed; Grid.SetRow(status, problemsOpen ? 3 : 2); editor.Children.Add(status);
+            var status = new DockPanel { Background = Ui.Brush("#161B22"), LastChildFill = true };
+            string positionText = "";
+            if (activeFile >= 0 && activeFile < files.Length)
+            {
+                var active = files[activeFile]; string body = active.S("text");
+                int caret = Math.Max(0, Math.Min(body.Length, active.I("caret")));
+                int row = body.Substring(0, caret).Count(ch => ch == '\n') + 1;
+                int previousBreak = caret == 0 ? -1 : body.LastIndexOf('\n', caret - 1);
+                string language = selectionLessonId == "run-cells" ? "Jupyter" : active.S("name").EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "JSON" : "Python";
+                positionText = language + "  ·  UTF-8     Ln " + row + ", Col " + (caret - previousBreak);
+            }
+            var position = ReferenceLabel(positionText, 11, Ui.Brush("#8B949E"), false); position.Margin = new Thickness(12, 3, 8, 3);
+            AutomationProperties.SetAutomationId(position, "SelectionEditorStatus"); status.Children.Add(position);
+            Grid.SetRow(status, problemsOpen ? 3 : 2); Grid.SetColumnSpan(status, 2); editor.Children.Add(status);
             Grid.SetRow(editor, 2); main.Children.Add(editor);
-            var bottom = Stack(); bottom.MinHeight = 110; bottom.Margin = new Thickness(0, 8, 0, 0);
-            string clip = rawClip.Replace("\r", "").Replace("\n", " ↵ ");
-            if (clip.Length > 90) clip = clip.Substring(0, 87) + "…";
-            var clipboard = ReferenceLabel("Буфер: " + (rawClip.Length == 0 ? (selectionState.I("solved") > 0 ? "очищен" : "пуст") : clip), 12, Ui.Brush(clipboardReady ? "#B8ECC8" : rawClip.Length == 0 ? "#B6BDC8" : "#F2D18C"), false);
-            clipboard.TextWrapping = TextWrapping.NoWrap; clipboard.TextTrimming = TextTrimming.CharacterEllipsis;
-            AutomationProperties.SetAutomationId(clipboard, "SelectionClipboard"); if (selectionLessonId == "selection-tabs") bottom.Children.Add(clipboard);
-            var milestone = ReferenceLabel(selectionState.S("milestone"), 13, Ui.Brush("#9DDEB8"), true);
-            milestone.Margin = new Thickness(0, 2, 0, 2); AutomationProperties.SetAutomationId(milestone, "SelectionMilestone");
-            if (selectionLessonId == "run-cells") { milestone.Height = 0; milestone.Margin = new Thickness(0); milestone.Opacity = 0; }
-            bottom.Children.Add(milestone);
             string feedbackText = selectionState.S("feedback");
             var completedProject = selectionState.D("completedProject");
             if (String.IsNullOrWhiteSpace(feedbackText) && completedProject.Exists)
@@ -716,11 +664,17 @@ namespace TouchTypingStudio
                 string projectTitle = completedProject.S("title"), output = completedProject.S("output");
                 feedbackText = "✓  " + projectTitle + (output.Length > 0 ? "  ·  " + output.Replace("\r", " ").Replace("\n", " ") : "");
             }
-            var feedback = ReferenceLabel(feedbackText, 13, Ui.Brush(selectionState.B("wrong") ? "#F2D18C" : "#CFD7E1"), true);
-            feedback.TextWrapping = TextWrapping.NoWrap; feedback.TextTrimming = TextTrimming.CharacterEllipsis;
-            feedback.ToolTip = feedbackText;
-            AutomationProperties.SetAutomationId(feedback, "SelectionFeedback"); AutomationProperties.SetName(feedback, feedbackText); bottom.Children.Add(feedback);
-            bottom.Visibility = Visibility.Collapsed; Grid.SetRow(bottom, 3); main.Children.Add(bottom);
+            bool showFeedback = !selectionState.B("wrong") && !String.IsNullOrWhiteSpace(feedbackText) &&
+                !String.Equals(feedbackText, selectionState.S("task"), StringComparison.Ordinal) && selectionLessonId != "run-cells";
+            if (showFeedback)
+            {
+                var feedback = ReferenceLabel(feedbackText, 13, Ui.Brush("#C9D1D9"), false);
+                feedback.TextWrapping = TextWrapping.NoWrap; feedback.TextTrimming = TextTrimming.CharacterEllipsis;
+                feedback.ToolTip = feedbackText; feedback.Margin = new Thickness(12, 4, 12, 4);
+                AutomationProperties.SetAutomationId(feedback, "SelectionFeedback"); AutomationProperties.SetName(feedback, feedbackText);
+                var bottom = new Border { Background = Ui.Brush("#161B22"), Child = feedback };
+                Grid.SetRow(bottom, 3); main.Children.Add(bottom);
+            }
             var switcher = selectionState.D("switcher");
             if (switcher.Exists)
             {
@@ -754,30 +708,31 @@ namespace TouchTypingStudio
             if (selectionLessonId == "run-cells")
             {
                 var chartData = selectionState.Items("chart").Select(x => x.Integer()).ToArray();
-                var panel = Stack();
-                panel.Children.Add(ReferenceLabel("ГРАФИК", 11, Ui.Brush("#c9acf1"), true));
-                var chartTitle = ReferenceLabel(chartData.Length == 0 ? "Здесь появится график" : selectionState.S("scriptTitle", "Результат"), 16, ReferenceText, true);
-                chartTitle.TextWrapping = TextWrapping.Wrap; chartTitle.Margin = new Thickness(0, 8, 0, 5); panel.Children.Add(chartTitle);
                 if (chartData.Length > 0)
                 {
+                    var chartRow = new RowDefinition { Height = new GridLength(110) };
+                    editor.RowDefinitions.Insert(2, chartRow); Grid.SetRow(status, 3);
+                    var result = new Grid { Background = Ui.Brush("#161B22"), Margin = new Thickness(0), ClipToBounds = true };
+                    result.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) }); result.ColumnDefinitions.Add(new ColumnDefinition());
+                    var summary = new StackPanel { Margin = new Thickness(14, 8, 8, 6) };
+                    var title = ReferenceLabel(selectionState.S("scriptTitle", "Результат"), 13, Ui.Brush("#C9D1D9"), true); title.TextWrapping = TextWrapping.Wrap; summary.Children.Add(title);
                     string objective = selectionState.S("objective"); int separator = objective.LastIndexOf(" · ", StringComparison.Ordinal);
-                    string unit = separator >= 0 ? objective.Substring(separator + 3) : "Значения";
-                    var description = ReferenceLabel(unit + " · " + chartData.Length + " из 10 точек", 12, ReferenceMuted, false);
-                    description.TextWrapping = TextWrapping.Wrap; panel.Children.Add(description);
-                    var chart = new SelectionChart(chartData) { Height = 115, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 9, 0, 6) };
-                    AutomationProperties.SetAutomationId(chart, "SelectionChart");
-                    AutomationProperties.SetName(chart, "График · " + chartData.Length + " точек"); panel.Children.Add(chart);
-                    panel.Children.Add(ReferenceLabel("●  СЕРИЯ 1", 11, Ui.Brush("#c9acf1"), true));
-                    panel.Children.Add(ReferenceLabel(chartData.Length > 5 ? "●  СЕРИЯ 2" : "·  СЕРИЯ 2 ОЖИДАЕТСЯ", 11, Ui.Brush(chartData.Length > 5 ? "#e7c484" : "#aaa2b1"), true));
+                    string unit = separator >= 0 ? objective.Substring(separator + 3) : "";
+                    var description = ReferenceLabel((unit.Length > 0 ? unit + " · " : "") + chartData.Length + " из 10 точек", 12, Ui.Brush("#8B949E"), false);
+                    description.TextWrapping = TextWrapping.Wrap; summary.Children.Add(description);
+                    if (chartData.Length > 5)
+                    {
+                        var legend = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+                        legend.Children.Add(ReferenceLabel("● 1", 11, Ui.Brush("#c9acf1"), false));
+                        var second = ReferenceLabel("● 2", 11, Ui.Brush("#e7c484"), false); second.Margin = new Thickness(9, 0, 0, 0); legend.Children.Add(second); summary.Children.Add(legend);
+                    }
+                    result.Children.Add(summary);
+                    var chart = new SelectionChart(chartData) { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Margin = new Thickness(4, 6, 14, 6) };
+                    AutomationProperties.SetAutomationId(chart, "SelectionChart"); AutomationProperties.SetName(chart, "График · " + chartData.Length + " точек");
+                    Grid.SetColumn(chart, 1); result.Children.Add(chart); Grid.SetRow(result, 2); Grid.SetColumnSpan(result, 2); editor.Children.Add(result);
+                    Action fitChart = delegate { double height = editor.ActualHeight; if (height > 0) chartRow.Height = new GridLength(Math.Max(70, Math.Min(110, height * .28))); };
+                    editor.Loaded += delegate { fitChart(); }; editor.SizeChanged += delegate { fitChart(); };
                 }
-                else
-                {
-                    var empty = ReferenceLabel("Запустите первую ячейку, чтобы добавить данные", 12, ReferenceMuted, false);
-                    empty.TextWrapping = TextWrapping.Wrap; panel.Children.Add(empty);
-                }
-                var panelScroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-                var panelFrame = new Border { Background = Ui.Brush("#211f27"), BorderBrush = Ui.Brush("#50485a"), BorderThickness = new Thickness(1, 0, 0, 0), Padding = new Thickness(12), Child = panelScroll };
-                Grid.SetColumn(panelFrame, 1); codeViews.Children.Add(panelFrame);
             }
             center.Content = main; main.Focus();
         }
@@ -1162,16 +1117,16 @@ namespace TouchTypingStudio
 
     internal sealed class SelectionCodeSurface : FrameworkElement
     {
-        private readonly string text; private readonly int anchor, caret, focusStart, focusEnd; private readonly bool preview, assembly, assemblySource, editorFocused, githubProblems; private readonly string[] lines;
+        private readonly string text; private readonly int anchor, caret, focusStart, focusEnd; private readonly bool preview, assembly, assemblySource, editorFocused, githubTheme, githubProblems; private readonly string[] lines;
         private const double LineHeight = 23, FontSizeValue = 15, Gutter = 58;
         private static readonly Typeface Face = new Typeface(new FontFamily("Consolas"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         private static readonly Regex Token = new Regex(@"#.*|(?:'[^']*'|\""[^\""]*\"")|\b(?:def|class|return|from|import|if|else|for|in|with|as|None|True|False|self|and|or|not|raise|try|except)\b|\b\d+\b", RegexOptions.Compiled);
         internal double CaretY { get; private set; }
         internal double CaretX { get; private set; }
         internal double FocusY { get; private set; }
-        internal SelectionCodeSurface(string content, int start, int end, int targetStart, int targetEnd, bool isPreview = false, bool isAssembly = false, bool isAssemblySource = false, bool hasEditorFocus = true, string fileName = "", bool githubTheme = false)
+        internal SelectionCodeSurface(string content, int start, int end, int targetStart, int targetEnd, bool isPreview = false, bool isAssembly = false, bool isAssemblySource = false, bool hasEditorFocus = true, string fileName = "", bool githubTheme = false, bool githubProblems = false)
         {
-            editorFocused = hasEditorFocus; githubProblems = githubTheme;
+            editorFocused = hasEditorFocus; this.githubTheme = githubTheme; this.githubProblems = githubProblems;
             text = content ?? ""; preview = isPreview; assembly = isAssembly; assemblySource = isAssemblySource; focusStart = targetStart; focusEnd = targetEnd; anchor = Math.Max(0, Math.Min(text.Length, start)); caret = Math.Max(0, Math.Min(text.Length, end)); lines = text.Split('\n');
             Width = Math.Max(500, Gutter + lines.Max(x => x.Length) * 11 + 40); Height = Math.Max(200, 20 + lines.Length * LineHeight);
             CaretY = 10 + text.Substring(0, caret).Count(c => c == '\n') * LineHeight;
@@ -1197,34 +1152,29 @@ namespace TouchTypingStudio
         {
             base.OnRender(dc); double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             double charWidth = DrawText("M", Brushes.White, dpi).WidthIncludingTrailingWhitespace;
-            dc.DrawRectangle(Ui.Brush(preview ? "#202329" : githubProblems ? "#0D1117" : "#1E1E1E"), null, new Rect(0, 0, ActualWidth, ActualHeight));
+            dc.DrawRectangle(Ui.Brush(preview ? "#202329" : githubTheme ? "#0D1117" : "#1E1E1E"), null, new Rect(0, 0, ActualWidth, ActualHeight));
             int offset = 0, low = Math.Min(anchor, caret), high = Math.Max(anchor, caret);
             for (int row = 0; row < lines.Length; row++)
             {
                 string line = lines[row]; double y = 10 + row * LineHeight;
-                if (!preview && githubProblems && caret >= offset && caret <= offset + line.Length)
+                if (!preview && githubTheme && caret >= offset && caret <= offset + line.Length)
                     dc.DrawRectangle(Ui.Brush("#161B22"), null, new Rect(0, y, ActualWidth, LineHeight));
-                dc.DrawText(DrawText((row + 1).ToString().PadLeft(3), Ui.Brush(githubProblems ? "#6E7681" : "#858585"), dpi), new Point(10, y));
+                dc.DrawText(DrawText((row + 1).ToString().PadLeft(3), Ui.Brush(githubTheme ? "#6E7681" : "#858585"), dpi), new Point(10, y));
                 int fa = Math.Max(focusStart, offset), fb = Math.Min(focusEnd, offset + line.Length);
-                if (focusStart >= 0 && fb > fa && !githubProblems)
-                {
-                    var target = new Rect(Gutter + (fa - offset) * charWidth, y, (fb - fa) * charWidth, LineHeight);
-                    if (assemblySource)
-                    {
-                        dc.DrawRectangle(Ui.Brush("#39352A"), null, target);
-                        dc.DrawLine(new Pen(Ui.Brush("#C9A95D"), 1), new Point(target.Left, target.Bottom - 1), new Point(target.Right, target.Bottom - 1));
-                    }
-                    else dc.DrawRectangle(Ui.Brush("#554D31"), new Pen(Ui.Brush("#C9A95D"), 1), target);
-                }
                 int a = Math.Max(low, offset), b = Math.Min(high, offset + line.Length);
                 if (!preview && b > a) dc.DrawRectangle(Ui.Brush(editorFocused ? "#264F78" : "#343D46"), null, new Rect(Gutter + (a - offset) * charWidth, y, (b - a) * charWidth, LineHeight));
                 if (!preview && high > offset + line.Length && low <= offset + line.Length && row + 1 < lines.Length) dc.DrawRectangle(Ui.Brush(editorFocused ? "#264F78" : "#343D46"), null, new Rect(Gutter + line.Length * charWidth, y, charWidth * .6, LineHeight));
                 string displayLine = assembly ? line.Replace("░░░░░", "[···]") : line;
-                dc.DrawText(DrawText(displayLine, Ui.Brush(preview ? "#9299A1" : githubProblems ? "#C9D1D9" : "#D4D4D4"), dpi), new Point(Gutter, y));
+                dc.DrawText(DrawText(displayLine, Ui.Brush(preview ? "#9299A1" : githubTheme ? "#C9D1D9" : "#D4D4D4"), dpi), new Point(Gutter, y));
                 foreach (Match m in preview ? new Match[0] : Token.Matches(displayLine).Cast<Match>())
                 {
-                    string v = m.Value; Brush color = Ui.Brush(v.StartsWith("#") ? (githubProblems ? "#8B949E" : "#6A9955") : v.StartsWith("\"") || v.StartsWith("'") ? (githubProblems ? "#A5D6FF" : "#CE9178") : char.IsDigit(v[0]) ? (githubProblems ? "#79C0FF" : "#B5CEA8") : (githubProblems ? "#FF7B72" : "#C586C0"));
+                    string v = m.Value; Brush color = Ui.Brush(v.StartsWith("#") ? (githubTheme ? "#8B949E" : "#6A9955") : v.StartsWith("\"") || v.StartsWith("'") ? (githubTheme ? "#A5D6FF" : "#CE9178") : char.IsDigit(v[0]) ? (githubTheme ? "#79C0FF" : "#B5CEA8") : (githubTheme ? "#FF7B72" : "#C586C0"));
                     dc.DrawText(DrawText(v, color, dpi), new Point(Gutter + m.Index * charWidth, y));
+                }
+                if (!preview && !githubProblems && focusStart >= 0 && fb > fa)
+                {
+                    double begin = Gutter + (fa - offset) * charWidth, end = Gutter + (fb - offset) * charWidth;
+                    dc.DrawLine(new Pen(Ui.Brush("#D7BA7D"), 1.5), new Point(begin, y + LineHeight - 2), new Point(end, y + LineHeight - 2));
                 }
                 if (!preview && githubProblems && focusStart >= 0 && fb > fa)
                 {
@@ -1237,7 +1187,7 @@ namespace TouchTypingStudio
                         if (next > middle) dc.DrawLine(marker, new Point(middle, y + LineHeight - 5), new Point(next, y + LineHeight - 3));
                     }
                 }
-                if (!preview && editorFocused && caret >= offset && (caret <= offset + line.Length)) dc.DrawRectangle(Ui.Brush("#AEAFAD"), null, new Rect(Gutter + (caret - offset) * charWidth, y, 1.5, LineHeight));
+                if (!preview && editorFocused && caret >= offset && (caret <= offset + line.Length)) dc.DrawRectangle(Ui.Brush("#F0F6FC"), null, new Rect(Gutter + (caret - offset) * charWidth, y, 1.5, LineHeight));
                 offset += line.Length + 1;
             }
         }

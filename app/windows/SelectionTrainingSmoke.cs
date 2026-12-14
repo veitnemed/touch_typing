@@ -471,28 +471,9 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionVisible("SelectionWorkspace"); }, "editor workspace is available");
         var workspace = Find("SelectionWorkspace").Current.BoundingRectangle;
         var editor = Find("SelectionEditor").Current.BoundingRectangle;
-        Console.WriteLine("METRIC workspace " + workspace.Width + " editor " + editor.Width);
-        if (!wide)
-        {
-            Check(!SelectionVisible("SelectionPreview") && !SelectionVisible("SelectionPreviewViewport"), "compact workspace has no hidden overview controls");
-            Check(editor.Width > 0 && Math.Abs(editor.Width - workspace.Width) <= 3, "the main editor fills the compact workspace");
-            return;
-        }
-        Until(delegate { return SelectionVisible("SelectionPreviewViewport") && SelectionVisible("SelectionPreview") &&
-            Find("SelectionPreview").Current.HelpText.Contains("viewportWidth="); }, "overview layout is measured");
-        var side = Find("SelectionPreviewViewport").Current.BoundingRectangle;
-        Check(side.Width > 10 && side.Height > 10 && side.Left >= editor.Right - 2 && side.Right <= workspace.Right + 2,
-            "wide overview is beside the editor and inside the workspace");
-        string geometry = Find("SelectionPreview").Current.HelpText;
-        double content = -1, viewport = -1;
-        foreach (string part in geometry.Split(';'))
-        {
-            var pair = part.Split('='); double value;
-            if (pair.Length != 2 || !double.TryParse(pair[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value)) continue;
-            if (pair[0] == "contentWidth") content = value;
-            if (pair[0] == "viewportWidth") viewport = value;
-        }
-        Check(content > 0 && viewport > 0 && content <= viewport, "overview fits its full code width");
+        Console.WriteLine("METRIC workspace wide=" + wide + " width=" + workspace.Width + " editor=" + editor.Width);
+        Check(!SelectionVisible("SelectionPreview") && !SelectionVisible("SelectionPreviewViewport"), "file tree replaces the duplicate secondary editor");
+        Check(editor.Width > 0 && Math.Abs(editor.Width - workspace.Width) <= 3, "the active editor fills its workspace");
     }
 
     private static void SendSelectionNumLock(IntPtr expectedForeground)
@@ -1923,6 +1904,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("main.py;", StringComparison.Ordinal)); }, "destination active");
         Chord("LCtrl+V");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 1")); }, "first incorrect paste counted");
+        CaptureReferenceFrame("p27-selection-wrong");
         string firstFeedback = SelectionVisible("SelectionFeedback") ? Name("SelectionFeedback") : "";
         Chord("LCtrl+V");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 2")) && SelectionMatches("SelectionHint", node => node.Current.Name.Length > 0 && node.Current.Name != firstFeedback); }, "second incorrect paste reveals help");
@@ -1992,6 +1974,7 @@ internal static partial class LiveUiSmoke
             {
                 string caller = MoveEditorToMarkedSource();
                 Key("F12"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "definition opens");
+                CaptureReferenceFrame("p27-definitions-answer");
                 Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Alt + ←")); }, "Windows return hint"); Key("F1");
                 Chord("LAlt+Left"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 / 20", StringComparison.Ordinal)); }, "Windows returns to call");
                 Check(SelectionOffset("caret") == SelectionOffset(caller, "focusStart"), "Windows returns to the exact caller position");
@@ -2063,6 +2046,7 @@ internal static partial class LiveUiSmoke
         Invoke("HomeClass-code"); Until(delegate { return SelectionExists(card); }, "Problems lesson catalog");
         Invoke("LiveSingle"); RevealSelectionLesson(card); Invoke(card);
         Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask"); }, "Problems lesson opens");
+        CaptureReferenceFrame("p27-diagnostics-initial-" + percent);
         Check(!SelectionVisible("SelectionProblems"), "Problems panel starts closed");
         string task = Name("SelectionTask"), progress = Name("SelectionProgress");
         string editorBefore = Find("SelectionEditor").Current.Name, offsetsBefore = Find("SelectionEditor").Current.HelpText;
@@ -2288,6 +2272,11 @@ internal static partial class LiveUiSmoke
             Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith(opened + " / 20", StringComparison.Ordinal)); }, "notebook selected by number");
             Chord("LCtrl+Enter"); int expected = solved + 2;
             Until(delegate { return expected == 20 ? SelectionExists("SelectionResult") : SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith(expected + " / 20", StringComparison.Ordinal)); }, "cell output advances series", 15000);
+            if (expected == 2)
+            {
+                Until(delegate { return SelectionVisible("SelectionChart"); }, "actual cell result renders as a chart");
+                CaptureReferenceFrame("p27-run-cells-chart");
+            }
             if (expected < 20) Check(!SelectionExists("SelectionDemoSkip"), "next material needs no confirmation or demonstration");
         }
         Check(SelectionExists("SelectionProject-4") && SelectionExists("SelectionNextLesson"), "notebook series records five projects and next lesson");
@@ -2330,6 +2319,55 @@ internal static partial class LiveUiSmoke
         }
     }
 
+    private static void CheckCodeWorkspaceEvidence(int percent)
+    {
+        Invoke("LiveSingle");
+        foreach (string lesson in new[] { "run-cells", "definitions", "comments", "quick-open" })
+        {
+            string card = "SelectionStart-" + lesson; RevealSelectionLesson(card); Invoke(card);
+            Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask"); }, "scaled " + lesson + " editor opens");
+            CheckEditorOrigin("P27 " + lesson + " " + percent);
+            CheckSelectionOverview(false);
+            CaptureReferenceFrame("p27-" + lesson + "-initial-" + percent);
+            if (lesson == "comments")
+            {
+                Chord("LCtrl+L"); Until(delegate { return SelectionOffset("anchor") != SelectionOffset("caret"); }, "comments selection remains visible");
+                CaptureReferenceFrame("p27-comments-selection-" + percent);
+                var editor = Find("SelectionEditor"); object pattern;
+                if (editor.TryGetCurrentPattern(ScrollPattern.Pattern, out pattern) && ((ScrollPattern)pattern).Current.HorizontallyScrollable)
+                {
+                    ((ScrollPattern)pattern).Scroll(ScrollAmount.LargeIncrement, ScrollAmount.NoAmount);
+                    Until(delegate { return ((ScrollPattern)Find("SelectionEditor").GetCurrentPattern(ScrollPattern.Pattern)).Current.HorizontalScrollPercent > 0; }, "long editor line scrolls horizontally");
+                    CaptureReferenceFrame("p27-comments-long-line-" + percent);
+                }
+                else Console.WriteLine("No overflow in this comments sample at " + percent);
+            }
+            if (lesson == "quick-open")
+            {
+                Chord("LCtrl+P"); Until(delegate { return SelectionVisible("SelectionPickerQuery"); }, "scaled quick picker opens");
+                CaptureReferenceFrame("p27-quick-open-picker-" + percent);
+                Key("Esc"); Until(delegate { return !SelectionVisible("SelectionPickerQuery") && SelectionVisible("SelectionEditor"); }, "scaled quick picker closes");
+            }
+            if (lesson == "run-cells")
+            {
+                Check(!SelectionVisible("SelectionChart"), "empty chart does not occupy the editor");
+                string task = Name("SelectionTask");
+                var tabs = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
+                    .Cast<AutomationElement>().Where(x => x.Current.AutomationId.StartsWith("SelectionTab-", StringComparison.Ordinal))
+                    .OrderBy(x => x.Current.BoundingRectangle.Left).ToArray();
+                int tab = Array.FindIndex(tabs, x => task.Contains(x.Current.AutomationId.Substring("SelectionTab-".Length)));
+                Check(tab >= 0, "notebook task identifies its actual tab"); Chord("LAlt+" + (tab + 1));
+                Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)); }, "notebook selects target");
+                Chord("LCtrl+Enter"); Until(delegate { return SelectionVisible("SelectionChart") && SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)); }, "notebook shows its real chart");
+                var chart = Find("SelectionChart").Current.BoundingRectangle; var code = Find("SelectionEditor").Current.BoundingRectangle;
+                Check(code.Bottom <= chart.Top + 2 && chart.Bottom <= window.Current.BoundingRectangle.Bottom, "chart and code fit without overlap");
+                CaptureReferenceFrame("p27-run-cells-chart-" + percent);
+            }
+            Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "scaled " + lesson + " pauses");
+            Invoke("SelectionLeave"); Until(delegate { return SelectionExists(card); }, "scaled " + lesson + " returns to catalog");
+        }
+    }
+
     private static void CheckScaleLayouts()
     {
         foreach (int percent in new[] { 80, 100, 125 })
@@ -2348,10 +2386,24 @@ internal static partial class LiveUiSmoke
             RevealSelectionLesson("SelectionStart"); Invoke("SelectionStart");
             Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask") && SelectionVisible("SelectionTab-main.py") && SelectionVisible("SelectionTab-source.py"); }, "editor and tabs fit at " + percent);
             CheckEditorOrigin("scale " + percent);
-            if (percent == 80) CheckSelectionOverview(true);
+            Console.WriteLine("P27 requested=" + percent + "% " + Find("SelectionEditor").Current.ItemStatus);
+            Check(Find("SelectionEditor").Current.ItemStatus.StartsWith("scale=", StringComparison.Ordinal), "actual editor scale is exposed");
+            CheckSelectionOverview(percent == 80);
+            if (percent == 100 || percent == 125)
+            {
+                CaptureReferenceFrame("p27-selection-target-" + percent);
+                string before = Find("SelectionEditor").Current.HelpText, progress = Name("SelectionProgress");
+                Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionEditor"); }, "scaled editor demonstration starts");
+                var demo = Find("SelectionDemoSkip").Current.BoundingRectangle; var code = Find("SelectionEditor").Current.BoundingRectangle;
+                Check(code.Bottom <= demo.Top + 2, "demonstration does not cover editor at " + percent);
+                CaptureReferenceFrame("p27-selection-demo-" + percent);
+                Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && SelectionMatches("SelectionEditor", node => node.Current.HelpText == before) && Name("SelectionProgress") == progress; }, "demonstration returns to editor at " + percent);
+                Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "scaled demonstration handover closes");
+            }
             Chord("LCtrl+L"); Until(delegate { return SelectionMatches("SelectionTask", node => node.Current.Name.Contains("Скопируйте")); }, "selection works at " + percent);
             CaptureReferenceFrame("selection-editor-" + percent);
             Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "pause scaled editor");
+            if (percent == 100 || percent == 125) CaptureReferenceFrame("p27-selection-pause-" + percent);
             if (percent == 100 || percent == 125)
             {
                 CheckPauseArchive("air-chronicle-" + percent, true); Invoke("SelectionResume");
@@ -2359,6 +2411,7 @@ internal static partial class LiveUiSmoke
                 Chord("LCtrl+C"); Chord("LCtrl+Tab");
                 Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("main.py;", StringComparison.Ordinal)); }, "scaled destination opens");
                 Chord("LCtrl+V"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 20", StringComparison.Ordinal)); }, "scaled insertion succeeds");
+                CaptureReferenceFrame("p27-selection-answer-" + percent);
                 Invoke("SelectionPause"); Until(delegate { return SelectionVisible("LivePracticeFinish"); }, "scaled practice pauses"); Invoke("LivePracticeFinish");
                 Until(delegate { return SelectionVisible("LivePracticeResult") && SelectionVisible("LivePracticeMetrics") && SelectionVisible("LivePracticeContinue") && SelectionVisible("LivePracticeRepeat"); }, "result summary and actions fit at " + percent);
                 var windowBounds = window.Current.BoundingRectangle;
@@ -2386,10 +2439,21 @@ internal static partial class LiveUiSmoke
             }
             else Invoke("SelectionLeave");
             Until(delegate { return SelectionExists("SelectionStart-night-express"); }, "scaled express catalog");
+            if (percent == 100 || percent == 125) CheckCodeWorkspaceEvidence(percent);
             Invoke("LiveSingle"); RevealSelectionLesson("SelectionStart-night-express"); Invoke("SelectionStart-night-express");
             Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTab-trains.csv") && SelectionVisible("SelectionProgress"); }, "express controls fit at " + percent);
             var bounds = Find("SelectionEditor").Current.BoundingRectangle;
             Check(bounds.Width > 200 && bounds.Height > 150 && Find("SelectionTab-trains.csv").Current.BoundingRectangle.Right <= window.Current.BoundingRectangle.Right, "express remains readable at " + percent);
+            if (percent == 100 || percent == 125)
+            {
+                string progress = Name("SelectionProgress"), notebook = Find("SelectionEditor").Current.HelpText;
+                Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip") && SelectionVisible("SelectionEditor"); }, "express demonstration starts at " + percent);
+                var demo = Find("SelectionDemoSkip").Current.BoundingRectangle; var current = Find("SelectionEditor").Current.BoundingRectangle;
+                Check(current.Bottom <= demo.Top + 2, "express demonstration does not cover the notebook");
+                CaptureReferenceFrame("p27-express-demo-" + percent);
+                Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip") && Name("SelectionProgress") == progress && SelectionMatches("SelectionEditor", node => node.Current.HelpText == notebook); }, "express demonstration restores notebook state");
+                Key("LShift"); Until(delegate { return !SelectionExists("SelectionDemoShow"); }, "express demonstration handover closes");
+            }
             CheckNotebookMouseSelection(percent);
             Chord("LCtrl+Enter"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 / 7", StringComparison.Ordinal)); }, "express keyboard at " + percent);
             CaptureReferenceFrame("night-express-" + percent);

@@ -82,12 +82,13 @@ class ExpressView(Gtk.Box):
             self.night_hint.set_visible(False)
             self.night_progress = Gtk.ProgressBar()
             self.night_progress.add_css_class("live-minimal-progress")
-            self.night_progress.set_hexpand(True)
+            self.night_progress.set_hexpand(False)
+            self.night_progress.set_size_request(150, -1)
             self.night_pause = button("Пауза  ·  Esc", self.pause, "live-minimal-pause")
             self.demo_button.set_visible(False)
-            self.night_demo_bar = add(box(Gtk.Orientation.VERTICAL, 6, "live-demo-dock"),
-                                      add(row(12), expand(add(box(Gtk.Orientation.VERTICAL, 3), self.night_instruction, self.night_hint)), self.night_status, self.night_pause),
-                                      self.night_progress)
+            night_controls = add(box(Gtk.Orientation.VERTICAL, 3), self.night_status, self.night_progress, self.night_pause)
+            self.night_demo_bar = add(box(Gtk.Orientation.VERTICAL, 2, "selection-live-hud"),
+                                      add(row(12), expand(add(box(Gtk.Orientation.VERTICAL, 3), self.night_instruction, self.night_hint)), night_controls))
             self.night_demo_overlay = Gtk.Overlay(child=self.night_demo_bar)
             self.night_demo_overlay.set_size_request(-1, 88)
             placement = self.night_demo_overlay
@@ -270,7 +271,8 @@ class ExpressView(Gtk.Box):
     def update_practice_status(self, state):
         practice = state.get("practice")
         if hasattr(self, "night_status"):
-            self.night_status.set_label(practice_label(practice))
+            caption = practice_label(practice)
+            self.night_status.set_label(("Осталось " + caption) if practice and practice.get("duration") and caption else caption)
             self.night_status.set_visible(bool(practice) and not state.get("finished"))
         if hasattr(self.canvas, "update_practice_status"):
             self.canvas.update_practice_status(state)

@@ -2138,7 +2138,7 @@ class Studio(Gtk.Application):
         if self.workout:
             self.stop(show_result=False)
         self.shortcut_preset = ""
-        self.set_lesson_header(page == "selection-live" and (selection_id == "night-express" or selection_id.startswith("field-")))
+        self.set_lesson_header(page == "selection-live")
         self.recording = False
         self.result_kind = None
         self.mode = page
