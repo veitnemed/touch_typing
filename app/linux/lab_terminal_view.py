@@ -246,9 +246,14 @@ class TerminalSurface:
                                          "Нет совпадений" if query else "Введите фрагмент команды")
         shift = self.units(prefix)
         field = dict(window, cursor=shift + window.get("cursor", 0), anchor=shift + window.get("anchor", 0))
+        scroll_key = ("terminal", *key)
+        if field_window and not value and window.get("focus") != "reverse-search":
+            # A submitted or cleared command starts a new input line. Its
+            # viewport must not inherit the previous long command's offset.
+            self.field_scroll.pop(scroll_key, None)
         self.field(prefix + value, field, left, baseline, width, font_size, "#f2eaf0" if field_window else "#e5efe4",
                    mono=family is None, family=family or "Noto Sans", focused=focused,
-                   scroll_key=("terminal", *key), caret_style="block" if field_window else "line", caret_background=background)
+                   scroll_key=scroll_key, caret_style="block" if field_window else "line", caret_background=background)
         if (field_window and not powershell and window.get("focus") != "reverse-search"
                 and not self.field_scroll.get(("terminal", *key), 0)):
             prompt_width = self.text_layout(prefix, font_size, family=family).get_size()[0] / Pango.SCALE

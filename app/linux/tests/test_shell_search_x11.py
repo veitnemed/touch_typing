@@ -15,6 +15,13 @@ class LookupWindow(BasicsWindow):
             return EditorWindow.call(self, operation, **dict(payload, seed=1176))
         return super().call(operation, **payload)
 
+    @staticmethod
+    def terminal_horizontal(view):
+        desktop = view.canvas.desktop
+        active = next(w for w in desktop.scene['windows'] if w.get('active'))
+        key = ('terminal', active.get('id'), active.get('activeTerminalId'))
+        return desktop.field_scroll.get(key, 0)
+
     def exercise(self):
         self.focus_window()
         for desktop, scale in (("ubuntu", 100), ("windows", 125)):
@@ -53,8 +60,20 @@ class LookupWindow(BasicsWindow):
             assert view.state["input"] == first.replace("FREE", token)
             yield from self.chord("Enter")
             assert view.state["solved"] == 2, view.state["feedback"]
-            yield from self.text_line(view, view.state["coach"]["command"])
+            third = view.state["coach"]["command"]
+            yield from self.enter_without_submit(view, third)
+            for _ in range(8): yield
+            before_scroll = self.terminal_horizontal(view)
+            if windows and self.window.get_width() < 1100:
+                assert before_scroll > 0, (third, before_scroll)
+            yield from self.proof(f"{desktop}-long-input", scale)
+            yield from self.chord("Enter")
+            assert not view.state["failed"]
+            for _ in range(8): yield
             assert view.state["solved"] == 3 and not view.state["coach"]["command"]
+            after_scroll = self.terminal_horizontal(view)
+            print('PROMPT SCROLL',desktop,'before',before_scroll,'after',after_scroll,flush=True)
+            assert after_scroll == 0, (desktop, before_scroll, after_scroll)
             line = next(s for s in reversed(view.state["history"]) if "квитанция:" in s)
             stamp, receipt = re.search(r"отметка: «([^»]+)»; квитанция: «([^»]+)»", line).groups()
             path = posixpath.relpath(receipt.replace("\\", "/"), "Downloads")

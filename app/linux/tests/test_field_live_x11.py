@@ -83,7 +83,7 @@ class FieldWindow(EditorWindow):
             else:
                 yield from self.chord(label)
 
-    def text_line(self, view, text):
+    def enter_without_submit(self, view, text):
         # Queue real key transitions in small groups to include fast typing
         # and avoid tying a long PowerShell command to the X11 refresh rate.
         for start in range(0, len(text), 12):
@@ -99,6 +99,9 @@ class FieldWindow(EditorWindow):
             x.XFlush(ptr)
             yield from self.until(lambda: len(view.state["input"]) >= start + len(segment))
             assert view.state["input"] == text[:start+len(segment)], (view.state["input"], text)
+
+    def text_line(self, view, text):
+        yield from self.enter_without_submit(view, text)
         yield from self.chord("Enter")
         assert not view.state["failed"], (text, view.state["feedback"])
 

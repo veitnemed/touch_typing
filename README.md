@@ -75,6 +75,6 @@
 
 В **Настройки → Масштаб интерфейса** можно выбрать размер от 60 до 125%. Автоматический масштаб учитывает размер окна. Настройка хранится отдельно на каждом компьютере.
 
-[Руководство](app/README.md) · [Что нового в 2.9.27](app/docs/releases/v2.9.27.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
+[Руководство](app/README.md) · [Что нового в 2.9.28](app/docs/releases/v2.9.28.md) · [Все выпуски](https://github.com/veitnemed/touch_typing/releases)
 
 [Разработка из исходников](app/CONTRIBUTING.md) · [Исторические архивы](app/docs/HISTORICAL_ARCHIVES.md)

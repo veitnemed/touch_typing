@@ -50,7 +50,11 @@ class FieldTerminalSourceProofTests(EditorCase):
 
                 self.run_for('echo 3 > night/count.txt', 'Set-Content night/count.txt 3', 0)
                 self.run_for(f'cat calls.log | echo {call} > night/call.txt',
-                             f'Get-Content calls.log | Write-Output {call} | Set-Content night/call.txt', 0)
+                             f'Get-Content calls.log | Write-Output {call} | Set-Content night/call.txt', 0,
+                             succeeds=not windows)
+                if windows:
+                    self.command(f'Write-Output {call} | Set-Content night/call.txt')
+                    self.assertEqual(0, self.current['solved'])
                 self.assertIn('Содержимое совпало', self.current['feedback'])
                 self.assertGreater(self.current['errors'], 0)
                 self.run_for(f'echo {call} > decoy.txt', f'Set-Content decoy.txt {call}', 0)
@@ -59,7 +63,7 @@ class FieldTerminalSourceProofTests(EditorCase):
 
                 self.run_for(f"cat calls.log | grep -E '{tag}' > stage.txt",
                              f"Select-String -SimpleMatch -Pattern '{tag}' -Path calls.log | "
-                             'Select-Object -ExpandProperty Line > stage.txt', 0)
+                             'Write-Output | Select-Object -ExpandProperty Line > stage.txt', 0)
                 self.copy('stage.txt', 'night/call.txt')
                 self.assertEqual(1, self.current['solved'])
                 self.run_for(f'echo {call} > night/call.txt | no-such-command',
@@ -102,7 +106,8 @@ class FieldTerminalSourceProofTests(EditorCase):
                              'Get-Content night/desk.txt | Add-Content night/landing.txt', 3)
 
                 self.run_for('cat night/landing.txt | echo 3 > night/count.txt',
-                             'Get-Content night/landing.txt | Write-Output 3 | Set-Content night/count.txt', 3)
+                             'Get-Content night/landing.txt | Write-Output 3 | Set-Content night/count.txt', 3,
+                             succeeds=not windows)
                 self.run_for('cat night/desk.txt > unrelated.txt',
                              'Get-Content night/desk.txt | Set-Content unrelated.txt', 3)
                 self.write('extra line', 'unrelated.txt', append=True)
@@ -125,7 +130,7 @@ class FieldTerminalSourceProofTests(EditorCase):
                              'Select-Object -ExpandProperty Count | Set-Content night/count.txt', 4)
                 self.run_for('echo 3 > night/count.txt', 'Set-Content night/count.txt 3', 3)
                 self.run_for('wc -l < night/landing.txt > night/count.txt',
-                             'Get-Content night/landing.txt | Measure-Object -Line | '
+                             'Get-Content night/landing.txt -Raw | Measure-Object -Line | Write-Output | '
                              'Select-Object -ExpandProperty Lines | Set-Content night/count.txt', 4)
                 self.copy('night/landing.txt', f'copy/wp-{ticket}.txt')
                 self.assertEqual((5, True, 1), (self.current['solved'], self.current['saved'],
@@ -139,9 +144,13 @@ class FieldTerminalSourceProofTests(EditorCase):
                 incident = next(row for row in self.read('scanner.log') if 'SEAL OPEN' in row)
                 self.write(incident, 'hold/selection.txt')
                 self.assertEqual(0, self.current['solved'])
+                if windows:
+                    self.command(f'Select-String MISSING clone.log | Write-Output {self.quote(incident)} | '
+                                 'Set-Content hold/selection.txt')
+                    self.assertEqual(0, self.current['solved'])
                 self.run_for("grep -F 'SEAL OPEN' < clone.log > hold/selection.txt",
                              "Get-Content clone.log | Select-String -SimpleMatch 'SEAL OPEN' | "
-                             'Set-Content hold/selection.txt', 1)
+                             'Write-Output | Set-Content hold/selection.txt', 1)
 
     def test_powershell_combines_literal_paths_in_order_and_keeps_commas_in_names(self):
         self.begin(2, True)

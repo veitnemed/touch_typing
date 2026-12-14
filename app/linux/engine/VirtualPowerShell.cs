@@ -29,8 +29,8 @@ internal sealed partial class VirtualTerminal
 
     private static List<PsWord> PowerShellWords(string input, bool allowLists = false)
     {
-        // Literal values only. A comma in quotes is always part of the name.
-        // Only the field command binder opts into path lists.
+        // Only the field command binder opts into argument lists.
+        // A comma in quotes is always part of the literal value.
         var words = new List<PsWord>();
         bool more = false;
         for (int i = 0; i < input.Length;)
@@ -40,7 +40,7 @@ internal sealed partial class VirtualTerminal
             if (allowLists && input[i] == ',')
             {
                 if (more || words.Count < 2)
-                    throw Error("PowerShell", "перед запятой укажите путь");
+                    throw Error("PowerShell", "перед запятой укажите значение");
                 more = true;
                 i++;
                 continue;
@@ -80,16 +80,16 @@ internal sealed partial class VirtualTerminal
             {
                 var previous = words[^1];
                 if (!previous.Quoted && previous.Value.StartsWith('-') || quote == '\0' && value[0] == '-')
-                    throw Error("PowerShell", "отделите имена файлов от параметров");
+                    throw Error("PowerShell", "отделите значения от параметров");
                 var list = previous.Items ?? [previous.Value];
-                if (list.Count >= 32) throw Error("PowerShell", "слишком много путей");
+                if (list.Count >= 32) throw Error("PowerShell", "слишком много значений");
                 list.Add(value.ToString());
                 if (previous.Items == null) words[^1] = previous with { Items = list };
                 more = false;
             }
             else words.Add(new(value.ToString(), quote != '\0'));
         }
-        if (more) throw Error("PowerShell", "после запятой укажите путь");
+        if (more) throw Error("PowerShell", "после запятой укажите значение");
         return words;
     }
 
