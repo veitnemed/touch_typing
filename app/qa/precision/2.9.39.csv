@@ -1,0 +1,41 @@
+desktop,id,seed,activeVirtualSec,wallSec,inputs,hints,steps,rounds,contexts,skill,skills (id=confirmed/guided/independent/in changed context/new run)
+ubuntu,field-terminal-01,417,600,8.131,1600,49,34,6,6,Фильтр и выдержка,cp=14/14/0/0/0 grep=7/7/0/0/0 mkdir=7/7/0/0/0 read=20/20/0/0/0 redirect=13/13/0/0/0
+ubuntu,field-terminal-01,1176,600,3.256,1600,49,34,6,6,Фильтр и выдержка,cp=14/14/0/0/0 grep=7/7/0/0/0 mkdir=7/7/0/0/0 read=20/20/0/0/0 redirect=13/13/0/0/0
+ubuntu,field-terminal-02,417,600,4.868,1555,41,40,8,8,Слежение и остановка,grep=16/16/0/0/0 measure=8/8/0/0/0 read=8/8/0/0/0 redirect=24/24/0/0/0 stop=8/0/8/7/0 tail=8/8/0/0/0
+ubuntu,field-terminal-02,1176,600,2.318,1555,41,40,8,8,Слежение и остановка,grep=16/16/0/0/0 measure=8/8/0/0/0 read=8/8/0/0/0 redirect=24/24/0/0/0 stop=8/0/8/8/1 tail=8/8/0/0/0
+ubuntu,field-terminal-03,417,600,2.857,1638,44,32,5,5,Перенос по метке,command=5/5/0/0/0 cp=7/7/0/0/0 grep=6/6/0/0/0 mv=4/4/0/0/0 read=22/22/0/0/0 redirect=21/21/0/0/0
+ubuntu,field-terminal-03,1176,600,3.022,1638,44,32,5,5,Перенос по метке,command=5/5/0/0/0 cp=7/7/0/0/0 grep=6/6/0/0/0 mv=4/4/0/0/0 read=22/22/0/0/0 redirect=21/21/0/0/0
+ubuntu,field-terminal-04,417,600,2.946,1659,42,29,5,5,Выбор версии по описи,cp=17/17/0/0/0 grep=6/6/0/0/0 read=18/18/0/0/0 redirect=12/12/0/0/0
+ubuntu,field-terminal-04,1176,600,3.234,1659,42,29,5,5,Выбор версии по описи,cp=17/17/0/0/0 grep=6/6/0/0/0 read=18/18/0/0/0 redirect=12/12/0/0/0
+ubuntu,field-terminal-05,417,600,2.82,1709,36,25,4,4,Реестр без дублей,grep=5/5/0/0/0 measure=4/4/0/0/0 pipeline=4/4/0/0/0 read=18/18/0/0/0 redirect=25/25/0/0/0 sort=4/4/0/0/0 tail=4/4/0/0/0 unique=4/4/0/0/0
+ubuntu,field-terminal-05,1176,600,2.766,1709,36,25,4,4,Реестр без дублей,grep=5/5/0/0/0 measure=4/4/0/0/0 pipeline=4/4/0/0/0 read=18/18/0/0/0 redirect=25/25/0/0/0 sort=4/4/0/0/0 tail=4/4/0/0/0 unique=4/4/0/0/0
+ubuntu,field-terminal-06,417,600,2.505,1646,43,31,5,5,Сопоставление двух журналов,command=5/5/0/0/0 cp=5/5/0/0/0 grep=11/11/0/0/0 mkdir=5/5/0/0/0 read=17/17/0/0/0 redirect=21/21/0/0/0
+ubuntu,field-terminal-06,1176,600,2.369,1646,43,31,5,5,Сопоставление двух журналов,command=5/5/0/0/0 cp=5/5/0/0/0 grep=11/11/0/0/0 mkdir=5/5/0/0/0 read=17/17/0/0/0 redirect=21/21/0/0/0
+ubuntu,field-terminal-07,417,600,2.194,1625,46,33,5,5,Очистка очереди печати,cp=11/11/0/0/0 grep=6/6/0/0/0 measure=5/5/0/0/0 read=11/11/0/0/0 redirect=16/16/0/0/0 rm=6/6/0/0/0
+ubuntu,field-terminal-07,1176,600,2.391,1625,46,33,5,5,Очистка очереди печати,cp=11/11/0/0/0 grep=6/6/0/0/0 measure=5/5/0/0/0 read=11/11/0/0/0 redirect=16/16/0/0/0 rm=6/6/0/0/0
+ubuntu,field-terminal-08,417,600,1.838,1692,38,31,5,5,Сборка манифеста,grep=5/5/0/0/0 measure=5/5/0/0/0 mkdir=6/6/0/0/0 mv=5/5/0/0/0 read=16/16/0/0/0 redirect=20/20/0/0/0
+ubuntu,field-terminal-08,1176,600,1.82,1692,38,31,5,5,Сборка манифеста,grep=5/5/0/0/0 measure=5/5/0/0/0 mkdir=6/6/0/0/0 mv=5/5/0/0/0 read=16/16/0/0/0 redirect=20/20/0/0/0
+ubuntu,field-terminal-09,417,600,1.682,1699,37,28,4,4,Поиск записей по номеру,command=4/4/0/0/0 cp=4/4/0/0/0 grep=12/12/0/0/0 read=17/17/0/0/0 redirect=24/24/0/0/0
+ubuntu,field-terminal-09,1176,600,1.492,1699,37,28,4,4,Поиск записей по номеру,command=4/4/0/0/0 cp=4/4/0/0/0 grep=12/12/0/0/0 read=17/17/0/0/0 redirect=24/24/0/0/0
+ubuntu,field-terminal-10,417,600,2.108,1675,40,29,4,4,Поиск во вложенных папках,command=5/5/0/0/0 cp=10/10/0/0/0 find=5/5/0/0/0 grep=5/5/0/0/0 read=12/12/0/0/0 redirect=19/19/0/0/0 tail=2/2/0/0/0
+ubuntu,field-terminal-10,1176,600,1.635,1675,40,29,4,4,Поиск во вложенных папках,command=5/5/0/0/0 cp=10/10/0/0/0 find=5/5/0/0/0 grep=5/5/0/0/0 read=12/12/0/0/0 redirect=19/19/0/0/0 tail=2/2/0/0/0
+windows,field-terminal-01,417,600,4.424,1725,34,24,4,4,Фильтр и выдержка,cp=10/10/0/0/0 grep=5/5/0/0/0 mkdir=5/5/0/0/0 pipeline=9/9/0/0/0 read=19/19/0/0/0 redirect=9/9/0/0/0
+windows,field-terminal-01,1176,600,5.689,1725,34,24,4,4,Фильтр и выдержка,cp=10/10/0/0/0 grep=5/5/0/0/0 mkdir=5/5/0/0/0 pipeline=9/9/0/0/0 read=19/19/0/0/0 redirect=9/9/0/0/0
+windows,field-terminal-02,417,600,3.969,1765,20,25,5,5,Слежение и остановка,grep=10/10/0/0/0 measure=5/5/0/0/0 part=5/5/0/0/0 pipeline=15/15/0/0/0 read=20/20/0/0/0 redirect=15/15/0/0/0 stop=5/0/5/4/0
+windows,field-terminal-02,1176,600,3.811,1765,20,25,5,5,Слежение и остановка,grep=10/10/0/0/0 measure=5/5/0/0/0 part=5/5/0/0/0 pipeline=15/15/0/0/0 read=20/20/0/0/0 redirect=15/15/0/0/0 stop=5/0/5/5/1
+windows,field-terminal-03,417,600,7.787,1734,33,24,4,4,Перенос по метке,cp=6/6/0/0/0 grep=4/4/0/0/0 mv=2/2/0/0/0 pipeline=12/12/0/0/0 read=20/20/0/0/0 redirect=16/16/0/0/0
+windows,field-terminal-03,1176,600,7.729,1734,33,24,4,4,Перенос по метке,cp=6/6/0/0/0 grep=4/4/0/0/0 mv=2/2/0/0/0 pipeline=12/12/0/0/0 read=20/20/0/0/0 redirect=16/16/0/0/0
+windows,field-terminal-04,417,600,7.605,1734,33,22,4,4,Выбор версии по описи,cp=13/13/0/0/0 grep=5/5/0/0/0 pipeline=9/9/0/0/0 read=19/19/0/0/0 redirect=9/9/0/0/0
+windows,field-terminal-04,1176,600,7.311,1734,33,22,4,4,Выбор версии по описи,cp=13/13/0/0/0 grep=5/5/0/0/0 pipeline=9/9/0/0/0 read=19/19/0/0/0 redirect=9/9/0/0/0
+windows,field-terminal-05,417,600,7.811,1817,23,16,2,2,Реестр без дублей,grep=3/3/0/0/0 measure=2/2/0/0/0 part=2/2/0/0/0 pipeline=16/16/0/0/0 read=19/19/0/0/0 redirect=16/16/0/0/0 sort=3/3/0/0/0 tail=3/3/0/0/0 unique=3/3/0/0/0
+windows,field-terminal-05,1176,600,8.407,1817,23,16,2,2,Реестр без дублей,grep=3/3/0/0/0 measure=2/2/0/0/0 part=2/2/0/0/0 pipeline=16/16/0/0/0 read=19/19/0/0/0 redirect=16/16/0/0/0 sort=3/3/0/0/0 tail=3/3/0/0/0 unique=3/3/0/0/0
+windows,field-terminal-06,417,600,6.438,1767,29,20,3,3,Сопоставление двух журналов,cp=3/3/0/0/0 grep=8/8/0/0/0 mkdir=3/3/0/0/0 pipeline=11/11/0/0/0 read=19/19/0/0/0 redirect=14/14/0/0/0
+windows,field-terminal-06,1176,600,5.44,1767,29,20,3,3,Сопоставление двух журналов,cp=3/3/0/0/0 grep=8/8/0/0/0 mkdir=3/3/0/0/0 pipeline=11/11/0/0/0 read=19/19/0/0/0 redirect=14/14/0/0/0
+windows,field-terminal-07,417,600,6.297,1750,31,23,3,3,Очистка очереди печати,cp=8/8/0/0/0 grep=4/4/0/0/0 measure=3/3/0/0/0 part=3/3/0/0/0 pipeline=11/11/0/0/0 read=15/15/0/0/0 redirect=11/11/0/0/0 rm=4/4/0/0/0
+windows,field-terminal-07,1176,600,10.019,1750,31,23,3,3,Очистка очереди печати,cp=8/8/0/0/0 grep=4/4/0/0/0 measure=3/3/0/0/0 part=3/3/0/0/0 pipeline=11/11/0/0/0 read=15/15/0/0/0 redirect=11/11/0/0/0 rm=4/4/0/0/0
+windows,field-terminal-08,417,600,8.673,1800,25,20,3,3,Сборка манифеста,grep=3/3/0/0/0 measure=3/3/0/0/0 mkdir=4/4/0/0/0 mv=3/3/0/0/0 part=3/3/0/0/0 pipeline=13/13/0/0/0 read=17/17/0/0/0 redirect=13/13/0/0/0
+windows,field-terminal-08,1176,600,8.002,1800,25,20,3,3,Сборка манифеста,grep=3/3/0/0/0 measure=3/3/0/0/0 mkdir=4/4/0/0/0 mv=3/3/0/0/0 part=3/3/0/0/0 pipeline=13/13/0/0/0 read=17/17/0/0/0 redirect=13/13/0/0/0
+windows,field-terminal-09,417,600,9.204,1792,26,19,2,2,Поиск записей по номеру,cp=3/3/0/0/0 grep=9/9/0/0/0 pipeline=13/13/0/0/0 read=19/19/0/0/0 redirect=16/16/0/0/0
+windows,field-terminal-09,1176,600,9.041,1792,26,19,2,2,Поиск записей по номеру,cp=3/3/0/0/0 grep=9/9/0/0/0 pipeline=13/13/0/0/0 read=19/19/0/0/0 redirect=16/16/0/0/0
+windows,field-terminal-10,417,600,11.164,1759,30,21,3,3,Поиск во вложенных папках,cp=7/7/0/0/0 grep=3/3/0/0/0 location=4/4/0/0/0 pipeline=10/10/0/0/0 read=12/12/0/0/0 redirect=14/14/0/0/0 tail=2/2/0/0/0
+windows,field-terminal-10,1176,600,11.37,1759,30,21,3,3,Поиск во вложенных папках,cp=7/7/0/0/0 grep=3/3/0/0/0 location=4/4/0/0/0 pipeline=10/10/0/0/0 read=12/12/0/0/0 redirect=14/14/0/0/0 tail=2/2/0/0/0

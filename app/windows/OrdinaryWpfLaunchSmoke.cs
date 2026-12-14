@@ -842,7 +842,8 @@ internal static partial class LiveUiSmoke
         Invoke("ReferenceNav-settings");
         Find("StudioInterfaceScale").SetFocus();
         Key("End");
-        Check(zoomChoice() == "125%", "125 percent selected in the scale picker");
+        string requestedScale = zoomChoice();
+        Check(requestedScale == "125%", "125 percent selected in the scale picker");
         Find("LiveHardwareKeyboard").SetFocus();
         Key("End");
         Invoke("ReferenceNav-progress");
@@ -855,7 +856,7 @@ internal static partial class LiveUiSmoke
         CaptureRect scaleClient = new CaptureRect(), scaleOuter = new CaptureRect();
         Check(GetClientRect(trainer, out scaleClient) && GetWindowRect(trainer, out scaleOuter), "ordinary scale geometry available");
         var display = System.Windows.Forms.Screen.FromHandle(trainer);
-        Console.WriteLine("ORDINARY SCALE requested=" + zoomChoice() + "; applied=not exposed in this view" +
+        Console.WriteLine("ORDINARY SCALE requested=" + requestedScale + "; applied=not exposed in this view" +
             "; client-px=" + scaleClient.Right + "x" + scaleClient.Bottom + "; outer-px=" +
             (scaleOuter.Right - scaleOuter.Left) + "x" + (scaleOuter.Bottom - scaleOuter.Top) +
             "; dpi=" + GetDpiForWindow(trainer) + "; display=" + display.Bounds + "; work-area=" + display.WorkingArea);

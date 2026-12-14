@@ -184,7 +184,9 @@ class FieldTerminalSourceProofTests(EditorCase):
                 self.begin(6, windows)
                 sent = self.read("west/send.log")
                 replies = self.read("east/receive.log")
-                target = next(row for row in replies if " ACK request=REQ-" in row)
+                sent_tokens = {row.split()[2] for row in sent if row.split()[1] == "SENT"}
+                target, = [row for row in replies
+                           if row.split()[1] == "ACK" and row.split()[2] in sent_tokens]
                 token = target.split()[2]
                 self.assertEqual(1, sum(token in row for row in sent))
                 if self.current["cue"]["focus"] == "proof/sent.txt":
@@ -248,3 +250,78 @@ class FieldTerminalSourceProofTests(EditorCase):
                 self.assertEqual((1, 1, 1, 2), tuple(skills.get(k) for k in
                                  ('grep', 'sort', 'unique', 'redirect')), skills)
                 self.assertEqual(2 if windows else 0, skills.get('pipeline', 0))
+
+    def prepare_inventory(self, windows, *, practice=False):
+        self.windows = windows
+        self.current = self.engine.call("selection-start", id="field-terminal-01", seed=13,
+                                       desktopProfile="windows" if windows else "ubuntu",
+                                       practiceSeconds=600 if practice else 0, verifyClock=True)
+        self.command("mkdir review")
+        terminals.FieldTerminalTests.extract(self, "intake.tsv", "RECEIVED", "review/intake.txt")
+        self.copy("desk/format.txt", "review/format.txt")
+        self.assertEqual(3, self.current["solved"])
+        ticket = self.read("review/intake.txt")[0].split()[0]
+        return f"inventory/{ticket}.txt"
+
+    def test_delivery_needs_the_requested_source_after_typing_or_replacing_a_correct_copy(self):
+        for windows in (True, False):
+            with self.subTest(windows=windows):
+                source = self.prepare_inventory(windows)
+                dest = "review/first.txt"
+                lines = self.read(source)
+                self.assertEqual(3, len(lines))
+                for i, line in enumerate(lines):
+                    self.write(line, dest, append=i > 0)
+                self.assertEqual(3, self.current["solved"])
+                self.assertEqual(1, self.current["errors"])
+                self.assertIn("Содержимое совпало", self.current["feedback"])
+                self.assertEqual(lines, self.read(dest))
+                self.assertFalse(self.current["saved"])
+                self.copy(dest, "lookalike.txt")
+                self.copy(source, dest)
+                self.assertEqual(4, self.current["solved"])
+                self.copy("lookalike.txt", dest)
+                self.assertEqual(3, self.current["solved"])
+                self.assertEqual(2, self.current["errors"])
+                self.assertIn("Содержимое совпало", self.current["feedback"])
+                self.copy(source, "staged.txt")
+                self.copy("staged.txt", dest)
+                self.assertEqual(4, self.current["solved"])
+                terminals.FieldTerminalTests.combine(self, "review/intake.txt", "review/format.txt", "review/bounds.txt")
+                self.assertTrue(self.current["finished"] and self.current["saved"])
+                self.assertEqual(2, self.current["errors"])
+
+    def test_streaming_and_copying_a_real_document_are_distinct_credit(self):
+        for windows in (True, False):
+            for streaming in (True, False):
+                with self.subTest(windows=windows, streaming=streaming):
+                    source = self.prepare_inventory(windows, practice=True)
+                    if streaming:
+                        self.run_for(f"cat {source} > review/first.txt",
+                                     f"Get-Content {source} | Set-Content review/first.txt", 4)
+                    else:
+                        self.copy(source, "review/first.txt")
+                        self.assertEqual(4, self.current["solved"])
+                    self.assertEqual(0, self.current["errors"])
+                    skills = self.engine.call("selection-finish")["practice"]["skills"]
+                    count = {row["id"]: row["solved"] for row in skills}
+                    self.assertEqual(1 if streaming else 2, count.get("cp"), count)
+
+
+    def test_out_of_order_copy_does_not_count_literals_or_charge_again_on_inspection(self):
+        for windows in (True, False):
+            with self.subTest(windows=windows):
+                self.begin(1, windows)
+                self.command("mkdir review")
+                original = self.read("desk/format.txt")
+                dest = "review/format.txt"
+                for i, line in enumerate(original):
+                    self.write(line, dest, append=i > 0)
+                self.assertEqual((1, 1), (self.current["solved"], self.current["errors"]))
+                self.assertIn("Содержимое совпало", self.current["feedback"])
+                self.assertEqual(original, self.read(dest))
+                self.assertEqual(1, self.current["errors"])
+                self.assertEqual("review/intake.txt", self.current["cue"]["focus"])
+                self.copy("desk/format.txt", dest)
+                self.assertEqual((2, 1), (self.current["solved"], self.current["errors"]))
+                self.assertEqual("review/intake.txt", self.current["cue"]["focus"])

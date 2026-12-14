@@ -277,10 +277,8 @@ internal sealed partial class FieldTerminal
             if (previous != Solved) showHint = false;
             return;
         }
-        bool[] before = GoalStatus();
+        var before = GoalStatus();
         string shown = showHint ? Example : null;
-        var objective = CurrentGoal;
-        bool invalidBefore = objective?.InvalidResult?.Invoke() == true;
         string entered = Input;
         var result = scene.SubmitFieldTerminal(command => shell.TryMissionCommand(command, preserved));
         SkippedStages = result.SkippedStages;
@@ -289,20 +287,30 @@ internal sealed partial class FieldTerminal
         Failed = !result.Success;
         Feedback = Failed ? result.Output.LastOrDefault() ?? "Команда не выполнена." : "";
         UpdateGoals(before);
-        if (result.Success && !invalidBefore && objective?.InvalidResult?.Invoke() == true)
+        if (result.Success)
         {
-            ResultRejected = true;
-            Feedback = objective.Correction;
-            shell.FieldNote(Feedback);
+            // A single command can invalidate an earlier document or work
+            // ahead of the current goal. Report only newly invalid outcomes.
+            for (int i = 0; i < goals.Count; i++)
+            {
+                if (before[i].Rejected || goals[i].InvalidResult?.Invoke() != true) continue;
+                ResultRejected = true;
+                Feedback = goals[i].Correction;
+                shell.FieldNote(Feedback);
+                break;
+            }
         }
         if (shown != null && Example != shown) showHint = false;
     }
 
-    private bool[] GoalStatus() => goals.Select(goal => goal.Check()).ToArray();
+    private readonly record struct GoalState(bool Complete, bool Rejected);
+
+    private GoalState[] GoalStatus() => goals.Select(goal =>
+        new GoalState(goal.Check(), goal.InvalidResult?.Invoke() == true)).ToArray();
 
     private void StopWatching()
     {
-        bool[] before = GoalStatus();
+        var before = GoalStatus();
         shell.InterruptLog();
         scene.Active.Status = "Просмотр остановлен";
         scene.Version++;
@@ -311,13 +319,13 @@ internal sealed partial class FieldTerminal
         UpdateGoals(before);
     }
 
-    private void UpdateGoals(bool[] before)
+    private void UpdateGoals(GoalState[] before)
     {
         for (int i = 0; i < goals.Count; i++)
         {
             var goal = goals[i];
             bool after = goal.Check();
-            if (before[i] == after) continue;
+            if (before[i].Complete == after) continue;
             if (after)
             {
                 Feedback = goal.Result;

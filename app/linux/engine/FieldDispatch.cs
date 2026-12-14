@@ -58,13 +58,17 @@ internal sealed partial class FieldTerminal
     private void Deliver(string source, string destination, string body, string task, string result,
         params (string File, string Purpose)[] read) => Deliver(source, destination, body, task, result, false, read);
 
-    private void Deliver(string source, string destination, string body, string task, string result, bool requireSource,
+    private void Deliver(string source, string destination, string body, string task, string result, bool requireFileCopy,
         params (string File, string Purpose)[] read)
     {
-        int goal = GoalAt(destination, task, result, () => Matches(destination, body) &&
-            (!requireSource || shell.FieldTransferred(source, destination, move: false)),
-            invalid: requireSource ? () => Matches(destination, body) && !shell.FieldTransferred(source, destination, move: false) : null,
-            correction: "Содержимое совпало. Для выдачи нужна копия из указанной исходной папки.");
+        // A text handoff may use a stream or a staged copy. An exercise in
+        // preserving a particular file requires a transfer from that file.
+        if (!requireFileCopy) shell.TrackFieldSources(source);
+        bool CameFromSource() => shell.FieldTransferred(source, destination, move: false) ||
+            !requireFileCopy && shell.FieldWroteFrom(destination, [(source, -1)]);
+        int goal = GoalAt(destination, task, result, () => Matches(destination, body) && CameFromSource(),
+            invalid: () => Matches(destination, body) && !CameFromSource(),
+            correction: "Содержимое совпало. Скопируйте файл из указанной исходной папки.");
         foreach (var item in read) ReadStep(goal, item.File, item.Purpose);
         Teach(goal, $"cp {source} {destination}", $"Copy-Item {source} {destination}",
             "Первый путь — что копировать. Второй — имя готового файла.");

@@ -5,6 +5,20 @@ namespace TouchTypingStudio;
 
 internal sealed partial class FieldTerminal
 {
+    private static string[] DistinctTags(Random random, string prefix, int count)
+    {
+        int[] numbers = Enumerable.Range(100, 899).ToArray();
+        if (count < 0 || count > numbers.Length) throw new ArgumentOutOfRangeException(nameof(count));
+        var tags = new string[count];
+        for (int i = 0; i < tags.Length; i++)
+        {
+            int drawn = random.Next(i, numbers.Length);
+            (numbers[i], numbers[drawn]) = (numbers[drawn], numbers[i]);
+            tags[i] = $"{prefix}-{numbers[i]}";
+        }
+        return tags;
+    }
+
     private void UniqueRoster(Random r)
     {
         string[] names = ["BETTY", "DEAN", "ELLA", "JANE", "JON", "MAYA", "MEI", "SAM", "YUSUF"];
@@ -60,17 +74,26 @@ internal sealed partial class FieldTerminal
 
     private void MatchRequests(Random r)
     {
-        string id = Tag(r, "REQ"), lost = Tag(r, "DROP"), stray = Tag(r, "OTHER"), rejected = Tag(r, "DENY");
-        string sent = $"22:11 SENT request={id} subject=PRINTOUT";
-        string accepted = $"22:13 ACK request={id} counter={Tag(r, "COUNTER")}";
-        string[] outgoing = [$"22:06 SENT request={lost} subject=PRINTOUT", sent, $"22:12 SENT request={rejected} subject=PRINTOUT"];
-        string[] incoming = [$"22:08 ACK request={stray} counter=MAIN", accepted, $"22:16 NACK request={rejected} counter=MAIN"];
-        r.Shuffle(outgoing);
-        r.Shuffle(incoming);
-        File("west/send.log", Rows(outgoing));
-        File("east/receive.log", Rows(incoming));
-        File("desk/format.txt", Rows("Оставляем только исходящие запросы с точным подтверждением ACK.",
-            "Отказ NACK и подтверждение чужой заявки не подходят."));
+        var numbers = DistinctTags(r, "REQ", 4);
+        string id = numbers[0], lost = numbers[1], stray = numbers[2], rejected = numbers[3];
+        string counter = Tag(r, "COUNTER");
+        string Time(int earliest, int latest) => $"22:{r.Next(earliest, latest + 1):00}";
+        string[] Stamp(string[] events, string[] times)
+        {
+            r.Shuffle(times);
+            return events.Select((entry, i) => $"{times[i]} {entry}").ToArray();
+        }
+        string[] outgoing = Stamp(
+            [$"SENT request={id} subject=PRINTOUT", $"SENT request={lost} subject=PRINTOUT", $"SENT request={rejected} subject=PRINTOUT"],
+            [Time(6, 8), Time(9, 11), Time(12, 13)]);
+        string[] incoming = Stamp(
+            [$"ACK request={id} counter={counter}", $"ACK request={stray} counter={counter}", $"NACK request={rejected} counter={counter}"],
+            [Time(14, 16), Time(17, 19), Time(20, 22)]);
+        string sent = outgoing[0], accepted = incoming[0];
+        File("west/send.log", Rows(outgoing.Order(StringComparer.Ordinal).ToArray()));
+        File("east/receive.log", Rows(incoming.Order(StringComparer.Ordinal).ToArray()));
+        File("desk/format.txt", Rows("Сверяйте номер после request= в обоих журналах.",
+            "Оставляем отправленную заявку с тем же номером в строке ACK. NACK означает отказ."));
         Folder("proof");
 
         Stage("Сверка двух отделов");
@@ -78,13 +101,13 @@ internal sealed partial class FieldTerminal
             () => Extract("west/send.log", $"request={id}", "proof/sent.txt", Rows(sent),
                 "Сверьте west/send.log и east/receive.log. Сохраните строку SENT заявки с ответом ACK в proof/sent.txt.",
                 "Исходная заявка найдена.",
-                ("west/send.log", "Ищите отправленные заявки и их номера после request=."),
-                ("east/receive.log", "Только точный ACK подтверждает приём. Сверьте номер запроса.")),
-            () => Extract("east/receive.log", $"ACK request={id}", "proof/ack.txt", Rows(accepted),
+                ("west/send.log", "Соберите номера отправленных заявок после request=."),
+                ("east/receive.log", "Среди ACK выберите номер, который есть в журнале отправки.")),
+            () => Extract("east/receive.log", $" ACK request={id} ", "proof/ack.txt", Rows(accepted),
                 "Найдите в east/receive.log ответ ACK на заявку из west/send.log. Сохраните строку ответа в proof/ack.txt.",
                 "Стойка печати подтвердила приём.",
-                ("east/receive.log", "Только точный ACK подтверждает приём."),
-                ("west/send.log", "Сверьте номер подтверждённой заявки с журналом отправки.")));
+                ("east/receive.log", "Здесь есть подтверждение чужой заявки и отказ NACK."),
+                ("west/send.log", "Из строк ACK подойдёт та, чей номер есть среди отправленных.")));
         Stage("Подтверждение приёма");
         InOrder(material == 0,
             () => Assemble("proof/sent.txt", Rows(sent), "proof/ack.txt", Rows(accepted), "proof/exchange.txt",
@@ -195,17 +218,28 @@ internal sealed partial class FieldTerminal
 
     private void LocateParcel(Random r)
     {
-        string tracking = Tag(r, "TRK"), other = Tag(r, "ALT"), shelf = Tag(r, "SHELF");
-        string picked = $"21:37 track={tracking} TAKEN ARCHIVE";
-        string loaded = $"22:16 track={tracking} LOADED {Tag(r, "VAN")}";
-        string arrived = $"22:50 track={tracking} STORED {shelf}";
+        var tickets = DistinctTags(r, "TRK", 2);
+        var shelves = DistinctTags(r, "SHELF", 2);
+        var vans = DistinctTags(r, "VAN", 2);
+        string tracking = tickets[0], other = tickets[1], shelf = shelves[0];
+        (string Selected, string Journal) ParcelLeg(string early, string late, string actual, string neighbor, string closing)
+        {
+            bool selectedFirst = r.Next(2) == 0;
+            string chosen = $"{(selectedFirst ? early : late)} track={tracking} {actual}";
+            string adjacent = $"{(selectedFirst ? late : early)} track={other} {neighbor}";
+            return (chosen, selectedFirst ? Rows(chosen, adjacent, closing) : Rows(adjacent, chosen, closing));
+        }
+        var (picked, archive) = ParcelLeg("21:14", "21:37", "TAKEN ARCHIVE", "TAKEN ARCHIVE", "21:47 REGISTER CLOSED");
+        var (loaded, transit) = ParcelLeg("22:16", "22:18", $"LOADED {vans[0]}", $"LOADED {vans[1]}", "22:30 VAN PARKED");
+        var (arrived, warehouse) = ParcelLeg("22:49", "22:50", $"STORED {shelf}", $"STORED {shelves[1]}", "23:00 DOOR CLOSED");
         string referral = Rows($"TRACK {tracking}", "Получатель — ночная смена. Оригиналы ведомостей, одно место.");
         File("origin.txt", referral);
-        File("legs/archive.log", Rows($"21:14 track={other} TAKEN ARCHIVE", picked, "21:47 REGISTER CLOSED"));
-        File("legs/transit.log", Rows(loaded, $"22:18 track={other} RETURNED DESK", "22:30 VAN PARKED"));
-        File("legs/warehouse.log", Rows($"22:49 track={other} STORED RETURNS", arrived, "23:00 DOOR CLOSED"));
-        File($"inventory/{shelf}.txt", Rows($"SHELF {shelf}", $"TRACK {tracking}", "WORKING BOX"));
-        File("inventory/RETURNS.txt", Rows("SHELF RETURNS", $"TRACK {other}", "PREVIEW"));
+        File("legs/archive.log", archive);
+        File("legs/transit.log", transit);
+        File("legs/warehouse.log", warehouse);
+        string ShelfCard(string place, string box) => Rows($"SHELF {place}", $"TRACK {box}", "WORKING BOX");
+        File($"inventory/{shelf}.txt", ShelfCard(shelf, tracking));
+        File($"inventory/{shelves[1]}.txt", ShelfCard(shelves[1], other));
         Folder("trace");
 
         Stage("Сбор цепочки");
@@ -222,7 +256,7 @@ internal sealed partial class FieldTerminal
         InOrder(material == 0, ArchiveEvent, TransitEvent);
         if (material != 2) WarehouseEvent();
         Stage("Сверка места хранения");
-        Deliver($"inventory/{shelf}.txt", "trace/shelf.txt", Rows($"SHELF {shelf}", $"TRACK {tracking}", "WORKING BOX"),
+        Deliver($"inventory/{shelf}.txt", "trace/shelf.txt", ShelfCard(shelf, tracking),
             "По строке STORED найдите карточку полки в inventory и скопируйте её в trace/shelf.txt.", "Карточка совпадает с номером коробки.",
             ("trace/warehouse.txt", "После STORED указан номер полки."));
         Write("trace/locator.txt", shelf, "Запишите в trace/locator.txt только номер полки с префиксом SHELF-.",

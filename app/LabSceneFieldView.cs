@@ -85,6 +85,9 @@ namespace TouchTypingStudio
             var entries = active.Items("entries").ToArray();
             if (active.S("app") == "files")
             {
+                int fileWindows = scene.Items("windows").Count(w => w.S("app") == "files" && w.S("state") != "closed");
+                int fileTabs = Math.Max(1, active.Items("tabs").Count());
+                summary += ". Окон файлового менеджера: " + fileWindows + "; вкладок в текущем окне: " + fileTabs;
                 string fileFocus = active.S("focus");
                 if (fileFocus == "file-search" || fileFocus == "file-results")
                     summary += ". Поиск в папке: " + active.S("folder") + "; запрос: " + active.S(fileFocus == "file-search" ? "input" : "query") +

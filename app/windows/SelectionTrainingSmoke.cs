@@ -1497,19 +1497,49 @@ internal static partial class LiveUiSmoke
         TypingProofClient.Fit(app, trainer);
     }
 
+    private static int FilePageCount(string profile)
+    {
+        string help = Find("FieldScene").Current.HelpText;
+        var counts = System.Text.RegularExpressions.Regex.Match(help,
+            @"Окон файлового менеджера: (\d+); вкладок в текущем окне: (\d+)");
+        int windows, tabs;
+        Check(counts.Success && Int32.TryParse(counts.Groups[1].Value, out windows) && windows > 0 &&
+            Int32.TryParse(counts.Groups[2].Value, out tabs) && tabs > 0, "file window and tab counts are valid and accessible");
+        return Int32.Parse(counts.Groups[profile == "windows" ? 1 : 2].Value);
+    }
+
+    private static string AccessibleFilePath(string help)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(help,
+            @"\. Путь: (.*?)(?=\. (?:Окон файлового менеджера|Фокус|Поиск|Выделено|Курсор|Выбрано)|$)");
+        return match.Success ? match.Groups[1].Value : "";
+    }
+
     // Windows lesson folders are separate Explorer windows, while Ubuntu
     // lesson folders share one Files window. Keep this distinction in the route.
     private static void SwitchFileLessonPage(string profile, int from, int to)
     {
         if (from == to) return;
-        if (profile != "windows") { Chord("LAlt+" + (to + 1)); return; }
+        int count = FilePageCount(profile);
+        Check(from >= 0 && to >= 0 && from < count && to < count, "required file source and destination exist");
+        string previous = AccessibleFilePath(Find("FieldScene").Current.HelpText);
+        Check(previous.Length > 0, "current folder path is accessible");
+        if (profile != "windows")
+        {
+            Chord("LAlt+" + (to + 1));
+            Until(delegate { return SelectionMatches("FieldScene", node => {
+                string path = AccessibleFilePath(node.Current.HelpText); return path.Length > 0 && path != previous;
+            }); }, "Files tab changes the actual folder");
+            return;
+        }
         string key = to > from ? "LCtrl+LAlt+PageDown" : "LCtrl+LAlt+PageUp";
         for (int i = 0; i < Math.Abs(to - from); i++)
         {
-            string previous = Find("FieldScene").Current.HelpText;
+            previous = AccessibleFilePath(Find("FieldScene").Current.HelpText);
             Chord(key);
-            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText != previous &&
-                node.Current.HelpText.Contains("Путь:")); }, "switch to the next Explorer window within the trainer");
+            Until(delegate { return SelectionMatches("FieldScene", node => {
+                string path = AccessibleFilePath(node.Current.HelpText); return path.Length > 0 && path != previous;
+            }); }, "switch to a different Explorer folder within the trainer");
         }
     }
 
@@ -1675,8 +1705,11 @@ internal static partial class LiveUiSmoke
                     string id = "SelectionStart-field-" + profile + "-" + number.ToString("00");
                     RevealSelectionLesson(id); Invoke(id);
                     Until(delegate { return SelectionVisible("FieldScene") && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "file lesson opened " + id);
-                    SwitchFileLessonPage(profile, 0, 1);
-                    Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Путь:")); }, "file location is announced " + id);
+                    int availablePages = FilePageCount(profile);
+                    bool switched = availablePages > 1;
+                    if (switched) SwitchFileLessonPage(profile, 0, 1);
+                    else Console.WriteLine("FILE VIEW " + id + ": one " + (profile == "windows" ? "window" : "tab") + "; capture current folder");
+                    Until(delegate { return SelectionMatches("FieldScene", node => AccessibleFilePath(node.Current.HelpText).Length > 0); }, "file location is announced " + id);
                     CaptureReferenceFrame("files-" + profile + "-" + number.ToString("00") + "-" + percent);
                     Chord("LCtrl+L");
                     Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в адресной строке")); }, "address receives focus " + id);
@@ -1685,7 +1718,7 @@ internal static partial class LiveUiSmoke
                     Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "address returns to list " + id);
                     if (number == 2)
                     {
-                        SwitchFileLessonPage(profile, 1, 0);
+                        if (switched) SwitchFileLessonPage(profile, 1, 0);
                         CheckFileViewTransfer(profile, percent);
                     }
                     CloseFieldMission(id);
