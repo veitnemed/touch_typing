@@ -194,7 +194,9 @@ class TerminalAuditWindow(BasicsWindow):
         message = state.get('feedback') or ''
         output = state['scene']['terminal']['output']
         assert state['solved'] == 1 and state['errors'] == 1, (state['solved'], state['errors'], message)
-        assert message and sum(str(row).strip() == message.strip() for row in output) == 1
+        # A wrong source is a trainer decision, unlike an unlabelled shell error.
+        assert message and output.count("Тренажёр: " + message) == 1, output[-6:]
+        assert message not in output
         assert message not in view.canvas.feedback.get_label()
         yield from self.proof(f'{desktop}-wrong-source', scale)
         yield from self.chord('F1')
