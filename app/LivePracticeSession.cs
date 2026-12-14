@@ -166,7 +166,10 @@ namespace TouchTypingStudio
             bool error = selectionState.B("failed") || selectionState.B("wrong");
             bool feedbackInTerminal = terminal && !String.IsNullOrWhiteSpace(feedback) &&
                 selectionState.D("scene").D("terminal").Items("output").Any(item => item.Value().Contains(feedback));
-            if (!terminal && String.IsNullOrWhiteSpace(hintText) && error) hintText = feedback;
+            // The one-line slot serves two roles. Closing F1 restores the
+            // original correction and must not expose it as an open hint.
+            bool showCorrection = !terminal && String.IsNullOrWhiteSpace(hintText) && error;
+            if (showCorrection) hintText = feedback;
             if (terminal && error && !feedbackInTerminal && !String.IsNullOrWhiteSpace(feedback) && feedback != hintText)
             {
                 var message = ExpressText(feedback, 14, "#f3d09a"); message.TextWrapping = TextWrapping.Wrap; message.LineHeight = 20;
@@ -175,7 +178,7 @@ namespace TouchTypingStudio
             if (!String.IsNullOrWhiteSpace(hintText))
             {
                 var hint = ExpressText(hintText, 14, "#f3d09a"); hint.TextWrapping = TextWrapping.Wrap; hint.LineHeight = 20;
-                hint.Margin = new Thickness(18, 0, 18, 8); AutomationProperties.SetAutomationId(hint, "SelectionHint"); band.Children.Add(hint);
+                hint.Margin = new Thickness(18, 0, 18, 8); AutomationProperties.SetAutomationId(hint, showCorrection ? "SelectionFeedback" : "SelectionHint"); band.Children.Add(hint);
             }
             var bar = new ProgressBar { Height = 4, Minimum = 0, Maximum = Math.Max(1, selectionState.I("total", 1)),
                 Value = Math.Min(Math.Max(0, selectionState.I("solved")), Math.Max(1, selectionState.I("total", 1))),

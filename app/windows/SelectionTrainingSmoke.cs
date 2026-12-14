@@ -1886,7 +1886,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("main.py;", StringComparison.Ordinal)); }, "destination active");
         Chord("LCtrl+V");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 1")); }, "first incorrect paste counted");
-        string firstFeedback = SelectionVisible("SelectionHint") ? Name("SelectionHint") : "";
+        string firstFeedback = SelectionVisible("SelectionFeedback") ? Name("SelectionFeedback") : "";
         Chord("LCtrl+V");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.Contains("Ошибки: 2")) && SelectionMatches("SelectionHint", node => node.Current.Name.Length > 0 && node.Current.Name != firstFeedback); }, "second incorrect paste reveals help");
         for (int solved = 0; solved < 20; solved++)
@@ -2049,10 +2049,14 @@ internal static partial class LiveUiSmoke
         Key("End"); Until(delegate { return SelectionMatches("SelectionProblemRow-" + lastRow, node => node.Current.ItemStatus.Contains("фокус в панели")); }, "End selects the other diagnostic");
         Key("Enter"); Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("0 /", StringComparison.Ordinal) && node.Current.Name.Contains("Ошибки: 1")) &&
             SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=editor")); }, "wrong diagnostic is visible without earning progress");
+        Until(delegate { return SelectionVisible("SelectionFeedback") && !SelectionVisible("SelectionHint"); }, "diagnostic error is distinct from a requested hint");
+        string correction = Name("SelectionFeedback");
         CaptureReferenceFrame("problems-wrong-choice-" + percent);
-        Key("F1"); Until(delegate { return SelectionMatches("SelectionHint", node => node.Current.Name.Contains("Проблемы")); }, "F1 explains the diagnostic choice after the error");
+        Key("F1"); Until(delegate { return !SelectionVisible("SelectionFeedback") &&
+            SelectionMatches("SelectionHint", node => node.Current.Name != correction && node.Current.Name.Contains("Ctrl+Shift+M")); }, "F1 explains the diagnostic choice after the error");
         CaptureReferenceFrame("problems-wrong-choice-hint-" + percent);
-        Key("F1"); Until(delegate { return !SelectionVisible("SelectionHint"); }, "error hint closes");
+        Key("F1"); Until(delegate { return !SelectionVisible("SelectionHint") &&
+            SelectionMatches("SelectionFeedback", node => node.Current.Name == correction); }, "F1 restores the diagnostic error after closing the hint");
         if (percent == 125) CheckProblemsFullDemoAfterError(percent, Name("SelectionTask"), Name("SelectionProgress"));
         Chord("LCtrl+LShift+M"); Until(delegate { return SelectionMatches("SelectionProblems", node => node.Current.ItemStatus.Contains("focus=problems")); }, "Problems regains focus after the wrong choice");
         progress = Name("SelectionProgress");
