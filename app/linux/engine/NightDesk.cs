@@ -41,6 +41,8 @@ internal static partial class FieldCatalog
                 _ => "17:1" + i + " · вчера"
             });
         }
+        if (domain == "calls")
+            page.Add(NightSource.ReturnId, NightSource.ReturnCall, NightSource.ReturnTime + " · повторный");
         page.Shuffle(rng);
         return page;
     }

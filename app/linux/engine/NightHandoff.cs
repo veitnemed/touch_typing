@@ -13,8 +13,8 @@ internal static partial class FieldCatalog
         int ticket = story.Ticket;
         var envelope = new FieldEnvelope("Нина", "Второй пульт", story.Slot switch
         {
-            0 => "Нина, к первому голосу прилагаю время звонка. До повтора двенадцать минут.",
-            1 => "Посмотри на вторую графу журнала. Ключи должны были вернуть в тот же день.",
+            0 => "Нина, текст во вложении. По ссылке — согласие на публикацию. До повтора двенадцать минут.",
+            1 => "В журнале есть срок возврата. Ключи должны были отдать в тот же день.",
             2 => "Владелица лавки согласилась на цитату. Она всё ещё за прилавком.",
             3 => "Ключ вернули в запечатанном конверте. Снимок конверта остаётся у меня.",
             4 => "Лист с подписями останется у меня. В эфир — только слова из прачечной.",
@@ -29,9 +29,9 @@ internal static partial class FieldCatalog
         string[] publicCopy = null;
         for (int i = 0; i < NightSource.All.Length; i++)
         {
-            int number = story.Number(i);
-            NightDocument(files, $"cue-{number}.py", $"22:{13+2*i:00}", 1);
-            var row = NightDocument(files, story.RecordAt(i).CaptionFile, story.RecordAt(i).ReadyTime, 1);
+            var saved = story.RecordAt(i);
+            NightDocument(files, saved.CueFile, saved.ReadyTime, 1);
+            var row = NightDocument(files, saved.CaptionFile, saved.ReadyTime, 1);
             if (i == story.Slot) publicCopy = row;
         }
         SortArchive(files);
@@ -41,13 +41,15 @@ internal static partial class FieldCatalog
         var approved = Script(entry.CaptionFile, "desk", entry.Heading, entry.Quote, "");
         var other = NightSource.For((story.Slot + 1) % NightSource.All.Length);
         var previous = Script("news-2100.md", "desk", "# Север · 21:00", "", source.Report, "", other.Report);
-        plan.Pages.AddRange([cards, files, extract, previous, approved]);
+        var cue = Script(entry.CueFile, "desk", entry.Cue(prepared: true));
+        cue.Hidden = true;
+        plan.Pages.AddRange([cards, files, extract, previous, approved, cue]);
         rng.Shuffle(CollectionsMarshal.AsSpan(plan.Pages)[1..]);
 
-        void Caption() => plan.Step(Copy, files, $"Прикрепите к письму файл {publicCopy[0]} из папки «К выпуску».",
+        void Caption() => plan.Step(Copy, files, $"Прикрепите текст для Нины из папки «К выпуску» — {publicCopy[0]}.",
             "Текст", publicCopy[0], publicCopy, problem: "Нужен текст для эфира без имён и контактов.");
-        void LinkCard() => plan.Step(Link, cards, $"Со вкладки «Второй пульт» перенесите в письмо ссылку на «{source.Name}».",
-            "Цитата", source.Name, quote);
+        void LinkCard() => plan.Step(Link, cards, $"Со вкладки «Второй пульт» перенесите в письмо ссылку на согласие «{source.Name}».",
+            "Согласие", source.Name, quote);
         void Note(int at, string label)
         {
             var line = extract.Rows[at];

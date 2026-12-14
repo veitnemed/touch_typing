@@ -24,7 +24,7 @@ internal sealed partial class FieldTerminal
         if (rng.Next(2) == 1) desk.Add("20:52  HS-105  CUE  sports after weather");
         for (int i = 0; i < NightSource.All.Length; i++) desk.Add(story.RecordAt(i).Removed);
         desk.Add("21:00  ST-001  START  city news");
-        line.Add("21:06  ST-002  CALL  landing  CORRECTION");
+        line.Add($"{NightSource.ReturnTime}  {NightSource.ReturnId}  CALL  {NightSource.For(0).Slug}  CORRECTION");
         File(calls, Rows(line.ToArray()));
         File(edits, Rows(desk.ToArray()));
         File("brief.txt", Rows("CITY DESK / THURSDAY 18 OCT", "WP = West Pike / HS = High school / ST = Studio",

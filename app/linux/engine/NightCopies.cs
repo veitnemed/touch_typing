@@ -36,10 +36,13 @@ internal static partial class FieldCatalog
                 var scan = NightDocument(scans, record.Scan(page), "20:51", stock.Next(526, 971));
                 if (i == story.Slot && page == 1) cover = scan;
             }
-            bool newer = stock.Next(2) == 0;
+            bool signedSecond = stock.Next(2) == 0;
+            // A re-scan after the newscast can be newer than the signed
+            // original. The desk receipt identifies the right copy by time.
+            string otherTime = (i + story.Number(0)) % 2 == 0 ? "16:04" : "21:11";
             string file = $"{record.Source.Slug}-{record.Number}-";
-            NightDocument(ledger, file + (newer ? "a.pdf" : "b.pdf"), "16:04", stock.Next(121, 218));
-            var final = NightDocument(ledger, file + (newer ? "b.pdf" : "a.pdf"), record.Source.Call, stock.Next(132, 248));
+            NightDocument(ledger, file + (signedSecond ? "a.pdf" : "b.pdf"), otherTime, stock.Next(121, 218));
+            var final = NightDocument(ledger, file + (signedSecond ? "b.pdf" : "a.pdf"), record.Source.Call, stock.Next(132, 248));
             if (i == story.Slot) signed = final;
         }
         SortArchive(scans);
@@ -66,7 +69,7 @@ internal static partial class FieldCatalog
                 plan.Step(Address, ledger, $"Откройте папку «Вахта» в {where} по адресу {ledger.Path}",
                     "Вахта", ledger.Title, value: ledger.Path);
             }
-            plan.Step(Copy, ledger, $"В папке «Вахта» найдите более поздний PDF №{number}. Скопируйте его в {destination}.",
+            plan.Step(Copy, ledger, $"«Вахта» приняла подписанный PDF №{number} в {story.Source.Call}. Скопируйте эту версию в {destination}.",
                 "Подпись", signed[0], signed, problem: $"Нужен №{number} с отметкой {story.Source.Call}.");
             string name = story.Document.SignedFile;
             plan.Step(Rename, desk, $"В {destination} переименуйте {signed[0]} в {name}.",

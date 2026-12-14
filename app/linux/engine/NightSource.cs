@@ -76,6 +76,11 @@ internal sealed record NightSource(string Slug, string Name, string Room, string
             "Штамп «Север», 20:51. Два листа в одном конверте, подпись дежурного.")
     ];
 
+    internal const string ReturnId = "ST-002";
+    internal const string ReturnCall = "Звонок из 614-й";
+    internal const string ReturnQuote = "Если дом пустой, кто вам звонит из 614-й?";
+    internal static string ReturnTime => Broadcast.Chapters[0].Time(0);
+
     internal static NightSource For(int slot) => All[slot];
     internal string Quote => Statement.EndsWith('.') ? $"«{Statement[..^1]}»." : $"«{Statement}»";
     internal string Line(int chapter) => chapter switch
@@ -98,6 +103,8 @@ internal sealed record NightSource(string Slug, string Name, string Room, string
 
     internal static (string, string) Read(string site, string name, string stamp)
     {
+        if (site == "calls" && name == ReturnCall)
+            return (ReturnQuote, $"Просит поднять первое обращение за {All[0].Call}. После новостей из редакции так и не перезвонили.");
         var item = System.Array.Find(All, source => source.Name == name);
         if (item == null) return site switch
         {
@@ -111,8 +118,8 @@ internal sealed record NightSource(string Slug, string Name, string Room, string
             "north" when old => (item.EarlyEdition, item.EarlyNote),
             "north" => (item.Report, item.AirNote),
             "proof" when old => (item.Object, item.Draft),
-            "proof" => (item.Object, item.Proof),
-            "voice" => (item.Statement, "Разрешено зачитать без указания имени и квартиры. Копия хранится у ночного редактора."),
+            "proof" => (item.Object, item.Proof + $" На вахте копию с подписью отметили в {item.Call}."),
+            "voice" => ("Согласие на публикацию", $"В 22:10 разрешили прочитать в эфире без имени и номера квартиры. {item.Quote}"),
             _ when old => (item.EarlierTitle, item.EarlierCall),
             _ => (item.Statement, item.Reply)
         };

@@ -24,7 +24,7 @@ internal static class Broadcast
     internal static int TicketAt(int first, int slot) => 120 + slot * Range + (first - 120 + slot * 37) % Range;
     internal static readonly BroadcastChapter[] Chapters =
     [
-        new(1, "Звонок из 614-й", 21*60+6, "chrome", "Поиск и адрес страницы",
+        new(1, NightSource.ReturnCall, 21*60+6, "chrome", "Поиск и адрес страницы",
             "Сопоставьте обращения жильцов с выпуском новостей.",
             "Шесть звонков с Уэст-Пайк",
             "Ведущий сказал, что жильцы сдали ключи. Курьер помнит другую формулировку. У него две версии ведомости."),
@@ -38,7 +38,7 @@ internal static class Broadcast
             "До эфира оставалось девять минут. Редактор получил обе страницы и снял все шесть реплик. В 22:58 пойдёт тот же выпуск."),
         new(4, "Без имён", 22*60+12, "code", "Правка и сохранение",
             "Подготовьте к выпуску слова жильцов. Оставьте контакты в редакции.",
-            "Готовы шесть подписей без личных данных",
+            "Готовы шесть реплик без личных данных",
             "Нина осталась у второго пульта. Пока в студии крутят запись, мы прервём её и дадим слово жильцам."),
         new(5, "Второе включение", 22*60+46, "workday", "Передача между окнами",
             "Передайте ночной смене открытые материалы по каждому обращению.",
@@ -117,7 +117,7 @@ internal static class Broadcast
         return new
         {
             title = "Второе включение", dateline = Evening.ToString("'Чикаго,' d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")),
-            lead = finished ? "«Теперь нас слышно»" : "«Если дом пустой, кто вам звонит из 614-й?»",
+            lead = finished ? "«Теперь нас слышно»" : $"«{NightSource.ReturnQuote}»",
             summary = completed == 0 ? "В девять вечера канал «Север» объявил, что с Уэст-Пайк уехал последний жилец. Через шесть минут снова позвонили с шестого этажа."
                 : Chapters[completed - 1].Next,
             current = Chapters[current].Id, finished, folder = Folder(files, finished),

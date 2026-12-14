@@ -15,6 +15,17 @@ internal readonly record struct NightRecord(int Slot, int Number)
     internal string CaptionFile => $"voice-{Number}.txt";
     internal string Heading => $"Уэст-Пайк · {Source.Name}";
     internal string Quote => Source.Quote;
+    internal string CueFile => $"cue-{Number}.py";
+
+    // A local script for Nina's reading copy. Reopening the case shows
+    // the same document the trainee saved, including the two edited lines.
+    internal string[] Cue(bool prepared) => [
+        "# Текст для Нины", "from pathlib import Path", "",
+        $"caption = Path(__file__).with_name('{CaptionFile}')", "text = caption.read_text(encoding='utf-8')", "",
+        (prepared ? "# " : "") + "print('Выпуск в записи')",
+        (prepared ? "" : "# ") + "print('Прямая линия')",
+        "print(text.strip())"
+    ];
     internal string Incoming => $"{Source.Call}  {Tag}  CALL  {Source.Slug}  {Source.Subject}";
     // The intake book names the scan of the second page. The signed PDF
     // receives its local name only later, at the night desk.

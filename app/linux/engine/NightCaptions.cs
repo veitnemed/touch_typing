@@ -16,7 +16,7 @@ internal static partial class FieldCatalog
         string caption = entry.CaptionFile;
         var desk = Script("notes.md", folder, "# Ночной выпуск", "",
             $"Лист WP-{ticket} · {source.Name}", $"Звонок {source.Call} · возражение снято в {entry.WithdrawalTime}",
-            "", "Имя и номер квартиры оставляем у дежурного.", "В эфир идёт прямая речь.");
+            "", "Имя и номер квартиры оставляем у дежурного.", "В эфир идёт прямая речь.", $"Памятку Нине подготовьте в {entry.CueFile}.");
         var plan = new FieldPlan(c.Title, c.Brief, "Ctrl+P · Ctrl+Shift+K · Alt+↑ · Ctrl+S", desk,
             source.Receipt(4)) { Skill = c.Skill };
         string contact = $"Перезвонить: {source.Caller}", room = $"Квартира {source.Room}";
@@ -31,9 +31,7 @@ internal static partial class FieldCatalog
             _ => [words, heading, withdrawn, contact, room, ""]
         };
         var page = Script(caption, folder, lines);
-        var note = Script($"cue-{ticket}.py", folder, "# Второй пульт", "from pathlib import Path", "",
-            $"caption = Path('{caption}')", "text = caption.read_text(encoding='utf-8')", "",
-            "print('Выпуск в записи')", "# print('Прямая линия')", "print(text.strip())");
+        var note = Script(entry.CueFile, folder, entry.Cue(prepared: false));
         plan.Pages.AddRange([page, note]);
         if (rng.Next(2) == 1)
         {
@@ -72,8 +70,8 @@ internal static partial class FieldCatalog
         int off = note.Rows.FindIndex(row => row[0].StartsWith("print(", StringComparison.Ordinal));
         var mute = note.Rows[off];
         var live = note.Rows[off + 1];
-        plan.Step(Comment, note, $"В {note.Title} закомментируйте строку «{mute[0]}».", "Снято", mute[0], mute);
-        plan.Step(Uncomment, note, $"В {note.Title} раскомментируйте строку с «Прямая линия».", "Включено", live[0], live);
+        plan.Step(Comment, note, $"В {note.Title} закомментируйте строку «{mute[0]}».", "Убрана строка записи", mute[0], mute);
+        plan.Step(Uncomment, note, $"В {note.Title} раскомментируйте строку с «Прямая линия».", "Подготовлена реплика", live[0], live);
         Keep(note);
         return plan;
     }

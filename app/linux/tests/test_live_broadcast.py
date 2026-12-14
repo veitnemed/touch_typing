@@ -233,12 +233,63 @@ class NightShift(EditorCase):
             self.assertIsNotNone(ticket)
             self.assertIn("scan-"+ticket+"-02.jpg", [r[0] for r in observed["Курьер"]])
 
+    def test_return_call_is_visible_as_a_distinct_record_with_the_first_call_still_required(self):
+        for desktop in ("ubuntu", "windows"):
+            s = self.start_chapter(1, seed=911, desktop=desktop)
+            window = next(w for w in s["scene"]["windows"] if w["active"])
+            index = next(i for i, t in enumerate(window["tabs"], 1) if t["title"] == "Телефон")
+            self.assertIn("20:04", s["task"])
+            for chord in (f"LCtrl+{index}", "LCtrl+F", *boards.labels("21:06"), "Esc", "Enter"):
+                s = self.gesture(chord)
+            page = next(w for w in s["scene"]["windows"] if w["active"])["fieldPage"]
+            followup = next(item for item in page["web"]["items"] if item["code"] == "ST-002")
+            self.assertTrue(page["detail"])
+            self.assertEqual("21:06 · повторный", followup["value"])
+            self.assertIn(followup["note"], self.serial(desktop)["lead"])
+            self.assertIn("20:04", followup["text"])
+            self.assertEqual((0, 0), (s["solved"], s["errors"]))
+
+    def test_wrong_rescan_never_certifies_the_signature_and_can_be_replaced(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for ticket in (246, 247):  # unsigned copy made before or after the signed receipt
+            self.path.write_text('<StudioProfile><NightFiles>' + ''.join(
+                f'<BroadcastFile Slot="{i}" Chapter="1" Ticket="{number + ticket - 246}"/>'
+                for i, number in enumerate((246, 283, 455, 627, 664, 836))) + '</NightFiles></StudioProfile>')
+            self.engine = self.open()
+            s = self.start_chapter(2, seed=911)
+            for _ in range(24):
+                if "подписанный PDF" in s["task"] and s["tabs"][s["active"]]["title"] == "Вахта":
+                    break
+                for stroke in boards.guided(s):
+                    s = self.gesture(stroke)
+            else:
+                self.fail(s["task"])
+            self.assertIn(f"№{ticket} в 20:04", s["task"])
+            copies = [(i, date.split()[1]) for i, (name, date, _) in enumerate(s["rows"])
+                      if f"-{ticket}-" in name]
+            self.assertEqual(len(copies), 2)
+            wrong, stamp = next((i, t) for i, t in copies if t != "20:04")
+            self.assertEqual("16:04" if ticket == 246 else "21:11", stamp)
+            before = s["solved"]
+            for chord in ("Home", *(["Down"] * wrong), "LCtrl+C", "LCtrl+PageDown", "LCtrl+V"):
+                s = self.gesture(chord)
+            self.assertEqual((before, 1), (s["solved"], s["errors"]))
+            self.assertIn("20:04", s["feedback"])
+            self.assertFalse(any(row[0].endswith(".pdf") for row in s["rows"]))
+            for _ in range(24):
+                if s["finished"]:
+                    break
+                for stroke in boards.guided(s):
+                    s = self.gesture(stroke)
+            self.assertTrue(s["finished"] and s["saved"])
+            self.assertTrue(any(r[0] == f"signed-{ticket}.pdf" and "20:04" in r[1] for r in s["rows"]))
+
     def test_from_the_first_call_to_the_air_on_both_profiles(self):
         for desktop in ("ubuntu", "windows"):
             if desktop == "windows":
                 self.path.unlink()
                 self.engine = self.open()
-            ticket, times, captions, reports = [], [], [], []
+            ticket, times, captions, reports, cues = [], [], [], [], []
             for n in range(1, 6):
                 seen = set()
                 for i in range(6):
@@ -261,6 +312,21 @@ class NightShift(EditorCase):
                             reports.append(cover["note"].split("«")[1].rstrip("»"))
                         else:
                             self.assertIn(ticket[i], str(s["scene"]) + s["task"])
+                        if n == 5:
+                            # Reopen the local reading copy, not a second uncensored draft.
+                            target = next(w["id"] for w in s["scene"]["windows"] if w["app"] == "code")
+                            self.key("LAlt")
+                            for _ in s["scene"]["windows"]:
+                                if self.tap("Tab")["scene"]["switchTarget"] == target:
+                                    break
+                            self.key("LAlt", False)
+                            for key in ("LCtrl+P", *boards.labels(f"cue-{ticket[i]}.py"), "Enter"):
+                                s = self.gesture(key)
+                            code = next(w for w in s["scene"]["windows"] if w["active"])
+                            self.assertEqual("code", code["app"])
+                            self.assertEqual(cues[i], code["body"])
+                            self.assertEqual((0, 0), (s["solved"], s["errors"]))
+                            s = self.gesture("LAlt+Tab")
                         s = self.complete(s, show=desktop=="ubuntu")
                         self.assertTrue(s["finished"] and s["saved"])
                         self.assertEqual(i+1, s["story"]["collected"])
@@ -287,6 +353,9 @@ class NightShift(EditorCase):
                             editor = next(w for w in s["scene"]["windows"] if w["active"])
                             script = next(t for t in editor["tabs"] if t["title"].endswith(".py"))
                             ast.parse(script["savedBody"])
+                            cues.append(script["savedBody"])
+                            self.assertIn(f"voice-{ticket[i]}.txt", cues[i])
+                            self.assertIn("# print('Выпуск в записи')\nprint('Прямая линия')", cues[i])
                             caption = next(t for t in editor["tabs"] if t["title"] == "voice-"+ticket[i]+".txt")
                             self.assertIn("Уэст-Пайк", caption["savedBody"])
                             self.assertNotRegex(caption["savedBody"], "Перезвонить|Квартира|только сводка")
