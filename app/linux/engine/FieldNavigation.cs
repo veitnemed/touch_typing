@@ -63,6 +63,7 @@ internal sealed partial class FieldBoard
         input = BuildInput(initial);
         if (initial.Length > 0) input.Edit(new("A", true, false, false));
         Notice("");
+        if (kind == "find" && TracksEditorSearch) editorFindEvidence.Begin(Page.Document);
         if (kind == "find" && Page.Files)
         {
             // Esc keeps the last query. A later selection in the unfiltered
@@ -116,32 +117,58 @@ internal sealed partial class FieldBoard
         return rows.Length > 0 || Page.Source.Browser ? rows : Matches(ExpressFind.OtherLayout(text));
     }
 
+    private readonly DocumentFindEvidence editorFindEvidence = new();
+    private bool TracksEditorSearch => Goal is { EditorSearch.Length: > 0 } goal && goal.Page == Page.Source;
+
+    private bool MoveEditor(EditorKey key)
+    {
+        if (!TracksEditorSearch) return Page.MoveEditor(key);
+        var document = Page.Document;
+        bool extends = key.Control && key.Key == "L" || key.Shift && (key.Motion || key.Key is "PageUp" or "PageDown");
+        bool adjustsLine = key.Bare && key.Key is "Left" or "Right" or "Home" or "End";
+        bool keepsMatch = (extends || adjustsLine) && editorFindEvidence.Follows(document);
+        if (!Page.MoveEditor(key)) return false;
+        editorFindEvidence.SelectionChanged(document, keepsMatch, adjustsLine);
+        return true;
+    }
+
+    private static int[] EditorMatches(AssemblyDocument document, string query)
+    {
+        if (query.Length == 0) return [];
+        if (!document.Text.Contains(query, StringComparison.OrdinalIgnoreCase)) query = ExpressFind.OtherLayout(query);
+        var offsets = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < document.Text.Length;)
+        {
+            i = document.Text.IndexOf(query, i, StringComparison.OrdinalIgnoreCase);
+            if (i < 0) break;
+            offsets.Add(i);
+            i += query.Length;
+        }
+        return offsets.ToArray();
+    }
+
     private bool FindInEditor(int delta)
     {
         if (!Page.Editor) return false;
-        // VS Code selects the actual characters and F3 can stop more than
-        // once on a line. Esc closes only the picker, leaving that selection.
-        var doc = Page.Document;
-        string search = Page.Query;
-        if (!doc.Text.Contains(search, StringComparison.OrdinalIgnoreCase))
-            search = ExpressFind.OtherLayout(search);
-        var offsets = new System.Collections.Generic.List<int>();
-        for (int i = 0; search.Length > 0 && i < doc.Text.Length;)
+        // Esc leaves the actual substring selection in the editor. Ctrl+L
+        // may widen it before a clipboard transfer without losing its origin.
+        var document = Page.Document;
+        int[] offsets = EditorMatches(document, Page.Query);
+        if (offsets.Length == 0)
         {
-            i = doc.Text.IndexOf(search, i, StringComparison.OrdinalIgnoreCase);
-            if (i < 0) break;
-            offsets.Add(i);
-            i += search.Length;
+            if (TracksEditorSearch) editorFindEvidence.Invalidate();
+            Notice("Совпадений нет");
+            return true;
         }
-        if (offsets.Count == 0) { Notice("Совпадений нет"); return true; }
-        int offset = Math.Min(doc.Caret, doc.Anchor);
-        int index = delta < 0 ? offsets.FindLastIndex(n => n < offset) :
-                                offsets.FindIndex(n => n >= offset + (delta > 0 ? 1 : 0));
-        if (index < 0) index = delta < 0 ? offsets.Count - 1 : 0;
-        int from = offsets[index];
-        Page.SelectText(from, from + search.Length);
-        if (Goal?.Page == Page.Source && Goal.Index == Page.Cursor) Practice?.Used(LiveSkillMap.Search);
-        Notice($"Совпадение {index + 1} из {offsets.Count}");
+        int offset = Math.Min(document.Caret, document.Anchor);
+        int index = delta < 0 ? Array.FindLastIndex(offsets, n => n < offset) :
+                                Array.FindIndex(offsets, n => n >= offset + (delta > 0 ? 1 : 0));
+        if (index < 0) index = delta < 0 ? offsets.Length - 1 : 0;
+        int from = offsets[index], end = from + Page.Query.Length;
+        Page.SelectText(from, end);
+        if (TracksEditorSearch) editorFindEvidence.Selected(document, from, end, offsets.Length, delta == 0 ? null : offset);
+        else if (Goal?.Page == Page.Source && Goal.Index == Page.Cursor) Practice?.Used(LiveSkillMap.Search);
+        Notice($"Совпадение {index + 1} из {offsets.Length}");
         return true;
     }
 
@@ -279,6 +306,7 @@ internal sealed partial class FieldBoard
             Page.Query = input.Text;
             if (Page.Files) ClearFileSearchSelection();
             if (Page.Query.Length > 0) Find(0);
+            else if (TracksEditorSearch) editorFindEvidence.Invalidate();
         }
         else if (field == "quick")
         {

@@ -230,10 +230,10 @@ internal static partial class FieldCatalog
                     string part = count == 1 ? "строку" : $"{count} строки блока";
                     void CopyEntry() => plan.Step(Copy, script,
                         $"Из {script.Title} перенесите в письмо {part}, начиная с «{cue} №{id}».",
-                        "Строка для письма", round.Check, first, count);
+                        "Строка для письма", round.Check, first, count, editorSearch: index == 2 ? id.ToString() : "");
                     void CopyCheck() => plan.Step(Copy, script,
                         $"Перенесите из {script.Title} строку «Уточнение №{id}» в письмо.",
-                        "Уточнение", round.Status, check);
+                        "Уточнение", round.Status, check, editorSearch: index == 2 ? id.ToString() : "");
                     if (material == 2) { CopyCheck(); CopyEntry(); }
                     else { CopyEntry(); CopyCheck(); }
                 }

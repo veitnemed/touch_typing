@@ -54,7 +54,7 @@ internal static partial class FieldCatalog
             var row = At(p, first);
             string portion = size == 1 ? $"строку «{first}»" : $"{size} строки с «{first}»";
             plan.Step(Copy, p, $"Перенесите из {p.Title} в {plan.Desk.Title} {portion}.", label, first, row, size,
-                problem: $"Начните со строки «{first}»");
+                problem: $"Начните со строки «{first}»", editorSearch: index == 0 ? first.Split(' ', 2)[0] : "");
         }
         void Edit(FieldPage p, FieldOp op, string first, int size = 1)
         {

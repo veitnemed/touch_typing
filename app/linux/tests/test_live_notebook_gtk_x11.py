@@ -11,6 +11,7 @@ from pathlib import Path
 from test_selection_live_x11 import EditorWindow
 from test_preview2_native import QA, ptr, x, xt
 from test_field_assignments import guided
+from test_field_live_x11 import FieldWindow
 from gi.repository import GdkX11, Graphene
 
 
@@ -169,13 +170,7 @@ class NotebookWindow(EditorWindow):
                         state = view.state
                         if state.get("notebook") and state["notebook"]["editing"] and state["clipboard"]:
                             break
-                        for stroke in guided(state):
-                            if stroke.startswith("LAlt+TabTab"):
-                                yield from self.physical("LAlt", True)
-                                for _ in range(stroke.count("Tab")): yield from self.chord("Tab")
-                                yield from self.physical("LAlt", False)
-                            else:
-                                yield from self.chord(stroke)
+                        yield from FieldWindow.sequence(self, *guided(state))
                     else:
                         raise AssertionError((mission,view.state["task"],view.state["hint"]))
                     yield from self.chord("LCtrl+V")

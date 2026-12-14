@@ -138,6 +138,13 @@ internal sealed partial class FieldBoard
         if (field == "results") return "↑ и ↓ — выбрать  ·  Tab — к поиску  ·  Esc — закрыть поиск";
         if (field == "find")
         {
+            if (TracksEditorSearch)
+            {
+                var document = Page.Document;
+                if (!EditorMatches(document, Page.Query).Any(offset => document.Text.AsSpan(0, offset).Count('\n') == Goal.Index))
+                    return $"Введите «{Goal.EditorSearch}»";
+                return Page.Cursor == Goal.Index ? "Esc — закрыть поиск" : "F3 — следующее совпадение";
+            }
             if (!Page.Detail && Page.Source == Goal.Page && Goal.Row is { Length: >= 3 } &&
                 DocumentFor(Page) is { } website)
             {
@@ -238,6 +245,10 @@ internal sealed partial class FieldBoard
         }
         if (g.Row != null && !AtTarget())
         {
+            if (TracksEditorSearch)
+                return Page.First == g.Index && Page.Count < g.Count
+                    ? $"Ctrl+L — выделить {g.Count} строки по очереди"
+                    : $"Ctrl+F — найти «{g.EditorSearch}»";
             if (g.Batch != null && !g.Batch.SequenceEqual(Page.Rows.Skip(g.Index).Take(g.Count)))
                 return "Ctrl+стрелки — перейти  ·  Ctrl+Пробел — изменить выбор";
             if (g.Count > 1 && Page.First == g.Index && Page.Count < g.Count && Page.Editor && Page.Anchor < 0)
@@ -274,6 +285,7 @@ internal sealed partial class FieldBoard
                 ? "Enter — скопировать запись" : "Tab — к команде «Скопировать запись»",
             FieldOp.Copy when Page.Source.Browser && Page.WebSelection != null => "Enter — открыть запись для копирования",
             FieldOp.Move => "Ctrl+X — вырезать",
+            FieldOp.Copy when TracksEditorSearch && !EditorRowsSelected(g) => "Ctrl+L — выделить строку  ·  Ctrl+C — скопировать",
             FieldOp.Save => "Ctrl+S — сохранить изменения",
             FieldOp.Definition when !OnCallee() => "End · Ctrl+← ×2 — на имя " + g.Value,
             FieldOp.Definition => "F12 — перейти к определению",
@@ -281,6 +293,13 @@ internal sealed partial class FieldBoard
             FieldOp.Comment or FieldOp.Uncomment => "Ctrl+/ — переключить комментарий",
             _ => Page.Editor && (Page.Anchor < 0 || clip is { Partial:true }) ? "Ctrl+L — выделить строку  ·  Ctrl+C — скопировать" : "Ctrl+C — скопировать"
         };
+    }
+
+    private bool EditorRowsSelected(FieldGoal goal)
+    {
+        string expected = string.Join('\n', Page.Rows.Skip(goal.Index).Take(goal.Count).Select(row => row[0]));
+        string selected = Page.Document.Selected;
+        return selected == expected || selected == expected + "\n";
     }
 
     private (string[], System.Collections.Generic.List<string[]>, int, int) Content(FieldPage page)

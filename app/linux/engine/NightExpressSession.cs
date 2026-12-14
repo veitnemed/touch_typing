@@ -140,8 +140,9 @@ internal sealed partial class NightExpressSession : EditorSession
         else if (Find.Focused) Find.Edit(key, clipboard);
         else if (key.Control && key.Key == "L")
         {
+            bool keepsMatch = Find.Evidence.Follows(Document);
             Document.SelectLine();
-            if (Active == book.Source && Document.Selected.Length > 0) Practice?.Used(LiveSkillMap.Select);
+            Find.Evidence.SelectionChanged(Document, keepsMatch);
         }
         else if (key.Control && key.Key == "C")
         {
@@ -154,16 +155,17 @@ internal sealed partial class NightExpressSession : EditorSession
             }
             string text = Document.Text[start..end];
             if (linewise && !text.EndsWith('\n')) text += "\n";
-            if (Active == book.Source && text.Length > 0)
-            {
-                Practice?.Used(LiveSkillMap.Copy);
-                if (Find.Count > 0 && text.Contains(Find.Query, StringComparison.OrdinalIgnoreCase))
-                    Practice?.Used(LiveSkillMap.Search);
-            }
-            clipboard.WriteText(text, Active, linewise);
+            var source = new ExpressCopy(Active, !linewise, Find.Evidence.Copied(Document, start, end));
+            clipboard.WriteText(text, source, linewise);
             feedback = "Данные скопированы";
         }
-        else if (key.Motion && !key.Alt) Document.Move(key.Key, key.Ctrl, key.Shift);
+        else if (key.Motion && !key.Alt)
+        {
+            bool adjustsLine = key.Bare && key.Key is "Left" or "Right" or "Home" or "End";
+            bool keepsMatch = (key.Shift || adjustsLine) && Find.Evidence.Follows(Document);
+            Document.Move(key.Key, key.Ctrl, key.Shift);
+            Find.Evidence.SelectionChanged(Document, keepsMatch, adjustsLine);
+        }
     }
 
     internal bool NotebookPointer(string action, int cell, int offset, int anchor, string id, long now)
@@ -174,7 +176,7 @@ internal sealed partial class NightExpressSession : EditorSession
         return book.Editor.Pointer(action, cell, offset, anchor, id, held.Contains("LShift") || held.Contains("RShift"));
     }
 
-    private void NotebookGrade(bool accepted)
+    private void NotebookGrade(bool accepted, ExpressCopy source)
     {
         if (!accepted)
         {
@@ -183,6 +185,13 @@ internal sealed partial class NightExpressSession : EditorSession
             errors++;
             return;
         }
+        if (source != null)
+        {
+            Practice?.Used(LiveSkillMap.Copy);
+            if (source.Selected) Practice?.Used(LiveSkillMap.Select);
+            if (source.Found) Practice?.Used(LiveSkillMap.Search);
+        }
+        foreach (var search in searches) search.Evidence.Reset();
         Practice?.Used(LiveSkillMap.Execute);
         runningSince ??= interactionTime;
         taskErrors = 0;
@@ -190,7 +199,7 @@ internal sealed partial class NightExpressSession : EditorSession
         if (Finished) Freeze(interactionTime);
     }
 
-    private bool ClipboardReady => clipboard.Origin is int source && source == book.Source && !book.HasRejected(clipboard.Text);
+    private bool ClipboardReady => clipboard.Origin is ExpressCopy source && source.File == book.Source && !book.HasRejected(clipboard.Text);
 
     private string Task()
     {
@@ -234,20 +243,22 @@ internal sealed partial class NightExpressSession : EditorSession
         if (Active != book.Source) return $"Alt+{book.Source + 1} — открыть {files[book.Source].Name}";
 
         string selected = Document.Selected.TrimEnd('\n');
-        if (ClipboardReady && clipboard.Text.TrimEnd('\n') == selected)
+        string row = CurrentRow();
+        if (ClipboardReady && clipboard.Text.TrimEnd('\n') == (selected.Length > 0 ? selected : row))
             return recent[1] == 0 ? "Ctrl+Tab — к блокноту" : "Alt+1 — к блокноту";
         if (Find.Focused && Find.Count == 0)
             return Find.Query.Length == 0 ? $"Введите {book.Target}" : $"Нет совпадений  ·  Проверьте запрос {book.Target}";
-        if (book.Source == 3 && Find.Count > 1 && book.LacksRoom(CurrentRow()))
+        string[] fields = row.Split(',');
+        bool rightRow = fields.Length > 1 && (book.Source == 3 ? fields[1] : fields[0]) == book.Target;
+        if (book.Source == 3 && Find.Count > 1 && book.LacksRoom(row))
             return "F3 — проверить следующий поезд";
-        if (Find.Focused) return "Esc — закрыть поиск и вернуться к строке";
-        if (selected.Contains(','))
-        {
-            if (book.Source == 2 && selected.Count(c => c == '\n') + 1 < book.CargoLines)
-                return "Shift+↓ — добавить строку склада";
-            return "Ctrl+C — скопировать";
-        }
-        return Find.Count > 0 ? "Ctrl+L — выделить строку" : $"Ctrl+F — найти {book.Target}";
+        if (Find.Focused) return rightRow ? "Esc — закрыть поиск и вернуться к строке" : $"Ctrl+A — заменить запрос на {book.Target}";
+        if (!rightRow) return $"Ctrl+F — найти {book.Target}";
+        if (selected != row && !selected.StartsWith(row + "\n", StringComparison.Ordinal))
+            return "Ctrl+L — выделить строку";
+        if (book.Source == 2 && selected.Count(c => c == '\n') + 1 < book.CargoLines)
+            return "Shift+↓ — добавить строку склада";
+        return "Ctrl+C — скопировать";
     }
 
     internal override void Save(ProfileStore store, ref StudioProfile profile)

@@ -62,7 +62,8 @@ internal sealed partial class FieldBoard
                 return NotebookError(Explain(pasted), current);
             return NotebookError(goal.Problem.Length > 0 ? goal.Problem : "Сверьте код с заданием", current);
         }
-        if (current && goal.Action == FieldOp.Copy && !Correct(notebook.Document.Transfer(cell.Id)?.Origin as Clip))
+        var transferred = notebook.Document.Transfer(cell.Id)?.Origin as Clip;
+        if (current && goal.Action == FieldOp.Copy && !Correct(transferred))
             return NotebookError("Перенесите фрагмент из «" + goal.Page.Title + "»", true);
         var calculation = notebook.Document.EvaluateLiveSource(source);
         var result = calculation.Result;
@@ -87,7 +88,7 @@ internal sealed partial class FieldBoard
             if (current)
             {
                 Practice?.Used(LiveSkillMap.Execute);
-                Accept();
+                Accept(transferred);
             }
             else Notice(result.Output);
         }, calculation.Execution);

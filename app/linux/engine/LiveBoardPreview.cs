@@ -258,6 +258,22 @@ internal sealed partial class FieldBoard
             if (match > 0) demo.Tap("F3", $"Перейдите к совпадению с отметкой «{goal.Row[2]}».", match);
             demo.Tap("Esc", "Закройте поиск. Найденный фрагмент останется выделенным.");
         }
+        else if (TracksEditorSearch)
+        {
+            demo.Tap("Ctrl+F", "Откройте поиск по текущему документу.");
+            demo.Text(goal.EditorSearch, "Введите отличительный фрагмент из задачи.");
+            if (Page.Cursor != row)
+            {
+                var document = Page.Document;
+                int[] matches = EditorMatches(document, goal.EditorSearch);
+                int current = Array.IndexOf(matches, Math.Min(document.Anchor, document.Caret));
+                int target = Array.FindIndex(matches, offset => document.Text.AsSpan(0, offset).Count('\n') == row);
+                if (current >= 0 && target >= 0)
+                    demo.Tap("F3", "Выберите совпадение в нужной строке.", (target - current + matches.Length) % matches.Length);
+            }
+            demo.Tap("Esc", "Закройте поиск. Совпадение останется выделенным.");
+            demo.Tap("Ctrl+L", "Выделите строку целиком. Повтор добавит следующую.", goal.Count);
+        }
         else if (Page.Editor)
         {
             demo.Tap("Ctrl+G", "Вызовите переход к строке по номеру.");

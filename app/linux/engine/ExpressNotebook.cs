@@ -5,17 +5,19 @@ using System.Linq;
 namespace TouchTypingStudio;
 
 // The exercise has its own manifest. Executing a cell validates its displayed source against it.
+internal sealed record ExpressCopy(int File, bool Selected, bool Found);
+
 internal sealed class ExpressNotebook
 {
     internal const int Total = 7;
     private const string Prelude = "# Ночной экспресс · две заявки на отправку\nfrom railway import Dispatch\ndesk = Dispatch()\ndesk.next_order()";
     private readonly ExpressFreight data;
-    private readonly Action<bool> grade;
+    private readonly Action<bool, ExpressCopy> grade;
     private readonly HashSet<int> loaded = [];
     private object invoice;
     private ExpressFreight.Train firstTrain;
 
-    internal ExpressNotebook(ExpressFreight data, NotebookClipboard clipboard, Action<bool> grade)
+    internal ExpressNotebook(ExpressFreight data, NotebookClipboard clipboard, Action<bool, ExpressCopy> grade)
     {
         this.data = data;
         this.grade = grade;
@@ -57,7 +59,7 @@ internal sealed class ExpressNotebook
     private bool FromCsv(int step, string value)
     {
         var paste = Editor.Document.Transfer(Id(step));
-        return paste?.Origin is int file && file == SourceAt(step) && paste.Text.Trim('\n') == value;
+        return paste?.Origin is ExpressCopy copy && copy.File == SourceAt(step) && paste.Text.Trim('\n') == value;
     }
     internal bool Failed => CurrentCell >= 0 && Editor.Document.Failed(CurrentCell) && !Editor.Document.LiveOutputStale(CurrentCell);
     internal bool HasRejected(string value) => Failed && ReadData(Solved, Editor.Source(CurrentCell)) == value.Trim('\n');
@@ -146,12 +148,13 @@ internal sealed class ExpressNotebook
         loaded.Add(step);
         effect?.Invoke();
         if (step != Solved) return;
+        var accepted = step == 0 ? null : Editor.Document.Transfer(Id(step))?.Origin as ExpressCopy;
         Solved++;
-        grade(true);
+        grade(true, accepted);
     });
 
     private NotebookEvaluation Error(string output, bool score) => new(new("✕ " + output, true),
-        score ? () => grade(false) : null);
+        score ? () => grade(false, null) : null);
 
     internal object View => Editor.Snapshot(invoice, Parcels(Batch.Quantity), Parcels(data.First.Quantity), CurrentCell,
         invoice == null ? "" : Id(Total - 1));

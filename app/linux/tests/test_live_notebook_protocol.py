@@ -1,5 +1,6 @@
 """Verify Live Notebook focus, text operations, cell operations and the teaching kernel through the public protocol."""
 
+import test_field_assignments as assignments
 from test_field_assignments import guided
 from test_selection_live import EditorCase
 
@@ -16,10 +17,8 @@ class LiveNotebookProtocol(EditorCase):
         return self.engine.call("selection-pointer", session=state["session"], source="notebook",
                                 action=action, cell=cell, offset=offset, anchor=anchor, **fields)
 
-    def keys(self, *shortcuts):
-        for shortcut in shortcuts:
-            state = self.tap(*shortcut.split("+"))
-        return state
+    gesture = assignments.FieldAssignments.gesture
+    keys = assignments.FieldAssignments.keys
 
     def type(self, value):
         for char in value:

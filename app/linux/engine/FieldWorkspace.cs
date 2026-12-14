@@ -30,7 +30,8 @@ internal sealed record FieldDiagnostic(int Column, char Mark, string Problem)
 }
 
 internal sealed record FieldGoal(FieldOp Action, FieldPage Page, string Task, string Label, string Output,
-    string[] Row = null, int Count = 1, string Value = "", string Problem = "", FieldDiagnostic Diagnostic = null)
+    string[] Row = null, int Count = 1, string Value = "", string Problem = "", FieldDiagnostic Diagnostic = null,
+    string EditorSearch = "")
 {
     // A view change may scatter a series across the list. Validate the
     // original file identities, even if a different sort order is active.
@@ -180,8 +181,9 @@ internal sealed class FieldPlan(string title, string description, string keys, F
     }
 
     internal void Step(FieldOp op, FieldPage page, string task, string label, string output,
-        string[] row = null, int count = 1, string value = "", string problem = "", FieldDiagnostic diagnostic = null) =>
-        Goals.Add(new(op, page, task, label, output, row, count, value, problem, diagnostic));
+        string[] row = null, int count = 1, string value = "", string problem = "", FieldDiagnostic diagnostic = null,
+        string editorSearch = "") =>
+        Goals.Add(new(op, page, task, label, output, row, count, value, problem, diagnostic, editorSearch));
 }
 
 internal static partial class FieldCatalog

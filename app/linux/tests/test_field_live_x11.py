@@ -67,7 +67,9 @@ class FieldWindow(EditorWindow):
                         if locale != layout and char != " ":
                             yield from self.os_layout(locale)
                             layout = locale
-                        yield from self.chord("Space" if char == " " else RU_KEYS.get(char, char.upper()))
+                        key = ("Space" if char == " " else "LShift+" + SHIFTED_KEYS[char]
+                               if char in SHIFTED_KEYS else RU_KEYS.get(char, char.upper()))
+                        yield from self.chord(key)
                 finally:
                     if layout != "EN":
                         yield from self.os_layout("EN")

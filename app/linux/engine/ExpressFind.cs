@@ -10,6 +10,7 @@ internal sealed class ExpressFind(AssemblyDocument file)
 {
     private readonly QuickInput input = new(64);
     private readonly List<int> hits = [];
+    internal readonly DocumentFindEvidence Evidence = new();
     private int index = -1;
     private bool visible;
     internal bool Focused { get; private set; }
@@ -24,6 +25,7 @@ internal sealed class ExpressFind(AssemblyDocument file)
     internal void Open()
     {
         visible = Focused = true;
+        Evidence.Begin(file);
         input.Edit(new("A", true, false, false));
         Select();
     }
@@ -36,7 +38,7 @@ internal sealed class ExpressFind(AssemblyDocument file)
         if (Count == 0) return;
         visible = true;
         index = (index + (backwards ? Count - 1 : 1)) % Count;
-        Select();
+        Select(next: true);
     }
 
     internal void Edit(EditorKey key, NotebookClipboard clipboard)
@@ -78,10 +80,13 @@ internal sealed class ExpressFind(AssemblyDocument file)
         }
     }
 
-    private void Select()
+    private void Select(bool next = false)
     {
-        if (Count == 0) return;
-        file.Place(hits[index]);
-        file.Place(hits[index] + input.Text.Length, true);
+        if (Count == 0) { Evidence.Invalidate(); return; }
+        int start = hits[index], end = start + input.Text.Length;
+        int? previous = next ? Math.Min(file.Anchor, file.Caret) : null;
+        file.Place(start);
+        file.Place(end, true);
+        Evidence.Selected(file, start, end, Count, previous);
     }
 }

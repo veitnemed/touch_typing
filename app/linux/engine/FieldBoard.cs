@@ -31,7 +31,8 @@ internal sealed partial class FieldBoard : FieldSession
     private bool previewAlt;
     private int revision;
     private sealed record Clip(FieldPage Page, string[][] Rows, bool Cut, bool Link, string Text,
-        int Revision, bool Partial = false, bool FoundInPage = false, bool FoundInFileSearch = false);
+        int Revision, bool Partial = false, bool FoundInPage = false, bool FoundInFileSearch = false,
+        bool FoundInEditor = false, bool SelectedInEditor = false);
     private Clip clip, pending;
     private (FieldPage Page, int Position, int Caret, int Anchor, int RowAnchor)? origin;
     private (FieldPage Page, string[] Row)? discarded;
@@ -76,12 +77,18 @@ internal sealed partial class FieldBoard : FieldSession
         Errors++;
     }
 
-    private void Accept()
+    private void Accept(Clip transferred = null)
     {
         var g = Goal;
         if (g.Page.Files && g.Action is (FieldOp.Copy or FieldOp.Move) && (pending ?? clip)?.FoundInFileSearch == true)
             Practice?.Used(LiveSkillMap.Search);
         AcceptBrowserFind(g);
+        if (g.EditorSearch.Length > 0 && (transferred ?? pending ?? clip) is { } source)
+        {
+            if (source.FoundInEditor) Practice?.Used(LiveSkillMap.Search);
+            if (source.SelectedInEditor) Practice?.Used(LiveSkillMap.Select);
+        }
+        editorFindEvidence.Reset();
         AppendDraft(g);
         log.Add([g.Label, g.Output, "Готово"]);
         if (g.Action == FieldOp.Bookmark) bookmarks.Add(Page.Address);
@@ -306,7 +313,7 @@ internal sealed partial class FieldBoard : FieldSession
             if (k.Key == "L" && k.Control && Page.Editor)
             {
                 EndInput();
-                Page.MoveEditor(k);
+                MoveEditor(k);
                 Notice("Выделено строк: " + Page.Count);
                 return;
             }
@@ -341,7 +348,7 @@ internal sealed partial class FieldBoard : FieldSession
             return;
         }
         if (DraftKey(k)) return;
-        if (Page.MoveEditor(k)) { Notice(""); return; }
+        if (MoveEditor(k)) { Notice(""); return; }
         if (k.Control && k.Key is "C" or "X") { Copy(k.Key == "X", false); return; }
         if (k.Control && k.Key == "V") { Paste(); return; }
         if (k.Enter && (k.Control || k.Bare) && At(Desk) && !Page.Files && !Page.Editor)
@@ -406,16 +413,27 @@ internal sealed partial class FieldBoard : FieldSession
         }
         string str = link ? Page.Address :
             string.Join("\n", rows.Select(r => Page.Files ? r[0] : string.Join(" · ", r)));
-        bool partial = false;
-        if (Page.Editor && Page.Anchor >= 0)
+        bool partial = false, foundInEditor = false, selectedInEditor = false;
+        if (Page.Editor && (Page.Anchor >= 0 || TracksEditorSearch))
         {
-            string selected = Page.Document.Selected;
-            partial = selected != str && selected != str + "\n";
-            if (partial) str = selected;
+            var document = Page.Document;
+            if (Page.Anchor >= 0)
+            {
+                string selected = document.Selected;
+                partial = selected != str && selected != str + "\n";
+                if (partial) str = selected;
+            }
+            if (TracksEditorSearch && !partial)
+            {
+                selectedInEditor = document.Anchor != document.Caret;
+                int start = selectedInEditor ? Math.Min(document.Anchor, document.Caret) : Page.Offset(Page.Cursor);
+                int end = selectedInEditor ? Math.Max(document.Anchor, document.Caret) : start + str.Length;
+                foundInEditor = editorFindEvidence.Copied(document, start, end);
+            }
         }
         bool foundInPage = CurrentBrowserFind && rows is [var row] && row == browserFind.Row;
         clip = new(Page.Source, rows, cut, link, str, revision, partial, foundInPage,
-            Page.Files && FoundInFileSearch(rows));
+            Page.Files && FoundInFileSearch(rows), foundInEditor, selectedInEditor);
         if (Practice != null && Correct(clip))
         {
             if (link) Practice.Used(LiveSkillMap.Address);
@@ -423,7 +441,7 @@ internal sealed partial class FieldBoard : FieldSession
             else if (!Page.Files && !siteAction)
             {
                 Practice.Used(LiveSkillMap.Copy);
-                if (Page.Anchor >= 0) Practice.Used(LiveSkillMap.Select);
+                if (Page.Anchor >= 0 && !TracksEditorSearch) Practice.Used(LiveSkillMap.Select);
             }
         }
         if (UsesNotebook && Page.Editor)
