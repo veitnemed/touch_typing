@@ -23,6 +23,7 @@ namespace TouchTypingStudio
         private Data standaloneNotebook = Data.Empty;
         private string standaloneNotebookPath = "";
         private bool notebookHostActive = true;
+        internal Func<double> NotebookHostScale = () => 1;
         internal void SetNotebookHostActive(bool active)
         {
             if (notebookHostActive == active) return;
@@ -549,7 +550,9 @@ namespace TouchTypingStudio
                 bool invoiceVisible = invoiceCell != null && invoiceCell.OutputHeight > 0 && viewport.Side < .01 &&
                     invoiceCell.Top + invoiceCell.SourceHeight >= viewport.Offset &&
                     invoiceCell.Top + invoiceCell.SourceHeight + 5 + invoiceCell.OutputHeight <= viewport.Offset + viewH;
-                System.Windows.Automation.AutomationProperties.SetItemStatus(this, "invoice-visible=" + invoiceVisible);
+                System.Windows.Automation.AutomationProperties.SetItemStatus(this, "invoice-visible=" + invoiceVisible +
+                    ";scroll=" + (int)Math.Round(viewport.Offset) + ";scroll-max=" + (int)Math.Round(viewport.Max) +
+                    ";horizontal-scroll=" + (int)Math.Round(viewport.Side) + ";scale=" + NotebookHostScale().ToString("0.###", CultureInfo.InvariantCulture));
             }
             notebookMenuDocument = interactive ? identity : notebookMenuDocument;
         }

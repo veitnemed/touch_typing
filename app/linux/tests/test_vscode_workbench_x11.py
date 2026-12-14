@@ -14,7 +14,7 @@ class Workbench(FieldWindow):
         for _ in range(7): yield
         self.capture_widget_png(Path(os.environ['TOUCH_TYPING_QA_OUTPUT']) / (name+'.png'))
     def exercise(self):
-        self.ui_scale.set_percent(int(os.getenv('P27_SCALE','100')))
+        self.ui_scale.set_percent(int(os.getenv('WORKBENCH_TEST_SCALE','100')))
         self.focus_window(); self.navigate('home')
         for _ in range(12): yield
         self.open_reference_module('code'); self.live_practice_seconds=600
@@ -27,7 +27,10 @@ class Workbench(FieldWindow):
             yield from self.shot(lesson+'-f7')
             yield from QA.chord(self,'F7'); yield from self.until(lambda:not view.demo_active)
             if lesson!='night-express':
-                assert view.editor.has_focus()
+                assert view.input_widget().has_focus()
+                if lesson == 'run-cells':
+                    assert view.editor_content.get_visible_child_name() == 'notebook'
+                    assert view.notebook_surface._notebook_view
                 focus_tag = view.buffer.get_tag_table().lookup('exercise-focus')
                 assert not focus_tag.get_property('background-set') and focus_tag.get_property('underline-set')
                 assert not view.preview.get_visible() and not view.side_panel.get_visible()
@@ -46,7 +49,7 @@ class Workbench(FieldWindow):
                     yield from self.until(lambda:view.chart.get_mapped())
                     assert view.state['chart'] and view.chart_panel.get_visible()
                     yield from self.shot(lesson+'-output')
-            if lesson == 'night-express' and os.getenv('P27_LONG') == '1':
+            if lesson == 'night-express' and os.getenv('WORKBENCH_LONG_LINE') == '1':
                 yield from self.chord('Enter')
                 assert view.state['notebook']['editing']
                 for _ in range(110): yield from self.chord('A')
@@ -73,7 +76,7 @@ class Workbench(FieldWindow):
             yield from self.until(lambda:not view.state.get('paused'))
             yield from self.shot(lesson+'-return')
             print('PASS workspace',lesson,flush=True)
-        print('PASS P27 scale',os.getenv('P27_SCALE'),'fitted',self.ui_scale.factor,flush=True)
+        print('PASS workbench scale',os.getenv('WORKBENCH_TEST_SCALE'),'fitted',self.ui_scale.factor,flush=True)
 
 if __name__=='__main__':
     subprocess.run(['setxkbmap','-layout','us,ru','-option',''],check=True)

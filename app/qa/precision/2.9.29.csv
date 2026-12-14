@@ -1,0 +1,9 @@
+desktop,id,seed,activeVirtualSec,wallSec,inputs,hints,steps,rounds,contexts,skill,skills (id=confirmed/guided/independent/in changed context/new run)
+ubuntu,night-express,417,600,2.601,1547,0,62,8,8,Поиск и перенос диапазонов,copy=53/0/53/52/0 run=62/0/62/61/0 search=53/0/53/52/0 select=53/0/53/52/0 switch=53/0/53/52/0 transfer=53/0/53/52/0
+ubuntu,night-express,1176,600,4.338,1554,0,61,8,8,Поиск и перенос диапазонов,copy=52/0/52/52/1 run=61/0/61/61/1 search=52/0/52/52/1 select=52/0/52/52/1 switch=52/0/52/52/1 transfer=52/0/52/52/1
+ubuntu,run-cells,417,600,0.538,430,0,215,10,10,Вкладки и запуск ячеек,run=107/0/107/54/1 switch=108/0/108/54/1
+ubuntu,run-cells,1176,600,0.301,430,0,215,10,10,Вкладки и запуск ячеек,run=107/0/107/54/1 switch=108/0/108/54/1
+windows,night-express,417,600,1.414,1547,0,62,8,8,Поиск и перенос диапазонов,copy=53/0/53/52/0 run=62/0/62/61/0 search=53/0/53/52/0 select=53/0/53/52/0 switch=53/0/53/52/0 transfer=53/0/53/52/0
+windows,night-express,1176,600,1.663,1554,0,61,8,8,Поиск и перенос диапазонов,copy=52/0/52/52/1 run=61/0/61/61/1 search=52/0/52/52/1 select=52/0/52/52/1 switch=52/0/52/52/1 transfer=52/0/52/52/1
+windows,run-cells,417,600,0.53,430,0,215,10,10,Вкладки и запуск ячеек,run=107/0/107/54/1 switch=108/0/108/54/1
+windows,run-cells,1176,600,1.216,430,0,215,10,10,Вкладки и запуск ячеек,run=107/0/107/54/1 switch=108/0/108/54/1

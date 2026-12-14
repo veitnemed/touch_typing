@@ -173,7 +173,8 @@ namespace TouchTypingStudio
                 if (!down) selectionKeypadDown.Remove(key);
                 key = resolved;
             }
-            var notebookView = selectionLessonId == "night-express" && selectionState.I("active") == 0 ? expressNotebookView :
+            var notebookView = (selectionLessonId == "night-express" && selectionState.I("active") == 0 ||
+                selectionLessonId == "run-cells" && selectionState.D("notebook").Exists) ? expressNotebookView :
                 selectionLessonId.StartsWith("field-code-") ? fieldScene : null;
             if (selectionLocalNotebookKeys.Contains(key))
             {
@@ -220,7 +221,7 @@ namespace TouchTypingStudio
                 if (down && repeat) return;
             }
             bool shiftOnly = selectionModifiers.Count > 0 && selectionModifiers.All(value => value == "LShift" || value == "RShift");
-            bool focusTab = !selectionLessonId.StartsWith("field-") && !(selectionLessonId == "night-express" && selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")) && !selectionState.D("picker").Exists && !selectionState.D("switcher").Exists &&
+            bool focusTab = !selectionLessonId.StartsWith("field-") && !((selectionLessonId == "run-cells" || selectionLessonId == "night-express" && selectionState.I("active") == 0) && selectionState.D("notebook").B("editing")) && !selectionState.D("picker").Exists && !selectionState.D("switcher").Exists &&
                 (selectionModifiers.Count == 0 || shiftOnly);
             if (key == "Tab" && (selectionTabConsumed || down && focusTab))
             {
@@ -251,7 +252,7 @@ namespace TouchTypingStudio
             }
             // Match shortcuts by key position, but interpret text under the
             // active layout. Never send text from an unrelated lesson.
-            bool typing = down && (selectionState.D("picker").Exists || selectionLessonId == "diagnostics" || selectionLessonId == "night-express" && (selectionState.D("find").Exists || selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")));
+            bool typing = down && (selectionState.D("picker").Exists || selectionLessonId == "diagnostics" || selectionLessonId == "run-cells" && selectionState.D("notebook").B("editing") || selectionLessonId == "night-express" && (selectionState.D("find").Exists || selectionState.I("active") == 0 && selectionState.D("notebook").B("editing")));
             Data next;
             if (selectionLessonId.StartsWith("field-"))
             {
@@ -572,15 +573,33 @@ namespace TouchTypingStudio
             }
             var tabs = new StackPanel { Orientation = Orientation.Horizontal, Background = Ui.Brush("#161B22") };
             var files = selectionState.Items("files").ToArray(); int activeFile = selectionState.I("active");
+            FrameworkElement activeTab = null;
             for (int i = 0; i < files.Length; i++)
             {
                 var tab = new Border { Background = Ui.Brush(i == activeFile ? "#0D1117" : "#161B22"), Padding = new Thickness(15, 8, 15, 8), BorderBrush = Ui.Brush(i == activeFile ? "#58A6FF" : "#30363D"), BorderThickness = new Thickness(0, i == activeFile ? 2 : 0, 1, 0) };
                 var tabLabel = ReferenceLabel((selectionLessonId == "run-cells" ? (i + 1) + "  ·  " : "◈  ") + files[i].S("name"), 13, Ui.Brush(i == activeFile ? "#EAEAEA" : "#A4A4A4"), false);
                 AutomationProperties.SetAutomationId(tabLabel, "SelectionTab-" + files[i].S("name"));
+                if (selectionLessonId == "run-cells")
+                {
+                    string notebookName = files[i].S("name"); int notebookIndex = i;
+                    AutomationProperties.SetName(tabLabel, (i + 1) + "  ·  " + notebookName);
+                    tab.Cursor = Cursors.Hand;
+                    tab.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
+                        ExpressNotebookPointer("tab", notebookIndex, -1, -1, notebookName); e.Handled = true;
+                    };
+                }
                 tab.Child = tabLabel; tabs.Children.Add(tab);
+                if (i == activeFile) activeTab = tab;
             }
             var tabScroll = new ScrollViewer { Content = tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
             Grid.SetColumnSpan(tabScroll, 2); editor.Children.Add(tabScroll);
+            tabScroll.Loaded += delegate {
+                if (activeTab == null || tabScroll.ViewportWidth <= 0) return;
+                var origin = activeTab.TranslatePoint(new Point(0, 0), tabs);
+                double left = origin.X, right = left + activeTab.ActualWidth;
+                if (right > tabScroll.ViewportWidth) tabScroll.ScrollToHorizontalOffset(
+                    Math.Max(0, activeTab.ActualWidth > tabScroll.ViewportWidth ? left : right - tabScroll.ViewportWidth));
+            };
             var explorer = new StackPanel { Background = Ui.Brush("#161B22") };
             AutomationProperties.SetAutomationId(explorer, "SelectionFileTree");
             var explorerTitle = ReferenceLabel("ПРОВОДНИК", 11, Ui.Brush("#8B949E"), false); explorerTitle.Margin = new Thickness(12, 12, 8, 10); explorer.Children.Add(explorerTitle);
@@ -599,7 +618,12 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(codeViews, "SelectionWorkspace");
             codeViews.ColumnDefinitions.Add(new ColumnDefinition());
             Grid.SetColumn(codeViews, 1); Grid.SetRow(codeViews, 1); editor.Children.Add(codeViews);
-            if (activeFile >= 0 && activeFile < files.Length)
+            if (activeFile >= 0 && activeFile < files.Length && selectionLessonId == "run-cells" && selectionState.D("notebook").Exists)
+            {
+                var notebook = SelectionNotebookView();
+                codeViews.Children.Add(notebook);
+            }
+            else if (activeFile >= 0 && activeFile < files.Length)
             {
                 var file = files[activeFile]; var surface = new SelectionCodeSurface(file.S("text"), file.I("anchor"), file.I("caret"), file.I("focusStart", -1), file.I("focusEnd", -1), false, selectionLessonId == "selection-tabs", selectionLessonId == "selection-tabs" && file.S("name") == "source.py", editorFocused, file.S("name"), true, githubProblems);
                 var scroll = new ScrollViewer { Content = surface, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top, Focusable = false };
@@ -647,11 +671,14 @@ namespace TouchTypingStudio
             if (activeFile >= 0 && activeFile < files.Length)
             {
                 var active = files[activeFile]; string body = active.S("text");
-                int caret = Math.Max(0, Math.Min(body.Length, active.I("caret")));
+                var notebook = selectionLessonId == "run-cells" ? selectionState.D("notebook") : Data.Empty;
+                var cells = notebook.Items("cells").ToArray(); int selected = notebook.I("selected", -1);
+                if (notebook.Exists && selected >= 0 && selected < cells.Length) body = cells[selected].S("source");
+                int caret = Math.Max(0, Math.Min(body.Length, notebook.Exists ? notebook.I("caret") : active.I("caret")));
                 int row = body.Substring(0, caret).Count(ch => ch == '\n') + 1;
                 int previousBreak = caret == 0 ? -1 : body.LastIndexOf('\n', caret - 1);
                 string language = selectionLessonId == "run-cells" ? "Jupyter" : active.S("name").EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "JSON" : "Python";
-                positionText = language + "  ·  UTF-8     Ln " + row + ", Col " + (caret - previousBreak);
+                positionText = language + "  ·  UTF-8" + (!notebook.Exists ? "     Ln " + row + ", Col " + (caret - previousBreak) : "");
             }
             var position = ReferenceLabel(positionText, 11, Ui.Brush("#8B949E"), false); position.Margin = new Thickness(12, 3, 8, 3);
             AutomationProperties.SetAutomationId(position, "SelectionEditorStatus"); status.Children.Add(position);
@@ -727,7 +754,7 @@ namespace TouchTypingStudio
                         var second = ReferenceLabel("● 2", 11, Ui.Brush("#e7c484"), false); second.Margin = new Thickness(9, 0, 0, 0); legend.Children.Add(second); summary.Children.Add(legend);
                     }
                     result.Children.Add(summary);
-                    var chart = new SelectionChart(chartData) { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Margin = new Thickness(4, 6, 14, 6) };
+                    var chart = new SelectionChart(chartData, unit) { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Margin = new Thickness(4, 6, 14, 6) };
                     AutomationProperties.SetAutomationId(chart, "SelectionChart"); AutomationProperties.SetName(chart, "График · " + chartData.Length + " точек");
                     Grid.SetColumn(chart, 1); result.Children.Add(chart); Grid.SetRow(result, 2); Grid.SetColumnSpan(result, 2); editor.Children.Add(result);
                     Action fitChart = delegate { double height = editor.ActualHeight; if (height > 0) chartRow.Height = new GridLength(Math.Max(70, Math.Min(110, height * .28))); };
@@ -912,7 +939,13 @@ namespace TouchTypingStudio
                         content.Children.Add(detailLayout);
                         if (chart.Length > 0)
                         {
-                            var resultChart = new SelectionChart(chart) { MaxWidth = 360, Height = 110, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 10, 0, 4) };
+                            string output = project.S("output");
+                            int unitStart = output.LastIndexOf(" · ", StringComparison.Ordinal);
+                            int unitEnd = unitStart < 0 ? -1 : output.IndexOf(':', unitStart + 3);
+                            string chartUnit = unitStart >= 0 && unitEnd > unitStart ? output.Substring(unitStart + 3, unitEnd - unitStart - 3) : "";
+                            var chartLabel = ReferenceLabel((chartUnit.Length > 0 ? chartUnit + " · " : "") + chart.Length + " из 10 точек", 12, Ui.Brush("#BFB9C8"), false);
+                            chartLabel.Margin = new Thickness(0, 10, 0, 0); content.Children.Add(chartLabel);
+                            var resultChart = new SelectionChart(chart, chartUnit) { MaxWidth = 360, Height = 110, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 10, 0, 4) };
                             AutomationProperties.SetAutomationId(resultChart, "SelectionArtifactChart");
                             AutomationProperties.SetName(resultChart, "График проекта · " + chart.Length + " точек"); content.Children.Add(resultChart);
                         }
@@ -1082,7 +1115,31 @@ namespace TouchTypingStudio
     internal sealed class SelectionChart : FrameworkElement
     {
         private readonly int[] values;
-        internal SelectionChart(int[] samples) { values = samples; IsHitTestVisible = false; }
+        private readonly double axisMin, axisMax, tick;
+        internal SelectionChart(int[] samples, string unit)
+        {
+            values = samples ?? new int[0]; IsHitTestVisible = false;
+            double sampleLow = values.Length == 0 ? 0 : values.Min();
+            double sampleHigh = values.Length == 0 ? 0 : values.Max();
+            double span = sampleHigh - sampleLow;
+            bool narrowPositive = sampleLow >= 0 && sampleHigh > 0 && span > 0 && span <= sampleHigh / 4;
+            double low = narrowPositive ? Math.Max(0, sampleLow - span * .1) : Math.Min(0, sampleLow);
+            double high = narrowPositive ? sampleHigh + span * .1 : Math.Max(0, sampleHigh);
+            double raw = Math.Max(1, (high - low) / 4.0);
+            double power = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+            double scaled = raw / power;
+            tick = (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10) * power;
+            axisMin = Math.Floor(low / tick) * tick;
+            axisMax = Math.Ceiling(high / tick) * tick;
+            if (axisMax <= axisMin) axisMax = axisMin + tick;
+            string numbers = String.Join(", ", values.Select(v => v.ToString(CultureInfo.InvariantCulture)));
+            AutomationProperties.SetHelpText(this, (String.IsNullOrWhiteSpace(unit) ? "" : unit + ". ") +
+                values.Length + " из 10 точек: " + numbers + ". Шкала от " + axisMin.ToString(CultureInfo.InvariantCulture) +
+                " до " + axisMax.ToString(CultureInfo.InvariantCulture) + ".");
+            AutomationProperties.SetItemStatus(this, "min=" + axisMin.ToString(CultureInfo.InvariantCulture) +
+                ";max=" + axisMax.ToString(CultureInfo.InvariantCulture) + ";step=" + tick.ToString(CultureInfo.InvariantCulture) +
+                ";values=" + String.Join(",", values.Select(v => v.ToString(CultureInfo.InvariantCulture))) + ";unit=" + (unit ?? ""));
+        }
         protected override AutomationPeer OnCreateAutomationPeer() { return new SelectionChartPeer(this); }
         private sealed class SelectionChartPeer : FrameworkElementAutomationPeer
         {
@@ -1097,19 +1154,26 @@ namespace TouchTypingStudio
             double w = ActualWidth, h = ActualHeight;
             if (w < 40 || h < 40) return;
             dc.DrawRoundedRectangle(Ui.Brush("#1b1b20"), new Pen(Ui.Brush("#50485a"), 1), new Rect(0, 0, w, h), 4, 4);
-            double left = 28, right = w - 12, top = 12, bottom = h - 15;
             var face = new Typeface("Segoe UI"); double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            foreach (int level in new[] { 0, 50, 100 })
+            var levels = new List<double>();
+            for (double value = axisMin; value <= axisMax + tick * .001 && levels.Count < 8; value += tick) levels.Add(value);
+            var labels = levels.Select(level => new FormattedText(level.ToString("0.##", CultureInfo.InvariantCulture),
+                CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 10, Ui.Brush("#aaa2b1"), dpi)).ToArray();
+            double left = Math.Max(28, labels.Max(label => label.WidthIncludingTrailingWhitespace) + 10);
+            double right = w - 12, top = 12, bottom = h - 15;
+            if (right <= left || bottom <= top) return;
+            for (int i = 0; i < levels.Count; i++)
             {
-                double y = bottom - (bottom - top) * level / 100.0;
+                double y = bottom - (bottom - top) * (levels[i] - axisMin) / (axisMax - axisMin);
                 dc.DrawLine(new Pen(Ui.Brush("#50485a"), 0.6), new Point(left, y), new Point(right, y));
-                dc.DrawText(new FormattedText(level.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 9, Ui.Brush("#aaa2b1"), dpi), new Point(2, y - 6));
+                dc.DrawText(labels[i], new Point(left - labels[i].WidthIncludingTrailingWhitespace - 5, y - 6));
             }
-            Func<int, Point> point = i => new Point(left + (right - left) * i / 9.0, bottom - (bottom - top) * Math.Max(0, Math.Min(100, values[i])) / 100.0);
+            Func<int, Point> point = i => new Point(left + (right - left) * i / 9.0,
+                bottom - (bottom - top) * (values[i] - axisMin) / (axisMax - axisMin));
             for (int i = 0; i < values.Length && i < 10; i++)
             {
                 var color = Ui.Brush(i < 5 ? "#c9acf1" : "#e7c484");
-                if (i > 0) dc.DrawLine(new Pen(color, 2), point(i - 1), point(i));
+                if (i > 0 && i != 5) dc.DrawLine(new Pen(color, 2), point(i - 1), point(i));
                 dc.DrawEllipse(color, null, point(i), 3, 3);
             }
         }

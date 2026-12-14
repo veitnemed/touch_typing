@@ -30,7 +30,6 @@ internal sealed partial class SelectionTraining
         string focus = Project.Complete ? "" : Project switch
         {
             SelectionEditor => Project.ClipboardReady ? "main.py" : "source.py",
-            CellProject cell => cell.Files[cell.Target].Name,
             EditorNavigationProject source => source.TargetFile,
             FileSearchProject search => search.Target,
             DiagnosticProject diagnostic => diagnostic.TargetName,

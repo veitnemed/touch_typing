@@ -44,7 +44,6 @@ internal sealed partial class SelectionTraining
         {
             SelectionEditor when Project.Active == 1 => "Пропуск заполнен. Следующий фрагмент ждёт в source.py.",
             SelectionEditor => "В source.py отмечен нужный фрагмент. В main.py его ждёт пустое место.",
-            CellProject => "Файлы .ipynb — это блокноты. Считайте вкладки вверху слева направо.",
             FileSearchProject search => $"Посмотрите на имя нужного файла — {search.Target}.",
             _ => Project.Task
         };
@@ -64,13 +63,6 @@ internal sealed partial class SelectionTraining
         {
             case SelectionEditor:
                 ShowFragment(demo);
-                break;
-            case CellProject cell:
-                if (start)
-                    demo.Tap("Alt+" + (cell.Target + 1), $"Откройте {cell.Files[cell.Target].Name}. В рамке находится ячейка с кодом.");
-                else
-                    demo.Tap("Ctrl+Enter", first ? "Выполните ячейку. На графике появятся первые пять точек."
-                        : "Выполните вторую ячейку, чтобы добавить оставшиеся точки.");
                 break;
             case FileSearchProject search:
                 if (start) demo.Tap("Ctrl+P", "Откройте быстрый поиск по именам файлов.");

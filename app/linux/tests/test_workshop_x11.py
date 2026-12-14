@@ -28,7 +28,7 @@ class Workshop(EditorWindow):
         self.capture_widget_png(out / f"{name}-{self.scale}.png")
 
     def walkthrough(self, lesson, desktop):
-        yield from self.until(lambda: self.mode == "selection-live" and self.selection.editor.get_mapped())
+        yield from self.until(lambda: self.mode == "selection-live" and self.selection.input_widget().get_mapped())
         view = self.selection
         start = view.state
         assert start["lessonId"] == lesson and start["waitingForInput"]

@@ -239,14 +239,27 @@ namespace TouchTypingStudio
                 frame.Children.Add(overlay);
             }
         }
-        private void RenderExpressNotebook(Grid editor)
+        private string SelectionNotebookPath()
+        {
+            if (selectionLessonId == "night-express") return "dispatch.ipynb";
+            var files = selectionState.Items("files").ToArray();
+            int active = selectionState.I("active", -1);
+            return active >= 0 && active < files.Length ? files[active].S("name") : "";
+        }
+        private LabSceneView SelectionNotebookView()
         {
             if (selectionDemoActive && expressDemoNotebookView == null) expressDemoNotebookView = CreateExpressNotebook();
             if (!selectionDemoActive && expressNotebookView == null) expressNotebookView = CreateExpressNotebook();
             var view = selectionDemoActive ? expressDemoNotebookView : expressNotebookView;
             var previousParent = VisualTreeHelper.GetParent(view) as Panel;
             if (previousParent != null) previousParent.Children.Remove(view);
-            view.UpdateStandaloneNotebook(selectionState.D("notebook"), "dispatch.ipynb");
+            view.NotebookHostScale = () => uiScale.Factor;
+            view.UpdateStandaloneNotebook(selectionState.D("notebook"), SelectionNotebookPath());
+            return view;
+        }
+        private void RenderExpressNotebook(Grid editor)
+        {
+            var view = SelectionNotebookView();
             Grid.SetRow(view, 2);
             editor.Children.Add(view);
         }
@@ -263,6 +276,12 @@ namespace TouchTypingStudio
             if (!selectionRunning || selectionState.B("paused") || selectionState.B("finished") || selectionState.D("switcher").Exists) return;
             if (selectionDemoActive) { StopSelectionDemo(true, true); return; }
             DismissSelectionDemoReady();
+            if (selectionLessonId == "run-cells" && cell >= 0 && String.IsNullOrEmpty(cellId))
+            {
+                var cells = selectionState.D("notebook").Items("cells").ToArray();
+                if (cell >= cells.Length || String.IsNullOrEmpty(cells[cell].S("id"))) return;
+                cellId = cells[cell].S("id");
+            }
             var next = Request("selection-pointer", "session", selectionState.S("session"), "source", "notebook",
                 "action", action, "cell", cell, "offset", offset, "anchor", anchor, "cellId", cellId ?? "");
             if (!next.Exists) return;
@@ -274,9 +293,10 @@ namespace TouchTypingStudio
         private bool RefreshExpressNotebook(Data previous)
         {
             if (selectionDemoActive || selectionDemoReady || expressNotebookView == null || !expressNotebookView.IsVisible ||
-                selectionState.B("paused") || selectionState.B("finished") || selectionState.I("active") != 0 ||
+                selectionState.B("paused") || selectionState.B("finished") || !selectionState.D("notebook").Exists ||
+                (selectionLessonId == "night-express" && selectionState.I("active") != 0) ||
                 !SelectionVisualEqual(previous, selectionState) || !previous.D("find").Same(selectionState.D("find"))) return false;
-            expressNotebookView.UpdateStandaloneNotebook(selectionState.D("notebook"), "dispatch.ipynb");
+            expressNotebookView.UpdateStandaloneNotebook(selectionState.D("notebook"), SelectionNotebookPath());
             return true;
         }
         private void RenderExpressCsv(Grid editor, Data file)

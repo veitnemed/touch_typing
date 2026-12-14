@@ -81,7 +81,8 @@ namespace TouchTypingStudio
         private bool SelectionVisualChanged(Data previous, Data next)
         {
             return selectionLessonId.StartsWith("field-") ? !FieldVisualEqual(previous, next) :
-                selectionLessonId == "night-express" ? !ExpressVisualEqual(previous, next) : !SelectionVisualEqual(previous, next);
+                selectionLessonId == "night-express" ? !ExpressVisualEqual(previous, next) :
+                selectionLessonId == "run-cells" ? !previous.D("notebook").Same(next.D("notebook")) || !SelectionVisualEqual(previous, next) : !SelectionVisualEqual(previous, next);
         }
         private static bool SelectionEpisodeChanged(Data previous, Data next)
         {

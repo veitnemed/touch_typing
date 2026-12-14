@@ -12,6 +12,8 @@ internal sealed class NotebookClipboard
     internal bool Linewise { get; private set; }
     internal NotebookCellCopy[] Cells { get; private set; } = [];
 
+    internal NotebookClipboard Copy() => new() { Text = Text, Origin = Origin, Linewise = Linewise, Cells = [.. Cells] };
+
     internal void WriteText(string text, object origin = null, bool linewise = false)
     {
         Text = text;
@@ -51,6 +53,20 @@ internal sealed partial class LiveNotebook
         this.restart = restart;
     }
 
+    // For ordinary, self-contained notebooks. A lesson-specific evaluator
+    // may capture another session, so it may not cross into a demonstration.
+    internal LiveNotebook(LiveNotebook source, NotebookClipboard clipboard)
+    {
+        if (source.evaluate != null || source.restart != null)
+            throw new InvalidOperationException("Для показа нужен независимый блокнот.");
+        Document = source.Document.Clone();
+        Document.LiveSnapshot = () => Snapshot();
+        Clipboard = clipboard;
+        label = source.label;
+        preferredColumn = source.preferredColumn;
+        foreach (var pos in source.positions) positions.Add(pos.Key, pos.Value);
+    }
+
     internal EditorNotebook Document { get; }
     internal NotebookClipboard Clipboard { get; }
     internal int Selected => Document.Selected;
@@ -66,6 +82,7 @@ internal sealed partial class LiveNotebook
     private const int AllCells = -1;
     private int First => SelectionAnchor == AllCells ? 0 : Math.Min(SelectionAnchor, Selected);
     private int Last => SelectionAnchor == AllCells ? Count - 1 : Math.Max(SelectionAnchor, Selected);
+    internal bool SingleCell => First == Last;
     private string Text => Source(Selected);
 
     internal bool Key(EditorKey key, long now)

@@ -244,10 +244,10 @@ class WorkshopTests(EditorCase):
             with self.subTest(id=lesson):
                 state = self.begin(lesson)
                 self.advance(50000)
-                mistakes = {"diagnostics": (",",), "definitions": ("F12",), "comments": ("LCtrl", "/")}
+                mistakes = {"run-cells": ("LCtrl", "Enter"), "diagnostics": (",",), "definitions": ("F12",), "comments": ("LCtrl", "/")}
                 first = mistakes.get(lesson, ("F9",))
                 second = mistakes.get(lesson, ("RCtrl", "F9"))
-                if lesson in ("definitions", "comments"):
+                if lesson in ("definitions", "comments", "run-cells"):
                     self.assertEqual(state, self.tap("F9"))
                 for key in first:
                     wrong = self.key(key)
@@ -421,7 +421,11 @@ class WorkshopTests(EditorCase):
         self.assertEqual(state["files"], self.tap("LCtrl", "Enter")["files"])
         state = self.tap(*next(gestures(state, "ubuntu")).split("+"))
         self.assertEqual([], state["chart"])
-        self.assertTrue(self.tap("Enter")["wrong"])
+        editing = self.tap("Enter")
+        self.assertTrue(editing["notebook"]["editing"] and editing["consumesEscape"])
+        self.assertFalse(editing["wrong"])
+        self.assertEqual(state["errors"], editing["errors"])
+        self.assertFalse(self.tap("Esc")["notebook"]["editing"])
         state = self.tap("RCtrl", "NumEnter")
         self.assertEqual(5, len(state["chart"]))
         self.assertEqual(state["chart"], self.tap("RCtrl", "Enter")["chart"])

@@ -69,7 +69,8 @@ internal sealed partial class EditorNotebook
         var n = new EditorNotebook((JsonObject)doc.DeepClone()) {
             Selected = Selected, Caret = Caret, Anchor = Anchor, Editing = Editing, Counter = Counter,
             nextId = nextId, generation = generation, interrupted = interrupted, DeleteArmed = DeleteArmed,
-            Problem = Problem };
+            Problem = Problem, LiveSelectionAnchor = LiveSelectionAnchor, transfers = transfers,
+            liveExecutions = liveExecutions == null ? null : new(liveExecutions, StringComparer.Ordinal) };
         n.kernel = kernel.Clone(); n.staleFiles.UnionWith(staleFiles);
         foreach (var pair in executions) n.executions.Add(pair.Key, pair.Value);
         n.undo.AddRange(undo);

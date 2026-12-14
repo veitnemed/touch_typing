@@ -460,6 +460,11 @@ internal static partial class LiveUiSmoke
     private static void CheckEditorOrigin(string context)
     {
         var viewport = Find("SelectionEditor").Current.BoundingRectangle;
+        if (Name("SelectionEditor").StartsWith("Блокнот ", StringComparison.Ordinal))
+        {
+            Check(viewport.Width > 100 && viewport.Height > 100, "notebook viewport has usable space: " + context);
+            return;
+        }
         var surface = Find("SelectionCodeSurface").Current.BoundingRectangle;
         double dx = surface.Left - viewport.Left, dy = surface.Top - viewport.Top;
         Console.WriteLine("METRIC editor " + context + " left=" + dx.ToString("0.##") + " top=" + dy.ToString("0.##") + " width=" + surface.Width.ToString("0.##"));
@@ -2256,6 +2261,20 @@ internal static partial class LiveUiSmoke
         Invoke("LiveSingle");
     }
 
+    private static void CheckNotebookChart(string id, int expectedCount)
+    {
+        var chart = Find(id); string status = chart.Current.ItemStatus;
+        int minimum = SelectionOffset(status, "min"), maximum = SelectionOffset(status, "max"), step = SelectionOffset(status, "step");
+        string data = status.Split(';').First(part => part.StartsWith("values=", StringComparison.Ordinal)).Substring(7);
+        int[] values = data.Split(',').Select(Int32.Parse).ToArray();
+        Check(values.Length == expectedCount && step > 0 && minimum <= values.Min() && maximum >= values.Max(), "chart scale contains every original sample");
+        int span = values.Max() - values.Min();
+        bool narrow = values.Min() >= 0 && values.Max() > 0 && span > 0 && span <= values.Max() / 4.0;
+        if (!narrow) Check(minimum <= 0 && maximum >= 0, "ordinary chart scale includes zero");
+        else Check(maximum - values.Max() <= 2 * step && values.Min() - minimum <= 2 * step, "narrow chart scale follows measured range");
+        Check(chart.Current.HelpText.Contains(String.Join(", ", values.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)))), "chart announces the original values");
+    }
+
     private static void CheckNotebookCompletion()
     {
         const string id = "SelectionStart-run-cells";
@@ -2265,7 +2284,7 @@ internal static partial class LiveUiSmoke
             string task = Name("SelectionTask");
             var tabs = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
                 .Cast<AutomationElement>().Where(x => x.Current.AutomationId.StartsWith("SelectionTab-", StringComparison.Ordinal))
-                .OrderBy(x => x.Current.BoundingRectangle.Left).ToArray();
+                .OrderBy(x => x.Current.Name, StringComparer.Ordinal).ToArray();
             int tab = Array.FindIndex(tabs, x => task.Contains(x.Current.AutomationId.Substring("SelectionTab-".Length)));
             Check(tabs.Length == 4 && tab >= 0, "task names a notebook tab");
             Chord("LAlt+" + (tab + 1)); int opened = solved + 1;
@@ -2275,11 +2294,30 @@ internal static partial class LiveUiSmoke
             if (expected == 2)
             {
                 Until(delegate { return SelectionVisible("SelectionChart"); }, "actual cell result renders as a chart");
-                CaptureReferenceFrame("p27-run-cells-chart");
+                CheckNotebookChart("SelectionChart", 5);
+                CaptureReferenceFrame("p29plot-five-samples");
             }
             if (expected < 20) Check(!SelectionExists("SelectionDemoSkip"), "next material needs no confirmation or demonstration");
         }
         Check(SelectionExists("SelectionProject-4") && SelectionExists("SelectionNextLesson"), "notebook series records five projects and next lesson");
+        var resultScroll = (ScrollPattern)Find("SelectionResultScroll").GetCurrentPattern(ScrollPattern.Pattern);
+        for (int project = 0; project < 5; project++)
+        {
+            if (resultScroll.Current.VerticallyScrollable) resultScroll.SetScrollPercent(ScrollPattern.NoScroll, 0);
+            Invoke("SelectionProject-" + project);
+            var detail = (ExpandCollapsePattern)Find("SelectionArtifactDetails").GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            if (detail.Current.ExpandCollapseState != ExpandCollapseState.Expanded) detail.Expand();
+            Until(delegate { return SelectionExists("SelectionArtifactChart"); }, "project chart opens");
+            CheckNotebookChart("SelectionArtifactChart", 10);
+            if (project == 0)
+            {
+                for (int attempt = 0; attempt < 12 && !SelectionVisible("SelectionArtifactChart") && resultScroll.Current.VerticallyScrollable; attempt++)
+                    resultScroll.Scroll(ScrollAmount.NoAmount, ScrollAmount.SmallIncrement);
+                Until(delegate { return SelectionVisible("SelectionArtifactChart"); }, "project chart visible for capture");
+                CaptureReferenceFrame("p29plot-project-result");
+            }
+        }
+        if (resultScroll.Current.VerticallyScrollable) resultScroll.SetScrollPercent(ScrollPattern.NoScroll, 0);
         Find("SelectionNextLesson").SetFocus(); Key("Enter");
         // The definitions lesson starts at the caller. F12 only makes sense
         // after navigating to the requested symbol in this source file.
@@ -2326,7 +2364,7 @@ internal static partial class LiveUiSmoke
         {
             string card = "SelectionStart-" + lesson; RevealSelectionLesson(card); Invoke(card);
             Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask"); }, "scaled " + lesson + " editor opens");
-            CheckEditorOrigin("P27 " + lesson + " " + percent);
+            CheckEditorOrigin("workspace " + lesson + " " + percent);
             CheckSelectionOverview(false);
             CaptureReferenceFrame("p27-" + lesson + "-initial-" + percent);
             if (lesson == "comments")
@@ -2351,19 +2389,119 @@ internal static partial class LiveUiSmoke
             if (lesson == "run-cells")
             {
                 Check(!SelectionVisible("SelectionChart"), "empty chart does not occupy the editor");
+                Check(Find("SelectionEditor").Current.HelpText.Contains(";count=2;"), "real notebook has two cells");
+                Console.WriteLine("Notebook requested=" + percent + "% " + Find("SelectionEditor").Current.ItemStatus);
+                CaptureReferenceFrame("p29-notebook-start-small-" + percent);
+                var workArea = System.Windows.Forms.Screen.FromHandle(trainer).WorkingArea;
+                if (workArea.Width >= 1672 && workArea.Height >= 941)
+                {
+                    ResizeOwnedEditorClient(1672, 941, true);
+                    Until(delegate { return SelectionVisible("SelectionEditor") && Find("SelectionEditor").Current.BoundingRectangle.Width > 400; }, "large notebook viewport");
+                    Console.WriteLine("Notebook large requested=" + percent + "% " + Find("SelectionEditor").Current.ItemStatus);
+                    CaptureReferenceFrame("p29-notebook-start-large-" + percent);
+                    ResizeOwnedEditorClient(960, 600, true);
+                }
+                else Console.WriteLine("SKIP large notebook view: work area " + workArea.Width + "x" + workArea.Height);
+                if (percent == 125) CheckNotebookMouseSelection(percent);
+                else
+                {
+                    string savedNotebook = Find("SelectionEditor").Current.HelpText, progress = Name("SelectionProgress");
+                    Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "notebook demonstration starts");
+                    CaptureReferenceFrame("p29-notebook-demo-small-" + percent);
+                    Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "notebook demonstration ends"); Key("LShift");
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText == savedNotebook) && Name("SelectionProgress") == progress; }, "notebook demonstration restores state");
+                }
                 string task = Name("SelectionTask");
                 var tabs = window.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
                     .Cast<AutomationElement>().Where(x => x.Current.AutomationId.StartsWith("SelectionTab-", StringComparison.Ordinal))
-                    .OrderBy(x => x.Current.BoundingRectangle.Left).ToArray();
-                int tab = Array.FindIndex(tabs, x => task.Contains(x.Current.AutomationId.Substring("SelectionTab-".Length)));
+                    .OrderBy(x => x.Current.Name, StringComparer.Ordinal).ToArray();
+                string[] tabNames = tabs.Select(x => x.Current.AutomationId.Substring("SelectionTab-".Length)).ToArray();
+                Check(tabNames.Length == 4 && tabNames.Distinct().Count() == 4 && tabs.Select((node, index) => node.Current.Name == (index + 1) + "  ·  " + tabNames[index]).All(equal => equal), "all four numbered tab names are complete and ordered");
+                int tab = Array.FindIndex(tabNames, x => task.Contains(x));
                 Check(tab >= 0, "notebook task identifies its actual tab"); Chord("LAlt+" + (tab + 1));
-                Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)); }, "notebook selects target");
+                Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) && SelectionVisible("SelectionTab-" + tabNames[tab]); }, "notebook selects and reveals target tab");
+                if (percent == 125)
+                {
+                    int clicked = -1; System.Windows.Rect hit = System.Windows.Rect.Empty;
+                    for (int candidate = 0; candidate < tabNames.Length; candidate++)
+                    {
+                        if (candidate == tab || !SelectionVisible("SelectionTab-" + tabNames[candidate])) continue;
+                        var rect = Find("SelectionTab-" + tabNames[candidate]).Current.BoundingRectangle;
+                        if (rect.Width < 20 || rect.Height < 10 || !window.Current.BoundingRectangle.Contains(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2)) continue;
+                        clicked = candidate; hit = rect; break;
+                    }
+                    Check(clicked >= 0, "another notebook tab is visible for mouse selection");
+                    Check(SetCursorPos((int)(hit.Left + hit.Width / 2), (int)(hit.Top + hit.Height / 2)), "pointer is over notebook tab");
+                    var down = new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 2 } } };
+                    var up = new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 4 } } };
+                    Check(SendInput(2, new[] { down, up }, Marshal.SizeOf(typeof(Input))) == 2, "physical notebook tab click is delivered");
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("Блокнот " + tabNames[clicked], StringComparison.Ordinal)); }, "mouse opens selected notebook");
+                    Check(Name("SelectionProgress").StartsWith("1 /", StringComparison.Ordinal), "mouse does not earn the keyboard step");
+                    CaptureReferenceFrame("p29-notebook-mouse-tab-" + percent);
+                    Chord("LAlt+" + (tab + 1));
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("Блокнот " + tabNames[tab], StringComparison.Ordinal)) && SelectionVisible("SelectionTab-" + tabNames[tab]); }, "keyboard returns to target notebook");
+                }
                 Chord("LCtrl+Enter"); Until(delegate { return SelectionVisible("SelectionChart") && SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("2 /", StringComparison.Ordinal)); }, "notebook shows its real chart");
+                CheckNotebookChart("SelectionChart", 5);
                 var chart = Find("SelectionChart").Current.BoundingRectangle; var code = Find("SelectionEditor").Current.BoundingRectangle;
                 Check(code.Bottom <= chart.Top + 2 && chart.Bottom <= window.Current.BoundingRectangle.Bottom, "chart and code fit without overlap");
-                CaptureReferenceFrame("p27-run-cells-chart-" + percent);
+                CaptureReferenceFrame("p29-notebook-output-" + percent);
+                if (workArea.Width >= 1672 && workArea.Height >= 941)
+                {
+                    ResizeOwnedEditorClient(1672, 941, true);
+                    Until(delegate { return SelectionVisible("SelectionChart") && SelectionVisible("SelectionEditor"); }, "large notebook output remains visible");
+                    CaptureReferenceFrame("p29-notebook-output-large-" + percent);
+                    ResizeOwnedEditorClient(960, 600, true);
+                }
+                Key("Down");
+                Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.HelpText, "selected") == 1); }, "second notebook cell selected");
+                Chord("LCtrl+Enter");
+                Until(delegate { return Name("SelectionProgress").Contains("Ошибки: 1") && SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains(";outputs=") && !node.Current.HelpText.EndsWith(";outputs=", StringComparison.Ordinal)); }, "second cell runs and wrong task is reported");
+                CaptureReferenceFrame("p29-notebook-second-output-error-" + percent);
+                Key("Enter"); Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains(";editing=True")); }, "second cell enters edit mode");
+                string original = Find("SelectionEditor").Current.HelpText;
+                string source = original.Substring(original.IndexOf(";source=", StringComparison.Ordinal));
+                Chord("LCtrl+A"); Chord("LCtrl+C"); Chord("LCtrl+V");
+                Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.EndsWith(source, StringComparison.Ordinal)); }, "copy and paste preserve cell text and output");
+                if (percent == 125)
+                {
+                    Key("End"); EnterCharacters(new string('x', 88)); Key("Backspace"); EnterCharacters("_");
+                    for (int line = 0; line < 14; line++) { Key("Enter"); Key("X"); }
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains(new string('x', 60)) && SelectionOffset(node.Current.ItemStatus, "scroll-max") > 0 && SelectionOffset(node.Current.ItemStatus, "scroll") > 0); }, "long cell retains text and scrolls to the caret");
+                    CaptureReferenceFrame("p29-notebook-long-small-" + percent);
+                    var nbBounds = Find("SelectionEditor").Current.BoundingRectangle;
+                    Check(SetCursorPos((int)(nbBounds.Left + nbBounds.Width / 2), (int)(nbBounds.Top + nbBounds.Height / 2)), "pointer is over notebook");
+                    int beforeScroll = SelectionOffset(Find("SelectionEditor").Current.ItemStatus, "scroll");
+                    var wheel = new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0800, MouseData = 120 } } };
+                    Check(SendInput(1, new[] { wheel }, Marshal.SizeOf(typeof(Input))) == 1, "notebook receives physical wheel");
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => SelectionOffset(node.Current.ItemStatus, "scroll") < beforeScroll); }, "mouse wheel moves notebook viewport");
+                    CaptureReferenceFrame("p29-notebook-wheel-small-" + percent);
+                    string saved = Find("SelectionEditor").Current.HelpText, progress = Name("SelectionProgress");
+                    int savedScroll = SelectionOffset(Find("SelectionEditor").Current.ItemStatus, "scroll");
+                    Key("F7"); Until(delegate { return SelectionVisible("SelectionDemoSkip"); }, "notebook F7 opens");
+                    CaptureReferenceFrame("p29-notebook-demo-small-" + percent);
+                    Key("F7"); Until(delegate { return !SelectionVisible("SelectionDemoSkip"); }, "notebook F7 closes"); Key("LShift");
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText == saved && SelectionOffset(node.Current.ItemStatus, "scroll") == savedScroll) && SelectionVisible("SelectionTab-" + tabNames[tab]) && Name("SelectionProgress") == progress; }, "F7 restores edited notebook, scroll and visible tab");
+                    int other = (tab + 1) % 4;
+                    Chord("LAlt+" + (other + 1));
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.Name.StartsWith("Блокнот " + tabNames[other], StringComparison.Ordinal)); }, "other notebook tab opens");
+                    Chord("LAlt+" + (tab + 1));
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText == saved && SelectionOffset(node.Current.ItemStatus, "scroll") == savedScroll); }, "return restores long edited cell and scroll");
+                    Chord("LCtrl+Z");
+                    Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText != saved && node.Current.HelpText.Contains(";editing=True")); }, "undo works inside notebook cell");
+                }
+                Key("Esc"); Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText.Contains(";editing=False")); }, "Escape returns to cell mode");
             }
+            string notebookBeforePause = lesson == "run-cells" ? Find("SelectionEditor").Current.HelpText : "";
             Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "scaled " + lesson + " pauses");
+            if (lesson == "run-cells")
+            {
+                CaptureReferenceFrame("p29-notebook-paused-" + percent);
+                Invoke("SelectionResume");
+                Until(delegate { return SelectionMatches("SelectionEditor", node => node.Current.HelpText == notebookBeforePause); }, "resume restores notebook state");
+                CaptureReferenceFrame("p29-notebook-resumed-" + percent);
+                Key("Esc"); Until(delegate { return SelectionVisible("SelectionLeave"); }, "notebook pauses again");
+            }
             Invoke("SelectionLeave"); Until(delegate { return SelectionExists(card); }, "scaled " + lesson + " returns to catalog");
         }
     }
@@ -2386,7 +2524,7 @@ internal static partial class LiveUiSmoke
             RevealSelectionLesson("SelectionStart"); Invoke("SelectionStart");
             Until(delegate { return SelectionVisible("SelectionEditor") && SelectionVisible("SelectionTask") && SelectionVisible("SelectionTab-main.py") && SelectionVisible("SelectionTab-source.py"); }, "editor and tabs fit at " + percent);
             CheckEditorOrigin("scale " + percent);
-            Console.WriteLine("P27 requested=" + percent + "% " + Find("SelectionEditor").Current.ItemStatus);
+            Console.WriteLine("Workspace requested=" + percent + "% " + Find("SelectionEditor").Current.ItemStatus);
             Check(Find("SelectionEditor").Current.ItemStatus.StartsWith("scale=", StringComparison.Ordinal), "actual editor scale is exposed");
             CheckSelectionOverview(percent == 80);
             if (percent == 100 || percent == 125)

@@ -168,11 +168,19 @@ internal sealed partial class PracticeService
             case "selection-pointer":
                 if (selection is FieldSession field)
                     field.Pointer(message, now);
-                else if (selection is NightExpressSession express && Text(message, "session") == express.session &&
-                         (Text(message, "source") == "notebook" || Text(message, "type") == "notebook") && express.NotebookPointer(Text(message, "action"),
-                             Number(message, "cell", -1), Number(message, "offset", -1), Number(message, "anchor", -1),
-                             Text(message, "cellId"), now))
-                    practice?.Assisted(PracticeAid.Pointer);
+                else if (Text(message, "session") == selection.session &&
+                         (Text(message, "source") == "notebook" || Text(message, "type") == "notebook"))
+                {
+                    string action = Text(message, "action"), id = Text(message, "cellId");
+                    int cell = Number(message, "cell", -1), offset = Number(message, "offset", -1), anchor = Number(message, "anchor", -1);
+                    bool used = selection switch
+                    {
+                        NightExpressSession express => express.NotebookPointer(action, cell, offset, anchor, id, now),
+                        SelectionTraining editor => editor.NotebookPointer(action, cell, offset, anchor, id, now),
+                        _ => false
+                    };
+                    if (used) practice?.Assisted(PracticeAid.Pointer);
+                }
                 break;
             case "selection-key":
                 if (selection is FieldConsole consoleInput && Flag(message, "pressed") &&

@@ -87,8 +87,10 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
             held.Contains("LAlt") || held.Contains("RAlt"), character);
         // A held arrow can extend a selection. Never replay a command, submit
         // a result twice, or let a held key leak across a focus boundary.
+        bool repeatEdit = Project is CellProject { Editing: true } && !stroke.Ctrl &&
+            (stroke.Printable.HasValue || key is "Backspace" or "Delete");
         if (!fresh && (!Project.AllowRepeat || stroke.Alt ||
-            !stroke.Motion && !(key == "Backspace" && Project is FileSearchProject))) return;
+            !stroke.Motion && !repeatEdit && !(key == "Backspace" && Project is FileSearchProject))) return;
         keypadNotice = Project is SelectionEditor && stroke.Control && key is "NumPad9" or "NumPad3";
         if (keypadNotice) return;
         if (key == "F1")
@@ -105,7 +107,7 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         var diagnostic = Project as DiagnosticProject;
         int activity = diagnostic?.Activity ?? 0;
         bool problemsFocused = diagnostic?.ProblemsFocused == true;
-        var action = Project.Press(stroke);
+        var action = Project is CellProject cell ? cell.Press(stroke, now) : Project.Press(stroke);
         if (diagnostic != null)
         {
             if (diagnostic.ProblemsFocused != problemsFocused) held.RemoveWhere(EditorKey.IsMotion);
@@ -115,6 +117,20 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
                 runningSince ??= now;
             }
         }
+        AfterInput(previousFile, before, action, now);
+    }
+
+    internal bool NotebookPointer(string action, int cell, int offset, int anchor, string id, long now)
+    {
+        if (paused || Finished || Project is not CellProject project) return false;
+        int previous = project.Solved;
+        if (!project.Pointer(action, cell, offset, anchor, id, out var result)) return false;
+        AfterInput(project.Active, previous, result, now);
+        return true;
+    }
+
+    private void AfterInput(int previousFile, int before, EditorAction action, long now)
+    {
         Track(previousFile, action, now);
         if (before == Project.Solved) return;
         if (taskErrors == 0) bestStreak = Math.Max(bestStreak, ++streak);
@@ -258,6 +274,8 @@ internal sealed partial class SelectionTraining(EditorLesson lesson, EditorProje
         completedProjects = projects.Count, completedProject = Receipt(),
         Project.Objective, Project.Milestone, Project.Chart, Project.Artifact, Project.Picker, Project.Switcher,
         problems = (Project as DiagnosticProject)?.Problems,
+        notebook = (Project as CellProject)?.Notebook,
+        consumesEscape = Project is CellProject { ConsumesEscape: true },
         hint = Hint(), taskErrors, errors, solved = Solved, total = EditorProject.Total,
         seconds = Time(now) / 1000d, paused = paused && Practice?.Done != true,
         finished = !preview && (Finished || Practice?.Done == true), waitingForInput = !startedProject, Project.Wrong,

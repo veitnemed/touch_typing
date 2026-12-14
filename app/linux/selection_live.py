@@ -2,6 +2,7 @@
 
 import io
 import math
+import os
 
 import cairo
 import keyword
@@ -14,11 +15,34 @@ from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, text
 from practice_widgets import ReferenceCanvas
 from lab_render import CODE_SYNTAX
+from lab_view import DesktopView
 
 
 def display_shortcut(value):
     arrows = {"Left": "←", "Right": "→", "Up": "↑", "Down": "↓"}
     return re.sub(r"\b(?:Left|Right|Up|Down)\b", lambda match: arrows[match.group()], value or "")
+
+
+def short_tab_names(names):
+    """Keep the differentiating part visible when several long names share edges."""
+    if len(names) < 2:
+        return names
+    prefix = os.path.commonprefix(names)
+    suffix = os.path.commonprefix([name[::-1] for name in names])[::-1]
+    if len(prefix) < 10 or len(suffix) < 5:
+        return names
+    result = []
+    for name in names:
+        if len(name) <= 28:
+            result.append(name)
+            continue
+        unique = name[len(prefix):len(name)-len(suffix)]
+        if not unique:
+            result.append(name)
+            continue
+        extension = os.path.splitext(name)[1]
+        result.append(prefix[:9] + "…" + unique + "…" + extension)
+    return tuple(result)
 
 
 def instruction_with_focus(task, focus):
@@ -681,10 +705,32 @@ def skill_mark(lesson_id):
     return SkillMark(lesson_id)
 
 
+def workshop_chart_axis(values):
+    """Return a readable axis that contains every actual measurement."""
+    if not values:
+        return 0.0, 1.0, .5
+    minimum, maximum = min(values), max(values)
+    spread = maximum - minimum
+    if minimum >= 0 and maximum > 0 and 0 < spread <= maximum / 4:
+        low, high = max(0, minimum - spread * .1), maximum + spread * .1
+    else:
+        low, high = min(0, minimum), max(0, maximum)
+    if high <= low:
+        high = low + 1
+    raw = (high - low) / 4
+    power = 10 ** math.floor(math.log10(raw))
+    magnitude = raw / power
+    step = next(n * power for n in (1, 2, 5, 10) if n >= magnitude)
+    low = math.floor(low / step) * step
+    high = math.ceil(high / step) * step
+    return low, high, step
+
+
 class WorkshopChart(ReferenceCanvas):
-    """Native cached Cairo plot with a stable ten-position scale."""
+    """Native plot of the actual readings, with an explicit adaptive axis."""
     def __init__(self, compact=False):
         self.samples = []
+        self.axis_low, self.axis_high, self.axis_step = 0, 1, .5
         self.compact = compact
         super().__init__(self.draw_chart, 0)
 
@@ -695,9 +741,10 @@ class WorkshopChart(ReferenceCanvas):
         return minimum, natural, -1, -1
 
     def set_samples(self, values):
-        samples = [max(0, min(100, int(value))) for value in values]
+        samples = [value for value in values if isinstance(value, (int, float)) and math.isfinite(value)]
         if samples != self.samples:
             self.samples = samples
+            self.axis_low, self.axis_high, self.axis_step = workshop_chart_axis(samples)
             self.cached_key = None
             self.queue_draw()
         bind_name(self, "График: " + ", ".join(str(value) for value in samples))
@@ -706,21 +753,24 @@ class WorkshopChart(ReferenceCanvas):
         samples = self.samples
         if not samples or width < 50 or height < 50:
             return
-        # Place axes in the actual allocation: text and points retain their
-        # proportions even when the editor or results pane is resized.
-        left, right = 38.0, max(39.0, width - 18.0)
+        low, high, step = self.axis_low, self.axis_high, self.axis_step
+        count = round((high - low) / step)
+        ticks = [low + i * step for i in range(count + 1)]
+        labels = [("0" if abs(v) < step * 1e-8 else f"{v:.8g}").replace(".", ",") for v in ticks]
+        cr.set_font_size(12 if height >= 140 else 10)
+        left = max(38.0, max(cr.text_extents(label).x_advance for label in labels) + 13.0)
+        right = max(left + 1, width - 18.0)
         top, bottom = 18.0, max(19.0, height - 27.0)
         cr.set_line_width(1)
-        cr.set_font_size(12 if height >= 140 else 10)
-        for fraction, value in ((0, 100), (.5, 50), (1, 0)):
-            y = top + fraction * (bottom - top)
+        for value, label in zip(ticks, labels):
+            y = bottom - (value - low) * (bottom - top) / (high - low)
             cr.set_source_rgb(65 / 255, 64 / 255, 82 / 255)
             cr.move_to(left, y); cr.line_to(right, y); cr.stroke()
             cr.set_source_rgb(180 / 255, 176 / 255, 190 / 255)
-            cr.move_to(3, y + 4); cr.show_text(str(value))
+            cr.move_to(left - 8 - cr.text_extents(label).x_advance, y + 4); cr.show_text(label)
         cr.move_to(left, height - 7); cr.show_text("1")
         cr.move_to(right - 12, height - 7); cr.show_text("10")
-        points = [(left + i * (right - left) / 9, bottom - value * (bottom - top) / 100)
+        points = [(left + i * (right - left) / 9, bottom - (value - low) * (bottom - top) / (high - low))
                   for i, value in enumerate(samples)]
         def line(group, color):
             if not group: return
@@ -1077,6 +1127,40 @@ def make_catalog(host, catalog):
         content_root.append(archive)
 
 
+class SelectionNotebook(DesktopView):
+    """The shared Field notebook renderer hosted in the workshop editor."""
+    __gtype_name__ = "TouchTypingSelectionNotebook"
+
+    def __init__(self, owner, *, demonstration=False):
+        super().__init__()
+        self.owner = owner
+        self.demonstration = demonstration
+        self.lesson_state = None
+        self.scene = {"fieldMission": True}
+        self._preview_rendering = demonstration
+        self.notebook_command = None if demonstration else owner.notebook_pointer
+        self.set_can_target(not demonstration)
+        self.set_focusable(not demonstration)
+
+    def set_lesson_state(self, state):
+        self.lesson_state = state
+        self.queue_draw()
+
+    def do_snapshot(self, snapshot):
+        self.snapshot = snapshot
+        self.light_theme = False  # The surrounding workshop is GitHub Dark.
+        self.start_notebook_frame()
+        state = self.lesson_state or {}
+        files = state.get("files") or []
+        index = state.get("active", 0)
+        nb = state.get("notebook")
+        if isinstance(nb, dict) and 0 <= index < len(files):
+            path = str(files[index].get("name") or index)
+            window = {"id": str(state.get("session") or "workshop"), "active": True, "focus": "body"}
+            self.notebook_page(window, nb, path, 0, 0, self.get_width(), self.get_height(), True)
+        self.snapshot = None
+
+
 class SelectionLive(Gtk.Box):
     def __init__(self, host, lesson_id="selection-tabs"):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1159,6 +1243,8 @@ class SelectionLive(Gtk.Box):
         self.workspace = box(Gtk.Orientation.VERTICAL, 0, "selection-workspace")
         menu = text("  ◇   File   Edit   Selection   View   Go   Run   Terminal   Help", "selection-vscode-menu")
         self.window_title = text("VS Code", "selection-vscode-title")
+        self.window_title.set_width_chars(1)
+        self.window_title.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         controls = row(0, "selection-vscode-controls")
         for label, callback, accessible in (("−", self.host.window.minimize, "Свернуть"),
                 ("□", lambda: self.host.window.unmaximize() if self.host.window.is_maximized() else self.host.window.maximize(), "Развернуть"),
@@ -1181,6 +1267,8 @@ class SelectionLive(Gtk.Box):
         self.tabs = row(0, "selection-tabs")
         self.editor_stack.append(self.tabs)
         self.path = text("  PYTHON PROJECT  ›  main.py", "selection-path")
+        self.path.set_width_chars(1)
+        self.path.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         self.editor_stack.append(self.path)
         self.editor = Gtk.TextView()
         self.editor.set_editable(False)
@@ -1212,7 +1300,16 @@ class SelectionLive(Gtk.Box):
         self.scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.scroller.set_child(self.code_row)
         self.scroller.set_vexpand(True)
-        editor_overlay = Gtk.Overlay(child=self.scroller)
+        self.editor_content = Gtk.Stack()
+        self.editor_content.add_named(self.scroller, "code")
+        self.notebook_surface = self.notebook_demo_surface = None
+        if self.lesson_id == "run-cells":
+            self.notebook_surface = SelectionNotebook(self)
+            self.notebook_demo_surface = SelectionNotebook(self, demonstration=True)
+            self.editor_content.add_named(self.notebook_surface, "notebook")
+            self.editor_content.add_named(self.notebook_demo_surface, "notebook-demo")
+        self.editor_content.set_visible_child_name("code")
+        editor_overlay = Gtk.Overlay(child=self.editor_content)
         editor_overlay.set_vexpand(True)
         self.switcher = box(Gtk.Orientation.VERTICAL, 0, "selection-switcher")
         self.switcher.set_halign(Gtk.Align.CENTER)
@@ -1230,7 +1327,8 @@ class SelectionLive(Gtk.Box):
         self.chart_panel.set_size_request(400, -1)
         self.chart_panel.set_hexpand(False)
         self.chart_panel.set_visible(self.lesson_id == "run-cells")
-        self.chart_caption = text("ГРАФИК  /  ВЫВОД ЯЧЕЕК", "workshop-chart-kicker")
+        self.chart_caption = text("", "workshop-chart-kicker")
+        self.chart_caption.set_visible(False)
         self.chart_title = text("Данные появятся после запуска", "workshop-chart-title", wrap=True)
         self.chart_subtitle = text("Выполните первую ячейку", "workshop-chart-subtitle", wrap=True)
         self.chart = WorkshopChart(compact=True)
@@ -1432,7 +1530,7 @@ class SelectionLive(Gtk.Box):
         complete = bool(state.get("stageComplete"))
         if self.lesson_id == "run-cells":
             self.side_panel.set_visible(False)
-            self.terminal.set_visible(active and complete)
+            self.terminal.set_visible(active and complete and not isinstance(state.get("notebook"), dict))
             self.terminal_title.set_label("РЕЗУЛЬТАТ ПРОЕКТА")
             self.artifact_name.set_visible(False)
             self.artifact_art.set_visible(False)
@@ -1481,11 +1579,29 @@ class SelectionLive(Gtk.Box):
         self.surface_handlers = []
         self.surface = None
 
+    def input_widget(self):
+        if self.notebook_surface and isinstance((self.state or {}).get("notebook"), dict):
+            return self.notebook_surface
+        return self.editor
+
     def focus_editor(self):
         if self.get_mapped() and self.state and not self.state.get("paused") and not self.state.get("finished"):
-            self.editor.grab_focus()
-            self.scroll_to_caret()
+            self.input_widget().grab_focus()
+            if self.input_widget() is self.editor:
+                self.scroll_to_caret()
         return GLib.SOURCE_REMOVE
+
+    def notebook_pointer(self, action, cell=-1, offset=-1, *, anchor=None, cell_id=""):
+        if not self.state or self.state.get("paused") or self.state.get("finished") or self.demo_active:
+            return
+        payload = {"session": self.state.get("session", ""), "source": "notebook", "action": action}
+        if cell >= 0:
+            if not cell_id:
+                return  # Concrete cell actions require a stable engine identity.
+            payload.update(cell=cell, cellId=cell_id)
+        if offset >= 0: payload["offset"] = offset
+        if anchor is not None: payload["anchor"] = anchor
+        self.send("selection-pointer", **payload)
 
     def send(self, operation, **payload):
         state = self.host.call(operation, **payload)
@@ -1531,7 +1647,7 @@ class SelectionLive(Gtk.Box):
 
     def resume(self):
         self.send("selection-resume")
-        self.editor.grab_focus()
+        self.input_widget().grab_focus()
 
     def restart(self):
         if self.host.live_save_blocked():
@@ -1542,7 +1658,7 @@ class SelectionLive(Gtk.Box):
         state = self.start()
         if state:
             self.render(state)
-        self.editor.grab_focus()
+        self.input_widget().grab_focus()
 
     def key_down(self, key, keyval=None):
         if not self.state:
@@ -1598,10 +1714,11 @@ class SelectionLive(Gtk.Box):
         modifiers = self.pressed & {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"}
         if (key == "Tab" and not modifiers - {"LShift", "RShift"}
                 and self.state.get("picker") is None and not self.state.get("switcher")
-                and focused in (self.editor, self.pause_button)):
+                and not ((self.state.get("notebook") or {}).get("editing"))
+                and focused in (self.input_widget(), self.pause_button)):
             if key not in self.ui_keys:
                 self.ui_keys.add(key)
-                (self.pause_button if focused == self.editor else self.editor).grab_focus()
+                (self.pause_button if focused == self.input_widget() else self.input_widget()).grab_focus()
             return True
         if (focused == self.pause_button and key in ("Enter", "NumEnter", "Space") and not modifiers
                 and self.state.get("picker") is None and not self.state.get("switcher")):
@@ -1611,11 +1728,17 @@ class SelectionLive(Gtk.Box):
         # presses alone must leave the pause button focused until the action.
         if (focused == self.pause_button and key and key not in
                 {"LCtrl", "RCtrl", "LAlt", "RAlt", "LSuper", "RSuper", "LShift", "RShift"}):
-            self.editor.grab_focus()
+            self.input_widget().grab_focus()
+        notebook = self.state.get("notebook") or {}
+        if self.notebook_surface and notebook and not modifiers - {"LShift", "RShift"}:
+            shift = bool(modifiers & {"LShift", "RShift"})
+            if self.notebook_surface.notebook_viewport_key(key, shift):
+                self.ui_keys.add(key)
+                return True
         repeat = key in self.pressed
         if key == "Esc":
             self.pressed.add(key)
-            if self.state.get("picker") is not None or self.state.get("switcher"):
+            if self.state.get("picker") is not None or self.state.get("switcher") or self.state.get("consumesEscape"):
                 self.send("selection-key", key=key, pressed=True, repeat=repeat)
             elif not repeat:
                 self.pause()
@@ -1625,7 +1748,8 @@ class SelectionLive(Gtk.Box):
             # Only these two fields accept text. Ctrl shortcuts still use the
             # physical position even when the desktop has switched languages.
             if keyval is not None and (self.state.get("picker") is not None or
-                                       self.state.get("lessonId") == "diagnostics"):
+                                       self.state.get("lessonId") == "diagnostics" or
+                                       isinstance(self.state.get("notebook"), dict)):
                 code = Gdk.keyval_to_unicode(keyval)
                 self.send("selection-key", key=key, pressed=True, repeat=repeat,
                           character=chr(code) if code else "")
@@ -1887,9 +2011,12 @@ class SelectionLive(Gtk.Box):
             self.tab_signature = tab_signature
             clear(self.tabs)
             clear(self.explorer_files)
+            display_names = short_tab_names(names)
             for i, filename in enumerate(names):
-                file_label = text("  ◇  " + filename, "selection-vscode-file")
+                file_label = text("  ◇  " + display_names[i], "selection-vscode-file")
                 file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                file_label.set_tooltip_text(filename)
+                bind_name(file_label, filename)
                 if i == active: file_label.add_css_class("active")
                 self.explorer_files.append(file_label)
             self.window_title.set_label("VS Code  ·  " + names[active])
@@ -1897,7 +2024,16 @@ class SelectionLive(Gtk.Box):
             self.tabs.set_homogeneous(equal_tabs)
             for index, name in enumerate(names):
                 prefix = f"{index + 1}  ·  " if self.lesson_id == "run-cells" else "◈  "
-                tab = text("  " + prefix + name + "   ", "selection-tab")
+                tab = text("  " + prefix + display_names[index] + "   ", "selection-tab")
+                tab.set_tooltip_text(name)
+                bind_name(tab, name)
+                if self.lesson_id == "run-cells" and isinstance(state.get("notebook"), dict):
+                    tab.set_cursor_from_name("pointer")
+                    click = Gtk.GestureClick()
+                    click.set_button(Gdk.BUTTON_PRIMARY)
+                    click.connect("pressed", lambda _g, _n, _x, _y, i=index, cell_id=name:
+                                  self.notebook_pointer("tab", i, cell_id=cell_id))
+                    tab.add_controller(click)
                 if equal_tabs:
                     tab.set_hexpand(True)
                     tab.set_width_chars(1)
@@ -1936,6 +2072,17 @@ class SelectionLive(Gtk.Box):
                     self.preview_buffer.place_cursor(target_iter)
                     GLib.timeout_add(50, self.scroll_preview_to_target)
         file = files[active]
+        nb = state.get("notebook")
+        if self.lesson_id == "run-cells" and isinstance(nb, dict) and nb.get("cells"):
+            surface = self.notebook_demo_surface if self._rendering_demo else self.notebook_surface
+            surface.set_lesson_state(state)
+            self.editor_content.set_visible_child_name("notebook-demo" if self._rendering_demo else "notebook")
+            self.path.set_label("  ПРОЕКТ  ›  " + file.get("name", ""))
+            self.status.set_label("  Блокнот  ·  Jupyter    UTF-8  ")
+            if not self._rendering_demo and self.host.window.is_active() and not self.pause_button.has_focus():
+                self.notebook_surface.grab_focus()
+            return
+        self.editor_content.set_visible_child_name("code")
         source = file.get("text", "")
         self.path.set_label("  ПРОЕКТ  ›  " + file.get("name", ""))
         end = len(source)
@@ -2206,6 +2353,14 @@ class SelectionLive(Gtk.Box):
                 metadata.append(expand(info))
                 content.append(metadata)
             if project.get("chart"):
+                files = project.get("files") or []
+                first_line = str((files[0] if files else {}).get("text") or "").split("\n", 1)[0]
+                unit = first_line.partition(" · ")[2].strip()
+                if not unit and " · " in str(result):
+                    label, separator, _values = str(result).rsplit(" · ", 1)[-1].partition(":")
+                    unit = label.strip() if separator else ""
+                caption = (unit + "  ·  " if unit else "") + f"{len(project['chart'])} точек"
+                content.append(text(caption, "workshop-chart-subtitle", wrap=True))
                 chart = WorkshopChart()
                 chart.set_size_request(240, 150)
                 chart.add_css_class("workshop-chart")
@@ -2225,7 +2380,7 @@ class SelectionLive(Gtk.Box):
         if not session: return
         state = self.send("selection-extend", session=session)
         if state and not state.get("finished"):
-            self.editor.grab_focus()
+            self.input_widget().grab_focus()
 
     def recommend_practice(self, ident):
         self.host.live_practice_seconds = 600

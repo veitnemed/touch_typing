@@ -1,5 +1,6 @@
 """Test the primary launcher, all return paths and deferred catalog creation."""
 from test_desktop_289_x11 import DesktopWindow
+from test_editor_workshop import gestures
 from test_preview2_native import QA
 from test_typing_mixed_native import out
 
@@ -76,8 +77,17 @@ class Dashboard(DesktopWindow):
                 elif destination == "home":
                     yield from self.activate(self.home_cards["code"])
                     yield from self.activate(self.selection_training_cards["comments"])
-                    yield from self.chord("LCtrl+L")
+                    yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
+                    assert not self.home_button.get_mapped()
+                    for chord in gestures(self.selection.state, "ubuntu"):
+                        yield from self.chord(chord)
                     assert self.selection.state["solved"] == 1
+                    # The editor owns the window. Exit via the pause menu,
+                    # then press the brand in the restored catalog.
+                    yield from self.chord("Esc")
+                    yield from self.until(lambda: self.selection.state["paused"])
+                    yield from QA.chord(self, "Esc")
+                    yield from self.until(lambda: self.mode == "selection-catalog" and self.home_button.get_mapped())
                     yield from self.go_home()
                 elif destination in ("settings", "updates"):
                     # Navigation changes mode before the new page has been laid
