@@ -54,6 +54,11 @@ internal sealed partial class TerminalCourse
         string statement = $"Записку для коллег оставили на стойке в {time}. Она касается следующей выдачи.";
         string package = Path("Documents/" + directory);
 
+        // The first material still introduces the original workflow. Keep
+        // both positions of the original path choice in PowerShell lesson 03.
+        if (variant != 0 && (index is 1 or 4 or 5 or 9 || index == 2 && variant != 1))
+            return DailyPlan(index, windows, variant, number, time, pickupTime);
+
         Lesson Handoff()
         {
             string file = Pick("copy-log", "ticket", "dispatch", "handoff", "room-check", "receipt") + ".txt";
@@ -166,8 +171,8 @@ internal sealed partial class TerminalCourse
                         "Используйте ту же операцию с другим файлом.", historyTip,
                         $"Следующий материал — {followupFile} в {followupFolder}.", "followup.txt", Recall: true)
                 ], "Имя рабочей папки", "Вторая записка", 3),
-            1 => new("Перейти в нужную папку", "Записка о выдаче лежит в загрузках. Прочитайте её и перейдите к записке дежурного в Documents.",
-                $"cd Downloads — войти  ·  cd .. — подняться  ·  {list} — сверить",
+            1 => new("Перейти в нужную папку", "Перейдите к нужным материалам и проверьте, где вы работаете.",
+                new DailyShell(windows).LocationKeys,
                 $"Вы прочитали {item} из Downloads и нашли записку дежурного в Documents.",
                 new() { ["Downloads/" + item] = pickupText, ["Documents/" + notes] = $"Рабочие материалы принесли на переднюю стойку в {time}.\n" },
                 [
@@ -187,7 +192,7 @@ internal sealed partial class TerminalCourse
                         "Вы уже в Documents, поэтому перед именем файла не нужен путь к этой папке.",
                         readTip, $"Рабочие материалы принесли на переднюю стойку в {time}.", notes, Recall: true)
                 ], "Переход в загрузки", "Записка в документах", 3),
-            2 => new("Открыть файл с пробелом", "В Documents лежат адрес выдачи и время проверки. Оба файла содержат пробелы в имени.",
+            2 => new("Открыть файл с пробелом", "Откройте рабочие записки, даже если в имени файла или папки есть пробел.",
                 $"{list} Documents  ·  {read} \"{minutePath}\"  ·  Tab — дополнить",
                 $"Время проверки — {time}, место выдачи — передняя стойка.",
                 new() { ["Documents/" + minuteFile] = "Выдача у передней стойки.\nДежурный сверит оба экземпляра.\nВремя проверки указано в check time.txt.\n",
@@ -230,7 +235,7 @@ internal sealed partial class TerminalCourse
                         "Две точки ведут к исходной записке. Папка copies примет её копию.",
                         "Первым аргументом укажите исходник, вторым — папку назначения.", "Копия находится в папке выдачи.", "copies", Recall: true)
                 ], "Рабочая папка", "Место для копии", 2),
-            4 => new("Проверить копию файла", "Сделайте копии двух материалов и откройте нужную именно из папки назначения.",
+            4 => new("Проверить копию файла", "Сделайте рабочую копию, проверьте её и убедитесь, что исходник на месте.",
                 $"{copy} — источник и назначение  ·  {list} — проверка копии",
                 $"Копия под именем {copyPath} готова для дежурного. Файл {item} остался в загрузках.",
                 new() { ["Downloads/" + item] = pickupText, ["Downloads/old-note.txt"] = "Пробные материалы лежат у дежурного.\n",
@@ -253,7 +258,7 @@ internal sealed partial class TerminalCourse
                         "По списку видно, что копирование сохранило исходные файлы.",
                         listTip, $"{item} и instructions.txt остались на месте.", "Downloads", Recall: true)
                 ], "Именованная копия", "Проверка оригиналов", 2),
-            5 => new("Переименовать и перенести", "В загрузках есть записка с временным именем. Назовите её по назначению и перенесите в Documents.",
+            5 => new("Переименовать и перенести", "Дайте рабочей записке понятное имя, перенесите её и проверьте результат.",
                 windows ? "ren — переименовать  ·  move — перенести" : "mv файл имя — переименовать  ·  mv файл папка/ — перенести",
                 $"Рабочая записка теперь в {Path("Documents/" + testimony)}. В загрузках её больше нет.",
                 new() { [$"Downloads/intake-{number}.txt"] = statement + "\n", ["Downloads/delivery.log"] = "Журнал поступлений.\n" },
@@ -277,7 +282,7 @@ internal sealed partial class TerminalCourse
             6 => SearchLesson(windows, variant, time, number),
             7 => Handoff(),
             8 => ShiftLog(),
-            9 => new("Выдать комплект файлов", "Подготовьте документы для выдачи на стойке. Оставьте загрузку на месте и проверьте номер стойки в рабочей копии.",
+            9 => new("Выдать комплект файлов", "Подготовьте комплект для выдачи отдельно от исходников и проверьте нужную отметку.",
                 $"{list}  ·  mkdir  ·  {copy}  ·  cd  ·  {rename}  ·  {read}  ·  {searchName}",
                 $"Комплект в {package} готов для выдачи в {pickupTime}. Оригинал остался в Downloads.",
                 new() { ["Downloads/" + item] = $"ITEM {number}\nDESK FRONT\nCOPIES TWO\nPICKUP {pickupTime}\nEND\n",

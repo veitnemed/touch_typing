@@ -79,8 +79,7 @@ class BasicsTests(EditorCase):
                     self.assertGreater(self.state["seconds"], 0)
                     done = self.state["coach"]
                     if number == 3:
-                        self.assertIn('Documents', done["keys"])
-                        self.assertIn('"', done["keys"])
+                        self.assertRegex(done["keys"], r'"[^"\n]* [^"\n]*[.]txt"')
                     else:
                         self.assertEqual(card["shortcuts"], done["keys"])
                     self.assertTrue(done["summary"])
@@ -152,7 +151,7 @@ class BasicsTests(EditorCase):
         for desktop in DESKTOPS:
             for lesson, folder in ((2, "Downloads"), (4, "Documents"), (6, "Downloads")):
                 with self.subTest(desktop=desktop, lesson=lesson):
-                    self.begin(lesson, desktop)
+                    self.begin(lesson, desktop, seed=14)
                     state = self.tap("F1")
                     self.assertEqual("cd " + folder, state["coach"]["command"])
                     self.assertIn(folder, state["coach"]["help"])
@@ -180,7 +179,7 @@ class BasicsTests(EditorCase):
     def test_cd_keeps_the_original_prompt_in_the_demo_and_history(self):
         for desktop in DESKTOPS:
             with self.subTest(desktop=desktop):
-                home = self.begin(2, desktop)
+                home = self.begin(2, desktop, seed=14)
                 command = "cd Downloads"
                 demo = self.engine.call("selection-demo")["steps"][-1]["state"]
                 self.assertEqual(home, self.engine.call("selection-demo-end", session=home["session"]))
@@ -192,7 +191,7 @@ class BasicsTests(EditorCase):
 
     def test_unrelated_navigation_and_mistaken_file_changes_are_not_committed(self):
         for desktop in DESKTOPS:
-            self.begin(2, desktop)
+            self.begin(2, desktop, seed=14)
             prompt = self.state["prompt"]
             self.send("cd Documents", fail=True)
             self.assertEqual(prompt, self.state["prompt"])
@@ -270,7 +269,7 @@ class BasicsTests(EditorCase):
 
     def test_spaces_quotes_tab_completion_history_and_help(self):
         for desktop in DESKTOPS:
-            self.begin(3, desktop)
+            self.begin(3, desktop, seed=1)
             self.solve_step()
             line = self.clue()
             self.send(line.replace('"', ''), fail=True)
@@ -476,10 +475,13 @@ class BasicsTests(EditorCase):
 
     def test_copy_and_rename_paths_match_the_active_lesson_and_not_the_catalog_sample(self):
         for desktop in DESKTOPS:
-            for seed in range(3):
+            for seed in (14, 1, 5, 13, 0, 6):
                 self.begin(3, desktop, seed=seed)
-                self.solve_step()
-                actual = self.clue()
-                for _ in range(3):
+                read = "type " if desktop == "windows" else "cat "
+                paths = []
+                for _ in range(4):
+                    actual = self.clue()
+                    if actual.startswith(read + '"'):
+                        paths.append(actual)
                     self.solve_step()
-                self.assertIn(actual, self.state["coach"]["keys"])
+                self.assertTrue(any(actual in self.state["coach"]["keys"] for actual in paths), paths)
