@@ -83,6 +83,20 @@ internal sealed class ExpressNotebook
         return source[start.Length..^end.Length].Trim('\n');
     }
 
+    private static bool IsOrder(ExpressFreight.Dispatch batch, string row) => row == batch.OrderRow;
+    private bool IsCargo(ExpressFreight.Dispatch batch, string rows) => rows == string.Join('\n', data.Cargo(batch));
+    internal bool AcceptsClipboardRows(string text)
+    {
+        string rows = text.Trim('\n');
+        return Source switch
+        {
+            1 => IsOrder(Batch, rows),
+            2 => IsCargo(Batch, rows),
+            3 => Train(rows) is { } train && train.City == Batch.City && train.Seats >= Batch.Quantity,
+            _ => false
+        };
+    }
+
     private ExpressFreight.Train Train(string row) => data.Trains.FirstOrDefault(train => train.ToString() == row);
     internal bool LacksRoom(string row) => Train(row) is { } train && train.City == Batch.City && train.Seats < Batch.Quantity;
     internal string Target => Source switch { 1 => Batch.Order.ToString(), 2 => Batch.Shelf, 3 => Batch.City, _ => "" };
@@ -114,11 +128,11 @@ internal sealed class ExpressNotebook
                 if (cell.Source != Prelude) return Error("Восстановите исходный код первой ячейки", step == Solved);
                 return Correct($"Заказ №{batch.Order} · {batch.Goods}\nНайдите заказ в orders.csv", step);
             case 1:
-                if (value != batch.OrderRow) return Error($"Нужна полная строка заказа №{batch.Order} из orders.csv", step == Solved);
+                if (!IsOrder(batch, value)) return Error($"Нужна полная строка заказа №{batch.Order} из orders.csv", step == Solved);
                 return Correct($"{batch.City}  ·  {batch.Quantity} {Parcels(batch.Quantity)}  ·  ячейка {batch.Shelf}\n" +
                     $"Найдите все строки {batch.Shelf} в warehouse.csv", step);
             case 2:
-                if (value != string.Join('\n', data.Cargo(batch)))
+                if (!IsCargo(batch, value))
                     return Error($"Ячейка {batch.Shelf}  ·  Партия — {batch.Quantity} {Parcels(batch.Quantity)}\nСкопируйте все строки {batch.Shelf} из warehouse.csv", step == Solved);
                 return Correct($"✓ Ячейка {batch.Shelf}  ·  Собрано {batch.Quantity} из {batch.Quantity}\n" +
                     $"Найдите поезд в trains.csv  ·  {batch.City}, нужно {batch.Quantity} {Seats(batch.Quantity)}", step);

@@ -199,7 +199,8 @@ internal sealed partial class NightExpressSession : EditorSession
         if (Finished) Freeze(interactionTime);
     }
 
-    private bool ClipboardReady => clipboard.Origin is ExpressCopy source && source.File == book.Source && !book.HasRejected(clipboard.Text);
+    private bool ClipboardReady => clipboard.Origin is ExpressCopy source && source.File == book.Source &&
+        book.AcceptsClipboardRows(clipboard.Text) && !book.HasRejected(clipboard.Text);
 
     private string Task()
     {

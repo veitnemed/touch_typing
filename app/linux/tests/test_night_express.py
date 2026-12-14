@@ -104,6 +104,35 @@ class NightExpressTests(EditorCase):
             self.assertIn(str(clue), item["output"])
         return item
 
+    def test_clipboard_task_stays_on_source_until_the_rows_fit(self):
+        def task_after_copy(tab, query, rows=1, match=1):
+            self.copy_rows(tab, query, rows=rows, match=match)
+            state = self.engine.call("selection-state")
+            self.assertEqual("", state["hint"])
+            self.assertEqual(0, state["errors"])
+            return state["task"]
+
+        self.start()
+        self.run_cell()
+        self.assertIn("заказ №417", task_after_copy(1, "432"))
+        self.assertIn("Перенесите", task_after_copy(1, "417"))
+        self.paste()
+        self.assertEqual(2, self.run_cell()["solved"])
+
+        self.assertIn("всю партию", task_after_copy(2, "B-14"))
+        self.tap("LShift", "Down")
+        self.tap("LShift", "Down")
+        self.assertIn("Перенесите", self.tap("RCtrl", "C")["task"])
+        self.paste()
+        self.assertEqual(3, self.run_cell()["solved"])
+
+        self.assertIn("нужно 12", task_after_copy(3, "Чикаго"))
+        self.assertIn("Перенесите", task_after_copy(3, "Чикаго", match=2))
+        self.paste()
+        self.assertEqual(4, self.run_cell()["solved"])
+        self.assertIn("заказ №432", task_after_copy(1, "417"))
+        self.assertIn("Перенесите", task_after_copy(1, "432"))
+
     def test_reference_route_and_waybill_survive_held_enter(self):
         selection = self.engine.call("lab-catalog")["selection"]
         mission = selection["mission"]
