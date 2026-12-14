@@ -1,4 +1,5 @@
 """The recipient sees only data that was actually pasted into its document."""
+from collections import Counter
 import re
 
 import test_field_assignments as boards
@@ -127,14 +128,21 @@ class BrowserDocuments(EditorCase):
         self.assertIn("WP-" + ticket, dossier(start)["issue"])
         for n in (2, 3, 4):
             listing = self.keys(f"LCtrl+{n}", "Home")
-            items = active(listing)["fieldPage"]["web"]["items"]
-            self.assertEqual(12, len(items))
-            self.assertEqual(6, len({i["name"] for i in items}))
+            document = active(listing)["fieldPage"]["web"]
+            items = document["items"]
+            ordinary = [item for item in items if item["code"] != "ST-002"]
+            pairs = Counter(item["name"] for item in ordinary)
+            self.assertEqual([2] * 6, sorted(pairs.values()))
+            callback = [item for item in items if item["code"] == "ST-002"]
+            self.assertEqual(int(document["site"] == "calls"), len(callback))
+            if callback:
+                self.assertEqual("21:06 · повторный", callback[0]["value"])
             seen = set()
-            for index in range(12):
+            for entry in items:
                 opened = self.keys("Enter")
                 doc = active(opened)["fieldPage"]["web"]["items"][0]
+                self.assertEqual(entry["code"], doc["code"])
                 seen.add((doc["note"], doc["text"]))
                 self.assertTrue(doc["note"] and doc["text"])
                 self.keys("LAlt+Left", "Down")
-            self.assertEqual(12, len(seen))
+            self.assertEqual(len(items), len(seen))

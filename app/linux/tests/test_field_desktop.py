@@ -1,9 +1,11 @@
 """The lesson state and the original Live desktop must never disagree."""
 from test_selection_live import EditorCase
-from test_field_assignments import labels
+from test_field_assignments import change_window_keys, file_page, labels
 
 
 class FieldDesktopCase(EditorCase):
+    file_page = file_page
+
     def begin(self, name, platform="ubuntu"):
         return self.engine.call("selection-start", id="field-" + name,
                                 desktopProfile=platform, seed=13, verifyClock=True)
@@ -24,6 +26,23 @@ class FieldDesktopCase(EditorCase):
             state = self.tap(*label.split("+"))
         return state
 
+    def switch_to_window(self, state, window_id):
+        if self.active(state)["id"] == window_id:
+            return state
+        self.key("LAlt")
+        try:
+            for _ in state["scene"]["windows"]:
+                preview = self.tap("Tab")
+                if preview["scene"]["switchTarget"] == window_id:
+                    break
+            else:
+                self.tap("Esc")
+                self.fail((window_id, preview["scene"]["switchTarget"]))
+        finally:
+            selected = self.key("LAlt", False)
+        self.assertEqual(window_id, self.active(selected)["id"])
+        return selected
+
 
 class FieldDesktopTests(FieldDesktopCase):
     def test_native_folders_details_history_addresses_and_selection(self):
@@ -38,7 +57,7 @@ class FieldDesktopTests(FieldDesktopCase):
                 self.assertEqual(0 if platform == "windows" else 3, len(w["fieldPage"]["tabs"]))
                 places = [x["title"] for x in w["fileManager"]["places"]]
                 self.assertIn("Документы" if platform == "windows" else "Избранное", places)
-                start = self.keys("LAlt+2", "Home", "LShift+Down", "RShift+Down")
+                start = self.file_page(2, "Home", "LShift+Down", "RShift+Down")
                 window = self.active(start)
                 self.assertEqual([r[0] for r in start["rows"]], [e["title"] for e in window["entries"]])
                 self.assertIn(" · ", window["entries"][0]["detail"])
@@ -286,20 +305,22 @@ class FieldDesktopTests(FieldDesktopCase):
         for platform in ("ubuntu", "windows"):
             before = self.begin(platform+"-02", platform)
             name = before["task"].rstrip(".").split()[-1]
-            copied = self.keys("LAlt+3", "LCtrl+F", *labels(name), "Esc", "LCtrl+C", "LAlt+1", "LCtrl+V")
+            self.file_page(3, "LCtrl+F", *labels(name), "Esc", "LCtrl+C")
+            copied = self.file_page(1, "LCtrl+V")
             self.assertEqual(1, copied["solved"])
             ticket = re.search(r"номером (\d+)", copied["task"])[1]
-            src = self.keys("LAlt+2", "Home")
+            src = self.file_page(2, "Home")
             entries = self.active(src)["entries"]
             expected = {e["title"] for e in entries if "-"+ticket+"-" in e["title"]}
             self.assertEqual(3, len(expected))
             by_size = self.click(src, "explorer", "manager-sort", path="size")
             self.assertEqual("size", self.active(by_size)["fieldPage"]["sort"])
-            wrong = self.keys("Home", "LShift+Down", "LShift+Down", "LCtrl+X", "LAlt+1", "LCtrl+V")
+            self.keys("Home", "LShift+Down", "LShift+Down", "LCtrl+X")
+            wrong = self.file_page(1, "LCtrl+V")
             self.assertEqual(1, wrong["solved"])
             self.assertTrue(wrong["failed"])
             self.assertEqual(copied["rows"], wrong["rows"])
-            current = self.keys("LAlt+2", "Home")
+            current = self.file_page(2, "Home")
             rows = self.active(current)["entries"]
             selected = [i for i, e in enumerate(rows) if e["title"] in expected]
             current = self.keys("Home", *(["Down"] * selected[0]))
@@ -309,11 +330,12 @@ class FieldDesktopTests(FieldDesktopCase):
             changed = self.click(current, "explorer", "manager-sort", path="modified")
             data = self.active(changed)
             self.assertEqual(expected, {data["entries"][i]["title"] for i in data["fieldPage"]["selected"]})
-            success = self.keys("LCtrl+X", "LAlt+1", "LCtrl+V")
+            self.keys("LCtrl+X")
+            success = self.file_page(1, "LCtrl+V")
             self.assertEqual(2, success["solved"])
             self.assertEqual("name", self.active(success)["fieldPage"]["sort"])
             self.assertEqual(sorted(expected | {name}, key=str.casefold), [row[0] for row in success["rows"]])
-            remaining = self.keys("LAlt+2")
+            remaining = self.file_page(2)
             self.assertTrue(expected.isdisjoint(row[0] for row in remaining["rows"]))
 
     def test_file_menu_keyboard_mouse_size_and_hidden_directory(self):
@@ -363,7 +385,7 @@ class FieldDesktopTests(FieldDesktopCase):
     def test_restoring_tabs_clipboard_and_explorer_windows(self):
         for desktop in ("ubuntu", "windows"):
             self.begin(desktop+"-02", desktop)
-            original = self.keys("LAlt+2", "Down", "LCtrl+C")
+            original = self.file_page(2, "Down", "LCtrl+C")
             closed = self.keys("LCtrl+W")
             self.assertEqual(len(original["tabs"])-1, len(closed["tabs"]))
             reopened = self.keys("LCtrl+LShift+T")
@@ -440,7 +462,7 @@ class FieldDesktopTests(FieldDesktopCase):
             return self.active(s)["fieldPage"]["fileMenu"]
 
         self.begin("windows-01", "windows")
-        source = self.keys("LAlt+2", "Home", "F10")
+        source = self.file_page(2, "Home", "F10")
         self.assertEqual("win-home", ribbon(source)["kind"])
         self.assertEqual(1, ribbon(source)["index"])
         self.assertEqual(11, len(ribbon(source)["rows"]))
@@ -518,7 +540,7 @@ class FieldDesktopTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-01", desktop)
-                source = self.keys("LAlt+2")
+                source = self.file_page(2)
                 window = self.active(source)
                 path = window["folder"]
                 crumbs = window["fieldPage"]["breadcrumbs"]
@@ -551,7 +573,7 @@ class FieldDesktopTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-06", desktop)
-                rows = self.keys("LAlt+2")
+                rows = self.file_page(2)
                 filename = rows["task"].rstrip(".").split()[-1]
                 find = self.keys("LCtrl+F", *labels(filename), "Esc")
                 location = find["cursor"]
@@ -570,7 +592,7 @@ class FieldDesktopTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-06", desktop)
-                initial = self.keys("LAlt+2")
+                initial = self.file_page(2)
                 filename = initial["task"].rstrip(".").split()[-1]
                 delete = self.keys("LCtrl+F", *labels(filename), "Esc", "Delete")
                 w = self.active(delete)
@@ -674,7 +696,11 @@ class FieldDesktopTests(FieldDesktopCase):
                 code = next(t for t in titles if t["kind"] == "code")
                 site = next(t for t in titles if t["kind"] == "chrome")
                 for tab in (titles[0], site):
-                    page = self.keys("LAlt+"+str(titles.index(tab)+1))
+                    page = self.engine.call("selection-state")
+                    route = change_window_keys(page, tab["title"])
+                    if route:
+                        page = self.keys(*route)
+                    self.assertEqual(titles.index(tab), page["active"])
                     self.assertEqual("chrome", self.active(page)["app"])
                     invalid = self.keys("LCtrl+L", *labels(code["title"]), "Enter")
                     self.assertEqual(page["active"], invalid["active"])
@@ -768,7 +794,9 @@ class FieldDesktopTests(FieldDesktopCase):
             for via in ("menu", "keys"):
                 with self.subTest(desktop=desktop, via=via):
                     self.begin("workday-04", desktop)
-                    closed = self.keys("LAlt+2", "LCtrl+W", "LCtrl+LAlt+PageUp")
+                    closed = self.file_page(2, "LCtrl+W")
+                    if closed["tabs"][closed["active"]]["title"] != "Почта":
+                        closed = self.keys(*change_window_keys(closed, "Почта"))
                     self.assertEqual("Почта", closed["tabs"][closed["active"]]["title"])
                     if via == "menu":
                         menu = self.keys("LAlt+F")

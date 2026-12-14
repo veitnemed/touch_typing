@@ -271,7 +271,9 @@ class NightShift(EditorCase):
             wrong, stamp = next((i, t) for i, t in copies if t != "20:04")
             self.assertEqual("16:04" if ticket == 246 else "21:11", stamp)
             before = s["solved"]
-            for chord in ("Home", *(["Down"] * wrong), "LCtrl+C", "LCtrl+PageDown", "LCtrl+V"):
+            for chord in ("Home", *(["Down"] * wrong), "LCtrl+C"):
+                s = self.gesture(chord)
+            for chord in (*boards.file_page_keys(s, 1), "LCtrl+V"):
                 s = self.gesture(chord)
             self.assertEqual((before, 1), (s["solved"], s["errors"]))
             self.assertIn("20:04", s["feedback"])

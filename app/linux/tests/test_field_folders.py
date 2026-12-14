@@ -8,10 +8,10 @@ class FolderViewTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 desk = self.begin(desktop+"-02", desktop)
-                source = self.keys("LAlt+2", "Home", "Down", "Down")
+                source = self.file_page(2, "Home", "Down", "Down")
                 source_path = self.active(source)["folder"]
                 name = source["rows"][2][0]
-                self.keys("LAlt+1")
+                self.file_page(1)
                 parent = self.keys("LAlt+Up")
                 opened = self.click(parent, "explorer", "manager-open", path=source_path)
                 self.assertEqual(self.active(desk)["id"], self.active(opened)["id"])
@@ -20,9 +20,10 @@ class FolderViewTests(FieldDesktopCase):
                 self.assertEqual(0, opened["cursor"])
                 self.assertEqual(source_path, self.active(opened)["folder"])
                 self.assertEqual(source["tabs"][1]["title"], opened["tabs"][0]["title"])
-                self.keys("End", "LAlt+2")
+                self.keys("End")
+                self.file_page(2)
                 self.assertEqual(name, self.keys("LCtrl+C")["clipboard"])
-                self.assertEqual(source["rows"], self.keys("LAlt+1")["rows"])
+                self.assertEqual(source["rows"], self.file_page(1)["rows"])
                 back = self.keys("LAlt+Left")
                 self.assertEqual(self.active(parent)["folder"], self.active(back)["folder"])
                 self.assertEqual(source_path, self.active(self.keys("LAlt+Right"))["folder"])
@@ -34,7 +35,7 @@ class FolderViewTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 desk = self.begin(desktop+"-06", desktop)
-                original = self.keys("LAlt+2", "Home")
+                original = self.file_page(2, "Home")
                 target = next(i for i, row in enumerate(original["rows"]) if row[0] in desk["task"])
                 extra = self.keys("LCtrl+T" if desktop == "ubuntu" else "LCtrl+N")
                 self.assertEqual(4, len(extra["tabs"]))
@@ -44,18 +45,18 @@ class FolderViewTests(FieldDesktopCase):
                 selected = self.keys("Home", *(["Down"]*target), "Delete", "Enter")
                 self.assertEqual(1, selected["solved"])
                 self.assertEqual(len(original["rows"])-1, len(selected["rows"]))
-                other = self.keys("LAlt+2")
+                other = self.file_page(2)
                 self.assertEqual(selected["rows"], other["rows"])
                 self.assertEqual(4, len(other["tabs"]))
                 undo = self.keys("LCtrl+Z")
                 self.assertEqual(2, undo["solved"])
-                self.assertEqual(original["rows"], self.keys("LAlt+4")["rows"])
+                self.assertEqual(original["rows"], self.file_page(4)["rows"])
                 copied = self.keys("Home", *(["Down"]*target), "LCtrl+C")
-                delivered = self.keys("LAlt+1", "LCtrl+V")
+                delivered = self.file_page(1, "LCtrl+V")
                 self.assertEqual(3, delivered["solved"])
                 self.assertEqual(copied["clipboard"], delivered["rows"][0][0])
                 self.assertEqual(0, delivered["errors"])
-                self.assertEqual(3, len(self.keys("LAlt+4", "LCtrl+W")["tabs"]))
+                self.assertEqual(3, len(self.file_page(4, "LCtrl+W")["tabs"]))
 
     def test_extra_view_creation_does_not_move_parent_from_documents(self):
         for desktop in ("ubuntu", "windows"):
@@ -133,7 +134,7 @@ class FolderViewTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-02", desktop)
-                src = self.keys("LAlt+3")
+                src = self.file_page(3)
                 name = next(row[0] for row in src["rows"] if row[0] in src["task"])
                 results = self.keys("LCtrl+F", *labels(name), "Down", "Down")
                 window = self.active(results)
@@ -143,7 +144,7 @@ class FolderViewTests(FieldDesktopCase):
                 self.assertEqual([0], window["fieldPage"]["selected"])
                 self.assertEqual("file-search", self.active(self.tap("Tab"))["focus"])
                 self.assertEqual(name, self.keys("Down", "LCtrl+C")["clipboard"])
-                done = self.keys("LAlt+1", "LCtrl+V")
+                done = self.file_page(1, "LCtrl+V")
                 self.assertEqual(1, done["solved"])
                 self.assertEqual(0, done["errors"])
 
@@ -158,7 +159,7 @@ class FolderViewTests(FieldDesktopCase):
                 filtered = self.tap("Down")
                 self.assertEqual(1, len(self.active(filtered)["entries"]))
                 self.assertEqual(self.active(start)["folder"], self.active(self.tap("Enter"))["folder"])
-                self.keys("LAlt+2")
+                self.file_page(2)
                 results = self.keys("LCtrl+F", "3", "Down")
                 entries = self.active(results)["entries"]
                 self.assertTrue(entries)
@@ -179,7 +180,7 @@ class FolderViewTests(FieldDesktopCase):
         self.assertEqual(1, len(set(ids) - before))
         full = self.keys(*(["LCtrl+N"]*4))
         self.assertEqual(9, len(full["tabs"]))
-        restored = self.keys("LAlt+2", "LCtrl+W", "LCtrl+N", "LCtrl+LShift+T")
+        restored = self.file_page(2, "LCtrl+W", "LCtrl+N", "LCtrl+LShift+T")
         self.assertEqual(9, len(restored["tabs"]))
         self.assertEqual(full["tabs"], restored["tabs"])
 
@@ -187,7 +188,7 @@ class FolderViewTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-01", desktop)
-                initial = self.keys("LAlt+2", "Home", "Down", "LCtrl+Down")
+                initial = self.file_page(2, "Home", "Down", "LCtrl+Down")
                 row = initial["rows"][1]
                 details = self.keys("LAlt+Enter")
                 file = self.active(details)["fieldPage"]["properties"]
@@ -222,7 +223,7 @@ class FolderViewTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-01", desktop)
-                source = self.keys("LAlt+2", "Home", "LShift+Down", "LShift+Down")
+                source = self.file_page(2, "Home", "LShift+Down", "LShift+Down")
                 rows = self.active(source)["entries"]
                 wrong = self.click(source, "explorer", "manager-context", path="/other-window/unknown")
                 self.assertEqual(source, wrong)
@@ -249,7 +250,7 @@ class FolderViewTests(FieldDesktopCase):
     def test_inspection_of_filtered_results_preserves_matches_and_rejects_hidden_targets(self):
         for desktop in ("ubuntu", "windows"):
             self.begin(desktop+"-01", desktop)
-            view = self.keys("LAlt+2")
+            view = self.file_page(2)
             entries = self.active(view)["entries"]
             search = self.keys("LCtrl+F", *labels(entries[4]["title"]), "Down")
             ignored = self.click(search, "explorer", "manager-context", path=entries[3]["path"])
@@ -263,7 +264,7 @@ class FolderViewTests(FieldDesktopCase):
 
     def test_file_details_star_parent_folder_and_path_shortcuts(self):
         self.begin("ubuntu-01")
-        source = self.keys("LAlt+2", "Home", "LAlt+Enter")
+        source = self.file_page(2, "Home", "LAlt+Enter")
         marked = self.click(source, "explorer", "manager-property-star")
         item = self.active(marked)["fieldPage"]["properties"]
         self.assertTrue(item["starred"])
@@ -285,7 +286,7 @@ class FolderViewTests(FieldDesktopCase):
         self.assertEqual("/", self.active(self.tap("Enter"))["folder"])
 
         self.begin("windows-06", "windows")
-        source = self.keys("LAlt+2", "Home", "F4")
+        source = self.file_page(2, "Home", "F4")
         self.assertEqual("address", source["field"])
         self.assertTrue(source["input"].startswith("C:\\Users\\Student\\"))
         idx = next(i for i, row in enumerate(source["rows"]) if row[0] in source["task"])
@@ -296,7 +297,7 @@ class FolderViewTests(FieldDesktopCase):
 
     def test_select_by_typing_name_in_explorer_only_and_restart_after_idle(self):
         self.begin("windows-01", "windows")
-        source = self.keys("LAlt+2", "Home")
+        source = self.file_page(2, "Home")
         prefix = source["rows"][0][0][0].upper()
         first = self.tap(prefix)
         self.assertEqual(1, first["cursor"])
@@ -320,7 +321,7 @@ class FolderViewTests(FieldDesktopCase):
         self.assertEqual([chosen], [e["title"] for e in self.active(filtered)["entries"]])
         self.assertEqual(0, filtered["errors"])
         self.begin("ubuntu-01")
-        search = self.keys("LAlt+2", "Home", "I")
+        search = self.file_page(2, "Home", "I")
         self.assertEqual("find", search["field"])
         self.assertEqual("i", search["input"])
 
@@ -328,7 +329,7 @@ class FolderViewTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-01", desktop)
-                start = self.active(self.keys("LAlt+2"))
+                start = self.active(self.file_page(2))
                 parent = self.keys("LCtrl+L", ".", ".", "Enter")
                 self.assertEqual("/home/student", self.active(parent)["folder"])
                 self.assertEqual(start["id"], self.active(parent)["id"])
@@ -359,7 +360,7 @@ class FolderViewTests(FieldDesktopCase):
         for desktop in ("ubuntu", "windows"):
             with self.subTest(desktop=desktop):
                 self.begin(desktop+"-02", desktop)
-                page = self.keys("LAlt+3", "Home")
+                page = self.file_page(3, "Home")
                 first = self.active(page)["entries"][0]
                 self.keys("LCtrl+F", *labels(first["title"]), "Esc", "Down")
                 found = self.keys("LCtrl+F")

@@ -31,13 +31,42 @@ def change_meta(state):
     return re.match(r"Сверьте «([^»]+)» в ([^ ]+)\. (?:Укажите новый зал|Впишите новый вход|Исправьте время доставки)", state["task"])
 
 
-def change_window_keys(state, title):
-    target = next(i for i, tab in enumerate(state["tabs"]) if tab["title"] == title)
+def workspace_page_keys(state, target):
+    """Reach a zero-based workspace page through the controller's fallback."""
     count = len(state["tabs"])
+    assert 0 <= target < count, (target, state["tabs"])
     distance = (target - state["active"]) % count
     if distance > count // 2:
         return ["LCtrl+LAlt+PageUp"] * (count - distance)
     return ["LCtrl+LAlt+PageDown"] * distance
+
+
+def file_page_keys(state, number):
+    """Use a local Files tab when this window owns it, otherwise change windows."""
+    target = number - 1
+    if target == state["active"]:
+        return []
+    window = next(window for window in state["scene"]["windows"] if window["active"])
+    if not state["windows"]:
+        for index, tab in enumerate((window.get("fieldPage") or {}).get("tabs", []), 1):
+            if tab["index"] == target:
+                return [f"LAlt+{index}"]
+    return workspace_page_keys(state, target)
+
+
+def file_page(case, number, *sequence):
+    """Navigate the fixture to a file view before testing its own operations."""
+    state = case.engine.call("selection-state")
+    keys = file_page_keys(state, number)
+    if keys:
+        state = case.keys(*keys)
+    case.assertEqual(number - 1, state["active"], (state["task"], state["feedback"], keys))
+    return case.keys(*sequence) if sequence else state
+
+
+def change_window_keys(state, title):
+    target = next(i for i, tab in enumerate(state["tabs"]) if tab["title"] == title)
+    return workspace_page_keys(state, target)
 
 
 def guided_change(state, lookup, source):
@@ -275,14 +304,16 @@ class FieldAssignments(EditorCase):
     def test_real_file_transfer_and_rename_preserve_original(self):
         for desktop in ("ubuntu", "windows"):
             self.begin(desktop + "-03", desktop)
-            source = self.gesture("LAlt+2")
+            source = file_page(self, 2)
             ticket = re.search("№(\\d+)", source["task"])[1]
             versions = [i for i, row in enumerate(source["rows"]) if ticket in row[0]]
             self.assertEqual(2, len(versions))
-            wrong = self.keys(*(["Down"]*versions[0]), "LCtrl+C", "LAlt+1", "LCtrl+V")
+            self.keys(*(["Down"]*versions[0]), "LCtrl+C")
+            wrong = file_page(self, 1, "LCtrl+V")
             self.assertEqual(0, wrong["solved"])
             self.assertFalse(wrong["rows"])
-            copied = self.keys("LAlt+2", "Down", "LCtrl+C", "LAlt+1", "LCtrl+V")
+            file_page(self, 2, "Down", "LCtrl+C")
+            copied = file_page(self, 1, "LCtrl+V")
             self.assertEqual(1, copied["solved"])
             failed = self.keys("F2", *labels("outside"), "Enter")
             self.assertTrue(failed["failed"])
@@ -290,7 +321,7 @@ class FieldAssignments(EditorCase):
             renamed = self.keys("LCtrl+A", *labels("final-" + ticket), "Enter")
             self.assertEqual(2, renamed["solved"])
             self.assertTrue(renamed["rows"][0][0].startswith("final-"))
-            original = self.gesture("LAlt+2")
+            original = file_page(self, 2)
             self.assertEqual(source["rows"], original["rows"])
             self.replay(original)
 
@@ -315,7 +346,7 @@ class FieldAssignments(EditorCase):
         self.replay(moved)
         restore = self.begin("windows-06", "windows")
         filename = restore["task"].rstrip(".").split()[-1]
-        confirmation = self.keys("LCtrl+PageDown", "LCtrl+F", *labels(filename), "Esc", "Delete")
+        confirmation = file_page(self, 2, "LCtrl+F", *labels(filename), "Esc", "Delete")
         self.assertEqual("confirm", confirmation["field"])
         self.assertEqual(confirmation["rows"], self.tap("Esc")["rows"])
         self.replay(self.engine.call("selection-state"))

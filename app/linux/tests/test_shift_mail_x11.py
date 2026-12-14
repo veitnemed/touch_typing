@@ -6,21 +6,20 @@ import re
 import subprocess
 from pathlib import Path
 from test_field_live_x11 import FieldWindow
-from test_field_assignments import guided
+from test_field_assignments import guided, workspace_page_keys
 
 class MailAudit(FieldWindow):
     def reach(self, view, title):
-        for _ in range(12):
-            state = view.state
-            active = next(w for w in state['scene']['windows'] if w['active'])
-            if (active.get('fieldPage') or {}).get('title') == title:
-                return
-            target = next((w for w in state['scene']['windows'] if (w.get('fieldPage') or {}).get('title') == title), None)
-            if target and target['id'] != active['id']:
-                yield from self.chord('LAlt+Tab')
-            else:
-                yield from self.chord('LCtrl+PageDown')
-        raise AssertionError(('cannot reach',title,view.state.get('task')))
+        state = view.state
+        target, = [index for index, tab in enumerate(state['tabs']) if tab['title'] == title]
+        active = next(window for window in state['scene']['windows'] if window['active'])
+        local = [tab['title'] for tab in active['tabs']]
+        if title in local:
+            distance = (local.index(title) - active['activeTab']) % len(local)
+            yield from self.sequence(*(['LCtrl+PageDown'] * distance))
+        else:
+            yield from self.sequence(*workspace_page_keys(state, target))
+        assert view.state['active'] == target, (title, view.state['task'])
 
     def reject_version(self, view, profile, lesson, scale, output):
         before_state = view.state

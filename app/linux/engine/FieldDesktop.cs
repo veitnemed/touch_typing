@@ -91,15 +91,18 @@ internal sealed partial class FieldBoard
     private bool OpenStartSearch() => windows && InDesktop &&
         (desktop.DesktopOverlay == "start" || WindowAction("win-start"));
 
+    private bool ToggleEditorSidebar(EditorKey key)
+    {
+        if (Page.Kind != "code" || !key.Control || key.Key != "B" || field.Length != 0) return false;
+        var editor = Host(Page);
+        editor.Sidebar = !editor.Sidebar;
+        return true;
+    }
+
     private bool HandleDesktop(EditorKey key)
     {
         if (preview >= 0) return false;
-        if (Page.Kind == "code" && key.Control && key.Key == "B" && field.Length == 0)
-        {
-            Host(Page).Sidebar = !Host(Page).Sidebar;
-            return true;
-        }
-        if (!InDesktop) return false;
+        if (!InDesktop) return ToggleEditorSidebar(key);
         bool start = desktop.DesktopOverlay == "start";
         if (desktop.Overview || start)
         {
@@ -152,14 +155,14 @@ internal sealed partial class FieldBoard
             });
             return true;
         }
-        if (key.Alt && key.Key == "F4") { CloseDocument(Page); return true; }
         if (desktop.Active == null || desktop.ShowDesktop)
         {
-            if (key.Alt && key.Key == "Tab" || key.Alt && key.Key.Length == 1 && char.IsDigit(key.Key[0])) return false;
+            if (key.Alt && (key.Key == "Tab" || key.Ctrl && !key.Shift && key.Key is ("PageUp" or "PageDown"))) return false;
             if (key.Enter) Activate(Page);
             return true;
         }
-        return false;
+        if (key.Alt && key.Key == "F4") { CloseDocument(Page); return true; }
+        return ToggleEditorSidebar(key);
     }
 
     private int[] SwitchChoices() => recent.Select((p, index) => (p, index))

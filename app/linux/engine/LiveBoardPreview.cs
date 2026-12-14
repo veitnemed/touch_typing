@@ -72,7 +72,7 @@ internal sealed partial class FieldBoard
         }
         if (g.Action == FieldOp.Restore)
         {
-            if (!Page.Browser && Visible.FirstOrDefault(p => p.Browser) is { } browser)
+            if (!IsSite && Visible.FirstOrDefault(p => p.Browser) is { } browser)
                 ShowTab(demo, browser);
             demo.Tap("Ctrl+Shift+T", $"Так возвращают закрытую вкладку «{g.Page.Title}».");
             return;
@@ -273,9 +273,11 @@ internal sealed partial class FieldBoard
             demo.Tap("Enter", $"Откройте {target.Title}. Смотрите на активную вкладку.");
             return;
         }
-        int number = Array.IndexOf(Hosted(host), target) + 1;
-        string modifier = target.Browser || target.Kind == "workday" ? "Ctrl" : "Alt";
-        demo.Tap(modifier + "+" + number, $"Откройте «{ViewTitle(target)}». Вкладки считаются слева.");
+        var shortcut = TabKey(target);
+        string cue = shortcut.Key == "Ctrl+9" && (target.Browser || target.Kind == "workday")
+            ? "Перейдите на последнюю вкладку."
+            : shortcut.Key.Contains("Page") ? "Смотрите на активную вкладку." : "Вкладки считаются слева.";
+        demo.Tap(shortcut.Key, $"Откройте «{ViewTitle(target)}». {cue}", shortcut.Repeat);
     }
 
     private void ShowTarget(LivePreview demo, FieldGoal goal)

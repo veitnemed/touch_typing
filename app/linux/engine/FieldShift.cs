@@ -288,7 +288,7 @@ internal static partial class FieldCatalog
             plan.Pages.Remove(script);
             plan.Pages.Add(Site("Почта", "mail", "Входящие", "Письмо", "Тема", "Время"));
             Inbox.Populate(plan.Pages[^1]);
-            plan.Step(Restore, browser, $"Из окна «Почта» верните закрытую вкладку «{s.Source}».", "Вкладка", s.Source);
+            plan.Step(Restore, browser, $"Верните в Chrome закрытую вкладку «{s.Source}».", "Вкладка", s.Source);
         }
 
         plan.Stage(s.First);

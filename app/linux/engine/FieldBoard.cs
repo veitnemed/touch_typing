@@ -196,14 +196,13 @@ internal sealed partial class FieldBoard : FieldSession
 
     private bool Switch(EditorKey k)
     {
-        if (Page.Files && !windows && k.Control && k.Key is "1" or "2") return false;
         if (k.Key == "Tab" && k.Ctrl != k.Alt)
         {
             if (k.Alt || Page.Kind == "code")
             {
                 PreviewSwitch(k);
             }
-            else Cycle(k.Shift, true);
+            else Cycle(k.Shift);
             return true;
         }
         if (preview >= 0)
@@ -213,30 +212,49 @@ internal sealed partial class FieldBoard : FieldSession
         }
         if (InDesktop && k.Ctrl && k.Alt && !k.Shift && k.Key is ("PageDown" or "PageUp"))
         {
-            Cycle(k.Key == "PageUp");
+            Cycle(k.Key == "PageUp", fallback: true);
             return true;
         }
         if (k.Control && k.Key is ("PageDown" or "PageUp"))
         {
-            Cycle(k.Key == "PageUp", sameWindow: IsSite);
+            Cycle(k.Key == "PageUp");
             return true;
         }
-        if (!k.Shift && k.Ctrl != k.Alt && (!IsSite || k.Ctrl || InDesktop) && k.Key.Length == 1 && k.Key[0] is >= '1' and <= '9')
+        if (!k.Shift && k.Ctrl != k.Alt && k.Key.Length == 1 && k.Key[0] is >= '1' and <= '9')
         {
-            var tabs = InDesktop && (IsSite && k.Ctrl || Page.Kind == "code" && k.Alt || Page.Files && !windows && k.Alt)
-                ? Hosted(Host(Page)) : Visible;
+            // GNOME Files uses Ctrl+1/2 for view modes. In VS Code Ctrl+number
+            // refers to an editor group, never to the nth document in a group.
+            if (k.Ctrl != NumberWithControl(Page) && !(IsSite && !windows && k.Alt)) return false;
+            var tabs = Hosted(Host(Page));
             int index = k.Key == "9" && k.Ctrl && IsSite ? tabs.Length - 1 : k.Key[0] - '1';
-            if (index < tabs.Length) Activate(tabs[index], true);
-            else Notice("Такой вкладки сейчас нет");
+            if (index >= tabs.Length) Notice("Такой вкладки сейчас нет");
+            else if (tabs[index] != Page) Activate(tabs[index], true);
             return true;
         }
         return false;
     }
 
-    private void Cycle(bool backwards, bool sameWindow = false)
+    private bool NumberWithControl(FieldPage page) =>
+        page.Browser || page.Kind == "workday" || page.Files && windows;
+
+    private (string Key, int Repeat) TabKey(FieldPage target)
     {
-        var tabs = sameWindow ? Hosted(Host(Page)) : Visible;
-        Activate(tabs[(Array.IndexOf(tabs, Page) + tabs.Length + (backwards ? -1 : 1)) % tabs.Length], true);
+        var tabs = Hosted(Host(target));
+        int index = Array.IndexOf(tabs, target);
+        bool web = target.Browser || target.Kind == "workday";
+        if (index < (web ? 8 : 9)) return ((NumberWithControl(target) ? "Ctrl+" : "Alt+") + (index + 1), 1);
+        if (web && index == tabs.Length - 1) return ("Ctrl+9", 1);
+        int delta = (index - Array.IndexOf(tabs, Page) + tabs.Length) % tabs.Length;
+        return delta > tabs.Length / 2 ? ("Ctrl+PageUp", tabs.Length - delta) : ("Ctrl+PageDown", delta);
+    }
+
+    private void Cycle(bool backwards, bool fallback = false)
+    {
+        // The trainer fallback reaches other windows when the OS intercepts
+        // Alt+Tab. It is not evidence of using an application shortcut.
+        var tabs = fallback ? Visible : Hosted(Host(Page));
+        if (tabs.Length < 2) return;
+        Activate(tabs[(Array.IndexOf(tabs, Page) + tabs.Length + (backwards ? -1 : 1)) % tabs.Length], !fallback);
     }
 
     protected override bool Input(EditorKey k)

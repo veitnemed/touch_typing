@@ -35,9 +35,11 @@ class FileSelectionWindow(ControlWindow):
     def sort_moves(self, desktop, scale):
         yield from self.launch(desktop, 2)
         asset=self.live['task'].rstrip('.').split()[-1]
-        yield from self.chord('LAlt+3')
+        yield from self.file_page(3)
         yield from self.find(desktop, asset)
-        yield from self.sequence('LCtrl+C','LAlt+1','LCtrl+V')
+        yield from self.chord('LCtrl+C')
+        yield from self.file_page(1)
+        yield from self.chord('LCtrl+V')
         assert self.live['solved']==1,self.live['feedback']
         yield from self.hit('explorer:manager-sort','size')
         assert self.field_page['sort']=='size' and not self.field_page['descending']
@@ -45,10 +47,12 @@ class FileSelectionWindow(ControlWindow):
         target=self.live['task']
         ticket=re.search(r'номером (\d+)',target)[1]
         count=int(re.search(r'все (\d+)',target)[1])
-        yield from self.chord('LAlt+2')
+        yield from self.file_page(2)
         yield from self.find(desktop,ticket)
         yield from self.sequence(*(['LShift+Down']*(count-1)))
-        yield from self.sequence('LCtrl+X','LAlt+1','LCtrl+V')
+        yield from self.chord('LCtrl+X')
+        yield from self.file_page(1)
+        yield from self.chord('LCtrl+V')
         assert self.live['solved']==2,self.live['feedback']
         assert self.field_page['sort']=='size' and not self.field_page['descending']
         print('SORT_AFTER', desktop, self.live['rows'], flush=True)
@@ -70,7 +74,7 @@ class FileSelectionWindow(ControlWindow):
         target=self.live['task']
         ticket=re.search(r'номером (\d+)',target)[1]
         count=int(re.search(r'все (\d+)',target)[1])
-        yield from self.chord('LAlt+2')
+        yield from self.file_page(2)
         yield from self.find(desktop,ticket)
         yield from self.sequence(*(['LShift+Down']*(count-1)))
         assert len(self.field_page['selected']) == count, self.field_page['selected']
@@ -78,7 +82,10 @@ class FileSelectionWindow(ControlWindow):
         print('SELECTED_BEFORE', desktop, chosen, flush=True)
         print('FITTED SCALE', desktop, scale, self.ui_scale.factor, flush=True)
         yield from self.proof(f'{desktop}-source-before-copy',scale)
-        yield from self.sequence('LCtrl+C','LAlt+1','LCtrl+V','LAlt+2')
+        yield from self.chord('LCtrl+C')
+        yield from self.file_page(1)
+        yield from self.chord('LCtrl+V')
+        yield from self.file_page(2)
         assert self.live['solved']==3, self.live['feedback']
         print('SELECTED_AFTER', desktop, self.field_page['selected'], flush=True)
         assert [self.mission_window['entries'][i]['path'] for i in self.field_page['selected']] == chosen

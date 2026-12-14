@@ -186,8 +186,9 @@ internal sealed partial class FieldBoard
                 return (index > 1 && index == windowOrder.Count - 1 ? "Alt+Shift+Tab" : "Alt+Tab" + N(index)) +
                     " — открыть «" + ViewTitle(Front(host)) + "»";
             }
-            int number = Array.IndexOf(Hosted(host), tab) + 1;
-            return (tab.Browser || tab.Kind == "workday" ? "Ctrl+" : "Alt+") + number + " — открыть «" + ViewTitle(tab) + "»";
+            var shortcut = TabKey(tab);
+            string count = shortcut.Repeat > 1 ? " ×" + shortcut.Repeat : "";
+            return shortcut.Key + count + " — открыть «" + ViewTitle(tab) + "»";
         }
         if (copyingAddress)
         {
@@ -204,7 +205,7 @@ internal sealed partial class FieldBoard
             // Recover from a manually closed browser in a mixed mission.
             if (LastBrowserTab is { } last) return "Ctrl+Shift+T — вернуть «" + last.Title + "»";
             var browser = Visible.FirstOrDefault(p => p.Browser);
-            return Page.Browser || browser == null ? "Ctrl+Shift+T — вернуть последнюю закрытую вкладку" :
+            return IsSite || browser == null ? "Ctrl+Shift+T — вернуть последнюю закрытую вкладку" :
                 SwitchTo(browser);
         }
         if (g.Action == FieldOp.Address)

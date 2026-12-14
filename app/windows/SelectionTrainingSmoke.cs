@@ -1424,6 +1424,7 @@ internal static partial class LiveUiSmoke
             ResizeOwnedEditorClient(960, 600, true);
             Invoke("DashboardBrand"); Until(delegate { return SelectionVisible("Dashboard-live"); }, "scaled home for mail");
             Invoke("Dashboard-live"); Until(delegate { return SelectionVisible("HomeClass-code"); }, "scaled Live for mail");
+            bool windowsProfile = SelectionMatches("LabDesktopProfile-windows", node => node.Current.Name.Contains("выбрано"));
             foreach (string lesson in new[] { "workday-01", "workday-04", "workday-05", "circle-03" })
             {
                 string family = lesson.StartsWith("circle", StringComparison.Ordinal) ? "circle" : "workday";
@@ -1435,6 +1436,17 @@ internal static partial class LiveUiSmoke
                 Until(MailShown, "open real mail " + lesson);
                 string before = Find("FieldScene").Current.HelpText;
                 Check(!before.Contains(". Контекст: ."), "real letter has its context " + lesson);
+                if (lesson == "workday-05" && percent == 125 && windowsProfile)
+                {
+                    string progress = Name("SelectionProgress");
+                    Chord("LAlt+2");
+                    // Allow the asynchronous physical-key hook to dispatch the
+                    // no-op; unlike a positive action it has no UIA transition.
+                    Wait(250);
+                    Check(MailShown() && Find("FieldScene").Current.HelpText == before && Name("SelectionProgress") == progress,
+                        "Alt+2 in Windows Chrome mail does not leave the letter or change progress");
+                    CaptureReferenceFrame("p37-mail-alt-2-stays");
+                }
                 CaptureReferenceFrame("mail-" + lesson + "-" + percent);
                 if (lesson == "workday-05")
                 {
@@ -1466,6 +1478,22 @@ internal static partial class LiveUiSmoke
         TypingProofClient.Fit(app, trainer);
     }
 
+    // Windows lesson folders are separate Explorer windows, while Ubuntu
+    // lesson folders share one Files window. Keep this distinction in the route.
+    private static void SwitchFileLessonPage(string profile, int from, int to)
+    {
+        if (from == to) return;
+        if (profile != "windows") { Chord("LAlt+" + (to + 1)); return; }
+        string key = to > from ? "LCtrl+LAlt+PageDown" : "LCtrl+LAlt+PageUp";
+        for (int i = 0; i < Math.Abs(to - from); i++)
+        {
+            string previous = Find("FieldScene").Current.HelpText;
+            Chord(key);
+            Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText != previous &&
+                node.Current.HelpText.Contains("Путь:")); }, "switch to the next Explorer window within the trainer");
+        }
+    }
+
     private static void CheckFileViewTransfer(string profile, int percent)
     {
         string task = Name("SelectionTask");
@@ -1475,11 +1503,11 @@ internal static partial class LiveUiSmoke
         if (file.Success)
         {
             string note = file.Groups[1].Value;
-            Chord("LAlt+3");
+            SwitchFileLessonPage(profile, 0, 2);
             Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "source folder focused");
             Chord(search); Chord("LCtrl+A"); EnterCharacters(note);
             Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + note) && node.Current.HelpText.Contains("фокус в поиске")); }, "filter and source scope are exposed");
-            Key("Esc"); Chord("LCtrl+C"); Chord("LAlt+1"); Chord("LCtrl+V");
+            Key("Esc"); Chord("LCtrl+C"); SwitchFileLessonPage(profile, 2, 0); Chord("LCtrl+V");
             Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith("1 /", StringComparison.Ordinal)) &&
                 SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Выделено объектов: 1: " + note)); }, "copy selects the actual destination file");
             completed++;
@@ -1489,7 +1517,7 @@ internal static partial class LiveUiSmoke
         int count = Int32.Parse(group.Groups[1].Value);
         string ticket = group.Groups[2].Value;
         string selected = "Выделено объектов: " + count + ": ";
-        Chord("LAlt+2"); Chord(search); Chord("LCtrl+A"); EnterCharacters(ticket);
+        SwitchFileLessonPage(profile, 0, 1); Chord(search); Chord("LCtrl+A"); EnterCharacters(ticket);
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("запрос: " + ticket) && node.Current.HelpText.Contains("фокус в поиске")); }, "group filter remains visible");
         CaptureReferenceFrame("files-" + profile + "-filter-" + percent);
         Key("Esc");
@@ -1499,7 +1527,7 @@ internal static partial class LiveUiSmoke
         Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(selected) &&
             node.Current.HelpText.Contains("Курсор: ") && !System.Text.RegularExpressions.Regex.IsMatch(node.Current.HelpText, @"Курсор: [^.;]*-" + ticket + "-")); }, "cursor can leave selected group");
         CaptureReferenceFrame("files-" + profile + "-source-" + percent);
-        Chord("LCtrl+X"); Chord("LAlt+1"); Chord("LCtrl+V");
+        Chord("LCtrl+X"); SwitchFileLessonPage(profile, 1, 0); Chord("LCtrl+V");
         Until(delegate { return SelectionMatches("SelectionProgress", node => node.Current.Name.StartsWith((completed + 1) + " /", StringComparison.Ordinal)) &&
             SelectionMatches("FieldScene", node => node.Current.HelpText.Contains(selected)); }, "pasted group remains selected");
         CaptureReferenceFrame("files-" + profile + "-paste-" + percent);
@@ -1628,7 +1656,7 @@ internal static partial class LiveUiSmoke
                     string id = "SelectionStart-field-" + profile + "-" + number.ToString("00");
                     RevealSelectionLesson(id); Invoke(id);
                     Until(delegate { return SelectionVisible("FieldScene") && SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "file lesson opened " + id);
-                    Chord("LAlt+2");
+                    SwitchFileLessonPage(profile, 0, 1);
                     Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Путь:")); }, "file location is announced " + id);
                     CaptureReferenceFrame("files-" + profile + "-" + number.ToString("00") + "-" + percent);
                     Chord("LCtrl+L");
@@ -1638,7 +1666,7 @@ internal static partial class LiveUiSmoke
                     Until(delegate { return SelectionMatches("FieldScene", node => node.Current.HelpText.Contains("Фокус в списке файлов")); }, "address returns to list " + id);
                     if (number == 2)
                     {
-                        Chord("LAlt+1");
+                        SwitchFileLessonPage(profile, 1, 0);
                         CheckFileViewTransfer(profile, percent);
                     }
                     CloseFieldMission(id);

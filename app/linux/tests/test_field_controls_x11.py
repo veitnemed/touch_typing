@@ -323,7 +323,8 @@ class ControlWindow(FieldWindow):
             assert not view.state["field"] and not view.state["bookmarked"]
             return
         name = view.state["task"].rstrip(".").split()[-1]
-        yield from self.sequence("LAlt+2", "LCtrl+F", *labels(name), "Esc", "Delete")
+        yield from self.file_page(2)
+        yield from self.sequence("LCtrl+F", *labels(name), "Esc", "Delete")
         assert self.field_page["confirmation"]["kind"] == "delete"
         assert self.field_page["confirmation"]["name"] == name
         yield from self.proof(module+"-trash", scale)

@@ -43,15 +43,16 @@ class FieldFileStateTests(FieldDesktopCase):
                 start = self.start(desktop, 5)
                 goal = self.until(start, lambda s: s['solved'] == 2)
                 ticket = re.search(r'номером (\d+)', goal['task'])[1]
-                self.keys('LAlt+2')
+                self.file_page(2)
                 self.search(desktop, ticket)
                 source = self.keys('LShift+Down')
                 names = self.selected_files(source)
                 self.assertEqual(2, len(names))
-                result = self.keys('LCtrl+C', 'LAlt+1', 'LCtrl+V')
+                self.keys('LCtrl+C')
+                result = self.file_page(1, 'LCtrl+V')
                 self.assertEqual(3, result['solved'])
                 self.assertCountEqual(names, self.selected_files(result))
-                back = self.keys('LAlt+2')
+                back = self.file_page(2)
                 self.assertEqual(source['rows'], back['rows'])
                 self.assertEqual(names, self.selected_files(back))
 
@@ -63,9 +64,10 @@ class FieldFileStateTests(FieldDesktopCase):
                 first = self.until(start, lambda s: s['solved'] == 1)
                 desk = self.order_by_size(first)
                 ticket = re.search(r'номером (\d+)', desk['task'])[1]
-                self.keys('LAlt+2')
+                self.file_page(2)
                 self.search(desktop, ticket)
-                self.keys('LShift+Down', 'LShift+Down', 'LCtrl+X', 'LAlt+1')
+                self.keys('LShift+Down', 'LShift+Down', 'LCtrl+X')
+                self.file_page(1)
                 moved = self.keys('LCtrl+V')
                 self.assertEqual(2, moved['solved'])
                 self.assert_size_order(moved)
@@ -77,7 +79,7 @@ class FieldFileStateTests(FieldDesktopCase):
                 start = self.start(desktop, 6, 0)
                 goal = self.until(start, lambda s: 'отправьте в корзину' in s['task'])
                 filename = goal['task'].rstrip('.').split()[-1]
-                original = self.keys('LAlt+2')
+                original = self.file_page(2)
                 self.search(desktop, filename)
                 removed = self.keys('Delete', 'Enter')
                 self.assertEqual(goal['solved'] + 1, removed['solved'])
@@ -127,11 +129,12 @@ class FieldFileStateTests(FieldDesktopCase):
                 start = self.start(desktop, 2, 12, practice=True)
                 self.assertEqual(0, self.keys('LCtrl+Z')['solved'])
                 ticket = re.search(r'номером (\d+)', start['task'])[1]
-                self.keys('LAlt+2')
+                self.file_page(2)
                 self.search(desktop, ticket)
                 source = self.keys('LShift+Down')
                 files = self.selected_files(source)
-                moved = self.keys('LCtrl+X', 'LAlt+1', 'LCtrl+V')
+                self.keys('LCtrl+X')
+                moved = self.file_page(1, 'LCtrl+V')
                 self.assertEqual(1, moved['solved'])
                 self.assertCountEqual(files, self.selected_files(moved))
                 undone = self.keys('LCtrl+Z')
@@ -140,25 +143,28 @@ class FieldFileStateTests(FieldDesktopCase):
                 empty_paste = self.keys('LCtrl+V')
                 self.assertEqual((0, 0, []), (empty_paste['solved'], empty_paste['errors'], empty_paste['rows']))
                 self.assertEqual(0, self.keys('LCtrl+Z')['solved'])
-                result = self.keys('LAlt+2')
+                result = self.file_page(2)
                 self.assertCountEqual(source['rows'], result['rows'])
                 self.search(desktop, ticket)
-                reapply = self.keys('LShift+Down', 'LCtrl+X', 'LAlt+1', 'LCtrl+V')
+                self.keys('LShift+Down', 'LCtrl+X')
+                reapply = self.file_page(1, 'LCtrl+V')
                 self.assertEqual(1, reapply['solved'])
                 note = reapply['task'].rstrip('.').split()[-1]
-                self.keys('LAlt+3')
+                self.file_page(3)
                 originals = self.search(desktop, note)
-                copied = self.keys('LCtrl+C', 'LAlt+1', 'LCtrl+V')
+                self.keys('LCtrl+C')
+                copied = self.file_page(1, 'LCtrl+V')
                 self.assertEqual(2, copied['solved'])
                 self.assertEqual([note], self.selected_files(copied))
-                self.keys('LAlt+3')
+                self.file_page(3)
                 restored = self.keys('LCtrl+Z')
                 self.assertEqual(1, restored['solved'])
                 self.assertEqual(originals['rows'], restored['rows'])
                 self.assertEqual([note], self.selected_files(restored))
                 self.assertEqual(1, self.keys('LCtrl+Z')['solved'])
-                self.assertEqual(files, [r[0] for r in self.keys('LAlt+1')['rows']])
-                self.keys('LAlt+3', 'LCtrl+C', 'LAlt+1', 'LCtrl+V')
+                self.assertEqual(files, [r[0] for r in self.file_page(1)['rows']])
+                self.file_page(3, 'LCtrl+C')
+                self.file_page(1, 'LCtrl+V')
                 final = self.advance(600000)
                 skills = {row['id']: row['solved'] for row in final['practice']['skills']}
                 self.assertEqual((1, 1, 2), (skills['file-cut'], skills['file-copy'], final['solved']))
@@ -166,21 +172,23 @@ class FieldFileStateTests(FieldDesktopCase):
     def test_copy_can_be_undone_and_reapplied_before_renaming(self):
         start = self.start('ubuntu', 3, 14)
         ticket = re.search(r'№(\d+)', start['task'])[1]
-        source = self.keys('LAlt+2')
+        source = self.file_page(2)
         name = next(row[0] for row in source['rows'] if row[0].endswith(f'-{ticket}-v2.pdf'))
         self.search('ubuntu', name)
-        copied = self.keys('LCtrl+C', 'LAlt+1', 'LCtrl+V')
+        self.keys('LCtrl+C')
+        copied = self.file_page(1, 'LCtrl+V')
         self.assertEqual(1, copied['solved'])
         undone = self.keys('LCtrl+Z')
         self.assertEqual((0, []), (undone['solved'], undone['rows']))
-        revisited = self.keys('LAlt+2')
+        revisited = self.file_page(2)
         self.assertEqual(source['rows'], revisited['rows'])
         self.assertEqual([name], self.selected_files(revisited))
-        self.keys('LCtrl+C', 'LAlt+1', 'LCtrl+V')
+        self.keys('LCtrl+C')
+        self.file_page(1, 'LCtrl+V')
         renamed = self.keys('F2', 'LCtrl+A', *labels('final-' + ticket), 'Enter')
         self.assertEqual((2, f'final-{ticket}.pdf'), (renamed['solved'], renamed['rows'][0][0]))
-        self.assertEqual(source['rows'], self.keys('LAlt+2')['rows'])
-        self.assertEqual(2, self.keys('LAlt+1', 'LCtrl+Z')['solved'])
+        self.assertEqual(source['rows'], self.file_page(2)['rows'])
+        self.assertEqual(2, self.file_page(1, 'LCtrl+Z')['solved'])
 
     def test_workday_search_evidence_requires_a_confirmed_attachment(self):
         for approved in (False, True):
@@ -196,14 +204,20 @@ class FieldFileStateTests(FieldDesktopCase):
                 before = {row['id']: row['solved'] for row in progress['practice']['skills']}
                 resumed = self.engine.call('selection-extend', session=progress['session'])
                 self.assertEqual(resumed['task'], goal['task'])
-                self.keys('LAlt+1')
-                slot = next(i+1 for i, tab in enumerate(goal['tabs']) if tab['title'] == 'Вложения')
-                self.keys(f'LAlt+{slot}')
+                if resumed['active'] != 0:
+                    resumed = self.keys(*assignments.workspace_page_keys(resumed, 0))
+                mail = self.active(resumed)['id']
+                attachment_window, = [window['id'] for window in resumed['scene']['windows']
+                                      if any(tab['title'] == 'Вложения' for tab in window['tabs'])]
+                self.switch_to_window(resumed, attachment_window)
                 self.search('ubuntu', ticket, leave=False)
                 first = self.keys('Down')
                 self.assertEqual('results', first['field'])
                 if approved: self.keys('Down')
-                staged = self.keys('LCtrl+C', 'LAlt+Tab', 'LCtrl+V')
+                self.keys('LCtrl+C')
+                back = self.keys('LAlt+Tab')
+                self.assertEqual(mail, self.active(back)['id'])
+                staged = self.keys('LCtrl+V')
                 self.assertTrue(self.active(staged)['fieldPage']['mail']['pending'])
                 result = self.keys('Enter')
                 self.assertEqual(goal['solved'] + int(approved), result['solved'])
@@ -219,7 +233,7 @@ class FieldFileStateTests(FieldDesktopCase):
                     start = self.start(desktop, 3, practice=True, recall=True)
                     self.assertFalse(start['hint'])
                     prefix = re.search(r'Для поиска введите ([a-z0-9-]+)', start['task'])[1]
-                    self.keys('LAlt+2')
+                    self.file_page(2)
                     initial = self.search(desktop, prefix, leave=False)
                     first = initial['rows'][initial['cursor']][0]
                     self.assertIn('-v2.', first)
@@ -230,7 +244,8 @@ class FieldFileStateTests(FieldDesktopCase):
                     if not filtered:
                         # Discard the filtered navigation and choose the same file in the list.
                         self.keys('Esc', 'Home', *(['Down'] * filtered_selection['cursor']))
-                    pasted = self.keys('LCtrl+C', 'LAlt+1', 'LCtrl+V')
+                    self.keys('LCtrl+C')
+                    pasted = self.file_page(1, 'LCtrl+V')
                     self.assertEqual((1, 0, second), (pasted['solved'], pasted['errors'], pasted['rows'][0][0]))
                     final = self.advance(600000)
                     skills = {row['id']: row['independent'] for row in final['practice']['skills']}
@@ -243,7 +258,7 @@ class FieldFileStateTests(FieldDesktopCase):
             for seed in range(36):
                 with self.subTest(desktop=desktop, seed=seed):
                     start = self.start(desktop, 8, seed)
-                    source = self.keys('LAlt+2', 'End')
+                    source = self.file_page(2, 'End')
                     sizes = [int(row[2].split()[0]) for row in source['rows']]
                     smallest = 'маленький' in start['task']
                     target = min(sizes) if smallest else max(sizes)
@@ -252,10 +267,12 @@ class FieldFileStateTests(FieldDesktopCase):
                     positions['smallest' if smallest else 'largest'].add(index)
                     cut_or_copy = 'LCtrl+C' if start['task'].startswith('Скопируйте') else 'LCtrl+X'
                     if index != len(sizes) - 1:
-                        bad = self.keys(cut_or_copy, 'LAlt+1', 'LCtrl+V')
+                        self.keys(cut_or_copy)
+                        bad = self.file_page(1, 'LCtrl+V')
                         self.assertEqual((0, 1, []), (bad['solved'], bad['errors'], bad['rows']))
-                        self.keys('LAlt+2')
-                    correct = self.keys('Home', *(['Down'] * index), cut_or_copy, 'LAlt+1', 'LCtrl+V')
+                        self.file_page(2)
+                    self.keys('Home', *(['Down'] * index), cut_or_copy)
+                    correct = self.file_page(1, 'LCtrl+V')
                     self.assertEqual(1, correct['solved'])
                     self.assertEqual(target, int(correct['rows'][0][2].split()[0]))
             for group in positions.values():
@@ -272,7 +289,7 @@ class FileOrderHints(FieldDesktopCase):
         task = self.until(start, lambda state: "Поможет сортировка" in state["task"])
         title, = re.findall(r"из «([^»]+)»", task["task"])
         source, = [i for i, tab in enumerate(task["tabs"]) if tab["title"] == title]
-        state = self.keys(f"LAlt+{source+1}")
+        state = self.file_page(source+1)
         column = "size" if number == 8 else "modified"
         edge = min if any(word in task["task"] for word in ("самый маленький", "самый ранний")) else max
         criterion = (lambda row: int(row[2].split()[0])) if number == 8 else (lambda row: row[1])
@@ -286,7 +303,8 @@ class FileOrderHints(FieldDesktopCase):
 
     def submit(self, state):
         copy = "LCtrl+X" if state["task"].startswith("Переместите") else "LCtrl+C"
-        return self.keys(copy, "LAlt+1", "LCtrl+V")
+        self.keys(copy)
+        return self.file_page(1, "LCtrl+V")
 
     def comparable(self, state):
         fields = ("rows", "cursor", "anchor", "input", "inputAnchor", "caret", "field", "clipboard", "solved", "errors")
@@ -366,7 +384,7 @@ class FileOrderHints(FieldDesktopCase):
                     failed = self.submit(non_target)
                     self.assertEqual((state["solved"], 1, True), (failed["solved"], failed["errors"], failed["failed"]))
                     self.assertIn("Сравните " + ("размеры" if column == "size" else "даты"), failed["feedback"])
-                    returned = self.keys(f"LAlt+{source + 1}")
+                    returned = self.file_page(source + 1)
                     self.assertEqual(old_source, returned["rows"])
                     self.search(desktop, target[0], leave=False)
                     found = self.keys("F1")

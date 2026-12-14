@@ -4,7 +4,7 @@ import re
 import subprocess
 
 from test_selection_live_x11 import EditorWindow, QA
-from test_field_assignments import RU_KEYS, guided
+from test_field_assignments import RU_KEYS, file_page_keys, guided
 from test_field_terminal import FieldTerminalTests, SHIFTED_KEYS
 from test_preview2_native import xt, x, ptr
 from gi.repository import Gio
@@ -82,6 +82,11 @@ class FieldWindow(EditorWindow):
                     yield from self.physical("LAlt", False)
             else:
                 yield from self.chord(label)
+
+    def file_page(self, number):
+        state = self.selection.state
+        yield from self.sequence(*file_page_keys(state, number))
+        assert self.selection.state["active"] == number - 1, self.selection.state["task"]
 
     def enter_without_submit(self, view, text):
         # Queue real key transitions in small groups to include fast typing

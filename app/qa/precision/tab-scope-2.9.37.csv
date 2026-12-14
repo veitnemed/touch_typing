@@ -1,0 +1,109 @@
+platform,lesson,setup,chord,app,title,index,app_before,title_before,index_before,app_after,title_after,index_after,errors_before,errors_after
+ubuntu,workday-05,,LAlt+2,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Файлы,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,,LCtrl+2,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,,LCtrl+PageUp,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,,LCtrl+PageDown,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,,LCtrl+Tab,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,,LCtrl+LShift+Tab,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,,LCtrl+9,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,,LAlt+Tab,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Файлы,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,,LCtrl+LAlt+PageDown,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Файлы,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LAlt+2,files,Вложения — Файлы,0,files,Вложения — Файлы,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LCtrl+2,files,Вложения — Файлы,0,files,Вложения — Файлы,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LCtrl+PageUp,files,Вложения — Файлы,0,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LCtrl+PageDown,files,Вложения — Файлы,0,chrome,Почта — Google Chrome,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LCtrl+Tab,files,Вложения — Файлы,0,files,Вложения — Файлы,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LCtrl+LShift+Tab,files,Вложения — Файлы,0,files,Вложения — Файлы,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LCtrl+9,files,Вложения — Файлы,0,files,Вложения — Файлы,0,files,Вложения — Файлы,0,0,0
+ubuntu,workday-05,LAlt+Tab,LAlt+Tab,files,Вложения — Файлы,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+ubuntu,workday-05,LAlt+Tab,LCtrl+LAlt+PageDown,files,Вложения — Файлы,0,chrome,Почта — Google Chrome,0,chrome,Почта — Google Chrome,0,0,0
+ubuntu,circle-01,LAlt+Tab,LAlt+2,chrome,Последняя проверка — Google Chrome,0,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,0,0
+ubuntu,circle-01,LAlt+Tab,LCtrl+2,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+ubuntu,circle-01,LAlt+Tab,LCtrl+PageUp,chrome,Последняя проверка — Google Chrome,0,chrome,Следующее поручение — Google Chrome,2,chrome,Следующее поручение — Google Chrome,2,0,0
+ubuntu,circle-01,LAlt+Tab,LCtrl+PageDown,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+ubuntu,circle-01,LAlt+Tab,LCtrl+Tab,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+ubuntu,circle-01,LAlt+Tab,LCtrl+LShift+Tab,chrome,Последняя проверка — Google Chrome,0,chrome,Следующее поручение — Google Chrome,2,chrome,Следующее поручение — Google Chrome,2,0,0
+ubuntu,circle-01,LAlt+Tab,LCtrl+9,chrome,Последняя проверка — Google Chrome,0,chrome,Следующее поручение — Google Chrome,2,chrome,Следующее поручение — Google Chrome,2,0,0
+ubuntu,circle-01,LAlt+Tab,LAlt+Tab,chrome,Последняя проверка — Google Chrome,0,chrome,Письмо с адресами — Google Chrome,0,chrome,Письмо с адресами — Google Chrome,0,0,0
+ubuntu,circle-01,LAlt+Tab,LCtrl+LAlt+PageDown,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+ubuntu,code-02,,LAlt+2,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,panels.py — Visual Studio Code,1,0,0
+ubuntu,code-02,,LCtrl+2,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,check.ipynb — Visual Studio Code,0,0,0
+ubuntu,code-02,,LCtrl+PageUp,code,check.ipynb — Visual Studio Code,0,code,timings.py — Visual Studio Code,2,code,timings.py — Visual Studio Code,2,0,0
+ubuntu,code-02,,LCtrl+PageDown,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,panels.py — Visual Studio Code,1,0,0
+ubuntu,code-02,,LCtrl+Tab,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,panels.py — Visual Studio Code,1,0,0
+ubuntu,code-02,,LCtrl+LShift+Tab,code,check.ipynb — Visual Studio Code,0,code,timings.py — Visual Studio Code,2,code,timings.py — Visual Studio Code,2,0,0
+ubuntu,code-02,,LCtrl+9,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,0,0
+ubuntu,code-02,,LAlt+Tab,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,0,0
+ubuntu,code-02,,LCtrl+LAlt+PageDown,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,0,0
+ubuntu,chrome-01,,LAlt+2,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,chrome,Расписание — Google Chrome,1,0,0
+ubuntu,chrome-01,,LCtrl+2,chrome,Вечерний сеанс — Google Chrome,0,chrome,Расписание — Google Chrome,1,chrome,Расписание — Google Chrome,1,0,0
+ubuntu,chrome-01,,LCtrl+PageUp,chrome,Вечерний сеанс — Google Chrome,0,chrome,Как добраться — Google Chrome,4,chrome,Как добраться — Google Chrome,4,0,0
+ubuntu,chrome-01,,LCtrl+PageDown,chrome,Вечерний сеанс — Google Chrome,0,chrome,Расписание — Google Chrome,1,chrome,Расписание — Google Chrome,1,0,0
+ubuntu,chrome-01,,LCtrl+Tab,chrome,Вечерний сеанс — Google Chrome,0,chrome,Расписание — Google Chrome,1,chrome,Расписание — Google Chrome,1,0,0
+ubuntu,chrome-01,,LCtrl+LShift+Tab,chrome,Вечерний сеанс — Google Chrome,0,chrome,Как добраться — Google Chrome,4,chrome,Как добраться — Google Chrome,4,0,0
+ubuntu,chrome-01,,LCtrl+9,chrome,Вечерний сеанс — Google Chrome,0,chrome,Как добраться — Google Chrome,4,chrome,Как добраться — Google Chrome,4,0,0
+ubuntu,chrome-01,,LAlt+Tab,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,0,0
+ubuntu,chrome-01,,LCtrl+LAlt+PageDown,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,0,0
+ubuntu,ubuntu-06,,LAlt+2,files,passes-copy-539 — Файлы,0,files,Таблицы пропусков — Файлы,1,files,Таблицы пропусков — Файлы,1,0,0
+ubuntu,ubuntu-06,,LCtrl+2,files,passes-copy-539 — Файлы,0,files,passes-copy-539 — Файлы,0,files,passes-copy-539 — Файлы,0,0,0
+ubuntu,ubuntu-06,,LCtrl+PageUp,files,passes-copy-539 — Файлы,0,files,Пометки охраны — Файлы,2,files,Пометки охраны — Файлы,2,0,0
+ubuntu,ubuntu-06,,LCtrl+PageDown,files,passes-copy-539 — Файлы,0,files,Таблицы пропусков — Файлы,1,files,Таблицы пропусков — Файлы,1,0,0
+ubuntu,ubuntu-06,,LCtrl+Tab,files,passes-copy-539 — Файлы,0,files,Таблицы пропусков — Файлы,1,files,Таблицы пропусков — Файлы,1,0,0
+ubuntu,ubuntu-06,,LCtrl+LShift+Tab,files,passes-copy-539 — Файлы,0,files,Пометки охраны — Файлы,2,files,Пометки охраны — Файлы,2,0,0
+ubuntu,ubuntu-06,,LCtrl+9,files,passes-copy-539 — Файлы,0,files,passes-copy-539 — Файлы,0,files,passes-copy-539 — Файлы,0,0,0
+ubuntu,ubuntu-06,,LAlt+Tab,files,passes-copy-539 — Файлы,0,files,passes-copy-539 — Файлы,0,files,passes-copy-539 — Файлы,0,0,0
+ubuntu,ubuntu-06,,LCtrl+LAlt+PageDown,files,passes-copy-539 — Файлы,0,files,Таблицы пропусков — Файлы,1,files,Таблицы пропусков — Файлы,1,0,0
+windows,workday-05,,LAlt+2,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Проводник,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,,LCtrl+2,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,,LCtrl+PageUp,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,,LCtrl+PageDown,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,,LCtrl+Tab,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,,LCtrl+LShift+Tab,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,,LCtrl+9,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,,LAlt+Tab,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Проводник,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,,LCtrl+LAlt+PageDown,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Проводник,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LAlt+2,files,Вложения — Проводник,0,files,Вложения — Проводник,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LCtrl+2,files,Вложения — Проводник,0,files,Вложения — Проводник,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LCtrl+PageUp,files,Вложения — Проводник,0,chrome,Письмо с инструкцией — Google Chrome,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LCtrl+PageDown,files,Вложения — Проводник,0,chrome,Почта — Google Chrome,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LCtrl+Tab,files,Вложения — Проводник,0,files,Вложения — Проводник,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LCtrl+LShift+Tab,files,Вложения — Проводник,0,files,Вложения — Проводник,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LCtrl+9,files,Вложения — Проводник,0,files,Вложения — Проводник,0,files,Вложения — Проводник,0,0,0
+windows,workday-05,LAlt+Tab,LAlt+Tab,files,Вложения — Проводник,0,chrome,Письмо с инструкцией — Google Chrome,0,chrome,Письмо с инструкцией — Google Chrome,0,0,0
+windows,workday-05,LAlt+Tab,LCtrl+LAlt+PageDown,files,Вложения — Проводник,0,chrome,Почта — Google Chrome,0,chrome,Почта — Google Chrome,0,0,0
+windows,circle-01,LAlt+Tab,LAlt+2,chrome,Последняя проверка — Google Chrome,0,chrome,Последняя проверка — Google Chrome,0,chrome,Последняя проверка — Google Chrome,0,0,0
+windows,circle-01,LAlt+Tab,LCtrl+2,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+windows,circle-01,LAlt+Tab,LCtrl+PageUp,chrome,Последняя проверка — Google Chrome,0,chrome,Следующее поручение — Google Chrome,2,chrome,Следующее поручение — Google Chrome,2,0,0
+windows,circle-01,LAlt+Tab,LCtrl+PageDown,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+windows,circle-01,LAlt+Tab,LCtrl+Tab,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+windows,circle-01,LAlt+Tab,LCtrl+LShift+Tab,chrome,Последняя проверка — Google Chrome,0,chrome,Следующее поручение — Google Chrome,2,chrome,Следующее поручение — Google Chrome,2,0,0
+windows,circle-01,LAlt+Tab,LCtrl+9,chrome,Последняя проверка — Google Chrome,0,chrome,Следующее поручение — Google Chrome,2,chrome,Следующее поручение — Google Chrome,2,0,0
+windows,circle-01,LAlt+Tab,LAlt+Tab,chrome,Последняя проверка — Google Chrome,0,chrome,Письмо с адресами — Google Chrome,0,chrome,Письмо с адресами — Google Chrome,0,0,0
+windows,circle-01,LAlt+Tab,LCtrl+LAlt+PageDown,chrome,Последняя проверка — Google Chrome,0,chrome,Основной комплект — Google Chrome,1,chrome,Основной комплект — Google Chrome,1,0,0
+windows,code-02,,LAlt+2,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,panels.py — Visual Studio Code,1,0,0
+windows,code-02,,LCtrl+2,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,check.ipynb — Visual Studio Code,0,0,0
+windows,code-02,,LCtrl+PageUp,code,check.ipynb — Visual Studio Code,0,code,timings.py — Visual Studio Code,2,code,timings.py — Visual Studio Code,2,0,0
+windows,code-02,,LCtrl+PageDown,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,panels.py — Visual Studio Code,1,0,0
+windows,code-02,,LCtrl+Tab,code,check.ipynb — Visual Studio Code,0,code,panels.py — Visual Studio Code,1,code,panels.py — Visual Studio Code,1,0,0
+windows,code-02,,LCtrl+LShift+Tab,code,check.ipynb — Visual Studio Code,0,code,timings.py — Visual Studio Code,2,code,timings.py — Visual Studio Code,2,0,0
+windows,code-02,,LCtrl+9,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,0,0
+windows,code-02,,LAlt+Tab,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,0,0
+windows,code-02,,LCtrl+LAlt+PageDown,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,code,check.ipynb — Visual Studio Code,0,0,0
+windows,chrome-01,,LAlt+2,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,0,0
+windows,chrome-01,,LCtrl+2,chrome,Вечерний сеанс — Google Chrome,0,chrome,Расписание — Google Chrome,1,chrome,Расписание — Google Chrome,1,0,0
+windows,chrome-01,,LCtrl+PageUp,chrome,Вечерний сеанс — Google Chrome,0,chrome,Как добраться — Google Chrome,4,chrome,Как добраться — Google Chrome,4,0,0
+windows,chrome-01,,LCtrl+PageDown,chrome,Вечерний сеанс — Google Chrome,0,chrome,Расписание — Google Chrome,1,chrome,Расписание — Google Chrome,1,0,0
+windows,chrome-01,,LCtrl+Tab,chrome,Вечерний сеанс — Google Chrome,0,chrome,Расписание — Google Chrome,1,chrome,Расписание — Google Chrome,1,0,0
+windows,chrome-01,,LCtrl+LShift+Tab,chrome,Вечерний сеанс — Google Chrome,0,chrome,Как добраться — Google Chrome,4,chrome,Как добраться — Google Chrome,4,0,0
+windows,chrome-01,,LCtrl+9,chrome,Вечерний сеанс — Google Chrome,0,chrome,Как добраться — Google Chrome,4,chrome,Как добраться — Google Chrome,4,0,0
+windows,chrome-01,,LAlt+Tab,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,0,0
+windows,chrome-01,,LCtrl+LAlt+PageDown,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,chrome,Вечерний сеанс — Google Chrome,0,0,0
+windows,windows-06,,LAlt+2,files,guest-rules-539 — Проводник,0,files,Правила для гостей — Проводник,0,files,guest-rules-539 — Проводник,0,0,0
+windows,windows-06,,LCtrl+2,files,guest-rules-539 — Проводник,0,files,Правила для гостей — Проводник,0,files,guest-rules-539 — Проводник,0,0,0
+windows,windows-06,,LCtrl+PageUp,files,guest-rules-539 — Проводник,0,files,Пометки регистрации — Проводник,0,files,guest-rules-539 — Проводник,0,0,0
+windows,windows-06,,LCtrl+PageDown,files,guest-rules-539 — Проводник,0,files,Правила для гостей — Проводник,0,files,guest-rules-539 — Проводник,0,0,0
+windows,windows-06,,LCtrl+Tab,files,guest-rules-539 — Проводник,0,files,guest-rules-539 — Проводник,0,files,guest-rules-539 — Проводник,0,0,0
+windows,windows-06,,LCtrl+LShift+Tab,files,guest-rules-539 — Проводник,0,files,guest-rules-539 — Проводник,0,files,guest-rules-539 — Проводник,0,0,0
+windows,windows-06,,LCtrl+9,files,guest-rules-539 — Проводник,0,files,guest-rules-539 — Проводник,0,files,guest-rules-539 — Проводник,0,0,0
+windows,windows-06,,LAlt+Tab,files,guest-rules-539 — Проводник,0,files,Правила для гостей — Проводник,0,files,Правила для гостей — Проводник,0,0,0
+windows,windows-06,,LCtrl+LAlt+PageDown,files,guest-rules-539 — Проводник,0,files,Правила для гостей — Проводник,0,files,Правила для гостей — Проводник,0,0,0

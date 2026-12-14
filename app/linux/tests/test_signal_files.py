@@ -7,6 +7,8 @@ from test_selection_live import EditorCase
 
 
 class SignalFilesTests(EditorCase):
+    file_page = assignments.file_page
+
     def begin(self, lesson, desktop, seed, duration=0):
         return self.engine.call("selection-start", id=lesson, desktopProfile=desktop,
                                 seed=seed, verifyClock=True, practiceSeconds=duration)
@@ -109,23 +111,25 @@ class SignalFilesTests(EditorCase):
             with self.subTest(desktop=desktop):
                 state = self.begin(f"field-{desktop}-03", desktop, 2)
                 query = state["task"].rstrip(".").split()[-1]
-                extra = self.keys("LAlt+3", "LCtrl+F", *assignments.labels(query), "Down")
+                extra = self.file_page(3, "LCtrl+F", *assignments.labels(query), "Down")
                 wrong_source = self.active_window(extra)["entries"]
                 self.assertEqual(1, len(wrong_source))
-                failed = self.keys("LCtrl+C", "LAlt+1", "LCtrl+V")
+                self.keys("LCtrl+C")
+                failed = self.file_page(1, "LCtrl+V")
                 self.assertEqual((0, 1, []), (failed["solved"], failed["errors"], failed["rows"]))
 
-                originals = self.keys("LAlt+2")["rows"]
+                originals = self.file_page(2)["rows"]
                 search = self.keys("LCtrl+F", *assignments.labels(query), "Down")
                 versions = [row["title"] for row in self.active_window(search)["entries"]]
                 self.assertEqual(2, len(versions))
                 self.assertIn("-v2.", versions[0])
                 self.assertIn("-v3.", versions[1])
-                failed = self.keys("Down", "LCtrl+C", "LAlt+1", "LCtrl+V")
+                self.keys("Down", "LCtrl+C")
+                failed = self.file_page(1, "LCtrl+V")
                 self.assertEqual((0, 2, []), (failed["solved"], failed["errors"], failed["rows"]))
 
-                copied = self.keys("LAlt+2", "LCtrl+F", "Down", "LCtrl+C",
-                                   "LAlt+1", "LCtrl+V")
+                self.file_page(2, "LCtrl+F", "Down", "LCtrl+C")
+                copied = self.file_page(1, "LCtrl+V")
                 self.assertEqual(1, copied["solved"])
                 original = next(row for row in originals if row[0] == versions[0])
                 self.assertEqual([original], copied["rows"])
@@ -133,7 +137,7 @@ class SignalFilesTests(EditorCase):
                 self.assertEqual(2, renamed["solved"])
                 self.assertNotEqual(original[0], renamed["rows"][0][0])
                 self.assertEqual(original[1:], renamed["rows"][0][1:])
-                self.assertEqual(originals, self.keys("LAlt+2")["rows"])
+                self.assertEqual(originals, self.file_page(2)["rows"])
                 self.assertTrue(self.play_step(self.engine.call("selection-state"))["finished"])
 
     def test_size_and_date_criteria_use_file_rows_and_different_transfer_actions(self):
@@ -146,8 +150,8 @@ class SignalFilesTests(EditorCase):
                         if day and seed == 2:
                             state = self.play_step(self.play_step(state))
                         previous = state["solved"]
-                        destination = self.keys("LAlt+1")["rows"]
-                        source = self.keys("LAlt+2")
+                        destination = self.file_page(1)["rows"]
+                        source = self.file_page(2)
                         rows = source["rows"]
 
                         def value(row):
@@ -161,11 +165,12 @@ class SignalFilesTests(EditorCase):
                         key = "LCtrl+C" if copy else "LCtrl+X"
 
                         self.choose(rows.index(other))
-                        refused = self.keys(key, "LAlt+1", "LCtrl+V")
+                        self.keys(key)
+                        refused = self.file_page(1, "LCtrl+V")
                         self.assertEqual((previous, 1, destination),
                                          (refused["solved"], refused["errors"], refused["rows"]))
 
-                        source = self.keys("LAlt+2")
+                        source = self.file_page(2)
                         if desktop == "windows":
                             option = "По дате изменения" if day else "По размеру"
                             opened = self.keys("LAlt+V")
@@ -176,10 +181,20 @@ class SignalFilesTests(EditorCase):
                                              self.active_window(source)["fieldPage"]["sort"])
                             self.assertEqual(ascending[-1], source["rows"][0])
                         self.choose(source["rows"].index(expected))
-                        delivered = self.keys(key, "LAlt+1", "LCtrl+V")
+                        prepared = self.keys(key)
+                        self.assertIn(expected, prepared["rows"])
+                        delivered = self.file_page(1, "LCtrl+V")
                         self.assertEqual(previous + 1, delivered["solved"])
                         self.assertCountEqual([*destination, expected], delivered["rows"])
-                        self.assertEqual(copy, expected in self.keys("LAlt+2")["rows"])
+                        if delivered["finished"]:
+                            self.assertTrue(copy)
+                            self.assertTrue(delivered["saved"])
+                            if desktop == "windows":
+                                origin = self.active_window(source)["id"]
+                                view = next(w for w in delivered["scene"]["windows"] if w["id"] == origin)
+                                self.assertIn(expected, view["fieldPage"]["rows"])
+                        else:
+                            self.assertEqual(copy, expected in self.file_page(2)["rows"])
 
     def test_address_needs_correct_folder_and_a_new_view_of_the_right_kind(self):
         for desktop in ("ubuntu", "windows"):
