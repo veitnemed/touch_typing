@@ -26,7 +26,7 @@ def reach(server, caption, back=False):
         control = focused(pyatspi.Registry.getDesktop(0))
         names = labels(control) if control is not None else []
         print("TAB", i, control.getRoleName() if control is not None else "", [s[:78] for s in names[:4]], flush=True)
-        if any(caption in s for s in names):
+        if control is not None and ((caption == "Параметры занятия" and control.name.startswith(caption)) or control.name == caption):
             return
         press(server, *("Shift_L", "Tab") if back else ("Tab",))
     raise AssertionError("Cannot reach " + caption)
@@ -44,7 +44,7 @@ def two_cycles(server, window, proof):
     reach(server, "Параметры занятия", back=True)
     press(server, "space")
     picture(window, proof / "02-open.png")
-    reach(server, "Объём занятия")
+    reach(server, "1 цикл")
     for key in ("space", "Down", "Return"):
         press(server, key)
     picture(window, proof / "03-two.png")
