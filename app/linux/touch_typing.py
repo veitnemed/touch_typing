@@ -30,7 +30,7 @@ from platform_linux import (
 )
 from lab_page import LabPage
 from exam_art import ExamArt
-from selection_live import MissionMark, SelectionLive, make_catalog
+from selection_live import MissionMark, SelectionLive, course_progress, make_catalog
 from express_view import ExpressView
 from practice_input import PracticeInput
 from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
@@ -1753,7 +1753,7 @@ class Studio(Gtk.Application):
         current = self.dashboard_cards.get(self.dashboard_choice, self.dashboard_cards["typing"])
         current.grab_focus()
 
-    def build_home(self):
+    def build_home(self, source_module=None):
         scene = Gtk.Overlay()
         scene.add_css_class("reference-home")
         self.reference_catalog = scene
@@ -1812,7 +1812,9 @@ class Studio(Gtk.Application):
                 tally, total = self.module_progress(course, skills)
                 bind_name(tile, f"{title}. Освоено сочетаний {tally} из {total}. Открыть практику.")
             else:
-                bind_name(tile, f"{title}. Скоро появится, недоступно." if locked else f"{title}. Открыть практику.")
+                caption = course_progress(course, catalog.get("selection") or {})
+                bind_name(tile, f"{title}. Скоро появится, недоступно." if locked else
+                          f"{title}. {caption}. Открыть практику.")
             detail = text(course["description"], wrap=True)
             detail.set_lines(2)
             detail.set_ellipsize(Pango.EllipsizeMode.END)
@@ -1823,11 +1825,6 @@ class Studio(Gtk.Application):
                 status = row(8)
                 add(status, expand(meter), text(f"{tally} из {total}" if tally else "Освоить сочетания", "training-card-label"))
             else:
-                selection = catalog.get("selection") or {}
-                count = len(course.get("assignments") or ())
-                noun = "тренировка" if count % 10 == 1 and count % 100 != 11 else (
-                    "тренировки" if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14 else "тренировок")
-                caption = f"{count} {noun}"
                 status = text("🔒  Скоро появится" if locked else caption, "selection-card-status")
             if not legacy and course.get("icon"):
                 glyph = Gtk.CenterBox(orientation=Gtk.Orientation.VERTICAL)
@@ -1881,6 +1878,12 @@ class Studio(Gtk.Application):
             board.append(entries)
         scene.set_child(board)
         self.body.append(expand(scroll(scene), True))
+        if not legacy:
+            target = self.home_cards.get(source_module)
+            if target is None or not target.get_sensitive():
+                target = next((card for card in self.home_cards.values() if card.get_sensitive()), None)
+            if target is not None:
+                target.grab_focus()
 
     def leave_broadcast(self):
         self.navigate("home")
@@ -2170,6 +2173,9 @@ class Studio(Gtk.Application):
                                               if card is focus), self.dashboard_choice)
             self.dashboard_cards = {}
             self.dashboard_update_status = None
+        # Carry only the source identity into the newly built page.
+        source_module = getattr(self, "selection_module", None) if self.mode == "selection-catalog" else None
+        source_lesson = (selection.state or {}).get("lessonId") if selection else None
         if getattr(self, "catalog_search", None):
             self.catalog_search.close()
             self.catalog_search = None
@@ -2235,7 +2241,7 @@ class Studio(Gtk.Application):
             self.build_dashboard()
             return
         if page == "home":
-            self.build_home()
+            self.build_home(source_module)
             return
         if page == "broadcast":
             from broadcast import BroadcastPage
@@ -2281,7 +2287,13 @@ class Studio(Gtk.Application):
                 layout.add_overlay(self.typing_duration_layer)
         self.body.append(expand(layout, True))
         getattr(self, "build_" + page.replace("-", "_"))()
-        if page == "shortcuts":
+        if page == "selection-catalog":
+            target = self.selection_training_cards.get(source_lesson)
+            if target is not None and target.get_sensitive() and target.get_visible():
+                self.focus_catalog_card(target, target)
+            else:
+                self.live_duration_controls["ten" if self.live_practice_seconds else "one"].grab_focus()
+        elif page == "shortcuts":
             self.start_button.grab_focus()
         elif page == "typing":
             focused = self.typing_rows.get(self.typing_choice)
@@ -2513,13 +2525,13 @@ class Studio(Gtk.Application):
         self.page.append(grid)
         if self.preset_edit in self.preset_cards:
             start, edit = self.preset_cards[self.preset_edit]
-            self.reveal_preset(start if start.get_sensitive() else edit, start.get_parent())
+            self.focus_catalog_card(start if start.get_sensitive() else edit, start.get_parent())
         else:
             first_start = next((start for start, _ in self.preset_cards.values() if start.get_sensitive()), None)
             if first_start:
                 first_start.grab_focus()
 
-    def reveal_preset(self, target, card):
+    def focus_catalog_card(self, target, card):
         # A new FlowBox has no row positions until the first allocation.
         # Asking for focus alone can leave the viewport on the first preset.
         page = self.page

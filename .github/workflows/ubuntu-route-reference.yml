@@ -38,7 +38,7 @@ jobs:
           check.GTK_SUITES = ("observe_live_focus_x11",)
           check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
           PY
-      - name: Check 120 full returns in the same process
+      - name: Check repeated keyboard returns after restoring the visible card
         if: always()
         run: |
           /usr/bin/python3 -B - <<'PY'
@@ -46,7 +46,7 @@ jobs:
           from pathlib import Path
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("observe_route_x11",)
+          check.GTK_SUITES = ("test_route_lifetime_x11",)
           check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
           PY
       - uses: actions/upload-artifact@v4

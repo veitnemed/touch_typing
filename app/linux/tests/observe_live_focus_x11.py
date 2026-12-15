@@ -31,6 +31,17 @@ class FollowFocus(EditorWindow):
         print("Focus path", label, stops, flush=True)
         assert card.has_focus(), (label, stops)
         self.inside(card)
+        expected = {"dashboard": 2, "first": 2}.get(label, 0)
+        assert len(stops) - 1 == expected, (label, stops, expected)
+
+    @staticmethod
+    def caption(widget):
+        if widget.has_css_class("selection-card-status"):
+            return widget.get_label()
+        for child in widget:
+            found = FollowFocus.caption(child)
+            if found:
+                return found
 
     def exercise(self):
         self.focus_window()
@@ -40,11 +51,13 @@ class FollowFocus(EditorWindow):
         yield from QA.chord(self, "Enter")
         yield from self.until(lambda: self.mode == "home" and self.home_cards["code"].get_mapped())
         yield from self.proof("entry", 100)
+        assert self.caption(self.home_cards["code"]) == "Тренировки 0/11 · Навыки 0/6"
+        assert self.caption(self.home_cards["terminal"]) == "С нуля 0/10 · Практика 0/10"
         yield from self.reach("first", self.home_cards["code"])
         yield from QA.chord(self, "Enter")
         yield from self.until(lambda: self.mode == "selection-catalog" and self.catalog_search.entry.get_mapped())
         yield from self.proof("catalog", 100)
-        print("Focus path catalog", self.focus_name(), flush=True)
+        yield from self.reach("format", self.live_duration_controls["ten"])
         yield from self.chord("LCtrl+F")
         for char in "ctrl+shift+m":
             yield from self.chord("LShift+=" if char == "+" else char.upper())
@@ -74,6 +87,27 @@ class FollowFocus(EditorWindow):
         yield from QA.chord(self, "Alt+0")
         yield from self.until(lambda: self.mode == "dashboard")
         yield from self.reach("back-to-dashboard", self.dashboard_cards["home"])
+        yield from self.shrink_to_compact()
+        yield from QA.chord(self, "Enter")
+        yield from self.until(lambda: self.mode == "home" and self.home_cards["code"].get_mapped())
+        yield from self.proof("entry", "compact")
+        yield from self.reach("first", self.home_cards["code"])
+        yield from QA.chord(self, "Enter")
+        yield from self.until(lambda: self.mode == "selection-catalog")
+        yield from self.choose_one_assignment()
+        for chord in ("LCtrl+F", "F", "3", "Enter", "Enter"):
+            yield from QA.chord(self, chord)
+        yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
+        assert self.selection.state["lessonId"] == "field-code-11"
+        for chord in ("Esc", "Left", "Enter"):
+            yield from QA.chord(self, chord)
+        yield from self.until(lambda: self.mode == "selection-catalog")
+        yield from self.proof("lesson-return", "compact")
+        yield from self.reach("back-to-journal", self.selection_training_cards["field-code-11"])
+        yield from QA.chord(self, "Esc")
+        yield from self.until(lambda: self.mode == "home")
+        yield from self.proof("section-return", "compact")
+        yield from self.reach("back-to-section", self.home_cards["code"])
 
 
 if __name__ == "__main__":
