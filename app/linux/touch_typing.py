@@ -619,6 +619,8 @@ class Studio(Gtk.Application):
         self.previous_blip_us = 0
         self.lab = self.selection = None
         self.check_process = None
+        self.check_message = ""
+        self.check_widgets = None
         self.window = None
         self.workout = None
         self.result_kind = None
@@ -1360,9 +1362,14 @@ class Studio(Gtk.Application):
         content.append(add(box(gap=0), self.dictionary_settings))
         diagnostics = Gtk.Expander(label="Диагностика")
         check_status = text("", "reference-config-caption", wrap=True)
-        check = button("Запустить автопроверку", lambda: self.run_checks(check, check_status), "reference-quiet")
+        check_status.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        check_status.set_selectable(True)
+        check = button("Запустить автопроверку", self.run_checks, "reference-quiet")
         check.set_halign(Gtk.Align.START)
         expander_content(diagnostics, add(box(gap=6), check, check_status))
+        diagnostics.connect("notify::expanded", lambda group, _: reveal_setting(group) if group.get_expanded() else None)
+        self.check_widgets = (diagnostics, check, check_status)
+        self.refresh_checks()
         diagnostics.add_css_class("settings-diagnostics")
         content.append(add(box(Gtk.Orientation.VERTICAL, 0, "studio-settings-card"), diagnostics))
         back.grab_focus()
@@ -1968,29 +1975,51 @@ class Studio(Gtk.Application):
     def build_selection_catalog(self):
         make_catalog(self, self.selection_catalog)
 
-    def run_checks(self, control, status):
+    def refresh_checks(self):
+        if self.check_widgets is None:
+            return
+        from practice_widgets import reveal_setting
+        group, control, status = self.check_widgets
+        status.set_label(self.check_message)
+        status.set_visible(bool(self.check_message))
+        if self.check_process and control.has_focus():
+            status.grab_focus()
+            status.select_region(0, 0)
+        control.set_sensitive(self.check_process is None)
+        # An unrelated setting may have focus when the subprocess finishes.
+        if group.get_expanded():
+            reveal_setting(group)
+
+    def run_checks(self):
+        # The process belongs to this application. Reopening Settings builds new
+        # widgets, so the completion callback must never retain the old page.
         if self.check_process:
-            status.set_label("Автопроверка уже выполняется.")
+            self.refresh_checks()
             return
         data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-        output = data / "TouchTypingStudio/checks" / datetime.now().strftime("%Y%m%d-%H%M%S")
+        output = data / "TouchTypingStudio/checks" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         runner = ROOT / "check.sh"
         try:
             self.check_process = Gio.Subprocess.new([str(runner), "--timed", "--output", str(output)],
                                                    Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
         except GLib.Error as error:
-            status.set_label(str(error))
+            self.check_message = "Не удалось запустить проверку. " + str(error)
+            self.refresh_checks()
             return
-        control.set_sensitive(False)
-        status.set_label("Автопроверка выполняется в отдельном сеансе. Полный прогон занимает около четырёх минут.")
+        self.check_message = ("Автопроверка выполняется в отдельном сеансе GNOME. "
+                              "Можно продолжать занятия. Результат появится здесь через несколько минут.")
+        self.refresh_checks()
+
         def completed(process, response):
+            from qa_runner import diagnostic_result
             try:
                 success = process.wait_check_finish(response)
             except GLib.Error:
                 success = False
             self.check_process = None
-            control.set_sensitive(True)
-            status.set_label(("Проверки пройдены. " if success else "Обнаружен сбой. ") + "Отчёт " + str(output / "report.json"))
+            self.check_message = diagnostic_result(output / "report.json", success)
+            self.refresh_checks()
+
         self.check_process.wait_check_async(None, completed)
 
     def message(self, value=""):
@@ -2232,6 +2261,7 @@ class Studio(Gtk.Application):
         if getattr(self, "catalog_search", None):
             self.catalog_search.close()
             self.catalog_search = None
+        self.check_widgets = None
         self.mode = page
         self._layout_signature = None
         self.typing_exam_light = False

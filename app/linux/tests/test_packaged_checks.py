@@ -1,5 +1,6 @@
 """The packaged runtime must be the only provider of desktop modules."""
 from io import StringIO
+import json
 import os
 from pathlib import Path
 import shutil
@@ -67,6 +68,58 @@ class LinuxBundle(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, name):
                     check.test_environment(self.bundle)
                 file.chmod(0o755)
+
+
+class DiagnosticStatus(unittest.TestCase):
+    def setUp(self):
+        from qa_runner import SETTINGS_CHECKS
+        sandbox = tempfile.TemporaryDirectory()
+        self.addCleanup(sandbox.cleanup)
+        self.path = Path(sandbox.name) / "report.json"
+        self.rows = {name: dict(name=name, status="passed") for name in SETTINGS_CHECKS}
+        self.rows["live-course"]["summary"] = dict(desktop="ubuntu", cards=77,
+                                                   tested=["start", "first-hint", "leave"])
+
+    def message(self, status="passed", success=True, checks=None):
+        from qa_runner import diagnostic_result
+        data = dict(status=status, checks=list(self.rows.values()) if checks is None else checks)
+        self.path.write_text(json.dumps(data))
+        return diagnostic_result(self.path, success)
+
+    def test_complete_timed_run_includes_the_current_course_count(self):
+        self.assertIn("Открыто занятий Live в профиле Ubuntu — 77", self.message())
+        self.assertIn(str(self.path), self.message())
+        self.assertNotIn("Проверки пройдены", self.message(success=False))
+        self.assertNotIn("Проверки пройдены", self.message("running"))
+
+    def test_missing_repeated_or_failed_steps_do_not_pass(self):
+        rows = list(self.rows.values())
+        for checks in ([], [self.rows["live-course"]], rows + [rows[0]], rows + [None], [{"name": []}]):
+            with self.subTest(checks=checks):
+                self.assertNotIn("Проверки пройдены", self.message(checks=checks))
+        for key in self.rows:
+            self.rows[key]["status"] = "failed"
+            self.assertNotIn("Проверки пройдены", self.message(), key)
+            self.rows[key]["status"] = "passed"
+        self.rows["native-180-seconds"]["status"] = "failed"
+        self.assertIn("трёхминутное занятие", self.message("failed", False))
+        self.rows["live-course"]["status"] = "failed"
+        self.assertIn("подсказки", self.message("failed", False))
+
+    def test_incomplete_course_summary_is_not_a_success(self):
+        summary = self.rows["live-course"]["summary"]
+        for changes in (dict(cards=0), dict(cards=True), dict(cards="77"), dict(desktop=""), dict(tested=[])):
+            self.rows["live-course"]["summary"] = summary | changes
+            self.assertNotIn("Проверки пройдены", self.message(), changes)
+
+    def test_unreadable_and_blocked_reports_identify_the_next_step(self):
+        from qa_runner import diagnostic_result
+        self.assertIn(str(self.path.parent), diagnostic_result(self.path, False))
+        for raw in ("[", "{}", "null", '{"status":"blocked","missing":88}'):
+            self.path.write_text(raw)
+            self.assertNotIn("Проверки пройдены", diagnostic_result(self.path, False))
+        self.path.write_text(json.dumps(dict(status="blocked", missing=["gnome-shell", "gsettings"])))
+        self.assertIn("gnome-shell, gsettings", diagnostic_result(self.path, False))
 
 
 class TestReporting(unittest.TestCase):

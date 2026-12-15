@@ -32,6 +32,15 @@ class WaylandOptionsWindow(LabWindowTest):
                     yield
 
         try:
+            # A fresh GNOME session may start in the overview. Close it
+            # before the lesson requests any compositor permission.
+            if not self.window.is_active():
+                yield from chord("Esc")
+                self.window.present()
+            deadline = time.monotonic() + 5
+            while not self.window.is_active():
+                assert time.monotonic() < deadline, "GTK never gained focus on startup"
+                yield
             self.navigate("home")
             self.home_cards["chrome"].emit("clicked")
             yield from self.await_lesson_capture(chord)
@@ -59,6 +68,7 @@ class WaylandOptionsWindow(LabWindowTest):
             assert not popup.get_mapped() and not lab.state["paused"]
             assert self.window.get_focus() is lab.desktop and surface.get_property("shortcuts-inhibited")
             yield from chord("Ctrl+L")
+            yield from self.wait_for_practice_input()
             assert lab.state["solved"] == state[0] + 1 and lab.state["errors"] == state[1]
             yield from chord("Esc")
             assert lab.state["paused"] and not popup.get_mapped()

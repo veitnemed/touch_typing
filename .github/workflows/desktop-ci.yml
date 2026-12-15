@@ -259,6 +259,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.source_sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: ${{ needs.build.outputs.archive_artifact }}
@@ -275,7 +279,7 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends gnome-shell ibus gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends gnome-shell ibus gsettings-desktop-schemas gir1.2-gtk-4.0 python3-gi python3-gi-cairo python3-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri xvfb xauth x11-xkb-utils libxtst6 python3-xlib python3-pyatspi at-spi2-core
           artifacts="$RUNNER_TEMP/desktop-archives"
           test "$(cat "$artifacts/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
           (cd "$artifacts" && sha256sum -c SHA256SUMS.txt)
@@ -292,6 +296,20 @@ jobs:
             }
           done
           exit "$status"
+      - name: Run Settings diagnostics through the installed Ubuntu shortcut
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          artifacts="$RUNNER_TEMP/desktop-archives"
+          version="$(cat "$artifacts/VERSION")"
+          archive="$artifacts/touch-typing-v$version-linux-x64.tar.gz"
+          output="$RUNNER_TEMP/desktop-wayland-proof/diagnostic"
+          mkdir -p "$output"
+          cp "$artifacts/SOURCE-SHA.txt" "$output/"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_settings_diagnostics.py "$archive" "$output"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

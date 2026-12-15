@@ -1,5 +1,6 @@
 """Verify the program launched by install.sh, in a disposable desktop profile."""
 from pathlib import Path
+import json
 import os
 import shlex
 import shutil
@@ -56,6 +57,25 @@ class InstalledContents(unittest.TestCase):
                                cwd=self.home, text=True, capture_output=True, timeout=15)
         self.assertEqual(probe.returncode, 0, probe.stderr)
         self.assertEqual(str(self.bundle / "platform_linux.py"), probe.stdout.strip())
+
+    def test_current_course_and_capture_checks_run_without_the_checkout_or_saved_profile(self):
+        path = self.home / "profile"
+        path.mkdir()
+        marker = path / "progress.xml"
+        marker.write_text("student data")
+        env = self.env | {"PYTHONPATH": str(self.bundle), "NABIRASHKA_DEV_PROFILE": str(path),
+                          "TOUCH_TYPING_QA_LEGACY_LIVE": "1", "TOUCH_TYPING_QA_DATA_ROOT": str(path),
+                          "XDG_DATA_HOME": str(path)}
+        for script in ("check_current_course.py", "test_live_capture_generation.py"):
+            with self.subTest(script=script):
+                result = subprocess.run(["/usr/bin/python3", "-B", "-s", self.bundle / "qa" / script],
+                                        env=env, cwd=self.home, text=True, capture_output=True, timeout=35)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if script == "check_current_course.py":
+                    self.assertEqual(json.loads(result.stdout),
+                                     dict(cards=77, desktop="ubuntu", tested=["start", "first-hint", "leave"]))
+        self.assertEqual(list(path.rglob("*")), [marker])
+        self.assertEqual(marker.read_text(), "student data")
 
     def test_shortcuts_use_the_installed_assets(self):
         result = self.install(self.bundle)

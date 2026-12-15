@@ -132,6 +132,40 @@ class LabWindowTest(Studio):
             except Exception:traceback.print_exc()
         self.quit()
         return GLib.SOURCE_REMOVE
+    def type_task_text(self, chord, value):
+        layout = 'ru' if self.lab.state["scene"]["layout"] == 'RU' else 'en'
+        mapping = {" ": "Space", "\n": "Enter"}
+        for row in self.library["keyboard"]:
+            for cap in row:
+                for suffix, prefix in (("", ""), ("Shift", "Shift+")):
+                    character = cap[layout + suffix]
+                    if len(character) == 1:
+                        mapping[character] = prefix + cap["key"]
+        for char in value:
+            if not self.lab.active or self.lab.state.get("limitDecisionPending"):
+                return
+            yield from chord(mapping[char])
+
+    def prepare_tab_search(self, chord, action):
+        """Tab Search needs a query or a code before its final Enter."""
+        from test_chrome_tab_search import documents
+        from test_project_file_practice import active
+        lab = self.lab
+        current, _, _, code = documents(lab.state)
+        if action == "browser-tabs-choose":
+            if active(lab.state)["input"]:
+                yield from chord("Ctrl+A")
+            yield from self.type_task_text(chord, current["url"].split("/")[-2])
+            for _ in active(lab.state)["tabs"]:
+                if lab.state.get("limitDecisionPending"):
+                    return
+                panel = active(lab.state)["tabSearch"]
+                if panel["rows"][panel["selected"]]["url"] == current["url"]:
+                    return
+                yield from chord("Down")
+            raise AssertionError("Current document missing from the matching tabs")
+        yield from self.type_task_text(chord, "control-code" if action == "browser-review-read" else code)
+
     def exercise(self):
         bus=Gio.bus_get_sync(Gio.BusType.SESSION)
         api='org.gnome.Mutter.RemoteDesktop'
@@ -158,11 +192,13 @@ class LabWindowTest(Studio):
                         assert time.monotonic() < deadline, ("undelivered editor key", key, down)
                         yield
                 if captured:
-                    for _ in range(100):
-                        if self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"]:
-                            break
+                    deadline = time.monotonic() + 4
+                    while (self.received.get(observed, 0) == count and self.lab.active
+                           and not self.lab.state["paused"]):
+                        assert time.monotonic() < deadline, ("undelivered key", key, down, label,
+                            self.lab.state["mission"], self.lab.state["solved"], self.lab.state["task"]["id"],
+                            self.window.is_active(), self.lab.waiting_capture)
                         yield
-                    assert self.received.get(observed, 0) != count or not self.lab.active or self.lab.state["paused"], ("undelivered key", key, down)
             yield from self.wait_for_practice_input()
         def hold(key, presses=3):
             observed = (keycodes[key] + 8, True)
@@ -311,12 +347,43 @@ class LabWindowTest(Studio):
                         yield from chord('Ctrl+J')
                         assert self.lab.state['scene']['windows'][0]['panel']
                         yield from chord('Ctrl+J')
-                for _ in range(100000 if '--timed' in sys.argv else 24):
+                transitions = 0
+                timed = '--timed' in sys.argv
+                next_action = time.monotonic()
+                for _ in range(100000 if timed else 24):
                     lab=self.lab
-                    if not lab.active:break
+                    if not lab.active or lab.state.get('limitDecisionPending'):
+                        break
+                    if lab.state.get('transitionPending'):
+                        # The previous task is still shown while the episode
+                        # ends. Replaying its Esc would leave the lesson.
+                        solved = lab.state['solved']
+                        assert lab.transition_visible and lab.transition_next.has_focus()
+                        yield from chord('Enter')
+                        deadline = time.monotonic() + 5
+                        while lab.state['transitionPending']:
+                            assert time.monotonic() < deadline, ("episode did not advance", solved)
+                            yield
+                        yield from self.await_lesson_capture(chord)
+                        assert self.lab is lab and lab.state['solved'] == solved
+                        transitions += 1
+                        continue
+                    if timed:
+                        # Keep a steady pace for the wall-clock exercise. All
+                        # press and release acknowledgements are still required.
+                        while time.monotonic() < next_action and not lab.state.get('limitDecisionPending'):
+                            yield
+                        if lab.state.get('limitDecisionPending'):
+                            break
+                        next_action = time.monotonic() + 1.5
                     task=lab.state['task']
                     old=lab.state['solved']
-                    if task['keys']:
+                    if task['id'] in ("browser-tabs-choose", "browser-review-read", "browser-review-submit"):
+                        yield from self.prepare_tab_search(chord, task['id'])
+                        if lab.state.get("limitDecisionPending"):
+                            break
+                        yield from chord(task["keys"])
+                    elif task['keys']:
                         for _ in range(28):
                             yield from chord(task['keys'])
                             if not lab.active or lab.state.get('limitDecisionPending') or lab.state['solved'] != old:
@@ -324,26 +391,16 @@ class LabWindowTest(Studio):
                     else:
                         if task['id'].startswith('open-') and not lab.state['scene']['overview']:
                             yield from chord('Super')
-                        layout=self.lab.state['scene']['layout']
-                        mapping={' ':('Space',False),'\n':('Enter',False)}
-                        for items in self.library['keyboard']:
-                            for cap in items:
-                                base=cap['ru' if layout=='RU' else 'en']
-                                shifted=cap['ruShift' if layout=='RU' else 'enShift']
-                                if len(base)==1:mapping[base]=(cap['key'],False)
-                                if len(shifted)==1:mapping[shifted]=(cap['key'],True)
-                        for char in task['text']:
-                            key,shift=mapping[char]
-                            if shift:
-                                yield from chord('Shift+'+key)
-                            else:
-                                yield from chord(key)
-                        if task['id']!='type-code':
+                        yield from self.type_task_text(chord, task['text'])
+                        if lab.active and not lab.state.get("limitDecisionPending") and task['id']!='type-code':
                             yield from chord('Enter')
                     if not lab.active or lab.state.get('limitDecisionPending'):break
                     assert self.lab.state['solved']==old+1, (index,task,self.lab.state['status'],self.lab.state['scene'])
                 yield
                 if '--timed' in sys.argv:
+                    assert transitions > 0, "no episode boundary in the three-minute session"
+                    assert self.lab.state["solved"] >= 80, self.lab.state["solved"]
+                    print("PASS timed episode transitions", transitions, flush=True)
                     assert self.lab.state.get('limitDecisionPending') and self.lab.state['seconds']==180
                     assert self.lab.state.get('limitReached') == 'timer'
                     self.lab.limit_actions[0].grab_focus()
@@ -355,12 +412,23 @@ class LabWindowTest(Studio):
                     assert self.lab.result and self.lab.state['seconds']==180
                     results=self.call('lab-result')
                     assert results['completed'] and results['record']>=results['solved']
-                    panel=self.lab.modal_layer.get_first_child()
-                    found,bounds=panel.compute_bounds(self.window)
-                    assert found and bounds.get_width()<=710, bounds
-                    assert abs(bounds.get_x()+bounds.get_width()/2-self.window.get_width()/2)<18, bounds
+                    panel = self.lab.modal_layer.get_first_child()
+                    deadline = time.monotonic() + 5
+                    # The engine can acknowledge the saved result before
+                    # GTK has allocated the new result panel.
+                    while not panel.get_mapped() or panel.get_width() <= 0 or panel.get_height() <= 0:
+                        assert time.monotonic() < deadline, "saved result panel did not appear"
+                        yield
+                    found, bounds = panel.compute_bounds(self.window)
+                    geometry = (bounds.get_x(), bounds.get_width(), self.window.get_width())
+                    print("TIMED panel x, width and client width", geometry, flush=True)
+                    assert found and 0 < bounds.get_width() <= 710, geometry
+                    assert abs(bounds.get_x() + bounds.get_width() / 2 - self.window.get_width() / 2) < 18, geometry
                     capture_png(Path(os.environ.get('TOUCH_TYPING_QA_OUTPUT',str(Path(__file__).parent)))/'lab-result.png')
                     print('PASS full180s record',results['solved'],results['errors'],results['record'],flush=True)
+                    print(json.dumps(dict(seconds=self.lab.state['seconds'], episodes=transitions,
+                                          solved=results["solved"], errors=results["errors"],
+                                          record=results["record"])), flush=True)
                     break
                 if not self.lab.active:
                     # Finite missions show their result. Free editing and capture need a running scene.
