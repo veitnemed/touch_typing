@@ -2493,19 +2493,29 @@ class Studio(Gtk.Application):
         # Asking for focus alone can leave the viewport on the first preset.
         page = self.page
         scroller = page.get_ancestor(Gtk.ScrolledWindow)
+        viewport = scroller.get_child()
+        viewport.set_scroll_to_focus(True)
         target.grab_focus()
 
         def reveal(_widget, _clock):
             if self.page is not page or self.window.get_focus() is not target:
                 return GLib.SOURCE_REMOVE
             adjustment = scroller.get_vadjustment()
-            placed, bounds = card.compute_bounds(page)
-            if not placed or bounds.get_height() <= 0 or adjustment.get_page_size() <= 0:
+            height = adjustment.get_page_size()
+            # CSS padding alone produces a non-empty bounding box even before
+            # allocation. Measure the content and its actual viewport as well.
+            if target.get_height() <= 0 or card.get_height() <= 0 or height <= 0:
                 return GLib.SOURCE_CONTINUE
-            adjustment.clamp_page(bounds.get_y() - 6, bounds.get_y() + bounds.get_height() + 6)
+            placed, bounds = card.compute_bounds(viewport)
+            if placed:
+                top = bounds.get_y() - 6
+                bottom = bounds.get_y() + bounds.get_height() + 6
+                delta = min(0, top) if top < 0 else max(0, bottom - height)
+                if delta:
+                    adjustment.set_value(adjustment.get_value() + delta)
             return GLib.SOURCE_REMOVE
 
-        scroller.add_tick_callback(reveal)
+        target.add_tick_callback(reveal)
 
     def build_shortcut_preset_editor(self):
         self.preset_editor = ShortcutPresetEditor(self)

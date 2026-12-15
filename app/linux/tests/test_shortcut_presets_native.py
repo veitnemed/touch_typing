@@ -65,8 +65,22 @@ class PresetsWindow(ShortcutCatalogWindow):
         new_id, = set(self.preset_cards) - previous
         start, edit = self.preset_cards[new_id]
         assert self.window.get_focus() is start
-        yield from self.landmark("06-long-preset")
         card = start.get_parent()
+        viewport = card.get_ancestor(Gtk.Viewport)
+        adjustment = viewport.get_vadjustment()
+        positions = []
+        # Observe real allocations, including the GTK focus-scroll animation.
+        for _ in range(45):
+            ok, bounds = card.compute_bounds(viewport)
+            bottom = round(bounds.get_y() + bounds.get_height())
+            positions.append((round(adjustment.get_value()), bottom))
+            if (ok and start.get_height() > 0 and 0 <= bounds.get_y() and
+                    bottom <= viewport.get_height() and self.window.get_focus() is start):
+                break
+            yield
+        print("Saved preset viewport", viewport.get_height(), "upper", adjustment.get_upper(),
+              "positions", positions, "focused", self.window.get_focus() is start, flush=True)
+        yield from self.landmark("06-long-preset")
         print("Saved preset bounds", self.visible_control(card), self.visible_control(start),
               self.visible_control(edit), flush=True)
         assert card.get_width() < self.window.get_width() * .6
