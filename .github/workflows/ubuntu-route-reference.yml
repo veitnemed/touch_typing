@@ -75,9 +75,31 @@ jobs:
           from Xlib import X, XK, display
           from Xlib.ext import xtest
 
-          from check_installed_classic import catalog, close_studio, stream, two_cycles, visible_tape
+          from check_installed_classic import catalog, close_studio, stream, two_cycles
           from check_installed_launch import install, installed_home, launch, picture, press, wait_for
           from check_public_handoff import accessible, name_present, window_for
+
+
+          def visible_tape(window):
+              # At this size GTK scales the widgets, so the logical AT-SPI extents
+              # differ from X11 pixels. Compare both interiors in the settled frame,
+              # excluding translucent borders over the animated background.
+              bounds = window.get_geometry()
+              assert (bounds.width, bounds.height) == (960, 600)
+              regions = {"line": (26, 247, 909, 65), "bar": (113, 328, 735, 7)}
+              print("REGIONS", regions, flush=True)
+              digest = sha256()
+              for kind, rect in regions.items():
+                  data = window.get_image(*rect, X.ZPixmap, 0xffffffff).data
+                  assert len(data) == 4 * rect[2] * rect[3]
+                  bright = sum(channel > 175 for channel in data[2::4])
+                  if kind == "line":
+                      assert bright > 2000, "missing text or cursor"
+                  else:
+                      assert 1400 < bright < 3100, "missing or misplaced progress bar"
+                  digest.update(str(rect).encode())
+                  digest.update(data)
+              return digest.hexdigest()
 
 
           def compact(server, window):
@@ -167,12 +189,15 @@ jobs:
               draft = saved.findtext("ClassicTypingDraft")
               checkpoint = json.loads(draft)
               print("SOURCE", checkpoint["mode"], checkpoint["title"], flush=True)
-              assert checkpoint["mode"] == "lesson:ru-home"
+              assert checkpoint["mode"] == "lesson:stamina-ru-1"
               assert checkpoint["cycles"] == checkpoint["cycle"] == 2
               first, second = map("".join, checkpoint["plan"]["cycles"])
               assert len(first) == cut and len(first + second) == checkpoint["total"] == total
               assert entered == first + second[:7] and len(entered) == checkpoint["done"]
               attempts = checkpoint["plan"]["attempts"]
+              assert [part["target"] for part in attempts] == checkpoint["plan"]["cycles"][0] + [second]
+              for part in (attempts[0], attempts[-1]):
+                  assert [(m["position"], m["count"]) for m in part["mistakes"]] == [(3, 1)]
               assert sum(r["errors"] for r in attempts[:-1]) == attempts[-1]["errors"] == 1
               assert attempts[-1]["position"] == 7 and before[2] == second[7]
               print("SAVED", cut, total, len(entered), "errors", [r["errors"] for r in attempts], flush=True)
@@ -196,6 +221,7 @@ jobs:
                   xml = ElementTree.parse(path)
                   assert not xml.findtext("ClassicTypingDraft")
                   row, = xml.findall("Results/TypingResult")
+                  assert row.findtext("Activity") == "TypingPractice"
                   assert row.findtext("Completed") == "true" and row.findtext("PracticeAttemptId") == checkpoint["id"]
                   assert int(row.findtext("Count")) == total and row.findtext("Errors") == "2"
                   return ElementTree.tostring(row)
