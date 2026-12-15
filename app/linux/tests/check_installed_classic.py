@@ -44,7 +44,7 @@ def two_cycles(server, window, proof):
     reach(server, "Параметры занятия", back=True)
     press(server, "space")
     picture(window, proof / "02-open.png")
-    reach(server, "1 цикл")
+    reach(server, "Объём занятия · 1 цикл")
     for key in ("space", "Down", "Return"):
         press(server, key)
     picture(window, proof / "03-two.png")
@@ -60,14 +60,17 @@ def stream():
     if not counter or not key:
         return
     done, total = map(int, counter.split("/"))
-    return done, total, " " if key.endswith("пробел") else key[-1]
+    cycle = next((s[5] for s in names if s.startswith("Цикл ") and "/2" in s), None)
+    return done, total, " " if key.endswith("пробел") else key[-1], cycle
 
 
-def next_char(server, done, total):
+def next_char(server, done, total, until_second=False):
     deadline = monotonic() + 6
     while monotonic() < deadline:
         state = stream()
         if state and state[:2] == (done, total):
+            if until_second and state[3] == '2':
+                return None
             char = state[2]
             assert char in "dfjk ", state
             code = server.keysym_to_keycode(XK.string_to_keysym("space" if char == " " else char))
@@ -109,14 +112,22 @@ def run(server, app, menu, desktop, env, proof):
     window, pid = wait_for(lambda: window_for(server, app), "menu did not launch")
     two_cycles(server, window, proof)
     print("INPUT", [s[:80] for s, f in accessible()][:28], flush=True)
-    done, total, first = wait_for(stream, "No next character")
+    done, total, first, cycle = wait_for(stream, "No next character")
     assert done == 0 and 700 <= total <= 1100
     entered = ""
-    for index in range(560):
-        entered += next_char(server, index, total)
+    assert cycle == "1", cycle
+    for index in range(551):
+        char = next_char(server, index, total, until_second=True)
+        if char is None:
+            break
+        entered += char
         if index % 100 == 99:
             print("PROGRESS", len(entered), total, flush=True)
-    wait_for(lambda: stream() and stream()[:2] == (560, total), "no progress after 560")
+    print("PROGRESS boundary", len(entered), total, stream(), flush=True)
+    assert 350 <= len(entered) <= 550 and stream()[3] == "2"
+    for _ in range(7):
+        entered += next_char(server, len(entered), total)
+    wait_for(lambda: stream() and stream()[:2] == (len(entered), total), "lost progress")
     picture(window, proof / "05-before.png")
     close_studio(server, window)
     wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit")

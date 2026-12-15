@@ -4438,6 +4438,13 @@ class Studio(Gtk.Application):
             self.typing_exam_toggle.set_visible(mode != "CodeAssist" and mode not in self.typing_exams)
             level = self.typing_level.get_selected_item().get_string()
             self.typing_settings.set_label(f"Параметры занятия  ·  {level}  ·  {caption}")
+            # GTK 4.14 focuses the internal toggle, not the DropDown.
+            for field, name, value in ((self.typing_cycles, "Объём занятия", caption),
+                                       (self.typing_level, "Сложность", level),
+                                       (self.typing_time, "Таймер", timer)):
+                toggle = field.get_first_child()
+                if isinstance(toggle, Gtk.ToggleButton):
+                    bind_name(toggle, f"{name} · {value}")
             self.typing_settings.set_tooltip_text("Настройки упражнения «" + title + "»")
             if mode in self.typing_exams:
                 exam = self.typing_exams[mode]
@@ -5577,6 +5584,8 @@ class Studio(Gtk.Application):
             self.typing_tag.set_label(("Экзамен  /  " if exam else "Печать  /  ") +
                                       (heading if bilingual else language + "  /  " + heading))
             self.typing_tag.set_tooltip_text(heading)
+        if state.get("cycles", 0) > 1 and not exam and not review_stage:
+            self.typing_tag.set_label(f'Цикл {state["cycle"]}/{state["cycles"]}  ·  ' + self.typing_tag.get_label())
         self.typing_tag.set_max_width_chars(76)
         finite = state["progressVisible"]
         timed = state["timeLimit"] > 0
