@@ -157,15 +157,12 @@ def run(server, env, app, menu, desktop, proof, target, published):
         wait_for(lambda: name_present("Доступна версия " + target) or name_present("Обновление"),
                  "old update indicator did not appear")
         picture(window, proof / "01-indicator.png")
-    if old < (2, 8, 0):
+    if old < (3, 2, 2):
         press(server, "Alt_L", "2")
+        picture(window, proof / "01-key.png")
+        print("AFTER", [n[:68] for n, _ in accessible()][:16], flush=True)
     else:
-        if old < (3, 2, 2):
-            press(server, "Tab")
-            press(server, "Shift_L", "Tab")
-            legacy_card(server, "Печать")
-            picture(window, proof / "01-card.png")
-        press(server, "space" if old < (3, 2, 2) else "Return")
+        press(server, "Return")
     try:
         if old < (3, 2, 2):
             wait_for(lambda: name_present("Курс") and name_present("Практика"), "typing catalog missing")
@@ -214,7 +211,7 @@ def run(server, env, app, menu, desktop, proof, target, published):
     else:
         for _ in range(4 if live else 6):
             press(server, "Tab")
-    press(server, "space" if old < (3, 2, 2) else "Return")
+    press(server, "Return")
     try:
         wait_for(lambda: name_present("Доступна версия " + target) and name_present("Обновить"), "release not found in the updates card")
         focus(server, "Обновить")
