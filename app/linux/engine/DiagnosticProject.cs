@@ -23,8 +23,8 @@ internal sealed partial class DiagnosticProject : EditorProject
         internal Diagnostic(RepairFile file)
         {
             File = file;
-            Slot = file.Template.IndexOf('░');
-            Sign = file.Template[Slot + 1];
+            Slot = file.Slot;
+            Sign = file.Sign;
             Broken = file.Template[..Slot] + file.Damage + file.Template[(Slot + 2)..];
             Offset = Slot;
             if (file.Damage.Length != 0)
@@ -61,18 +61,18 @@ internal sealed partial class DiagnosticProject : EditorProject
     private bool Pending(int file) => Files[file].Text == diagnostics[file].Broken;
     internal override bool AllowRepeat => true;
 
-    internal DiagnosticProject(Repair deal, int index, Random random) : base(deal.Title, deal.Objective)
+    internal DiagnosticProject(Repair deal, int index, Random random, int? openingFile) : base(deal.Title, deal.Objective)
     {
         series = index;
         var pair = new[] { deal.First, deal.Second };
         if (index != 0 && random.Next(2) == 1) Array.Reverse(pair);
-        if (index == 0) pair = pair.Select(StarterComma).ToArray();
+        if (index == 0 && openingFile == null) pair = pair.Select(StarterComma).ToArray();
         diagnostics = pair.Select(item => new Diagnostic(item)).ToArray();
         Files = diagnostics.Select(issue => new AssemblyDocument(issue.File.Name, issue.Broken)).ToArray();
-        first = index == 0 ? 0 : random.Next(2);
+        first = index == 0 ? openingFile ?? 0 : random.Next(2);
         requirePanelFirst = index is 1 or 3 || index == 4 && first == 1;
         requirePanelSecond = index == 2 || index == 4 && !requirePanelFirst;
-        Active = index == 0 ? 0 : (index is 1 or 3 ? 1 - first : first);
+        Active = index is 1 or 3 ? 1 - first : first;
         if (index is 2 or 4) Current.Place(Current.Text.Length);
         if (index is 2 or 3)
         {

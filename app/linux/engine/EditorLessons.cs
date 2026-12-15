@@ -125,7 +125,25 @@ internal sealed class EditorDeck(Random random)
         }
     }
 
-    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows)
+    private char previousOpening;
+
+    private int? DiagnosticOpening(int index, bool continuing)
+    {
+        // Only the introductory project simplifies both documents. Subsequent
+        // rounds use the original pair and open on a different repair. Decide
+        // once per deal so a demonstration cannot consume a new variant.
+        if (!continuing)
+        {
+            previousOpening = ',';
+            return null;
+        }
+        var pair = DiagnosticProject.Bank[index];
+        int file = pair.First.Sign == previousOpening ? 1 : 0;
+        previousOpening = (file == 0 ? pair.First : pair.Second).Sign;
+        return file;
+    }
+
+    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing)
     {
         if (lesson.Id == EditorLesson.Assembly)
         {
@@ -147,11 +165,12 @@ internal sealed class EditorDeck(Random random)
         int[] tabs = lesson.Id == EditorLesson.Cells ? CellProject.TabOrder(random) : null;
         // The player and the demonstration have the same cards, tab order and
         // values but separate documents. A replay must not draw another hand.
+        int? opening = lesson.Id == EditorLesson.Diagnostics ? DiagnosticOpening(indices[0], continuing) : null;
         int seed = random.Next();
-        return () => Create(lesson.Id, windows, indices, tabs, new Random(seed));
+        return () => Create(lesson.Id, windows, indices, tabs, opening, new Random(seed));
     }
 
-    private static EditorProject[] Create(string id, bool windows, int[] indices, int[] tabs, Random random)
+    private static EditorProject[] Create(string id, bool windows, int[] indices, int[] tabs, int? opening, Random random)
     {
         var result = new EditorProject[EditorProject.Count];
         for (int i = 0; i < result.Length; i++)
@@ -162,7 +181,7 @@ internal sealed class EditorDeck(Random random)
                 EditorLesson.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
                 EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows, i, random.Next(2) != 0),
                 EditorLesson.Comments => new CommentProject(CommentProject.Bank[index], i, random.Next(2) != 0),
-                EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index], i, random),
+                EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index], i, random, opening),
                 EditorLesson.Search => new FileSearchProject(FileSearchProject.Bank[index], random),
                 _ => throw new InvalidOperationException("Урок недоступен.")
             };

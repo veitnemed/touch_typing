@@ -130,7 +130,7 @@ internal sealed partial class PracticeService
         else
         {
             var lesson = EditorLesson.Find(id);
-            var projects = liveDeck.Deal(lesson, windows);
+            var projects = liveDeck.Deal(lesson, windows, next);
             previewSession = () => new SelectionTraining(lesson, projects(), lesson.Best(profile));
         }
     }

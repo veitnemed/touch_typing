@@ -3,7 +3,11 @@ namespace TouchTypingStudio;
 internal sealed partial class DiagnosticProject
 {
     internal sealed record RepairFile(string Name, string Label, string Template, string SummaryKey,
-                                      string Message, string Damage = "");
+                                      string Message, string Damage = "")
+    {
+        internal int Slot => Template.IndexOf('░');
+        internal char Sign => Template[Slot + 1];
+    }
     internal sealed record Repair(string Title, string Objective, RepairFile First, RepairFile Second);
 
     private static RepairFile Comma(string file, string label, string body, string key) =>

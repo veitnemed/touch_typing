@@ -204,6 +204,45 @@ class DiagnosticPanelTests(EditorCase):
         records = ElementTree.parse(self.path).findall('./EditorLessonBests/EditorLessonRecord')
         self.assertEqual(['diagnostics-problems'], [record.findtext('Lesson') for record in records])
 
+    def test_ubuntu_continuation_uses_each_projects_real_repairs(self):
+        from diagnostic_gestures import correction
+        state = self.start("ubuntu", seed=13, duration=600)
+        openings, projects = [], []
+        for batch in range(3):
+            fixes = []
+            for step in range(20):
+                if step % 4 == 0:
+                    projects.append(state["scriptTitle"])
+                if step in (1, 3):
+                    fixes.append(correction(state["task"]))
+                if step == 1 and batch == 1:
+                    # Replaying the first comma in the next project must not work.
+                    wrong = self.send(",")
+                    self.assertEqual((1, 1, state["files"]), (wrong["solved"], wrong["errors"], wrong["files"]))
+                    demo = self.engine.call("selection-demo", session=state["session"])
+                    self.assertEqual(wrong["files"], demo["steps"][0]["state"]["files"])
+                    self.assertEqual(2, demo["steps"][-1]["state"]["solved"])
+                    state = self.engine.call("selection-demo-end", session=state["session"])
+                    self.assertEqual(wrong["files"], state["files"])
+                state = self.send(*diagnostic_gestures(state))
+                self.assertEqual((step + 1) % 20, state["solved"], state["task"])
+                if step == 3:
+                    receipt = state["completedProject"]
+                    self.assertEqual(2, len(json.loads(receipt["code"])))
+                    self.assertTrue(receipt["output"])
+            self.assertEqual((batch + 1, 20 * (batch + 1)), (state["practice"]["completed"], state["practice"]["solved"]))
+            if batch == 0:
+                self.assertEqual([",", ","], fixes)
+            else:
+                self.assertNotEqual(fixes[0], fixes[1])
+                self.assertNotEqual(openings[-1], fixes[0])
+            openings.append(fixes[0])
+        self.assertEqual(10, len(set(projects[:10])))
+        self.assertEqual(1, state["practice"]["errors"])
+        self.assertEqual(0, state["solved"])
+        self.assertEqual(0, self.start("ubuntu")["solved"])
+        self.assertEqual(",", correction(self.send("F8")["task"]))
+
     def test_old_marker_benchmark_survives_without_being_compared_to_the_new_work(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text('<StudioProfile><EditorLessonBests><EditorLessonRecord>'
