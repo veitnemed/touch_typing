@@ -283,5 +283,203 @@ class ClassicCycles(unittest.TestCase):
         self.assertTrue(fresh["progressVisible"])
 
 
+class SavedClassicDesktop(unittest.TestCase):
+    """Use the production engine and the same explicit choice as the close dialog."""
+
+    def setUp(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
+                                     NABIRASHKA_DEV_PROFILE=""))
+        self.file = Path(home) / "TouchTypingStudio/progress.xml"
+
+    def open(self):
+        engine = Engine()
+        self.addCleanup(engine.close)
+        engine.call("configure", layout="EN", platform="linux", freshAttempts=True)
+        return engine
+
+    @staticmethod
+    def saved(engine):
+        return engine.call("library")["typing"]["savedClassic"]
+
+    @staticmethod
+    def target(item):
+        return {"id": item["id"], "revision": item["revision"]}
+
+    def begin(self, engine, cycles=2):
+        state = engine.call("typing-start", mode="lesson:stamina-en-25", cycles=cycles, layout="EN")
+        self.assertEqual((state["progressDone"], state["errors"], state["cycles"]), (0, 0, cycles))
+        self.assertFalse(state["canSaveForLater"])
+        return self.next_key(engine, state)
+
+    @staticmethod
+    def next_key(engine, state):
+        return engine.call("typing-key", text=state["after"][0], layout="EN")
+
+    def checkpoint(self, engine):
+        before = engine.call("typing-state", layout="EN")
+        self.assertTrue(before["canSaveForLater"])
+        engine.call("typing-pause", layout="EN")
+        engine.call("typing-suspend", layout="EN", saveForLater=True)
+        self.assertIsNone(engine.call("typing-state"))
+        item = self.saved(engine)
+        self.assertEqual((item["id"], item["done"], item["total"]),
+                         (before["id"], before["progressDone"], before["progressTotal"]))
+        return item
+
+    def test_two_cycles_resume_the_exact_course_target_and_finish_once(self):
+        engine = self.open()
+        state = self.begin(engine)
+        first, second = state["cycleLengths"]
+        # A first-cycle error must survive both the boundary and the relaunch.
+        self.assertEqual(1, engine.call("typing-key", text="x", layout="EN")["progressDone"])
+        for pos in range(2, first + 8):
+            state = self.next_key(engine, state)
+            self.assertEqual((pos, first + second, 1 if pos < first else 2),
+                             (state["progressDone"], state["progressTotal"], state["cycle"]))
+        item = self.checkpoint(engine)
+        engine.close()
+        root = ET.parse(self.file)
+        self.assertEqual([], root.findall("Results/TypingResult"))
+        checkpoint = json.loads(root.findtext("ClassicTypingDraft"))
+        self.assertEqual(2, checkpoint["cycle"])
+        self.assertEqual(first + 7, checkpoint["done"])
+        self.assertEqual([first, second], [sum(map(len, group)) for group in checkpoint["plan"]["cycles"]])
+        original = "".join(checkpoint["plan"]["cycles"][1])
+        self.assertTrue(original[7:].startswith(state["after"]) and state["after"])
+        later = self.open()
+        self.assertEqual(item, self.saved(later))
+        restored = later.call("typing-continue", layout="EN", **self.target(item))
+        for field in ("id", "mode", "cycle", "cycles", "cycleLengths", "progressDone", "progressTotal",
+                      "progressFraction", "after", "before", "errors", "expected", "round", "topMistakes"):
+            self.assertEqual(state[field], restored[field], field)
+        for char in original[7:]:
+            self.assertEqual(char, restored["after"][0])
+            restored = self.next_key(later, restored)
+        self.assertTrue(restored["finished"])
+        self.assertIsNone(self.saved(later))
+        later.call("typing-stop")
+        later.call("typing-stop")
+        later.close()
+        last = self.open()
+        self.assertIsNone(self.saved(last))
+        with self.assertRaises(EngineError):
+            last.call("typing-continue", **self.target(item))
+        single, = ET.parse(self.file).findall("Results/TypingResult")
+        self.assertEqual((item["id"], "true", str(first + second), "1"),
+                         tuple(single.findtext(k) for k in ("PracticeAttemptId", "Completed", "Count", "Errors")))
+
+    def test_fresh_card_abandonment_and_explicit_removal_are_separate(self):
+        first = self.open()
+        self.begin(first, 1)
+        item = self.checkpoint(first)
+        first.close()
+        later = self.open()
+        new = self.begin(later, 1)
+        self.assertNotEqual(item["id"], new["id"])
+        later.call("typing-suspend")
+        self.assertEqual(item, self.saved(later))
+        with self.assertRaises(EngineError):
+            later.call("typing-forget", id=item["id"])
+        self.assertEqual(item, self.saved(later))
+        self.assertEqual("ok", later.call("typing-forget", **self.target(item)))
+        current = self.open()
+        self.assertIsNone(self.saved(current))
+        self.assertEqual([], current.call("library")["typingHistory"])
+
+    def test_stale_card_cannot_erase_or_resume_a_newer_revision_of_the_same_attempt(self):
+        first = self.open()
+        self.begin(first)
+        old = self.checkpoint(first)
+        newer = self.open()
+        state = newer.call("typing-continue", layout="EN", **self.target(old))
+        self.next_key(newer, state)
+        latest = self.checkpoint(newer)
+        self.assertEqual(old["id"], latest["id"])
+        self.assertNotEqual(old["revision"], latest["revision"])
+        for action in ("typing-continue", "typing-forget"):
+            with self.assertRaisesRegex(EngineError, "изменилось"):
+                first.call(action, **self.target(old))
+        self.assertEqual(latest, self.saved(self.open()))
+
+    def test_a_legacy_mixed_exercise_keeps_its_slot_until_the_user_confirms_replacement(self):
+        # Only the old protocol emits mixed-v1. Import its XML into a
+        # separate, ordinary desktop profile before asking for a new save.
+        root = self.file.parent.parent
+        with patch.dict(os.environ, TOUCH_TYPING_QA_DATA_ROOT=str(root)):
+            old = Engine(verify=True)
+            self.addCleanup(old.close)
+            old.call("configure", layout="EN", platform="linux")
+            state = old.call("typing-start", mode="Digits", layout="EN", cycles=1)
+            self.assertEqual(self.next_key(old, state)["progressDone"], 1)
+            old.call("typing-suspend")
+            old.close()
+        self.file.parent.mkdir(exist_ok=True)
+        self.file.write_bytes((root / "TouchTypingStudio-QA/progress.xml").read_bytes())
+        raw = ET.parse(self.file).findtext("ClassicTypingDraft")
+        self.assertEqual(json.loads(raw)["format"], "mixed-v1")
+
+        current = self.open()
+        catalog = current.call("library")["typing"]
+        self.assertIsNone(catalog["savedClassic"])
+        revision = catalog["otherDraftRevision"]
+        self.assertTrue(revision)
+        self.begin(current)
+        current.call("typing-suspend")
+        self.assertEqual(ET.parse(self.file).findtext("ClassicTypingDraft"), raw)
+        state = self.begin(current)
+        with self.assertRaisesRegex(EngineError, "другое занятие"):
+            current.call("typing-suspend", saveForLater=True)
+        self.assertEqual(ET.parse(self.file).findtext("ClassicTypingDraft"), raw)
+        current.call("typing-suspend", saveForLater=True, replaceRevision=revision)
+        new = self.open().call("library")["typing"]
+        self.assertIsNone(new["otherDraftRevision"])
+        self.assertEqual(new["savedClassic"]["id"], state["id"])
+
+    def test_cannot_replace_a_different_draft_without_confirming_the_exact_revision(self):
+        engine = self.open()
+        self.begin(engine)
+        old = self.checkpoint(engine)
+        state = self.begin(engine)
+        with self.assertRaisesRegex(EngineError, "другое занятие"):
+            engine.call("typing-suspend", saveForLater=True)
+        self.assertEqual(old, self.saved(self.open()))
+        engine.call("typing-suspend", saveForLater=True, replaceRevision=old["revision"])
+        self.assertEqual(state["id"], self.saved(self.open())["id"])
+
+    def test_old_window_cannot_checkpoint_over_a_completed_attempt_or_create_a_second_result(self):
+        first = self.open()
+        self.begin(first)
+        item = self.checkpoint(first)
+        other = self.open()
+        for window in (first, other):
+            state = window.call("typing-continue", layout="EN", **self.target(item))
+            self.next_key(window, state)
+        first.call("typing-stop")
+        for attempt in range(2):
+            with self.assertRaisesRegex(EngineError, "другом окне"):
+                other.call("typing-suspend", saveForLater=True)
+        other.call("typing-discard")
+        current = self.open()
+        self.assertIsNone(self.saved(current))
+        self.assertEqual(1, len(current.call("library")["typingHistory"]))
+
+    def test_failed_write_keeps_the_saved_plan_and_permits_an_exact_retry(self):
+        engine = self.open()
+        self.begin(engine)
+        old = self.checkpoint(engine)
+        state = engine.call("typing-continue", layout="EN", **self.target(old))
+        self.next_key(engine, state)
+        blocked = self.file.with_suffix(".xml.writing")
+        blocked.mkdir()
+        with self.assertRaisesRegex(EngineError, "Нет доступа для записи"):
+            engine.call("typing-suspend", saveForLater=True)
+        self.assertEqual(old, self.saved(self.open()))
+        blocked.rmdir()
+        current = self.checkpoint(engine)
+        self.assertEqual(old["done"] + 1, current["done"])
+        self.assertEqual(current, self.saved(self.open()))
+
+
 if __name__ == "__main__":
     unittest.main()

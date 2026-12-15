@@ -181,7 +181,8 @@ namespace TouchTypingStudio
             Track(command, engine.CallAsync(command, fields), applied);
         }
 
-        internal void Finish(string layout, bool showResult, Action<PracticeEngineReply> complete, bool discard = false)
+        internal void Finish(string layout, bool showResult, Action<PracticeEngineReply> complete, bool discard = false,
+                             string checkpoint = null)
         {
             if (Ending) return;
             Ending = true;
@@ -202,8 +203,13 @@ namespace TouchTypingStudio
                     Send("typing-result", fields, result =>
                         ended(result != null && OwnsSnapshot(result.Value.D("state")) ? result : null));
                 });
-            else Send("typing-suspend", fields, response =>
-                ended(response != null && OwnsSnapshot(response.Value) ? response : null));
+            else
+            {
+                if (checkpoint != null)
+                    fields = new object[] { "layout", layout, "saveForLater", true, "replaceRevision", checkpoint };
+                Send("typing-suspend", fields, response =>
+                    ended(response != null && OwnsSnapshot(response.Value) ? response : null));
+            }
         }
     }
 }

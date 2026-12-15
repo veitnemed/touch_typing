@@ -226,7 +226,8 @@ namespace TouchTypingStudio
             return ShowStudioDialog("Завершить занятие?", detail, "Завершить и закрыть", true, "LabExit");
         }
 
-        private bool ShowStudioDialog(string title, string detail, string action, bool canCancel, string id = "Studio")
+        private bool ShowStudioDialog(string title, string detail, string action, bool canCancel, string id = "Studio",
+                                      Action withoutSaving = null)
         {
             var dialog = new Window {
                 Owner = this, Title = title, Width = 430, MaxHeight = SystemParameters.WorkArea.Height,
@@ -253,6 +254,16 @@ namespace TouchTypingStudio
                 cancel.IsCancel = true;
                 initial = cancel;
                 actions.Children.Add(cancel);
+            }
+            if (withoutSaving != null)
+            {
+                var leave = ActionButton("Закрыть без сохранения", delegate
+                {
+                    withoutSaving();
+                    dialog.DialogResult = true;
+                });
+                AutomationProperties.SetAutomationId(leave, id + "Leave");
+                actions.Children.Add(leave);
             }
             AutomationProperties.SetAutomationId(accept, id + "Save");
             accept.Margin = new Thickness(0);
@@ -1409,6 +1420,8 @@ namespace TouchTypingStudio
                 titleLabel.Text = "Разбор ошибок " + stage + "/" + total + "  ›  " + state.S("source", state.S("title"));
             }
             if (state.B("trueType")) titleLabel.Text += "  ·  True Type";
+            if (state.I("cycles") > 1 && !exam && !state.B("isReview"))
+                titleLabel.Text = "Цикл " + state.I("cycle") + "/" + state.I("cycles") + "  ·  " + titleLabel.Text;
             titleLabel.ToolTip = titleLabel.Text;
             string wanted = state.S("wantedLayout");
             bool switchNeeded = wanted.Length > 0 && wanted != KnownNativeLessonLayout(KeyboardLayout(0));

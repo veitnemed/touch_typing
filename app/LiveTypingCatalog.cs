@@ -71,6 +71,58 @@ namespace TouchTypingStudio
             if (labDesktop != null) labDesktop.InvalidateVisual();
         }
 
+        private FrameworkElement SavedClassicActions(Data item)
+        {
+            var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10) };
+            string status = item.S("title") + " · цикл " + item.I("cycle") + "/" + item.I("cycles") +
+                " · " + item.I("done") + "/" + item.I("total");
+            var text = Label(status, 14, ReferenceText);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            text.MaxWidth = 365;
+            text.ToolTip = status;
+            text.Margin = new Thickness(0, 0, 12, 0);
+            row.Children.Add(text);
+            var resume = ActionButton("Продолжить", delegate { ContinueSavedClassic(item); }, true);
+            AutomationProperties.SetAutomationId(resume, "TypingContinueClassic");
+            AutomationProperties.SetName(resume, "Продолжить · " + status);
+            resume.Loaded += delegate { if (!active && page == TypingPage) resume.Focus(); };
+            row.Children.Add(resume);
+            var reject = ActionButton("Отказаться", delegate
+            {
+                if (active || typingSession.Starting || typingSession.Ending || !EnsureMenuEngine()) return;
+                if (!ShowStudioDialog("Отказаться от занятия?", status +
+                    ". Сохранённая позиция будет удалена. Результат в историю не попадёт.",
+                    "Отказаться", true, "TypingForget")) { resume.Focus(); return; }
+                if (Request("typing-forget", "id", item.S("id"), "revision", item.S("revision")).Value() == "ok")
+                    ShowPage(TypingPage);
+            });
+            AutomationProperties.SetAutomationId(reject, "TypingForgetClassic");
+            AutomationProperties.SetName(reject, "Отказаться от сохранённого занятия");
+            row.Children.Add(reject);
+            return row;
+        }
+
+        private void ContinueSavedClassic(Data item)
+        {
+            if (active || typingSession.Starting || typingSession.Ending || !EnsureMenuEngine()) return;
+            const string command = "typing-continue";
+            var fields = EngineFields(command, "id", item.S("id"), "revision", item.S("revision"), "layout", CurrentLayout());
+            typingSession.Start(engine, command, fields, answer =>
+            {
+                selectedTyping = answer.S("mode");
+                selectedTypingLevel = answer.I("level");
+                selectedCycleChoice = Math.Max(0, answer.I("cycles") - 1);
+                lastTypingExam = false;
+                lastTrueType = answer.B("trueType");
+                selectedTime = Math.Max(0, Array.IndexOf(new[] { 0, 60, 180, 300, 600 }, answer.I("timeLimit")));
+                practiceCatalog = TypingPage;
+                practiceOriginButton = null;
+                practiceOriginScroll = 0;
+                typingAttemptLanguage = answer.S("wantedLayout", CurrentLayout());
+                StartSession(answer);
+            }, StopSystemTypingCapture);
+        }
+
         private FrameworkElement BuildTypingCatalog(Data[] course, Data[] reading, Dictionary<string, Option> options,
             FrameworkElement practiceOptions)
         {
@@ -89,6 +141,8 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(title, "TypingCatalogHeading");
             string typingHeading = title.Text;
             catalog.Children.Add(title);
+            var saved = library.D("typing").D("savedClassic");
+            if (saved.Exists) catalog.Children.Add(SavedClassicActions(saved));
             var filters = Stack();
             filters.HorizontalAlignment = HorizontalAlignment.Center;
             var sectionGroup = FilterGroup(sections);

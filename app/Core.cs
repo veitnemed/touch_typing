@@ -420,7 +420,9 @@ namespace TouchTypingStudio
             catch (Exception e)
             {
                 if (!IsStorageError(e)) throw;
-                Error = "Не удалось сохранить прогресс. " + e.Message;
+                Error = "Не удалось сохранить прогресс. " + (e is UnauthorizedAccessException
+                    ? "Нет доступа для записи в папку профиля. Проверьте права на папку и повторите сохранение."
+                    : e.Message);
             }
             finally { if (locked) gate.ReleaseMutex(); }
             if (current != null) return current;

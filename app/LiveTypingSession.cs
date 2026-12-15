@@ -32,15 +32,33 @@ namespace TouchTypingStudio
                 practiceResume.Focus();
                 return;
             }
+            string checkpoint = null;
             if (!state.B("isExam"))
             {
                 PauseSession();
-                if (!ConfirmActiveClose() || !active) return;
+                if (state.B("canSaveForLater"))
+                {
+                    var item = library.D("typing").D("savedClassic");
+                    string other = library.D("typing").S("otherDraftRevision");
+                    bool replace = item.Exists && item.S("id") != state.S("id");
+                    string detail = "При следующем запуске откройте «Печать» и выберите «Продолжить».";
+                    if (replace)
+                        detail += " Это заменит сохранённое занятие «" + item.S("title") +
+                            "» (" + item.I("done") + "/" + item.I("total") + ").";
+                    else if (other.Length > 0)
+                        detail += " Это заменит прежнее сохранение, которое не удалось открыть в разделе «Печать».";
+                    bool keep = true;
+                    if (!ShowStudioDialog("Закрыть тренажёр?", detail, "Сохранить и закрыть", true,
+                            "TypingExit", delegate { keep = false; }) || !active) return;
+                    if (keep) checkpoint = replace ? item.S("revision") : other;
+                }
+                else if (!ConfirmActiveClose() || !active) return;
             }
-            EndTypingSession(false, true, closeWindow: true);
+            EndTypingSession(false, true, closeWindow: true, checkpoint: checkpoint);
         }
 
-        private void EndTypingSession(bool showResult, bool returnToOrigin, bool closeWindow = false, bool discard = false)
+        private void EndTypingSession(bool showResult, bool returnToOrigin, bool closeWindow = false, bool discard = false,
+                                      string checkpoint = null)
         {
             if (typingSession.Starting || typingSession.Ending) return;
             focusPauseSession = null;
@@ -57,7 +75,7 @@ namespace TouchTypingStudio
                 if (saved == null)
                 {
                     ShowTypingSaveFailure(
-                        delegate { EndTypingSession(showResult, returnToOrigin, closeWindow); },
+                        delegate { EndTypingSession(showResult, returnToOrigin, closeWindow, checkpoint: checkpoint); },
                         delegate { EndTypingSession(showResult, returnToOrigin, closeWindow, discard: true); });
                     return;
                 }
@@ -68,7 +86,7 @@ namespace TouchTypingStudio
                     Close();
                 }
                 else CompletePracticeResult(saved.Value, backdrop, showResult && !discard, returnToOrigin);
-            }, discard);
+            }, discard, checkpoint);
         }
 
         private void ShowTypingSaveFailure(Action retry, Action discard)

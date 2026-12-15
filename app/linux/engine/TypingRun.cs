@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace TouchTypingStudio;
@@ -104,24 +106,34 @@ internal sealed partial class TypingRun
         ("WeakRU", "Работа над промахами · RU"), ("WeakEN", "Работа над промахами · EN"),
     ];
 
-    internal static object Catalog(StudioProfile profile, bool allowContinuation) => new
+    internal static object Catalog(StudioProfile profile, bool allowContinuation)
     {
-        reviewDrafts = allowContinuation ? TypingReviewLedger.Drafts(profile) : [],
-        draft = allowContinuation ? DraftHeader(profile.ClassicTypingDraft) ?? MixedTypingRun.DraftSummary(profile.ClassicTypingDraft) : null,
-        modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
-        practiceGroups = TypingCatalogRules.PracticeGroups,
-        accuracyBands = TypingCatalogRules.AccuracyBands,
-        actionModes = MixedTypingRun.Modes.Where(item => !MixedTypingRun.IsRetiredCommandMode(item.Key))
-            .Select(item => new { id = item.Key, title = item.Value }).ToArray(),
-        exams = TypingExams.Catalog(profile),
-        lessons = Lessons.All.Select(item => LessonCard(profile, item)).Concat(
-            TypingCurriculum.Entries.Select(entry => LessonCard(profile, entry.Lesson, entry))),
-        projects = PythonTypingMaterial.Files.Values.Select(item => new { id = "project:" + item.Id, title = item.Title, source = item.Source }),
-        sets = profile.PracticeSets.Where(item => item.Kind != PracticeSetKind.Shortcuts)
-            .Select(item => new { id = "set:" + item.Id, title = item.Name, content = item.Content, kind = item.Kind.ToString() }),
-        oldShortcuts = profile.PracticeSets.Where(item => item.Kind == PracticeSetKind.Shortcuts)
-            .Select(item => new { id = item.Id, title = item.Name, content = item.Content })
-    };
+        var raw = profile.ClassicTypingDraft;
+        var header = DraftHeader(raw);
+        return new
+        {
+            // Other versions use the same slot for mixed exercises. Never
+            // offer one as a classic run, or silently overwrite it on exit.
+            savedClassic = allowContinuation ? null : header,
+            otherDraftRevision = !allowContinuation && header == null && !string.IsNullOrEmpty(raw)
+                ? DraftRevision(raw) : null,
+            reviewDrafts = allowContinuation ? TypingReviewLedger.Drafts(profile) : [],
+            draft = allowContinuation ? header ?? MixedTypingRun.DraftSummary(raw) : null,
+            modes = PrimaryModes.Select(item => new { item.Id, item.Title }),
+            practiceGroups = TypingCatalogRules.PracticeGroups,
+            accuracyBands = TypingCatalogRules.AccuracyBands,
+            actionModes = MixedTypingRun.Modes.Where(item => !MixedTypingRun.IsRetiredCommandMode(item.Key))
+                .Select(item => new { id = item.Key, title = item.Value }).ToArray(),
+            exams = TypingExams.Catalog(profile),
+            lessons = Lessons.All.Select(item => LessonCard(profile, item)).Concat(
+                TypingCurriculum.Entries.Select(entry => LessonCard(profile, entry.Lesson, entry))),
+            projects = PythonTypingMaterial.Files.Values.Select(item => new { id = "project:" + item.Id, title = item.Title, source = item.Source }),
+            sets = profile.PracticeSets.Where(item => item.Kind != PracticeSetKind.Shortcuts)
+                .Select(item => new { id = "set:" + item.Id, title = item.Name, content = item.Content, kind = item.Kind.ToString() }),
+            oldShortcuts = profile.PracticeSets.Where(item => item.Kind == PracticeSetKind.Shortcuts)
+                .Select(item => new { id = item.Id, title = item.Name, content = item.Content })
+        };
+    }
 
     internal static string ReplayableTitle(StudioProfile profile, string mode)
     {
@@ -728,7 +740,13 @@ internal sealed partial class TypingRun
         Resume();
     }
 
-    internal static object DraftHeader(string json)
+    internal static string DraftRevision(string json) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+
+    internal sealed record ClassicHeader(string Id, string Mode, string Title, int Done, int Total, int Cycle,
+                                         int Cycles, int TimeLimit, int Level, string Revision);
+
+    internal static ClassicHeader DraftHeader(string json)
     {
         if (string.IsNullOrEmpty(json) || json.Length > MaxLessonDraftLength) return null;
         try
@@ -749,7 +767,7 @@ internal sealed partial class TypingRun
                 total < cycles * bounds.Min || total > cycles * bounds.Max ||
                 (!wholeLesson && json.Length > MaxClassicDraftLength) ||
                 done < 0 || done >= total || timeLimit is < 0 or > 3600 || level is < 0 or > 2) return null;
-            return new { id, mode, title, done, total, cycle, cycles, timeLimit, level };
+            return new ClassicHeader(id, mode, title, done, total, cycle, cycles, timeLimit, level, DraftRevision(json));
         }
         catch (JsonException) { return null; }
     }
@@ -812,6 +830,7 @@ internal sealed partial class TypingRun
             progressDone = classic?.Count ?? continuous?.AcceptedUnits ?? 0L, progressTotal = PlannedUnits,
             progressFraction = classic == null ? 0 : (double)classic.Count / classic.Total,
             progressVisible = classic != null, infinite = classic == null,
+            canSaveForLater = HasFiniteDraft,
             cycle = classic?.Cycle ?? 0, cycles = CycleCount, cycleLengths = classic?.Lengths ?? [],
             // This compatibility alias must not expose fragment-local resets to older clients.
             fragmentProgress = classic == null ? 0 : (double)classic.Count / classic.Total,

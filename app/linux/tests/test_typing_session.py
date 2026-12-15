@@ -43,6 +43,20 @@ class SessionTests(unittest.TestCase):
             callback(*args)
         self.callbacks.clear()
 
+    def test_explicit_save_for_later_is_sent_after_pending_input_and_before_exit(self):
+        self.session.input(TypedKey("A", "a", "EN"), self.receive)
+        self.session.finish("typing-suspend", "EN", lambda: False, self.receive,
+                            saveForLater=True, replaceRevision="confirmed")
+        typed, ended = self.engine.operations
+        self.assertEqual(["typing-key", "typing-suspend"], [typed[0], ended[0]])
+        self.assertEqual(dict(layout="EN", saveForLater=True, replaceRevision="confirmed"), ended[1])
+        typed[2].set_result({"id": "first"})
+        self.deliver()
+        self.assertFalse(self.results)
+        ended[2].set_result({"id": "first"})
+        self.deliver()
+        self.assertEqual([None], self.results)
+
     def test_polls_coalesce_only_on_same_side_of_input(self):
         self.session.request("typing-state", self.receive, layout="RU")
         self.session.request("typing-state", self.receive, layout="RU")

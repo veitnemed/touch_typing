@@ -1648,7 +1648,9 @@ class PracticeLine(Gtk.Widget):
     TEXT_FONT = "DejaVu Sans Mono"
 
     def __init__(self):
-        super().__init__()
+        # A bare custom widget can be omitted from the GTK accessibility
+        # tree even though update() supplies the next symbol as its label.
+        super().__init__(accessible_role=Gtk.AccessibleRole.LABEL)
         self.set_size_request(320, 70)
         self.set_hexpand(True)
         self.before = ""

@@ -39,6 +39,45 @@ internal sealed partial class PracticeService
             throw new InvalidOperationException("Этот черновик изменился или уже завершён. Откройте раздел «Печать» заново.");
     }
 
+    private static void RequireSavedClassic(JsonElement message, string current)
+    {
+        var item = TypingRun.DraftHeader(current);
+        if (item == null || item.Id != Text(message, "id") || item.Revision != Text(message, "revision"))
+            throw new InvalidOperationException("Сохранённое занятие изменилось. Снова откройте «Печать».");
+    }
+
+    private void ForgetSavedClassic(JsonElement message)
+    {
+        Save(current =>
+        {
+            // Compare inside the profile lock. An older catalog may still be
+            // showing the same attempt ID at an earlier position.
+            RequireSavedClassic(message, current.ClassicTypingDraft);
+            current.ClassicTypingDraft = null;
+        });
+        if (store.Error is { } error)
+        {
+            profile = store.ReadCommitted(profile);
+            throw new InvalidOperationException(error);
+        }
+    }
+
+    private void SaveClassicForLater(JsonElement message)
+    {
+        if (mixedTyping != null || typing == null || typing.IsExam || typing.CycleCount == 0)
+            throw new InvalidOperationException("Это занятие нельзя сохранить для продолжения.");
+        // Input queued just before the close dialog may have finished it.
+        typing.Pause();
+        if (typing.Finished) { FinishTyping(); return; }
+        if (!typing.HasFiniteDraft) return;
+        if (typingOwnershipLost)
+            throw new InvalidOperationException("Сохранённое занятие уже изменилось в другом окне.");
+        if (!ownsTypingDraft && !string.IsNullOrEmpty(expectedTypingDraft) &&
+            Text(message, "replaceRevision") != TypingRun.DraftRevision(expectedTypingDraft))
+            throw new InvalidOperationException("Уже сохранено другое занятие. Вернитесь в «Печать», чтобы открыть его.");
+        SaveTypingCheckpoint(typing.Checkpoint());
+    }
+
     private bool ChangeTypingStorage(bool compareSlot, Action<StudioProfile> apply)
     {
         if (typingOwnershipLost) return false;
