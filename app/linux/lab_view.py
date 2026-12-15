@@ -8,7 +8,7 @@ from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 from lab_notebook import NB_A11Y, NotebookSurface
 from studio_widgets import ViewSignals
 from lab_browser import BrowserSurface
-from lab_code_editor import CodeEditorSurface
+from lab_code_editor import CodeEditorSurface, editor_readout
 from lab_desktop_shell import DesktopShellSurface
 from lab_file_manager import FileManagerSurface
 from lab_terminal_view import TerminalSurface
@@ -114,13 +114,18 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             # Gtk's generic custom widget is omitted from AT-SPI. Give the
             # focused terminal its native role so its live completion label is
             # actually discoverable by a screen reader.
-            role = Gtk.AccessibleRole.TERMINAL if active.get("app") == "terminal" else Gtk.AccessibleRole.GENERIC
+            document = scene.get("_nativeEditorStatus") and active.get("app") == "code"
+            role = (Gtk.AccessibleRole.TERMINAL if active.get("app") == "terminal" else
+                    Gtk.AccessibleRole.GROUP if document else Gtk.AccessibleRole.GENERIC)
             if self.get_accessible_role() != role:
                 self.set_accessible_role(role)
             choices = (" " + "; ".join(e.get("title", "") for e in active.get("entries", ()))
                        if active.get("focus") in ("code-problems", "code-quick-fix") else "")
             detail = (self.explorer_description(active) if active.get("explorerActions") and
                       active.get("focus") in ("explorer","file-name") else active.get("notebookDescription") or active.get("body","")[:300])
+            if (document and active.get("focus") in ("body", "find")
+                    and not active.get("notebook") and not scene.get("examMode")):
+                detail = editor_readout(active)
             if active.get("focus") in ("palette", "quick-open", "symbols"):
                 rows = active.get("entries", ())
                 index = active.get("optionIndex", 0)

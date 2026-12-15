@@ -9,6 +9,43 @@ from lab_render import (CODE_BG, CODE_BORDER, CODE_FG, CODE_FOCUS, CODE_INSET,
                         CODE_STATUS, WORKBENCH_PATHS, WORKBENCH_RINGS)
 
 
+def editor_readout(window):
+    """Describe the line or selection at the active document's UTF-16 caret."""
+    body = window.get("body") or ""
+    raw = body.encode("utf-16-le")
+
+    def offset(name, default):
+        return max(0, min(len(raw), 2 * window.get(name, default)))
+
+    cursor = offset("bodyCursor", 0)
+    anchor = offset("bodyAnchor", cursor // 2)
+    lo, hi = sorted((cursor, anchor))
+    before = raw[:lo].decode("utf-16-le", "ignore")
+    line = before.count("\n") + 1
+    current = body[before.rfind("\n") + 1:].split("\n", 1)[0].rstrip("\r")
+    selected = raw[lo:hi].decode("utf-16-le", "ignore")
+
+    def excerpt(value):
+        return value if len(value) <= 180 else value[:179] + "…"
+
+    if window.get("focus") == "find":
+        query = window.get("input") or ""
+        if not query:
+            return "Поиск в файле. Введите текст."
+        if not selected:
+            return f"Поиск «{excerpt(query)}». Нет совпадений."
+        return f"Поиск «{excerpt(query)}». Строка {line}. {excerpt(current)}"
+    if not selected:
+        return f"Строка {line}. " + (excerpt(current) if current else "Пустая строка.")
+    if selected in ("\n", "\r\n"):
+        return f"Строка {line}. Выделен перенос строки."
+    count = selected.count("\n") + int(not selected.endswith("\n"))
+    preview = " · ".join(selected.splitlines())
+    if count == 1:
+        return f"Строка {line}. Выделено «{excerpt(preview)}»."
+    return f"Выделены строки {line}–{line + count - 1}. {excerpt(preview)}"
+
+
 class CodeEditorSurface:
     def workbench_mark(self, name, x, y, size, color):
         """Draw common editor icons without relying on optional font glyphs."""
