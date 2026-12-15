@@ -1,0 +1,31 @@
+{
+  "course": {
+    "expected": 318,
+    "measured": 318,
+    "differences": []
+  },
+  "skills": {
+    "expected": 1849,
+    "measured": 1849,
+    "differences": []
+  },
+  "archive": {
+    "expected": 110,
+    "measured": 110,
+    "differences": []
+  },
+  "abilities": 54,
+  "credits": {
+    "solved": 26377,
+    "independent": 4487,
+    "assisted": 21890,
+    "transfer": 2492,
+    "returning": 72,
+    "withHint": 20812,
+    "guided": 1078,
+    "withDemo": 0,
+    "withPointer": 0,
+    "corrected": 0,
+    "errors": 0
+  }
+}

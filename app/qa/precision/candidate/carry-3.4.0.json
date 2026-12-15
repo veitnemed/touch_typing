@@ -1,0 +1,16 @@
+{
+  "knownSource": false,
+  "tapeSha256": "c7f89d0db1eec60d33e2ac340f528c3031b612b8a9181076b9845bb1c60855d9",
+  "cycles": [
+    386,
+    400
+  ],
+  "done": 393,
+  "total": 786,
+  "position": 7,
+  "remaining": 393,
+  "textSha256": "048bf03c89e1c5672afa7fa69bde6e3f619164f6d6d01e56c289faa78846f7c5",
+  "remainingSha256": "3c3e43836f68c7d831e6f49eaa78482b4d53984799c4ce6ad9e411ca9dfbe90b",
+  "results": 1,
+  "transferred": true
+}
