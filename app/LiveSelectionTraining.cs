@@ -35,7 +35,9 @@ namespace TouchTypingStudio
         private readonly Dictionary<string, Point> selectionScrollPositions = new Dictionary<string, Point>();
         private readonly HashSet<string> selectionAvailableIds = new HashSet<string>(StringComparer.Ordinal);
 
-        private void OpenSelectionCatalog()
+        private TextBox selectionSearch;
+
+        private void OpenSelectionCatalog(string query = "")
         {
             if (active || selectionRunning || !EnsureMenuEngine()) return;
             page = SelectionPage;
@@ -46,15 +48,27 @@ namespace TouchTypingStudio
             back.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(back, "SelectionCatalogBack"); root.Children.Add(back);
             var selectedClass = catalog.Items("classes").FirstOrDefault(x => x.S("id") == labApp);
-            var heading = TerminalHeading(selectedClass != null ? selectedClass.S("title") : "VS Code"); heading.Margin = new Thickness(0, 20, 0, 6); root.Children.Add(heading);
+            string title = selectedClass != null ? selectedClass.S("title") : "VS Code";
+            var header = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+            var field = Stack();
+            field.Width = 250; DockPanel.SetDock(field, Dock.Right);
+            var search = selectionSearch = LibraryInput("Найти занятие в разделе «" + title + "»", 120);
+            AutomationProperties.SetAutomationId(search, "LiveCourseSearch");
+            AutomationProperties.SetAcceleratorKey(search, "Ctrl+F");
+            search.ToolTip = "Поиск в этом разделе. Enter переходит к первой карточке. Esc очищает поиск.";
+            search.Unloaded += delegate { if (ReferenceEquals(search, selectionSearch)) selectionSearch = null; };
+            field.Children.Add(ReferenceLabel("Навык или клавиши  ·  Ctrl+F", 12, ReferenceMuted, true));
+            field.Children.Add(search); header.Children.Add(field);
+            var heading = TerminalHeading(title); heading.VerticalAlignment = VerticalAlignment.Center;
+            header.Children.Add(heading); root.Children.Add(header);
             int durationIndex = root.Children.Count;
             var assignments = selectedClass == null ? new Data[0] : selectedClass.Items("assignments").ToArray();
             Button terminalTab = null;
             if (labApp == "terminal")
             {
                 var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) };
-                var basics = ActionButton("С нуля", delegate { terminalPracticeTab = false; OpenSelectionCatalog(); }, !terminalPracticeTab);
-                var practice = ActionButton("Практика", delegate { terminalPracticeTab = true; OpenSelectionCatalog(); }, terminalPracticeTab);
+                var basics = ActionButton("С нуля", delegate { terminalPracticeTab = false; OpenSelectionCatalog(search.Text); }, !terminalPracticeTab);
+                var practice = ActionButton("Практика", delegate { terminalPracticeTab = true; OpenSelectionCatalog(search.Text); }, terminalPracticeTab);
                 AutomationProperties.SetAutomationId(basics, "TerminalCourseBasics");
                 AutomationProperties.SetAutomationId(practice, "TerminalCoursePractice");
                 AutomationProperties.SetHelpText(basics, "Пошаговые уроки для начинающих");
@@ -102,8 +116,9 @@ namespace TouchTypingStudio
                     root.Children.Insert(durationIndex, review);
                 }
             }
-            root.Children.Insert(durationIndex, SelectionDurationChoice(review));
-            Button assignmentCard = assignments.Length > 0 ? BuildFieldAssignmentCards(root, assignments, labApp == "terminal" && !terminalPracticeTab) : null;
+            root.Children.Insert(durationIndex, SelectionDurationChoice(review, search));
+            Button assignmentCard = BuildFieldAssignmentCards(root, assignments, search, review);
+            search.Text = query;
             var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             AutomationProperties.SetAutomationId(scroll, "SelectionCatalogScroll");
             ApplyLiveScrollStyle(scroll); center.Content = scroll;

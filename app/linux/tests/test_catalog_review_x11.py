@@ -8,6 +8,7 @@ from test_preview2_native import QA, codes
 from test_field_editor_navigation_evidence import current_window
 from test_selection_live_x11 import EditorWindow
 from gi.repository import Gtk
+from practice_widgets import inside_widget
 
 
 class ReviewRoute(EditorWindow):
@@ -29,6 +30,46 @@ class ReviewRoute(EditorWindow):
     def verify_cards(self):
         enabled = [ident for ident, control in self.selection_training_cards.items() if control.is_sensitive()]
         assert enabled == CODE_CARDS, enabled
+
+    def search_for(self, query, expected):
+        yield from QA.chord(self, "LCtrl+F")
+        search = self.catalog_search
+        assert inside_widget(self.window.get_focus(), search.entry)
+        for char in query:
+            yield from QA.chord(self, "LShift+=" if char == "+" else char.upper())
+        assert search.entry.get_text().casefold() == query.casefold(), search.entry.get_text()
+        shown = [ident for ident, card in self.selection_training_cards.items()
+                 if card.is_sensitive() and card.get_mapped()]
+        assert shown == expected, (query, shown)
+        assert search.summary.get_visible() and self.mode == "selection-catalog"
+        if not expected:
+            assert "ничего не найдено" in search.summary.get_label()
+        if self.selection_review_card:
+            assert not self.selection_review_card.get_visible()
+
+    def filter_code(self, scale):
+        yield from self.search_for("zzz", [])
+        yield from QA.chord(self, "Enter")
+        assert self.mode == "selection-catalog" and self.catalog_search.first is None
+        yield from self.proof("code-filter-empty", scale)
+        yield from QA.chord(self, "Esc")
+        assert not self.catalog_search.entry.get_text() and not self.catalog_search.summary.get_visible()
+        assert all(self.selection_training_cards[ident].get_mapped() for ident in CODE_CARDS)
+        yield from self.search_for("f3", ["field-code-11"])
+        yield from QA.chord(self, "Down")
+        assert self.selection_training_cards["field-code-11"].has_focus()
+        yield from self.proof("code-filter-journal", scale)
+        yield from self.search_for("ctrl+shift+m", ["diagnostics"])
+        yield from self.search_for("f8", ["field-code-07", "diagnostics"])
+        count = self.received.get((codes["Enter"], True), 0)
+        yield from self.physical("Enter", True)
+        try:
+            yield from self.until(lambda: self.received[(codes["Enter"], True)] >= count + 2)
+            assert self.mode == "selection-catalog" and self.selection_training_cards["field-code-07"].has_focus()
+        finally:
+            yield from self.physical("Enter", False)
+        yield from self.proof("code-filter", scale)
+        print("PASS catalog search, empty state, Ctrl+Shift+M, original #11 and held Enter", flush=True)
 
     def hold_across_tabs(self, view):
         # Use the tab handler while holding a real X11 key. An extra physical
@@ -109,9 +150,11 @@ class ReviewRoute(EditorWindow):
         self.verify_cards()
         if first:
             assert self.selection_review_card is None
+            yield from self.filter_code(scale)
             yield from self.tab_to_card(self.selection_training_cards["diagnostics"])
             yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
             view = self.selection
+            assert self.catalog_search is None and view.state["lessonId"] == "diagnostics"
             for chord in (",", "F8", ",", "F8"):
                 yield from self.chord(chord)
             assert (view.state["solved"], view.state["errors"]) == (3, 1)
@@ -128,6 +171,13 @@ class ReviewRoute(EditorWindow):
         card = self.selection_review_card
         yield from self.until(lambda: card is not None and card.get_mapped())
         assert "Переход между ошибками" in card.get_child().get_label()
+        yield from self.search_for("f8", ["field-code-07", "diagnostics"])
+        yield from self.choose_one_assignment()
+        yield from self.tab_to_card(self.live_duration_controls["ten"])
+        assert not card.get_visible() and self.live_practice_seconds == 600
+        yield from self.proof("code-filter", scale)
+        yield from QA.chord(self, "Esc")
+        assert card.get_visible() and self.live_practice_seconds == 600
         yield from self.choose_one_assignment()
         assert not card.get_visible()
         # Tab forward over the regular cards and through the collapsed archive.

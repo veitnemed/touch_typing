@@ -361,9 +361,11 @@ def add_catalog_review(host, parent, module, course, selected):
     bind_name(card, caption + ". 10 минут. Начать без образца")
     card.set_tooltip_text("Начать без образца. Подсказки по F1 и F7 останутся доступны.")
     card.connect("notify::has-focus", reveal_catalog_card)
-    ten = host.live_duration_controls["ten"]
-    ten.connect("toggled", lambda control: card.set_visible(control.get_active()))
-    card.set_visible(ten.get_active())
+    search = host.catalog_search
+    search.review = card
+    search.ten = host.live_duration_controls["ten"]
+    search.review_connection = search.ten.connect("toggled", search.show_review)
+    search.show_review()
     parent.append(card)
     host.selection_review_card = card
 
@@ -981,7 +983,91 @@ def catalog_copy(value, style, max_chars=38):
     return label
 
 
-def make_terminal_catalog(host, content_root, course):
+def catalog_terms(value):
+    """Match words in any order. Keep key chords intact, including Ctrl+/."""
+    value = value.casefold().replace("ё", "е").replace("−", "-")
+    value = re.sub(r"\b(?:control|контрол)\b", "ctrl", value)
+    value = re.sub(r"\b(?:left|right|up|down)\b", lambda match: {
+        "left": "←", "right": "→", "up": "↑", "down": "↓"
+    }[match.group()], value)
+    return re.sub(r"\s*\+\s*", "+", value)
+
+
+def catalog_query(value):
+    # A whole key matters: neither Ctrl+P nor F1 should pick PageDown or F12.
+    words = catalog_terms(value[:120]).split()
+    return tuple(re.compile(re.escape(word) + (r"(?![a-z0-9])" if "+" in word or
+                 re.fullmatch(r"f[0-9]+", word) else "")) for word in words)
+
+
+def catalog_index(item, shortcuts):
+    return catalog_terms(" ".join((item.get("title", ""), item.get("skill", ""),
+                                   item.get("description", ""), shortcuts)))
+
+
+class CatalogSearch:
+    """Filter existing, numbered controls without changing the course or profile."""
+    def __init__(self, title):
+        self.entry = bind_name(Gtk.SearchEntry(), "Найти занятие в разделе «" + title + "»")
+        self.entry.set_valign(Gtk.Align.CENTER)
+        self.entry.set_property("placeholder-text", "Навык или клавиши · Ctrl+F")
+        self.entry.set_size_request(260, -1)
+        self.entry.set_tooltip_text("Поиск в этом разделе. Enter переходит к первой карточке. Esc очищает поиск.")
+        self.summary = text("", "workshop-intro", wrap=True)
+        self.summary.set_visible(False)
+        self.groups = []
+        self.archive = self.review = self.first = None
+        self.connection = self.entry.connect("changed", self.update)
+
+    def close(self):
+        self.entry.disconnect(self.connection)
+        if self.review is not None:
+            self.ten.disconnect(self.review_connection)
+        self.groups.clear()
+
+    def group(self, heading, grid):
+        self.groups.append((heading, grid, []))
+
+    def add(self, item, card, shortcuts):
+        keys = catalog_copy(display_shortcut(shortcuts), "workshop-card-keys")
+        keys.set_visible(False)
+        card.get_child().append(keys)
+        self.groups[-1][2].append((card, keys, catalog_index(item, shortcuts)))
+
+    def select(self):
+        self.entry.grab_focus()
+        self.entry.select_region(0, -1)
+
+    def show_review(self, *_):
+        if self.review is not None:
+            self.review.set_visible(self.ten.get_active() and not self.entry.get_text().strip())
+
+    def update(self, *_):
+        query = catalog_query(self.entry.get_text())
+        self.first = None
+        count = 0
+        for heading, grid, rows in self.groups:
+            hits = 0
+            for card, keys, index in rows:
+                match = not query or (card.is_sensitive() and all(term.search(index) for term in query))
+                card.get_parent().set_visible(match)
+                keys.set_visible(bool(match and query and keys.get_text()))
+                if match and card.is_sensitive():
+                    hits += 1
+                    if self.first is None:
+                        self.first = card
+            heading.set_visible(bool(hits or not query))
+            grid.set_visible(bool(hits or not query))
+            count += hits
+        self.show_review()
+        if self.archive is not None:
+            self.archive.set_visible(not query)
+        self.summary.set_visible(bool(query))
+        self.summary.set_text(f"Найдено в разделе  ·  {count}     Enter — к первой карточке     Esc — сбросить"
+                              if count else "В этом разделе ничего не найдено. Esc — сбросить поиск.")
+
+
+def make_terminal_catalog(host, content_root, course, search):
     """Two independent terminal paths, with the beginner path first."""
     choices = row(4, "terminal-course-tabs")
     choices.set_halign(Gtk.Align.CENTER)
@@ -1001,6 +1087,7 @@ def make_terminal_catalog(host, content_root, course):
             else:
                 control.remove_css_class("selected")
         host.selection_training_cards = {}
+        search.groups.clear()
         clear(section)
         basics = tab == "basics"
         items = course.get("terminalLessons" if basics else "assignments") or []
@@ -1009,9 +1096,11 @@ def make_terminal_catalog(host, content_root, course):
         shell = "PowerShell" if profile == "windows" else "Bash"
         introduction = (f"Начните без опыта: короткие уроки {shell} в учебных файлах."
                         if basics else f"Применяйте {shell} в заданиях с учебными файлами.")
-        section.append(add(row(12), expand(text(f"Тренировки  ·  {completed} / {len(items)}", "journey-section-title")),
-                           text(shell, "workshop-intro")))
+        heading = add(row(12), expand(text(f"Тренировки  ·  {completed} / {len(items)}", "journey-section-title")),
+                      text(shell, "workshop-intro"))
+        section.append(heading)
         if not items:
+            search.update()
             section.append(text("Уроки пока недоступны." if basics else "Задания пока недоступны.",
                                 "workshop-intro", wrap=True))
             return
@@ -1021,6 +1110,7 @@ def make_terminal_catalog(host, content_root, course):
         grid.set_valign(Gtk.Align.START)
         grid.set_hexpand(True)
         grid.add_css_class("workshop-grid")
+        search.group(heading, grid)
         for number, item in enumerate(items, 1):
             ident = item.get("id", "")
             card = button("", lambda ident=ident: host.navigate("selection-live", selection_id=ident),
@@ -1058,7 +1148,9 @@ def make_terminal_catalog(host, content_root, course):
             host.selection_training_cards[ident] = card
             grid.insert(card, -1)
             card.get_parent().set_focusable(False)
+            search.add(item, card, shortcuts)
         section.append(grid)
+        search.update()
 
     for key, caption in (("basics", "С нуля"), ("practice", "Практика")):
         control = button(caption, lambda key=key: show(key), "terminal-course-tab")
@@ -1087,11 +1179,16 @@ def make_catalog(host, catalog):
     host.page.append(content_root)
     module = getattr(host, "selection_module", "code")
     course = next((item for item in catalog.get("classes", ()) if item.get("id") == module), {})
-    content_root.append(catalog_heading(course.get("title", "VS Code"), back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet")))
+    title = course.get("title", "VS Code")
+    search = host.catalog_search = CatalogSearch(title)
+    header = catalog_heading(title, back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet"))
+    header.get_first_child().set_end_widget(search.entry)
+    content_root.append(header)
     content_root.append(duration_switch(host))
     add_catalog_review(host, content_root, module, course, selected)
+    content_root.append(search.summary)
     if module == "terminal" and "terminalLessons" in course:
-        make_terminal_catalog(host, content_root, course)
+        make_terminal_catalog(host, content_root, course, search)
         return
     assignments = list(course.get("assignments") or [])
     mission = selected.get("mission") or {}
@@ -1106,6 +1203,7 @@ def make_catalog(host, catalog):
                            min_children_per_line=1, max_children_per_line=3,
                            column_spacing=12, row_spacing=12)
         grid.set_valign(Gtk.Align.START); grid.set_hexpand(True); grid.add_css_class("workshop-grid")
+        search.group(heading, grid)
         for number, item in enumerate(assignments, 1):
             ident = item.get("id", "")
             if ident == "night-express" and mission:
@@ -1136,10 +1234,14 @@ def make_catalog(host, catalog):
             host.selection_training_cards[ident] = card
             if ident == "night-express": host.express_card = card
             grid.insert(card, -1); card.get_parent().set_focusable(False)
+            search.add(item, card, shortcuts)
         content_root.append(grid)
-        if module != "code": return
+        if module != "code":
+            search.update()
+            return
     completed = sum(1 for lesson in lessons if lesson.get("best"))
-    content_root.append(text(f"Отдельные навыки  ·  {completed} / {len(lessons)}", "journey-section-title"))
+    heading = text(f"Отдельные навыки  ·  {completed} / {len(lessons)}", "journey-section-title")
+    content_root.append(heading)
     grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                        min_children_per_line=1, max_children_per_line=3,
                        column_spacing=12, row_spacing=12)
@@ -1148,6 +1250,7 @@ def make_catalog(host, catalog):
     grid.set_halign(Gtk.Align.FILL)
     grid.set_hexpand(True)
     grid.add_css_class("workshop-grid")
+    search.group(heading, grid)
     for number, lesson in enumerate(lessons, 1):
         lesson_id = lesson.get("id", "selection-tabs")
         allowed = lesson.get("available", False)
@@ -1188,6 +1291,7 @@ def make_catalog(host, catalog):
         host.selection_training_cards[lesson_id] = card
         grid.insert(card, -1)
         card.get_parent().set_focusable(False)
+        search.add(lesson, card, shortcuts)
     content_root.append(grid)
     missions = [m for m in catalog.get("missions", ()) if m.get("app") == "code" and m.get("title")]
     if missions:
@@ -1206,6 +1310,8 @@ def make_catalog(host, catalog):
             archive_box.append(locked)
         expander_content(archive, archive_box)
         content_root.append(archive)
+        search.archive = archive
+    search.update()
 
 
 class SelectionNotebook(DesktopView):

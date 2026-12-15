@@ -243,8 +243,20 @@ class FieldWindow(EditorWindow):
                 yield from self.choose_one_assignment()
                 assert self.selection_module == module
                 if module == "terminal" and "field-terminal-01" not in self.selection_training_cards:
+                    if desktop == "ubuntu":
+                        yield from QA.chord(self, "LCtrl+F")
+                        for key in "GREP":
+                            yield from QA.chord(self, key)
+                        matches = [k for k, c in self.selection_training_cards.items() if c.get_mapped()]
+                        assert matches == ["field-basics-07", "field-basics-10"], matches
+                        yield from self.proof("terminal-filter", scale)
                     yield from self.activate(self.terminal_course_choices["practice"])
                     yield from self.until(lambda: "field-terminal-01" in self.selection_training_cards)
+                    if desktop == "ubuntu":
+                        assert self.catalog_search.first is None and "ничего" in self.catalog_search.summary.get_text()
+                        yield from QA.chord(self, "Esc")
+                        assert all(c.get_mapped() for c in self.selection_training_cards.values())
+                        assert self.live_practice_seconds == 0
                 cards = self.selection_training_cards
                 available = [k for k, c in cards.items() if c.is_sensitive()]
                 if module == "code":

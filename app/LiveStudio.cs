@@ -1840,6 +1840,22 @@ namespace TouchTypingStudio
                     if (!e.IsRepeat) NavigateReference(page == ComponentsPage ? SettingsPage : utilityReturn);
                     return;
                 }
+                if (page == SelectionPage && selectionSearch != null && !referenceNavigation.IsOpen)
+                {
+                    if (input == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+                    {
+                        e.Handled = true;
+                        if (!e.IsRepeat) { selectionSearch.Focus(); selectionSearch.SelectAll(); selectionSearch.BringIntoView(); }
+                        return;
+                    }
+                    if (input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && selectionSearch.Text.Length > 0)
+                    {
+                        e.Handled = true;
+                        if (!e.IsRepeat) { selectionSearch.Clear(); selectionSearch.Focus(); selectionSearch.BringIntoView(); }
+                        return;
+                    }
+                    if (input == Key.Enter && e.IsRepeat) { e.Handled = true; return; }
+                }
                 if ((page == SelectionPage || page == SerialPage || page == SerialFolderPage) && input == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
                 {
                     if (!e.IsRepeat) { if (page == SerialFolderPage) BackFromSerialFolder(); else if (page == SerialPage) BackFromSerial(); else ReturnToLiveCatalog(); }

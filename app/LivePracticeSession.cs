@@ -18,7 +18,7 @@ namespace TouchTypingStudio
         private DateTime selectionLastPoll = DateTime.MinValue;
         private TextBlock selectionPracticeStatus;
 
-        private FrameworkElement SelectionDurationChoice(Button review)
+        private FrameworkElement SelectionDurationChoice(Button review, TextBox search)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 15, 0, 0) };
             var label = ReferenceLabel("ДЛИТЕЛЬНОСТЬ", 11, ReferenceMuted, true);
@@ -26,7 +26,7 @@ namespace TouchTypingStudio
             Button ten = null, single = null;
             Action update = delegate
             {
-                if (review != null) review.Visibility = livePracticeSeconds == 600 ? Visibility.Visible : Visibility.Collapsed;
+                if (review != null) review.Visibility = livePracticeSeconds == 600 && String.IsNullOrWhiteSpace(search.Text) ? Visibility.Visible : Visibility.Collapsed;
                 foreach (var pair in new[] { Tuple.Create(ten, 600), Tuple.Create(single, 0) })
                 {
                     bool selected = livePracticeSeconds == pair.Item2;

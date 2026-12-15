@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
@@ -77,8 +78,21 @@ namespace TouchTypingStudio
             AutomationProperties.SetName(card, details);
         }
 
-        private Button BuildFieldAssignmentCards(Panel root, Data[] assignments, bool terminalLessons = false)
+        private static string LiveSearchTerms(string text)
         {
+            text = text.ToLowerInvariant().Replace('ё', 'е').Replace('−', '-');
+            text = Regex.Replace(text, @"\b(?:control|контрол)\b", "ctrl");
+            text = Regex.Replace(text, @"\b(?:left|right|up|down)\b", match =>
+                match.Value == "left" ? "←" : match.Value == "right" ? "→" : match.Value == "up" ? "↑" : "↓");
+            return Regex.Replace(text, @"\s*\+\s*", "+");
+        }
+
+        private Button BuildFieldAssignmentCards(Panel root, Data[] assignments, TextBox search, Button review)
+        {
+            var entries = new List<Tuple<Button, TextBlock, string>>();
+            var summary = ReferenceLabel("", 13, ReferenceText, false);
+            summary.TextWrapping = TextWrapping.Wrap; summary.Margin = new Thickness(0, 12, 0, 0);
+            summary.Visibility = Visibility.Collapsed; root.Children.Add(summary);
             var title = ReferenceLabel("Тренировки  ·  " + assignments.Count(x => x.D("best").Exists) + " / " + assignments.Length, 12, ReferenceAccent, true);
             title.Margin = new Thickness(0, 12, 0, 10); root.Children.Add(title);
             var cards = new WrapPanel(); Button first = null; int number = 0;
@@ -102,6 +116,11 @@ namespace TouchTypingStudio
                 var description = ReferenceLabel(assignment.S("description"), 13, ReferenceMuted, false);
                 description.TextWrapping = TextWrapping.Wrap; face.Children.Add(description);
                 AddLiveCardSkill(face, assignment);
+                var keys = ReferenceLabel(LiveCardShortcuts(assignment), 13, ReferenceText, false);
+                keys.TextWrapping = TextWrapping.Wrap; keys.Margin = new Thickness(0, 6, 0, 0);
+                keys.Visibility = Visibility.Collapsed; face.Children.Add(keys);
+                entries.Add(Tuple.Create(card, keys, LiveSearchTerms(String.Join(" ", name.Text,
+                    assignment.S("skill"), description.Text, keys.Text))));
                 string steps = LiveCardSteps(assignment);
                 if (assignment.D("best").Exists) steps += (steps.Length > 0 ? "  ·  " : "") + "Пройдено";
                 if (steps.Length > 0) { var detail = ReferenceLabel(steps, 12, ReferenceMuted, false); detail.Margin = new Thickness(0, 9, 0, 0); face.Children.Add(detail); }
@@ -112,6 +131,32 @@ namespace TouchTypingStudio
                 double width = cards.ActualWidth; if (width <= 0) return;
                 int columns = width >= 900 ? 3 : width >= 600 ? 2 : 1;
                 foreach (Button card in cards.Children) card.Width = Math.Max(0, (width - 12 * columns) / columns);
+            };
+            search.TextChanged += delegate {
+                var terms = Regex.Split(LiveSearchTerms(search.Text).Trim(), @"\s+").Where(x => x.Length > 0)
+                    .Select(x => new Regex(Regex.Escape(x) + (x.Contains("+") || Regex.IsMatch(x, "^f[0-9]+$") ? "(?![a-z0-9])" : "")))
+                    .ToArray();
+                int count = 0;
+                first = null;
+                foreach (var entry in entries)
+                {
+                    var card = entry.Item1;
+                    bool match = terms.Length == 0 || (card.IsEnabled && terms.All(t => t.IsMatch(entry.Item3)));
+                    card.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                    entry.Item2.Visibility = match && terms.Length > 0 && entry.Item2.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    if (match && card.IsEnabled) { count++; if (first == null) first = card; }
+                }
+                if (review != null) review.Visibility = terms.Length == 0 && livePracticeSeconds == 600 ? Visibility.Visible : Visibility.Collapsed;
+                title.Visibility = count > 0 || terms.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                summary.Visibility = terms.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                summary.Text = count == 0 ? "В этом разделе ничего не найдено. Esc — сбросить поиск."
+                    : "Найдено в разделе  ·  " + count + "     Enter — к первой карточке     Esc — сбросить";
+            };
+            search.PreviewKeyDown += delegate(object sender, System.Windows.Input.KeyEventArgs e) {
+                if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None ||
+                    (e.Key != System.Windows.Input.Key.Enter && e.Key != System.Windows.Input.Key.Down)) return;
+                e.Handled = true;
+                if (!e.IsRepeat && first != null) { first.Focus(); first.BringIntoView(); }
             };
             root.Children.Add(cards); return first;
         }

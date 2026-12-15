@@ -2150,6 +2150,9 @@ class Studio(Gtk.Application):
                                               if card is focus), self.dashboard_choice)
             self.dashboard_cards = {}
             self.dashboard_update_status = None
+        if getattr(self, "catalog_search", None):
+            self.catalog_search.close()
+            self.catalog_search = None
         self.mode = page
         self._layout_signature = None
         self.typing_exam_light = False
@@ -3896,6 +3899,24 @@ class Studio(Gtk.Application):
             return self.capture_press(key)
         bare = not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
                                 Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.SHIFT_MASK)
+        if self.mode == "selection-catalog" and getattr(self, "catalog_search", None):
+            search = self.catalog_search
+            ctrl = modifiers & Gdk.ModifierType.CONTROL_MASK and not modifiers & (
+                Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
+            if key == "F" and ctrl and not inside_widget(self.window.get_focus(), self.navigation_menu):
+                self.control_keycodes.add(keycode)
+                search.select()
+                return True
+            if bare and key == "Esc" and search.entry.get_text():
+                self.control_keycodes.add(keycode)
+                search.entry.set_text("")
+                search.select()
+                return True
+            if bare and key in ("Enter", "NumEnter", "Down") and inside_widget(self.window.get_focus(), search.entry):
+                self.control_keycodes.add(keycode)
+                if search.first is not None:
+                    search.first.grab_focus()
+                return True
         # A recording owns Ctrl+S in key_pressed, before this editor command.
         if (self.mode == "shortcut-preset-editor" and key == "S"
                 and modifiers & Gdk.ModifierType.CONTROL_MASK
