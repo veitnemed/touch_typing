@@ -63,6 +63,17 @@ def stream():
     return done, total, " " if key.endswith("пробел") else key[-1], cycle
 
 
+def visible_tape(window):
+    # The test installs a clean profile with the default size and the same
+    # font settings on both launches. Compare the text strip, caret and bar
+    # below the clock, independently of the engine and the accessible name.
+    bounds = window.get_geometry()
+    top, bottom = int(bounds.height * .42), int(bounds.height * .56)
+    data = window.get_image(0, top, bounds.width, bottom - top, X.ZPixmap, 0xffffffff).data
+    assert sum(value > 175 for value in data[2::4]) > 2000, "empty exercise strip"
+    return hashlib.sha256(data).hexdigest()
+
+
 def next_char(server, done, total, until_second=False):
     deadline = monotonic() + 6
     while monotonic() < deadline:
@@ -83,11 +94,7 @@ def next_char(server, done, total, until_second=False):
     raise AssertionError((done, total, stream()))
 
 
-def close_studio(server, window):
-    window.send_event(ClientMessage(window=window, client_type=server.intern_atom("WM_PROTOCOLS"),
-                      data=(32, [server.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
-    server.flush()
-    wait_for(lambda: name_present("Закрыть тренажёр?"), "Exit dialog missing")
+def focus_modal(server, window):
     def modal():
         for child in server.screen().root.query_tree().children:
             try:
@@ -98,10 +105,50 @@ def close_studio(server, window):
     dialog = wait_for(modal, "no modal")
     dialog.set_input_focus(X.RevertToParent, X.CurrentTime)
     server.sync()
+    return dialog
+
+
+def close_studio(server, window, choice="Сохранить и закрыть"):
+    window.send_event(ClientMessage(window=window, client_type=server.intern_atom("WM_PROTOCOLS"),
+                      data=(32, [server.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
+    server.flush()
+    wait_for(lambda: name_present("Закрыть тренажёр?"), "Exit dialog missing")
+    focus_modal(server, window)
     print("DIALOG", [(n[:80], f) for n, f in accessible() if f or "запуск" in n or "Закрыть" in n], flush=True)
-    reach(server, "Сохранить и закрыть")
+    reach(server, choice)
     press(server, "Return")
     wait_for(lambda: not find_window(server), "app remained open")
+
+
+def new_attempt(server, app, desktop, env, proof, action, prefix):
+    subprocess.run(["gio", "launch", desktop], env=env, cwd=env["HOME"], check=True, timeout=10)
+    window, pid = wait_for(lambda: window_for(server, app), "desktop did not launch")
+    catalog(server, window, proof, prefix)
+    assert not name_present("Продолжить ·")
+    press(server, "F5")
+    done, total, _, cycle = wait_for(stream, "first exercise missing")
+    assert done == 0 and cycle == "1"
+    next_char(server, 0, total)
+    wait_for(lambda: (stream() or ())[:2] == (1, total), "first key lost")
+    close_studio(server, window, action)
+    wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit")
+    return total
+
+
+def reject(server, window, cancel):
+    press(server, "Tab")
+    assert any(n.startswith("Отказаться") and focused for n, focused in accessible())
+    press(server, "Return")
+    wait_for(lambda: name_present("Отказаться от занятия?"), "confirmation missing")
+    focus_modal(server, window)
+    assert any(name == "Отмена" and focused for name, focused in accessible())
+    if not cancel:
+        press(server, "Tab")
+        assert any(name == "Отказаться" and focused for name, focused in accessible())
+    press(server, "Return")
+    wait_for(lambda: not name_present("Отказаться от занятия?"), "confirmation still open")
+    window.set_input_focus(X.RevertToParent, X.CurrentTime)
+    server.sync()
 
 
 def run(server, app, menu, desktop, env, proof):
@@ -130,6 +177,7 @@ def run(server, app, menu, desktop, env, proof):
     wait_for(lambda: stream() and stream()[:2] == (len(entered), total), "lost progress")
     before = stream()
     picture(window, proof / "05-before.png")
+    tape = visible_tape(window)
     close_studio(server, window)
     wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit")
     saved = ElementTree.parse(path)
@@ -160,6 +208,7 @@ def run(server, app, menu, desktop, env, proof):
         after = wait_for(stream, "Could not continue")
         picture(reopened, proof / "07-continued.png")
         assert after == before, (after, before)
+        assert tape == visible_tape(reopened), "the displayed text, caret or progress changed"
         assert ElementTree.parse(path).findtext("ClassicTypingDraft") == draft
         actual = ""
         while len(entered) + len(actual) < total:
@@ -185,7 +234,23 @@ def run(server, app, menu, desktop, env, proof):
         catalog(server, reopened, proof, "09")
         assert not name_present("Продолжить ·")
     assert completed() == stamp
-    report = dict(cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
+    new_attempt(server, app, desktop, env, proof, "Закрыть без сохранения", "10")
+    assert completed() == stamp
+    new_total = new_attempt(server, app, desktop, env, proof, "Сохранить и закрыть", "11")
+    other = ElementTree.parse(path).findtext("ClassicTypingDraft")
+    assert other and json.loads(other)["id"] != expected_id
+    with launch(server, desktop, env, app) as reopened:
+        catalog(server, reopened, proof, "12")
+        assert name_present(f"Продолжить · 1/{new_total}")
+        reject(server, reopened, cancel=True)
+        assert ElementTree.parse(path).findtext("ClassicTypingDraft") == other
+        assert name_present(f"Продолжить · 1/{new_total}")
+        reject(server, reopened, cancel=False)
+        wait_for(lambda: not name_present("Продолжить ·"), "stale card after removal")
+        picture(reopened, proof / "13-forgotten.png")
+    assert completed() == stamp
+    print("PASS closing without saving, cancelling and confirming the separate removal", flush=True)
+    report = dict(discardConfirmed=True, tapeSha256=tape, cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
                   remaining=len(remaining), textSha256=hashlib.sha256(original.encode()).hexdigest(),
                   remainingSha256=hashlib.sha256(actual.encode()).hexdigest(), results=1)
     (proof / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
