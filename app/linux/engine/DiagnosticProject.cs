@@ -46,7 +46,7 @@ internal sealed partial class DiagnosticProject : EditorProject
     private readonly Diagnostic[] diagnostics;
     private readonly bool[] expanded = [true, true];
     private readonly int first;
-    private readonly int series;
+    private readonly int series, material;
     private readonly bool requirePanelFirst;
     private readonly bool requirePanelSecond;
     private bool open;
@@ -61,8 +61,45 @@ internal sealed partial class DiagnosticProject : EditorProject
     private bool Pending(int file) => Files[file].Text == diagnostics[file].Broken;
     internal override bool AllowRepeat => true;
 
-    internal DiagnosticProject(Repair deal, int index, Random random, int? openingFile) : base(deal.Title, deal.Objective)
+    private static string RepairAbility(char sign) => $"repair-{(int)sign}";
+
+    // Only the repair itself is evidence about the sign. Reaching a problem,
+    // changing tabs or asking about navigation must not choose the next sign.
+    internal LiveOpportunity? RepairOpportunity => Seeking || Complete ? null :
+        new(RepairAbility(TargetIssue.Sign), (Solved < 2 ? requirePanelFirst : requirePanelSecond) ? "panel" : "editor",
+            series * Parts + Solved, Material: material);
+
+    internal static (int Slot, char? Sign) PlanReview(int[] hand, LiveAdaptation adaptation)
     {
+        adaptation.Enter(hand[0]);
+        foreach (var (ability, condition, prior) in adaptation.ReadyAfter(Parts))
+        {
+            // After F8, practise with a selection from Problems. After the
+            // panel, find the marker backwards from the end of the document.
+            // Keep the first and last projects fixed across deck boundaries.
+            int slot = condition == "panel" ? 2 : 1;
+            for (int i = slot; i < hand.Length - 1; i++)
+            {
+                if (hand[i] == prior) continue;
+                var pair = Bank[hand[i]];
+                var target = RepairAbility(pair.First.Sign) == ability ? pair.First :
+                             RepairAbility(pair.Second.Sign) == ability ? pair.Second : null;
+                if (target == null) continue;
+                // Stable rotation: a retry never displaces another project.
+                int chosen = hand[i];
+                Array.Copy(hand, slot, hand, slot + 1, i - slot);
+                hand[slot] = chosen;
+                return (slot, target.Sign);
+            }
+        }
+        return default;
+    }
+
+    internal DiagnosticProject(int source, int index, Random random, int? openingFile, char? review)
+        : base(Bank[source].Title, Bank[source].Objective)
+    {
+        material = source;
+        var deal = Bank[source];
         series = index;
         var pair = new[] { deal.First, deal.Second };
         if (index != 0 && random.Next(2) == 1) Array.Reverse(pair);
@@ -70,6 +107,7 @@ internal sealed partial class DiagnosticProject : EditorProject
         diagnostics = pair.Select(item => new Diagnostic(item)).ToArray();
         Files = diagnostics.Select(issue => new AssemblyDocument(issue.File.Name, issue.Broken)).ToArray();
         first = index == 0 ? openingFile ?? 0 : random.Next(2);
+        if (review.HasValue) first = Array.FindIndex(pair, file => file.Sign == review.Value);
         requirePanelFirst = index is 1 or 3 || index == 4 && first == 1;
         requirePanelSecond = index == 2 || index == 4 && !requirePanelFirst;
         Active = index is 1 or 3 ? 1 - first : first;

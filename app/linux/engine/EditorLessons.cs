@@ -143,7 +143,7 @@ internal sealed class EditorDeck(Random random)
         return file;
     }
 
-    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing)
+    internal Func<EditorProject[]> Deal(EditorLesson lesson, bool windows, bool continuing, LiveAdaptation adaptation)
     {
         if (lesson.Id == EditorLesson.Assembly)
         {
@@ -165,12 +165,14 @@ internal sealed class EditorDeck(Random random)
         int[] tabs = lesson.Id == EditorLesson.Cells ? CellProject.TabOrder(random) : null;
         // The player and the demonstration have the same cards, tab order and
         // values but separate documents. A replay must not draw another hand.
+        var review = lesson.Id == EditorLesson.Diagnostics && adaptation != null
+            ? DiagnosticProject.PlanReview(indices, adaptation) : default;
         int? opening = lesson.Id == EditorLesson.Diagnostics ? DiagnosticOpening(indices[0], continuing) : null;
         int seed = random.Next();
-        return () => Create(lesson.Id, windows, indices, tabs, opening, new Random(seed));
+        return () => Create(lesson.Id, windows, indices, tabs, opening, review, new Random(seed));
     }
 
-    private static EditorProject[] Create(string id, bool windows, int[] indices, int[] tabs, int? opening, Random random)
+    private static EditorProject[] Create(string id, bool windows, int[] indices, int[] tabs, int? opening, (int Slot, char? Sign) review, Random random)
     {
         var result = new EditorProject[EditorProject.Count];
         for (int i = 0; i < result.Length; i++)
@@ -181,7 +183,7 @@ internal sealed class EditorDeck(Random random)
                 EditorLesson.Cells => new CellProject(CellProject.Bank[index], tabs[2 * i], tabs[2 * i + 1], random),
                 EditorLesson.Definitions => new DefinitionProject(DefinitionProject.Bank[index], windows, i, random.Next(2) != 0),
                 EditorLesson.Comments => new CommentProject(CommentProject.Bank[index], i, random.Next(2) != 0),
-                EditorLesson.Diagnostics => new DiagnosticProject(DiagnosticProject.Bank[index], i, random, opening),
+                EditorLesson.Diagnostics => new DiagnosticProject(index, i, random, opening, i == review.Slot ? review.Sign : null),
                 EditorLesson.Search => new FileSearchProject(FileSearchProject.Bank[index], random),
                 _ => throw new InvalidOperationException("Урок недоступен.")
             };

@@ -169,7 +169,8 @@ internal static class LiveSkillMap
 internal sealed partial class SelectionTraining
 {
     internal override LiveTarget Target =>
-        new(LiveSkillMap.Editor(lesson.Id, Project.Solved), Project.Title, ShowHint);
+        new(LiveSkillMap.Editor(lesson.Id, Project.Solved), Project.Title, ShowHint,
+            Practice?.Adaptation != null && Project is DiagnosticProject diagnostic ? diagnostic.RepairOpportunity : null);
 }
 
 internal sealed partial class NightExpressSession

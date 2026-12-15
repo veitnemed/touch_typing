@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TouchTypingStudio;
 
-internal readonly record struct LiveOpportunity(string Ability, string Condition, int Position, LiveAbility? Operation = null)
+internal readonly record struct LiveOpportunity(string Ability, string Condition, int Position, LiveAbility? Operation = null, int? Material = null)
 {
     internal static LiveOpportunity At(FieldPlan plan, int position)
     {
@@ -71,6 +71,13 @@ internal sealed class LiveAdaptation
 
     internal bool Pending => pending.Count > 0;
     internal void Commit() => pending.Clear();
+
+    // A fixed-length workshop can move a project inside its hand, but cannot
+    // add or replace projects. The opening always comes before this review.
+    internal IEnumerable<(string Ability, string Condition, int Material)> ReadyAfter(int steps) =>
+        focus.Where(pair => pair.Value.ReadyAt <= settled + steps)
+            .OrderByDescending(pair => pair.Value.Priority).ThenBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => (pair.Key, pair.Value.Condition, pair.Value.Material));
 
     internal int Advance(int ordinary, Func<int, FieldPlan> plan) =>
         AdvanceUsing(ordinary, material =>
@@ -157,14 +164,14 @@ internal sealed class LiveAdaptation
     internal void Difficulty(LiveOpportunity? opportunity)
     {
         if (opportunity is not { } target || !signalled.Add(target.Position)) return;
-        Record(new(target, material, true));
+        Record(new(target, target.Material ?? material, true));
     }
 
     internal void Confirmed(LiveOpportunity? opportunity, PracticeAid assistance, bool corrected)
     {
         if (assistance == PracticeAid.Demo) Difficulty(opportunity);
         if (opportunity is { } target && assistance == PracticeAid.None && !corrected)
-            Record(new(target, material, false));
+            Record(new(target, target.Material ?? material, false));
         settled++;
     }
 

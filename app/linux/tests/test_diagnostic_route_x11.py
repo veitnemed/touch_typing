@@ -23,10 +23,13 @@ class DiagnosticRoute(EditorWindow):
         view = self.selection
         first = view.state["session"]
         assert not view.demo_active and not view.state.get("hint")
-        for step in range(24):
+        projects = set()
+        for step in range(40):
             state = view.state
             assert state["practice"]["solved"] == step, (step, state["task"], state["feedback"])
             assert not view.side_panel.get_visible() and not view.preview.get_visible()
+            if step % 4 == 0:
+                projects.add(state['scriptTitle'])
             if step == 20:
                 assert state["session"] != first and state["practice"]["completed"] == 1
                 assert not state["paused"] and not state["finished"]
@@ -44,9 +47,11 @@ class DiagnosticRoute(EditorWindow):
             for key in diagnostic_gestures(view.state):
                 yield from self.chord(key)
             assert view.state["practice"]["solved"] == step + 1, (step, view.state["task"], view.state["feedback"])
-        assert len(json.loads(view.state["completedProject"]["code"])) == 2
+            if step == 23:
+                assert len(json.loads(view.state["completedProject"]["code"])) == 2
+                yield from self.proof("repaired-pair", 100)
+        assert len(projects) == 10 and view.state["practice"]["completed"] == 2
         assert view.state["practice"]["errors"] == 1
-        yield from self.proof("repaired-pair", 100)
         yield from self.chord("Esc")
         yield from self.until(lambda: view.state["paused"])
         yield from QA.chord(self, "Esc")
@@ -55,7 +60,7 @@ class DiagnosticRoute(EditorWindow):
         yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
         assert self.selection.state["session"] not in (first, view.state["session"])
         assert self.selection.state["practice"]["solved"] == 0
-        print("PASS Ubuntu production profile: dashboard, Live, VS Code, 24 actions, correction, F7 and fresh return", flush=True)
+        print("PASS Ubuntu production profile: dashboard, Live, VS Code, 40 actions in ten projects, correction, F7 and fresh return", flush=True)
 
 
 if __name__ == "__main__":

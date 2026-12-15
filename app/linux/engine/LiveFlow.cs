@@ -41,9 +41,11 @@ internal sealed partial class PracticeService
         else if (entry == null && id != NightExpressSession.Id) EditorLesson.Find(id);
         RememberLiveAdaptation();
         profile = store.Read();
-        var adaptation = duration != 0 && entry != null
-            ? new LiveAdaptation(id, windows, profile, entry.Basics ? TerminalCourse.Variants : FieldCatalog.MaterialCount)
-            : null;
+        LiveAdaptation adaptation = null;
+        if (duration != 0 && entry != null)
+            adaptation = new(id, windows, profile, entry.Basics ? TerminalCourse.Variants : FieldCatalog.MaterialCount);
+        else if (duration != 0 && id == EditorLesson.Diagnostics)
+            adaptation = new(id, windows, profile, DiagnosticProject.Bank.Length);
         practiceId = id;
         practiceWindows = windows;
         liveDeck = seed.HasValue ? new EditorDeck(new Random(seed.Value)) : editorDeck;
@@ -130,7 +132,7 @@ internal sealed partial class PracticeService
         else
         {
             var lesson = EditorLesson.Find(id);
-            var projects = liveDeck.Deal(lesson, windows, next);
+            var projects = liveDeck.Deal(lesson, windows, next, adaptation);
             previewSession = () => new SelectionTraining(lesson, projects(), lesson.Best(profile));
         }
     }
