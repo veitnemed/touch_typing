@@ -60,6 +60,7 @@ jobs:
           bash app/windows/build-release.sh "$stage/windows-x64"
           test "$(cat "$stage/touch-typing-linux-x64/BUILD_SHA")" = "$PRODUCT_SHA"
           test "$(cat "$stage/windows-x64/BUILD_SHA")" = "$PRODUCT_SHA"
+          python3 app/verify_desktop_stage.py "$stage" "$version" "$PRODUCT_SHA"
           linux="touch-typing-$tag-linux-x64.tar.gz"
           windows="touch-typing-$tag-windows-x64.zip"
           tar -czf "$artifacts/$linux" -C "$stage" touch-typing-linux-x64
