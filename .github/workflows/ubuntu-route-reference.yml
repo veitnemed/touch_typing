@@ -1,4 +1,4 @@
-name: Visit all 77 cards using only the installed Ubuntu menu, keys and accessibility labels
+name: Verify the published Ubuntu package and its public update path
 
 on:
   push:
@@ -6,26 +6,25 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        route: [catalog]
+        route: [clock, handoff, carry, known, profile, classic, journal, files, tour, from-2.6.0, from-2.8.14, from-3.1.10, direct, edited, pairs, from-2.9.0, from-3.3.6, catalog]
     env:
       PRODUCT_SHA: 23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1
       PRODUCT_VERSION: 3.4.0
-      TEST_SHA: 23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1
+      PRODUCT_DIGEST: 5316ea930fbd91dad9a6903e85895584ea05ab5d612df7989c90c99a321f7a98
       CHECK: ${{ matrix.route }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TEST_SHA }}
+          ref: ${{ env.PRODUCT_SHA }}
           persist-credentials: false
       - name: Prepare GTK, accessibility and the isolated Ubuntu display
         run: |
@@ -36,26 +35,58 @@ jobs:
           fi
           sudo apt-get "${sources[@]}" -o Acquire::Retries=2 update -qq
           sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-gi-cairo python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core dbus-x11 fonts-dejavu-core
-      - uses: actions/download-artifact@v4
-        with:
-          name: desktop-archives-1
-          run-id: 49651945468
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/candidate
-      - name: Check the exact release candidate through the installed shortcut
+      - name: Download by tag, verify identity, install and follow the ordinary keyboard route
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TEST_SHA"
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          test "$(cat VERSION)" = "$PRODUCT_VERSION"
           proof="$RUNNER_TEMP/qa"
           mkdir -p "$proof"
-          cp "$RUNNER_TEMP/candidate/SOURCE-SHA.txt" "$proof/"
-          test "$(cat "$proof/SOURCE-SHA.txt")" = "$PRODUCT_SHA"
-          name="touch-typing-v3.4.0-linux-x64.tar.gz"
-          (cd "$RUNNER_TEMP/candidate"; grep -F "  $name" SHA256SUMS.txt | sha256sum -c -)
-          published="$RUNNER_TEMP/candidate/$name"
-          export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
-          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-            /usr/bin/python3 -B - "$published" "$proof" <<'PY' | tee "$proof/route.log"
+          echo "$PRODUCT_SHA" > "$proof/SOURCE-SHA.txt"
+          cd "$RUNNER_TEMP"
+          download() {
+            local name="touch-typing-v$1-linux-x64.tar.gz"
+            curl -fsSL --proto '=https' --max-time 210 --retry 3 -o "$name" "https://github.com/veitnemed/touch_typing/releases/download/v$1/$name"
+            echo "$2  $name" | tee -a "$proof/inputs.sha256" | sha256sum -c -
+          }
+          download "$PRODUCT_VERSION" "$PRODUCT_DIGEST"
+          published="$RUNNER_TEMP/touch-typing-v$PRODUCT_VERSION-linux-x64.tar.gz"
+          test "$(tar -xOzf "$published" touch-typing-linux-x64/BUILD_SHA)" = "$PRODUCT_SHA"
+          test "$(tar -xOzf "$published" touch-typing-linux-x64/VERSION)" = "$PRODUCT_VERSION"
+          case "$CHECK" in
+            handoff|carry) previous="3.3.15" ;;
+            profile) previous="3.3.14" ;;
+            from-*) previous="${CHECK#from-}" ;;
+            *) previous="" ;;
+          esac
+          if [[ -n "$previous" ]]; then
+            name="touch-typing-v$previous-linux-x64.tar.gz"
+            pin="$(awk -v file="$name" '$2 == file {print $1}' "$GITHUB_WORKSPACE/.github/desktop-baselines.sha256")"
+            if [[ "$previous" == "3.3.6" ]]; then pin="5456e8c0c5e94e238dc56c567520de031a934c1e7f1bf78fe6e6ca0bec85688d"; fi
+            [[ "$pin" =~ ^[0-9a-f]{64}$ ]]
+            download "$previous" "$pin"
+            older="$RUNNER_TEMP/$name"
+          fi
+          cd "$GITHUB_WORKSPACE"
+          if [[ "$CHECK" == clock || "$CHECK" == pairs ]]; then
+            tar -xzf "$published" -C "$RUNNER_TEMP"
+            root="$RUNNER_TEMP/touch-typing-linux-x64"
+            export PYTHONPATH="$root:$PWD/app/linux/tests:$PWD" PYTHONSAFEPATH=1 PYTHONNOUSERSITE=1
+            export TOUCH_TYPING_ENGINE="$root/engine/TouchTyping.Engine" NABIRASHKA_UPDATE_OFFLINE=1
+            if [[ "$CHECK" == clock ]]; then
+              /usr/bin/python3 -B app/linux/tests/measure_timed_practice.py --minutes 30 | tee "$proof/timed.csv"
+              echo "PASS 1800 seconds and persisted skills after reopening with the published engine"
+            else
+              /usr/bin/python3 -B app/linux/tests/measure_delivery_routes.py "$proof/pairs" | tee "$proof/route.log"
+              diff -ur app/qa/precision/pairs-3.4.0 "$proof/pairs"
+              echo "PASS 96 pairs, 96 draft controls and two adaptation series match the candidate"
+            fi
+            exit 0
+          fi
+          if [[ "$CHECK" == "catalog" ]]; then
+            export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
+            xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+              /usr/bin/python3 -B - "$published" "$proof" <<'PY' | tee "$proof/route.log"
           """Walk every Live catalog with key input and public AT-SPI labels, outside the client."""
           import csv
           import os
@@ -63,7 +94,7 @@ jobs:
           import re
           import sys
           from tempfile import TemporaryDirectory
-          from time import monotonic
+          from time import monotonic, sleep
 
           import pyatspi
           from Xlib import display
@@ -120,10 +151,11 @@ jobs:
               def visit(group, item, idx, card, output):
                   nonlocal visited, count
                   turns = reach(card)
+                  assert (window.get_geometry().width, window.get_geometry().height) == (960, 600)
                   step = count
                   key("Return")
                   wait_for(lambda: not name_present("Одно задание"), "still in catalog")
-                  if idx == 1:
+                  if idx == 1 or (group == "VS Code" and item == "Тренировка" and idx == 11):
                       picture(window, out / f"group-{visited + 1}-start.png")
                   key("F1")
                   key("F7")
@@ -209,6 +241,16 @@ jobs:
                   assert visited == 77
                   key("Escape")
                   print("PASS installed cards", visited, count, round(monotonic() - start, 2), flush=True)
+              return modules
+
+
+          def compact(server, window):
+              window.configure(width=960, height=600)
+              server.sync()
+              wait_for(lambda: (window.get_geometry().width, window.get_geometry().height) == (960, 600),
+                       "compact window missing")
+              sleep(.6)
+              assert (window.get_geometry().width, window.get_geometry().height) == (960, 600)
 
 
           def main(archive, out):
@@ -223,15 +265,17 @@ jobs:
                       assert (app.parent / "BUILD_SHA").read_bytes() == (out / "SOURCE-SHA.txt").read_bytes()
                       with launch(server, menu, env, app) as window:
                           try:
-                              walk(server, window, out)
+                              compact(server, window)
+                              modules = walk(server, window, out)
                           except Exception:
                               print("FAILED", current(), [(n[:110], f) for n, f in accessible()][:20], flush=True)
                               sample(window)[1].write_to_png(str(out / "interrupted.png"))
                               raise
                       with launch(server, desktop, env, app) as reopened:
+                          compact(server, reopened)
                           for k in ("Tab", "Tab", "Return"):
                               press(server, k)
-                          wait_for(lambda: len(home()) == 6, "preview changed a completion count")
+                          wait_for(lambda: home() == modules, "preview changed a completion count")
                           picture(reopened, out / "reopened.png")
                           print("PASS no completion credits after 77 previews and restart", flush=True)
               finally:
@@ -241,10 +285,152 @@ jobs:
           if __name__ == "__main__":
               main(*map(Path, sys.argv[1:]))
           PY
+            exit 0
+          fi
+          if [[ "$CHECK" == "profile" ]]; then
+            export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
+            xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+              /usr/bin/python3 -B - "$older" "$published" "$proof" <<'PY' | tee "$proof/route.log"
+          """Move an actual user-selected setting and typed text through the public Ubuntu updater."""
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          from tempfile import TemporaryDirectory
+          from xml.etree import ElementTree
+
+          from Xlib import display
+
+          from check_installed_classic import next_char, reach, stream
+          from check_installed_launch import install, installed_home, launch, picture, press, wait_for
+          from check_known_lesson import write
+          from check_public_handoff import apply_update, close_home, name_present, window_for
+
+
+          BODY = "desk line " * 39 + "first page"
+          OPTION = "Клавиатура в печати и сочетаниях"
+
+
+          def choose(server, label):
+              reach(server, label)
+              press(server, "Return")
+
+
+          def profile(path, completed=False):
+              root = ElementTree.parse(path)
+              assert root.findtext("ShowKeys") == "true"
+              personal, = root.findall("PracticeSets/PracticeSet")
+              assert personal.findtext("Name") == "retained"
+              assert personal.findtext("Content") == BODY and personal.findtext("Id")
+              assert not root.findtext("ClassicTypingDraft")
+              results = root.findall("Results/TypingResult")
+              if completed:
+                  row, = results
+                  assert [row.findtext(k) for k in ("Count", "Errors", "Completed")] == ["400", "0", "true"]
+              else:
+                  assert not results
+              return personal.findtext("Id")
+
+
+          def run(older, published, proof, server, home):
+              env = installed_home(home)
+              env["GTK_A11Y"] = "atspi"
+              del env["NABIRASHKA_UPDATE_OFFLINE"]
+              path = home / "data/TouchTypingStudio/progress.xml"
+              app, menu, desktop = install(older, home, env)
+              build = (app.parent / "VERSION").read_text().strip()
+              assert build == "3.3.14" and len(BODY) == 400
+              original = menu.read_bytes()
+              current = home / "data/nabirashka/updates/current.json"
+              assert not current.exists()
+              with launch(server, menu, env, app) as window:
+                  choose(server, "Настройки")
+                  reach(server, OPTION)
+                  picture(window, proof / "01-disabled.png")
+                  assert not path.is_file() or ElementTree.parse(path).findtext("ShowKeys") != "true"
+                  press(server, "space")
+                  wait_for(lambda: path.is_file() and ElementTree.parse(path).findtext("ShowKeys") == "true",
+                           "keyboard setting was not saved")
+                  picture(window, proof / "02-enabled.png")
+                  press(server, "Alt_L", "0")
+                  choose(server, "Редактор упражнений")
+                  choose(server, "Тексты и символы")
+                  reach(server, "Название набора печати")
+                  write(server, "retained")
+                  reach(server, "Содержимое набора печати")
+                  write(server, BODY)
+                  press(server, "Control_L", "Tab")
+                  choose(server, "Сохранить набор")
+                  wait_for(lambda: name_present("Начать печать"), "old editor did not save the set")
+                  picture(window, proof / "03-original.png")
+              before = profile(path)
+              print("PASS original setting and 400 typed characters saved in the old UI", flush=True)
+
+              subprocess.run(["gio", "launch", menu], env=env, cwd=home, check=True, timeout=10)
+              window, pid = wait_for(lambda: window_for(server, app), "old menu did not launch")
+              choose(server, "Обновления")
+              updated, window, child = apply_update(server, window, pid, (3, 3, 14), current, "3.4.0", published, proof)
+              close_home(server, window, child)
+              assert desktop.read_bytes() == menu.read_bytes() == original
+              assert profile(path) == before
+              with launch(server, desktop, env, updated) as window:
+                  choose(server, "Настройки")
+                  reach(server, OPTION)
+                  picture(window, proof / "07-restored.png")
+                  press(server, "Alt_L", "0")
+                  choose(server, "Редактор упражнений")
+                  choose(server, "Тексты и символы")
+                  reach(server, "Найти в библиотеке")
+                  press(server, "Tab")
+                  press(server, "Return")
+                  wait_for(lambda: name_present("Начать печать"), "personal set missing")
+                  picture(window, proof / "08-migrated.png")
+                  choose(server, "Начать печать")
+                  assert wait_for(stream, "migrated set did not start")[:3] == (0, 400, "d")
+                  picture(window, proof / "09-exercise.png")
+                  for index, character in enumerate(BODY):
+                      assert next_char(server, index, 400, text=BODY) == character
+                  wait_for(lambda: name_present("Результат"), "final result missing")
+                  picture(window, proof / "10-completed.png")
+              with launch(server, menu, env, updated) as window:
+                  picture(window, proof / "11-reopened.png")
+                  assert profile(path, completed=True) == before
+              assert profile(path, completed=True) == before
+              report = dict(previous=build, target="3.4.0", showKeys=True, setIdentityPreserved=True,
+                            originalLaunchers=True, textSha256=hashlib.sha256(BODY.encode()).hexdigest(),
+                            completed=400, errors=0, results=1)
+              (proof / "settings.json").write_text(json.dumps(report, indent=2) + "\n")
+              print("PASS original shortcuts, keyboard setting and identical personal text after update and restart", flush=True)
+
+
+          if __name__ == "__main__":
+              assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
+              server = display.Display()
+              try:
+                  with TemporaryDirectory(prefix="Настройки и тексты ") as root:
+                      run(*map(Path, sys.argv[1:]), server, Path(root) / "profile")
+              finally:
+                  server.close()
+          PY
+            exit 0
+          fi
+          case "$CHECK" in
+            handoff|from-*) args=(public_handoff "$older" "$published" "$PRODUCT_VERSION" "$proof") ;;
+            carry) args=(classic_upgrade "$older" "$published" "$proof" --published) ;;
+            classic|files|journal|tour) args=("installed_$CHECK" "$published" "$proof") ;;
+            edited) args=(known_lesson "$published" "$proof" --edit-between-launches) ;;
+            direct) args=(edited_start "$published" "$proof") ;;
+            known) args=(known_lesson "$published" "$proof") ;;
+            *) exit 1 ;;
+          esac
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B "app/linux/tests/check_${args[0]}.py" "${args[@]:1}" | tee "$proof/route.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: candidate-${{ matrix.route }}-${{ github.run_attempt }}
+          name: public-${{ matrix.route }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 14
