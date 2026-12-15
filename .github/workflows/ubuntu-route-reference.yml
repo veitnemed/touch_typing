@@ -1,4 +1,4 @@
-name: Update the installed Ubuntu app through the public release card
+name: Exercise diagnostics through the installed Ubuntu settings
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 jobs:
   routes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,24 +23,22 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core
-      - name: Upgrade the published Ubuntu package and open the new version twice
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core gnome-shell ibus python3-gi-cairo dbus-x11 fonts-dejavu-core libgl1-mesa-dri
+      - name: Open the public Ubuntu package through its real installed entry
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/qa"
           mkdir -p "$proof"
-          older="$RUNNER_TEMP/touch-typing-v3.3.2-linux-x64.tar.gz"
-          curl -fsSL --retry 3 -o "$older" "https://github.com/veitnemed/touch_typing/releases/download/v3.3.2/$(basename "$older")"
-          echo "17a8104f5a8fd753fd88dc25832e840f8c91fbda25ecfa05acabb21d9708c561  $older" | sha256sum -c -
-          published="$RUNNER_TEMP/touch-typing-v3.3.3-linux-x64.tar.gz"
-          curl -fsSL --retry 3 -o "$published" "https://github.com/veitnemed/touch_typing/releases/download/v3.3.3/$(basename "$published")"
-          echo "2310272c88902fbaad596afbe402aaadd099aa56fb9984158fcdd5eefd6d75c6  $published" | sha256sum -c -
+          archive="$RUNNER_TEMP/touch-typing-v3.3.3-linux-x64.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/veitnemed/touch_typing/releases/download/v3.3.3/$(basename "$archive")"
+          echo "2310272c88902fbaad596afbe402aaadd099aa56fb9984158fcdd5eefd6d75c6  $archive" | sha256sum -c -
           echo "8c56affb3e34aaab2150f8fa4d089f800015884b" > "$proof/SOURCE-SHA.txt"
-          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- /usr/bin/python3 -B app/linux/tests/check_public_handoff.py "$older" "$published" "3.3.3" "$proof"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B app/linux/tests/check_settings_diagnostics.py "$archive" "$proof"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: public-handoff
+          name: settings-diagnostics
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 5
