@@ -35,6 +35,60 @@ internal sealed partial class FieldBoard
         Notice("");
     }
 
+    // F10 activates the current location menu. On dismissal Tab traverses
+    // the search button, the list/grid switch and the view menu, in order.
+    private enum FileControl { List, Location, Search, Layout, View }
+    private FileControl fileControl;
+
+    private bool FileToolbarKey(EditorKey key)
+    {
+        if (fileControl == FileControl.List) return false;
+        if (key.Key == "Tab" && !key.Ctrl && !key.Alt)
+        {
+            fileControl = (fileControl, key.Shift) switch
+            {
+                (FileControl.Location, false) or (FileControl.Layout, true) => FileControl.Search,
+                (FileControl.Search, false) or (FileControl.View, true) => FileControl.Layout,
+                (FileControl.Layout, false) => FileControl.View,
+                (FileControl.Search, true) => FileControl.Location,
+                _ => FileControl.List
+            };
+            return true;
+        }
+        if (key.Bare && (key.Enter || key.Key == "Space"))
+        {
+            switch (fileControl)
+            {
+                case FileControl.Location: return OpenMenu("folder");
+                case FileControl.Search: fileControl = FileControl.List; BeginInput("find", Page.Query); return true;
+                case FileControl.Layout: grid = !grid; return true;
+                case FileControl.View:
+                    OpenMenu("view");
+                    // In list view the first focused option is sort by name.
+                    if (!grid && Visit(Page).Location == null)
+                        menuIndex = Array.FindIndex(Commands(), command => command.Action == "name+");
+                    return true;
+            }
+        }
+        fileControl = FileControl.List;
+        return key.Bare && key.Key == "Esc";
+    }
+
+    private string FileToolbarHint()
+    {
+        if (fileMenu == "folder" && fileControl == FileControl.Location && Goal?.FileOrder != null && At(Goal.Page))
+            return "Esc — к кнопке папки  ·  Затем Tab три раза до параметров вида";
+        if (fileMenu != "") return "";
+        return fileControl switch
+        {
+            FileControl.Location => "Меню папки  ·  Tab три раза до параметров вида  ·  Esc — к списку",
+            FileControl.Search => "Поиск  ·  Tab два раза до параметров вида  ·  Esc — к списку",
+            FileControl.Layout => "Список или сетка  ·  Tab — к параметрам вида  ·  Esc — к списку",
+            FileControl.View => "Параметры вида  ·  Пробел — выбрать сортировку  ·  Tab — к списку",
+            _ => ""
+        };
+    }
+
     private string SortMenu => windows ? "win-view" : "view";
 
     private (string Action, string Label) SortOption(FieldFileOrder order) => (windows, order.Column, order.Descending) switch
@@ -56,7 +110,7 @@ internal sealed partial class FieldBoard
         {
             string label = SortOption(order).Label;
             return windows ? $"Alt+V — откройте «Вид» и выберите «{label}»" :
-                $"Параметры вида — выберите «{label}»  ·  Или сравните файлы стрелками ↑ и ↓";
+                $"Параметры вида  ·  F10, Esc, Tab три раза, Пробел  ·  выберите «{label}»";
         }
         bool first = FirstInFileOrder(order);
         return $"{(first ? "Home — к началу" : "End — к концу")} списка  ·  Сравните {FileComparison(order)}";
@@ -120,7 +174,11 @@ internal sealed partial class FieldBoard
         }
         else
         {
-            if (key.Bare && key.Key == "F10") return OpenMenu("main");
+            if (key.Bare && key.Key == "F10")
+            {
+                fileControl = FileControl.Location;
+                return OpenMenu("folder");
+            }
             if (key.Printable is '/' or '~')
             {
                 BeginInput("address");

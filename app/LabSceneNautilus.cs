@@ -31,7 +31,7 @@ namespace TouchTypingStudio
             var entries = window.Items("entries").ToArray(); var tabs = page.Items("tabs").ToArray();
             var stars = page.Items("starred").Select(x => x.Value()).ToArray();
             string folder = window.S("folder", FilesHome), focus = window.S("focus");
-            string ink = NautilusTone("#303035", "#F3F3F2"), muted = NautilusTone("#858589", "#99999D"), sidebar = NautilusTone("#EAEAEA", "#343434");
+            string ink = NautilusTone("#303035", "#F3F3F2"), muted = NautilusTone("#545456", "#D3D3D5"), sidebar = NautilusTone("#EAEAEA", "#343434");
             double side = Math.Min(240, Math.Max(142, width * .185));
             if (width < 560) side = Math.Min(125, width * .24);
             double head = 48, tabHeight = tabs.Length > 1 ? 42 : 0;
@@ -111,6 +111,19 @@ namespace TouchTypingStudio
                 FilesHit(window, new Rect(width - 153, 4, 21, 40), "view", page.B("grid") ? "Список" : "Сетка");
                 FilesHit(window, new Rect(width - 132, 4, 17, 40), "menu", "Параметры вида", "view");
             }
+            if (window.B("active") && !page.D("fileMenu").Exists && page.S("fileToolbar").Length > 0)
+            {
+                Rect bounds = Rect.Empty;
+                switch (page.S("fileToolbar"))
+                {
+                    case "location": bounds = new Rect(addressX + addressWidth - 31, 7, 30, 34); break;
+                    case "search": bounds = width >= 670 ? new Rect(width - 218, 5, 35, 38) : new Rect(8, 5, 38, 38); break;
+                    case "layout": bounds = width >= 670 ? new Rect(width - 177, 5, 27, 38) : new Rect(width - 153, 5, 21, 38); break;
+                    case "view": bounds = width >= 670 ? new Rect(width - 150, 5, 23, 38) : new Rect(width - 132, 5, 17, 38); break;
+                }
+                if (!bounds.IsEmpty)
+                    context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#2166A5", "#78AEED")), 2), bounds, 4, 4);
+            }
             for (int i = 0; i < 3; i++)
             {
                 double x = width - 103 + i * 37;
@@ -154,10 +167,10 @@ namespace TouchTypingStudio
             double nameWidth = Math.Max(40, listWidth - starWidth - dateWidth - sizeWidth);
             if (!page.B("grid"))
             {
-                Text("Имя" + (sort == "name" ? sortArrow : ""), listX + 5, listTop + 10, 11, NautilusTone("#A4A4A7", "#89898D"), nameWidth - 10);
+                Text("Имя" + (sort == "name" ? sortArrow : ""), listX + 5, listTop + 10, 11, muted, nameWidth - 10);
                 FilesHit(window, new Rect(listX, listTop, nameWidth, headerHeight), "sort", "Сортировать по имени", "name");
-                if (sizeVisible) { Text("Размер" + (sort == "size" ? sortArrow : ""), listX + nameWidth, listTop + 10, 11, NautilusTone("#A4A4A7", "#89898D"), sizeWidth - 4); FilesHit(window, new Rect(listX + nameWidth, listTop, sizeWidth, headerHeight), "sort", "Сортировать по размеру", "size"); }
-                if (dateVisible) { Text("Последнее изменение" + (sort == "modified" ? sortArrow : ""), listX + nameWidth + sizeWidth, listTop + 10, 11, NautilusTone("#A4A4A7", "#89898D"), dateWidth - 5); FilesHit(window, new Rect(listX + nameWidth + sizeWidth, listTop, dateWidth, headerHeight), "sort", "Сортировать по дате", "modified"); }
+                if (sizeVisible) { Text("Размер" + (sort == "size" ? sortArrow : ""), listX + nameWidth, listTop + 10, 11, muted, sizeWidth - 4); FilesHit(window, new Rect(listX + nameWidth, listTop, sizeWidth, headerHeight), "sort", "Сортировать по размеру", "size"); }
+                if (dateVisible) { Text("Последнее изменение" + (sort == "modified" ? sortArrow : ""), listX + nameWidth + sizeWidth, listTop + 10, 11, muted, dateWidth - 5); FilesHit(window, new Rect(listX + nameWidth + sizeWidth, listTop, dateWidth, headerHeight), "sort", "Сортировать по дате", "modified"); }
             }
             double rowHeight = 52 * zoomScale, rowsY = listTop + (page.B("grid") ? 10 : headerHeight);
             int selected = page.I("cursor", -1), anchor = page.I("anchor", -1);
@@ -182,7 +195,7 @@ namespace TouchTypingStudio
                 var entry = entries[i]; double y = rowsY + (i - first) * rowHeight;
                 bool selectedRow = selectedSet != null ? selectedSet.Contains(i) : selected >= 0 && (anchor < 0 ? i == selected : i >= Math.Min(anchor, selected) && i <= Math.Max(anchor, selected));
                 if (selectedRow) Rounded(listX, y + 3, listWidth, Math.Max(1, rowHeight - 8), NautilusTone("#E2E2E2", "#373739"), 9);
-                if (i == selected && FilesListHasFocus(window)) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#A2A2A2", "#858589")), 1.5), new Rect(listX + .75, y + 3.75, Math.Max(1, listWidth - 1.5), Math.Max(1, rowHeight - 9.5)), 9, 9);
+                if (i == selected && FilesListHasFocus(window)) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#68686A", "#909092")), 1.5), new Rect(listX + .75, y + 3.75, Math.Max(1, listWidth - 1.5), Math.Max(1, rowHeight - 9.5)), 9, 9);
                 string name = entry.S("title"), path = entry.S("path"); bool directory = entry.S("kind") == "folder";
                 DrawFieldNautilusIcon(name, directory, listX + 10, y + Math.Max(5, (rowHeight - 27 * zoomScale) / 2), 1.35 * zoomScale);
                 Text(name, listX + 44, y + (rowHeight - 16) / 2, 13, ink, Math.Max(1, nameWidth - 50));
@@ -237,7 +250,7 @@ namespace TouchTypingStudio
                 var entry = entries[i]; double left = x + (i % columns) * cellWidth, top = y + (i / columns - firstRow) * cellHeight;
                 bool chosen = selectedSet != null ? selectedSet.Contains(i) : selected >= 0 && (anchor < 0 ? i == selected : i >= Math.Min(anchor, selected) && i <= Math.Max(anchor, selected));
                 if (chosen) Rounded(left + 3, top + 3, cellWidth - 6, cellHeight - 8, NautilusTone("#E2E2E2", "#373739"), 9);
-                if (i == selected && FilesListHasFocus(window)) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#A2A2A2", "#858589")), 1.5), new Rect(left + 4, top + 4, Math.Max(1, cellWidth - 8), cellHeight - 10), 8, 8);
+                if (i == selected && FilesListHasFocus(window)) context.DrawRoundedRectangle(null, new Pen(SceneInk(NautilusTone("#68686A", "#909092")), 1.5), new Rect(left + 4, top + 4, Math.Max(1, cellWidth - 8), cellHeight - 10), 8, 8);
                 string name = entry.S("title"), path = entry.S("path");
                 DrawFieldNautilusIcon(name, entry.S("kind") == "folder", left + cellWidth / 2 - 17 * zoomScale, top + 9 * zoomScale, 2.1 * zoomScale);
                 Text(name, left + 8, top + 63 * zoomScale, 13, NautilusTone("#303035", "#F3F3F2"), Math.Max(1, cellWidth - 16), 2);

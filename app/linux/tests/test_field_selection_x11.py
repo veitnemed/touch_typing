@@ -32,6 +32,56 @@ class FileSelectionWindow(ControlWindow):
         key='LCtrl+E' if profile == 'windows' else 'LCtrl+F'
         yield from self.sequence(key, 'LCtrl+A', *labels(query), 'Esc')
 
+    def ubuntu_toolbar(self, number, scale):
+        """From a public card to a sorted file and its destination without a click."""
+        yield from self.launch("ubuntu", number)
+        for _ in range(30):
+            if "Поможет сортировка" in self.live["task"]:
+                break
+            yield from self.sequence(*guided(self.live))
+        task = self.live["task"]
+        assert "Поможет сортировка" in task, task
+        title, = re.findall(r"из «([^»]+)»", task)
+        source, = [i for i, tab in enumerate(self.live["tabs"]) if tab["title"] == title]
+        yield from self.file_page(source + 1)
+        column = "size" if number == 8 else "modified"
+        select_min = "самый маленький" in task or "самый ранний" in task
+        criterion = (lambda item: int(item[2].split()[0])) if number == 8 else (lambda item: item[1])
+        target = (min if select_min else max)(self.live["rows"], key=criterion)
+        wrong = "End" if self.live["rows"][0] == target else "Home"
+        yield from self.sequence(wrong, "F1")
+        before = self.live
+        assert "F10, Esc" in before["hint"], before["hint"]
+        yield from self.proof(f"files-{column}-instruction", scale)
+        yield from self.chord("F10")
+        assert self.field_page["fileMenu"]["kind"] == "folder"
+        for key, control in (("Esc", "location"), ("Tab", "search"), ("Tab", "layout"), ("Tab", "view")):
+            yield from self.chord(key)
+            assert self.field_page["fileToolbar"] == control and not self.live["paused"]
+            assert self.live["cursor"] == before["cursor"] and self.live["clipboard"] == before["clipboard"]
+        yield from self.proof(f"files-{column}-focus", scale)
+        yield from self.chord("Space")
+        down = 4 if number == 8 else 3 if select_min else 2
+        yield from self.sequence(*(["Down"] * down))
+        assert self.field_page["fileMenu"]["index"] == down + 1
+        yield from self.proof(f"files-{column}-menu", scale)
+        yield from self.chord("Enter")
+        assert self.field_page["fileToolbar"] == "view" and self.field_page["sort"] == column
+        assert self.live["rows"][self.live["cursor"]] == before["rows"][before["cursor"]]
+        yield from self.chord("Tab")
+        assert not self.field_page.get("fileToolbar")
+        yield from self.chord("Home" if self.field_page["descending"] != select_min else "End")
+        assert self.live["rows"][self.live["cursor"]] == target, self.live["rows"]
+        yield from self.proof(f"files-{column}-selected", scale)
+        yield from self.chord("LCtrl+X" if task.startswith("Переместите") else "LCtrl+C")
+        yield from self.file_page(1)
+        yield from self.chord("LCtrl+V")
+        assert self.live["solved"] == before["solved"] + 1 and self.live["errors"] == before["errors"]
+        assert target in self.live["rows"]
+        yield from self.proof(f"files-{column}-submitted", scale)
+        print("GTK keyboard file order", column, scale, target[0], self.live["solved"], flush=True)
+        yield from self.leave()
+
     def sort_moves(self, desktop, scale):
         yield from self.launch(desktop, 2)
         asset=self.live['task'].rstrip('.').split()[-1]
@@ -59,6 +109,20 @@ class FileSelectionWindow(ControlWindow):
         sizes = [int(row[2].split()[0]) for row in self.live['rows']]
         assert sizes == sorted(sizes), sizes
         yield from self.proof(f'{desktop}-sorted-after-paste',scale)
+        if desktop == 'ubuntu' and os.getenv('GSETTINGS_BACKEND') == 'memory':
+            surface = self.selection.canvas.desktop
+            schema = surface._gnome_settings.get("org.gnome.desktop.interface")
+            if os.getenv("GITHUB_ACTIONS"):
+                assert schema and schema[0].has_key("color-scheme")
+            if schema and schema[0].has_key("color-scheme"):
+                for dark, theme in ((False, 'light'), (True, 'dark')):
+                    self.desktop_theme(dark)
+                    yield from self.until(lambda: surface._field_gnome_dark is dark)
+                    assert self.field_page['sort'] == 'size' and self.live['solved'] == 2
+                    assert sizes == [int(row[2].split()[0]) for row in self.live['rows']]
+                    yield from self.proof(f'ubuntu-selection-{theme}', scale)
+                    print('Selected files', theme, scale, sizes, flush=True)
+                self.desktop_theme(scale >= 125)
         yield from self.sequence('LCtrl+Z')
         print('SORT_UNDO', desktop, self.live['rows'], flush=True)
         assert len(self.live['rows']) == 1 and self.field_page['sort'] == 'size'
@@ -130,6 +194,9 @@ class FileSelectionWindow(ControlWindow):
             yield from self.until(lambda: self.mode=='home')
             yield from self.activate(self.live_os_choices[desktop])
             yield from self.until(lambda: self.lab_desktop_profile()==desktop and desktop in self.home_cards)
+            if desktop == "ubuntu":
+                for number in (8, 9):
+                    yield from self.ubuntu_toolbar(number, scale)
             yield from self.sort_moves(desktop,scale)
             print('GTK sort confirmed',desktop,scale,flush=True)
             yield from self.group_copy(desktop,scale)

@@ -218,6 +218,10 @@ class ControlWindow(FieldWindow):
             yield from self.hit(hit+"view")
             assert not self.field_page["grid"]
             yield from self.chord("F10")
+            assert self.field_page["fileMenu"]["kind"] == "folder"
+            yield from self.chord("Esc")
+            assert self.field_page["fileToolbar"] == "location"
+            yield from self.hit(hit+"menu", "main")
             assert self.field_page["fileMenu"]["kind"] == "main"
             yield from self.proof("files-main-menu", scale)
             yield from self.sequence("Esc", "LCtrl+T")

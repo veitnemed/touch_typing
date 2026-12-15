@@ -156,6 +156,8 @@ internal sealed partial class FieldBoard
             mail = p.Source == Desk && p.Source.Kind == "workday" ? Draft() : null, confirmation = Confirmation(p),
             canAccept = p.Source == Desk && pending != null, canSubmit = p.Source == Desk && Goal?.Action == FieldOp.Run,
             fileMenu = p.Files && active ? MenuSnapshot() : null, navigation, extensions,
+            fileToolbar = p.Files && active && fileControl != FileControl.List
+                ? fileControl.ToString().ToLowerInvariant() : null,
             properties = p.Files && active ? DetailsSnapshot() : null,
             breadcrumbs = p.Files ? Breadcrumbs(p) : [],
             sort = p.Files ? Visit(p.Source).Sort : "", descending = p.Files && Visit(p.Source).Descending, zoom = p.Files ? zoom : 0,

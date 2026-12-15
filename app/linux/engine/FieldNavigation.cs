@@ -41,6 +41,7 @@ internal sealed partial class FieldBoard
     private void EndInput()
     {
         fileMenu = "";
+        fileControl = FileControl.List;
         field = "";
         LeaveHistoryControl();
         input = new(96);

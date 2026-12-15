@@ -5,6 +5,10 @@ import re
 from gi.repository import Gio, GLib, Graphene, Gtk
 from lab_render import ink
 
+# Size and modification time are task data, including on selected rows.
+FILE_DETAIL = "#545456"
+FILE_FOCUS = "#68686a"
+
 
 class NautilusSurface:
     def field_gnome_files(self, window, x, y, w, h):
@@ -31,12 +35,33 @@ class NautilusSurface:
         compact = w < 700 or h < 450
         row_h = (44 if compact else 52) + zoom * 8
         col_h = 35
-        ink, muted, edge = "#303137", "#8d8e90", "#d8d8d8"
+        ink, muted, edge = "#303137", FILE_DETAIL, "#d8d8d8"
         self.fill("#ffffff", x, y, w, h)
         self.fill("#ebebeb", x, y, sidebar, h)
         self.fill(edge, x + sidebar, y, 1, h)
 
+        toolbar = page.get("fileToolbar") if active and not page.get("fileMenu") else None
+        main_width = w - sidebar
+        reserve = 207 if main_width >= 620 else 142
+
         def hit(bounds, action, title, path="", clicks=1):
+            # Follow the same targets for mouse and keyboard, including when
+            # only the left search button fits in the compact header.
+            if toolbar:
+                left, top, width, height = bounds
+                control = None
+                if action == "menu" and path in ("folder", "view"):
+                    control = "location" if path == "folder" else "view"
+                elif action == "search" and (reserve < 200 or left > x + sidebar):
+                    control = "search"
+                elif action == "view":
+                    control = "layout"
+                if toolbar == control:
+                    color = "#78aeed" if self._field_gnome_dark else "#2166a5"
+                    for dx in (0, width - 2):
+                        self.fill(color, left + dx, top, 2, height)
+                    for dy in (0, height - 2):
+                        self.fill(color, left, top + dy, width, 2)
             if active and self.explorer_command:
                 self._nb_hit(bounds, "explorer:manager-" + action, title, path=path, clicks=clicks)
 
@@ -48,7 +73,6 @@ class NautilusSurface:
         for dy in (0, 4, 8):
             self.fill("#36363a", x + sidebar - 29, y + 17 + dy, 13, 1.5)
         hit((x + sidebar - 38, y + 7, 33, 33), "menu", "Главное меню", "main")
-        main_width = w - sidebar
         narrow_header = main_width < 420
         for i, (action, glyph) in enumerate((("back", "back"), ("forward", "forward"))):
             bx = x + sidebar + 9 + i * (25 if narrow_header else 36)
@@ -56,7 +80,6 @@ class NautilusSurface:
             self.chrome_mark(glyph, bx, y + 15, 16, "#646568" if available else "#bfc0c1", "#ffffff")
             if available:
                 hit((bx - 6, y + 6, 30, 34), action, "Назад" if i == 0 else "Вперёд")
-        reserve = 207 if main_width >= 620 else 142
         address_x = x + sidebar + (58 if narrow_header else 86)
         address_w = max(20, x + w - reserve - address_x)
         editing_location = active and focus in ("file-address", "file-search")
@@ -95,7 +118,7 @@ class NautilusSurface:
                                        34, 13, "#4a4b4d", active and bool(self.explorer_command), "ubuntu")
             else:
                 self.label(location, address_x + 33, y + 13, 13, "#4a4b4d", bold=True, width=max(1, address_w - 62))
-            if address_w >= 60:
+            if address_w >= 60 or toolbar == "location":
                 for dy in (0, 5, 10):
                     self.fill("#4d4d4f", address_x + address_w - 17, y + 17 + dy, 3, 3, 2)
                 hit((address_x + address_w - 30, y + 7, 29, 34), "menu", "Меню папки", "folder")
@@ -186,14 +209,15 @@ class NautilusSurface:
         if not grid:
             sort = page.get("sort", "name")
             arrow = "  ⌄" if page.get("descending") else "  ⌃"
-            self.label("Имя" + (arrow if sort == "name" else ""), name_x, column_y + 10, 10, "#a0a1a2", bold=True, width=max(1, name_right - name_x - 8))
-            hit((name_x - 4, column_y + 2, max(1, name_right - name_x), col_h - 4), "sort", "Сортировать по имени", "name")
-            if size_w:
-                self.label("Размер" + (arrow if sort == "size" else ""), size_x, column_y + 10, 10, "#a0a1a2", bold=True, width=size_w - 6)
-                hit((size_x - 4, column_y + 2, size_w, col_h - 4), "sort", "Сортировать по размеру", "size")
-            if date_w:
-                self.label("Последнее изменение" + (arrow if sort == "modified" else ""), date_x, column_y + 10, 10, "#a0a1a2", bold=True, width=date_w - 8)
-                hit((date_x - 4, column_y + 2, date_w, col_h - 4), "sort", "Сортировать по дате", "modified")
+            columns = (("name", "Имя", name_x, max(1, name_right - name_x), 8, "по имени"),
+                       ("size", "Размер", size_x, size_w, 6, "по размеру"),
+                       ("modified", "Последнее изменение", date_x, date_w, 8, "по дате"))
+            for key, title, left, width, margin, order in columns:
+                if not width:
+                    continue
+                self.label(title + (arrow if sort == key else ""), left, column_y + 10, 10,
+                           ink if sort == key else muted, bold=True, width=max(1, width - margin))
+                hit((left - 4, column_y + 2, width, col_h - 4), "sort", "Сортировать " + order, key)
         line_x = content_x + 22
         line_w = max(1, content_w - 44)
         # The count is sent to the engine so Up/Down follow visible columns.
@@ -224,9 +248,9 @@ class NautilusSurface:
                 cell_x = line_x + (unit % grid_columns) * cell_w
                 if i == selected:
                     selected_row_x = cell_x
-                cursor_focused = i == selected and active and focus in ("body", "file-results")
+                cursor_focused = i == selected and active and not page.get("fileToolbar") and focus in ("body", "file-results")
                 if cursor_focused:
-                    self.fill("#a1a1a1", cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
+                    self.fill(FILE_FOCUS, cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
                     self.fill("#e4e4e4" if chosen else "#ffffff", cell_x + 5, row_y + 4, cell_w - 10, unit_h - 9, 7)
                 elif chosen:
                     self.fill("#e4e4e4", cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
@@ -241,9 +265,9 @@ class NautilusSurface:
                 hit((cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5), "select", "Выбрать " + name, path)
                 hit((cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5), "open", "Открыть " + name, path, clicks=2)
                 continue
-            cursor_focused = i == selected and active and focus in ("body", "file-results")
+            cursor_focused = i == selected and active and not page.get("fileToolbar") and focus in ("body", "file-results")
             if cursor_focused:
-                self.fill("#a1a1a1", line_x, row_y + 4, line_w, row_h - 8, 9)
+                self.fill(FILE_FOCUS, line_x, row_y + 4, line_w, row_h - 8, 9)
                 self.fill("#e4e4e4" if chosen else "#ffffff", line_x + 2, row_y + 6, line_w - 4, row_h - 12, 7)
             elif chosen:
                 self.fill("#e4e4e4", line_x, row_y + 4, line_w, row_h - 8, 9)

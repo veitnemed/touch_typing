@@ -25,6 +25,7 @@ internal sealed partial class FieldBoard
         int tabCount = Visible.Length;
         // Opening a menu or an empty name field does not start the timer.
         if (!DispatchPoint(message)) return false;
+        fileControl = FileControl.List;
         bool workspaceChanged = previous != Solved || before != Page || cursor != Page.Cursor || clipboard != clip ||
             detailed != Page.Detail || cell != SelectedCell;
         if (workspaceChanged || errors != Errors || tabCount != Visible.Length || folderBefore != PointerFolderPosition() ||

@@ -277,6 +277,7 @@ internal sealed partial class FieldBoard : FieldSession
             return false;
         }
         if (fileMenu != "") return MenuKey(k);
+        if (FileToolbarKey(k)) return false;
         if (field == "confirm" || (!windows && field is "folder" or "rename"))
         {
             int beforeConfirm = Solved;
