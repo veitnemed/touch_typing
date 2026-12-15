@@ -138,6 +138,8 @@ class LiveNotebookProtocol(EditorCase):
         self.assertNotEqual(original["id"], new["id"])
         self.assertEqual(original["source"], new["source"])
         self.assertEqual(original["output"], new["output"])
+        self.assertEqual("Вывод", original["outputLabel"])
+        self.assertEqual("Скопированный вывод", new["outputLabel"])
         self.assertEqual(0, new["runs"])
         self.assertEqual(1, pasted["kernel"]["counter"])
         undone = self.tap("Z")["notebook"]
@@ -184,12 +186,14 @@ class LiveNotebookProtocol(EditorCase):
         self.assertEqual(0, fresh["kernel"]["counter"])
         self.assertEqual(old["cells"][0]["output"], fresh["cells"][0]["output"])
         self.assertTrue(fresh["cells"][0]["stale"])
+        self.assertEqual("Предыдущий вывод", fresh["cells"][0]["outputLabel"])
         self.assertEqual(finished["solved"], restarted["solved"])
         next_run = self.keys("Down", "LCtrl+Enter")
         self.assertEqual("Сначала запустите предыдущую ячейку", next_run["notebook"]["cells"][1]["output"].removeprefix("✕ "))
         self.assertEqual((0, 1), (next_run["errors"], next_run["solved"]))
         ready = self.keys("Up", "LCtrl+Enter")
         self.assertFalse(ready["notebook"]["cells"][0]["stale"])
+        self.assertEqual("Вывод", ready["notebook"]["cells"][0]["outputLabel"])
         self.assertEqual(1, ready["solved"])
 
     def test_scratch_cells_share_bounded_kernel_until_restart_without_scoring(self):

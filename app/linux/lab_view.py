@@ -229,7 +229,8 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                 + {"start": "Пуск. ", "task-view": "Представление задач. ", "snap": "Выберите второе окно. "}
                   .get(scene.get("desktopOverlay"), "")
                  + active.get("title", "Рабочий стол") + ". " + detail + choices
-                + (" " + NB_A11Y if not scene.get("examMode") and active.get("notebook") and active.get("focus") == "body" else "")])
+                + (" " + NB_A11Y if not scene.get("examMode") and not scene.get("_fieldFinished")
+                   and active.get("notebook") and active.get("focus") == "body" else "")])
 
     def _on_nb_scroll(self, controller, dx, dy):
         if self.web_wheel(dx, dy):
