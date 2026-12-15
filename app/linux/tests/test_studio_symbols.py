@@ -167,6 +167,16 @@ class StudioSymbols(unittest.TestCase):
                     self.assertLessEqual(right, 37 + width, value)
                     boundary = right
 
+    def test_file_sizes_dates_and_focus_on_light_and_dark_selections(self):
+        from lab_nautilus import FILE_DETAIL, FILE_FOCUS
+        from lab_view import _GNOME_DARK_FOREGROUND, _GNOME_DARK_SURFACES
+        for detail, minimum, tones in ((FILE_DETAIL, 4.5, _GNOME_DARK_FOREGROUND),
+                                       (FILE_FOCUS, 3, _GNOME_DARK_SURFACES)):
+            for background in ("#ffffff", "#e4e4e4"):
+                for fg, bg in ((detail, background), (tones[detail], _GNOME_DARK_SURFACES[background])):
+                    high, low = sorted((luminance(fg), luminance(bg)), reverse=True)
+                    self.assertGreaterEqual((high + .05) / (low + .05), minimum, (fg, bg))
+
     def test_line_numbers_and_status_contrast_against_editor_backgrounds(self):
         for ink in (CODE_LINE_NO, CODE_STATUS):
             for background in (CODE_BG, CODE_ROW):

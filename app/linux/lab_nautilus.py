@@ -5,6 +5,10 @@ import re
 from gi.repository import Gio, GLib, Graphene, Gtk
 from lab_render import ink
 
+# Size and modification time are task data, including on selected rows.
+FILE_DETAIL = "#545456"
+FILE_FOCUS = "#68686a"
+
 
 class NautilusSurface:
     def field_gnome_files(self, window, x, y, w, h):
@@ -31,7 +35,7 @@ class NautilusSurface:
         compact = w < 700 or h < 450
         row_h = (44 if compact else 52) + zoom * 8
         col_h = 35
-        ink, muted, edge = "#303137", "#8d8e90", "#d8d8d8"
+        ink, muted, edge = "#303137", FILE_DETAIL, "#d8d8d8"
         self.fill("#ffffff", x, y, w, h)
         self.fill("#ebebeb", x, y, sidebar, h)
         self.fill(edge, x + sidebar, y, 1, h)
@@ -186,14 +190,15 @@ class NautilusSurface:
         if not grid:
             sort = page.get("sort", "name")
             arrow = "  ⌄" if page.get("descending") else "  ⌃"
-            self.label("Имя" + (arrow if sort == "name" else ""), name_x, column_y + 10, 10, "#a0a1a2", bold=True, width=max(1, name_right - name_x - 8))
-            hit((name_x - 4, column_y + 2, max(1, name_right - name_x), col_h - 4), "sort", "Сортировать по имени", "name")
-            if size_w:
-                self.label("Размер" + (arrow if sort == "size" else ""), size_x, column_y + 10, 10, "#a0a1a2", bold=True, width=size_w - 6)
-                hit((size_x - 4, column_y + 2, size_w, col_h - 4), "sort", "Сортировать по размеру", "size")
-            if date_w:
-                self.label("Последнее изменение" + (arrow if sort == "modified" else ""), date_x, column_y + 10, 10, "#a0a1a2", bold=True, width=date_w - 8)
-                hit((date_x - 4, column_y + 2, date_w, col_h - 4), "sort", "Сортировать по дате", "modified")
+            columns = (("name", "Имя", name_x, max(1, name_right - name_x), 8, "по имени"),
+                       ("size", "Размер", size_x, size_w, 6, "по размеру"),
+                       ("modified", "Последнее изменение", date_x, date_w, 8, "по дате"))
+            for key, title, left, width, margin, order in columns:
+                if not width:
+                    continue
+                self.label(title + (arrow if sort == key else ""), left, column_y + 10, 10,
+                           ink if sort == key else muted, bold=True, width=max(1, width - margin))
+                hit((left - 4, column_y + 2, width, col_h - 4), "sort", "Сортировать " + order, key)
         line_x = content_x + 22
         line_w = max(1, content_w - 44)
         # The count is sent to the engine so Up/Down follow visible columns.
@@ -226,7 +231,7 @@ class NautilusSurface:
                     selected_row_x = cell_x
                 cursor_focused = i == selected and active and focus in ("body", "file-results")
                 if cursor_focused:
-                    self.fill("#a1a1a1", cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
+                    self.fill(FILE_FOCUS, cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
                     self.fill("#e4e4e4" if chosen else "#ffffff", cell_x + 5, row_y + 4, cell_w - 10, unit_h - 9, 7)
                 elif chosen:
                     self.fill("#e4e4e4", cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
@@ -243,7 +248,7 @@ class NautilusSurface:
                 continue
             cursor_focused = i == selected and active and focus in ("body", "file-results")
             if cursor_focused:
-                self.fill("#a1a1a1", line_x, row_y + 4, line_w, row_h - 8, 9)
+                self.fill(FILE_FOCUS, line_x, row_y + 4, line_w, row_h - 8, 9)
                 self.fill("#e4e4e4" if chosen else "#ffffff", line_x + 2, row_y + 6, line_w - 4, row_h - 12, 7)
             elif chosen:
                 self.fill("#e4e4e4", line_x, row_y + 4, line_w, row_h - 8, 9)
