@@ -15,6 +15,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
       - name: Prepare the Ubuntu application and isolated GTK display
         run: |
           set -euo pipefail
@@ -24,15 +27,15 @@ jobs:
           fi
           sudo apt-get "${sources[@]}" update -qq
           sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas
-      - name: Open the public Ubuntu package through its real installed entry
+          bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
+      - name: Open the built Ubuntu package through its real installed entry
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/qa"
           mkdir -p "$proof"
-          archive="$RUNNER_TEMP/touch-typing-v3.2.10-linux-x64.tar.gz"
-          curl -fsSL --retry 3 -o "$archive" "https://github.com/veitnemed/touch_typing/releases/download/v3.2.10/$(basename "$archive")"
-          echo "e0c2cafd00fc6a077f15925ba793453b137474188f810f1c21bca28025b08954  $archive" | sha256sum -c -
-          echo "7d4dadc487689a5620fe8e50c9ad524261bb55b0" > "$proof/SOURCE-SHA.txt"
+          archive="$RUNNER_TEMP/touch-typing-test-linux-x64.tar.gz"
+          tar -C "$RUNNER_TEMP" -czf "$archive" touch-typing-linux-x64
+          echo "$GITHUB_SHA" > "$proof/SOURCE-SHA.txt"
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
             /usr/bin/python3 -B app/linux/tests/check_installed_tour.py "$archive" "$proof"
       - uses: actions/upload-artifact@v4

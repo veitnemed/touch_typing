@@ -242,6 +242,8 @@ def shortcut_mistake_rows(items, title="Чаще всего ошибались")
     panel.append(add(row(8), expand(text(title, "result-error-heading")), text("Промахи / попытки", "muted")))
     for item in items:
         caption = chord_label(item["keys"]) or item["title"]
+        if item.get("sideHint"):
+            caption += "  ·  " + item["sideHint"]
         label = text(caption, "muted", wrap=True)
         label.set_tooltip_text(item["title"])
         count = text(f'{item["errors"]}/{item["attempts"]}', "result-error-heading")
