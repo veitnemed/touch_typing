@@ -38,10 +38,10 @@ class ProfileUpgrade(unittest.TestCase):
         cards[("code", "workshops")] = [item["id"] for item in catalog["selection"]["lessons"] if item["available"]]
         return cards
 
-    def catalog_record(self, engine):
+    def catalog_record(self, engine, name="diagnostics"):
         catalog = engine.call("lab-catalog", desktopProfile="ubuntu", menuOnly=True)
         lessons = catalog["selection"]["lessons"]
-        return next(lesson["best"] for lesson in lessons if lesson["id"] == "diagnostics")
+        return next(lesson["best"] for lesson in lessons if lesson["id"] == name)
 
     @staticmethod
     def tap(engine, chord):
@@ -50,6 +50,25 @@ class ProfileUpgrade(unittest.TestCase):
         for key in reversed(chord.split("+")):
             result = engine.call("selection-key", key=key, pressed=False, repeat=False)
         return result
+
+    def finish_workshop(self, engine, lesson, *, legacy=False):
+        state = engine.call("selection-start", id=lesson, desktopProfile="ubuntu")
+        for step in range(20):
+            if legacy and step and step % 4 == 0:
+                self.assertEqual("Проект готов", state["task"])
+                state = self.tap(engine, "Enter")
+            if legacy and lesson == "diagnostics":
+                # The old lesson only offered an F8 marker and a missing comma.
+                path = ["," if "запятую" in state["task"] else "F8"]
+            else:
+                path = gestures(state, "ubuntu")
+            for chord in path:
+                state = self.tap(engine, chord)
+            self.assertEqual(step + 1, state["solved"], state["task"])
+        self.assertTrue(state["finished"] and state["report"]["saved"])
+        record = self.catalog_record(engine, lesson)
+        self.assertEqual((100, 0), (record["accuracy"], record["errors"]))
+        return record
 
     def test_old_typing_history_custom_text_and_shortcut_survive_first_write_and_restart(self):
         for version in ("2.6.0", "2.8.0", "2.8.4", "2.8.6", "2.8.8", "2.8.9", "2.8.10",
@@ -60,6 +79,7 @@ class ProfileUpgrade(unittest.TestCase):
                 self.upgrade_legacy(Path(home), version)
 
     def upgrade_legacy(self, root, version):
+        workshops = version in {"2.8.14", "2.9.0"}
         with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(self.old_engine(root, version))), closing(Engine()) as old:
             old.call("configure", layout="EN", platform="linux")
             old.call("settings", keys=False, hands=False, monochromeKeyboard=True)
@@ -76,6 +96,11 @@ class ProfileUpgrade(unittest.TestCase):
             history, = old.call("library")["typingHistory"]
             self.assertEqual(("Проба", 0), (history["lesson"], history["errors"]))
             self.assertGreater(history["count"], 0)
+            if workshops:
+                courses = self.ordinary_courses(old)
+                self.assertEqual(6 if version == "2.8.14" else 76, sum(map(len, courses.values())))
+                cells = self.finish_workshop(old, "run-cells", legacy=True)
+                marker = self.finish_workshop(old, "diagnostics", legacy=True)
             self.assertFalse(old.storage_error)
 
         def check_saved(engine, hands):
@@ -94,10 +119,29 @@ class ProfileUpgrade(unittest.TestCase):
 
         with closing(Engine()) as current:
             check_saved(current, hands=False)
+            if workshops:
+                active = self.ordinary_courses(current)
+                self.assertEqual(PUBLIC_COUNT, sum(map(len, active.values())))
+                for group, cards in courses.items():
+                    self.assertEqual(cards, [card for card in active[group] if card in cards], group)
+                self.assertEqual(cells, self.catalog_record(current, "run-cells"))
+                self.assertIsNone(self.catalog_record(current))
+                problems = self.finish_workshop(current, "diagnostics")
             current.call("settings", hands=True)
             self.assertFalse(current.storage_error)
         with closing(Engine()) as reopened:
             check_saved(reopened, hands=True)
+            if workshops:
+                self.assertEqual(cells, self.catalog_record(reopened, "run-cells"))
+                self.assertEqual(problems, self.catalog_record(reopened))
+                # The two diagnostics editions have distinct goals and independent records.
+                profile = ElementTree.parse(root / "TouchTypingStudio" / "progress.xml")
+                records = {r.findtext("Lesson"): r.find("Best") for r in
+                           profile.findall("./EditorLessonBests/EditorLessonRecord")}
+                for key, record in (("diagnostics", marker), ("diagnostics-problems", problems)):
+                    row = records[key]
+                    self.assertEqual(("20", "0", record["seconds"]),
+                                     (row.findtext("Correct"), row.findtext("Errors"), float(row.findtext("Seconds"))))
             start = reopened.call("typing-start", mode=item["id"], layout="EN", cycles=1)
             self.assertEqual((0, 0), (start["progressDone"], start["errors"]))
             reopened.call("typing-stop")
