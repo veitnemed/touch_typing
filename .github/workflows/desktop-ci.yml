@@ -3,7 +3,7 @@ name: Build and verify desktop source
 on:
   pull_request:
   push:
-    branches: [main, 'codex/**', 'development/live-precision-34']
+    branches: [main, 'codex/**', 'development/live-precision-34', 'release/verified-v[0-9]+.[0-9]+.[0-9]+']
     tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
   workflow_dispatch:
     inputs:
@@ -49,6 +49,9 @@ jobs:
           tag="v$version"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "$tag"
+          elif [[ "$GITHUB_REF_NAME" == release/verified-* ]]; then
+            test "$GITHUB_REF_NAME" = "release/verified-$tag"
+            test -s "app/docs/releases/$tag.md"
           fi
           stage="$RUNNER_TEMP/desktop-stage"
           artifacts="$RUNNER_TEMP/desktop-archives"
@@ -162,7 +165,7 @@ jobs:
           if-no-files-found: ignore
 
   linux-wayland:
-    if: github.ref_type == 'tag' || github.ref_name == 'main' || github.ref_name == 'development/live-precision-34' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'tag' || startsWith(github.ref_name, 'release/verified-v') || github.ref_name == 'main' || github.ref_name == 'development/live-precision-34' || github.event_name == 'pull_request' || startsWith(github.ref_name, 'codex/refactor-') || github.event_name == 'workflow_dispatch'
     needs: build
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -293,7 +296,10 @@ jobs:
           if-no-files-found: ignore
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'veitnemed/touch_typing'
+    if: >-
+      github.event_name == 'push' && github.repository == 'veitnemed/touch_typing' &&
+      (github.ref_type == 'tag' ||
+        (github.event.created && startsWith(github.ref, 'refs/heads/release/verified-v')))
     needs: [build, linux, linux-wayland]
     env:
       PRODUCT_SHA: ${{ needs.build.outputs.source_sha }}
@@ -306,7 +312,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout: app/docs/releases
+          sparse-checkout: |
+            .github
+            app/docs/releases
       - uses: actions/download-artifact@v4
         with:
           name: ${{ needs.build.outputs.archive_artifact }}
@@ -315,34 +323,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          notes="$PWD/app/docs/releases/$tag.md"
-          test -s "$notes"
-          cd "$RUNNER_TEMP/desktop-archives"
-          test "$(cat SOURCE-SHA.txt)" = "$PRODUCT_SHA"
-          test "v$(cat VERSION)" = "$tag"
-          sha256sum -c SHA256SUMS.txt
-          release_type=()
-          latest=(--latest)
-          if [[ "$tag" == *-beta.* ]]; then
-            release_type=(--prerelease)
-            latest=(--latest=false)
-          fi
-          files=("touch-typing-$tag-linux-x64.tar.gz" "touch-typing-$tag-windows-x64.zip" SHA256SUMS.txt update.json SOURCE-SHA.txt)
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft "${release_type[@]}" --title "Nabirashka ${tag#v}" --notes-file "$notes"
-          fi
-          if [[ $(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) == true ]]; then
-            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${files[@]}" --clobber
-          fi
-          downloaded="$(mktemp -d)"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$downloaded"
-          cmp SHA256SUMS.txt "$downloaded/SHA256SUMS.txt"
-          cmp update.json "$downloaded/update.json"
-          cmp SOURCE-SHA.txt "$downloaded/SOURCE-SHA.txt"
-          (cd "$downloaded" && sha256sum -c SHA256SUMS.txt)
-          if [[ $(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) == true ]]; then
-            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false "${release_type[@]}" "${latest[@]}"
-          fi
+        run: bash .github/publish_desktop.sh "$RUNNER_TEMP/desktop-archives"
