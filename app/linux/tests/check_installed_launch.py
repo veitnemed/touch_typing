@@ -73,7 +73,9 @@ def find_window(server):
 def sample(window):
     geometry = window.get_geometry()
     w, h = geometry.width, geometry.height
-    assert w >= 900 and h >= 500 and geometry.depth == 24, (w, h, geometry.depth)
+    # GTK may choose an ARGB visual on a 24-bit Xvfb screen. Both
+    # supported layouts use four bytes per pixel in a ZPixmap on amd64.
+    assert w >= 900 and h >= 500 and geometry.depth in (24, 32), (w, h, geometry.depth)
     data = bytearray(window.get_image(0, 0, w, h, X.ZPixmap, 0xffffffff).data)
     assert len(data) == 4 * w * h
     return data[2::64], cairo.ImageSurface.create_for_data(data, cairo.FORMAT_RGB24, w, h)
