@@ -3,6 +3,7 @@
 Run from the source tree with the same environment as measure_editor_extension.py.
 Desk input is simulated and the path samples are never passed to a shell.
 """
+from contextlib import closing, contextmanager
 from pathlib import Path
 import os
 import tempfile
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 from disposable_engine import build_copy, replace
 from test_typing_mode_records import ModeRecords
+from platform_linux import Engine
 
 EXTRA = "PracticePaths"
 TITLE = "Пути к заметкам"
@@ -35,7 +37,46 @@ def current(case):
             {group["id"]: group["modes"] for group in menu["practiceGroups"]})
 
 
+def fresh_attempts(program):
+    """An ordinary user starts again after leaving, and keeps completed records."""
+    @contextmanager
+    def open_engine():
+        with closing(Engine()) as engine:
+            menu = engine.call("configure", platform="linux", layout="EN", freshAttempts=True)
+            assert menu["typing"]["draft"] is None
+            yield engine
+
+    def type_text(engine, state, count):
+        for _ in range(count):
+            state = engine.call("typing-key", text=state["after"][0], layout="EN")
+        assert not state["errors"]
+        return state
+
+    with tempfile.TemporaryDirectory() as home, patch.dict(
+            os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home, NABIRASHKA_DEV_PROFILE=""):
+        with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(program)):
+            with open_engine() as engine:
+                partial = type_text(engine, engine.call("typing-start", mode=EXTRA, layout="EN"), 8)
+                assert partial["progressDone"] == 8
+                engine.call("typing-suspend")
+            with open_engine() as engine:
+                assert EXTRA not in engine.call("typing-records")
+                state = engine.call("typing-start", mode=EXTRA, layout="EN")
+                assert state["progressDone"] == 0 and state["id"] != partial["id"]
+                assert type_text(engine, state, state["progressTotal"])["finished"]
+                record = engine.call("typing-records")[EXTRA]
+                assert record["accuracy"] == 100 and not engine.storage_error
+        with open_engine() as old:
+            assert all(row["id"] != EXTRA for row in old.call("library")["typing"]["modes"])
+            old.call("settings", keys=False)
+            assert not old.storage_error
+        with patch.dict(os.environ, TOUCH_TYPING_ENGINE=str(program)), open_engine() as engine:
+            assert engine.call("typing-records")[EXTRA] == record
+            print("PASS ordinary profile discarded_partial=8 next_start=0 completed_after_rollback=1")
+
+
 def trial(case, program):
+    fresh_attempts(program)
     case.setUp()
     case.start()
     modes, groups = current(case)
