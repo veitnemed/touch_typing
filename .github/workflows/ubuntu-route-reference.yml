@@ -1,4 +1,4 @@
-name: Try each editor button and save the final character in the installed Ubuntu candidate
+name: Keep both the new personal set and the original suspended Ubuntu lesson
 
 on:
   push:
@@ -16,15 +16,16 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        route: [direct]
+        route: [edited]
     env:
-      PRODUCT_SHA: 25f742c8e6fd4ccec536da5043ec7c6bdfac0e31
+      PRODUCT_SHA: 00cda7599a37b176dd9c3f9ab497b70f86e9f2eb
       PRODUCT_VERSION: 3.4.0
+      TEST_SHA: 2db4eb87e7cd99999498a65029e36addf80a13ca
       CHECK: ${{ matrix.route }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.PRODUCT_SHA }}
+          ref: ${{ env.TEST_SHA }}
           persist-credentials: false
       - name: Prepare GTK, accessibility and the isolated Ubuntu display
         run: |
@@ -38,13 +39,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: desktop-archives-1
-          run-id: 49643855246
+          run-id: 49648060403
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/candidate
       - name: Check the exact release candidate through the installed shortcut
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$PRODUCT_SHA"
+          test "$(git rev-parse HEAD)" = "$TEST_SHA"
           proof="$RUNNER_TEMP/qa"
           mkdir -p "$proof"
           cp "$RUNNER_TEMP/candidate/SOURCE-SHA.txt" "$proof/"
@@ -52,133 +53,12 @@ jobs:
           name="touch-typing-v3.4.0-linux-x64.tar.gz"
           (cd "$RUNNER_TEMP/candidate"; grep -F "  $name" SHA256SUMS.txt | sha256sum -c -)
           published="$RUNNER_TEMP/candidate/$name"
-          if [[ "$CHECK" == direct ]]; then
-            export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
-            xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-              /usr/bin/python3 -B - "$published" "$proof" <<'PY' | tee "$proof/route.log"
-          """Direct launch from an edited set via the Ubuntu desktop UI, without a test engine."""
-          from pathlib import Path
-          import os
-          import sys
-          from tempfile import TemporaryDirectory
-          from xml.etree import ElementTree as ET
-
-          from Xlib import display
-          from check_installed_launch import install, installed_home, launch, picture, press, wait_for
-          from check_public_handoff import accessible, name_present
-          from check_installed_classic import next_char, reach, stream
-          from check_known_lesson import write, check_editor
-
-
-          def focus(name):
-              wait_for(lambda: any(active and n == name for n, active in accessible()), "No focus on " + name)
-
-
-          bounds_issues = []
-
-
-          def measure(window, proof, marker):
-              try:
-                  check_editor(window)
-              except AssertionError as exc:
-                  bounds_issues.append((marker, str(exc)))
-                  print("BOUNDS", marker, str(exc), flush=True)
-                  from Xlib import X
-                  def colors(x, y, width, height):
-                      data = window.get_image(x, y, width, height, X.ZPixmap, 0xffffffff).data
-                      return set(zip(data[0::4], data[1::4], data[2::4]))
-                  background = colors(12, 196, 3, 3)
-                  for edge in ((10, 240, 5, 346), (944, 240, 5, 346), (15, 587, 930, 5)):
-                      values = colors(*edge)
-                      print("EDGE", marker, edge, len(values), values == background, flush=True)
-              finally:
-                  picture(window, proof / f"{marker}.png")
-
-
-          def run(archive, proof):
-              original = "desk line " * 39 + "last line"
-              changed = original + "x"
-              assert len(original) == 399 and len(changed) == 400
-              server = display.Display()
-              with TemporaryDirectory(prefix="Правка в наборе ") as root:
-                  home = Path(root) / "profile"
-                  env = installed_home(home)
-                  env["GTK_A11Y"] = "atspi"
-                  app, menu, desktop = install(archive, home, env)
-                  assert (app.parent / "BUILD_SHA").read_bytes() == (proof / "SOURCE-SHA.txt").read_bytes()
-                  path = home / "data/TouchTypingStudio/progress.xml"
-
-                  def confirm_text(expected, rejected):
-                      profile = ET.parse(path)
-                      lines = [element.text for element in profile.iter() if element.text]
-                      assert expected in lines and rejected not in lines, "profile should contain the saved text"
-                      assert not profile.findtext("ClassicTypingDraft")
-                      return profile.findall("Results/TypingResult")
-
-                  with launch(server, menu, env, app) as window:
-                      reach(server, "Редактор упражнений")
-                      press(server, "Return")
-                      reach(server, "Тексты и символы")
-                      press(server, "Return")
-                      reach(server, "Название набора печати")
-                      write(server, "direct")
-                      reach(server, "Содержимое набора печати")
-                      write(server, original)
-                      press(server, "Control_L", "s")
-                      focus("Начать печать")
-                      window.configure(width=960, height=600)
-                      server.sync()
-                      wait_for(lambda: window.get_geometry().width == 960, "compact editor missing")
-                      measure(window, proof, "01-saved")
-                      assert not confirm_text(original, changed)
-                      for _ in range(2):
-                          press(server, "Shift_L", "Tab")
-                      focus("Содержимое набора печати")
-                      press(server, "Control_L", "End")
-                      write(server, "x")
-                      press(server, "Control_L", "Tab")
-                      focus("Сохранить набор")
-                      for count, label in enumerate(("Начать печать", "Объём и таймер", "True Type"), 1):
-                          for _ in range(count):
-                              press(server, "Tab")
-                          focus(label)
-                          press(server, "Return")
-                          focus("Сохранить набор")
-                          measure(window, proof, f"02-unsaved-{count}")
-                          assert name_present("Набор изменён")
-                          assert not confirm_text(original, changed)
-                          print("PASS old copy blocked", label, flush=True)
-                      press(server, "Control_L", "s")
-                      focus("Начать печать")
-                      measure(window, proof, "03-form")
-                      assert not name_present("Набор изменён")
-                      assert not confirm_text(changed, original)
-                      picture(window, proof / "03-committed.png")
-                      press(server, "Return")
-                      first = wait_for(stream, "immediate launch failed")
-                      assert first[:3] == (0, 400, "d"), first
-                      picture(window, proof / "04-immediate.png")
-                      for i, char in enumerate(changed):
-                          if i == 399:
-                              wait_for(lambda: stream() and stream()[:3] == (399, 400, "x"), "last edit is missing")
-                              picture(window, proof / "05-last.png")
-                          assert next_char(server, i, 400, text=changed) == char
-                      wait_for(lambda: name_present("Результат"), "no result")
-                      picture(window, proof / "06-result.png")
-                  with launch(server, desktop, env, app) as reopened:
-                      picture(reopened, proof / "07-reopened.png")
-                      result, = confirm_text(changed, original)
-                      assert [result.findtext(k) for k in ("Count", "Errors", "Completed")] == ["400", "0", "true"]
-                  print("PASS Ctrl+S and Enter launched the edited 400 characters, including the final x, one result", flush=True)
-              server.close()
-
-
-          assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
-          run(Path(sys.argv[1]), Path(sys.argv[2]))
-          assert not bounds_issues, bounds_issues
-          PY
-            exit 0
-          fi
+          case "$CHECK" in
+            edited) args=(known_lesson "$published" "$proof" --edit-between-launches) ;;
+            *) exit 1 ;;
+          esac
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
+            /usr/bin/python3 -B "app/linux/tests/check_${args[0]}.py" "${args[@]:1}" | tee "$proof/route.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
