@@ -1,6 +1,5 @@
 """Headless renderer-boundary tests; these don't claim GTK pixel/native input QA."""
 import importlib.util
-from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
@@ -50,7 +49,9 @@ def load_view():
         Pango=SimpleNamespace(SCALE=1, FontDescription=SimpleNamespace(from_string=font),
                               Weight=SimpleNamespace(BOLD=700)),
     )
-    spec = importlib.util.spec_from_file_location("lab_view_test", Path(__file__).parents[1] / "lab_view.py")
+    # Resolve the implementation through the same package path as the UI process.
+    path = importlib.util.find_spec("lab_view").origin
+    spec = importlib.util.spec_from_file_location("lab_view_test", path)
     module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, {"gi": SimpleNamespace(require_version=lambda *_: None),
                                   "gi.repository": repo}):
