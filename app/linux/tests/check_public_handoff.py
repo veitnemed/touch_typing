@@ -152,7 +152,7 @@ def run(server, env, app, menu, desktop, proof, target, published):
         for _ in range(3):
             press(server, "Tab")
         press(server, "Return")
-        wait_for(lambda: name_present("Работа над ошибками"), "the progress report did not open")
+        wait_for(lambda: name_present("Частые ошибки"), "the saved typing mistake is missing from progress")
         picture(window, proof/"07-progress.png")
     except Exception:
         if (visible := find_window(server)) is not None:
@@ -168,7 +168,11 @@ def run(server, env, app, menu, desktop, proof, target, published):
     with launch(server, desktop, env, updated) as reopened:
         picture(reopened, proof/"08-reopen.png")
         assert saved(env) == original
-        wait_for(lambda: name_present("Установлена последняя версия"), "expected an up-to-date offer")
+        for _ in range(6):
+            press(server, "Tab")
+        press(server, "Return")
+        wait_for(lambda: name_present("Установлена актуальная версия") and name_present("Nabirashka " + target),
+                 "expected the installed target to be current")
         picture(reopened, proof/"09-current.png")
     print("PASS current release reached through the original desktop shortcut, saved result unchanged", flush=True)
 
