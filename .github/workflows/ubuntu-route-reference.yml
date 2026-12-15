@@ -1,4 +1,4 @@
-name: Open every Ubuntu Live card from the ordinary dashboard
+name: Update the installed Ubuntu app through the public release card
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 jobs:
   routes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,36 +23,24 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Visit every ordinary lesson and return with the keyboard
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas python3-pyatspi at-spi2-core
+      - name: Upgrade the published Ubuntu package and open the new version twice
         run: |
           set -euo pipefail
-          bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
-          mkdir -p "$RUNNER_TEMP/qa"
-          echo "$GITHUB_SHA" > "$RUNNER_TEMP/qa/SOURCE-SHA.txt"
-          /usr/bin/python3 -B - <<'PY'
-          from app import check
-          from pathlib import Path
-          import os
-          temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("test_course_route_x11",)
-          failures = []
-          for scale in ("compact", "125", "100"):
-              os.environ["TT_COURSE_SCALE"] = scale
-              try:
-                  check.check_ui(temp / "touch-typing-linux-x64", temp / "qa" / scale)
-              except Exception as error:
-                  print(scale, error, flush=True)
-                  failures.append(scale)
-          assert not failures, failures
-          PY
+          proof="$RUNNER_TEMP/qa"
+          mkdir -p "$proof"
+          older="$RUNNER_TEMP/touch-typing-v3.3.2-linux-x64.tar.gz"
+          curl -fsSL --retry 3 -o "$older" "https://github.com/veitnemed/touch_typing/releases/download/v3.3.2/$(basename "$older")"
+          echo "17a8104f5a8fd753fd88dc25832e840f8c91fbda25ecfa05acabb21d9708c561  $older" | sha256sum -c -
+          published="$RUNNER_TEMP/touch-typing-v3.3.3-linux-x64.tar.gz"
+          curl -fsSL --retry 3 -o "$published" "https://github.com/veitnemed/touch_typing/releases/download/v3.3.3/$(basename "$published")"
+          echo "2310272c88902fbaad596afbe402aaadd099aa56fb9984158fcdd5eefd6d75c6  $published" | sha256sum -c -
+          echo "8c56affb3e34aaab2150f8fa4d089f800015884b" > "$proof/SOURCE-SHA.txt"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- /usr/bin/python3 -B app/linux/tests/check_public_handoff.py "$older" "$published" "3.3.3" "$proof"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: course-route
+          name: public-handoff
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 5
