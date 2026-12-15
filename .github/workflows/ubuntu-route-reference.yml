@@ -26,33 +26,43 @@ jobs:
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           fi
           sudo apt-get "${sources[@]}" update -qq
-          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas
+          sudo apt-get "${sources[@]}" install -y --no-install-recommends python3-gi python3-cairo python3-xlib gir1.2-gtk-4.0 xvfb xauth x11-xkb-utils libxtst6 gsettings-desktop-schemas
           bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
-      - name: Check public keyboard focus, desktop cards and editor finish
+      - name: Open the installed Ubuntu application twice and earn two saved transitions
         run: |
-          /usr/bin/python3 -B - <<'PY'
-          from app import check
-          from pathlib import Path
+          set -euo pipefail
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/stand.tar.gz" touch-typing-linux-x64
+          mkdir -p "$RUNNER_TEMP/qa"
+          xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- /usr/bin/python3 -B - <<'PY'
           import os
-          temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("observe_live_focus_x11",)
-          check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
-          PY
-      - name: Check repeated keyboard returns after restoring the visible card
-        if: always()
-        run: |
-          /usr/bin/python3 -B - <<'PY'
-          from app import check
           from pathlib import Path
-          import os
+          from tempfile import TemporaryDirectory
+          from app.linux.tests import check_installed_launch as c
           temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("test_route_lifetime_x11",)
-          check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
+          proof = temp / "qa"
+          server = c.display.Display()
+          try:
+              with TemporaryDirectory(prefix="Проверка профиля 100% ") as spot:
+                  home = Path(spot) / "temp-user"
+                  env = c.installed_home(home)
+                  app, menu, desktop = c.install(temp / "stand.tar.gz", home, env)
+                  c.exercise(server, menu, env, app, proof)
+                  with c.launch(server, desktop, env, app) as window:
+                      start = c.picture(window, proof / "second-dashboard.png")
+                      c.press(server, "Alt_L", "6")
+                      existing = c.picture(window, proof / "second-presets.png", start)
+                      c.press(server, "Alt_L", "1")
+                      live = c.picture(window, proof / "second-live.png", existing)
+                      c.saved_exercise(server, window, env, proof, "second", live, 1)
+                  assert c.saved_transitions(env) == 2
+                  print("PASS real Ubuntu installation, two saved actions across launches")
+          finally:
+              server.close()
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: live-focus-gtk
-          path: ${{ runner.temp }}/qa/observe_live_focus_x11/
+          name: installed-focus-gtk
+          path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 5
