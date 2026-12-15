@@ -2127,6 +2127,9 @@ window.arcade-window .scaled-titlebar windowhandle.titlebar {
 .arcade-window .studio-utility-popover label,
 .arcade-window .studio-utility-popover .muted { color: #fff; }
 .studio-utility-popover separator { background: #4c405a; margin: 9px 5px; min-height: 1px; }
+.arcade-window .studio-utility-popover button.studio-utility-item label.section-key {
+  color: #d5cde1; font-size: 13px; font-weight: 500; margin-left: 14px;
+}
 .arcade-window .studio-utility-popover label.studio-menu-version {
   color: #d5cde1; font-size: .85em; padding: 5px 9px 3px;
 }

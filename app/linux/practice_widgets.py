@@ -183,15 +183,27 @@ def inside_widget(widget, ancestor):
     return False
 
 
+SECTION_SHORTCUTS = {"0": "dashboard", "1": "home", "2": "typing", "3": "editor", "6": "shortcut-presets"}
+
+
+def section_destination(key, modifiers):
+    mask = (Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
+            Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK | Gdk.ModifierType.HYPER_MASK)
+    if modifiers & mask == Gdk.ModifierType.ALT_MASK:
+        return SECTION_SHORTCUTS.get(key)
+    return None
+
+
 class ControlPopover(Gtk.Popover):
     """Keep local menu controls separate from the practice input stream."""
 
-    def __init__(self, host):
+    def __init__(self, host, *, sections=False):
         # A modal popover takes a Wayland seat grab and invalidates the
         # practice shortcuts inhibitor.
         super().__init__(autohide=False)
         self.host = host
         self.controls = ()
+        self.sections = sections
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.key_pressed)
         keys.connect("key-released", self.key_released)
@@ -210,6 +222,12 @@ class ControlPopover(Gtk.Popover):
         if keyval == Gdk.KEY_Escape:
             self.popdown()
             return True
+        if self.sections and Gdk.KEY_0 <= keyval <= Gdk.KEY_9:
+            target = section_destination(chr(keyval), modifiers)
+            if target:
+                self.popdown()
+                self.host.navigate(target)
+                return True
         if keyval not in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             return False
         if self.controls and not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |

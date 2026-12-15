@@ -144,10 +144,12 @@ class Dashboard(DesktopWindow):
         print("Section route", scale, "layout", layout, "indicator", self.layout,
               "query-kept", preserved, "menu-Alt+2", opened, "focus",
               type(self.window.get_focus()).__name__, flush=True)
-        if popup.get_mapped():
-            yield from QA.chord(self, "Esc")
+        assert preserved and opened and self.layout == layout
+        assert self.layout_chips[layout].has_css_class("active")
+        assert self.window.get_focus() is not None and self.window.get_focus().get_mapped()
         yield from self.keyboard("Alt+0", "dashboard")
         yield from self.ready()
+        yield from self.card_focus("typing")
         yield from self.os_layout("EN")
 
     def exercise(self):
