@@ -18,6 +18,7 @@ internal sealed partial class NightExpressSession : EditorSession
     };
 
     private readonly ExpressNotebook book;
+    protected override LiveNotebook ActiveNotebook => Active == 0 && preview < 0 ? book.Editor : null;
     private readonly AssemblyDocument[] files;
     private readonly ExpressFind[] searches;
     private readonly List<int> recent = [0, 1, 2, 3];

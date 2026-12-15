@@ -231,6 +231,12 @@ class EditorWindow(DesktopWindow):
             assert view.hint.get_visible() and "Ctrl + L" in view.hint.get_label()
             yield from self.chord("F1")
             assert not view.hint.get_visible()
+            yield from self.chord("LCtrl+C")
+            assert view.state["feedback"] == "Сначала выделите подсвеченный текст"
+            assert not view.state["wrong"] and not view.state["errors"] and view.state["waitingForInput"]
+            yield from self.proof("copy-notice", scale)
+            print("COPY NOTICE", scale, "raw", view.state["feedback"], "penalty-row", view.feedback.get_mapped(),
+                  "editor", (view.state.get("editorNotice") or ""), flush=True)
             for board in (self.window.get_clipboard(), self.window.get_primary_clipboard()):
                 board.set("QA clipboard " + layout)
             yield from self.keypad_tab(view, "PageUp", scale)

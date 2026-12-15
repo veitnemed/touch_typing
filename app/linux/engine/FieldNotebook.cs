@@ -16,6 +16,7 @@ internal sealed partial class FieldBoard
     private int CurrentCell => notebook.IndexOf(CellId(CurrentNotebookStage));
     private int SelectedCell => notebook?.Selected ?? -1;
     private bool NotebookActive => UsesNotebook && Page == Desk;
+    protected override LiveNotebook ActiveNotebook => NotebookActive && this.field.Length == 0 && preview < 0 ? notebook : null;
     protected override bool RepeatText(EditorKey key) => NotebookActive && notebook.Editing && field.Length == 0 &&
         (key.Printable.HasValue || !string.IsNullOrEmpty(key.Character) || key.Bare && key.Enter);
     private string ClipboardText => UsesNotebook ? notebookClipboard.Text : clip?.Text ?? "";
