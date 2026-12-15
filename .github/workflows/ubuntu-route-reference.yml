@@ -1,4 +1,4 @@
-name: Keep both the new personal set and the original suspended Ubuntu lesson
+name: Visit all 77 cards using only the installed Ubuntu menu, keys and accessibility labels
 
 on:
   push:
@@ -16,11 +16,11 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        route: [edited]
+        route: [catalog]
     env:
-      PRODUCT_SHA: 00cda7599a37b176dd9c3f9ab497b70f86e9f2eb
+      PRODUCT_SHA: 23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1
       PRODUCT_VERSION: 3.4.0
-      TEST_SHA: 2db4eb87e7cd99999498a65029e36addf80a13ca
+      TEST_SHA: 23f2c2d59c21170ebbcd4d70c8bb34a7079d37f1
       CHECK: ${{ matrix.route }}
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: desktop-archives-1
-          run-id: 49648060403
+          run-id: 49651945468
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/candidate
       - name: Check the exact release candidate through the installed shortcut
@@ -53,12 +53,148 @@ jobs:
           name="touch-typing-v3.4.0-linux-x64.tar.gz"
           (cd "$RUNNER_TEMP/candidate"; grep -F "  $name" SHA256SUMS.txt | sha256sum -c -)
           published="$RUNNER_TEMP/candidate/$name"
-          case "$CHECK" in
-            edited) args=(known_lesson "$published" "$proof" --edit-between-launches) ;;
-            *) exit 1 ;;
-          esac
+          export PYTHONPATH="$GITHUB_WORKSPACE/app/linux/tests:$GITHUB_WORKSPACE"
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-            /usr/bin/python3 -B "app/linux/tests/check_${args[0]}.py" "${args[@]:1}" | tee "$proof/route.log"
+            /usr/bin/python3 -B - "$published" "$proof" <<'PY' | tee "$proof/route.log"
+          """Walk every Live catalog with key input and public AT-SPI labels, outside the client."""
+          import csv
+          import os
+          from pathlib import Path
+          import re
+          import sys
+          from tempfile import TemporaryDirectory
+          from time import monotonic
+
+          from Xlib import display
+          from check_installed_launch import installed_home, install, launch, picture, press, wait_for
+          from check_public_handoff import accessible, name_present
+
+
+          def current():
+              return [n for n, active in accessible() if active]
+
+
+          def page():
+              return [n for n, active in accessible()]
+
+
+          def home():
+              return [n for n in page() if n.endswith("Открыть практику.") and
+                      re.search(r"(Тренировки 0/1[01]|С нуля 0/10)", n)]
+
+
+          def walk(server, window, out):
+              start = monotonic()
+              count = 0
+
+              def key(k):
+                  nonlocal count
+                  press(server, k)
+                  count += 1
+
+              def reach(name):
+                  for n in range(42):
+                      if name in current():
+                          return n
+                      key("Tab")
+                  raise AssertionError(("unreachable", name[:90], current()))
+
+              def visit(group, item, idx, card, output):
+                  nonlocal visited
+                  turns = reach(card)
+                  step = count
+                  key("Return")
+                  wait_for(lambda: not name_present("Одно задание"), "still in catalog")
+                  if idx == 1:
+                      picture(window, out / f"group-{visited + 1}-start.png")
+                  key("F1")
+                  key("F7")
+                  wait_for(lambda: name_present("Пропустить"), "F7 preview missing")
+                  key("F7")
+                  wait_for(lambda: not name_present("Пропустить"), "F7 kept playing")
+                  for _ in range(3):
+                      key("F9" if group == "terminal" else "Escape")
+                      if name_present("В каталог"):
+                          break
+                  assert name_present("В каталог") and name_present("Продолжить"), page()[:14]
+                  key("Escape")
+                  wait_for(lambda: card in current(), "did not return to " + card[:60])
+                  visited += 1
+                  output.writerow([group, item, idx, card.split(". ")[1], turns, count - step, True])
+                  print("VISIT", visited, group, item, card[:62], flush=True)
+
+              for k in ("Tab", "Tab", "Return"):
+                  key(k)
+              modules = wait_for(lambda: home() or None, "missing catalog")
+              print("MODULES", modules, flush=True)
+              assert len(set(modules)) == len(modules) == 6
+              visited = 0
+              with (out / "installed.csv").open("w", encoding="utf-8", newline="") as report:
+                  output = csv.writer(report, lineterminator="\n")
+                  output.writerow(["module", "section", "number", "title", "tabs", "actions", "returned"])
+                  for module in modules:
+                      reach(module)
+                      key("Return")
+                      wait_for(lambda: name_present("Одно задание"), "no lesson choice")
+                      reach("Одно задание")
+                      key("Return")
+                      group = module.split(". ")[0]
+                      sections = [("Тренировка", 10)]
+                      if "С нуля 0/10" in module:
+                          group = "terminal"
+                          sections = [("Урок", 10), ("Миссия", 10)]
+                      elif "Навыки 0/6" in module:
+                          sections = [("Тренировка", 11), ("Урок", 6)]
+                      for item, amount in sections:
+                          if item == "Миссия":
+                              reach("Практика")
+                              key("Return")
+                          pattern = re.compile(r"^" + item + r" (\d+)\. ")
+                          cards = [name for name in page() if pattern.match(name)]
+                          numbers = [int(pattern.match(n)[1]) for n in cards]
+                          print("CATALOG", group, item, numbers, flush=True)
+                          assert numbers == list(range(1, amount + 1)), cards[:1]
+                          for idx, card in enumerate(cards, 1):
+                              visit(group, item, idx, card, output)
+                              report.flush()
+                      key("Escape")
+                      wait_for(lambda: module in current(), "module did not retain focus")
+                  assert home() == modules
+                  assert visited == 77
+                  key("Escape")
+                  print("PASS installed cards", visited, count, round(monotonic() - start, 2), flush=True)
+
+
+          def main(archive, out):
+              assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
+              server = display.Display()
+              try:
+                  with TemporaryDirectory(prefix="Учебный каталог ") as root:
+                      folder = Path(root) / "profile"
+                      env = installed_home(folder)
+                      env["GTK_A11Y"] = "atspi"
+                      app, menu, desktop = install(archive, folder, env)
+                      assert (app.parent / "BUILD_SHA").read_bytes() == (out / "SOURCE-SHA.txt").read_bytes()
+                      with launch(server, menu, env, app) as window:
+                          try:
+                              walk(server, window, out)
+                          except Exception:
+                              print("FAILED", current(), [(n[:110], f) for n, f in accessible()][:20], flush=True)
+                              picture(window, out / "interrupted.png")
+                              raise
+                      with launch(server, desktop, env, app) as reopened:
+                          for k in ("Tab", "Tab", "Return"):
+                              press(server, k)
+                          wait_for(lambda: len(home()) == 6, "preview changed a completion count")
+                          picture(reopened, out / "reopened.png")
+                          print("PASS no completion credits after 77 previews and restart", flush=True)
+              finally:
+                  server.close()
+
+
+          if __name__ == "__main__":
+              main(*map(Path, sys.argv[1:]))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
