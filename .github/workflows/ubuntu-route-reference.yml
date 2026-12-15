@@ -30,18 +30,23 @@ jobs:
           bash app/linux/build-release.sh "$RUNNER_TEMP/touch-typing-linux-x64"
       - name: Observe keyboard input on an isolated Ubuntu display
         run: |
+          set -euo pipefail
+          export TOUCH_TYPING_BASELINE_DIR="$RUNNER_TEMP/prior"
+          mkdir -p "$TOUCH_TYPING_BASELINE_DIR"
+          file=touch-typing-v2.9.0-linux-x64.tar.gz
+          curl -fsSL --retry 3 -o "$TOUCH_TYPING_BASELINE_DIR/$file" "https://github.com/veitnemed/touch_typing/releases/download/v2.9.0/$file"
           /usr/bin/python3 -B - <<'PY'
           from app import check
           from pathlib import Path
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
-          check.GTK_SUITES = ("observe_sections_x11",)
+          check.GTK_SUITES = ("test_previous_record_x11",)
           check.check_ui(temp / "touch-typing-linux-x64", temp / "qa")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: sections-keyboard
+          name: legacy-record
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 5
