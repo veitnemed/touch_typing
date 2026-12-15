@@ -30,7 +30,7 @@ def check_editor(window):
 
     size = window.get_geometry()
     assert (size.width, size.height) == (960, 600)
-    names = {"← К печати", "Найти в библиотеке", "Название набора печати", "Тип набора",
+    names = {"← К печати", "Найти в библиотеке", "Название набора печати", "Текст или код",
              "Содержимое набора печати", "Сохранить набор", "Начать печать", "Объём и таймер",
              "True Type", "Удалить"}
     boxes = {}
@@ -45,9 +45,23 @@ def check_editor(window):
         for i in range(node.childCount):
             inspect(node[i])
 
-    accessible()
-    inspect(pyatspi.Registry.getDesktop(0))
-    print("EDITOR", boxes, flush=True)
+    previous = {}
+
+    def settled():
+        # The first AT-SPI reply may still mix two allocations while the
+        # window changes size. Require two identical sets of client rectangles.
+        boxes.clear()
+        accessible()
+        inspect(pyatspi.Registry.getDesktop(0))
+        same = boxes == previous and boxes.keys() == names
+        previous.clear()
+        previous.update(boxes)
+        return same
+
+    try:
+        wait_for(settled, "editor layout did not settle")
+    finally:
+        print("EDITOR", boxes, flush=True)
     assert boxes.keys() == names, names - boxes.keys()
     for name, (x, y, w, h) in boxes.items():
         # GTK gives client coordinates. Leave room for both frame borders.
@@ -83,8 +97,8 @@ def known_cycles(server, window, proof):
     window.configure(width=960, height=600)
     server.sync()
     wait_for(lambda: window.get_geometry().width == 960, "compact editor missing")
-    snap("02-compact")
     check_editor(window)
+    snap("02-compact")
     # A pending change must not silently launch an older copy of the set.
     press(server, "Shift_L", "Tab")
     focus("Сохранить набор")
@@ -97,10 +111,10 @@ def known_cycles(server, window, proof):
     press(server, "Tab")
     focus("Начать печать")
     press(server, "Return")
-    snap("02-edited")
-    check_editor(window)
-    assert name_present("Набор изменён")
     focus("Сохранить набор")
+    check_editor(window)
+    snap("02-edited")
+    assert name_present("Набор изменён")
     press(server, "Shift_L", "Tab")
     focus("Содержимое набора печати")
     press(server, "Control_L", "End")
