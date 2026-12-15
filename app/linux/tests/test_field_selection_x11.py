@@ -79,8 +79,17 @@ class FileSelectionWindow(ControlWindow):
         assert self.live["solved"] == before["solved"] + 1 and self.live["errors"] == before["errors"]
         assert target in self.live["rows"]
         yield from self.proof(f"files-{column}-submitted", scale)
-        print("GTK keyboard file order", column, scale, target[0], self.live["solved"], flush=True)
-        yield from self.leave()
+        print("GTK keyboard file order", column, scale, "effective", self.ui_scale.factor,
+              target[0], self.live["solved"], "finished", self.live["finished"], flush=True)
+        if self.live["finished"]:
+            # An ordinary deal may end on this transfer. No pause menu
+            # remains once the last requested file has reached its folder.
+            yield from QA.chord(self, "Esc")
+            yield from self.until(lambda: self.mode == "selection-catalog")
+            yield from QA.chord(self, "Esc")
+            yield from self.until(lambda: self.mode == "home")
+        else:
+            yield from self.leave()
 
     def sort_moves(self, desktop, scale):
         yield from self.launch(desktop, 2)

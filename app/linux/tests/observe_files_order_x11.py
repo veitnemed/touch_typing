@@ -8,7 +8,7 @@ class OrderWindow(FileSelectionWindow):
     production = True
     def __init__(self):
         super().__init__()
-        self.window_size = (1210, 690)
+        self.window_size = (1672, 941)
 
     def launch(self, desktop, number):
         yield from self.tab_to_card(self.home_cards[desktop])
@@ -28,6 +28,7 @@ class OrderWindow(FileSelectionWindow):
         for scale in (100, 125):
             self.desktop_theme(scale == 125)
             self.ui_scale.set_percent(scale)
+            yield from self.until(lambda: abs(self.ui_scale.factor - scale / 100) < .01)
             print("Folder run", scale, self.ui_scale.factor, flush=True)
             for number in (8, 9):
                 yield from self.ubuntu_toolbar(number, scale)
