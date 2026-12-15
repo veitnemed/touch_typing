@@ -4182,6 +4182,8 @@ class Studio(Gtk.Application):
             else:
                 self.page.remove_css_class("compact-height")
             self.guide.reflow(width)
+            if self.workout == "typing":
+                self.fit_typing_aids(height)
             inset = max(12, round(width * .019))
             if self.mode in ("typing", "shortcuts") and not self.workout and not self.result_kind:
                 inset = self.catalog_inset(width)
@@ -4200,7 +4202,28 @@ class Studio(Gtk.Application):
         if state and self.workout == "shortcuts":
             self.live_timer.set_label(self.clock_text(state["seconds"]))
 
+    def fit_typing_aids(self, height):
+        # The header has already taken its share. Work in the body allocation,
+        # including when F4 changes the required space without a window resize.
+        code = self.code_view.get_visible()
+        guided = self.guide.get_visible() and height <= 810
+        recover = bool(self.typing_error_pause_seconds())
+        layout = (height if guided else 0, code, recover)
+        if layout == self.typing_guide_fit:
+            return
+        self.typing_guide_fit = layout
+        if guided:
+            self.page.add_css_class("typing-aids")
+        else:
+            self.page.remove_css_class("typing-aids")
+        self.code_heading.set_visible(code and not guided)
+        self.code_view.set_guide_height(max(124, min(268, height - 405)) if code and guided else None)
+        # Hold both the instruction and error line steady during a mistake.
+        status = 53 if guided else 27 if code and not recover else 76
+        self.typing_status_area.set_size_request(-1, status)
+
     def build_typing(self):
+        self.typing_guide_fit = None
         catalog = self.library["typing"]
         self.typing_lessons = {item["id"]: item for item in catalog["lessons"] if item.get("group")}
         self.typing_exams = {item["id"]: item for item in catalog.get("exams", ()) if item["language"] in ("RU", "EN")}
@@ -5251,12 +5274,10 @@ class Studio(Gtk.Application):
         terminal = code and snippet.get("syntax") == "shell"
         self.code_heading.set_label("› Практика Git_" if terminal else "› Практика кода_")
         bind_name(self.code_heading, "Практика Git" if terminal else "Практика кода")
-        self.code_heading.set_visible(code)
         self.code_view.set_visible(code)
         self.typing_tape_frame.set_visible(not code)
         self.typing_paint_toggle.set_visible(True)
         self.code_splash_toggle.set_visible(code)
-        self.typing_status_area.set_size_request(-1, 27 if code and not self.typing_error_pause_seconds() else 76)
         self.code_view.reset()
         if code:
             self.typing_hero.add_css_class("code-practice")
@@ -5543,6 +5564,7 @@ class Studio(Gtk.Application):
             self.guide.paint({**self.library, "showHands": show_keys and self.library["showHands"]},
                              state["wantedLayout"], targets, state.get("held", ()), miss=self.typing_miss_key,
                              notes="  ·  ".join(hints), chosen=targets.values())
+        self.fit_typing_aids(self.body.get_height() or self.window.get_height())
         # A compact deck omits the number pad and function row. Its fixed
         # status area can show the actual key without reflowing the keyboard.
         off_board = self.typing_miss_key and self.typing_miss_key not in self.guide.board.cells

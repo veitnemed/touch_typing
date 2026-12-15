@@ -158,10 +158,31 @@ class DesktopWindow(NativeMixed):
             self.capture_widget_png(out / f"keyboard-{percent}.png")
             yield from self.check_recovery(percent, lesson)
             yield from self.check_exam(exam, layout)
-        yield from self.shrink_to_compact()
+            yield from self.choose("WordsEN", layout="EN")
+            if not self.library["showKeys"]:
+                yield from self.chord("F4")
+            if not self.library["showHands"]:
+                yield from self.chord("F7")
+            yield from self.check_aids(f"typing-ansi-{percent}")
+            if percent == 125:
+                yield from self.shrink_to_compact()
+                yield from self.check_aids("typing-ansi-compact")
+            yield from self.chord("F7")
+            yield from self.chord("F4")
+            yield from self.chord("Esc")
+            yield from self.chord("Esc")
         yield from self.open_english_course()
         yield from self.confirm_course_width()
         self.capture_widget_png(out / "course-compact.png")
+        yield from self.activate(self.typing_catalog_tabs["free"])
+        yield from self.activate(self.typing_rows["CodeAssist"])
+        assert self.workout == "typing" and self.code_view.get_mapped()
+        yield from self.chord("F4")
+        yield from self.chord("F7")
+        yield from self.check_aids("typing-code-compact")
+        assert len(self.code_view.rows) == 4 and not self.state["progressDone"]
+        yield from self.chord("Esc")
+        yield from self.chord("Esc")
         print("PASS GTK 100% and 125%: branded header, current version, both ANSI decks and advancing countdown.", flush=True)
 
 

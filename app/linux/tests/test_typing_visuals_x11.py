@@ -151,6 +151,8 @@ class VisualPractice(NativeMixed):
         light = idle.region(width * 4 // 5, height * 8 // 10, width, height)
         assert sum(p[0] - p[2] > 35 for p in light) > 5
         yield from self.landmark("262-light-lesson")
+        assert not self.guide.get_mapped() and not self.page.has_css_class("typing-aids")
+        assert self.typing_tape_frame.get_mapped() and self.typing_timer.get_mapped()
 
         for _ in range(12):
             yield from self.type_character()

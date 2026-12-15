@@ -1172,6 +1172,7 @@ class CodePracticeView(Gtk.Widget):
 
     def __init__(self):
         super().__init__()
+        self.guide_height = None
         self.add_css_class("code-viewport")
         self.set_hexpand(True)
         self.set_overflow(Gtk.Overflow.HIDDEN)
@@ -1204,7 +1205,16 @@ class CodePracticeView(Gtk.Widget):
         self.completion_tick_id = 0
 
     def do_measure(self, orientation, _for_size):
-        return (280, 1040, -1, -1) if orientation == Gtk.Orientation.HORIZONTAL else (195, 295, -1, -1)
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return 280, 1040, -1, -1
+        if self.guide_height is not None:
+            return self.guide_height, self.guide_height, -1, -1
+        return 195, 295, -1, -1
+
+    def set_guide_height(self, height):
+        if self.guide_height != height:
+            self.guide_height = height
+            self.queue_resize()
 
     @classmethod
     def progress_color(cls, fraction, syntax=None):
@@ -1398,25 +1408,37 @@ class CodePracticeView(Gtk.Widget):
             snapshot.append_texture(halo(self.PAIRED_TINT), head)
             snapshot.pop()
 
+    @classmethod
+    def suggestion_window(cls, row_y, row_height, height, stride, count, selected):
+        """Return a slice and origin that leave the typing row uncovered."""
+        below = int((height - row_y - row_height - 12) // stride)
+        above = int((row_y - 12) // stride)
+        size = min(cls.SUGGESTION_LIMIT, count, max(above, below))
+        if size < 1:
+            return 0, 0, 0
+        start = max(0, selected - size + 1)
+        y = row_y + row_height if below >= size else row_y - stride * size - 8
+        return start, size, y
+
     def draw_suggestions(self, snapshot, draw_layout, caret_x, row_y, row_height, width, height):
         prefix = self.suggestion_prefix
         font = Pango.FontDescription.from_string("DejaVu Sans Mono 11")
-        first = max(0, self.suggestion_index - self.SUGGESTION_LIMIT + 1)
-        options = self.suggestions[first:first + self.SUGGESTION_LIMIT]
 
         def label(value):
             layout = self.create_pango_layout(value)
             layout.set_font_description(font)
             return layout
 
+        stride = max(24, label("Tab").get_pixel_size()[1] + 8)
+        first, size, y = self.suggestion_window(row_y, row_height, height, stride,
+                                                len(self.suggestions), self.suggestion_index)
+        if not size:
+            return
+        options = self.suggestions[first:first + size]
         items = [label(name) for name, _ in options]
         menu_width = min(width - 16, max(174, max(item.get_pixel_size()[0] for item in items) + 71))
-        stride = max(24, items[0].get_pixel_size()[1] + 8)
         menu_height = stride * len(items) + 8
         x = max(8, min(caret_x, width - menu_width - 8))
-        y = row_y + row_height - 2
-        if y + menu_height > height - 4:
-            y = max(4, row_y - menu_height + 2)
         bounds = Graphene.Rect().init(x, y, menu_width, menu_height)
         clip = Gsk.RoundedRect()
         clip.init_from_rect(bounds, 6)
@@ -1454,7 +1476,7 @@ class CodePracticeView(Gtk.Widget):
         width, height = self.get_width(), self.get_height()
         if width <= 0 or height <= 0:
             return
-        pad = min(28, width * .035)
+        pad = min(8 if self.guide_height is not None else 28, width * .035)
         row_height = (height - 2 * pad) / self.ROW_COUNT
         if row_height <= 0:
             return
@@ -1717,6 +1739,21 @@ class PracticeLine(Gtk.Widget):
         layout.set_single_paragraph_mode(True)
         return layout
 
+    @staticmethod
+    def visible_run(layout, origin, width):
+        """Keep complete glyph cells at both edges of the one-line tape."""
+        edges = [4, width - 4]
+        for side, edge in enumerate(edges):
+            inside, index, _ = layout.xy_to_index(round((edge - origin) * Pango.SCALE), 0)
+            if inside:
+                cell = layout.index_to_pos(index)
+                start = origin + cell.x / Pango.SCALE
+                end = start + cell.width / Pango.SCALE
+                low, high = sorted((start, end))
+                if low < edge < high:
+                    edges[side] = high if side == 0 else low
+        return edges
+
     def do_snapshot(self, snapshot):
         width, height = self.get_width(), self.get_height()
         if width <= 0 or height <= 0:
@@ -1782,7 +1819,6 @@ class PracticeLine(Gtk.Widget):
                     font.set_absolute_size(font.get_size() * room / token_width)
             layout = self.layout(before + after, font)
             before_end = len(before.encode("utf-8"))
-            caret, _ = layout.get_cursor_pos(before_end)
             attrs = Pango.AttrList()
             previous_ink = (0x5858, 0x4848, 0x6b6b) if light else (0xe2e2, 0xdcdc, 0xe9e9)
             ranges = [(0, before_end, previous_ink)]
@@ -1822,8 +1858,13 @@ class PracticeLine(Gtk.Widget):
                     mark.start_index, mark.end_index = start, end
                     attrs.change(mark)
             layout.set_attributes(attrs)
+            caret, _ = layout.get_cursor_pos(before_end)
             _, line_height = layout.get_pixel_size()
-            draw(layout, pivot - caret.x / Pango.SCALE, (height - line_height) / 2, "#2c2042" if light else "#fff")
+            origin = pivot - caret.x / Pango.SCALE
+            left, right = self.visible_run(layout, origin, width)
+            snapshot.push_clip(rect(left, 0, max(0, right - left), height))
+            draw(layout, origin, (height - line_height) / 2, "#2c2042" if light else "#fff")
+            snapshot.pop()
             if not self.command and not self.blocked and self.after.startswith(" "):
                 cell = layout.index_to_pos(before_end).width / Pango.SCALE
                 left, right = pivot + cell * .20, pivot + cell * .80

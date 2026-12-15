@@ -182,6 +182,28 @@ class NativeMixed(TypingCycles):
             assert row["app_layout"] == row["exercise_layout"] == layout, row
             self.evidence.append(row)
 
+    def check_aids(self, name):
+        yield from self.landmark(name)
+        code = self.code_view.get_mapped()
+        anchor = self.code_view if code else self.typing_tape_frame
+        width, height = self.window.get_width(), self.window.get_height()
+        widgets = [anchor, self.guide.board, self.typing_controls]
+        if self.library["showHands"]:
+            widgets.extend(self.guide.hands.values())
+        edges = []
+        for widget in widgets:
+            found, box = widget.compute_bounds(self.window)
+            x, y = box.get_x(), box.get_y()
+            right, bottom = x + box.get_width(), y + box.get_height()
+            edges.append((round(x), round(y), round(right), round(bottom)))
+            assert found and widget.get_mapped() and x < right and y < bottom
+            assert -1 <= x and -1 <= y and right <= width + 1 and bottom <= height + 1, (
+                name, width, height, edges, self.body.get_height(), self.ui_scale.factor)
+        assert edges[0][3] < edges[1][1] and edges[1][3] < edges[2][1], edges
+        assert self.window.get_focus() is self.typing_hero
+        print("Typing aids", name, width, height, round(self.ui_scale.factor, 3), edges, flush=True)
+        return edges
+
     def type_unit(self):
         s = self.state
         value = s["expected"]
@@ -256,7 +278,16 @@ class NativeMixed(TypingCycles):
             assert self.state["expectedKind"] == "text"
             yield from self.os_layout(target)
             if target not in witnessed and target == "RU":
-                yield from self.landmark("11-mixed-cyrillic")
+                done = self.state["progressDone"], self.state["errors"]
+                hands = self.library["showHands"]
+                first = yield from self.check_aids("11-mixed-cyrillic")
+                yield from self.chord("F7")
+                assert self.library["showHands"] != hands
+                second = yield from self.check_aids("11-mixed-toggle-hands")
+                assert first[0] == second[0], "showing hands must not move the text"
+                yield from self.chord("F7")
+                assert self.library["showHands"] == hands
+                assert done == (self.state["progressDone"], self.state["errors"])
             witnessed.add(target)
             yield from self.type_unit()
             if i > 12 and witnessed == {"RU", "EN"}:

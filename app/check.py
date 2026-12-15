@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "app/linux/tests"
 ENGINE_SUITES = (
     "test_launcher", "test_linux_installer", "test_packaged_checks", "test_release_manifest", "test_publish_desktop", "test_windows_archive", "test_profile_upgrade", "test_check_groups", "test_engine_menu_transport", "test_active_keyboard_layout",
-    "test_typing_session", "test_fresh_attempts", "test_typing_key_accuracy",
+    "test_typing_session", "test_typing_geometry", "test_fresh_attempts", "test_typing_key_accuracy",
     "test_typing_accuracy_storage", "test_settings_commit", "test_paint_settings", "test_learning_journey", "test_typing_error_pause", "test_mixed_typing", "test_classic_cycles", "test_registered_keyboard",
     "test_curated_typing_practice", "test_typing_variety", "test_typing_course_modes",
     "test_typing_input_outcome", "test_first_correct_input",

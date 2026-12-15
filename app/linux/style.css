@@ -2091,6 +2091,19 @@ window.studio-dialog:not(.light-dialog) button.destructive-action {
 }
 
 .arcade-window .lesson-page.engaged .typing-session .lesson-guide { padding-top: 6px; }
+/* Two half-height arrows and the double legends each used to stretch
+   all 23 homogeneous quarter rows when the window became shorter. */
+.arcade-window .lesson-page.engaged.typing-aids { padding-top: 6px; padding-bottom: 6px; }
+.arcade-window .lesson-page.typing-aids .typing-session .lesson-guide { padding-top: 2px; }
+.arcade-window .lesson-page.typing-aids .typing-session .lesson-progress { margin-top: 5px; }
+.arcade-window .lesson-page.typing-aids .typing-session .finger-caption { margin: 0; }
+.arcade-window .lesson-page.typing-aids .typing-session .key-deck { padding: 3px; }
+.arcade-window .lesson-page.typing-aids .typing-session .keyboard .cap { min-height: 22px; }
+.arcade-window .lesson-page.typing-aids .typing-session .keyboard .cap.small-legend {
+  min-height: 9px; font-size: 9px; margin: 0 1px;
+}
+.arcade-window .lesson-page.typing-aids .typing-session.code-practice { margin: 0; }
+.arcade-window .lesson-page.typing-aids .typing-session.code-practice .code-viewport { margin: 3px 0; }
 
 /* The chrome stays dark while a Russian input surface can use the daylight desk. */
 window.arcade-window.reference-light .reference-header,

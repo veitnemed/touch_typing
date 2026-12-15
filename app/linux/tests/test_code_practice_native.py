@@ -1,6 +1,9 @@
 """Verify the live four-line code viewport with physical input in an isolated GTK window."""
 import os
 
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Pango
 from test_typing_mixed_native import NativeMixed, out
 from test_typing_visuals_x11 import Picture
@@ -284,6 +287,22 @@ class CodePracticeNative(NativeMixed):
         assert not self.state["errors"] and view.suggestions[0][0] == "clear"
         yield from self.chord("Down")
         assert self.state["code"]["suggestionIndex"] == 1 and view.suggestion_index == 1
+        before = self.state["progressDone"], self.state["errors"], view.rows
+        assert not self.guide.board.get_mapped()
+        yield from self.chord("F4")
+        yield from self.check_aids("completion-with-keyboard")
+        assert self.code_view.get_height() >= 124 and len(view.rows) == 4
+        assert view.suggestion_index == 1 and view.suggestions[1][0] == "copy"
+        picture = Picture(out / "completion-with-keyboard.png")
+        assert any(p[:3] == (60, 42, 73) for p in picture.region(0, 0, picture.width, picture.height))
+        yield from self.chord("Down")
+        assert view.suggestion_index == 2 and view.suggestions[2][0] == "count"
+        yield from self.chord("F4")
+        yield from self.landmark("completion-restored")
+        assert self.code_heading.get_mapped() and not self.guide.board.get_mapped()
+        assert before == (self.state["progressDone"], self.state["errors"], view.rows)
+        yield from self.chord("Up")
+        assert view.suggestion_index == 1
         yield from self.chord("Up")
         assert self.state["code"]["suggestionIndex"] == 0 and view.suggestion_index == 0
         ambiguous = out / "completion-01-ambiguous.png"
