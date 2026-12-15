@@ -203,10 +203,30 @@ def new_attempt(server, app, desktop, env, proof, action, prefix):
 def retry_replacement(server, app, desktop, env, proof, path, saved):
     """Only in this temporary installation, simulate a failed atomic write."""
     assert path.resolve().is_relative_to(Path(env["HOME"]).resolve())
+    # Closing an already resumed lesson without saving keeps the previous
+    # position. It is distinct from both finishing it and discarding it.
+    previous = json.loads(saved)
+    subprocess.run(["gio", "launch", desktop], env=env, cwd=env["HOME"], check=True, timeout=10)
+    window, pid = wait_for(lambda: window_for(server, app), "desktop did not launch")
+    catalog(server, window, proof, "11-resume")
+    press(server, "Return")
+    total = previous["total"]
+    wait_for(lambda: (stream() or ())[:2] == (1, total), "saved position missing")
+    next_char(server, 1, total)
+    wait_for(lambda: (stream() or ())[:2] == (2, total), "second position missing")
+    dialog = ask_close(server, window)
+    assert name_present(f"Без сохранения останется прежняя позиция (1/{total}).")
+    reach(server, "Закрыть без сохранения")
+    dialog_picture(dialog, proof / "11-original.png")
+    press(server, "Return")
+    wait_for(lambda: not find_window(server), "close without saving failed")
+    wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "application did not exit")
+    assert ElementTree.parse(path).findtext("ClassicTypingDraft") == saved
+    print("PASS closing an advanced lesson without saving kept the original position", flush=True)
+
     subprocess.run(["gio", "launch", desktop], env=env, cwd=env["HOME"], check=True, timeout=10)
     window, pid = wait_for(lambda: window_for(server, app), "desktop did not launch")
     catalog(server, window, proof, "11a")
-    previous = json.loads(saved)
     assert name_present(f'Продолжить · 1/{previous["total"]}')
     # F5 deliberately starts another attempt with the current lesson.
     press(server, "F5")
@@ -216,8 +236,9 @@ def retry_replacement(server, app, desktop, env, proof, path, saved):
         next_char(server, i, total)
     wait_for(lambda: (stream() or ())[:2] == (2, total), "fresh position missing")
     dialog = ask_close(server, window)
-    assert name_present(f'Это заменит сохранённое занятие «{previous["title"]}» (1/{previous["total"]})')
+    assert name_present(f'«Сохранить и закрыть» заменит занятие «{previous["title"]}» (1/{previous["total"]})')
     reach(server, "Сохранить и закрыть")
+    assert name_present("«Закрыть без сохранения» оставит прежнюю позицию.")
     dialog_picture(dialog, proof / "11b-replace.png")
     blocked = path.with_suffix(".xml.writing")
     blocked.mkdir()
