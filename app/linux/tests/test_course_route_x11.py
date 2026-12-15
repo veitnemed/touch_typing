@@ -18,7 +18,7 @@ class AllCards(EditorWindow):
         super().__init__()
         self.scale = os.environ.get("TT_COURSE_SCALE", "100")
         assert self.scale in ("100", "125", "compact")
-        self.window_size = (960, 600) if self.scale == "compact" else (1240, 700)
+        self.window_size = {"compact": (960, 600), "100": (1240, 700), "125": (1500, 860)}[self.scale]
         self.outside = []
         self.visited = set()
         self.taps = 0
@@ -46,6 +46,8 @@ class AllCards(EditorWindow):
             labels = (view.night_instruction, view.night_hint)
         elif ident.startswith("field-"):
             labels = (view.canvas.task, view.canvas.feedback)
+            if view.shortcut_access == "fallback" and view.state.get("windowFallback"):
+                hint = view.state["windowFallback"]
         else:
             labels = (view.task, view.hint)
         for role, label in zip(("task", "hint"), labels):
