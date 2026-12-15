@@ -25,7 +25,9 @@ def explore(server, shortcut, env, app, proof):
         visit("05-return", "Escape", "Alt_L+0")
         visit("06-hotkeys", "Tab", "Return")
         visit("07-preset", "Return")
-        visit("08-keys-result", "Control_L+j", "Control_L+c", "F10")
+        visit("08-01-left", "Control_L+c")
+        visit("08-02-right", "Control_R+c")
+        visit("08-keys-result", "F10")
         visit("09-keys-return", "Escape", "Alt_L+0")
         for i, name in enumerate(("live", "progress", "settings", "editor", "updates")):
             visit(f"{10+i*2}-{name}", "Tab", "Return")
@@ -34,6 +36,8 @@ def explore(server, shortcut, env, app, proof):
     if path.exists():
         profile = ElementTree.parse(path)
         print("SAVED", [(node.tag, len(node)) for node in profile.getroot() if len(node)])
+        for node in profile.findall("ShortcutHistory/*"):
+            print("ATTEMPT", node.tag, *[node.findtext(k) for k in ("Skill","Correct","MistakeKey","Verification","FirstTry","InputMode")])
         for node in profile.findall("Results/*"):
             print("RESULT", node.tag, *[node.findtext(k) for k in ("Activity","Task","Errors","Completed")])
 
