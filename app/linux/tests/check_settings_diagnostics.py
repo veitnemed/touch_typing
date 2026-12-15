@@ -98,7 +98,10 @@ def run(archive, proof):
                     for row in summary["checks"]:
                         if row["status"] != "passed":
                             log = (report.parent / row["log"]).read_text(errors="replace")
-                            print("FAILED", row["name"], log[-1100:], flush=True)
+                            print("FAILED", row["name"], log[:900], flush=True)
+                            for line in log.splitlines():
+                                if "Error" in line or 'File "' in line or "assert " in line:
+                                    print("DETAIL", line[:520], flush=True)
                     assert summary["status"] == "passed"
                     assert returned, "running status should survive leaving settings"
                     wait_for(lambda: name_present("Проверки пройдены"), "the final result was sent to a removed panel")

@@ -135,8 +135,14 @@ def run_checks(args):
         print("Проверка " + name, flush=True)
         try:
             with destination.open("w", encoding="utf-8") as output:
-                completed = subprocess.run(command, env=environment, stdout=output,
-                                           stderr=subprocess.STDOUT, timeout=timeout)
+                # UI checks may save drafts and lesson preferences. Give each
+                # command a fresh profile even if a preceding test failed.
+                with tempfile.TemporaryDirectory(prefix="typing-check-") as profile:
+                    child = dict(environment, XDG_DATA_HOME=profile)
+                    if "NABIRASHKA_DEV_PROFILE" in child:
+                        child["NABIRASHKA_DEV_PROFILE"] = profile
+                    completed = subprocess.run(command, env=child, stdout=output,
+                                               stderr=subprocess.STDOUT, timeout=timeout)
             code = completed.returncode
             if code == 0 and "Traceback (most recent call last)" in destination.read_text(errors="replace"):
                 code = 1

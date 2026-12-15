@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import sys
+import time
 import traceback
 
 import gi
@@ -203,12 +204,23 @@ class ControlsTest(LabWindowTest):
             assert not self.lab.state["paused"]
             self.mark("focus loss pauses the running lesson")
             probe = Gtk.Window(title="QA focus probe", transient_for=self.window)
+            before = self.lab.state["solved"]
             probe.present()
-            for _ in range(40):yield
-            assert self.lab.state["paused"] and self.lab.surface is None
+            # GNOME identifies a source picker only once focus returns.
+            # Check the hold first and the visible pause after that decision.
+            deadline = time.monotonic() + 5
+            while not probe.is_active() or self.window.is_active() or self.focus_loss is None:
+                assert time.monotonic() < deadline, "Expected a held practice while unfocused"
+                yield
+            assert self.lab.state["solved"] == before
             probe.destroy()
             self.window.present()
-            for _ in range(30):yield
+            deadline = time.monotonic() + 5
+            while not self.window.is_active() or self.focus_loss is not None:
+                assert time.monotonic() < deadline, "Focus did not return to the lesson"
+                yield
+            assert self.lab.state["paused"] and self.lab.surface is None
+            assert self.lab.state["solved"] == before
             yield from self.click("Продолжить")
             for _ in range(50):
                 if not self.lab.state["paused"]:break

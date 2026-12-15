@@ -181,7 +181,7 @@ def failed_resume(path):
 
 
 if __name__ == "__main__":
-    path=Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "touch_typing.py"
+    path=Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "lab_page.py"
     repro(path)
     regain_focus(path)
     focus_local_x11(path)
