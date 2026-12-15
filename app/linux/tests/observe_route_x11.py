@@ -37,7 +37,7 @@ class Inspect(RouteLifetime):
     def watch(self, tag, control):
         super().watch(tag, control)
         if tag == "editor":
-            for name in ("workspace", "workspace_overlay", "info_overlay", "editor_content", "artifact_art"):
+            for name in ("workspace", "info_overlay", "editor_content", "artifact_art"):
                 self.watched[name].append(getattr(control, name).weak_ref())
         if tag == "typing":
             for name in ("typing_hero", "typing_text", "typing_paint_toggle", "typing_controls"):

@@ -87,6 +87,8 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
 
     def clear_commands(self):
         """Release references from this child widget to the lesson hosting it."""
+        # Hit tests on the last frame may own bound text layout functions.
+        self.start_notebook_frame()
         self.chrome_surface_command = self.editor_surface_command = None
         self.terminal_command = self.picker_command = self.confirmation_command = None
         self.browser_history_command = self.browser_tab_command = None

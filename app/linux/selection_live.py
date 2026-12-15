@@ -1712,8 +1712,8 @@ class SelectionLive(Gtk.Box):
         self.info_overlay = EditorStatus(self.task, (self.feedback, self.hint), self.status,
                                          self.practice_status, self.pause_button, notice=self.editor_notice)
         self.workspace.append(self.info_overlay)
-        self.workspace_overlay = Gtk.Overlay(child=self.workspace)
-        self.append(expand(self.workspace_overlay, True))
+        # F7 lives in the status bar. There is no second layer over the workbench.
+        self.append(expand(self.workspace, True))
         self.panel = box(Gtk.Orientation.VERTICAL, 10, "selection-panel")
         self.panel.set_valign(Gtk.Align.START)
         self.panel_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -2198,7 +2198,6 @@ class SelectionLive(Gtk.Box):
             self.hint.set_label(hint)
             self.hint.set_visible(bool(hint) and not complete and not finished and not paused)
             self.workspace.set_visible(not paused and not finished)
-            self.workspace_overlay.set_visible(not paused and not finished)
             self.info_overlay.set_visible(not finished)
             if finished:
                 self.add_css_class("editor-completed")

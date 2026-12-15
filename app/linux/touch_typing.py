@@ -2652,7 +2652,7 @@ class Studio(Gtk.Application):
         self.live_timer.set_halign(Gtk.Align.CENTER)
         self.substitute_button = button("Учебная замена  ·  F6", self.switch_capture, "capture-button")
         self.live_controls.append(self.substitute_button)
-        self.shortcut_paint_toggle = self.paint_control(self.shortcut_arcade, self.hero.grab_focus)
+        self.shortcut_paint_toggle = self.paint_control(self.shortcut_arcade, lambda: self.hero.grab_focus())
         self.live_controls.append(self.shortcut_paint_toggle)
         self.command_instruction = text("", "practice-instruction", wrap=True)
         self.command_instruction.set_xalign(.5)
@@ -3732,7 +3732,7 @@ class Studio(Gtk.Application):
             self.pressed.clear()
             self.release_system_typing_capture()
             self.practice_content.set_sensitive(False)
-            layer.set_visible(True)
+            self.typing_duration_layer.set_visible(True)
             self.typing_duration_options[self.typing_error_pause_seconds()].grab_focus()
 
         menu.connect("clicked", open_duration)
@@ -4489,7 +4489,7 @@ class Studio(Gtk.Application):
         self.typing_controls = self.lesson_controls(self.toggle_typing_pause, self.finish_typing)
         self.typing_pause_menu = self.build_typing_pause_menu()
         self.typing_hints.append(self.typing_pause_menu)
-        self.typing_paint_toggle = self.paint_control(self.typing_arcade, self.typing_hero.grab_focus,
+        self.typing_paint_toggle = self.paint_control(self.typing_arcade, lambda: self.typing_hero.grab_focus(),
                                                     lambda enabled: self.guide.set_paint_outline(enabled))
         self.typing_hints.append(self.typing_paint_toggle)
         self.code_splash_toggle = Gtk.ToggleButton(label="Всплеск")

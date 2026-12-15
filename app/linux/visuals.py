@@ -345,8 +345,8 @@ class ArcadeFeedback(Gtk.Widget):
         self.set_overflow(Gtk.Overflow.HIDDEN)
         self.set_halign(Gtk.Align.FILL)
         self.set_valign(Gtk.Align.FILL)
-        self.connect("map", self.bind_motion)
-        self.connect("unmap", self.unbind_motion)
+        self.connect("map", lambda widget: widget.bind_motion())
+        self.connect("unmap", lambda widget: widget.unbind_motion())
         self.edges_only = edges_only
         self.bezel = bezel
         self.desk = desk
@@ -1176,7 +1176,7 @@ class CodePracticeView(Gtk.Widget):
         self.add_css_class("code-viewport")
         self.set_hexpand(True)
         self.set_overflow(Gtk.Overflow.HIDDEN)
-        self.connect("unmap", lambda *_: self.settle())
+        self.connect("unmap", lambda widget: widget.settle())
         self.line = None
         self.rows = ()
         self.column = self.cursor_row = self.cursor_column = 0
