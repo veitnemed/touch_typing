@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 from time import monotonic, sleep
+from xml.etree import ElementTree
 
 import cairo
 from Xlib import X, XK, Xatom, display, error
@@ -138,6 +139,43 @@ def launch(server, shortcut, env, expected):
             wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "installed application did not exit")
 
 
+def saved_transitions(env):
+    path = Path(env["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml"
+    if not path.is_file():
+        return 0
+    root = ElementTree.parse(path)
+    return sum(int(row.get("Solved")) for row in root.findall("./LiveSkills/LiveSkillRecord")
+               if row.get("Key") == "ubuntu/issue")
+
+
+def saved_exercise(server, window, env, proof, prefix, live, previous):
+    """Use the ordinary selector and physical keys. Only read the closed task's result."""
+    assert saved_transitions(env) == previous
+    for key in ("Tab", "Tab", "Return"):
+        press(server, key)
+    catalog = picture(window, proof / f"{prefix}-catalog.png", live)
+    press(server, "Control_L", "f")
+    for key in "ctrl+shift+m":
+        if key == "+":
+            press(server, "Shift_L", "equal")
+        else:
+            press(server, key)
+    press(server, "Return")
+    picture(window, proof / f"{prefix}-match.png", catalog)
+    press(server, "Return")
+    start = picture(window, proof / f"{prefix}-open.png", catalog)
+    press(server, "F8")
+    picture(window, proof / f"{prefix}-found.png")
+    for key in ("Escape", "Tab", "Return"):
+        press(server, key)
+    picture(window, proof / f"{prefix}-saved.png", start)
+    wait_for(lambda: saved_transitions(env) == previous + 1, "the saved transition count did not advance")
+    press(server, "Escape")
+    picture(window, proof / f"{prefix}-return.png")
+    print("PASS installed Live card, search, two Enters, F8, saved transition", prefix,
+          previous, "->", previous + 1, flush=True)
+
+
 def exercise(server, menu, env, entry, proof):
     with launch(server, menu, env, entry) as window:
         dashboard = picture(window, proof / "dashboard.png")
@@ -151,6 +189,8 @@ def exercise(server, menu, env, entry, proof):
         direct = picture(window, proof / "live-shortcut.png", returned)
         assert difference(returned, dashboard) < .035 and difference(direct, live) < .035
         print("PASS installed menu entry, Tab Tab Enter, Alt+0, Alt+1", flush=True)
+        saved_exercise(server, window, env, proof, "clean", direct, 0)
+    assert saved_transitions(env) == 1
 
 
 def presets(entry, env, save=False):
@@ -192,8 +232,17 @@ def main(current, baselines, proof):
             starter, menu, desktop = install(old, previous, env)
             original = menu.read_bytes()
             preset = presets(starter, env, save=True)
+            prior = 0
             with launch(server, desktop, env, starter) as window:
-                picture(window, proof / "previous.png")
+                start = picture(window, proof / "previous.png")
+                # 3.3.7 was the first public build to focus the initial
+                # destination card on entry to Live.
+                if tuple(map(int, version(old).split("."))) >= (3, 3, 7):
+                    press(server, "Alt_L", "1")
+                    live = picture(window, proof / "previous-live.png", start)
+                    saved_exercise(server, window, env, proof, "previous", live, 0)
+                    prior = 1
+            assert saved_transitions(env) == prior
             target = previous / "data/nabirashka/updates"
             result = subprocess.run(["dotnet", "run", "--project", "app/linux/tests/AppUpdateTests.csproj",
                                      "-c", "Release", "--no-build", "--", "--stage-linux-upgrade",
@@ -206,7 +255,14 @@ def main(current, baselines, proof):
                 with launch(server, icon, env, updated) as window:
                     start = picture(window, proof / f"upgraded-{visit}.png")
                     press(server, "Alt_L", "6")
-                    picture(window, proof / f"presets-{visit}.png", start)
+                    summary = picture(window, proof / f"presets-{visit}.png", start)
+                    assert saved_transitions(env) == prior
+                    if visit == 1:
+                        press(server, "Alt_L", "1")
+                        live = picture(window, proof / "updated-live.png", summary)
+                        saved_exercise(server, window, env, proof, "updated", live, prior)
+                        prior += 1
+                assert saved_transitions(env) == prior
                 assert menu.read_bytes() == desktop.read_bytes() == original
                 assert presets(updated, env) == preset
             print("PASS old desktop and menu, installed handoff, relaunch, preserved preset",
