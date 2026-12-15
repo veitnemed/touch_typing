@@ -11,9 +11,20 @@ gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Pango, PangoCairo
 from visuals import CodePracticeView, PracticeLine
+from typing_keyboard import typing_area_width
 
 
 class TypingGeometry(unittest.TestCase):
+    def test_a_shrinking_window_caps_the_last_board_minimum(self):
+        # A 960x600 window excludes the outer frame before fitting the scale.
+        self.assertEqual(997, typing_area_width(1025, 952, 525 / 550))
+        for viewport, scale in product((952, 1016, 1632), (.95, 1, 1.25)):
+            width = typing_area_width(1850, viewport, scale)
+            self.assertLessEqual(width * scale, viewport)
+            self.assertLess(viewport - width * scale, scale)
+        self.assertEqual(960, typing_area_width(960, 1632, 1.25))
+        self.assertEqual(960, typing_area_width(960, 0, 1))
+
     def test_completion_keeps_selected_variant_and_current_line_visible(self):
         for height, stride, row, selected in product((124, 144, 195, 268, 295), (24, 28, 34), range(4), range(7)):
             pad = 8 if height < 195 else 28

@@ -7,6 +7,13 @@ from studio_widgets import add, bind_name, box, button, row, text
 from visuals import HandView
 
 
+def typing_area_width(body_width, viewport, factor):
+    """A child can still report the previous board's minimum after resizing."""
+    if viewport <= 0 or factor <= 0:
+        return body_width
+    return min(body_width, int(viewport / factor))
+
+
 def needs_fn(key, profile):
     return (profile.get("keyboardProfile") == "matebook-d16" and
             profile.get("fnMode") == "hotkeys" and key.startswith("F") and key[1:].isdigit() and

@@ -166,6 +166,7 @@ class DesktopWindow(NativeMixed):
             yield from self.check_aids(f"typing-ansi-{percent}")
             if percent == 125:
                 yield from self.shrink_to_compact()
+                yield from self.until(lambda: self.guide.compact and self.guide.get_width() > 0)
                 yield from self.check_aids("typing-ansi-compact")
             yield from self.chord("F7")
             yield from self.chord("F4")

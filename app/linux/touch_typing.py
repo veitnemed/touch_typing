@@ -36,7 +36,7 @@ from practice_input import PracticeInput
 from practice_widgets import ControlPopover, ReferenceCanvas, ReferenceGlyph, display_chord, dropdown, inside_widget, pause_panel, result_stat
 from shortcut_preset_editor import ShortcutPresetEditor, shortcut_group_order
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, scroll, text
-from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint
+from typing_keyboard import KeyboardView, LessonGuide, TypingProgressView, needs_fn, physical_key_hint, typing_area_width
 from typing_session import TypedKey, TypingSession
 from ui_scale import PERCENTAGES, UiScale
 from visuals import (arcade_phase, ArcadeMeter, CatalogKeyTitle, CodePracticeView, PracticeLine,
@@ -4127,8 +4127,10 @@ class Studio(Gtk.Application):
             return GLib.SOURCE_CONTINUE
         # Animation and timers keep polling. A stationary page must not
         # renegotiate all margins and grid columns five times a second.
-        geometry = (self.body.get_width() or self.window.get_width(),
-                    self.body.get_height() or self.window.get_height(), self.mode,
+        width = self.body.get_width() or self.window.get_width()
+        if self.workout == "typing":
+            width = typing_area_width(width, self.window.get_width(), self.ui_scale.factor)
+        geometry = (width, self.body.get_height() or self.window.get_height(), self.mode,
                     bool(self.workout), bool(self.result_kind))
         if geometry != self._layout_signature:
             self._layout_signature = geometry
@@ -4181,10 +4183,15 @@ class Studio(Gtk.Application):
                 self.page.add_css_class("compact-height")
             else:
                 self.page.remove_css_class("compact-height")
-            self.guide.reflow(width)
-            if self.workout == "typing":
-                self.fit_typing_aids(height)
             inset = max(12, round(width * .019))
+            if self.workout == "typing":
+                # Include the page's own margins before apportioning the
+                # compact keyboard and its two hands. Guide padding is local.
+                narrow = width < 1120
+                self.guide.reflow(width - 2 * inset - 14 if narrow else width, compact=narrow)
+                self.fit_typing_aids(height)
+            else:
+                self.guide.reflow(width)
             if self.mode in ("typing", "shortcuts") and not self.workout and not self.result_kind:
                 inset = self.catalog_inset(width)
                 if self.mode == "shortcuts":
