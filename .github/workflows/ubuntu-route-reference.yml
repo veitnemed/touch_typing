@@ -1,4 +1,4 @@
-name: Complete the new journal and original notebook in the same Ubuntu profile
+name: Resume a known text from the installed Ubuntu editor
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Use the installed VS Code lessons and preserve both results through the launchers
+      - name: Start an exercise from the editor through the installed Ubuntu launcher
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/qa"
@@ -37,11 +37,11 @@ jobs:
           tar -C "$RUNNER_TEMP" -czf "$archive" touch-typing-linux-x64
           echo "$GITHUB_SHA" > "$proof/SOURCE-SHA.txt"
           xvfb-run -a -s "-screen 0 1440x900x24 -nolisten tcp" dbus-run-session -- \
-            /usr/bin/python3 -B app/linux/tests/check_installed_journal.py "$archive" "$proof"
+            /usr/bin/python3 -B app/linux/tests/check_known_lesson.py "$archive" "$proof"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: book-keyboard
+          name: lesson-keyboard
           path: ${{ runner.temp }}/qa/
           if-no-files-found: ignore
           retention-days: 5
