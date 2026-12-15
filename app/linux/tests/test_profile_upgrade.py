@@ -1,5 +1,6 @@
 """Upgrade a populated ordinary profile using the actual last stable Linux engine."""
 from contextlib import closing
+from catalog_expectations import CODE_MISSIONS, CORE_CODE, PUBLIC_COUNT
 import hashlib
 import os
 from pathlib import Path
@@ -51,7 +52,7 @@ class ProfileUpgrade(unittest.TestCase):
         return result
 
     def test_stable_to_current_to_restart_with_real_records_and_settings(self):
-        for version in ("2.9.39", "2.9.46"):
+        for version in ("2.9.39", "2.9.46", "3.0.0"):
             with self.subTest(version=version):
                 self.upgrade_profile(version)
 
@@ -92,6 +93,9 @@ class ProfileUpgrade(unittest.TestCase):
 
         def check_profile(engine):
             active = self.ordinary_courses(engine)
+            self.assertEqual(PUBLIC_COUNT, sum(map(len, active.values())))
+            self.assertEqual(CORE_CODE, original["code", "assignments"])
+            self.assertEqual(CODE_MISSIONS, active["code", "assignments"])
             for group, cards in original.items():
                 self.assertEqual(cards, [card for card in active[group] if card in cards], group)
             self.assertEqual(best, self.catalog_record(engine))

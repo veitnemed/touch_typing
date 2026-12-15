@@ -199,7 +199,10 @@ internal static partial class FieldCatalog
         // get a fresh set of documents, even if a previous one was abandoned.
         foreach (var app in new[] { windows ? "windows" : "ubuntu", "chrome", "code", "workday", "circle" })
         {
-            for (int i = app == "code" ? 1 : 0; i < 10; i++)
+            var indices = app == "code"
+                ? Enum.GetValues<StudioLesson>().Select(lesson => (int)lesson - 1)
+                : Enumerable.Range(0, 10);
+            foreach (int i in indices)
             {
                 var demo = Create(app, i, windows, new Random(0), 123);
                 if (!demo.IsComplete) throw new InvalidOperationException($"Не хватает этапов урока {app}-{i + 1:00}.");
@@ -213,7 +216,7 @@ internal static partial class FieldCatalog
     internal static FieldPlan Create(string app, int index, bool windows, Random rng, int ticket, int material = 0) => app switch
     {
         "chrome" => Browser(index, rng, ticket, material),
-        "code" => Studio(index - 1, rng, ticket, material),
+        "code" => Studio((StudioLesson)(index + 1), rng, ticket, material),
         "ubuntu" or "windows" => Files(index, windows, rng, ticket, material),
         "workday" or "circle" => Shift(index, app == "circle", windows, rng, ticket, material),
         _ => throw new ArgumentOutOfRangeException(nameof(app))

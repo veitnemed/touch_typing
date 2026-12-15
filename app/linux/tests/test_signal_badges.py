@@ -1,5 +1,6 @@
 """Contract for the shared, renderer-safe Live mission marks."""
 import json
+from catalog_expectations import CODE_CARDS
 import math
 from pathlib import Path
 import re
@@ -19,10 +20,8 @@ class SignalBadgesTest(unittest.TestCase):
         expected = {f"field-{group}-{i:02}" for group in
                     ("basics", "terminal", "chrome", "ubuntu", "windows", "workday", "circle")
                     for i in range(1, 11)}
-        expected |= {f"field-code-{i:02}" for i in range(2, 11)}
+        expected.update(CODE_CARDS)
         expected |= {f"field-night-{i:02}" for i in range(1, 6)}
-        expected |= {"night-express", "selection-tabs", "run-cells", "definitions",
-                     "comments", "diagnostics", "quick-open"}
         self.assertEqual(expected, set(self.badges))
         self.assertEqual(len(expected), len(set(self.badges.values())))
 

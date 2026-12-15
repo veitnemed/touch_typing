@@ -35,6 +35,7 @@ internal static partial class FieldCatalog
                 if (goal is { Page.Editor: true, Row: not null })
                 {
                     if (goal.Page.Hidden) skills.Add(LiveSkillMap.QuickFile);
+                    if (goal.EditorSearch.Length > 0) skills.Add(LiveSkillMap.Search);
                     if (lineNavigation) skills.Add(LiveSkillMap.GoToLine);
                 }
             }

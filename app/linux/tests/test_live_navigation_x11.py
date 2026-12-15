@@ -194,6 +194,42 @@ class NavigationAuditWindow(FieldWindow):
         yield from self.proof("field-10-saved", scale)
         yield from self.catalog(finished=True)
 
+    def journal(self, scale):
+        yield from self.open("field-code-11")
+        view = self.selection
+        expected = current_window(view.state)["body"]
+        wrong_first = 0
+        for step in range(2):
+            name, dest, target = re.search(r"из (\S+) в (\S+) 2 строки с «([^»]+)»", view.state["task"]).groups()
+            key = target.split()[0]
+            yield from self.chord("LCtrl+P")
+            yield from self.text_line(view, name)
+            assert view.state["heading"] == name
+            rows = current_window(view.state)["body"].splitlines()
+            index = rows.index(target)
+            yield from self.chord("LCtrl+F")
+            yield from self.enter_without_submit(view, key)
+            if view.state["cursor"] != index:
+                wrong_first += 1
+                assert "архив" in rows[view.state["cursor"]]
+                yield from self.proof("journal-archive", scale)
+                yield from self.chord("F3")
+            assert view.state["cursor"] == index
+            yield from self.sequence("Esc", "LCtrl+L", "LCtrl+L")
+            yield from self.proof(f"journal-block-{step + 1}", scale)
+            yield from self.sequence("LCtrl+C", "LAlt+1", "LCtrl+End", "LCtrl+V")
+            expected += "\n".join(rows[index:index+2]) + "\n"
+            assert current_window(view.state)["body"] == expected
+            assert (view.state["solved"], view.state["errors"]) == (step + 1, 0)
+            assert view.state["heading"] == dest
+        assert wrong_first == 1
+        yield from self.chord("LCtrl+S")
+        assert view.state["saved"] and view.state["finished"]
+        assert current_document(view.state)["savedBody"] == expected and "архив" not in expected
+        yield from self.proof("journal-saved", scale)
+        yield from self.catalog(finished=True)
+        print("PASS journal card, two approved blocks, archived match skipped and file saved", flush=True)
+
     def extra(self, scale):
         self.seed = 0
         yield from self.open("diagnostics")
@@ -260,6 +296,7 @@ class NavigationAuditWindow(FieldWindow):
         yield from self.field_diagnostics(scale)
         yield from self.search(scale)
         yield from self.line(scale)
+        yield from self.journal(scale)
         yield from self.extra(scale)
         print(
             f"PASS {desktop} {scale}%: keyboard search, confirmed line, diagnostic queue, wrong sign recovery, saved files and exact F7",

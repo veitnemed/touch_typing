@@ -1,5 +1,6 @@
 """Exercise the actual editor protocol without an expected-key oracle."""
 import ast
+from catalog_expectations import assignment_count
 from contextlib import closing, redirect_stdout
 from io import StringIO
 import os
@@ -107,7 +108,7 @@ class SelectionTests(EditorCase):
             self.assertFalse(catalog["legacyTraining"])
             self.assertEqual([desktop, "chrome", "code", "terminal", "workday", "circle"],
                              [e["id"] for e in catalog["classes"] if e["available"]])
-            self.assertTrue(all(len(e["assignments"]) == 10 for e in catalog["classes"]))
+            self.assertTrue(all(len(e["assignments"]) == assignment_count(e["id"]) for e in catalog["classes"]))
             self.assertTrue(catalog["selection"]["available"])
             for key in ("recordedMissions", "exams", "missions"):
                 self.assertFalse(any(m["available"] for m in catalog[key]))

@@ -1,5 +1,6 @@
 """Live examples are animated snapshots, not input to the user's real attempt."""
 import re
+from catalog_expectations import BOTH_PROFILES_COUNT, PUBLIC_COUNT
 
 import test_field_assignments as assignments
 from test_selection_live import EditorCase
@@ -37,7 +38,7 @@ class PreviewTests(EditorCase):
             catalog = self.engine.call("lab-catalog", desktopProfile=desktop, menuOnly=True)
             cards = [c for m in catalog["classes"] for c in m["assignments"] + m.get("terminalLessons", [])]
             cards.extend(catalog["selection"]["lessons"])
-            self.assertEqual(76, len(cards))
+            self.assertEqual(PUBLIC_COUNT, len(cards))
             titles = {c["title"].strip().casefold() for c in cards}
             self.assertEqual(len(cards), len(titles))
             for item in cards:
@@ -59,7 +60,7 @@ class PreviewTests(EditorCase):
                     if name.startswith("field-basics-"):
                         self.assertEqual(1, frames[-1]["state"]["solved"])
                     self.assertTrue(self.engine.call("selection-leave"))
-        self.assertEqual(86, len(seen))
+        self.assertEqual(BOTH_PROFILES_COUNT, len(seen))
         self.assertEqual(len(seen), len(set(seen.values())))
 
     def test_each_board_checkpoint_can_be_replayed_without_credit_or_a_clock_charge(self):

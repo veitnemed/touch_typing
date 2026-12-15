@@ -1,5 +1,6 @@
 """Replay and interrupt lesson demonstrations with real X11 keyboard events."""
 import os
+from catalog_expectations import BOTH_PROFILES_COUNT, PUBLIC_COUNT, assignment_count
 import subprocess
 import time
 
@@ -153,7 +154,7 @@ class PreviewWindow(FieldWindow):
             assert found and min(coords[2:]) > 0, (ident, coords)
             assert -.5 <= coords[0] and coords[0] + coords[2] <= width + .5, (ident, coords, width)
             groups.setdefault(group, []).append(coords)
-        assert len(groups["missions"]) == 10
+        assert len(groups["missions"]) == assignment_count(module)
         if module == "code":
             assert len(groups["editor"]) == 6
         for group, cards in groups.items():
@@ -211,7 +212,7 @@ class PreviewWindow(FieldWindow):
                 yield from QA.chord(self, "Esc")
                 yield from self.until(lambda: self.mode == "home")
             yield from QA.chord(self, "LAlt+2")
-        assert len(known_icons) == (76 if os.environ.get("FIELD_DESKTOP") else 86), len(known_icons)
+        assert len(known_icons) == (PUBLIC_COUNT if os.environ.get("FIELD_DESKTOP") else BOTH_PROFILES_COUNT), len(known_icons)
         print("PASS Live demonstration, replay, shortcuts, no credit, manual handoff and pause.")
 
 

@@ -36,6 +36,12 @@ internal static partial class FieldCatalog
         foreach (var lesson in TerminalCourse.Catalog(windows))
             entries.Add(new("terminal", lesson.Index, lesson.Card, BasicSkills[lesson.Index], Basics: true));
         RegisterPlans(windows, Add);
+        var ids = new HashSet<string>(StringComparer.Ordinal) { NightExpressSession.Id };
+        foreach (var lesson in entries.Select(e => e.Lesson).Concat(EditorLesson.Training))
+        {
+            if (!ids.Add(lesson.Id) || string.IsNullOrEmpty(LiveBadges.For(lesson.Id)))
+                throw new InvalidOperationException("Повтор номера или отсутствует значок занятия " + lesson.Id);
+        }
         return entries.ToArray();
     }
 

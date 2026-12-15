@@ -103,7 +103,15 @@ internal static partial class FieldCatalog
         }
     }
 
-    private static FieldPlan Studio(int index, Random rng, int ticket, int material)
+    // Values are the published card suffixes, not display positions. The
+    // opening card has a separate identity (night-express). Never renumber.
+    private enum StudioLesson
+    {
+        Summary = 2, Draft = 3, Definition = 4, Cleanup = 5, Note = 6,
+        Diagnostics = 7, Order = 8, QuickOpen = 9, LineEdits = 10, Extract = 11
+    }
+
+    private static FieldPlan Studio(StudioLesson lesson, Random rng, int ticket, int material)
     {
         var job = EditorJobs[material];
         string place = job.Venue, item = job.Item, tag = job.Tag;
@@ -132,7 +140,7 @@ internal static partial class FieldCatalog
             var row = At(p, first);
             string portion = size == 1 ? $"строку «{first}»" : $"{size} строки с «{first}»";
             plan.Step(Copy, p, $"Перенесите из {p.Title} в {plan.Desk.Title} {portion}.", label, first, row, size,
-                problem: $"Начните со строки «{first}»", editorSearch: index == 0 ? first.Split(' ', 2)[0] : "");
+                problem: $"Начните со строки «{first}»", editorSearch: lesson is StudioLesson.Summary or StudioLesson.Extract ? first.Split(' ', 2)[0] : "");
         }
         void Edit(FieldPage p, FieldOp op, string first, int size = 1)
         {
@@ -168,9 +176,9 @@ internal static partial class FieldCatalog
                 "Порядок", row, At(doc, row));
         }
 
-        switch (index)
+        switch (lesson)
         {
-            case 0:
+            case StudioLesson.Summary:
             {
                 string panel = $"panel_{ticket}";
                 Start("Строки для сводки", "Поиск в файле и перенос строк",
@@ -192,7 +200,7 @@ internal static partial class FieldCatalog
                 Run("итоговую сводку", "print(place, '·', time, '·', unit + ':', total)");
                 break;
             }
-            case 1:
+            case StudioLesson.Draft:
             {
                 Start("Отключить черновик", "Комментарии к блоку строк",
                     "Уберите пробную подпись и включите готовый текст сразу в двух файлах.",
@@ -212,7 +220,7 @@ internal static partial class FieldCatalog
                 Keep(note);
                 break;
             }
-            case 2:
+            case StudioLesson.Definition:
             {
                 Start("От вызова к источнику", "Определение и точный возврат",
                     "Соберите два значения из определений и вернитесь к исходным строкам.",
@@ -234,7 +242,7 @@ internal static partial class FieldCatalog
                 Run("карточку встречи", "print(place, '·', minutes, 'мин · зал', room)");
                 break;
             }
-            case 3:
+            case StudioLesson.Cleanup:
             {
                 Start("Убрать лишние строки", "Удаление целых строк",
                     "В двух списках остались пробные записи. Удалите только указанные строки.",
@@ -253,7 +261,7 @@ internal static partial class FieldCatalog
                 Keep(hours);
                 break;
             }
-            case 4:
+            case StudioLesson.Note:
             {
                 Start("Собрать записку", "Блоки строк и буфер обмена",
                     "Соберите один документ из трёх фрагментов. Исходные файлы останутся на месте.",
@@ -270,7 +278,7 @@ internal static partial class FieldCatalog
                 Keep(plan.Desk);
                 break;
             }
-            case 5:
+            case StudioLesson.Diagnostics:
             {
                 Start("Переход между ошибками", "Переход между ошибками",
                     "Исправьте четыре отмеченных пропуска в двух файлах и сохраните результат.",
@@ -279,7 +287,7 @@ internal static partial class FieldCatalog
                 PrepareProofs(plan, job, rng, ticket, material, sign, room, time, File);
                 break;
             }
-            case 6:
+            case StudioLesson.Order:
             {
                 Start("Расставить по порядку", "Перемещение строк",
                     "В двух памятках перепутаны действия. Поменяйте порядок целых строк без перепечатки.",
@@ -299,7 +307,7 @@ internal static partial class FieldCatalog
                 Keep(handoff);
                 break;
             }
-            case 7:
+            case StudioLesson.QuickOpen:
             {
                 Start("Быстро найти файлы", "Поиск в проекте по имени",
                     "Откройте три нужных файла среди похожих имён и соберите контактную карточку.",
@@ -324,7 +332,7 @@ internal static partial class FieldCatalog
                 Keep(plan.Desk);
                 break;
             }
-            default:
+            case StudioLesson.LineEdits:
             {
                 Start("Правка по номеру строки", "Переход к строке и сохранение",
                     "Примените правки по номеру строки. Отключите старые значения или верните утверждённые.",
@@ -351,6 +359,36 @@ internal static partial class FieldCatalog
                 }
                 break;
             }
+            case StudioLesson.Extract:
+            {
+                Start("Выписка из двух журналов", "Поиск версии и перенос блока",
+                    "У одной заявки есть архивная и действующая версии. Сверьте отметки, соберите выписку и сохраните файл.",
+                    "Ctrl+F · F3 · Ctrl+L · Ctrl+C · Ctrl+V · Ctrl+S",
+                    $"Выписка №{ticket} · {place}, {room}, {time} · {sign}", Note());
+
+                void Extract(string stem, string stage, string entry, string obsolete, bool archiveFirst)
+                {
+                    string key = $"{stem}_{ticket}";
+                    string current = key + " · утверждено", archive = key + " · архив";
+                    string[] kept = [current, entry], past = [archive, obsolete];
+                    var log = File(stem + ".md", [
+                        $"## {stage}", "", $"{stem}_{ticket - 1} · утверждено", "Другая заявка", "",
+                        .. (archiveFirst ? past : kept), "", $"{stem}_{ticket + 1} · в работе", "Ожидает сверки", "",
+                        .. (archiveFirst ? kept : past), "", "Конец журнала"]);
+                    plan.Stage(stage);
+                    Take(log, current, 2, stage);
+                }
+                bool archiveFirst = rng.Next(2) == 0;
+                Extract(job.Schedule, "Время и место", $"{time} · {place}, зал {room}",
+                    $"16:00 · {place}, зал F02", archiveFirst);
+                Extract(job.Contact, "Встречающий", $"{sign} · группа из {count} человек",
+                    "Группа не назначена", !archiveFirst);
+                plan.Stage("Готовая выписка");
+                Keep(plan.Desk);
+                break;
+            }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(lesson));
         }
         if (plan.Desk.Editor && plan.Desk.Title == job.Destination)
             plan.Desk.Seek(plan.Desk.Rows.Count - 1);

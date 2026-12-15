@@ -1,5 +1,6 @@
 """Walk the new VS Code path using ordinary GTK, XTest and a disposable profile."""
 import subprocess
+from catalog_expectations import CODE_MISSIONS
 from unittest.mock import patch
 
 from test_selection_live_x11 import EditorWindow
@@ -197,7 +198,7 @@ class Workshop(EditorWindow):
             assert self.mode == "selection-catalog"
             yield from self.choose_one_assignment()
             assert [k for k, card in self.selection_training_cards.items() if card.is_sensitive()] == (
-                ["night-express"] + [f"field-code-{i:02}" for i in range(2, 11)] + list(LESSONS))
+                CODE_MISSIONS + list(LESSONS))
             yield from self.proof("catalog")
             yield from self.activate(self.selection_training_cards["run-cells"])
             for lesson in LESSONS[1:]:

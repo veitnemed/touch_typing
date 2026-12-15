@@ -80,6 +80,17 @@ class CatalogReview(EditorCase):
         self.engine.call("selection-finish")
         self.assertEqual(prior, self.review())
 
+    def test_search_reviews_lead_to_a_different_editor_project(self):
+        self.path.parent.mkdir(exist_ok=True)
+        for source, dest in (("field-code-02", "field-code-11"), ("field-code-11", "field-code-02")):
+            with self.subTest(source=source):
+                self.path.write_text('<StudioProfile><LiveReviews><LiveReviewRecord Key="ubuntu/code" '
+                                     f'Source="{source}" Ability="search" /></LiveReviews></StudioProfile>')
+                self.engine = self.open()
+                review = self.review()
+                self.assertEqual((dest, "search"), (review["id"], review["ability"]))
+                self.assertEqual(dest, self.begin(review["id"], recall=True)["lessonId"])
+
     def test_retired_foreign_and_malformed_links_are_inert(self):
         self.path.parent.mkdir(exist_ok=True)
         for source, ability in (("retired", "issue"), ("field-chrome-01", "search"), ("diagnostics", "unknown")):

@@ -1,5 +1,6 @@
 """Use XTest, not a mock view or pre-filled result, to complete the Live editor."""
 import subprocess
+from catalog_expectations import CODE_CARDS
 from types import SimpleNamespace
 
 from test_desktop_289_x11 import DesktopWindow
@@ -189,8 +190,7 @@ class EditorWindow(DesktopWindow):
             yield from self.choose_one_assignment()
             cards = self.selection_training_cards
             assert self.express_card.is_sensitive()
-            assert [k for k, card in cards.items() if card.is_sensitive()] == ["night-express"] + [f"field-code-{i:02}" for i in range(2, 11)] + [
-                "selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open"]
+            assert [k for k, card in cards.items() if card.is_sensitive()] == CODE_CARDS
             yield from self.proof("catalog", scale)
             if scale == 125:
                 self.engine.process.kill()

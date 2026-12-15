@@ -1,5 +1,6 @@
 """Two ordinary GTK launches, one disposable profile, real keyboard events."""
 import os
+from catalog_expectations import CODE_CARDS
 import subprocess
 import sys
 
@@ -27,9 +28,7 @@ class ReviewRoute(EditorWindow):
 
     def verify_cards(self):
         enabled = [ident for ident, control in self.selection_training_cards.items() if control.is_sensitive()]
-        expected = ["night-express"] + [f"field-code-{i:02}" for i in range(2, 11)] + [
-            "selection-tabs", "run-cells", "definitions", "comments", "diagnostics", "quick-open"]
-        assert enabled == expected, enabled
+        assert enabled == CODE_CARDS, enabled
 
     def hold_across_tabs(self, view):
         # Use the tab handler while holding a real X11 key. An extra physical
@@ -173,7 +172,7 @@ class ReviewRoute(EditorWindow):
         yield from self.until(lambda: self.mode == "selection-catalog")
         assert self.selection_review_card is None
         self.verify_cards()
-        print("PASS restarted via dashboard and VS Code, selected review, fixed another file, returned to all 16 cards", flush=True)
+        print("PASS restarted via dashboard and VS Code, selected review, fixed another file, returned to the complete course", flush=True)
         yield from self.open_notebook(scale)
 
 

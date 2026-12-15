@@ -4,6 +4,7 @@ The navigation loop uses the same prompts (including F1) as the learner.
 Dedicated routes below make decisions from the data instead of the hints.
 """
 import ast
+from catalog_expectations import assignment_count
 import os
 import re
 from unittest.mock import patch
@@ -227,8 +228,10 @@ class FieldAssignments(EditorCase):
                              [app["id"] for app in catalog["classes"]])
             for app in catalog["classes"]:
                 assignments = app["assignments"]
-                self.assertEqual(10, len(set(row["id"] for row in assignments)))
-                self.assertEqual(10, len(set(row["title"] for row in assignments)))
+                expected = assignment_count(app["id"])
+                self.assertEqual(expected, len(assignments))
+                self.assertEqual(expected, len(set(row["id"] for row in assignments)))
+                self.assertEqual(expected, len(set(row["title"] for row in assignments)))
                 if app["id"] == "code":
                     self.assertEqual("night-express", assignments[0]["id"])
                 for spec in assignments:
