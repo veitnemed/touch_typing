@@ -86,15 +86,15 @@ class CampaignReplay(CampaignTime):
         yield from self.shot('first-result')
         assert view.practice_result_controls['catalog'].grab_focus()
         yield from QA.chord(self, 'Enter')
-        yield from self.until(lambda:self.mode == 'broadcast')
-        yield from self.chord("Esc")
+        yield from self.until(lambda:self.mode == 'broadcast' and self.broadcast_page.action.get_mapped())
+        yield from QA.chord(self, "Esc")
         yield from self.until(lambda: self.mode == "home" and self.broadcast_button.has_focus())
         labels = self.labels(self.broadcast_button)
         if chapter < 5:
             assert f"Второе включение · Глава {chapter+1} из 5  →" in labels, labels
             assert "Чикаго, 1984 · Вымышленная история · Собрано 0/6" in labels, labels
         yield from self.shot("home-next-chapter")
-        yield from self.chord("Enter")
+        yield from QA.chord(self, "Enter")
         yield from self.until(lambda: self.mode == "broadcast" and self.broadcast_page.action.get_mapped())
         page = self.broadcast_page
         assert page.selected["id"] == page.serial["current"]

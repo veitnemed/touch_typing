@@ -47,7 +47,9 @@ class NightFolder(CampaignTime):
     def exercise(self):
         self.ui_scale.set_percent(int(os.getenv("NIGHT_FOLDER_SCALE", "100")))
         self.focus_window()
-        yield from self.chord("LAlt+1")
+        # This navigation replaces the page; observe the new focus and content,
+        # not the typing widget's acknowledgement of every key release.
+        yield from QA.chord(self, "LAlt+1")
         yield from self.until(lambda: self.mode == "home" and self.broadcast_button.get_mapped())
         if os.getenv("NIGHT_FOLDER_STAGE", "first") == "first":
             assert "Второе включение · Глава 1 из 5  →" in self.labels(self.broadcast_button)
@@ -132,18 +134,19 @@ class NightFolder(CampaignTime):
         assert page.stack.get_visible_child_name() == "folder"
         assert page.folder_entries[page.folder_index][0].has_focus()
         yield from QA.chord(self, "Esc")
-        yield from self.chord("Esc")
+        yield from self.until(lambda: page.stack.get_visible_child_name() != "folder")
+        yield from QA.chord(self, "Esc")
         yield from self.until(lambda: self.mode == "home" and self.broadcast_button.has_focus())
         labels = self.labels(self.broadcast_button)
         if stage == "first":
             assert "Второе включение · Глава 1 из 5  →" in labels, labels
             assert "Чикаго, 1984 · Вымышленная история · Собрано 1/6" in labels, labels
         yield from self.shot("home-with-progress")
-        yield from self.chord("Enter")
+        yield from QA.chord(self, "Enter")
         yield from self.until(lambda: self.mode == "broadcast" and self.broadcast_page.action.get_mapped())
         assert self.broadcast_page.serial["folder"] == folder
         assert self.broadcast_page.selected["id"] == self.broadcast_page.serial["current"]
-        yield from self.chord("Esc")
+        yield from QA.chord(self, "Esc")
         yield from self.until(lambda: self.mode == "home" and self.broadcast_button.has_focus())
         if os.getenv("NIGHT_FOLDER_ARCHIVE"):
             yield from self.activate(self.aircheck_button)
