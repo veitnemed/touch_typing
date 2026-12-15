@@ -152,6 +152,24 @@ class WorkshopTests(EditorCase):
         self.assertEqual(state, self.tap("Enter"))
         return state["report"]
 
+    @staticmethod
+    def run_project(directory, name):
+        # A training project is independent of the test harness. Its sibling
+        # modules must resolve even when the parent uses PYTHONSAFEPATH.
+        return subprocess.run([sys.executable, "-B", "-S", name], cwd=directory,
+                              env={"PYTHONSAFEPATH": "1", "PYTHONPATH": str(directory), "PYTHONUTF8": "1"},
+                              capture_output=True, text=True, timeout=5, check=True)
+
+    def test_lesson_imports_its_siblings_but_not_the_harness(self):
+        with tempfile.TemporaryDirectory(prefix="проект с пробелами ") as directory:
+            root = Path(directory)
+            (root / "count.py").write_text("amount = 19", encoding="utf-8")
+            (root / "main.py").write_text(
+                "from count import amount\nfrom importlib.util import find_spec\n"
+                "print(amount, find_spec('platform_linux'), find_spec('test_selection_live'))\n",
+                encoding="utf-8")
+            self.assertEqual("19 None None", self.run_project(root, "main.py").stdout.strip())
+
     def check_deliverable(self, lesson, state, project):
         code, output, files = project["code"], project["output"], state["files"]
         if lesson == "run-cells":
@@ -175,8 +193,7 @@ class WorkshopTests(EditorCase):
                 for file in files:
                     ast.parse(file["text"])
                     (project_dir / file["name"]).write_text(file["text"], encoding="utf-8")
-                result = subprocess.run([sys.executable, "-B", "-S", project["fileName"]], cwd=directory,
-                                        capture_output=True, text=True, timeout=5, check=True)
+                result = self.run_project(directory, project["fileName"])
             self.assertEqual(output, result.stdout.strip())
         elif lesson == "quick-open":
             manifest, *sources = files
