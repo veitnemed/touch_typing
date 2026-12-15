@@ -200,6 +200,51 @@ def new_attempt(server, app, desktop, env, proof, action, prefix):
     return total
 
 
+def retry_replacement(server, app, desktop, env, proof, path, saved):
+    """Only in this temporary installation, simulate a failed atomic write."""
+    assert path.resolve().is_relative_to(Path(env["HOME"]).resolve())
+    subprocess.run(["gio", "launch", desktop], env=env, cwd=env["HOME"], check=True, timeout=10)
+    window, pid = wait_for(lambda: window_for(server, app), "desktop did not launch")
+    catalog(server, window, proof, "11a")
+    previous = json.loads(saved)
+    assert name_present(f'Продолжить · 1/{previous["total"]}')
+    # F5 deliberately starts another attempt with the current lesson.
+    press(server, "F5")
+    done, total, _, cycle = wait_for(stream, "fresh exercise missing")
+    assert done == 0 and cycle == "1"
+    for i in range(2):
+        next_char(server, i, total)
+    wait_for(lambda: (stream() or ())[:2] == (2, total), "fresh position missing")
+    dialog = ask_close(server, window)
+    assert name_present(f'Это заменит сохранённое занятие «{previous["title"]}» (1/{previous["total"]})')
+    reach(server, "Сохранить и закрыть")
+    dialog_picture(dialog, proof / "11b-replace.png")
+    blocked = path.with_suffix(".xml.writing")
+    blocked.mkdir()
+    try:
+        press(server, "Return")
+        wait_for(lambda: name_present("Не удалось сохранить занятие"), "retry panel missing")
+        window.set_input_focus(X.RevertToParent, X.CurrentTime)
+        server.sync()
+        wait_for(lambda: any(n == "Повторить сохранение" and active for n, active in accessible()),
+                 "retry action not focused")
+        assert name_present("Выйти без сохранения")
+        assert ElementTree.parse(path).findtext("ClassicTypingDraft") == saved
+        picture(window, proof / "11c-retry.png")
+    finally:
+        blocked.rmdir()
+    press(server, "space")
+    wait_for(lambda: not find_window(server), "retry did not close application")
+    wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit after retry")
+    profile = ElementTree.parse(path)
+    assert len(profile.findall("Results/TypingResult")) == 1
+    raw = profile.findtext("ClassicTypingDraft")
+    current = json.loads(raw)
+    assert current["id"] != previous["id"] and current["total"] == total and current["done"] == 2
+    print("PASS old lesson intact after failed write, new position saved after retry", flush=True)
+    return raw, total
+
+
 def reject(server, window, cancel, proof):
     press(server, "Tab")
     assert any(n.startswith("Отказаться") and focused for n, focused in accessible())
@@ -310,18 +355,20 @@ def run(server, app, menu, desktop, env, proof):
     new_total = new_attempt(server, app, desktop, env, proof, "Сохранить и закрыть", "11")
     other = ElementTree.parse(path).findtext("ClassicTypingDraft")
     assert other and json.loads(other)["id"] != expected_id
+    assert json.loads(other)["total"] == new_total
+    other, new_total = retry_replacement(server, app, desktop, env, proof, path, other)
     with launch(server, desktop, env, app) as reopened:
         catalog(server, reopened, proof, "12")
-        assert name_present(f"Продолжить · 1/{new_total}")
+        assert name_present(f"Продолжить · 2/{new_total}")
         reject(server, reopened, cancel=True, proof=proof)
         assert ElementTree.parse(path).findtext("ClassicTypingDraft") == other
-        assert name_present(f"Продолжить · 1/{new_total}")
+        assert name_present(f"Продолжить · 2/{new_total}")
         reject(server, reopened, cancel=False, proof=proof)
         wait_for(lambda: not name_present("Продолжить ·"), "stale card after removal")
         picture(reopened, proof / "13-forgotten.png")
     assert completed() == stamp
     print("PASS closing without saving, cancelling and confirming the separate removal", flush=True)
-    report = dict(discardConfirmed=True, tapeSha256=tape, cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
+    report = dict(replacementRetried=True, discardConfirmed=True, tapeSha256=tape, cycles=[len(first), len(second)], done=len(entered), total=total, position=7,
                   remaining=len(remaining), textSha256=hashlib.sha256(original.encode()).hexdigest(),
                   remainingSha256=hashlib.sha256(actual.encode()).hexdigest(), results=1)
     (proof / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
