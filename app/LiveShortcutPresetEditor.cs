@@ -41,9 +41,9 @@ namespace TouchTypingStudio
             var title = ReferenceLabel(presetId.Length == 0 ? "Новый набор" : "Настройки набора", 22, ReferenceText, true);
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
             var back = PlumButton("К наборам", CloseShortcutPreset);
-            DockPanel.SetDock(back, Dock.Right);
+            DockPanel.SetDock(back, Dock.Left);
             header.Children.Add(back);
-            header.Children.Add(title);
+            title.HorizontalAlignment = HorizontalAlignment.Center;
             root.Children.Add(header);
 
             var list = Stack();
@@ -83,14 +83,25 @@ namespace TouchTypingStudio
             AutomationProperties.SetAutomationId(add, "ShortcutPresetAddItem");
             var create = PlumButton("Создать сочетание", delegate { OpenShortcutEditor(""); });
             AutomationProperties.SetAutomationId(create, "ShortcutPresetCreateCommand");
-            var save = PlumButton("Сохранить набор", delegate
+            Action saveDraft = delegate
             {
                 var items = draft.Items.Select(item => new { id = item.Id, weight = item.Weight, customTitle = item.CustomTitle }).ToArray();
                 var recorded = draft.Recorded.Select(item => new { id = item.Key, keys = item.Value }).ToArray();
                 SaveShortcutPreset("shortcut-preset-save", "id", presetId, "title", draft.Title.Trim(), "items", items,
                     "recorded", recorded, "frequencyLevels", frequencies.Length);
-            }, true);
+            };
+            var save = PlumButton("Сохранить набор · Ctrl+S", saveDraft, true);
             AutomationProperties.SetAutomationId(save, "ShortcutPresetSave");
+            AutomationProperties.SetAcceleratorKey(save, "Ctrl+S");
+            DockPanel.SetDock(save, Dock.Right);
+            header.Children.Add(save);
+            header.Children.Add(title);
+            root.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (cancelShortcutPresetCapture != null || e.Key != Key.S || Keyboard.Modifiers != ModifierKeys.Control) return;
+                e.Handled = true;
+                if (!e.IsRepeat && save.IsEnabled) saveDraft();
+            };
             var addActions = new UniformGrid { Rows = 1, Columns = 2, Margin = new Thickness(0, 8, 0, 10) };
             add.Margin = new Thickness(0, 0, 3, 0);
             create.Margin = new Thickness(3, 0, 0, 0);
@@ -105,8 +116,6 @@ namespace TouchTypingStudio
             addActions.Children.Add(create);
             tools.Children.Add(addActions);
             save.Margin = new Thickness(0);
-            save.HorizontalAlignment = HorizontalAlignment.Center;
-            tools.Children.Add(save);
             var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) };
             if (draft.Source.B("builtin") && draft.Source.B("modified"))
             {

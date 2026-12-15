@@ -2287,6 +2287,18 @@ window.arcade-window:not(.reference-light) .practice-theme .typing-section-tabs,
 .arcade-window .hotkey-theme .shortcut-set-card .course-best .typing-record-value { color: #fff3fa; }
 .arcade-window .hotkey-theme .shortcut-set-card .course-best .typing-record-time { color: #dec3d3; }
 .arcade-window .hotkey-theme .preset-command { border-color: #64475c; }
+.arcade-window .hotkey-theme.preset-editor { padding: 11px 20px 13px; }
+.arcade-window .hotkey-theme.preset-editor .terminal-heading { font-size: 26px; margin: 0; }
+.arcade-window .hotkey-theme.preset-editor .preset-selected { color: #ffc6df; font-weight: 700; }
+.arcade-window .hotkey-theme.preset-editor button.preset-choice-toggle {
+  min-width: 30px; padding: 2px; font: bold 17px "DejaVu Sans", sans-serif;
+}
+.arcade-window .hotkey-theme.preset-editor button.preset-rename {
+  min-width: 28px; padding: 2px; color: @hotkey_spot;
+}
+.arcade-window .hotkey-theme.preset-editor button:focus-visible {
+  outline: 2px solid @hotkey_spot; outline-offset: 2px;
+}
 .arcade-window .hotkey-theme .preset-choice-heading {
   color: @hotkey_spot; background: #422638; border-radius: 5px;
   padding: 5px 8px; margin: 4px 0 0; font-size: 13px; font-weight: 700;

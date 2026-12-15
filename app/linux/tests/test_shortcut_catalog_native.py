@@ -51,11 +51,15 @@ class ShortcutCatalogWindow(JourneyWindow):
             assert self.state["waitingForInput"] and self.workout == "shortcuts"
             assert not self.state["examMode"]
             assert self.page.has_css_class("hotkey-theme")
-            assert self.guide.board.has_css_class("monochrome")
+            if not self.guide.board.get_mapped():
+                yield from self.chord("F4")
+            assert self.guide.board.get_mapped() and self.guide.board.has_css_class("monochrome")
             assert self.guide.board.cells["RCtrl"][0].has_css_class("target")
             yield from self.chord("RCtrl+J")
             assert self.state.get("highlightMistakeKey") == "J", self.state
             assert self.guide.board.cells["J"][0].has_css_class("miss")
+            if index == 0:
+                self.capture_widget_png(out / "wrong-physical-key.png")
             self.hint_buttons["mistakes"].set_active(False)
             assert not self.guide.board.cells["J"][0].has_css_class("miss")
             self.hint_buttons["mistakes"].set_active(True)
@@ -69,7 +73,7 @@ class ShortcutCatalogWindow(JourneyWindow):
             yield from self.chord("Esc")
             assert not self.workout and self.mode == "shortcuts"
 
-            yield from self.activate_button(button_named(self.preparation, "＋ Добавить команду"))
+            yield from self.activate_button(button_named(self.preparation, "+ Добавить команду"))
             assert self.mode == "editor" and self.edit_keys.get_sensitive()
             self.edit_title.set_text("Личная команда " + str(index))
             self.edit_keys.set_text("Ctrl+Shift+Y")

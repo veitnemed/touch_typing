@@ -29,6 +29,56 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.activate_button(button_named(self.page, "‹ Назад"))
         assert self.mode == "shortcut-presets"
 
+    def visible_control(self, control):
+        ok, bounds = control.compute_bounds(self.window)
+        right, bottom = bounds.get_x() + bounds.get_width(), bounds.get_y() + bounds.get_height()
+        assert ok and control.get_mapped() and bounds.get_width() > 0 and bounds.get_height() > 0
+        assert min(bounds.get_x(), bounds.get_y()) >= -1
+        assert right <= self.window.get_width() + 1 and bottom <= self.window.get_height() + 1, (
+            control, right, bottom, self.window.get_width(), self.window.get_height())
+        return tuple(round(n) for n in (bounds.get_x(), bounds.get_y(), right, bottom))
+
+    def recording_and_save(self):
+        previous = set(self.preset_cards)
+        yield from self.activate_button(button_named(self.page, "+ Новый набор"))
+        editor = self.current_preset_editor
+        assert not editor.preset_save.get_sensitive()
+        yield from self.chord("RCtrl+S")
+        assert self.mode == "shortcut-preset-editor" and not editor.preset_items
+        title = "Длинное название набора для переключения вкладок и работы с несколькими файлами"
+        editor.preset_title.set_text(title)
+        yield from self.activate_button(button_named(self.page, "Записать с клавиатуры"))
+        yield from self.chord("RCtrl+LShift+LAlt+U")
+        assert self.preset_capture and len(editor.preset_items) == 1, editor.capture_note.get_label()
+        yield from self.chord("RCtrl+S")
+        assert self.preset_capture and len(editor.preset_items) == 2 and self.mode == "shortcut-preset-editor"
+        yield from self.chord("RCtrl+S")
+        assert self.preset_capture and len(editor.preset_items) == 2
+        assert "уже есть" in editor.capture_note.get_label()
+        yield from self.landmark("05-record-duplicate")
+        self.visible_control(editor.capture_note)
+        self.visible_control(editor.action_keys)
+        yield from self.chord("Esc")
+        assert self.mode == "shortcut-preset-editor" and self.preset_capture is None
+        yield from self.chord("RCtrl+S")
+        assert self.mode == "shortcut-presets"
+        new_id, = set(self.preset_cards) - previous
+        start, edit = self.preset_cards[new_id]
+        assert self.window.get_focus() is start
+        yield from self.landmark("06-long-preset")
+        self.visible_control(start)
+        self.visible_control(edit)
+        preset, = (p for p in self.call("shortcut-presets")["presets"] if p["id"] == new_id)
+        assert preset["title"] == title and [i["keys"] for i in preset["items"]] == [
+            "RCtrl+LAlt+LShift+U", "RCtrl+S"], preset
+        yield from self.activate_button(edit)
+        yield from self.landmark("07-reopen-preset")
+        self.visible_control(self.current_preset_editor.preset_save)
+        yield from self.activate_button(button_named(self.page, "Удалить набор"))
+        self.confirm()
+        assert set(self.preset_cards) == previous
+        print("PASS shortcut capture owns Ctrl+S, duplicate rejected, Esc ends recording, Ctrl+S saves once", flush=True)
+
     def exercise(self):
         self.focus_window()
         updated_theme = not newer("2.8.0", package_version())
@@ -93,6 +143,10 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.activate_button(cut.get_last_child())
         assert self.current_preset_editor.preset_items == {"edit-copy": 1, "edit-paste": max_frequency, "edit-undo": 1}
         yield from self.landmark("02-edit-shortcut-preset")
+        save = self.visible_control(self.current_preset_editor.preset_save)
+        search = self.visible_control(self.current_preset_editor.preset_search)
+        assert save[3] < search[1]
+        print("Preset controls", self.window.get_width(), self.window.get_height(), save, search, flush=True)
         if configurable_length:
             assert self.current_preset_editor.preset_members.get_first_child().get_last_child().get_width() <= 30
         yield from self.activate_button(self.current_preset_editor.preset_save)
@@ -128,13 +182,17 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.activate_button(self.preset_cards["editing"][1])
         assert self.current_preset_editor.preset_items["edit-paste"] == 1 and "edit-cut" in self.current_preset_editor.preset_items
         yield from self.chord("Esc")
-        yield from self.activate_button(button_named(self.page, "＋ Новый набор"))
+        yield from self.activate_button(button_named(self.page, "+ Новый набор"))
         if configurable_length:
             assert self.current_preset_editor.preset_members.get_first_child() is None
             headings = self.choice_headings()
             assert headings[:3] == ["Редактирование", "VS Code", "Вкладки"], headings
             assert "Терминал" in headings
             yield from self.landmark("04-empty-grouped-editor")
+            self.visible_control(self.current_preset_editor.preset_save)
+            add = self.current_preset_editor.preset_choices.get_first_child().get_next_sibling().get_last_child()
+            assert add.get_label() == "+" and add.get_sensitive()
+            self.visible_control(add)
         self.current_preset_editor.preset_title.set_text("Навигация и правки")
         for query, wanted, group in (("Ctrl+Z", "edit-undo", "Редактирование"), ("Ctrl+Alt+B", "code-sidebar", "VS Code")):
             self.current_preset_editor.preset_search.set_text(query)
@@ -181,6 +239,7 @@ class PresetsWindow(ShortcutCatalogWindow):
         yield from self.activate_button(button_named(self.page, "Удалить набор"))
         self.confirm()
         assert self.mode == "shortcut-presets" and own not in self.preset_cards
+        yield from self.recording_and_save()
         yield from self.activate_button(self.preset_cards["taskbar"][0])
         for _ in range(35):
             if self.state["inputMode"] == "exact":

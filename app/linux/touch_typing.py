@@ -2405,7 +2405,7 @@ class Studio(Gtk.Application):
     def build_shortcut_presets(self):
         self.page.add_css_class("preset-page")
         self.preset_cards = {}
-        new_preset = button("＋ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet")
+        new_preset = button("+ Новый набор", lambda: self.navigate("shortcut-preset-editor"), "reference-quiet")
         controls = add(row(10), self.command_section_tabs("shortcut-presets"), new_preset)
         controls.set_halign(Gtk.Align.CENTER)
         self.page.append(catalog_heading("Горячие клавиши", controls))
@@ -2444,7 +2444,9 @@ class Studio(Gtk.Application):
             bind_name(edit, "Настроить набор «" + preset["title"] + "»")
             title = text(preset["title"], "training-card-title", wrap=True)
             title.set_lines(2)
+            title.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
             title.set_ellipsize(Pango.EllipsizeMode.END)
+            title.set_tooltip_text(preset["title"])
             icon = SHORTCUT_PRESET_GLYPHS.get(preset["id"])
             initials = "".join(word[0].upper() for word in preset["title"].split()[:2])
             glyph = self.card_glyph(icon or "practice", specimen="" if icon else initials)
@@ -2471,6 +2473,7 @@ class Studio(Gtk.Application):
             body.add_css_class("training-card")
             body.add_css_class("shortcut-set-card")
             grid.append(body)
+            body.get_parent().set_focusable(False)
             self.preset_cards[preset["id"]] = (start, edit)
         self.page.append(grid)
         first_start = next((start for start, _ in self.preset_cards.values() if start.get_sensitive()), None)
@@ -2510,7 +2513,7 @@ class Studio(Gtk.Application):
         self.start_button = button("Начать · F5", self.toggle_shortcut, "primary")
         self.preparation = box(Gtk.Orientation.VERTICAL, 14, "hotkey-catalog")
         self.preparation.append(catalog_heading("Горячие клавиши", self.command_section_tabs("shortcuts"),
-                                button("＋ Добавить команду", lambda: self.navigate("editor", command_editor=""), "reference-quiet")))
+                                button("+ Добавить команду", lambda: self.navigate("editor", command_editor=""), "reference-quiet")))
         self.command_search = Gtk.SearchEntry()
         self.command_search.set_property("placeholder-text", "Найти действие или сочетание")
         bind_name(self.command_search, "Поиск команд в выбранной группе")
@@ -3856,6 +3859,16 @@ class Studio(Gtk.Application):
             return self.capture_press(key)
         bare = not modifiers & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK |
                                 Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.SHIFT_MASK)
+        # A recording owns Ctrl+S in key_pressed, before this editor command.
+        if (self.mode == "shortcut-preset-editor" and key == "S"
+                and modifiers & Gdk.ModifierType.CONTROL_MASK
+                and not modifiers & (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
+                and inside_widget(self.window.get_focus(), self.page)):
+            save = getattr(self.preset_editor, "preset_save", None)
+            if save is not None and save.get_sensitive():
+                self.control_keycodes.add(keycode)
+                save.emit("clicked")
+            return True
         if inside_widget(self.window.get_focus(), self.navigation_menu) and key in ("Space", "Enter") and bare:
             return False
         if self.typing_session.phase in ("starting", "closing"):
@@ -5678,7 +5691,7 @@ class Studio(Gtk.Application):
                 else:
                     tab.remove_css_class("active")
         library = EditorLibrary("Сочетания" if shortcut else "Тексты и символы",
-                                "＋ Новое сочетание" if shortcut else "＋ Новый набор", records, load)
+                                "+ Новое сочетание" if shortcut else "+ Новый набор", records, load)
         library.set_visible(self.preset_draft is None)
         self.editor_host.append(library)
         form = expand(box(gap=13))

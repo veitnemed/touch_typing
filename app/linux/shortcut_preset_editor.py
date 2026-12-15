@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from gi.repository import Gtk, Pango
 from platform_linux import chord_label
+from practice_widgets import ReferenceGlyph
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, row, scroll, text
 
 def shortcut_group_order(groups, order):
@@ -20,8 +21,11 @@ class ShortcutPresetEditor:
 
     def build(self):
         self.page.add_css_class("preset-page")
+        self.page.add_css_class("preset-editor")
+        self.page.set_spacing(9)
         back = button("← К наборам", lambda: self.host.navigate("shortcut-presets"), "reference-quiet")
-        self.page.append(catalog_heading("Настройка набора" if self.preset_edit else "Новый набор", back))
+        heading = catalog_heading("Настройка набора" if self.preset_edit else "Новый набор", back=back)
+        self.page.append(heading)
         catalog = self.host.call("shortcut-presets") if self.host.ensure_menu_engine() else None
         if catalog is None:
             return
@@ -53,10 +57,11 @@ class ShortcutPresetEditor:
         self.preset_save = save
         self.preset_title.connect("changed", lambda *_: save.set_sensitive(bool(self.preset_title.get_text().strip())))
         save.set_sensitive(bool(self.preset_title.get_text().strip()))
-        footer = add(box(gap=6), save, actions)
-        actions.set_halign(Gtk.Align.CENTER)
-        save.set_halign(Gtk.Align.CENTER)
-        self.page.append(add(row(12), text("Название", "journey-caption"), expand(self.preset_title)))
+        save.set_tooltip_text("Сохранить набор · Ctrl+S")
+        save.set_valign(Gtk.Align.CENTER)
+        hint = text("Ctrl+S", "preset-keys")
+        heading.get_first_child().set_end_widget(add(row(7), hint, save))
+        self.page.append(add(row(12), text("Название", "journey-caption"), expand(self.preset_title), actions))
 
         def apply(operation, **payload):
             if not self.host.ensure_menu_engine():
@@ -81,20 +86,21 @@ class ShortcutPresetEditor:
         self.preset_choices = box(gap=4)
         for area in (self.preset_members, self.preset_choices):
             area.set_valign(Gtk.Align.START)
-        member_scroll, choice_scroll = (expand(scroll(area, 205), True) for area in (self.preset_members, self.preset_choices))
+        member_scroll, choice_scroll = (expand(scroll(area, 128), True) for area in (self.preset_members, self.preset_choices))
         for scroller in (member_scroll, choice_scroll):
             scroller.set_overlay_scrolling(False)
         selected_heading = text("", "journey-name")
         create = button("Создать сочетание", lambda: self.host.navigate(
             "editor", command_editor="", preset_edit=self.preset_edit,
             preset_draft=(self.preset_title.get_text(), self.preset_items, recorded, custom_titles)), "reference-quiet")
-        capture_note = text("", "journey-caption", wrap=True)
+        capture_note = self.capture_note = text("", "journey-caption", wrap=True)
         capture_note.set_visible(False)
 
         action_name = bind_name(Gtk.Entry(), "Название действия в этом наборе")
         action_name.set_max_length(80)
         action_name.set_placeholder_text("Название действия (необязательно)")
-        action_keys = text("", "journey-caption")
+        action_keys = self.action_keys = text("", "preset-keys")
+        action_keys.set_ellipsize(Pango.EllipsizeMode.END)
         action_field = add(box(gap=4), action_keys, action_name)
         member_labels = {}
         selected = next(iter(self.preset_items), None)
@@ -113,11 +119,18 @@ class ShortcutPresetEditor:
         def select_action(item_id, focus=False):
             nonlocal selected, loading_action
             selected = item_id
+            for key, (name, _keys) in member_labels.items():
+                if selected == key:
+                    name.add_css_class("preset-selected")
+                else:
+                    name.remove_css_class("preset-selected")
             action_field.set_visible(item_id is not None)
             if item_id is None:
                 return
             skill = skill_for(item_id)
-            action_keys.set_label(chord_label(skill.get("keys", "")))
+            binding = chord_label(skill.get("keys", "")) or "Ввод текста"
+            action_keys.set_label("Название действия · " + binding)
+            action_keys.set_tooltip_text(binding)
             loading_action = True
             action_name.set_text(custom_titles.get(item_id) or action_title(skill))
             loading_action = False
@@ -143,6 +156,7 @@ class ShortcutPresetEditor:
 
         def capture_stopped():
             capture.set_label("Записать с клавиатуры")
+            hint.set_visible(True)
             capture.set_sensitive(len(self.preset_items) < capacity)
             if capture_note.get_label().startswith("Нажимайте"):
                 capture_note.set_visible(False)
@@ -189,6 +203,7 @@ class ShortcutPresetEditor:
             self.host.physical_keyboard.clear()
             self.host.preset_capture = (set(), [], record_chord, capture_stopped)
             capture.set_label("Готово")
+            hint.set_visible(False)
             capture_note.set_label("Нажимайте сочетания по очереди, отпуская все клавиши. Esc — закончить.")
             capture_note.set_visible(True)
             capture.grab_focus()
@@ -198,7 +213,7 @@ class ShortcutPresetEditor:
         record_actions = add(row(7), expand(capture), expand(create))
         record_actions.set_homogeneous(True)
         sidebar = add(box(gap=8), text("Добавить команды", "journey-name"),
-                      record_actions, capture_note, action_field, self.preset_search, choice_scroll, footer)
+                      record_actions, capture_note, self.preset_search, choice_scroll)
         frequency_heading = text("Частота", "journey-caption")
         frequency_heading.set_xalign(.5)
         frequency_heading.set_tooltip_text("  ·  ".join(f"{i} — {label}" for i, label in enumerate(frequencies, 1)))
@@ -208,7 +223,7 @@ class ShortcutPresetEditor:
         remove_spacer.add_css_class("preset-remove-spacer")
         member_heading = add(row(8), expand(selected_heading), frequency_heading, remove_spacer)
         member_heading.set_margin_end(8)
-        members = add(box(gap=8), member_heading, member_scroll)
+        members = add(box(gap=8), member_heading, member_scroll, action_field)
         for panel in (members, sidebar):
             panel.add_css_class("preset-card")
             panel.set_size_request(300, -1)
@@ -230,9 +245,11 @@ class ShortcutPresetEditor:
                 self.preset_choices.append(heading)
                 for item_id, skill in groups[group]:
                     chosen = item_id in self.preset_items
-                    action = button("✓" if chosen else "＋", lambda i=item_id: add_member(i), "reference-quiet")
+                    action = button("✓" if chosen else "+", lambda i=item_id: add_member(i), "reference-quiet")
+                    action.add_css_class("preset-choice-toggle")
+                    action.set_tooltip_text("Уже в наборе" if chosen else "Добавить в набор")
                     action.set_sensitive(not chosen and len(self.preset_items) < capacity)
-                    bind_name(action, "Добавить «" + skill["title"] + "»")
+                    bind_name(action, ("Уже в наборе · " if chosen else "Добавить · ") + skill["title"])
                     self.preset_choices.append(item_line(skill, action))
             if not groups:
                 self.preset_choices.append(text("Совпадений нет", "journey-caption"))
@@ -242,6 +259,9 @@ class ShortcutPresetEditor:
         def item_line(skill, *actions, member_id=None):
             caption = skill["title"] if member_id is None else member_title(member_id, skill)
             name = text(caption, "command-name")
+            name.set_wrap(True)
+            name.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            name.set_lines(2)
             name.set_ellipsize(Pango.EllipsizeMode.END)
             name.set_tooltip_text(caption)
             binding = chord_label(skill.get("keys", "")) or "Ввод текста"
@@ -250,12 +270,16 @@ class ShortcutPresetEditor:
             details = add(box(gap=2), name)
             subtitle = text(binding, "preset-keys")
             subtitle.set_ellipsize(Pango.EllipsizeMode.END)
+            subtitle.set_tooltip_text(binding)
             subtitle.set_visible(binding != caption)
             details.append(subtitle)
             if member_id is not None:
                 member_labels[member_id] = (name, subtitle)
                 edit = button("", lambda: select_action(member_id, focus=True), "reference-quiet")
-                edit.set_child(Gtk.Image.new_from_icon_name("document-edit-symbolic"))
+                edit.set_child(ReferenceGlyph("edit", 17))
+                edit.add_css_class("preset-rename")
+                if member_id == selected:
+                    name.add_css_class("preset-selected")
                 edit.set_tooltip_text("Изменить название действия")
                 bind_name(edit, "Изменить название «" + caption + "»")
                 return add(row(8, "preset-command"), expand(details), edit, *actions)
