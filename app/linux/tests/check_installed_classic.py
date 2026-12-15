@@ -66,14 +66,42 @@ def stream():
 
 
 def visible_tape(window):
-    # The test installs a clean profile with the default size and the same
-    # font settings on both launches. Compare the text strip, caret and bar
-    # below the clock, independently of the engine and the accessible name.
+    # Hash the actual GTK rectangles. Between the line and the progress
+    # bar the decorative animation may still be running on the first visit.
+    accessible()
     bounds = window.get_geometry()
-    top, bottom = int(bounds.height * .42), int(bounds.height * .56)
-    data = window.get_image(0, top, bounds.width, bottom - top, X.ZPixmap, 0xffffffff).data
-    assert sum(value > 175 for value in data[2::4]) > 2000, "empty exercise strip"
-    return hashlib.sha256(data).hexdigest()
+    regions = {}
+
+    def visit(node):
+        if node is None:
+            return
+        role = node.getRole()
+        if role == pyatspi.ROLE_LABEL and (node.name or "").startswith(("Следующий символ — ", "Следующая клавиша — ")):
+            kind = "line"
+        elif role == pyatspi.ROLE_PROGRESS_BAR:
+            kind = "bar"
+        else:
+            for index in range(node.childCount):
+                visit(node[index])
+            return
+        x, y, width, height = node.queryComponent().getExtents(pyatspi.WINDOW_COORDS)
+        if width <= 0 or height <= 0:
+            return
+        assert 0 <= x < x + width <= bounds.width and 0 <= y < y + height <= bounds.height
+        assert width >= bounds.width // 2 and kind not in regions
+        regions[kind] = (x, y, width, height)
+
+    visit(pyatspi.Registry.getDesktop(0))
+    print("REGIONS", regions, flush=True)
+    assert set(regions) == {"line", "bar"}
+    digest = hashlib.sha256()
+    for kind in ("line", "bar"):
+        rect = regions[kind]
+        data = window.get_image(*rect, X.ZPixmap, 0xffffffff).data
+        assert sum(value > 175 for value in data[2::4]) > 100, kind
+        digest.update(str(rect).encode())
+        digest.update(data)
+    return digest.hexdigest()
 
 
 def next_char(server, done, total, until_second=False):
