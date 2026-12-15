@@ -1,0 +1,13 @@
+lesson,reply,pairs,wire_bytes,p50_ms,p95_ms,p99_ms
+diagnostics,full,150,4056,0.124,0.209,0.323
+diagnostics,timer,150,436,0.06,0.117,0.322
+night-express,full,150,13941,0.236,0.431,0.88
+night-express,timer,150,436,0.07,0.146,0.416
+field-code-02,full,150,17729,0.397,0.542,0.651
+field-code-02,timer,150,434,0.115,0.236,0.714
+field-chrome-01,full,150,15000,0.448,0.913,2.174
+field-chrome-01,timer,150,434,0.13,0.333,0.63
+field-basics-01,full,150,9490,0.592,1.38,3.641
+field-basics-01,timer,150,434,0.169,0.505,0.792
+field-ubuntu-01,full,150,16664,0.718,1.528,3.52
+field-ubuntu-01,timer,150,434,0.199,0.618,0.952

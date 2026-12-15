@@ -1,0 +1,114 @@
+{
+  "checkpoints": [
+    {
+      "active_s": 0,
+      "engine_kib": 93596,
+      "errors": 0,
+      "events": 0,
+      "gtk_kib": 167104,
+      "pending": 0,
+      "polls": 0,
+      "rounds": 0,
+      "solved": 0,
+      "wall_s": 0.0
+    },
+    {
+      "active_s": 93,
+      "engine_kib": 116020,
+      "errors": 0,
+      "events": 104,
+      "gtk_kib": 171496,
+      "pending": 0,
+      "polls": 89,
+      "rounds": 1,
+      "solved": 20,
+      "wall_s": 93.29
+    },
+    {
+      "active_s": 191,
+      "engine_kib": 119300,
+      "errors": 0,
+      "events": 210,
+      "gtk_kib": 172020,
+      "pending": 0,
+      "polls": 182,
+      "rounds": 2,
+      "solved": 40,
+      "wall_s": 191.21
+    },
+    {
+      "active_s": 289,
+      "engine_kib": 121384,
+      "errors": 0,
+      "events": 320,
+      "gtk_kib": 172268,
+      "pending": 0,
+      "polls": 275,
+      "rounds": 3,
+      "solved": 60,
+      "wall_s": 289.23
+    },
+    {
+      "active_s": 387,
+      "engine_kib": 123324,
+      "errors": 0,
+      "events": 430,
+      "gtk_kib": 172192,
+      "pending": 0,
+      "polls": 368,
+      "rounds": 4,
+      "solved": 80,
+      "wall_s": 387.23
+    },
+    {
+      "active_s": 485,
+      "engine_kib": 124928,
+      "errors": 0,
+      "events": 538,
+      "gtk_kib": 172208,
+      "pending": 0,
+      "polls": 461,
+      "rounds": 5,
+      "solved": 100,
+      "wall_s": 485.24
+    },
+    {
+      "active_s": 583,
+      "engine_kib": 127016,
+      "errors": 0,
+      "events": 656,
+      "gtk_kib": 172228,
+      "pending": 0,
+      "polls": 554,
+      "rounds": 6,
+      "solved": 120,
+      "wall_s": 583.28
+    },
+    {
+      "active_s": 600,
+      "engine_kib": 127200,
+      "errors": 0,
+      "events": 656,
+      "gtk_kib": 172268,
+      "pending": 0,
+      "polls": 570,
+      "rounds": 6,
+      "solved": 120,
+      "wall_s": 600.79
+    }
+  ],
+  "replies": {
+    "key": {
+      "count": 656,
+      "p50_ms": 0.452,
+      "p95_ms": 1.03,
+      "p99_ms": 2.039
+    },
+    "timer": {
+      "count": 570,
+      "p50_ms": 0.551,
+      "p95_ms": 0.847,
+      "p99_ms": 0.997
+    }
+  }
+}
