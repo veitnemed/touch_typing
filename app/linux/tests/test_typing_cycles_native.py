@@ -76,7 +76,21 @@ class TypingCycles(QA):
         checkpoint = out / "typing-native-checkpoint.json"
         if os.environ["TT_CYCLES_PHASE"] == "reopen":
             prior = json.loads(checkpoint.read_text())
-            assert prior["done"] > 0 and not self.library["typing"].get("draft")
+            item = self.library["typing"]["savedClassic"]
+            assert item["id"] == prior["id"] and item["done"] == prior["done"] > 0
+            assert self.typing_continue.has_focus()
+            yield from self.chord("Enter")
+            yield from self.wait_for_typing_reply()
+            assert self.workout == "typing" and self.state["id"] == prior["id"]
+            assert all(self.state[key] == value for key, value in prior["saved"].items())
+            assert f'{item["done"]}/{item["total"]}' == self.typing_counter.get_label()
+            yield from self.landmark("07-resumed")
+            yield from self.type_words(1)
+            assert self.state["progressDone"] == prior["done"] + 1
+            yield from self.chord("F10")
+            assert self.result_kind == "typing"
+            yield from self.chord("Alt+2")
+            assert not self.library["typing"].get("savedClassic") and self.typing_continue is None
             self.typing_catalog_tabs["free"].grab_focus()
             yield from self.chord("Enter")
             self.typing_pick.set_selected(self.typing_indexes["WordsEN"])
@@ -99,7 +113,7 @@ class TypingCycles(QA):
             yield from self.landmark("08-infinite-no-bar")
             yield from self.chord("F10")
             assert self.result_kind == "typing"
-            print("PASS GTK: reopening starts at zero while keeping exercise settings; infinite hides the meter.", flush=True)
+            print("PASS GTK: explicit resume restores both cycles, a fresh card starts at zero and infinite hides the meter.", flush=True)
             return
         self.typing_catalog_tabs["free"].grab_focus()
         yield from self.chord("Space")
@@ -144,14 +158,28 @@ class TypingCycles(QA):
         assert self.state["progressDone"] == first + 1
         yield from self.chord("Space")
         assert not self.paused and self.state["progressDone"] == first + 1
-        checkpoint.write_text(json.dumps(dict(done=first+1)))
+        keys = ("mode", "cycle", "cycles", "cycleLengths", "progressDone", "progressTotal", "progressFraction",
+                "after", "before", "errors", "expected", "topMistakes")
+        checkpoint.write_text(json.dumps(dict(done=first+1, id=self.state["id"],
+                                              saved={k: self.state[k] for k in keys})))
         yield from self.landmark("06-before-closing")
         self.window.close()
         assert self.close_dialog is not None
         # Suspending the attempt completes asynchronously and closes the last window.
         self.hold()
         try:
-            self.close_dialog.response(Gtk.ResponseType.ACCEPT)
+            blocked = Path(os.environ["XDG_DATA_HOME"]) / "TouchTypingStudio/progress.xml.writing"
+            blocked.mkdir()
+            try:
+                self.close_dialog.response(Gtk.ResponseType.ACCEPT)
+                yield from self.wait_for_typing_reply()
+                panel, _, retry, _ = self.typing_save_panel
+                assert panel.get_mapped() and self.window.get_focus() is retry
+                assert self.workout and self.state["progressDone"] == first + 1
+                yield from self.landmark("06-write-failed")
+            finally:
+                blocked.rmdir()
+            yield from self.chord("Space")
             yield from self.wait_for_typing_reply()
             assert self.allow_close and not self.workout
             assert not self.window.get_mapped()
