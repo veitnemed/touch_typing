@@ -11,6 +11,7 @@ from lab_browser import BrowserSurface
 from lab_code_editor import CodeEditorSurface, editor_readout
 from lab_desktop_shell import DesktopShellSurface
 from lab_file_manager import FileManagerSurface
+from lab_nautilus import file_readout
 from lab_terminal_view import TerminalSurface
 from lab_render import (CODE_FOCUS, CODE_SELECTION, CODE_SYNTAX, LIGHT_CODE_SYNTAX,
                         LIGHT_FOREGROUND, LIGHT_SURFACES, chrome_badge, ink, win_shell_glyph)
@@ -111,11 +112,12 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
             self.scene = scene
             self.queue_draw()
             active = next((w for w in scene.get("windows", []) if w.get("active")), {})
-            # Gtk omits a generic custom widget from AT-SPI. The terminal
-            # and document editor need roles for their focused text.
+            # Gtk omits generic widgets from AT-SPI. Give the terminal,
+            # editor and Files a role while they expose the current focus.
             document = scene.get("_nativeEditorStatus") and active.get("app") == "code"
+            files = scene.get("_nativeFileStatus") and active.get("app") == "files" and not scene.get("examMode")
             role = (Gtk.AccessibleRole.TERMINAL if active.get("app") == "terminal" else
-                    Gtk.AccessibleRole.GROUP if document else Gtk.AccessibleRole.GENERIC)
+                    Gtk.AccessibleRole.GROUP if document or files else Gtk.AccessibleRole.GENERIC)
             if self.get_accessible_role() != role:
                 self.set_accessible_role(role)
             choices = (" " + "; ".join(e.get("title", "") for e in active.get("entries", ()))
@@ -213,11 +215,15 @@ class DesktopView(Gtk.Widget, DesktopShellSurface, BrowserSurface, CodeEditorSur
                     options = active.get("entries", ())
                     index = active.get("optionIndex", 0)
                     detail = f"Строк: {len(options)}." + (f" Выбрано: {options[index]['title']}." if 0 <= index < len(options) else "")
-            if document:
-                if scene.get("_nativeEditorResult"):
-                    detail = scene["_nativeEditorResult"]
+            if files:
+                detail = file_readout(active)
+            description = ""
+            if document or files:
+                if scene.get("_nativeTaskResult"):
+                    detail = scene["_nativeTaskResult"]
                     choices = ""
-                self.update_property([Gtk.AccessibleProperty.DESCRIPTION], [scene.get("_nativeEditorDescription", "")])
+                description = scene.get("_nativeTaskDescription", "")
+            self.update_property([Gtk.AccessibleProperty.DESCRIPTION], [description])
             self.update_property([Gtk.AccessibleProperty.LABEL], [
                 ("Учебный рабочий стол Windows 10. " if scene.get("desktopStyle") == "win10" else "Учебная сцена. ")
                 + {"start": "Пуск. ", "task-view": "Представление задач. ", "snap": "Выберите второе окно. "}

@@ -128,6 +128,7 @@ internal sealed partial class FieldBoard
         if (Practice?.Recall == true && !manualHint && mistakes < 2) return "";
         if (fileMenu == "properties") return "Esc — закрыть свойства";
         if (ContextOpen) return "↑ и ↓ — выбрать  ·  Enter — выполнить  ·  Esc — закрыть меню";
+        if (fileControl != FileControl.List && FileToolbarHint() is { Length: > 0 } hint) return hint;
         if (fileMenu == SortMenu && Goal.FileOrder is { } menuOrder && At(Goal.Page))
             return $"↑ и ↓ — выберите «{SortOption(menuOrder).Label}»  ·  Enter — применить";
         if (fileMenu != "") return windows ? "← → — вкладки  ·  ↑ ↓ — команды  ·  Esc — закрыть" :

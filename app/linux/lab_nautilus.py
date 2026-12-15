@@ -10,6 +10,60 @@ FILE_DETAIL = "#545456"
 FILE_FOCUS = "#68686a"
 
 
+def file_readout(window):
+    """Announce the visible Files control. Do not read goal, hints or clipboard."""
+    page = window.get("fieldPage") or {}
+    controls = {"location": "Меню папки", "search": "Поиск", "layout": "Вид списка или сетки",
+                "view": "Параметры вида"}
+    confirm = page.get("confirmation") or {}
+    if confirm.get("kind") == "delete":
+        choice = "Отмена" if confirm.get("cancel") else "В корзину"
+        return f'Переместить в корзину? {confirm["name"]}. Выбрано «{choice}».'
+    if props := page.get("properties"):
+        return "Свойства. " + " · ".join(props[k] for k in ("name", "type", "size", "location", "modified")
+                                         if props.get(k))
+    if menu := page.get("fileMenu"):
+        title = {"main": "Главное меню", "folder": "Меню папки", "view": controls["view"],
+                 "context": "Контекстное меню"}.get(menu.get("kind"), "Меню")
+        options, index = menu.get("rows") or [], menu.get("index", -1)
+        if not 0 <= index < len(options):
+            return title
+        current = options[index]
+        state = " · отмечено" if current.get("checked") else ""
+        return f'{title}. {current["label"]}{state}'
+    if control := controls.get(page.get("fileToolbar")):
+        return "Панель инструментов. " + control
+    focus = window.get("focus")
+    field = {"file-address": "Адрес папки", "file-search": "Поиск",
+             "file-name": "Имя новой папки" if page.get("field") == "folder" else "Имя файла"}.get(focus)
+    if field:
+        value = window.get("input") or ""
+        no_hits = focus == "file-search" and value and not window.get("entries")
+        return f"{field}. {value or 'Пустое поле'}" + (". Нет совпадений" if no_hits else "")
+    entries = window.get("entries") or []
+    if not entries:
+        return "Нет совпадений" if focus == "file-results" else "Папка пуста"
+    index = page.get("cursor", window.get("item", -1))
+    if not isinstance(index, int) or not 0 <= index < len(entries):
+        return f"Объектов в папке — {len(entries)}"
+    item = entries[index]
+    detail = [f'Строка {index + 1} из {len(entries)}. {item["title"]}']
+    if not page.get("grid") and item.get("detail"):
+        detail.append(item["detail"])
+    if page.get("sort") and not page.get("grid"):
+        order = {"name": "по имени", "modified": "по дате", "size": "по размеру",
+                 "type": "по типу"}.get(page["sort"])
+        if order:
+            detail.append("Сортировка " + order + (", по убыванию" if page.get("descending") else ", по возрастанию"))
+    if isinstance(page.get("selected"), list):
+        selected = page["selected"]
+        if index not in selected:
+            detail.append("Текущая строка не выделена")
+        if len(selected) > 1:
+            detail.append(f"Выделено объектов — {len(selected)}")
+    return " · ".join(detail)
+
+
 class NautilusSurface:
     def field_gnome_files(self, window, x, y, w, h):
         """Nautilus-style field workspace, drawn from the actual window state."""
@@ -40,7 +94,28 @@ class NautilusSurface:
         self.fill("#ebebeb", x, y, sidebar, h)
         self.fill(edge, x + sidebar, y, 1, h)
 
+        toolbar = page.get("fileToolbar") if active and not page.get("fileMenu") else None
+        main_width = w - sidebar
+        reserve = 207 if main_width >= 620 else 142
+
         def hit(bounds, action, title, path="", clicks=1):
+            # Follow the same targets for mouse and keyboard, including when
+            # only the left search button fits in the compact header.
+            if toolbar:
+                left, top, width, height = bounds
+                control = None
+                if action == "menu" and path in ("folder", "view"):
+                    control = "location" if path == "folder" else "view"
+                elif action == "search" and (reserve < 200 or left > x + sidebar):
+                    control = "search"
+                elif action == "view":
+                    control = "layout"
+                if toolbar == control:
+                    color = "#78aeed" if self._field_gnome_dark else "#2166a5"
+                    for dx in (0, width - 2):
+                        self.fill(color, left + dx, top, 2, height)
+                    for dy in (0, height - 2):
+                        self.fill(color, left, top + dy, width, 2)
             if active and self.explorer_command:
                 self._nb_hit(bounds, "explorer:manager-" + action, title, path=path, clicks=clicks)
 
@@ -52,7 +127,6 @@ class NautilusSurface:
         for dy in (0, 4, 8):
             self.fill("#36363a", x + sidebar - 29, y + 17 + dy, 13, 1.5)
         hit((x + sidebar - 38, y + 7, 33, 33), "menu", "Главное меню", "main")
-        main_width = w - sidebar
         narrow_header = main_width < 420
         for i, (action, glyph) in enumerate((("back", "back"), ("forward", "forward"))):
             bx = x + sidebar + 9 + i * (25 if narrow_header else 36)
@@ -60,7 +134,6 @@ class NautilusSurface:
             self.chrome_mark(glyph, bx, y + 15, 16, "#646568" if available else "#bfc0c1", "#ffffff")
             if available:
                 hit((bx - 6, y + 6, 30, 34), action, "Назад" if i == 0 else "Вперёд")
-        reserve = 207 if main_width >= 620 else 142
         address_x = x + sidebar + (58 if narrow_header else 86)
         address_w = max(20, x + w - reserve - address_x)
         editing_location = active and focus in ("file-address", "file-search")
@@ -99,7 +172,7 @@ class NautilusSurface:
                                        34, 13, "#4a4b4d", active and bool(self.explorer_command), "ubuntu")
             else:
                 self.label(location, address_x + 33, y + 13, 13, "#4a4b4d", bold=True, width=max(1, address_w - 62))
-            if address_w >= 60:
+            if address_w >= 60 or toolbar == "location":
                 for dy in (0, 5, 10):
                     self.fill("#4d4d4f", address_x + address_w - 17, y + 17 + dy, 3, 3, 2)
                 hit((address_x + address_w - 30, y + 7, 29, 34), "menu", "Меню папки", "folder")
@@ -229,7 +302,7 @@ class NautilusSurface:
                 cell_x = line_x + (unit % grid_columns) * cell_w
                 if i == selected:
                     selected_row_x = cell_x
-                cursor_focused = i == selected and active and focus in ("body", "file-results")
+                cursor_focused = i == selected and active and not page.get("fileToolbar") and focus in ("body", "file-results")
                 if cursor_focused:
                     self.fill(FILE_FOCUS, cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5, 9)
                     self.fill("#e4e4e4" if chosen else "#ffffff", cell_x + 5, row_y + 4, cell_w - 10, unit_h - 9, 7)
@@ -246,7 +319,7 @@ class NautilusSurface:
                 hit((cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5), "select", "Выбрать " + name, path)
                 hit((cell_x + 3, row_y + 2, cell_w - 6, unit_h - 5), "open", "Открыть " + name, path, clicks=2)
                 continue
-            cursor_focused = i == selected and active and focus in ("body", "file-results")
+            cursor_focused = i == selected and active and not page.get("fileToolbar") and focus in ("body", "file-results")
             if cursor_focused:
                 self.fill(FILE_FOCUS, line_x, row_y + 4, line_w, row_h - 8, 9)
                 self.fill("#e4e4e4" if chosen else "#ffffff", line_x + 2, row_y + 6, line_w - 4, row_h - 12, 7)
@@ -282,7 +355,8 @@ class NautilusSurface:
             amount = len(indices)
             ending = "объект" if amount % 10 == 1 and amount % 100 != 11 else (
                 "объекта" if 2 <= amount % 10 <= 4 and not 12 <= amount % 100 <= 14 else "объектов")
-            caption = f"Выделено {amount} {ending}"
+            verb = "Выделен" if ending == "объект" else "Выделено"
+            caption = f"{verb} {amount} {ending}"
             sizes = []
             for index in indices:
                 entry = entries[index]

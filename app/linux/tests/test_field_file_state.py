@@ -311,6 +311,75 @@ class FileOrderHints(FieldDesktopCase):
         page = self.active(state)["fieldPage"]
         return {key: state[key] for key in fields} | {key: page[key] for key in ("sort", "descending", "selected")}
 
+    def test_ubuntu_toolbar_reads_the_real_order_then_submits_without_a_pointer(self):
+        for number, seed in ((8, 13), (8, 14), (9, 0), (9, 13)):
+            with self.subTest(lesson=number, seed=seed):
+                state, _, column, edge, criterion, target = self.source("ubuntu", number, seed)
+                wrong = "End" if state["rows"][0] == target else "Home"
+                state = self.keys(wrong, "F1")
+                self.assertIn("F10, Esc", state["hint"])
+                self.assertEqual("folder", self.active(self.keys("F10"))["fieldPage"]["fileMenu"]["kind"])
+                for key, control in (("Esc", "location"), ("Tab", "search"), ("Tab", "layout"), ("Tab", "view"),
+                                     ("LShift+Tab", "layout"), ("Tab", "view")):
+                    moved = self.keys(key)
+                    self.assertEqual(control, self.active(moved)["fieldPage"]["fileToolbar"])
+                    self.assertEqual(self.comparable(state), self.comparable(moved))
+                    self.assertTrue(moved["consumesEscape"])
+                menu = self.active(self.keys("Space"))["fieldPage"]["fileMenu"]
+                self.assertEqual(("view", "А-Я"), (menu["kind"], menu["rows"][menu["index"]]["label"]))
+                down = 4 if column == "size" else 2 if edge is max else 3
+                sorted_once = self.keys(*(["Down"] * down), "Enter")
+                page = self.active(sorted_once)["fieldPage"]
+                self.assertEqual((column, "view"), (page["sort"], page["fileToolbar"]))
+                self.assertEqual(state["rows"][state["cursor"]], sorted_once["rows"][sorted_once["cursor"]])
+                self.assertEqual(sorted(state["rows"], key=criterion, reverse=page["descending"]), sorted_once["rows"])
+                back = self.keys("Tab")
+                self.assertFalse(self.active(back)["fieldPage"].get("fileToolbar"))
+                correct = "Home" if page["descending"] == (edge is max) else "End"
+                self.assertTrue(back["hint"].startswith(correct + " —"), back["hint"])
+                chosen = self.keys(correct)
+                self.assertEqual(target, chosen["rows"][chosen["cursor"]])
+                result = self.submit(chosen)
+                self.assertEqual((state["solved"] + 1, 0), (result["solved"], result["errors"]))
+                self.assertIn(target, result["rows"])
+
+    def test_ubuntu_sort_preview_shows_each_key_and_keeps_the_real_toolbar(self):
+        for number, seed in ((8, 13), (9, 0)):
+            with self.subTest(lesson=number):
+                state, _, column, _, _, target = self.source("ubuntu", number, seed)
+                live = self.keys("F10", "Esc", "Tab")
+                demo = self.engine.call("selection-demo", session=state["session"])
+                steps = demo["steps"]
+                keys = [step["keys"] for step in steps]
+                index = keys.index("F10")
+                self.assertEqual(["F10", "Esc", "Tab", "Tab", "Tab", "Space"], keys[index:index + 6])
+                self.assertEqual(["location", "search", "layout", "view"], [
+                    self.active(frame["state"])["fieldPage"]["fileToolbar"] for frame in steps[index + 1:index + 5]])
+                applied = keys.index("Enter", index + 6)
+                self.assertEqual("Tab", keys[applied + 1])
+                self.assertEqual(column, self.active(steps[applied]["state"])["fieldPage"]["sort"])
+                self.assertIn(target, steps[-1]["state"]["rows"])
+                after = self.engine.call("selection-demo-end", session=state["session"])
+                self.assertEqual("search", self.active(after)["fieldPage"]["fileToolbar"])
+                self.assertEqual(self.comparable(live), self.comparable(after))
+
+    def test_ubuntu_toolbar_escape_pointer_and_document_switch_return_ownership(self):
+        self.start("ubuntu", 2)
+        original = self.keys("LAlt+3", "Home", "LShift+Down", "LCtrl+C")
+        for keys in (("F10", "Esc", "Tab", "Esc"), ("F10", "Esc", "Tab", "Tab", "Tab", "Space", "Esc", "Esc")):
+            state = self.keys(*keys)
+            self.assertEqual(self.comparable(original), self.comparable(state))
+            self.assertFalse(self.active(state)["fieldPage"].get("fileToolbar"))
+            self.assertFalse(state["paused"])
+        state = self.keys("F10", "Esc", "Tab", "LAlt+2")
+        self.assertFalse(self.active(state)["fieldPage"].get("fileToolbar"))
+        self.assertNotEqual(original["active"], state["active"])
+        state = self.keys("F10", "Esc", "Tab", "Tab", "Tab")
+        state = self.click(state, "explorer", "manager-sort", path="size", windowId=self.active(state)["id"])
+        self.assertFalse(self.active(state)["fieldPage"].get("fileToolbar"))
+        self.assertEqual("size", self.active(state)["fieldPage"]["sort"])
+        self.assertEqual(original["clipboard"], state["clipboard"])
+
     def test_file_f1_uses_available_sort_and_the_right_end_in_both_directions(self):
         for desktop in ("ubuntu", "windows"):
             for number, seed in ((8, 13), (8, 14), (9, 0), (9, 13)):
@@ -321,7 +390,7 @@ class FileOrderHints(FieldDesktopCase):
                     self.assertNotEqual(target, state["rows"][state["cursor"]])
                     self.assertTrue(state["hint"].startswith("Alt+V" if desktop == "windows" else "Параметры вида"))
                     if desktop == "ubuntu":
-                        self.assertIn("стрелками ↑ и ↓", state["hint"])
+                        self.assertIn("F10, Esc, Tab три раза, Пробел", state["hint"])
                     expected_option = re.search(r"выберите «([^»]+)»", state["hint"])[1]
                     menu = self.open_sort_menu(desktop, state)
                     self.assertIn(expected_option, menu["hint"])

@@ -350,16 +350,21 @@ internal sealed partial class FieldBoard
         if (Visit(Page.Source).Sort != order.Column)
         {
             if (windows) demo.Tap("Alt+V", "Откройте команды вида.");
-            else if (OpenMenu(SortMenu)) demo.Frame("", "Откройте «Параметры вида» рядом с переключателем списка и сетки.");
+            else
+            {
+                demo.Tap("F10", "Откройте меню текущей папки.");
+                demo.Tap("Esc", "Закройте меню. Рамка останется на его кнопке.");
+                demo.Tap("Tab", "Перейдите к поиску.");
+                demo.Tap("Tab", "Дальше — переключатель списка и сетки.");
+                demo.Tap("Tab", "Перейдите на стрелку параметров вида.");
+                demo.Tap("Space", "Откройте выбор сортировки.");
+            }
             var (action, label) = SortOption(order);
             int choice = Array.FindIndex(Commands(), row => row.Action == action);
             if (choice < 0) return false;
-            if (windows)
-            {
-                if (choice > menuIndex) demo.Tap("Down", $"Выберите «{label}».", choice - menuIndex);
-                demo.Tap("Enter", "Примените сортировку.");
-            }
-            else if (ChooseOption(choice)) demo.Frame("", $"Выберите «{label}». Порядок файлов изменится.");
+            if (choice > menuIndex) demo.Tap("Down", $"Выберите «{label}».", choice - menuIndex);
+            demo.Tap("Enter", "Примените сортировку.");
+            if (!windows) demo.Tap("Tab", "Вернитесь к списку файлов.");
         }
         if (Visit(Page.Source).Sort != order.Column) return false;
         bool first = FirstInFileOrder(order);

@@ -150,6 +150,7 @@ internal sealed partial class FieldBoard
         var rows = Commands();
         if ((uint)index >= (uint)rows.Length || !rows[index].Enabled) return false;
         string action = rows[index].Action;
+        if (fileMenu != "view" || !rows[index].Radio) fileControl = FileControl.List;
         fileMenu = "";
         switch (action)
         {

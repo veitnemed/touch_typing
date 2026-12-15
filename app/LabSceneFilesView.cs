@@ -17,7 +17,7 @@ namespace TouchTypingStudio
             string focus = window.S("focus"); var page = window.D("fieldPage");
             if (!page.Exists) return window.B("active") && focus != "file-search" && focus != "file-name";
             return window.B("active") && (focus == "body" || focus == "file-results") &&
-                !page.D("fileMenu").Exists && !page.D("properties").Exists;
+                page.S("fileToolbar").Length == 0 && !page.D("fileMenu").Exists && !page.D("properties").Exists;
         }
 
         private static bool HasFilesSearch(Data window)

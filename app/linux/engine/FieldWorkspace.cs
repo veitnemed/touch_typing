@@ -206,7 +206,11 @@ internal static partial class FieldCatalog
             {
                 var demo = Create(app, i, windows, new Random(0), 123);
                 if (!demo.IsComplete) throw new InvalidOperationException($"Не хватает этапов урока {app}-{i + 1:00}.");
-                add(app, i, demo.Title, demo.Description, demo.Keys, demo.Goals.Count, demo.Skill);
+                // Each return to Files rotates the material. A sample assignment
+                // can promise a different operation or file count on its card.
+                var files = app == "ubuntu" ? FileLessons[i] : null;
+                add(app, i, demo.Title, files?.FilesDescription ?? demo.Description,
+                    files?.FilesKeys ?? demo.Keys, demo.Goals.Count, demo.Skill);
             }
         }
     }
