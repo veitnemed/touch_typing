@@ -67,7 +67,7 @@ jobs:
 
           import pyatspi
           from Xlib import display
-          from check_installed_launch import difference, installed_home, install, launch, picture, press, wait_for
+          from check_installed_launch import installed_home, install, launch, picture, press, sample, wait_for
           from check_public_handoff import accessible, name_present
 
 
@@ -134,15 +134,28 @@ jobs:
                       # Night Express draws its pause controls on a canvas. Check the
                       # actual frame, selection change and exact keyboard return.
                       key("Escape")
-                      first = picture(window, out / "pause-first.png")
-                      print("CANVAS", current(), page()[:14], flush=True)
+                      def snapshot(name):
+                          # The dark pause screen has only a title and four controls.
+                          # The ordinary sparse brightness guard misses their labels.
+                          # Inspect the full BGRx frame for the selected fill instead.
+                          _, surface = sample(window)
+                          surface.write_to_png(str(out / ("pause-" + name + ".png")))
+                          data = bytes(surface.get_data())
+                          fill = bytes.fromhex("684724")
+                          offsets = [m.start() for m in re.finditer(fill, data) if not m.start() % 4]
+                          assert len(offsets) > 1500
+                          xs = [offset % surface.get_stride() // 4 for offset in offsets]
+                          return data, (min(xs), max(xs))
+
+                      first, left = snapshot("first")
                       key("Tab")
-                      second = picture(window, out / "pause-second.png")
-                      assert difference(first, second) > .0002
+                      second, right = snapshot("second")
+                      assert first != second and left[1] < right[0], (left, right)
                       press(server, "Shift_L", "Tab")
                       count += 1
-                      third = picture(window, out / "pause-restored.png")
-                      assert first == third, "selected pause action changed"
+                      third, back = snapshot("restored")
+                      assert first == third and back == left, "selected pause action changed"
+                      print("CANVAS", left, right, back, flush=True)
                   else:
                       for _ in range(3):
                           key("F9" if group == "terminal" else "Escape")
