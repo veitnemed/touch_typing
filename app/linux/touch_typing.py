@@ -4687,6 +4687,10 @@ class Studio(Gtk.Application):
         controls.set_halign(Gtk.Align.CENTER)
         add(self.page, catalog_heading("Прогресс", controls), self.typing_progress_view)
         self.select_progress_language(self.progress_language or self.course_language or self.layout)
+        # Use the already allocated body for the first frame, as on resize.
+        # Waiting for the 200 ms clock tick visibly shifted every key.
+        self.reflow_page(self.body.get_width() or self.window.get_width(),
+                         self.body.get_height() or self.window.get_height())
 
     def remember_word_filter(self, control):
         self.progress_words_only = control.get_active()

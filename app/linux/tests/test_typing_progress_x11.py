@@ -11,6 +11,14 @@ class TypingProgress(NativeMixed):
         super().__init__()
         self.window_size = (960, 600)
 
+    def build_progress(self):
+        super().build_progress()
+        # Check the page before returning to GTK, without advancing the timer.
+        height = self.body.get_height()
+        assert height > 0
+        assert self.page.has_css_class("compact-height") == (height <= 650), height
+        print("PASS Progress layout ready on entry, body height", height, flush=True)
+
     def open_progress(self):
         self.navigation_menu.popup()
         assert self.navigation["progress"].grab_focus()

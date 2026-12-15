@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from time import sleep
 from xml.etree import ElementTree
 
 from Xlib import display
@@ -67,7 +68,15 @@ def explore(server, menu, desktop, env, app, proof):
             press(server, "Tab")
         press(server, "Return")
         history = picture(window, proof / "21-progress.png", start)
-        assert difference(history, pages[3]) < .035
+        drift = difference(history, pages[3])
+        assert drift < .035, ("Progress changed on relaunch", drift)
+        # The old layout sometimes settled for two frames, then jumped when
+        # the next 200 ms timer callback first applied the short-window style.
+        sleep(.25)
+        later = picture(window, proof / "22-progress-later.png", start)
+        drift = difference(later, history)
+        assert drift < .005, ("Progress jumped after first paint", drift)
+        print("PASS stable Progress after another timer interval", drift, flush=True)
     assert saved(env) == records
     print("PASS seven dashboard cards, interrupted typing, modifier correction, review, relaunch and progress")
 
