@@ -777,13 +777,13 @@ class Studio(Gtk.Application):
             self.navigation[page] = nav
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self.utility_actions = {}
-        for title, target, shortcut in (("Настройки", "settings", ""),
-                                        ("Редактор упражнений", "editor", "Alt+3")):
+        for title, target, shortcut, glyph in (("Настройки", "settings", "", "gear"),
+                                               ("Редактор упражнений", "editor", "Alt+3", "edit")):
             def open_page(page=target):
                 popup.popdown()
                 self.navigate(page)
             action = button("", open_page, "studio-utility-item")
-            action.set_child(text(title))
+            action.set_child(add(row(9), ReferenceGlyph(glyph, 17), expand(text(title))))
             bind_name(action, title)
             if shortcut:
                 action.set_tooltip_text(shortcut)
@@ -791,9 +791,7 @@ class Studio(Gtk.Application):
             self.utility_actions[target] = action
         items.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         menu_update = button("", lambda: self.open_menu_updates(popup), "studio-utility-item")
-        update_icon = Gtk.Image.new_from_icon_name("view-refresh-symbolic")
-        update_icon.set_pixel_size(17)
-        menu_update.set_child(add(row(9), expand(text("Обновления")), update_icon))
+        menu_update.set_child(add(row(9), ReferenceGlyph("refresh", 17), expand(text("Обновления"))))
         bind_name(menu_update, "Обновления")
         items.append(menu_update)
         self.utility_actions["updates"] = menu_update
@@ -1454,7 +1452,7 @@ class Studio(Gtk.Application):
             mission.grab_focus()
 
         menu = button("", show_configuration, "reference-quiet")
-        menu.set_icon_name("preferences-system-symbolic")
+        menu.set_child(ReferenceGlyph("gear", 17))
         menu.set_tooltip_text(f"Настроить занятие · {title}")
         bind_name(menu, f"Настроить занятие: {title}")
         page = box(gap=12)
@@ -1712,7 +1710,7 @@ class Studio(Gtk.Application):
         utility.add_css_class("dashboard-utilities")
         for title, detail, glyph, target in (("Прогресс", "Ваши результаты", "route", "progress"),
                                               ("Настройки", "Под себя", "gear", "settings"),
-                                              ("Редактор упражнений", "Свои задания", "book", "editor"),
+                                              ("Редактор упражнений", "Свои задания", "edit", "editor"),
                                               ("Обновления", "Проверить версию", "refresh", "updates")):
             card = button("", lambda dest=target: self.navigate(dest), "dashboard-utility")
             card.set_size_request(160, 0)
@@ -1722,7 +1720,7 @@ class Studio(Gtk.Application):
             heading.set_max_width_chars(16)
             subtitle.set_max_width_chars(18)
             add(labels, heading, subtitle)
-            icon = Gtk.Image.new_from_icon_name({"gear": "preferences-system-symbolic", "refresh": "view-refresh-symbolic"}[glyph]) if glyph in ("gear", "refresh") else ReferenceGlyph(glyph, 23)
+            icon = ReferenceGlyph(glyph, 23)
             card.set_child(add(row(10), icon, expand(labels), text("↗", "dashboard-utility-arrow")))
             bind_name(card, title)
             if target == "updates":

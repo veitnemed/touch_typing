@@ -382,6 +382,23 @@ class ReferenceGlyph(ReferenceCanvas):
             line((6,24),(22,28),(26,28),(42,24))
         elif name == "brackets":
             line((15,14),(5,24),(15,34)); line((33,14),(43,24),(33,34)); line((28,8),(20,40))
+        elif name == "edit":
+            cr.set_line_width(3.6)
+            line((7, 41), (10, 30), (34, 6), (42, 14), (18, 38), (7, 41))
+            line((28, 12), (36, 20))
+            line((26, 41), (42, 41))
+        elif name == "gear":
+            cr.set_line_width(3.4)
+            line((20, 5), (28, 5), (29, 11), (33, 13), (39, 11), (43, 18),
+                 (38, 22), (38, 26), (43, 30), (39, 37), (33, 35), (29, 37),
+                 (28, 43), (20, 43), (19, 37), (15, 35), (9, 37), (5, 30),
+                 (10, 26), (10, 22), (5, 18), (9, 11), (15, 13), (19, 11), (20, 5))
+            circle(24, 24, 6, False)
+        elif name == "refresh":
+            cr.set_line_width(3.8)
+            cr.arc(24, 24, 16, math.radians(32), math.radians(346))
+            cr.stroke()
+            line((40, 9), (40, 20), (29, 20))
         elif name == "book":
             cr.move_to(4,9); cr.curve_to(12,5,19,6,24,11); cr.curve_to(30,6,38,5,44,9)
             cr.line_to(44,40); cr.curve_to(36,36,29,36,24,41); cr.curve_to(19,36,11,36,4,40)

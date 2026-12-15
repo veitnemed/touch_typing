@@ -10,7 +10,8 @@ CODE_BG = "#0d1117"
 CODE_INSET = "#010409"
 CODE_FG = "#e6edf3"
 CODE_MUTED = "#7d8590"
-CODE_LINE_NO = "#6e7681"
+CODE_LINE_NO = "#87919d"
+CODE_STATUS = "#a4aeb9"
 CODE_LIST_SELECTION = "#2d3239"
 CODE_BORDER = "#30363d"
 CODE_ROW = "#171b22"
@@ -20,6 +21,33 @@ CODE_SYNTAX = {"keyword": "#ff7b72", "operator": "#ff7b72", "string": "#a5d6ff",
                "comment": "#8b949e", "number": "#79c0ff", "function": "#d2a8ff", "variable": "#ffa657"}
 LIGHT_CODE_SYNTAX = {"keyword": "#a3243d", "operator": "#a3243d", "string": "#165481",
                      "comment": "#586875", "number": "#245baa", "function": "#643981", "variable": "#8e4116"}
+
+# The editor and the notebook rail share the same vector outlines.
+WORKBENCH_PATHS = {
+    "copy": (((2, 11), (2, 2), (10, 2), (10, 4)), ((2, 11), (4, 11)),
+             ((5, 5), (14, 5), (14, 14), (5, 14), (5, 5))),
+    "files": (((2.5, 11), (2.5, 2), (9.5, 2), (11.5, 4), (11.5, 5)),
+              ((5, 5), (11.5, 5), (13.5, 7), (13.5, 14), (5, 14), (5, 5))),
+    "search": (((10.5, 10.5), (14, 14)),),
+    "branch": (((4, 5.5), (4, 10.5)), ((11.5, 6), (11.5, 7.5), (9.5, 9.5), (4, 9.5))),
+    "terminal": (((1.5, 2.5), (14.5, 2.5), (14.5, 13.5), (1.5, 13.5), (1.5, 2.5)),
+                 ((4, 5), (6.5, 7), (4, 9)), ((8, 10), (12, 10))),
+    "extensions": (((1.8, 2), (7, 2), (7, 7), (1.8, 7), (1.8, 2)),
+                   ((9, 2), (14.2, 2), (14.2, 7), (9, 7), (9, 2)),
+                   ((1.8, 9), (7, 9), (7, 14), (1.8, 14), (1.8, 9)),
+                   ((9, 9), (14.2, 9), (14.2, 14), (9, 14), (9, 9))),
+    "editors": (((2, 2.5), (14, 2.5), (14, 6), (2, 6), (2, 2.5)),
+                ((2, 9.5), (14, 9.5), (14, 13), (2, 13), (2, 9.5))),
+    "run": (((4, 2), (14, 8), (4, 14), (4, 2)),),
+    "error": (((5.6, 5.6), (10.4, 10.4)), ((5.6, 10.4), (10.4, 5.6))),
+    "warning": (((8, 1.7), (15, 14), (1, 14), (8, 1.7)), ((8, 6), (8, 9)), ((8, 11.2), (8, 11.4))),
+}
+# Centre, outer radius and inner radius in the same 16-unit grid.
+WORKBENCH_RINGS = {
+    "branch": tuple((x, y, 2.65, 1.3) for x, y in ((4, 3.5), (4, 12.5), (11.5, 4))),
+    "search": ((6.3, 6.3, 4.7, 3.2),),
+    "error": ((8, 8, 7.4, 6.05),),
+}
 
 # Light variants follow the original semantic roles. Keep icon colors and
 # already-light web pages intact; split surface tones from text and glyph ink.
@@ -71,7 +99,7 @@ LIGHT_SURFACES = {
 }
 
 LIGHT_FOREGROUND = {
-    CODE_FG: "#202e3d", CODE_MUTED: "#4d6276", CODE_LINE_NO: "#546a80", CODE_FOCUS: "#235f9f",
+    CODE_FG: "#202e3d", CODE_MUTED: "#4d6276", CODE_LINE_NO: "#546a80", CODE_STATUS: "#455a70", CODE_FOCUS: "#235f9f",
     "#eeeeef": "#26394b", "#c0bfca": "#47566c", "#eeeef1": "#26374b",
     "#e2eaf3": "#29445e", "#f2f5fa": "#2a4a68", "#74caff": "#286b9e",
     "#d2deea": "#3e5870", "#bfccd7": "#3d5771", "#f3f6f9": "#263c55",

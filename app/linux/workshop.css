@@ -366,7 +366,6 @@ button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { ou
 .selection-live.problems-mode .selection-tab.active { background: #0d1117; color: #e6edf3; border-top-color: #58a6ff; }
 .selection-live.problems-mode .selection-path { background: #0d1117; color: #8b949e; }
 .selection-live.problems-mode .selection-code, .selection-live.problems-mode .selection-code text { background: #0d1117; color: #e6edf3; caret-color: #ffffff; }
-.selection-live.problems-mode .selection-lines { background: #0d1117; color: #7d8590; }
 .selection-live.problems-mode .selection-status { background: #161b22; color: #c9d1d9; }
 .selection-problems { background: #0d1117; border-top: 1px solid #30363d; }
 .selection-problems-bar { background: #0d1117; border-bottom: 1px solid #30363d; padding: 0 12px; min-height: 31px; }
@@ -398,7 +397,7 @@ button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { ou
 .arcade-window .selection-vscode-controls button { min-width: 32px; min-height: 25px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #c9d1d9; box-shadow: none; }
 .arcade-window .selection-vscode-controls button:hover { background: #30363d; }
 .selection-vscode-body { background: #0d1117; }
-.selection-vscode-activity { background: #010409; border-right: 1px solid #30363d; color: #8b949e; padding: 10px 11px; font-size: 18px; }
+.selection-vscode-activity { background: #010409; border-right: 1px solid #30363d; color: #8b949e; padding: 11px; }
 .selection-vscode-active { color: #e6edf3; }
 .selection-vscode-explorer { background: #010409; border-right: 1px solid #30363d; min-width: 155px; color: #c9d1d9; }
 .selection-vscode-explorer-heading { color: #8b949e; font-size: 11px; padding: 12px 12px; }
@@ -411,7 +410,7 @@ button.broadcast-action:focus-visible, button.broadcast-entry:focus-visible { ou
 .selection-tab.active { color: #e6edf3; background: #0d1117; border-top: 2px solid #f78166; }
 .selection-path { color: #8b949e; background: #0d1117; }
 .selection-code, .selection-code text { background: #0d1117; color: #e6edf3; caret-color: #f0f6fc; }
-.selection-lines { color: #6e7681; background: #0d1117; }
+.selection-lines { color: #87919d; background: #0d1117; }
 .selection-status { background: #161b22; color: #a4aeb9; border-top: 1px solid #30363d; }
 .selection-status .selection-editor-notice { color: #e2eaf3; font-size: 12px; }
 .selection-terminal { background: #0d1117; border-top: 1px solid #30363d; padding: 7px 12px; }

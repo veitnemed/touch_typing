@@ -1877,7 +1877,26 @@ window.arcade-window .reference-live progressbar.arcade-meter.reference-meter pr
 .arcade-window.reference-light .reference-header menubutton.reference-brand > button:focus-visible {
   outline-color: @arcade_day_aqua;
 }
-.studio-utility-popover button.reference-nav.active { font-weight: bold; }
+/* Current section and keyboard focus describe different states. */
+window.arcade-window .studio-utility-popover button.studio-utility-item {
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  min-height: 26px;
+  font-size: 13px;
+  font-weight: 500;
+}
+window.arcade-window:not(.reference-light) .studio-utility-popover button.reference-nav.active {
+  background: #342943;
+  font-weight: 700;
+}
+window.arcade-window .studio-utility-popover button.studio-utility-item:focus-visible {
+  outline: 2px solid #e1caff;
+  outline-offset: -3px;
+}
+window.arcade-window.reference-light .studio-utility-popover button.studio-utility-item:focus-visible {
+  outline-color: #553275;
+}
 window.arcade-window:not(.reference-light) popover > contents,
 window.arcade-window:not(.reference-light) popover > arrow {
   background: @arcade_panel; border-color: #5a4b67; color: #fff;
@@ -2469,7 +2488,7 @@ button.dashboard-main-card.dashboard-typing { background: linear-gradient(135deg
 button.dashboard-main-card.dashboard-shortcuts { background: linear-gradient(135deg, #30223d, #211929); border-color: #6d547d; }
 button.dashboard-main-card.dashboard-live { background: linear-gradient(135deg, #293333, #192422); border-color: #4e7169; }
 button.dashboard-main-card:hover { border-color: #d3b2ee; filter: brightness(1.13); }
-button.dashboard-main-card:focus-visible, button.dashboard-utility:focus-visible { outline: 2px solid #e1c4ff; outline-offset: -3px; }
+button.dashboard-main-card:focus-visible, button.dashboard-utility:focus-visible { outline: 2px solid #e1caff; outline-offset: -3px; }
 .dashboard-card-kicker { color: #d3b9df; font: bold 10px "DejaVu Sans Mono", monospace; letter-spacing: .3px; }
 .dashboard-card-title { color: #fffaff; font-size: 21px; font-weight: 800; margin-top: 8px; }
 .dashboard-card-detail { color: #c9becd; font-size: 13px; font-weight: normal; margin-top: 6px; }
@@ -2481,6 +2500,8 @@ button.dashboard-utility:hover { background: #30243b; border-color: #9274a5; }
 .dashboard-utility-detail { color: #b4a8ba; font-size: 12px; font-weight: normal; }
 .dashboard-utility-arrow { color: #a68bb5; }
 window.reference-light .dashboard-page { background: transparent; }
+window.reference-light button.dashboard-main-card:focus-visible,
+window.reference-light button.dashboard-utility:focus-visible { outline-color: #553275; }
 window.reference-light .dashboard-section { color: #735289; }
 window.reference-light .dashboard-title { color: #281d30; }
 window.reference-light button.dashboard-main-card.dashboard-typing { background: linear-gradient(135deg, #fff5e5, #f7e7d8); border-color: #c7a687; }

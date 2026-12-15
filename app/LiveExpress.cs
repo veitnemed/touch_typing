@@ -127,12 +127,14 @@ namespace TouchTypingStudio
         {
             var rail = new DockPanel { Background = Ui.Brush("#10151d") };
             var railTop = new StackPanel();
-            foreach (string glyph in new[] { "▧", "⌕", "⑂", "▷", "▦" })
+            foreach (var outline in LabSceneView.ExpressActivities)
             {
-                var t = ExpressText(glyph, 25, "#d6dbe0");
-                t.HorizontalAlignment = HorizontalAlignment.Center;
-                t.Margin = new Thickness(0, 8, 0, 8);
-                railTop.Children.Add(t);
+                var mark = new System.Windows.Shapes.Path {
+                    Data = outline, Stroke = Ui.Brush(railTop.Children.Count == 0 ? "#E6EDF3" : "#8B949E"),
+                    StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, Width = 24, Height = 24,
+                    HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 9)
+                };
+                railTop.Children.Add(mark);
             }
             DockPanel.SetDock(railTop, Dock.Top);
             rail.Children.Add(railTop);

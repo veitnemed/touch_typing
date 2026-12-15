@@ -1,0 +1,75 @@
+"""Exercise editor and navigation symbols without a display server."""
+from types import SimpleNamespace
+import unittest
+
+import cairo
+import gi
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Graphene", "1.0")
+gi.require_version("Pango", "1.0")
+from lab_code_editor import CodeEditorSurface
+from lab_render import CODE_BG, CODE_LINE_NO, CODE_ROW, CODE_STATUS, LIGHT_FOREGROUND, LIGHT_SURFACES
+from practice_widgets import ReferenceGlyph
+from selection_live import ActivityMark
+
+
+def luminance(rgb):
+    channels = (v / 255 for v in bytes.fromhex(rgb.lstrip("#")))
+    linear = (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels)
+    return sum(v * k for v, k in zip(linear, (.2126, .7152, .0722)))
+
+
+class StudioSymbols(unittest.TestCase):
+    def test_distinct_shapes_fit_in_their_slots_at_both_scales(self):
+        color = SimpleNamespace(red=1, green=1, blue=1, alpha=1)
+        widget = SimpleNamespace(get_style_context=lambda: SimpleNamespace(get_color=lambda: color))
+        for draw, names, size in (
+                (ReferenceGlyph.draw, ("book", "edit", "gear", "refresh", "route"), 17),
+                (ActivityMark.draw, ("files", "search", "branch", "run", "extensions"), 18)):
+            for scale in (1, 1.25):
+                extent = round(size * scale)
+                seen = set()
+                for name in names:
+                    with self.subTest(name=name, scale=scale):
+                        canvas = cairo.ImageSurface(cairo.FORMAT_A8, extent + 4, extent + 4)
+                        cr = cairo.Context(canvas)
+                        cr.translate(2, 2)
+                        draw(SimpleNamespace(name=name), widget, cr, extent, extent)
+                        canvas.flush()
+                        pixels = bytes(canvas.get_data())
+                        coverage = [(i % canvas.get_stride(), i // canvas.get_stride())
+                                    for i, level in enumerate(pixels) if level > 40]
+                        self.assertGreater(len(coverage), extent * 2)
+                        self.assertTrue(all(2 <= x < extent + 2 and 2 <= y < extent + 2 for x, y in coverage))
+                        self.assertNotIn(pixels, seen)
+                        seen.add(pixels)
+
+    def test_status_reserves_space_for_errors_before_a_long_branch(self):
+        for width, expected in ((320, ["branch", "error", "warning"]), (136, ["branch", "error", "warning"]),
+                                (100, ["error", "warning"]), (58, ["error"]), (24, [])):
+            with self.subTest(width=width):
+                marks, labels = [], []
+                def label(value, x, y, size, color, width):
+                    labels.append((x, x + width, value))
+                def mark(name, x, y, size, color):
+                    marks.append((x, x + size, name))
+                view = SimpleNamespace(scene={"terminal": {"branch": "revision/" * 20},
+                                              "diagnosticProblemCount": 123},
+                                       workbench_mark=mark, label=label, text_width=lambda t, s: 7 * len(t))
+                CodeEditorSurface.code_status_marks(view, 37, 160, width)
+                self.assertEqual([key for _, _, key in marks], expected)
+                if expected:
+                    self.assertIn("123", [text for _, _, text in labels])
+                boundary = 37
+                for left, right, value in sorted(marks + labels):
+                    self.assertGreaterEqual(left, boundary, value)
+                    self.assertLessEqual(right, 37 + width, value)
+                    boundary = right
+
+    def test_line_numbers_and_status_contrast_against_editor_backgrounds(self):
+        for ink in (CODE_LINE_NO, CODE_STATUS):
+            for background in (CODE_BG, CODE_ROW):
+                for fg, bg in ((ink, background), (LIGHT_FOREGROUND[ink], LIGHT_SURFACES[background])):
+                    high, low = sorted((luminance(fg), luminance(bg)), reverse=True)
+                    self.assertGreaterEqual((high + .05) / (low + .05), 4.5, (fg, bg))

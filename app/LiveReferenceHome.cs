@@ -148,7 +148,7 @@ namespace TouchTypingStudio
             for (int index = 0; index < keys.Length; index++)
             {
                 string target = keys[index];
-                var item = MenuAction(referenceNavigation, titles[index], delegate { NavigateReference(target); });
+                var item = MenuAction(referenceNavigation, titles[index], delegate { NavigateReference(target); }, icons[index]);
                 string currentPage = page == TypingPage || page == HotkeysPage ? practiceCatalog : page;
                 if (page == EditorPage && shortcutEditorSource) currentPage = HotkeysPage;
                 bool selected = target == currentPage || target == LivePage &&
@@ -160,10 +160,10 @@ namespace TouchTypingStudio
                 AutomationProperties.SetItemStatus(item, selected ? "Текущий раздел" : "");
             }
             referenceNavigation.Items.Add(StudioMenuSeparator());
-            var editor = MenuAction(referenceNavigation, "Редактор упражнений", delegate { NavigateReference(EditorPage); });
-            AutomationProperties.SetAutomationId(editor, "ReferenceNav-editor");
-            var settings = MenuAction(referenceNavigation, "Настройки", delegate { NavigateReference(SettingsPage); });
+            var settings = MenuAction(referenceNavigation, "Настройки", delegate { NavigateReference(SettingsPage); }, "gear");
             AutomationProperties.SetAutomationId(settings, "ReferenceNav-settings");
+            var editor = MenuAction(referenceNavigation, "Редактор упражнений", delegate { NavigateReference(EditorPage); }, "edit");
+            AutomationProperties.SetAutomationId(editor, "ReferenceNav-editor");
             referenceNavigation.Items.Add(StudioMenuSeparator());
             referenceUpdateItem = MenuAction(referenceNavigation, UpdatesPage, OpenUpdatesFromMenu, "refresh");
             AutomationProperties.SetAutomationId(referenceUpdateItem, "ReferenceNav-updates");
@@ -318,7 +318,7 @@ namespace TouchTypingStudio
             };
             addUtility("Прогресс", "Ваши результаты", "progress", ProgressPage);
             addUtility("Настройки", "Под себя", "gear", SettingsPage);
-            addUtility("Редактор упражнений", "Свои задания", "learn", EditorPage);
+            addUtility("Редактор упражнений", "Свои задания", "edit", EditorPage);
             addUtility("Обновления", "Проверить версию", "refresh", UpdatesPage);
             RefreshDashboardUpdate();
 
@@ -711,6 +711,9 @@ namespace TouchTypingStudio
                 case "language":
                     stroke("M 7,15 H 38 M 31,8 L 38,15 31,22 M 41,32 H 10 M 17,25 L 10,32 17,39", white, 3.2); break;
                 case "progress": stroke("M 10,40 V 29 M 22,40 V 19 M 34,40 V 7", white, 5.9); break;
+                case "edit":
+                    stroke("M 7,41 L 10,30 34,6 42,14 18,38 Z M 28,12 L 36,20 M 26,41 H 42", white, 3.6);
+                    break;
                 case "gear":
                     stroke("M20,5 H28 L29,11 L33,13 L39,11 L43,18 L38,22 V26 L43,30 L39,37 L33,35 L29,37 L28,43 H20 L19,37 L15,35 L9,37 L5,30 L10,26 V22 L5,18 L9,11 L15,13 L19,11 Z", white, 3.2);
                     stroke("M30,24 A6,6 0 1 1 18,24 A6,6 0 1 1 30,24", white, 3.2);

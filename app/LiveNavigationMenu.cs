@@ -16,16 +16,17 @@ namespace TouchTypingStudio
         private static readonly Brush MenuGesture = SystemParameters.HighContrast ? SystemColors.MenuTextBrush :
             Ui.Brush("#D5CDE1");
 
-        private static MenuItem MenuAction(ContextMenu menu, string title, Action click, string trailingIcon = null)
+        private static MenuItem MenuAction(ContextMenu menu, string title, Action click, string iconName = null)
         {
             var item = new MenuItem { Header = title, Style = StudioMenuItemStyle() };
-            if (trailingIcon != null)
+            if (iconName != null && !SystemParameters.HighContrast)
             {
                 var heading = new DockPanel { MinWidth = 148 };
-                var icon = ReferenceIcon(trailingIcon, 17, new Thickness(14, 0, 0, 0), MenuGesture);
-                DockPanel.SetDock(icon, Dock.Right);
+                var icon = ReferenceIcon(iconName, 17, new Thickness(0, 0, 9, 0), MenuGesture);
+                DockPanel.SetDock(icon, Dock.Left);
                 heading.Children.Add(icon);
-                heading.Children.Add(ReferenceLabel(title, 14, MenuCaption, false));
+                heading.Children.Add(new TextBlock { Text = title, FontSize = 14,
+                    VerticalAlignment = VerticalAlignment.Center });
                 item.Header = heading;
             }
             AutomationProperties.SetName(item, title);
@@ -74,7 +75,9 @@ namespace TouchTypingStudio
             var template = new ControlTemplate(typeof(MenuItem));
             var frame = new FrameworkElementFactory(typeof(Border), "MenuActionFrame");
             frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
-            frame.SetValue(Border.PaddingProperty, new Thickness(11, 7, 11, 7));
+            frame.SetValue(Border.PaddingProperty, new Thickness(9, 5, 9, 5));
+            frame.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+            frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             frame.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
             var caption = new FrameworkElementFactory(typeof(ContentPresenter));
             caption.SetValue(ContentPresenter.ContentSourceProperty, "Header");
@@ -83,6 +86,8 @@ namespace TouchTypingStudio
             var highlight = new Trigger { Property = MenuItem.IsHighlightedProperty, Value = true };
             highlight.Setters.Add(new Setter(Border.BackgroundProperty,
                 SystemParameters.HighContrast ? SystemColors.HighlightBrush : Ui.Brush("#30223D"), "MenuActionFrame"));
+            highlight.Setters.Add(new Setter(Border.BorderBrushProperty,
+                SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : Ui.Brush("#E1CAFF"), "MenuActionFrame"));
             if (SystemParameters.HighContrast)
                 highlight.Setters.Add(new Setter(Control.ForegroundProperty, SystemColors.HighlightTextBrush));
             template.Triggers.Add(highlight);

@@ -12,7 +12,7 @@ namespace TouchTypingStudio
         // Primer GitHub Dark Default: primer/github-vscode-theme, src/theme.js.
         private const string CodeCanvas = "#0D1117", CodeInset = "#010409", CodeBorder = "#30363D";
         private const string CodeForeground = "#E6EDF3", CodeMuted = "#7D8590", CodeAccent = "#F78166";
-        private const string CodeGutter = "#6E7681", CodeExplorerSelection = "#666E7681";
+        private const string CodeGutter = "#87919D", CodeExplorerSelection = "#666E7681";
         private const string CodeActiveLine = "#1A6E7681", CodeCaret = "#2F81F7";
         // No Primer override: inherited VS Code dark selection and its half-alpha inactive state.
         private const string CodeSelection = "#264F78", CodeInactiveSelection = "#80264F78";
@@ -20,11 +20,22 @@ namespace TouchTypingStudio
         private static readonly Geometry[] CodeActivityIcons = {
             Geometry.Parse("M7,3 H15 L19,7 V20 H7 Z M15,3 V7 H19 M4,6 H2 V23 H15 V20"),
             Geometry.Parse("M16,10 A6,6 0 1 1 4,10 A6,6 0 1 1 16,10 M14.3,14.3 L20,20"),
-            null,
+            Geometry.Parse("M6,8 V16 M17,9 V11 L14,14 H6 M9,5 A3,3 0 1 1 3,5 A3,3 0 1 1 9,5 " +
+                "M9,19 A3,3 0 1 1 3,19 A3,3 0 1 1 9,19 M20,6 A3,3 0 1 1 14,6 A3,3 0 1 1 20,6"),
             Geometry.Parse("M2,4 H22 V20 H2 Z M6,9 L9,12 L6,15 M12,16 H17"),
             Geometry.Parse("M3,3 H10 V10 H3 Z M3,13 H10 V20 H3 Z M13,13 H20 V20 H13 Z M14,3 L20,2 L21,8 L15,9 Z"),
-            Geometry.Parse("M3,4 H21 M3,10 H21 M3,16 H21 M7,20 H17")
+            Geometry.Parse("M3,4 H21 M3,10 H21 M3,16 H21 M7,20 H17"),
+            Geometry.Parse("M6,3 L21,12 L6,21 Z")
         };
+
+        internal static IEnumerable<Geometry> ExpressActivities
+        {
+            get
+            {
+                // The short exercises offer Run in place of the integrated terminal.
+                foreach (int index in new[] { 0, 1, 2, 6, 4 }) yield return CodeActivityIcons[index];
+            }
+        }
 
         private static string CodeRelativePath(Data window)
         {
@@ -399,8 +410,28 @@ namespace TouchTypingStudio
                 file.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? "Markdown" : "Plain Text";
             double rightWidth = Math.Min(w * .64, 345);
             DrawWorkbenchMark("branch", 12, h - 18, 13, CodeMuted);
-            Text(scene.D("terminal").S("branch", "main") + "   ⓧ " + scene.I("diagnosticProblemCount") + "   ⚠ 0",
-                28, h - 19, 12, CodeMuted, w - rightWidth - 34);
+            string branch = scene.D("terminal").S("branch", "main");
+            string count = scene.I("diagnosticProblemCount").ToString(CultureInfo.InvariantCulture);
+            double issues = MeasureSceneText(count, 12) + 2;
+            double space = w - rightWidth - 28;
+            double branchWidth = Math.Min(MeasureSceneText(branch, 12) + 2, Math.Max(8, space - 62 - issues));
+            Text(branch, 28, h - 19, 12, CodeMuted, branchWidth);
+            if (space >= branchWidth + 62 + issues)
+            {
+                var pen = new Pen(SceneInk(CodeMuted), 1.25) { LineJoin = PenLineJoin.Round };
+                double cx = 28 + branchWidth + 14, cy = h - 11;
+                context.DrawEllipse(null, pen, new Point(cx, cy), 6, 6);
+                context.DrawLine(pen, new Point(cx - 2.4, cy - 2.4), new Point(cx + 2.4, cy + 2.4));
+                context.DrawLine(pen, new Point(cx - 2.4, cy + 2.4), new Point(cx + 2.4, cy - 2.4));
+                Text(count, cx + 10, h - 19, 12, CodeMuted, issues);
+                cx += 24 + issues;
+                context.DrawLine(pen, new Point(cx - 6, cy + 5), new Point(cx, cy - 6));
+                context.DrawLine(pen, new Point(cx, cy - 6), new Point(cx + 6, cy + 5));
+                context.DrawLine(pen, new Point(cx + 6, cy + 5), new Point(cx - 6, cy + 5));
+                context.DrawLine(pen, new Point(cx, cy - 2), new Point(cx, cy + 1));
+                context.DrawEllipse(pen.Brush, null, new Point(cx, cy + 3), .7, .7);
+                Text("0", cx + 10, h - 19, 12, CodeMuted, 12);
+            }
             if (window.D("notebook").Exists)
             {
                 Data nb = window.D("notebook");

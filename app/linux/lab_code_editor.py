@@ -5,30 +5,15 @@ from math import atan2, ceil, degrees, hypot
 from gi.repository import Graphene, Pango
 from lab_notebook import fit_code_tabs
 from lab_render import (CODE_BG, CODE_BORDER, CODE_FG, CODE_FOCUS, CODE_INSET,
-                        CODE_LINE_NO, CODE_LIST_SELECTION, CODE_MUTED, CODE_ROW, CODE_SELECTION)
+                        CODE_LINE_NO, CODE_LIST_SELECTION, CODE_MUTED, CODE_ROW, CODE_SELECTION,
+                        CODE_STATUS, WORKBENCH_PATHS, WORKBENCH_RINGS)
 
 
 class CodeEditorSurface:
     def workbench_mark(self, name, x, y, size, color):
         """Draw common editor icons without relying on optional font glyphs."""
         color = self.foreground(color)
-        marks = {
-            "copy": (((2, 11), (2, 2), (10, 2), (10, 4)), ((2, 11), (4, 11)),
-                     ((5, 5), (14, 5), (14, 14), (5, 14), (5, 5))),
-            "files": (((2.5, 11), (2.5, 2), (9.5, 2), (11.5, 4), (11.5, 5)),
-                      ((5, 5), (11.5, 5), (13.5, 7), (13.5, 14), (5, 14), (5, 5))),
-            "search": (((10.5, 10.5), (14, 14)),),
-            "branch": (((4, 5.5), (4, 10.5)), ((11.5, 6), (11.5, 7.5), (9.5, 9.5), (4, 9.5))),
-            "terminal": (((1.5, 2.5), (14.5, 2.5), (14.5, 13.5), (1.5, 13.5), (1.5, 2.5)),
-                         ((4, 5), (6.5, 7), (4, 9)), ((8, 10), (12, 10))),
-            "extensions": (((1.8, 2), (7, 2), (7, 7), (1.8, 7), (1.8, 2)),
-                           ((9, 2), (14.2, 2), (14.2, 7), (9, 7), (9, 2)),
-                           ((1.8, 9), (7, 9), (7, 14), (1.8, 14), (1.8, 9)),
-                           ((9, 9), (14.2, 9), (14.2, 14), (9, 14), (9, 9))),
-            "editors": (((2, 2.5), (14, 2.5), (14, 6), (2, 6), (2, 2.5)),
-                        ((2, 9.5), (14, 9.5), (14, 13), (2, 13), (2, 9.5))),
-        }
-        paths = marks.get(name, ())
+        paths = WORKBENCH_PATHS[name]
         scale, stroke = size / 16, size * 1.35 / 16
         for path in paths:
             for (x1, y1), (x2, y2) in zip(path, path[1:]):
@@ -39,17 +24,33 @@ class CodeEditorSurface:
                 self.snapshot.rotate(degrees(atan2(y2 - y1, x2 - x1)))
                 self.fill(color, -stroke / 2, -stroke / 2, hypot(x2 - x1, y2 - y1) * scale + stroke, stroke, stroke / 2)
                 self.snapshot.restore()
-        if name == "branch":
-            for cx, cy in ((4, 3.5), (4, 12.5), (11.5, 4)):
-                mx, my = x + cx * scale, y + cy * scale
-                outer, inner = 2.65 * scale, 1.3 * scale
-                self.fill(color, mx - outer, my - outer, 2 * outer, 2 * outer, outer)
-                self.fill(CODE_BG, mx - inner, my - inner, 2 * inner, 2 * inner, inner)
-        elif name == "search":
-            cx, cy = x + 6.3 * scale, y + 6.3 * scale
-            outer, inner = 4.7 * scale, 3.2 * scale
-            self.fill(color, cx - outer, cy - outer, 2 * outer, 2 * outer, outer)
-            self.fill(CODE_BG, cx - inner, cy - inner, 2 * inner, 2 * inner, inner)
+        for cx, cy, outer, inner in WORKBENCH_RINGS.get(name, ()):
+            mx, my = x + cx * scale, y + cy * scale
+            outer, inner = outer * scale, inner * scale
+            self.fill(color, mx - outer, my - outer, 2 * outer, 2 * outer, outer)
+            self.fill(CODE_BG, mx - inner, my - inner, 2 * inner, 2 * inner, inner)
+
+    def code_status_marks(self, x, y, width):
+        """Measure the text, reserving a separate slot for both issue counts."""
+        cursor = x + 9
+        branch = self.scene.get("terminal", {}).get("branch", "main")
+        issues = str(self.scene.get("diagnosticProblemCount", 0))
+        issue_width = self.text_width(issues, 11) + 2
+        zero_width = self.text_width("0", 11) + 2
+        # Reserve both counters before fitting the branch. In a split editor
+        # keep the actual error count even if no branch name can fit.
+        branch_room = width - 9 - 3 * 24 - issue_width - zero_width
+        entries = []
+        if branch_room >= 18:
+            entries.append(("branch", branch, min(branch_room, self.text_width(branch, 11) + 2, 76)))
+        entries.extend((("error", issues, issue_width), ("warning", "0", zero_width)))
+        for icon, value, span in entries:
+            if cursor + 16 + span > x + width:
+                break
+            self.workbench_mark(icon, cursor, y + 4, 12, CODE_STATUS)
+            self.label(value, cursor + 16, y + 2, 11, CODE_STATUS, width=span)
+            cursor += 16 + span + 8
+        return cursor
 
     def code_file_icon(self, name, x, y):
         if name.lower().endswith(".ipynb"):
@@ -590,8 +591,8 @@ class CodeEditorSurface:
             self.editor_picker(window, x, y, w, h, titles[focus])
         self.fill(CODE_BG, x, y + h - 19, w, 19)
         self.fill(CODE_BORDER, x, y + h - 19, w, 1)
-        self.workbench_mark("branch", x + 9, y + h - 15, 11, CODE_MUTED)
-        self.label(self.scene.get("terminal",{}).get("branch","main") + "    ⓧ " + str(self.scene.get("diagnosticProblemCount", 0)) + "   ⚠ 0", x + 23, y + h - 16, 9, CODE_MUTED)
+        right = min(286, max(110, w * .56))
+        left_end = self.code_status_marks(x, y + h - 19, w - right)
         notice = window.get("terminalNotice")
         if notice and focus == "body" and not window.get("panel") and w > 280:
             tw = min(w - 25, self.text_width(notice, 12) + 42)
@@ -600,8 +601,8 @@ class CodeEditorSurface:
             self.fill("#27323c", tx + 1, ty + 1, tw - 2, 34, 4)
             self.label("✓", tx + 10, ty + 7, 14, "#93d4b0")
             self.label(notice, tx + 30, ty + 8, 12, "#e1e9ef", width=tw-38)
-        elif notice and w > 420:
-            self.label(notice, x + 100, y + h - 16, 10, "#accfae", width=w-374)
+        elif notice and x + w - right - left_end > 58:
+            self.label(notice, left_end, y + h - 17, 11, "#accfae", width=x + w - right - left_end - 6)
         before = window.get("body", "").encode("utf-16-le")[:window.get("bodyCursor", 0) * 2].decode("utf-16-le", "ignore")
         line, col = before.count("\n") + 1, self.units(before.rsplit("\n", 1)[-1]) + 1
         support = "Python" if name.lower().endswith(".py") else "Текст"
@@ -610,4 +611,4 @@ class CodeEditorSurface:
             nb = window["notebook"]
             mode = "Фокус вне блокнота" if window.get("focus") != "body" else "Редактирование" if nb["editing"] else "Выбор ячеек"
             status = f"Ячейка {nb['selected']+1}/{len(nb['cells'])}   ·   {mode}"
-        self.label(status, x + max(105, w - 265), y + h - 16, 9, CODE_MUTED, width=min(w - 110, 260))
+        self.label(status, x + w - right, y + h - 17, 11, CODE_STATUS, width=right - 6)

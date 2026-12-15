@@ -1237,7 +1237,7 @@ namespace TouchTypingStudio
                 string line = lines[row]; double y = 10 + row * LineHeight;
                 if (!preview && githubTheme && caret >= offset && caret <= offset + line.Length)
                     dc.DrawRectangle(Ui.Brush("#161B22"), null, new Rect(0, y, ActualWidth, LineHeight));
-                dc.DrawText(DrawText((row + 1).ToString().PadLeft(3), Ui.Brush(githubTheme ? "#6E7681" : "#858585"), dpi), new Point(10, y));
+                dc.DrawText(DrawText((row + 1).ToString().PadLeft(3), Ui.Brush(githubTheme ? "#87919D" : "#858585"), dpi), new Point(10, y));
                 int fa = Math.Max(focusStart, offset), fb = Math.Min(focusEnd, offset + line.Length);
                 int a = Math.Max(low, offset), b = Math.Min(high, offset + line.Length);
                 if (!preview && b > a) dc.DrawRectangle(Ui.Brush(editorFocused ? "#264F78" : "#343D46"), null, new Rect(Gutter + (a - offset) * charWidth, y, (b - a) * charWidth, LineHeight));

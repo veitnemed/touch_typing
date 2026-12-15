@@ -3,6 +3,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 from app_update import package_version
+from practice_widgets import ReferenceGlyph
 from test_preview2_native import QA, out
 
 
@@ -77,8 +78,11 @@ def exercise_menu_components(self):
     assert self.menu_version.get_mapped() and self.menu_version.get_label() == f"Версия {package_version()}"
     assert "components" not in self.utility_actions
     update = self.utility_actions["updates"]
-    icon = update.get_child().get_last_child()
-    assert isinstance(icon, Gtk.Image) and icon.get_icon_name() == "view-refresh-symbolic"
+    for action, glyph in zip(self.utility_actions.values(), ("gear", "edit", "refresh"), strict=True):
+        icon = action.get_child().get_first_child()
+        assert isinstance(icon, ReferenceGlyph) and icon.name == glyph
+        assert icon.get_width() > 0 and icon.get_mapped() and not icon.get_can_target()
+        assert isinstance(icon.get_next_sibling(), Gtk.Label)
     assert update.get_tooltip_text().startswith("Обновления")
     for nav in self.navigation.values():
         assert nav.get_child().get_first_child().get_next_sibling() is nav.get_child().get_last_child()

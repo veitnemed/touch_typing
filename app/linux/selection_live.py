@@ -14,8 +14,37 @@ from gi.repository import Gdk, GLib, Graphene, Gtk, Pango
 
 from studio_widgets import add, bind_name, box, button, catalog_heading, clear, expand, expander_content, row, text
 from practice_widgets import ReferenceCanvas
-from lab_render import CODE_SYNTAX
+from lab_render import CODE_SYNTAX, WORKBENCH_PATHS, WORKBENCH_RINGS
 from lab_view import DesktopView
+
+
+class ActivityMark(ReferenceCanvas):
+    """Non-interactive counterpart of the workbench rail in the file exercises."""
+    def __init__(self, name):
+        self.name = name
+        super().__init__(self.draw, 18)
+        self.set_halign(Gtk.Align.CENTER)
+        if name == "files":
+            self.add_css_class("selection-vscode-active")
+
+    def draw(self, widget, cr, width, height):
+        color = widget.get_style_context().get_color()
+        cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+        size = min(width, height)
+        cr.translate((width - size) / 2, (height - size) / 2)
+        cr.scale(size / 16, size / 16)
+        cr.set_line_width(1.35)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        for path in WORKBENCH_PATHS[self.name]:
+            cr.move_to(*path[0])
+            for point in path[1:]:
+                cr.line_to(*point)
+            cr.stroke()
+        for cx, cy, outer, inner in WORKBENCH_RINGS.get(self.name, ()):
+            cr.set_line_width(outer - inner)
+            cr.arc(cx, cy, (outer + inner) / 2, 0, math.tau)
+            cr.stroke()
 
 
 def display_shortcut(value):
@@ -1307,8 +1336,8 @@ class SelectionLive(Gtk.Box):
             controls.append(control)
         titlebar = add(row(8, "selection-vscode-titlebar"), expand(menu), self.window_title, controls)
         self.workspace.append(titlebar)
-        activity = add(box(Gtk.Orientation.VERTICAL, 16, "selection-vscode-activity"),
-                       text("▤", "selection-vscode-active"), text("⌕"), text("⑂"), text("▷"), text("▦"))
+        activity = add(box(Gtk.Orientation.VERTICAL, 20, "selection-vscode-activity"),
+                       *(ActivityMark(key) for key in ("files", "search", "branch", "run", "extensions")))
         self.explorer_files = box(Gtk.Orientation.VERTICAL, 0, "selection-vscode-files")
         explorer = add(box(Gtk.Orientation.VERTICAL, 0, "selection-vscode-explorer"),
                        text("ПРОВОДНИК", "selection-vscode-explorer-heading"),
