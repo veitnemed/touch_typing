@@ -19,6 +19,8 @@ internal sealed class ShortcutRun
     private int step, elapsed;
     private string entry = "", beforeLayout = "";
     private string highlightMistakeKey;
+    // Match the result's grouping by authored gesture. Never carry live advice into another run.
+    private readonly Dictionary<string, string> sideHints = new(StringComparer.Ordinal);
     private bool hadErrors, usedSubstitute, usedExamHint;
     private bool clockStarted;
     private double started, activeMilliseconds;
@@ -221,9 +223,19 @@ internal sealed class ShortcutRun
             string hint = practiceChord != null ? ShortcutCatalog.SideHint(practiceChord) : "";
             string highlight = gesture.Chords.Length == 1 && TargetChord.Tokens.Count() == 2 && Chord.Tokens.Count() == 2
                 ? tracker.PressedErrorKey : null;
-            if (highlight != null && wrongHand)
-                highlight = tracker.Held.FirstOrDefault(candidate => KeyChord.IsModifier(candidate) &&
-                    !practiceChord.Modifiers.Contains(candidate)) ?? highlight;
+            // Only attribute a side error when the whole chord matched by modifier family.
+            // A bare letter, another family or an extra modifier is a different mistake.
+            if (wrongHand && Chord.FitsModifiers(tracker.Held) && !ExamMode)
+            {
+                var misplaced = tracker.Held.Where(candidate => KeyChord.IsModifier(candidate) &&
+                    !practiceChord.Modifiers.Contains(candidate)).ToArray();
+                // Several valid splits can correct a one-handed chord. Don't blame its
+                // letter, or choose a modifier arbitrarily when more than one could move.
+                keyName = misplaced.Length == 1 ? misplaced[0] : null;
+                if (highlight != null) highlight = keyName;
+                if (!usedSubstitute && InputMode == "exact" && hint.Length > 0)
+                    sideHints.TryAdd(Skill.Keys, hint);
+            }
             return Fail(hint.Length == 0 ? "Промах. Повторите текущий шаг." : hint, keyName, highlight);
         }
 
@@ -353,7 +365,11 @@ internal sealed class ShortcutRun
         {
             Session, Solved, Limit, Finished, Seconds, Preset, PresetTitle,
             shortcutReview = Review?.Progress(Solved), reviewAvailable = Review == null && ShortcutReviewPlan.CanPractice(mistakes),
-            shortcutMistakes = mistakes.Take(8).Select(item => new { item.Skill.Keys, item.Skill.Title, item.Attempts, item.Errors }),
+            shortcutMistakes = mistakes.Take(8).Select(item => new
+            {
+                item.Skill.Keys, item.Skill.Title, item.Attempts, item.Errors,
+                sideHint = sideHints.GetValueOrDefault(item.Skill.Keys)
+            }),
             ExamMode, examPassed = ExamMode && Solved >= Limit, examFailed = Exam?.Failed == true,
             examHintsUsed = Exam?.HintsUsed ?? 0,
             score = ShortcutScore.From(Attempts),

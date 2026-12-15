@@ -25,6 +25,47 @@ class ShortcutReviewTest(unittest.TestCase):
     def solve(self, state):
         return self.chord([key["key"] for key in state["guide"]["steps"][state["step"]]])
 
+    def test_side_miss_is_attributed_to_the_modifier_used_and_reviewed_by_command(self):
+        for command, letter, wrong, right, advice in (
+                ("edit-copy", "C", "LCtrl", "RCtrl", "правый Ctrl"),
+                ("code-quick-open", "P", "RCtrl", "LCtrl", "левый Ctrl")):
+            with self.subTest(command=command):
+                self.engine.call("shortcut-start", ids=[command], limit=3, physicalHands=True)
+                miss = self.chord([wrong, letter])
+                self.assertEqual((miss["mistakeKey"], miss["highlightMistakeKey"]), (wrong, wrong))
+                self.assertEqual(self.chord([right, letter])["solved"], 1)
+                result = self.engine.call("shortcut-result")
+                self.assertEqual(result["topMistakes"], [dict(key=wrong, count=1)])
+                row, = result["shortcutMistakes"]
+                self.assertEqual((row["attempts"], row["errors"], row["keys"]), (2, 1, "Ctrl+" + letter))
+                self.assertIn(advice, row["sideHint"])
+                review = self.engine.call("shortcut-review-start", session=result["session"], physicalHands=True)
+                self.assertEqual((review["skill"]["id"], review["limit"]), (command, 40))
+                self.chord(["J"])
+                row, = self.engine.call("shortcut-result")["shortcutMistakes"]
+                self.assertFalse(row.get("sideHint"), "the new run inherited the previous side correction")
+
+    def test_different_errors_do_not_invent_a_side_miss(self):
+        for keys in (["LCtrl", "J"], ["C"], ["LAlt", "C"], ["LCtrl", "LShift", "C"]):
+            with self.subTest(keys=keys):
+                self.engine.call("shortcut-start", ids=["edit-copy"], limit=3, physicalHands=True)
+                self.assertEqual(self.chord(keys)["solved"], 0)
+                row, = self.engine.call("shortcut-result")["shortcutMistakes"]
+                self.assertFalse(row.get("sideHint"))
+        self.engine.call("shortcut-start", ids=["edit-copy"], limit=3, physicalHands=True, examMode=True)
+        self.assertNotIn("правый", self.chord(["LCtrl", "C"])["status"])
+        self.assertEqual(self.engine.call("shortcut-result")["shortcutMistakes"], [])
+
+    def test_two_one_handed_modifiers_do_not_blame_the_letter(self):
+        self.engine.call("shortcut-start", ids=["terminal-paste"], limit=3, physicalHands=True)
+        self.assertEqual(self.chord(["LCtrl", "LShift", "V"])["solved"], 0)
+        self.assertEqual(self.chord(["LCtrl", "RShift", "V"])["solved"], 1)
+        result = self.engine.call("shortcut-result")
+        self.assertEqual(result["topMistakes"], [], "either modifier could move to the other hand")
+        row, = result["shortcutMistakes"]
+        self.assertIn("правый", row["sideHint"])
+        self.assertEqual((row["attempts"], row["errors"]), (2, 1))
+
     def test_analysis_uses_combinations_and_review_retargets_each_stage(self):
         state = self.engine.call("shortcut-start", preset="editing", fixedLength=True, seed=8, physicalHands=True)
         mistakes = {}

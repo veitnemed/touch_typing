@@ -10,9 +10,14 @@ class ShortcutReviewWindow(ShortcutCatalogWindow):
         self.set_group("edit-copy")
         yield from self.activate_button(self.start_button)
         yield from self.chord("RCtrl+J")
+        yield from self.chord("LCtrl+C")
+        assert self.state["mistakeKey"] == self.state["highlightMistakeKey"] == "LCtrl"
         yield from self.chord("RCtrl+C")
         yield from self.chord("F10")
         assert self.result_kind == "shortcuts"
+        result = self.call("shortcut-result")
+        mistake, = result["shortcutMistakes"]
+        assert "правый Ctrl" in mistake["sideHint"] and mistake["errors"] == 2 and mistake["attempts"] == 3
         assert self.correction_button.get_label() == "Работа над ошибками · 40 заданий"
         yield from self.landmark("shortcut-review-offer")
         assert self.correction_button.has_focus() and self.correction_button.has_css_class("reference-primary")

@@ -144,6 +144,7 @@ namespace TouchTypingStudio
                     summary.Children.Add(caption);
                     foreach (var mistake in shortcutMistakes)
                         summary.Children.Add(ReferenceLabel(mistake.S("title") + "  ·  " + DisplayLabGesture(mistake.S("keys")) +
+                            (mistake.S("sideHint").Length > 0 ? "  ·  " + mistake.S("sideHint") : "") +
                             "  ·  Ошибок " + mistake.I("errors"), 13, ReferenceMuted, false));
                     card.Children.Add(summary);
                 }
