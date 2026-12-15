@@ -11,6 +11,7 @@ import tempfile
 from time import monotonic, sleep
 from xml.etree import ElementTree
 
+import cairo
 import pyatspi
 from Xlib import X, XK, display, error
 from Xlib.ext import xtest
@@ -140,15 +141,46 @@ def focus_modal(server, window):
     dialog = wait_for(modal, "no modal")
     dialog.set_input_focus(X.RevertToParent, X.CurrentTime)
     server.sync()
+    return dialog
 
 
-def close_studio(server, window, choice="Сохранить и закрыть"):
+def dialog_picture(dialog, path):
+    # Capture just the separate GTK window, not the root display.
+    rect = dialog.get_geometry()
+    width, height = rect.width, rect.height
+    assert 200 <= width <= 1024 and 80 <= height <= 710
+    pixels = bytearray(dialog.get_image(0, 0, width, height, X.ZPixmap, 0xffffffff).data)
+    assert len(pixels) == width * height * 4
+    assert sum(v > 160 for v in pixels[2::4]) > 100
+    surface = cairo.ImageSurface.create_for_data(pixels, cairo.FORMAT_RGB24, width, height)
+    surface.write_to_png(str(path))
+
+
+def ask_close(server, window):
     window.send_event(ClientMessage(window=window, client_type=server.intern_atom("WM_PROTOCOLS"),
                       data=(32, [server.intern_atom("WM_DELETE_WINDOW"), X.CurrentTime, 0, 0, 0])))
     server.flush()
     wait_for(lambda: name_present("Закрыть тренажёр?"), "Exit dialog missing")
-    focus_modal(server, window)
+    dialog = focus_modal(server, window)
+    wait_for(lambda: any(n == "Остаться" and active for n, active in accessible()), "unsafe close default")
+    assert name_present("Сохранить и закрыть") and name_present("Закрыть без сохранения")
+    return dialog
+
+
+def close_studio(server, window, choice="Сохранить и закрыть", proof=None):
+    dialog = ask_close(server, window)
+    if proof is not None:
+        dialog_picture(dialog, proof / "05-stay.png")
+        press(server, "Return")
+        wait_for(lambda: not name_present("Закрыть тренажёр?"), "Stay did not dismiss the question")
+        assert find_window(server) == window
+        window.set_input_focus(X.RevertToParent, X.CurrentTime)
+        server.sync()
+        dialog = ask_close(server, window)
+        print("PASS Enter on Stay leaves the lesson open", flush=True)
     reach(server, choice)
+    if proof is not None:
+        dialog_picture(dialog, proof / "05-save.png")
     press(server, "Return")
     wait_for(lambda: not find_window(server), "app remained open")
 
@@ -168,16 +200,19 @@ def new_attempt(server, app, desktop, env, proof, action, prefix):
     return total
 
 
-def reject(server, window, cancel):
+def reject(server, window, cancel, proof):
     press(server, "Tab")
     assert any(n.startswith("Отказаться") and focused for n, focused in accessible())
     press(server, "Return")
     wait_for(lambda: name_present("Отказаться от занятия?"), "confirmation missing")
-    focus_modal(server, window)
-    assert any(name == "Отмена" and focused for name, focused in accessible())
-    if not cancel:
+    dialog = focus_modal(server, window)
+    wait_for(lambda: any(n == "Отмена" and active for n, active in accessible()), "unsafe discard default")
+    if cancel:
+        dialog_picture(dialog, proof / "12-cancel.png")
+    else:
         press(server, "Tab")
         assert any(name == "Отказаться" and focused for name, focused in accessible())
+        dialog_picture(dialog, proof / "12-remove.png")
     press(server, "Return")
     wait_for(lambda: not name_present("Отказаться от занятия?"), "confirmation still open")
     window.set_input_focus(X.RevertToParent, X.CurrentTime)
@@ -212,7 +247,7 @@ def run(server, app, menu, desktop, env, proof):
     sleep(.5)
     picture(window, proof / "05-before.png")
     tape = visible_tape(window)
-    close_studio(server, window)
+    close_studio(server, window, proof=proof)
     wait_for(lambda: not Path(f"/proc/{pid}/exe").exists(), "app did not exit")
     saved = ElementTree.parse(path)
     draft = saved.findtext("ClassicTypingDraft")
@@ -278,10 +313,10 @@ def run(server, app, menu, desktop, env, proof):
     with launch(server, desktop, env, app) as reopened:
         catalog(server, reopened, proof, "12")
         assert name_present(f"Продолжить · 1/{new_total}")
-        reject(server, reopened, cancel=True)
+        reject(server, reopened, cancel=True, proof=proof)
         assert ElementTree.parse(path).findtext("ClassicTypingDraft") == other
         assert name_present(f"Продолжить · 1/{new_total}")
-        reject(server, reopened, cancel=False)
+        reject(server, reopened, cancel=False, proof=proof)
         wait_for(lambda: not name_present("Продолжить ·"), "stale card after removal")
         picture(reopened, proof / "13-forgotten.png")
     assert completed() == stamp
