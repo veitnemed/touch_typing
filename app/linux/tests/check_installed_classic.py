@@ -16,8 +16,7 @@ from Xlib.ext import xtest
 from Xlib.protocol.event import ClientMessage
 
 from check_installed_launch import find_window, installed_home, install, launch, picture, press, wait_for
-from check_public_handoff import accessible, name_present, window_for
-from check_settings_diagnostics import focused, labels
+from check_public_handoff import accessible, focused, labels, name_present, window_for
 
 
 def reach(server, caption, back=False):
@@ -26,8 +25,7 @@ def reach(server, caption, back=False):
         control = focused(pyatspi.Registry.getDesktop(0))
         names = labels(control) if control is not None else []
         print("TAB", i, control.getRoleName() if control is not None else "", [s[:78] for s in names[:4]], control.description if control is not None else "", flush=True)
-        if control is not None and ((caption == "Параметры занятия" and control.name.startswith(caption)) or control.name == caption or
-                                    (caption.startswith("Объём") and control.name == "1 цикл")):
+        if control is not None and ((caption == "Параметры занятия" and control.name.startswith(caption)) or control.name == caption):
             return
         press(server, *("Shift_L", "Tab") if back else ("Tab",))
     raise AssertionError("Cannot reach " + caption)

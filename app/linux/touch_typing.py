@@ -4433,34 +4433,20 @@ class Studio(Gtk.Application):
         self.typing_indexes = {mode: index for index, (mode, _) in enumerate(self.typing_options)}
         self.typing_pick = bind_name(dropdown([item[1] for item in self.typing_options]), "Урок печати")
         self.typing_pick.set_selected(self.typing_indexes.get(self.typing_choice, 0))
-        self.typing_level = bind_name(dropdown(PYTHON_LEVELS), "Сложность")
-        self.typing_time = bind_name(dropdown(["Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут"]), "Длительность")
-        self.typing_cycles = bind_name(dropdown(["1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов",
-                                                      "Без конца"]), "Объём занятия")
+        # GTK focuses the selected label on the drop-down's inner button.
+        # Include its purpose in every choice, even when the options collapse.
+        self.typing_level = dropdown([f"Сложность · {level}" for level in PYTHON_LEVELS])
+        self.typing_time = dropdown([f"Таймер · {time}" for time in
+                                     ("Без таймера", "1 минута", "3 минуты", "5 минут", "10 минут")])
+        self.typing_cycles = dropdown([f"Объём занятия · {size}" for size in
+                                       ("1 цикл", "2 цикла", "3 цикла", "4 цикла", "5 циклов", "Без конца")])
         self.typing_exam_toggle = self.exam_toggle()
         self.typing_settings = Gtk.Expander(label="Параметры занятия")
         settings_row = row(12)
-        for name, field in (("Объём", self.typing_cycles), ("Сложность", self.typing_level), ("Таймер", self.typing_time)):
-            settings_row.append(expand(add(box(gap=3), text(name, "muted"), field)))
+        for field in (self.typing_cycles, self.typing_level, self.typing_time):
+            settings_row.append(expand(field))
         expander_content(self.typing_settings, add(box(Gtk.Orientation.VERTICAL, 6, "typing-options"),
                                                    self.typing_exam_toggle, settings_row))
-        def name_dropdown(field, caption):
-            # GTK 4.14 places focus on the internal button when tabbing.
-            # Set the name when mapped as the expander can unroot the child.
-            def announce(*_):
-                toggle = field.get_first_child()
-                if isinstance(toggle, Gtk.Button):
-                    choice = field.get_selected_item()
-                    value = choice.get_string() if choice is not None else ""
-                    bind_name(toggle, f"{caption} · {value}")
-                    toggle.update_property([Gtk.AccessibleProperty.DESCRIPTION], [caption])
-
-            field.connect("map", announce)
-            field.connect("notify::selected", announce)
-
-        name_dropdown(self.typing_cycles, "Объём занятия")
-        name_dropdown(self.typing_level, "Сложность")
-        name_dropdown(self.typing_time, "Таймер")
         self.typing_summary = text("", "muted", wrap=True)
         def summarize(*_):
             index = self.typing_cycles.get_selected()
@@ -4468,7 +4454,7 @@ class Studio(Gtk.Application):
             timer = ["без таймера", "1 мин", "3 мин", "5 мин", "10 мин"][self.typing_time.get_selected()]
             mode, title = self.typing_options[self.typing_pick.get_selected()]
             self.typing_exam_toggle.set_visible(mode != "CodeAssist" and mode not in self.typing_exams)
-            level = self.typing_level.get_selected_item().get_string()
+            level = PYTHON_LEVELS[self.typing_level.get_selected()]
             self.typing_settings.set_label(f"Параметры занятия  ·  {level}  ·  {caption}")
             self.typing_settings.set_tooltip_text("Настройки упражнения «" + title + "»")
             if mode in self.typing_exams:
@@ -5389,13 +5375,13 @@ class Studio(Gtk.Application):
 
     def add_saved_classic(self, item):
         title = item["title"]
-        progress = f'цикл {item["cycle"]}/{item["cycles"]} · {item["done"]}/{item["total"]}'
-        summary = text(f"{title} · {progress}", "muted")
+        progress = f'{item["done"]}/{item["total"]}'
+        summary = text(f'{title} · цикл {item["cycle"]}/{item["cycles"]}', "muted")
         summary.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        summary.set_max_width_chars(55)
+        summary.set_max_width_chars(40)
         summary.set_tooltip_text(title)
-        resume = button("Продолжить", lambda: self.continue_classic(item), "reference-primary")
-        bind_name(resume, f"Продолжить · {title} · {progress}")
+        resume = button(f"Продолжить · {progress}", lambda: self.continue_classic(item), "reference-primary")
+        resume.update_property([Gtk.AccessibleProperty.DESCRIPTION], [summary.get_text()])
         forget = button("Отказаться", lambda: self.forget_classic(item), "reference-quiet")
         bind_name(forget, "Отказаться от сохранённого занятия")
         strip = add(row(12), summary, resume, forget)
