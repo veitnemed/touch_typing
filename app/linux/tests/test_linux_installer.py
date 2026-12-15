@@ -38,6 +38,15 @@ class InstalledContents(unittest.TestCase):
         return subprocess.run(["bash", root / "install.sh"], cwd=self.home, env=self.env,
                               timeout=45, capture_output=True, text=True)
 
+    def test_quick_start_is_readable_inside_the_package(self):
+        guide = (self.bundle / "README.md").read_text(encoding="utf-8")
+        for name in ("install.sh", "touch_typing.py", "check.sh"):
+            self.assertIn("./" + name, guide)
+            self.assertTrue(os.access(self.bundle / name, os.X_OK), name)
+        self.assertNotIn("../README.md", guide)
+        self.assertIn("Выписка из двух журналов", guide)
+        self.assertIn("Ctrl+F", guide)
+
     def test_editor_checks_import_from_the_extracted_archive_alone(self):
         # Do not let the checkout provide missing helpers for the packaged tests.
         probe = subprocess.run(["/usr/bin/python3", "-B", "-s", "-c",

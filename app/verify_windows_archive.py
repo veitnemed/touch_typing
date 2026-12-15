@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path, PurePosixPath
 import stat
 import zipfile
@@ -16,7 +17,7 @@ def check_executable(data, name):
 def verify(archive, version, sha):
     entry = f"Nabirashka-{version}.exe"
     required = {
-        entry, entry + ".config", "BUILD_SHA", "Start-Live.cmd", "Start-Workday.cmd",
+        "README.md", "START-RU.txt", entry, entry + ".config", "BUILD_SHA", "Start-Live.cmd", "Start-Workday.cmd",
         "engine/TouchTyping.Engine.exe", "engine/TouchTyping.Engine.dll",
         "engine/TouchTyping.Engine.deps.json", "engine/TouchTyping.Engine.runtimeconfig.json",
         "engine/coreclr.dll", "engine/LICENSE.TXT", "engine/THIRD-PARTY-NOTICES.TXT",
@@ -51,6 +52,12 @@ def verify(archive, version, sha):
             raise ValueError("Windows archive belongs to a different commit")
         if {name for name in files if "/" not in name and name.lower().endswith(".exe")} != {entry}:
             raise ValueError("Ambiguous Windows entry point")
+        for name in ("README.md", "START-RU.txt"):
+            guide = bundle.read(name).decode("utf-8-sig")
+            if "Start-Live.cmd" not in guide or "../README.md" in guide:
+                raise ValueError(f"Missing local start instructions in {name}")
+            if any(file != entry for file in re.findall(r"Nabirashka-\d[.\w-]*\.exe", guide)):
+                raise ValueError(f"Outdated executable in {name}")
         app = bundle.read(entry)
         check_executable(app, entry)
         for name in ("engine/TouchTyping.Engine.exe", "engine/TouchTyping.Engine.dll"):
