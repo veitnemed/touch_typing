@@ -1134,10 +1134,34 @@ def catalog_match(query, index, skills):
     return None
 
 
+def catalog_layout_lookup(value, keyboard, candidates):
+    """Only try the same keys in the other layout if the original has no hit."""
+    def lookup(query):
+        return {key: skill for key, index, skills in candidates
+                if (skill := catalog_match(query, index, skills)) is not None}
+
+    value = value[:120].strip().lower()
+    found = lookup(catalog_query(value))
+    if found:
+        return "", found
+    russian = bool(re.search("[а-яё]", value))
+    english = bool(re.search("[a-z]", value))
+    if russian == english or (not re.fullmatch(r"а[0-9]{1,2}", value) and
+                              sum(c.isalpha() for c in value) < 3):
+        return "", {}
+    source, target = ("ru", "en") if russian else ("en", "ru")
+    table = {cap[source]: cap[target] for row in keyboard for cap in row
+             if len(cap.get(source, "")) == len(cap.get(target, "")) == 1}
+    other = value.translate(str.maketrans(table))
+    matches = lookup(catalog_query(other))
+    return (other if matches else ""), matches
+
+
 class CatalogSearch:
     """Filter existing, numbered controls without changing the course or profile."""
-    def __init__(self, title, skills):
+    def __init__(self, title, skills, keyboard):
         self.skills = skills or {}
+        self.keyboard = keyboard
         self.entry = bind_name(Gtk.SearchEntry(), "Найти занятие в разделе «" + title + "»")
         self.entry.set_valign(Gtk.Align.CENTER)
         self.entry.set_property("placeholder-text", "Навык или клавиши · Ctrl+F")
@@ -1185,14 +1209,17 @@ class CatalogSearch:
             self.review.set_visible(self.ten.get_active() and not self.entry.get_text().strip())
 
     def update(self, *_):
-        query = catalog_query(self.entry.get_text())
+        query = self.entry.get_text()[:120].strip()
+        candidates = [(card, index, skills) for _, _, rows in self.groups
+                      for card, _, index, skills in rows if card.is_sensitive()]
+        other, found = catalog_layout_lookup(query, self.keyboard, candidates)
         self.first = None
         count = 0
         for heading, grid, rows in self.groups:
             hits = 0
-            for card, keys, index, skills in rows:
-                skill = catalog_match(query, index, skills)
-                match = not query or (card.is_sensitive() and skill is not None)
+            for card, keys, _, _ in rows:
+                skill = found.get(card)
+                match = not query or skill is not None
                 card.get_parent().set_visible(match)
                 caption = " · ".join(filter(None, (skill, keys))) if match and query else ""
                 self.show_shortcuts(card, caption)
@@ -1207,7 +1234,8 @@ class CatalogSearch:
         if self.archive is not None:
             self.archive.set_visible(not query)
         self.summary.set_visible(bool(query))
-        self.summary.set_text(f"Найдено в разделе  ·  {count}     Enter — к первой карточке     Esc — сбросить"
+        label = f"В другой раскладке «{other}»" if other else "Найдено в разделе"
+        self.summary.set_text(f"{label}  ·  {count}     Enter — к первой карточке     Esc — сбросить"
                               if count else "В этом разделе ничего не найдено. Esc — сбросить поиск.")
 
 
@@ -1343,7 +1371,7 @@ def make_catalog(host, catalog):
     module = getattr(host, "selection_module", "code")
     course = next((item for item in catalog.get("classes", ()) if item.get("id") == module), {})
     title = course.get("title", "VS Code")
-    search = host.catalog_search = CatalogSearch(title, catalog.get("practiceSkills"))
+    search = host.catalog_search = CatalogSearch(title, catalog.get("practiceSkills"), host.library["keyboard"])
     header = catalog_heading(title, back=button("‹  Все среды", lambda: host.navigate("home"), "reference-quiet"))
     header.get_first_child().set_end_widget(search.entry)
     content_root.append(catalog_top_control(header))

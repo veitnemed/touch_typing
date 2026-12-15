@@ -5,7 +5,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Graphene", "1.0")
 gi.require_version("Pango", "1.0")
 
-from selection_live import catalog_index, catalog_match, catalog_query, course_progress
+from selection_live import catalog_index, catalog_layout_lookup, catalog_match, catalog_query, course_progress
 from test_selection_live import EditorCase
 
 
@@ -72,6 +72,40 @@ class CatalogSearchTests(EditorCase):
         self.assertEqual(["field-code-11"], self.find("F3"))
         self.assertEqual(["field-code-04", "definitions"], self.find("f12"))
         self.assertEqual(["field-code-09", "field-code-10", "quick-open"], self.find("Ctrl+P"))
+
+    def test_wrong_layout_offers_only_a_real_match_from_the_current_section(self):
+        keyboard = self.engine.call("library")["keyboard"]
+
+        def find(text, section="code"):
+            candidates = []
+            for item in self.sections[section]:
+                if item["available"]:
+                    keys = item.get("shortcuts") or ""
+                    index = catalog_index(item, keys if isinstance(keys, str) else " · ".join(keys))
+                    candidates.append((item["id"], index, self.skills[section][item["id"]]))
+            return catalog_layout_lookup(text, keyboard, candidates)
+
+        for text, expected in (("А3", "f3"), ("секд+ыршае+ь", "ctrl+shift+m"),
+                               ("секд+.", "ctrl+/"), (";ehyfk", "журнал")):
+            with self.subTest(text=text):
+                other, found = find(text)
+                self.assertEqual(expected, other)
+                self.assertTrue(found)
+                self.assertEqual(self.find(expected), list(found))
+        other, found = find("пкуз", "basics")
+        self.assertEqual(("grep", self.find("grep", "basics")), (other, list(found)))
+        for text in ("а1", "а123", "журnaл", "а3 журнал"):
+            self.assertEqual(("", {}), find(text), text)
+        for section in self.sections:
+            expected = self.find("f3", section)
+            other, matches = find("а3", section)
+            self.assertEqual(("f3" if expected else "", expected), (other, list(matches)), section)
+        self.assertEqual("", find("F3")[0])
+        self.assertEqual(("", {"proper": ""}), catalog_layout_lookup(
+            "А3", keyboard, [("proper", "строка а3", ()), ("other", "поиск f3", ())]))
+        self.assertEqual(("", {}), catalog_layout_lookup("ф", keyboard, [("one", "a", ())]))
+        self.assertEqual(("возврат", {"phrase": "Возврат к вызову"}), catalog_layout_lookup(
+            "djpdhfn", keyboard, [("phrase", "f12", ("Возврат к вызову",))]))
 
     def test_whole_keys_and_non_latin_forms(self):
         self.assertEqual([], self.find("ctrl+p", "chrome"))

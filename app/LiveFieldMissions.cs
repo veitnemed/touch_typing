@@ -87,6 +87,27 @@ namespace TouchTypingStudio
             return Regex.Replace(text, @"\s*\+\s*", "+");
         }
 
+        private static Regex[] LiveSearchQuery(string value)
+        {
+            return Regex.Split(LiveSearchTerms(value).Trim(), @"\s+").Where(x => x.Length > 0)
+                .Select(x => new Regex(Regex.Escape(x) + (x.Contains("+") || Regex.IsMatch(x, "^f[0-9]+$") ? "(?![a-z0-9])" : "")))
+                .ToArray();
+        }
+
+        private static string OtherSearchLayout(string value)
+        {
+            value = value.Trim().ToLowerInvariant();
+            bool russian = Regex.IsMatch(value, "[а-яё]");
+            if (russian == Regex.IsMatch(value, "[a-z]") ||
+                (!Regex.IsMatch(value, "^а[0-9]{1,2}$") && value.Count(Char.IsLetter) < 3)) return null;
+            var table = new Dictionary<char, char>();
+            foreach (var row in TypingKeyboard.Rows)
+                foreach (var cap in row)
+                    if (cap.English.Length == 1 && cap.Russian.Length == 1)
+                        table[russian ? cap.Russian[0] : cap.English[0]] = russian ? cap.English[0] : cap.Russian[0];
+            return new string(value.Select(c => { char key; return table.TryGetValue(c, out key) ? key : c; }).ToArray());
+        }
+
         private sealed class LiveSearchCard
         {
             public readonly Button Card;
@@ -105,11 +126,16 @@ namespace TouchTypingStudio
                     .Select(x => new KeyValuePair<string, string>(x, LiveSearchTerms(x))).ToArray();
             }
 
-            public bool Filter(Regex[] terms)
+            public string Match(Regex[] terms)
             {
                 var missing = terms.Where(term => !term.IsMatch(index)).ToArray();
-                string skill = missing.Length == 0 ? "" : skills
+                return missing.Length == 0 ? "" : skills
                     .FirstOrDefault(candidate => missing.All(term => term.IsMatch(candidate.Value))).Key;
+            }
+
+            public bool Filter(Regex[] terms)
+            {
+                string skill = Match(terms);
                 bool match = terms.Length == 0 || (Card.IsEnabled && skill != null);
                 Card.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
                 detail.Text = String.Join(" · ", new[] { skill, shortcuts }.Where(s => !String.IsNullOrEmpty(s)));
@@ -163,9 +189,18 @@ namespace TouchTypingStudio
                 foreach (Button card in cards.Children) card.Width = Math.Max(0, (width - 12 * columns) / columns);
             };
             search.TextChanged += delegate {
-                var terms = Regex.Split(LiveSearchTerms(search.Text).Trim(), @"\s+").Where(x => x.Length > 0)
-                    .Select(x => new Regex(Regex.Escape(x) + (x.Contains("+") || Regex.IsMatch(x, "^f[0-9]+$") ? "(?![a-z0-9])" : "")))
-                    .ToArray();
+                string value = search.Text.Substring(0, Math.Min(120, search.Text.Length));
+                var terms = LiveSearchQuery(value);
+                string label = "Найдено в разделе";
+                if (terms.Length > 0 && !entries.Any(e => e.Card.IsEnabled && e.Match(terms) != null))
+                {
+                    var other = OtherSearchLayout(value);
+                    if (other != null)
+                    {
+                        terms = LiveSearchQuery(other);
+                        label = "В другой раскладке «" + other + "»";
+                    }
+                }
                 int count = 0;
                 first = null;
                 foreach (var entry in entries)
@@ -176,7 +211,7 @@ namespace TouchTypingStudio
                 title.Visibility = count > 0 || terms.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 summary.Visibility = terms.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
                 summary.Text = count == 0 ? "В этом разделе ничего не найдено. Esc — сбросить поиск."
-                    : "Найдено в разделе  ·  " + count + "     Enter — к первой карточке     Esc — сбросить";
+                    : label + "  ·  " + count + "     Enter — к первой карточке     Esc — сбросить";
             };
             search.PreviewKeyDown += delegate(object sender, System.Windows.Input.KeyEventArgs e) {
                 if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None ||

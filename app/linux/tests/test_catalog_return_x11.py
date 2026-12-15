@@ -96,8 +96,15 @@ class FollowFocus(EditorWindow):
         yield from QA.chord(self, "Enter")
         yield from self.until(lambda: self.mode == "selection-catalog")
         yield from self.choose_one_assignment()
-        for chord in ("LCtrl+F", "F", "3", "Enter", "Enter"):
+        yield from self.os_layout("RU")
+        for chord in ("LCtrl+F", "F", "3", "Enter"):
             yield from QA.chord(self, chord)
+        assert self.catalog_search.entry.get_text() == "а3"
+        assert "«f3»" in self.catalog_search.summary.get_text()
+        assert self.selection_training_cards["field-code-11"].has_focus()
+        assert self.layout == "RU"
+        yield from self.proof("journal-ru", "compact")
+        yield from QA.chord(self, "Enter")
         yield from self.until(lambda: self.mode == "selection-live" and self.selection.state)
         assert self.selection.state["lessonId"] == "field-code-11"
         for chord in ("Esc", "Left", "Enter"):
