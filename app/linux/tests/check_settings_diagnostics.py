@@ -42,6 +42,28 @@ def reach(server, expected):
     raise AssertionError("cannot focus " + expected)
 
 
+def status_rect(window, label):
+    """Measure the actual GTK label against the client area, not an ancestor's name."""
+    accessible()
+
+    def find(node):
+        if node is None:
+            return
+        if node.getRole() == pyatspi.ROLE_LABEL and label in (node.name or ""):
+            return node
+        for index in range(node.childCount):
+            if (item := find(node[index])) is not None:
+                return item
+
+    target = find(pyatspi.Registry.getDesktop(0))
+    assert target is not None, label
+    x, y, width, height = target.queryComponent().getExtents(pyatspi.WINDOW_COORDS)
+    bounds = window.get_geometry()
+    print("BOUNDS", label, (x, y, width, height), bounds.width, bounds.height, flush=True)
+    assert x >= 0 and y >= 0 and width > 0 and height > 0
+    assert x + width <= bounds.width and y + height <= bounds.height
+
+
 def run(archive, proof):
     assert Path(os.environ["XAUTHORITY"]).parent.name.startswith("xvfb-run.")
     server = display.Display()
@@ -70,6 +92,7 @@ def run(archive, proof):
                     checks = home / "data/TouchTypingStudio/checks"
                     report = wait_for(lambda: next(checks.glob("*/report.json"), None), "report missing")
                     assert len(list(checks.glob("*/report.json"))) == 1
+                    status_rect(window, "Автопроверка выполняется")
                     press(server, "Alt_L", "0")
                     wait_for(lambda: name_present("ЕЩЁ В NABIRASHKA"), "home did not open")
                     press(server, "Return")
@@ -80,6 +103,7 @@ def run(archive, proof):
                     picture(window, proof / "returned.png")
                     returned = [label for label, _ in accessible() if "Автопроверка" in label]
                     print("RETURNED", returned[:3], flush=True)
+                    status_rect(window, "Автопроверка выполняется")
                     t = monotonic()
                     prev = None
                     while monotonic() - t < 620:
@@ -102,6 +126,7 @@ def run(archive, proof):
                             for line in log.splitlines():
                                 if "Error" in line or 'File "' in line or "assert " in line:
                                     print("DETAIL", line[:520], flush=True)
+                    status_rect(window, "Отчёт ")
                     assert summary["status"] == "passed"
                     assert returned, "running status should survive leaving settings"
                     wait_for(lambda: name_present("Проверки пройдены"), "the final result was sent to a removed panel")

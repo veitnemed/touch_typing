@@ -14,8 +14,18 @@ import time
 ROOT = Path(__file__).resolve().parent
 
 
+# Stages started by the Settings button (check.sh --timed). An unfinished
+# run or a report from a different command must not produce a success banner.
+SETTINGS_CHECKS = frozenset((
+    "live-course", "missions", "bash-practical-journal", "powershell-practical-journal",
+    "source-handoffs", "editor-course", "protocol", "live-entry-preferences",
+    "live-capture-generation", "native-live-options", "native-small", "ui-controls",
+    "capture-denied", "legacy-window", "layout-picker", "native-180-seconds",
+))
+
+
 def diagnostic_result(path, success):
-    """Describe a finished check without claiming that missing stages passed."""
+    """Explain the result of the timed Settings check in the current page."""
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -23,20 +33,29 @@ def diagnostic_result(path, success):
     if not isinstance(report, dict):
         return "Не удалось распознать отчёт. " + str(path)
     if report.get("status") == "blocked":
-        missing = ", ".join(str(name) for name in report.get("missing") or [])
-        return f"Для проверки окна GNOME нужны {missing or 'компоненты рабочего стола'}. Отчёт {path}"
+        missing = report.get("missing")
+        names = ", ".join(str(name) for name in missing) if isinstance(missing, list) else ""
+        return f"Для проверки окна GNOME нужны {names or 'компоненты рабочего стола'}. Отчёт {path}"
+    incomplete = "Автопроверка не завершилась успешно. Отчёт " + str(path)
     checks = report.get("checks")
-    if not isinstance(checks, list):
-        checks = []
-    course = next((c for c in checks if isinstance(c, dict) and c.get("name") == "live-course"), {})
-    summary = course.get("summary")
-    cards = summary.get("cards") if isinstance(summary, dict) else None
-    if (success and report.get("status") == "passed" and isinstance(cards, int) and cards > 0
-            and all(isinstance(c, dict) and c.get("status") == "passed" for c in checks)):
-        return f"Проверки пройдены. Открыто занятий Live в профиле Ubuntu — {cards}. Отчёт {path}"
+    if not isinstance(checks, list) or not all(isinstance(row, dict) and isinstance(row.get("name"), str)
+                                                for row in checks):
+        return incomplete
+    by_name = {row["name"]: row for row in checks}
+    course = by_name.get("live-course", {})
     if course.get("status") == "failed":
         return "Не удалось открыть все занятия Live и их подсказки. Отчёт " + str(path)
-    return "Автопроверка не завершилась успешно. Отчёт " + str(path)
+    if by_name.get("native-180-seconds", {}).get("status") == "failed":
+        return "Не удалось завершить трёхминутное занятие в окне GNOME. Отчёт " + str(path)
+    summary = course.get("summary")
+    if (not success or report.get("status") != "passed" or not SETTINGS_CHECKS.issubset(by_name)
+            or len(by_name) != len(checks) or not all(row.get("status") == "passed" for row in checks)
+            or not isinstance(summary, dict) or summary.get("desktop") != "ubuntu"):
+        return incomplete
+    cards = summary.get("cards")
+    if type(cards) is not int or cards <= 0 or summary.get("tested") != ["start", "first-hint", "leave"]:
+        return incomplete
+    return f"Проверки пройдены. Открыто занятий Live в профиле Ubuntu — {cards}. Отчёт {path}"
 
 
 def main():

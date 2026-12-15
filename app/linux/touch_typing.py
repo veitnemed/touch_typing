@@ -1349,10 +1349,11 @@ class Studio(Gtk.Application):
         check_status.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
         check_status.set_selectable(True)
         check = button("Запустить автопроверку", self.run_checks, "reference-quiet")
-        self.check_widgets = (check, check_status)
-        self.refresh_checks()
         check.set_halign(Gtk.Align.START)
         expander_content(diagnostics, add(box(gap=6), check, check_status))
+        diagnostics.connect("notify::expanded", lambda group, _: reveal_setting(group) if group.get_expanded() else None)
+        self.check_widgets = (diagnostics, check, check_status)
+        self.refresh_checks()
         diagnostics.add_css_class("settings-diagnostics")
         content.append(add(box(Gtk.Orientation.VERTICAL, 0, "studio-settings-card"), diagnostics))
         back.grab_focus()
@@ -1942,12 +1943,17 @@ class Studio(Gtk.Application):
     def refresh_checks(self):
         if self.check_widgets is None:
             return
-        control, status = self.check_widgets
+        from practice_widgets import reveal_setting
+        group, control, status = self.check_widgets
         status.set_label(self.check_message)
         status.set_visible(bool(self.check_message))
         if self.check_process and control.has_focus():
             status.grab_focus()
+            status.select_region(0, 0)
         control.set_sensitive(self.check_process is None)
+        # An unrelated setting may have focus when the subprocess finishes.
+        if group.get_expanded():
+            reveal_setting(group)
 
     def run_checks(self):
         # The process belongs to this application. Reopening Settings builds new
