@@ -25,18 +25,34 @@ def editor_readout(window):
     current = body[before.rfind("\n") + 1:].split("\n", 1)[0].rstrip("\r")
     selected = raw[lo:hi].decode("utf-16-le", "ignore")
 
-    def excerpt(value):
-        return value if len(value) <= 180 else value[:179] + "…"
+    def excerpt(value, column=0):
+        if len(value) <= 180:
+            return value
+        # Keep the active occurrence in view even near the end of a long line.
+        start = max(0, min(column - 40, len(value) - 179))
+        if not start:
+            return value[:179] + "…"
+        if start + 179 == len(value):
+            return "…" + value[start:]
+        return "…" + value[start:start + 178] + "…"
+
+    column = len(before.rsplit("\n", 1)[-1])
 
     if window.get("focus") == "find":
         query = window.get("input") or ""
         if not query:
             return "Поиск в файле. Введите текст."
-        if not selected:
-            return f"Поиск «{excerpt(query)}». Нет совпадений."
-        return f"Поиск «{excerpt(query)}». Строка {line}. {excerpt(current)}"
+        # VS Code preserves the previous selection when a longer query fails.
+        # Use the editor's result, including matches in the other layout.
+        status = window.get("status") or ""
+        match = status.startswith("Совпадение ")
+        if (not selected or status == "Совпадений нет"
+                or (not match and query.casefold() != selected.casefold())):
+            return f"Поиск «{excerpt(query)}». Совпадений нет."
+        count = status + ". " if match else ""
+        return f"Поиск «{excerpt(query)}». {count}Строка {line}. {excerpt(current, column)}"
     if not selected:
-        return f"Строка {line}. " + (excerpt(current) if current else "Пустая строка.")
+        return f"Строка {line}. " + (excerpt(current, column) if current else "Пустая строка.")
     if selected in ("\n", "\r\n"):
         return f"Строка {line}. Выделен перенос строки."
     count = selected.count("\n") + int(not selected.endswith("\n"))

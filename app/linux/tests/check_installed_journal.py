@@ -6,29 +6,23 @@ import sys
 import tempfile
 from xml.etree import ElementTree
 
-import pyatspi
 from Xlib import display
 
 from check_installed_launch import installed_home, install, launch, press, picture, wait_for
 from check_public_handoff import accessible, name_present
-from check_settings_diagnostics import focused, labels
 
 
 def snapshot(window, proof, name):
     picture(window, proof / f"{name}.png")
-    items = [(text[:400], focused) for text, focused in accessible()]
-    print("PAGE", name, "COUNT", len(items), "FOCUS", [s[:180] for s, selected in items if selected])
-    print("TEXT", [s[:166] for s, _ in items if len(s)>3][:25], flush=True)
+    print("PAGE", name, "FOCUS", [s[:280] for s, selected in accessible() if selected], flush=True)
 
 
 def reach(server, title):
     for n in range(25):
-        accessible()
-        node = focused(pyatspi.Registry.getDesktop(0))
-        items = labels(node) if node is not None else []
-        print("TAB", n, node.getRoleName() if node else "", repr(node.name) if node else "", items[:6], flush=True)
-        if any(title in name for name in items):
-            return
+        names = [label for label, selected in accessible() if selected]
+        print("TAB", n, [label[:100] for label in names], flush=True)
+        if any(title in name for name in names):
+            return n
         press(server, "Tab")
     raise AssertionError("Could not reach " + title)
 
@@ -47,7 +41,7 @@ def explore(server, window, proof):
     for key in ("Tab", "Tab", "Return"):
         press(server, key)
     snapshot(window, proof, "01-live")
-    reach(server, "VS Code")
+    assert reach(server, "VS Code. Тренировки 0/11 · Навыки 0/6.") == 2
     press(server, "Return")
     wait_for(lambda: name_present("Одно задание"), "catalog did not open")
     reach(server, "Одно задание")
@@ -56,6 +50,8 @@ def explore(server, window, proof):
     enter(server, "f3")
     press(server, "Return")
     snapshot(window, proof, "02-result")
+    assert any(focused and "Тренировка 11. Выписка из двух журналов." in label and ".." not in label
+               for label, focused in accessible())
     press(server, "Return")
     snapshot(window, proof, "03-instruction")
     seen = []
@@ -77,22 +73,33 @@ def explore(server, window, proof):
         snapshot(window, proof, f"{step}-first")
 
         def match():
-            return next((name for name, _ in accessible()
-                         if source in name and "Поиск «" in name and ticket + " · " in name), None)
+            return next((name for name, focused in accessible()
+                         if focused and source in name and f"Поиск «{ticket}»" in name
+                         and ticket + " · " in name), None)
 
         selected = wait_for(match, "screen reader cannot distinguish journal matches")
+        assert "Совпадение 1 из 2" in selected, selected
+        if step == 1:
+            enter(server, "x")
+            snapshot(window, proof, "miss")
+            message = f"Поиск «{ticket}x». Совпадений нет."
+            assert any(focused and name.endswith(message) for name, focused in accessible())
+            press(server, "BackSpace")
+            wait_for(lambda: match() == selected, "correcting the query did not restore the first match")
         if "· архив" in selected:
             moved += 1
             press(server, "F3")
             snapshot(window, proof, f"{step}-second")
             selected = wait_for(lambda: (s if (s := match()) and "· утверждено" in s else None),
                                 "next match is not the approved document")
+            assert "Совпадение 2 из 2" in selected, selected
         assert ticket + " · утверждено" in selected and "· архив" not in selected
         press(server, "Escape")
         for _ in range(2):
             press(server, "Control_L", "l")
         snapshot(window, proof, f"{step}-selection")
-        approved = next(name for name, _ in accessible() if source in name and "Выделены строки" in name)
+        approved = next(name for name, focused in accessible()
+                        if focused and source in name and "Выделены строки" in name)
         assert ticket + " · утверждено" in approved and "· архив" not in approved, approved
         for keys in ("Control_L+c", "Alt_L+1", "Control_L+End", "Control_L+v"):
             press(server, *keys.split("+"))
@@ -134,6 +141,7 @@ def main(archive, proof):
                 for key in ("Tab", "Tab", "Return"):
                     press(server, key)
                 snapshot(reopened, proof, "32-reopened")
+                assert reach(server, "VS Code. Тренировки 1/11 · Навыки 0/6.") == 2
                 assert record(env) == previous
             print("PASS two journals, accessible search, approved blocks, save and reopen", flush=True)
     finally:

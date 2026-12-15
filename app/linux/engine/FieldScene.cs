@@ -109,6 +109,7 @@ internal sealed partial class FieldBoard
         window.Query = p.Query;
         window.Status = editing switch
         {
+            "find" when p.Editor && !string.IsNullOrEmpty(frame.Input) => EditorFindStatus(p.Document, frame.Input),
             "folder" => "Имя новой папки", "rename" => "Введите новое имя файла",
             _ => p.Editor && p.Dirty ? "Есть несохранённые изменения" : "Готово"
         };

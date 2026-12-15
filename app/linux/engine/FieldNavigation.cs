@@ -148,6 +148,17 @@ internal sealed partial class FieldBoard
         return offsets.ToArray();
     }
 
+    private static string EditorFindStatus(AssemblyDocument document, string query)
+    {
+        // The editor keeps its last selection after a miss. Report this query
+        // independently of transient lesson feedback, even after F1 or a tick.
+        var matches = EditorMatches(document, query);
+        if (matches.Length == 0) return "Совпадений нет";
+        int index = Array.IndexOf(matches, Math.Min(document.Anchor, document.Caret));
+        return index >= 0 && Math.Abs(document.Anchor - document.Caret) == query.Length
+            ? $"Совпадение {index + 1} из {matches.Length}" : "";
+    }
+
     private bool FindInEditor(int delta)
     {
         if (!Page.Editor) return false;

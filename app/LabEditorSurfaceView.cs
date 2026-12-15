@@ -292,7 +292,9 @@ namespace TouchTypingStudio
                 string title = focus == "clone-url" ? "Git: Clone · введите HTTPS-ссылку (учебная копия)" :
                     focus == "replace-find" ? "Найти для замены" : focus == "replace-with" ? "Заменить на" :
                     focus == "goto-line" ? "Перейти к строке" : "Поиск";
-                if (focus == "find" && window.S("status").StartsWith("Совпадение ", StringComparison.Ordinal))
+                if (focus == "find" && !string.IsNullOrEmpty(window.S("input")) &&
+                    (window.S("status").StartsWith("Совпадение ", StringComparison.Ordinal) ||
+                     window.S("status") == "Совпадений нет"))
                     title += " · " + window.S("status");
                 string[] options = window.Items("entries").Select(item => item.S("title")).ToArray();
                 int index = window.I("optionIndex"), shown = Math.Min(options.Length, Math.Min(6, Math.Max(1, (int)((h - 115) / 25))));
