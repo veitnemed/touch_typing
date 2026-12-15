@@ -10,7 +10,8 @@ import subprocess
 import sys
 import time
 
-from PIL import ImageGrab
+from PIL import Image
+from Xlib import X, display
 import pyatspi
 
 
@@ -48,17 +49,21 @@ def main(proof):
         doc = folder / f"invoice-{i+1}.txt"
         doc.write_text("Sample receipt\n" * n)
         os.utime(doc, (1754000000 + i * 7200,) * 2)
-    version = call("nautilus", "--version")
+    version = call("dpkg-query", "-W", "nautilus")
     print(version, flush=True)
     proc = subprocess.Popen(["nautilus", "--new-window", str(folder)])
     try:
-        for _ in range(80):
-            seen = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "nautilus"],
+        for _ in range(400):
+            seen = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Orders"],
                                   capture_output=True, text=True)
             if seen.stdout.strip():
                 break
             time.sleep(.15)
+        assert seen.stdout.strip(), "Orders never mapped"
         win = seen.stdout.splitlines()[-1]
+        desktop = display.Display()
+        root = desktop.screen().root
+        rect = root.get_geometry()
         call("xdotool", "windowfocus", "--sync", win)
         time.sleep(1)
         frames = []
@@ -75,7 +80,8 @@ def main(proof):
                 where = [type(err).__name__]
             print(index, list(keys), where, flush=True)
             frame = f"step-{index:02}.png"
-            ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).save(proof / frame)
+            bitmap = root.get_image(0, 0, rect.width, rect.height, X.ZPixmap, 0xffffffff)
+            Image.frombytes("RGB", (rect.width, rect.height), bitmap.data, "raw", "BGRX").save(proof / frame)
             frames.append({"keys": keys, "focused": where, "image": frame})
 
         record("ctrl+1", "Home")
